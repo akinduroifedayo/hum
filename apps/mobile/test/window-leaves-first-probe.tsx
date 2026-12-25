@@ -1,7 +1,12 @@
-import { type ReactNode, type RefObject, useImperativeHandle } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useImperativeHandle,
+  useState,
+} from "react";
 import { PhoneCommentComposer } from "../src/comments/Thread";
 import { ScanScreen } from "../src/labels/ScanScreen";
-import { HumText } from "../src/shell/ui";
+import { HumText, Press } from "../src/shell/ui";
 import { Modal } from "../src/shell/window";
 import {
   useTapInTheClear,
@@ -36,6 +41,50 @@ export function PressedOver({
     <>
       <PressedTap {...press} />
       {stack}
+    </>
+  );
+}
+
+/** A page being filled in, and the camera or list open in it. */
+function Filling({ open }: { open: boolean }) {
+  const [words, setWords] = useState("");
+  return (
+    <Modal>
+      <HumText type="body">{words}</HumText>
+      <Press label="Type" onPress={() => setWords("the belt slips")} />
+      <Modal visible={open}>{null}</Modal>
+    </Modal>
+  );
+}
+
+/** The app's two places for a page over the shell, and what a press does. */
+export function PagesUnderPress({
+  tap,
+  open,
+  at,
+  wired,
+}: {
+  tap: { opens: string } | null;
+  open: boolean;
+  at: "screen" | "labelScreen";
+  wired: (sets: {
+    setScreen: (to: null) => void;
+    setLabelScreen: (to: null) => void;
+  }) => { onPushTapDropped: () => void };
+}) {
+  const [screen, setScreen] = useState<string | null>(at);
+  const [labelScreen, setLabelScreen] = useState<string | null>(at);
+  const { onPushTapDropped } = wired({ setScreen, setLabelScreen });
+  return (
+    <>
+      <PressedTap
+        tap={tap}
+        over={{ current: null }}
+        onStays={onPushTapDropped}
+      />
+      {(at === "screen" ? screen : labelScreen) ? (
+        <Filling open={open} />
+      ) : null}
     </>
   );
 }

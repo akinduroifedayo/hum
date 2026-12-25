@@ -10,6 +10,7 @@ import {
   receivingCopy,
   trimCommentDraft,
 } from "@hum/session";
+import ts from "typescript";
 import { typePage } from "../src/asset-types/copy.ts";
 import { labelCopy } from "../src/labels/copy.ts";
 import { sheetDrafts } from "../src/shell/detent-sheet.ts";
@@ -503,6 +504,8 @@ describe("a pressed notification", () => {
   });
 });
 
+const part = { opens: "a part" };
+
 /** An iPhone closes only the one on top, and then ignores every tap. */
 describe("a notification pressed with windows open over the shell", () => {
   const press = (
@@ -525,8 +528,6 @@ describe("a notification pressed with windows open over the shell", () => {
       heard(show({ ...props, windows, tap })).join();
     return { opens, stays };
   };
-  const part = { opens: "a part" };
-
   it("opens over one window, whatever it is", () => {
     for (const platform of platforms) {
       const { opens, stays } = press(platform, [true]);
@@ -560,6 +561,55 @@ describe("a notification pressed with windows open over the shell", () => {
     assert.equal(opens([true, true], part), "a part");
     assert.deepEqual(stays, []);
   });
+});
+
+/** What the app hands the shell for a pressed notification, as it ships. */
+function handedOver(name: string, names: Record<string, unknown>) {
+  const tree = ts.createSourceFile(
+    "SignedIn.tsx",
+    readFileSync(new URL("../src/SignedIn.tsx", import.meta.url), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const find = (node: ts.Node): string | undefined =>
+    ts.isJsxAttribute(node) &&
+    node.name.getText() === name &&
+    node.initializer &&
+    ts.isJsxExpression(node.initializer)
+      ? node.initializer.expression?.getText()
+      : ts.forEachChild(node, find);
+  return new Function(...Object.keys(names), `return ${find(tree)}`)(
+    ...Object.values(names),
+  );
+}
+
+describe("a page being filled in, with its camera or a list open", () => {
+  for (const at of ["screen", "labelScreen"])
+    it(`keeps what was typed when a press is dropped: ${at}`, () => {
+      let cleared = 0;
+      const show = stage(
+        "../test/window-leaves-first-probe.tsx",
+        "PagesUnderPress",
+        { more: ["shell/window.tsx"], extra: realWindow() },
+      );
+      const props = {
+        at,
+        open: true,
+        wired: (sets: Record<string, unknown>) => ({
+          onPushTapDropped: handedOver("onPushTapDropped", {
+            ...sets,
+            clearPushTap: () => cleared++,
+          }),
+        }),
+      };
+      tap(show({ ...props, tap: null }), "Type");
+      show({ ...props, tap: null });
+      for (const pressed of [part, null]) {
+        const words = heard(show({ ...props, tap: pressed }));
+        assert.ok(words.includes("the belt slips"), words.join());
+      }
+      assert.equal(cleared, 1);
+    });
 });
 
 it("every window in the app is the shell's own", () => {
@@ -598,6 +648,6 @@ it("gives the shell's windows their place", () => {
     assert.match(shell, new RegExp(`<${name}\\s+ref=\\{notice\\}`));
   assert.match(
     shell,
-    /const pushTap = useTapInTheClear\(pressedTap, notice, \(\) =>\s*onPushTapOpened\?\.\(\),?\s*\)/,
+    /const pushTap = useTapInTheClear\(pressedTap, notice, \(\) =>\s*onPushTapDropped\?\.\(\),?\s*\)/,
   );
 });
