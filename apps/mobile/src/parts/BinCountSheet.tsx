@@ -107,6 +107,7 @@ export function BinCountSheet({
         )
           onSignedOut();
         else {
+          setSent(null);
           setRefused(true);
           setMessage(words.refused);
         }

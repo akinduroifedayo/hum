@@ -151,6 +151,32 @@ for (const platform of platforms)
       });
     }
 
+    it("leaving a combined order asks about what isn't being saved", async () => {
+      const waits = () => new Promise<never>(() => {});
+      const opened = () =>
+        notice(
+          {
+            allocatedOrder: () =>
+              ok(splitOrder({}, { ...decisions, can_edit: true })),
+            previewAllocatedRevision: waits,
+            decideAllocation: waits,
+          },
+          { kind: "allocation", id: "split-1" },
+        )(platform);
+      const amend = press("Amend order, PR-0012, Mechanical seal, 45 mm");
+      const reason = type(w.decisionReason, "Too many");
+      const units = type(w.units, "16");
+      for (const [asks, ...steps] of [
+        [false, amend, reason, press(w.reject)],
+        [true, amend, reason, units, press(w.reject)],
+        [true, amend, units, press(w.review)],
+      ] as const) {
+        asked.length = 0;
+        await does(opened(), ...steps, press("Close"));
+        assert.equal(asked.length, asks ? 1 : 0);
+      }
+    });
+
     it("someone who may only reject an order rejects it", async () => {
       const { ask, calls } = answers({ kind: "ok", value: request() });
       const shown = notice(

@@ -95,7 +95,8 @@ export function PhonePurchaseAllocations({
     .some((row) =>
       [row.offer, row.units, ...Object.values(row.jobs)].some(Boolean),
     );
-  useFormChanged(!busy && filled && changed, onChanged);
+  const saving = busy && review !== undefined;
+  useFormChanged(!saving && filled && changed, onChanged);
   const request = useRef<AbortController | undefined>(undefined);
   const parts = JSON.stringify([
     ...new Set(
@@ -168,7 +169,7 @@ export function PhonePurchaseAllocations({
           onSaved(result.value.orders[0]?.id ?? "");
           return;
         }
-        if (result.kind === "unreachable") setSent(draft);
+        setSent(result.kind === "unreachable" ? draft : null);
         setFailed(result.kind);
         return;
       }

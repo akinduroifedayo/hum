@@ -265,7 +265,7 @@ function SerialSpareSheet({
     setRetry(result === "uncertain" ? (retry ?? next) : null);
     if (result === "saved") close();
     if (result === "changed") setChoice(null);
-    if (result === "uncertain") setSent(choice);
+    setSent(result === "uncertain" ? choice : null);
   }
   const leave = (then: () => void) => {
     if (!running.current) leaveForm(inspect && changed, null, then);

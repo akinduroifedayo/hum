@@ -651,8 +651,6 @@ function AddBinSheet({
   const [savingBin, setSavingBin] = useState(false);
   const newStoreroomInputRef = useRef<TextInputInstance>(null);
   const newBinInputRef = useRef<TextInputInstance>(null);
-  const draft = { picked, newStoreroomName, newBinName };
-  const { changed, sent, setSent } = useSentDraft(draft);
 
   useEffect(() => {
     if (!online) return;
@@ -665,6 +663,15 @@ function AddBinSheet({
     room?.bins[0]?.id ?? "__new__";
   const selectedStoreroomId = picked?.room ?? storerooms[0]?.id ?? "__new__";
   const selectedBinId = picked?.bin ?? firstBin(storerooms[0]);
+  const elsewhere =
+    selectedStoreroomId !== (storerooms[0]?.id ?? "__new__") ||
+    selectedBinId !== firstBin(storerooms[0]);
+  const draft = {
+    picked: elsewhere ? picked : null,
+    newStoreroomName,
+    newBinName,
+  };
+  const { changed, sent, setSent } = useSentDraft(draft);
 
   const handleSaveBin = async () => {
     if (!online) {
@@ -702,7 +709,7 @@ function AddBinSheet({
           onSignedOut();
           return;
         }
-        if (created.kind === "unreachable") setSent(draft);
+        setSent(created.kind === "unreachable" ? draft : null);
         setAddBinError(words.saveFailed);
         return;
       }
@@ -716,7 +723,7 @@ function AddBinSheet({
       });
       if (createdBin.kind !== "ok") {
         setSavingBin(false);
-        if (createdBin.kind === "unreachable") setSent(draft);
+        setSent(createdBin.kind === "unreachable" ? draft : null);
         setAddBinError(words.saveFailed);
         return;
       }
@@ -726,7 +733,7 @@ function AddBinSheet({
     const placed = await api.placePartInBin(siteId, part.id, binId);
     setSavingBin(false);
     if (placed.kind !== "ok") {
-      if (placed.kind === "unreachable") setSent(draft);
+      setSent(placed.kind === "unreachable" ? draft : null);
       setAddBinError(
         placed.kind === "refused" && placed.error.error === "already_placed"
           ? words.alreadyPlaced
@@ -902,7 +909,7 @@ function StockTargetsModal({
       onSignedOut();
       return;
     }
-    if (result.kind === "unreachable") setSent(draftNow);
+    setSent(result.kind === "unreachable" ? draftNow : null);
     setError({
       text:
         result.kind === "refused" && result.error.error === "version_changed"

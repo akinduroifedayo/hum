@@ -25,7 +25,7 @@ type Editor =
       draft: VendorTermsDraft;
       openedAt: VendorTermsDraft;
       /** What a save Hum never answered held. */
-      sent?: VendorTermsDraft;
+      sent?: VendorTermsDraft | undefined;
       field?: string;
     }
   | {
@@ -34,7 +34,7 @@ type Editor =
       vendorId: string | null;
       draft: VendorDraft;
       openedAt: VendorDraft;
-      sent?: VendorDraft;
+      sent?: VendorDraft | undefined;
       field?: string;
     };
 
@@ -63,12 +63,12 @@ const initial: VendorState = {
   error: null,
 };
 
-function sentOnce(editor: Editor | null): Editor | null {
+function withSent(editor: Editor | null, answered: boolean): Editor | null {
   switch (editor?.kind) {
     case "terms":
-      return { ...editor, sent: editor.draft };
+      return { ...editor, sent: answered ? undefined : editor.draft };
     case "vendor":
-      return { ...editor, sent: editor.draft };
+      return { ...editor, sent: answered ? undefined : editor.draft };
     default:
       return editor;
   }
@@ -104,10 +104,10 @@ export function createPartVendorState(api: PartVendorApi) {
         set({ refused: true, editor: null, error });
         break;
       case "unreachable":
-        set({ editor: sentOnce(state.editor), error });
+        set({ editor: withSent(state.editor, false), error });
         break;
       default:
-        set({ error });
+        set({ editor: withSent(state.editor, true), error });
     }
   }
 

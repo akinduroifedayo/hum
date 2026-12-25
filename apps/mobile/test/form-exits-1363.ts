@@ -24,6 +24,8 @@ export interface FormCase {
   field?: string;
   /** What a person changes in it. */
   change: (screen: Screen) => Promise<unknown>;
+  /** Changes it, then puts back what it opened with. */
+  undo?: (screen: Screen) => Promise<unknown>;
   /** Sends it to a server that never answers. */
   send?: (screen: Screen) => Promise<unknown>;
   /** What the question says is lost. */
@@ -40,6 +42,8 @@ export interface FormCase {
     /** What the question then says is lost. */
     body?: string;
   };
+  /** Its props where a save Hum never answered is then refused. */
+  refused?: () => Record<string, unknown>;
   /** Names its files import that nothing here answers. */
   names?: Record<string, unknown>;
   /** How a button that closes it starts, other than Cancel or Close. */
