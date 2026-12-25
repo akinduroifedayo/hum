@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 const owner = (/** @type {string} */ after) => `
@@ -46,6 +49,26 @@ test("what a killed dev run started is stopped", async () => {
   proc.kill("SIGKILL");
   for (let i = 0; i < 40 && alive(child); i++) await sleep(250);
   assert.equal(alive(child), false);
+});
+
+test("a cluster still starting when dev dies is stopped once it is up", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-watchdog-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Stands in for pg_ctl: finds nothing to stop until its second call.
+  fs.writeFileSync(
+    path.join(dir, "pg_ctl"),
+    `#!/bin/sh\necho "$@" >> "${dir}/calls"\n[ "$(wc -l < "${dir}/calls")" -ge 2 ]\n`,
+    { mode: 0o755 },
+  );
+  const cluster = JSON.stringify({ binDir: dir, dataDir: "/data" });
+  const { proc, child } = await startOwner(owner(`watchdog(${cluster});`));
+  proc.kill("SIGKILL");
+  await sleep(3000);
+  assert.equal(alive(child), false);
+  assert.equal(
+    fs.readFileSync(path.join(dir, "calls"), "utf8"),
+    "-D /data -m fast -w stop\n".repeat(2),
+  );
 });
 
 test("after a clean shutdown the watchdog signals nothing", async () => {

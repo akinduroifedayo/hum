@@ -61,9 +61,11 @@ if (process.env.HUM_DEV_STOP_WITH_STDIN === "1") {
 }
 
 try {
-  const postgres = await ensureDevPostgres();
+  const postgres = await ensureDevPostgres((cluster, stop) => {
+    stopPostgres = stop;
+    watchdog(cluster);
+  });
   stopPostgres = postgres.stop;
-  if (postgres.started) watchdog(postgres.started);
   console.log(`[dev] postgres (${postgres.source}) at ${postgres.databaseUrl}`);
 
   // A fresh database lands on first run in the web app.

@@ -7,7 +7,8 @@ import { stopCluster } from "./postgres.mjs";
 /**
  * Stops what `pnpm dev` started when dev.mjs dies without its own shutdown
  * (SIGKILL, a crash, an agent's session ending). Otherwise the server, Vite
- * and PostgreSQL keep running and holding memory.
+ * and the repo-local PostgreSQL keep running and holding memory. A Docker
+ * PostgreSQL is left running.
  *
  * dev.mjs holds a pipe to this process open and writes one JSON line for each
  * thing to stop. The pipe closes when dev.mjs dies, however it dies.
@@ -15,7 +16,7 @@ import { stopCluster } from "./postgres.mjs";
  * killing dev.mjs's whole process tree can't take the watchdog down with it.
  * The pipe isn't stdin, because Node closes a child's stdin when it exits.
  *
- * @typedef {{ group: number } | { binDir: string, dataDir: string } | { done: true }} Entry
+ * @typedef {{ group: number } | import("./postgres.mjs").Cluster | { done: true }} Entry
  */
 
 const script = fileURLToPath(import.meta.url);
@@ -39,7 +40,7 @@ export function startDevWatchdog() {
 async function watch() {
   /** @type {number[]} */
   const groups = [];
-  /** @type {{ binDir: string, dataDir: string } | null} */
+  /** @type {import("./postgres.mjs").Cluster | null} */
   let cluster = null;
   for await (const line of createInterface({
     input: new Socket({ fd: PIPE }),
@@ -54,7 +55,13 @@ async function watch() {
     for (let i = 0; i < 50 && groups.some((g) => signalGroup(g, 0)); i++)
       await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  if (cluster) stopCluster(cluster.binDir, cluster.dataDir, "fast");
+  if (!cluster) return;
+  // dev.mjs can die while pg_ctl is still starting the cluster, so a stop that
+  // finds nothing is tried again.
+  for (let i = 0; i < 20; i++) {
+    if (stopCluster(cluster.binDir, cluster.dataDir, "fast")) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
 }
 
 /**
