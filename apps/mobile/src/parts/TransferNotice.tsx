@@ -77,10 +77,7 @@ export function TransferNotice({
   });
   const { modal, leave } = useWindowLeave(onClose);
   useImperativeHandle(ref, () => ({
-    dismiss(then) {
-      if (!form?.sending) leave(then);
-      return !form?.sending;
-    },
+    dismiss: (then) => !form?.sending && leave(then),
   }));
   const trouble = online ? error : w.offline;
   const waiting = trouble ? (

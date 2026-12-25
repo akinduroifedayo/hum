@@ -62,6 +62,7 @@ import { useKeyboardShown } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
+import { useSheetOver } from "../shell/window-leave.ts";
 import { BackControl, SheetDismiss } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
@@ -908,6 +909,7 @@ export function OptionSheet({
   const { colors, platform, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  useSheetOver();
   const [query, setQuery] = useState("");
   const { height, width } = useWindowDimensions();
   const searchable = options.length > 7;

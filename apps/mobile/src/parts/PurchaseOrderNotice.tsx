@@ -298,10 +298,7 @@ export function PurchaseOrderNotice({
     useState(false);
   const { modal, leave: leaveFor } = useWindowLeave(onClose);
   useImperativeHandle(ref, () => ({
-    dismiss(then) {
-      if (!allocatedReceiptUnconfirmed) leaveFor(then);
-      return !allocatedReceiptUnconfirmed;
-    },
+    dismiss: (then) => !allocatedReceiptUnconfirmed && leaveFor(then),
   }));
   const inner = useRef<(() => void) | null>(null);
   function back() {

@@ -10,10 +10,29 @@ export interface WindowHandle {
   dismiss(then: () => void): boolean;
 }
 
+/** The sheets open now that can stand over a window. */
+const sheetsOver = new Set<object>();
+
+/**
+ * Says a sheet is open over a window. An iPhone told to close that window
+ * closes the sheet instead, and leaves the window up with nothing in it.
+ */
+export function useSheetOver(open = true) {
+  const [sheet] = useState(() => ({}));
+  useEffect(() => {
+    if (!open) return;
+    sheetsOver.add(sheet);
+    return () => {
+      sheetsOver.delete(sheet);
+    };
+  }, [sheet, open]);
+}
+
 /**
  * Lets a window leave before another one opens: an iPhone refuses a window
  * over one that is still leaving, and never asks again. `modal` goes on the
- * window's `Modal`. Android opens another at any time.
+ * window's `Modal`. Android opens another at any time. `leave` answers as
+ * `dismiss` does: an iPhone's window stays while a sheet is open over it.
  */
 export function useWindowLeave(onClose: () => void) {
   const ios = useShell().platform === "ios";
@@ -27,9 +46,11 @@ export function useWindowLeave(onClose: () => void) {
   return {
     modal: { visible: !away, onDismiss: gone },
     leave: (then: () => void) => {
+      if (ios && sheetsOver.size > 0) return false;
       opens.current = then;
       if (ios) setAway(true);
       else gone();
+      return true;
     },
   };
 }

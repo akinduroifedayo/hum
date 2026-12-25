@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { receivingCopy } from "@hum/session";
+import {
+  purchaseCopy,
+  purchaseExceptionCopy,
+  receivingCopy,
+} from "@hum/session";
+import { typePage } from "../src/asset-types/copy.ts";
+import { labelCopy } from "../src/labels/copy.ts";
 import type { WindowHandle } from "../src/shell/window-leave.ts";
 import { type Look, platforms, stage } from "./draw-part.ts";
 import { at } from "./phone-parts-1356-draw.ts";
@@ -21,6 +27,7 @@ import {
 } from "./phone-parts-1356-samples-moves.ts";
 import { at as purchaseAt } from "./phone-purchases-1357-draw.ts";
 import {
+  catalogue,
   line,
   list,
   notice,
@@ -283,6 +290,100 @@ describe("a window that a pressed notification finds open", () => {
       assert.deepEqual(did, []);
     });
   }
+});
+
+/**
+ * An iPhone told to close a window with a sheet open over it closes only the
+ * sheet, and the window stays up empty. Android closes both.
+ */
+describe("a window with a sheet open over it", () => {
+  const parts = [1, 2, 3, 4, 5].map((n) => ({
+    id: `part-${n}`,
+    code: `P-000${n}`,
+    name: `Bearing ${n}`,
+    stock_unit: "each",
+    storerooms: [],
+  }));
+  const held = splitOrder(
+    { status: "dispatched" },
+    { lines: [line({ receiving: receiving({ can_resolve: true }) })] },
+  );
+  const sheets = [
+    {
+      what: "a purchase's list of parts",
+      api: list(),
+      target: null,
+      props: {
+        prepare: catalogue({
+          listParts: () => ready({ kind: "ok", value: { parts } }),
+        }),
+      },
+      open: [purchaseCopy.newRequest, purchaseCopy.part],
+      close: typePage.cancel,
+    },
+    {
+      what: "a supplier return's review",
+      api: { allocatedOrder: () => ready({ kind: "ok", value: held }) },
+      target: { kind: "allocation", id: "split-1" },
+      props: {},
+      open: [`${purchaseExceptionCopy.returnUnits} (2)`],
+      close: "Back to PO-0007",
+    },
+  ];
+  for (const platform of platforms)
+    for (const { what, api, target, props, open, close } of sheets)
+      it(`${platform}: ${what}`, async () => {
+        const did: string[] = [];
+        const over = windowOf();
+        const shown = notice(
+          api,
+          target,
+          { ...props, ref: over, onClose: () => did.push("closed") },
+          { Modal: ({ children }: Props) => children },
+        )(platform);
+        await settle(shown);
+        for (const label of open) {
+          press(label)(shown);
+          await settle(shown);
+        }
+        if (platform === "android") {
+          assert.equal(leaveFor(over, did), true);
+          assert.deepEqual(did, ["closed", "the notification opens"]);
+          return;
+        }
+        assert.equal(leaveFor(over, did), false);
+        press(close)(shown);
+        await settle(shown);
+        assert.deepEqual(did, []);
+        assert.equal(leaveFor(over, did), true);
+      });
+
+  it("a transfer's camera", () => {
+    for (const platform of platforms) {
+      const over = windowOf();
+      const did: string[] = [];
+      const show = stage("../test/window-leaves-first-probe.tsx", "ScanOver", {
+        platform,
+        more: ["labels/ScanScreen.tsx"],
+        extra: {
+          useCameraPermissions: () => [{ granted: false, canAskAgain: false }],
+          useBack: () => {},
+          Modal: "View",
+          ScrollView: "View",
+          StatusBar: () => null,
+          ScannerBar: () => null,
+          PrimaryButton: () => null,
+          TextButton: () => null,
+          useBottomInset: () => 34,
+          words: labelCopy,
+        },
+      });
+      show({ ref: over, open: true });
+      assert.equal(leaveFor(over, did), platform === "android", platform);
+      show({ ref: over, open: false });
+      assert.equal(leaveFor(over, did), true);
+    }
+  });
 });
 
 /** The shell, as far as a pressed notification goes. */

@@ -1,6 +1,11 @@
-import type { RefObject } from "react";
+import { type RefObject, useImperativeHandle } from "react";
+import { ScanScreen } from "../src/labels/ScanScreen";
 import { HumText } from "../src/shell/ui";
-import { useTapInTheClear, type WindowHandle } from "../src/shell/window-leave";
+import {
+  useTapInTheClear,
+  useWindowLeave,
+  type WindowHandle,
+} from "../src/shell/window-leave";
 
 /** Says which pressed notification may open now. */
 export function PressedTap({
@@ -14,4 +19,32 @@ export function PressedTap({
 }) {
   const clear = useTapInTheClear(tap, over, onStays);
   return <HumText type="body">{clear?.opens ?? "nothing"}</HumText>;
+}
+
+/** A window that can be asked to leave, and the camera open in it. */
+export function ScanOver({
+  ref,
+  open,
+}: {
+  ref: RefObject<WindowHandle | null>;
+  open: boolean;
+}) {
+  const { leave } = useWindowLeave(() => {});
+  useImperativeHandle(ref, () => ({ dismiss: leave }));
+  return open ? (
+    <ScanScreen
+      siteName="Riverside plant"
+      resolve={async () => ({ outcome: "unknown" })}
+      matches={() => []}
+      decide={() => ({ outcome: "unknown" })}
+      nameOfSite={() => ""}
+      opening={null}
+      onClearOpening={() => {}}
+      onOpen={() => {}}
+      onSwitch={() => {}}
+      onClose={() => {}}
+    />
+  ) : (
+    <HumText type="body">the transfer</HumText>
+  );
 }

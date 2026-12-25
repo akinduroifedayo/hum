@@ -19,6 +19,7 @@ import { Field, Note } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { AndroidModalFrame, SheetInsets } from "../shell/frame";
 import { useShell } from "../shell/ui";
+import { useSheetOver } from "../shell/window-leave.ts";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { PurchaseButtons, PurchasePage } from "./PurchasePage.tsx";
 import { PurchaseFact, PurchaseWords } from "./PurchaseParts.tsx";
@@ -66,6 +67,7 @@ export function PhoneDeliveryResolution({
   const [fresh, setFresh] = useState<PurchaseOrderRecord | null>();
   const [checked, setChecked] = useState(false);
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
+  useSheetOver(Boolean(data && review));
   if (!data) return null;
   const orderCode = data.order_code ?? order.code;
 
