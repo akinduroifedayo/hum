@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, before, describe, it } from "node:test";
-import { defaultHoldReasons, sampleSession } from "@hum/session";
+import {
+  defaultCloseOutSetting,
+  defaultHoldReasons,
+  sampleSession,
+} from "@hum/session";
+import { type FootState, footView } from "../src/settings-foot.ts";
 import { cssRules, spelledOut } from "./css-rules.ts";
 import {
   button,
@@ -19,6 +24,12 @@ import {
 
 const { HoldReasonsPage } = await import(
   "../src/hold-reasons/HoldReasonsPage.tsx"
+);
+const { CloseOutSettingsPage } = await import(
+  "../src/close-out/CloseOutSettingsPage.tsx"
+);
+const { MailServicePage } = await import(
+  "../src/mail-service/MailServicePage.tsx"
 );
 const { ExportDialog } = await import("../src/audit/ExportDialog.tsx");
 
@@ -421,5 +432,229 @@ describe("Hold reasons", () => {
     assert.equal(after.dirty, true);
     assert.ok(after.failed);
     assert.equal(after.wrong, undefined);
+  });
+
+  it("doesn't call a problem in the list a save that failed", async () => {
+    const { tree } = await open({
+      api: {
+        holdReasons: async () => ({ ok: true, value: view }),
+        saveHoldReasons: async () => ({
+          ok: false,
+          error: { error: "server_error" },
+        }),
+      },
+    });
+    type(tree(), "Waiting for the crane");
+    add(tree());
+    foot(tree()).onSave();
+    await land();
+    assert.equal(footView(foot(tree()) as FootState)?.primary, "retry");
+    // The same name twice is put right in the list. It was never sent.
+    type(tree(), "Waiting for the crane");
+    add(tree());
+    foot(tree()).onSave();
+    const after = footView(foot(tree()) as FootState);
+    assert.match(after?.note?.text ?? "", /same name/);
+    assert.equal(after?.note?.title, undefined);
+    assert.equal(after?.primary, "save");
+  });
+});
+
+// Two pages keep a list of names and check its version when it is saved.
+for (const list of [
+  {
+    page: "Hold reasons",
+    type: HoldReasonsPage,
+    api: (save: () => unknown) => ({
+      holdReasons: async () => ({
+        ok: true,
+        value: { ...defaultHoldReasons, used: {} },
+      }),
+      saveHoldReasons: async () => save(),
+    }),
+    changed: "hold_reasons_changed",
+  },
+  {
+    page: "Close-out",
+    type: CloseOutSettingsPage,
+    api: (save: () => unknown) => ({
+      closeOutSetting: async () => ({
+        ok: true,
+        value: defaultCloseOutSetting,
+      }),
+      saveCloseOutSetting: async () => save(),
+    }),
+    changed: "closeout_setting_changed",
+  },
+])
+  describe(`${list.page} that someone else changed`, () => {
+    const land = () => new Promise((done) => setImmediate(done));
+    let told: boolean[];
+    before(() => {
+      Object.assign(globalThis, {
+        document: { getElementById: () => null, activeElement: null },
+      });
+    });
+    afterEach(unmountAll);
+
+    const adds = (tree: unknown) => {
+      const form = elements(tree).find(({ props }) =>
+        /reason-add$/.test(props.className ?? ""),
+      );
+      const field = elements(form).find(({ type }) => type === "input");
+      assert.ok(form && field, "the field for a new name");
+      return {
+        value: field.props.value as string,
+        type: (value: string) => field.props.onChange({ target: { value } }),
+        send: () => form.props.onSubmit({ preventDefault: () => {} }),
+      };
+    };
+    const foot = (tree: unknown) => one(tree, "SettingsFoot").props;
+    const says = (tree: unknown) => footView(foot(tree) as FootState);
+    const rows = (tree: unknown) =>
+      elements(tree).filter(({ props }) =>
+        /^reason-row/.test(props.className ?? ""),
+      ).length;
+    /** A page whose first save was refused, with one name typed after it. */
+    const clash = async (typed = "") => {
+      told = [];
+      let saves = 0;
+      const { tree } = mount(list.type as Drawn["type"], {
+        session: sampleSession,
+        organisation: "Northfield Foods",
+        api: list.api(() => {
+          saves++;
+          return { ok: false, error: { error: list.changed } };
+        }),
+        online: true,
+        layout: "wide",
+        notify: () => {},
+        nav: {},
+        onDirty: (dirty: boolean) => told.push(dirty),
+        onRefused: () => {},
+      });
+      tree();
+      await land();
+      const before = rows(tree());
+      adds(tree()).type("Waiting for the crane");
+      adds(tree()).send();
+      if (typed) adds(tree()).type(typed);
+      foot(tree()).onSave();
+      await land();
+      return { tree, before, saves: () => saves };
+    };
+    const reload = (tree: unknown) =>
+      elements(foot(tree).children).find(({ type }) => type === "button");
+
+    it("still guards a typed name once the list is read again", async () => {
+      const { tree } = await clash("Lift booked");
+      reload(tree())?.props.onClick();
+      tree();
+      await land();
+      assert.equal(adds(tree()).value, "Lift booked");
+      assert.equal(says(tree()), null, "the list itself has no change");
+      assert.equal(told.at(-1), true, "leaving the page still asks");
+    });
+
+    it("keeps the way to reload when the change is dropped", async () => {
+      const { tree, before, saves } = await clash();
+      const said = says(tree())?.note?.text;
+      assert.ok(said);
+      foot(tree()).onDiscard();
+      assert.equal(rows(tree()), before, "the change is gone");
+      const after = says(tree());
+      assert.equal(after?.note?.text, said);
+      assert.ok(reload(tree()));
+      assert.equal(after?.canSave, false, "it would be refused again");
+      assert.equal(after?.canDiscard, false, "nothing is left to drop");
+      foot(tree()).onSave();
+      assert.equal(saves(), 1);
+
+      reload(tree())?.props.onClick();
+      tree();
+      await land();
+      assert.equal(says(tree()), null);
+    });
+
+    it("keeps it through the next edit too", async () => {
+      const { tree } = await clash();
+      const said = says(tree())?.note?.text;
+      adds(tree()).type("Lift booked");
+      adds(tree()).send();
+      assert.equal(says(tree())?.note?.text, said);
+      assert.ok(reload(tree()));
+      assert.equal(says(tree())?.canDiscard, true);
+    });
+  });
+
+describe("Mail service", () => {
+  const land = () => new Promise((done) => setImmediate(done));
+  const had = { window: globalThis.window };
+  afterEach(() => {
+    unmountAll();
+    Object.assign(globalThis, had);
+  });
+
+  it("sends its form, so Enter in a field saves it", async () => {
+    Object.assign(globalThis, {
+      window: { addEventListener() {}, removeEventListener() {} },
+    });
+    const saves: Props[] = [];
+    const settings = {
+      host: "smtp.example.test",
+      port: 587,
+      security: "starttls",
+      username: "mailer",
+      from_name: "Sample Maintenance",
+      from_address: "maintenance@example.test",
+    };
+    const { tree } = mount(MailServicePage as Drawn["type"], {
+      session: sampleSession,
+      organisation: "Northfield Foods",
+      api: {
+        read: async () => ({
+          ok: true,
+          value: {
+            status: "on",
+            recipient: "admin@example.test",
+            settings,
+            password_saved: true,
+            lastSentAt: null,
+            lastFailure: null,
+          },
+        }),
+        save: (_: string, body: Props) => {
+          saves.push(body);
+          return new Promise(() => {});
+        },
+      },
+      timeZone: "America/Chicago",
+      online: true,
+      layout: "wide",
+      notify: () => {},
+      nav: {},
+      onStatus: () => {},
+      onDirty: () => {},
+      onSignedOut: () => {},
+      onRefused: () => {},
+    });
+    tree();
+    await land();
+    const form = () => one(tree(), "form");
+    const enter = () => form().props.onSubmit({ preventDefault: () => {} });
+    assert.equal(one(tree(), "SettingsFoot").props.form, form().props.id);
+    enter();
+    assert.equal(saves.length, 0, "nothing changed yet");
+
+    const host = elements(form())
+      .filter((element) => nameOf(element) === "MailRow")
+      .flatMap(({ props }) => elements(props.children({ id: "field" })))
+      .find(({ props }) => props.value === settings.host);
+    host?.props.onChange({ target: { value: "mail.example.test" } });
+    enter();
+    assert.deepEqual(
+      saves.map((body) => body.host),
+      ["mail.example.test"],
+    );
   });
 });

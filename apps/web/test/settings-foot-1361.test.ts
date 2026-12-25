@@ -93,6 +93,33 @@ describe("what the foot says", () => {
     assert.equal(view?.canDiscard, false);
   });
 
+  it("keeps saying what changed elsewhere, with or without a change of ours", () => {
+    const stale = "These settings changed.";
+    assert.deepEqual(footView({ ...still, stale }), {
+      note: { tone: "error", text: stale },
+      primary: "save",
+      canSave: false,
+      canDiscard: false,
+    });
+    const ours = { ...still, dirty: true, stale };
+    assert.deepEqual(footView({ ...ours, wrong: "Enter a name." }), {
+      note: { tone: "error", text: stale },
+      primary: "save",
+      canSave: false,
+      canDiscard: true,
+    });
+    assert.equal(footView({ ...ours, saving: true })?.primary, "saving");
+    // It can't be read again with no connection.
+    const offline = { ...still, stale, blocked: "No connection" };
+    assert.deepEqual(footView(offline), {
+      note: { tone: "quiet", text: "No connection" },
+      primary: "save",
+      canSave: false,
+      canDiscard: false,
+    });
+    assert.equal(footView({ ...offline, dirty: true })?.canDiscard, true);
+  });
+
   it("names what to put right first, then why the last save failed", () => {
     assert.deepEqual(
       footView({
