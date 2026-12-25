@@ -292,6 +292,7 @@ import {
   useShellStatus,
 } from "./ui";
 import { useJobWait } from "./use-job-wait.ts";
+import { useTapInTheClear, type WindowHandle } from "./window-leave.ts";
 
 type WorkOrderPageOpen = Extract<WorkOrderOpen, { kind: "page" }>;
 
@@ -1290,7 +1291,7 @@ function Frame({
   onOpenScreen,
   auditPlace,
   onAuditPlaceOpened,
-  pushTap,
+  pushTap: pressedTap = null,
   onPushTapOpened,
   onExportNoticeBottom,
   typesCount,
@@ -2073,6 +2074,11 @@ function Frame({
   }, [scrollTopAsked]);
   /** The tap whose site is opening; it carries on once `site.id` moves. */
   const tapSwitching = useRef<TapTarget | null>(null);
+  /** The purchase or transfer window. */
+  const notice = useRef<WindowHandle>(null);
+  const pushTap = useTapInTheClear(pressedTap, notice, () =>
+    onPushTapOpened?.(),
+  );
   useEffect(() => {
     if (!pushTap) return;
     const here = {
@@ -2971,6 +2977,38 @@ function Frame({
         });
     },
   });
+  // Over an open work order, whose page is a Modal too, it stands in that page.
+  const purchaseWindow = showingPurchase ? (
+    <PurchaseOrderNotice
+      ref={notice}
+      key={JSON.stringify([orderScope, purchaseNotice.target])}
+      api={purchaseNotice.api}
+      target={purchaseNotice.target}
+      siteId={site.id}
+      siteName={site.name}
+      timeZone={site.time_zone}
+      currency={site.currency}
+      prepare={
+        held.some((role) => can(role, "preparePurchases"))
+          ? parts?.api
+          : undefined
+      }
+      jobs={workOrders?.orders ?? []}
+      canReceive={held.some((role) => can(role, "recordPurchaseReceipt"))}
+      renderReceiptFab={(onPress, label) => (
+        <View style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}>
+          <Fab onPress={onPress} label={label} />
+        </View>
+      )}
+      online={status.connection === "online"}
+      onClose={closePurchase}
+      onOpenJob={(id) =>
+        notice.current?.dismiss(() =>
+          openHeldOrder({ kind: "page", id, returnLabel: tabLabels[tab] }),
+        )
+      }
+    />
+  ) : null;
   const scanFromRequests =
     !ios &&
     visibleMyRequests &&
@@ -3905,6 +3943,7 @@ function Frame({
           data={workData}
           open={workOrderOpen}
           ask={askParts}
+          over={purchaseWindow}
           renderPurchase={
             parts && purchaseOrder
               ? (shortage, close) => (
@@ -3975,6 +4014,7 @@ function Frame({
       ) : null}
       {showingTransfer ? (
         <TransferNotice
+          ref={notice}
           key={JSON.stringify([
             site.id,
             transferNotice.id,
@@ -3990,37 +4030,7 @@ function Frame({
           onClose={() => setTransferNotice(null)}
         />
       ) : null}
-      {showingPurchase ? (
-        <PurchaseOrderNotice
-          key={JSON.stringify([orderScope, purchaseNotice.target])}
-          api={purchaseNotice.api}
-          target={purchaseNotice.target}
-          siteId={site.id}
-          siteName={site.name}
-          timeZone={site.time_zone}
-          currency={site.currency}
-          prepare={
-            held.some((role) => can(role, "preparePurchases"))
-              ? parts?.api
-              : undefined
-          }
-          jobs={workOrders?.orders ?? []}
-          canReceive={held.some((role) => can(role, "recordPurchaseReceipt"))}
-          renderReceiptFab={(onPress, label) => (
-            <View
-              style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}
-            >
-              <Fab onPress={onPress} label={label} />
-            </View>
-          )}
-          online={status.connection === "online"}
-          onClose={closePurchase}
-          onOpenJob={(id) => {
-            closePurchase();
-            openHeldOrder({ kind: "page", id, returnLabel: tabLabels[tab] });
-          }}
-        />
-      ) : null}
+      {openOrderId === null ? purchaseWindow : null}
       <SiteSheet
         visible={showingSheet}
         session={session}

@@ -10,10 +10,18 @@ import {
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { AppState } from "react-native";
 import { SkeletonRows } from "../asset-types/ui";
 import { useShell } from "../shell/ui";
+import { useWindowLeave, type WindowHandle } from "../shell/window-leave.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
@@ -51,6 +59,7 @@ type ViewData =
   | { kind: "failed"; refused: boolean };
 
 export function PurchaseOrderNotice({
+  ref,
   api,
   target,
   siteId,
@@ -65,6 +74,7 @@ export function PurchaseOrderNotice({
   onClose,
   onOpenJob,
 }: {
+  ref?: Ref<WindowHandle>;
   api: PhonePurchases;
   target: PurchaseTarget | null;
   siteId: string;
@@ -286,6 +296,13 @@ export function PurchaseOrderNotice({
 
   const [allocatedReceiptUnconfirmed, setAllocatedReceiptUnconfirmed] =
     useState(false);
+  const { modal, leave: leaveFor } = useWindowLeave(onClose);
+  useImperativeHandle(ref, () => ({
+    dismiss(then) {
+      if (!allocatedReceiptUnconfirmed) leaveFor(then);
+      return !allocatedReceiptUnconfirmed;
+    },
+  }));
   const inner = useRef<(() => void) | null>(null);
   function back() {
     if (allocatedReceiptUnconfirmed) return;
@@ -576,7 +593,7 @@ export function PurchaseOrderNotice({
   }
 
   return (
-    <PurchaseWindow onBack={back}>
+    <PurchaseWindow modal={modal} onBack={back}>
       {page()}
       {receiptShortcut && android
         ? renderReceiptFab(openReceiptPicker, receivingCopy.open)

@@ -1,0 +1,306 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { receivingCopy } from "@hum/session";
+import type { WindowHandle } from "../src/shell/window-leave.ts";
+import { type Look, platforms, stage } from "./draw-part.ts";
+import { at } from "./phone-parts-1356-draw.ts";
+import {
+  as,
+  audit,
+  filter,
+  never,
+  type Show,
+  SITE,
+  service,
+} from "./phone-parts-1356-samples.ts";
+import {
+  onNotice,
+  shipment,
+  transferClient,
+} from "./phone-parts-1356-samples-moves.ts";
+import {
+  line,
+  list,
+  notice,
+  press,
+  ready,
+  receiving,
+  settle,
+  splitOrder,
+  type as write,
+} from "./phone-purchases-1357-samples.ts";
+import { heard, tap } from "./phone-requests-1358-draw.ts";
+import { h } from "./render-bar.ts";
+
+// #1363, point 14: a window opened from the app's root never came up on an
+// iPhone while another window was over the root: a printed label from a part,
+// a purchase from a work order, a pressed notification from a purchase or a
+// transfer. The window that is up now leaves first, or holds the next one.
+
+type Props = Record<string, unknown>;
+/** React Native's window: an iPhone says when one that was put away is gone. */
+function windows() {
+  let last: Props = {};
+  return {
+    Modal: (props: Props) => {
+      last = props;
+      return h("View", props.visible === false ? {} : props);
+    },
+    isUp: () => last.visible !== false,
+    gone() {
+      assert.equal(last.visible, false, "the window is still up");
+      (last.onDismiss as () => void)();
+    },
+  };
+}
+
+/** A part, opened from an asset's spare parts. */
+async function partOn(platform: (typeof platforms)[number]) {
+  const did: string[] = [];
+  const { gone, isUp, Modal } = windows();
+  const screen = at(
+    "PartRecordView",
+    "PartRecordModal",
+    {
+      visible: true,
+      siteId: SITE,
+      siteName: "Riverside plant",
+      session: as("Storekeeper"),
+      api: service(),
+      online: true,
+      initialPart: filter,
+      auditAccess: audit,
+      backLabel: "Asset",
+      onClose: () => did.push("closed"),
+      onPrintLabel: ([label]: { name: string }[]) =>
+        did.push(`the label of ${label?.name}`),
+      onSignedOut: () => {},
+    },
+    { platform, extra: { Modal } },
+  );
+  tap(await screen.show(), "QR label");
+  screen.now();
+  return { did, gone, isUp };
+}
+
+describe("a label printed from a part", () => {
+  it("opens on an iPhone once the part's window has gone", async () => {
+    const { did, gone, isUp } = await partOn("ios");
+    assert.equal(isUp(), false);
+    assert.deepEqual(did, []);
+    gone();
+    assert.deepEqual(did, ["closed", "the label of Oil filter"]);
+  });
+
+  it("opens over the part on Android", async () => {
+    const { did, isUp } = await partOn("android");
+    assert.equal(isUp(), true);
+    assert.deepEqual(did, ["the label of Oil filter"]);
+  });
+});
+
+const windowOf = () => ({ current: null as WindowHandle | null });
+/** The parts screen that `show` draws, kept there. */
+const kept = async (show: Show, look: Look) => {
+  let screen: ReturnType<typeof at> | undefined;
+  await show((...how) => {
+    screen = at(...how);
+    return screen;
+  }, look);
+  assert.ok(screen);
+  return screen;
+};
+/** Asks a window to leave for what a notification opens. */
+const leaveFor = (over: { current: WindowHandle | null }, did: string[]) => {
+  assert.ok(over.current);
+  return over.current.dismiss(() => did.push("the notification opens"));
+};
+
+describe("a window that a pressed notification finds open", () => {
+  for (const platform of platforms) {
+    const leaves = (
+      did: string[],
+      { isUp, gone }: ReturnType<typeof windows>,
+    ) => {
+      if (platform === "ios") {
+        assert.equal(isUp(), false);
+        assert.deepEqual(did, []);
+        gone();
+      }
+      assert.deepEqual(did, ["closed", "the notification opens"]);
+    };
+
+    it(`${platform}: a purchase leaves first`, async () => {
+      const did: string[] = [];
+      const over = windowOf();
+      const native = windows();
+      const shown = notice(
+        list(),
+        null,
+        { ref: over, onClose: () => did.push("closed") },
+        { Modal: native.Modal },
+      )(platform);
+      await settle(shown);
+      assert.equal(leaveFor(over, did), true);
+      shown.show();
+      leaves(did, native);
+    });
+
+    it(`${platform}: a purchase stays while nobody knows if its delivery was saved`, async () => {
+      const did: string[] = [];
+      const over = windowOf();
+      const native = windows();
+      const order = splitOrder(
+        { status: "dispatched" },
+        { lines: [line({ receiving: receiving({ history: [], due: 12 }) })] },
+      );
+      let sent = false;
+      const shown = notice(
+        {
+          allocatedOrder: () =>
+            ready(
+              sent ? { kind: "unreachable" } : { kind: "ok", value: order },
+            ),
+          receiveAllocated: () => {
+            sent = true;
+            return ready({ kind: "unreachable" });
+          },
+        },
+        { kind: "allocation", id: "split-1" },
+        { ref: over, onClose: () => did.push("closed") },
+        { Modal: native.Modal },
+      )(platform);
+      await settle(shown);
+      for (const step of [
+        press(receivingCopy.open),
+        write(receivingCopy.packs, "2"),
+        press(receivingCopy.review),
+        press(receivingCopy.record),
+      ]) {
+        step(shown);
+        await settle(shown);
+      }
+      assert.ok(heard(shown.drawn).includes(receivingCopy.unconfirmed));
+      assert.equal(leaveFor(over, did), false);
+      shown.show();
+      assert.equal(native.isUp(), true);
+      assert.deepEqual(did, []);
+    });
+
+    it(`${platform}: a transfer leaves first`, async () => {
+      const did: string[] = [];
+      const over = windowOf();
+      const native = windows();
+      const screen = await kept(
+        onNotice({}, { ref: over, onClose: () => did.push("closed") }),
+        { platform, extra: { Modal: native.Modal } },
+      );
+      assert.equal(leaveFor(over, did), true);
+      screen.now();
+      leaves(did, native);
+    });
+
+    it(`${platform}: a transfer stays while it is sent`, async () => {
+      const did: string[] = [];
+      const over = windowOf();
+      const native = windows();
+      const cost = {
+        original_currency: "CAD",
+        receiving_currency: "USD",
+        original_value: "36.00",
+        rate: null,
+        converted_value: null,
+      };
+      const screen = await kept(
+        onNotice(
+          {
+            lookup: async () => shipment({ needs_rate: true, cost }),
+            transfers: transferClient({
+              rate: () => ({ id: "rate" }),
+              send: never,
+            }),
+          },
+          {
+            ref: over,
+            onClose: () => did.push("closed"),
+            session: as("Manager"),
+          },
+          ["USD per CAD", "0.74"],
+          "Record shipment rate",
+        ),
+        { platform, extra: { Modal: native.Modal } },
+      );
+      assert.equal(leaveFor(over, did), false);
+      screen.now();
+      assert.equal(native.isUp(), true);
+      assert.deepEqual(did, []);
+    });
+  }
+});
+
+/** The shell, as far as a pressed notification goes. */
+function pressed(over: WindowHandle | null) {
+  const stays: string[] = [];
+  const drawn = stage("../test/window-leaves-first-probe.tsx", "PressedTap");
+  const window = { current: over };
+  return {
+    stays,
+    window,
+    opens: (tap: { opens: string } | null) =>
+      heard(
+        drawn({ tap, over: window, onStays: () => stays.push("dropped") }),
+      ).join(),
+  };
+}
+
+describe("a pressed notification", () => {
+  it("opens at once when no window is over the shell", () => {
+    const { opens } = pressed(null);
+    assert.equal(opens({ opens: "a part" }), "a part");
+    assert.equal(opens(null), "nothing");
+  });
+
+  it("opens once the window over the shell has gone, and only the last one pressed", () => {
+    let then = () => {};
+    const { opens, stays, window } = pressed({
+      dismiss(next) {
+        then = next;
+        return true;
+      },
+    });
+    assert.equal(opens({ opens: "a part" }), "nothing");
+    const last = { opens: "a job" };
+    assert.equal(opens(last), "nothing");
+    window.current = null;
+    then();
+    assert.equal(opens(last), "a job");
+    assert.deepEqual(stays, []);
+  });
+
+  it("is dropped when the window has to stay", () => {
+    const { opens, stays } = pressed({ dismiss: () => false });
+    assert.equal(opens({ opens: "a part" }), "nothing");
+    assert.deepEqual(stays, ["dropped"]);
+  });
+});
+
+it("gives the shell's windows their place", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+  const shell = source("shell/PhoneShell.tsx");
+  // A purchase stands in an open work order's own window, or in the shell.
+  assert.match(shell, /\{openOrderId === null \? purchaseWindow : null\}/);
+  assert.match(shell, /<WorkOrderScreens\s[^>]*?over=\{purchaseWindow\}/);
+  assert.match(
+    source("work-orders/WorkOrdersScreen.tsx"),
+    /\{over\}\s*\{ask\?\.panel\}\s*<\/Modal>/,
+  );
+  // Both windows can be asked to leave, and a pressed notification asks.
+  for (const name of ["PurchaseOrderNotice", "TransferNotice"])
+    assert.match(shell, new RegExp(`<${name}\\s+ref=\\{notice\\}`));
+  assert.match(
+    shell,
+    /const pushTap = useTapInTheClear\(pressedTap, notice, \(\) =>\s*onPushTapOpened\?\.\(\),?\s*\)/,
+  );
+});

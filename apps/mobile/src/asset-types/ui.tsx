@@ -25,6 +25,7 @@ import {
   Animated,
   KeyboardAvoidingView,
   Modal,
+  type ModalProps,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -1262,6 +1263,7 @@ export function FormSheet({
   scroll,
   scrollY,
   footer,
+  modal = { visible: true },
   children,
 }: {
   title: string;
@@ -1284,6 +1286,8 @@ export function FormSheet({
   scroll?: Ref<ScrollViewInstance>;
   scrollY?: { current: number };
   footer?: ReactNode;
+  /** From `useWindowLeave`, for one that makes way for another. */
+  modal?: Pick<ModalProps, "visible" | "onDismiss">;
   children: ReactNode;
 }) {
   const { colors, platform, scheme, reduceMotion, fontScale } = useShell();
@@ -1354,7 +1358,7 @@ export function FormSheet({
   if (ios)
     return (
       <Modal
-        visible
+        {...modal}
         animationType={reduceMotion ? "none" : "slide"}
         presentationStyle={fullScreenOnIOS ? "fullScreen" : "formSheet"}
         onRequestClose={onClose}

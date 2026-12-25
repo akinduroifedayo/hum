@@ -684,6 +684,7 @@ export function WorkOrderScreens({
   data,
   open,
   ask,
+  over,
   pmVersion,
   renderPurchase,
   onOpen,
@@ -695,6 +696,8 @@ export function WorkOrderScreens({
   open: WorkOrderOpen;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
+  /** The shell's window over the order page, which draws it for the same reason. */
+  over: ReactNode;
   pmVersion: PmVersionPage | null;
   renderPurchase?:
     | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
@@ -764,6 +767,7 @@ export function WorkOrderScreens({
       data={data}
       order={order}
       ask={ask}
+      over={over}
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
@@ -835,6 +839,7 @@ function WorkOrderPage({
   data,
   order,
   ask,
+  over,
   fromToday,
   fromInbox,
   fromPm,
@@ -853,6 +858,7 @@ function WorkOrderPage({
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   ask: AskParts | null;
+  over: ReactNode;
   fromToday?: true;
   fromInbox?: true;
   fromPm?: string;
@@ -2899,6 +2905,7 @@ function WorkOrderPage({
             back: { label: order.code ?? pmCopy.openWorkOrder, onPress: back },
           })
         : null}
+      {over}
       {ask?.panel}
     </Modal>
   );

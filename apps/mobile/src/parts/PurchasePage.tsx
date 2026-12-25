@@ -1,7 +1,13 @@
 import { transferWords } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import type { ReactNode, RefObject } from "react";
-import { Modal, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import {
+  Modal,
+  type ModalProps,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { BusyForm, Note } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { SheetScrollView } from "../shell/DetentSheet";
@@ -169,10 +175,13 @@ export function PurchasePage({
 /** The window the pages stand in: a sheet, or the whole display. */
 export function PurchaseWindow({
   whole = false,
+  modal = { visible: true },
   onBack,
   children,
 }: {
   whole?: boolean;
+  /** From `useWindowLeave`, for one that makes way for another. */
+  modal?: Pick<ModalProps, "visible" | "onDismiss">;
   onBack: () => void;
   children: ReactNode;
 }) {
@@ -180,7 +189,7 @@ export function PurchaseWindow({
   const android = platform === "android";
   return (
     <Modal
-      visible
+      {...modal}
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={whole ? "fullScreen" : "pageSheet"}
       statusBarTranslucent={android}

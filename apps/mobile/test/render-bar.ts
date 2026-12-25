@@ -253,6 +253,7 @@ const shared = [
   "work-orders/PartCards.tsx",
   "home/HomeParts.tsx",
   "work-orders/WorkOrderRow.tsx",
+  "shell/window-leave.ts",
 ];
 
 /** React's list helpers: a flat array, with nothing for null and false. */
@@ -312,6 +313,17 @@ function compiler(
     useEffect: hooks.useEffect,
     // Effects run as the render commits, so a layout effect is one too.
     useLayoutEffect: hooks.useEffect,
+    useImperativeHandle: (
+      ref: { current: unknown } | undefined,
+      make: () => unknown,
+    ) =>
+      hooks.useEffect(() => {
+        if (!ref) return;
+        ref.current = make();
+        return () => {
+          ref.current = null;
+        };
+      }),
     useCallback: hooks.useCallback,
     useMemo: hooks.useMemo,
     useReducer: <S, A>(reduce: (state: S, action: A) => S, init: S) => {
