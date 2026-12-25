@@ -24,6 +24,8 @@ export interface FormCase {
   field?: string;
   /** What a person changes in it. */
   change: (screen: Screen) => Promise<unknown>;
+  /** Changes it, then puts back what it opened with. */
+  undo?: (screen: Screen) => Promise<unknown>;
   /** Sends it to a server that never answers. */
   send?: (screen: Screen) => Promise<unknown>;
   /** What the question says is lost. */

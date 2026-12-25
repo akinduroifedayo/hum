@@ -1343,6 +1343,7 @@ export const forms: Record<string, FormCase> = {
       await screen.tap("+ Bin");
       await screen.type("New bin name", "A-09");
     },
+    undo: tap("+ Bin", "A-01"),
     send: tap("Save"),
     body: NEW,
     refused: () => ({

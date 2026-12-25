@@ -142,6 +142,8 @@ export function PhoneAllocatedOrder({
     setReview(undefined);
   }, [site, id]);
   const [busy, setBusy] = useState(false);
+  /** What is being saved, where Hum isn't only checking the new terms. */
+  const [saving, setSaving] = useState<"terms" | "decision" | null>(null);
   const write = useRef<AbortController | null>(null);
   useEffect(() => () => write.current?.abort(), []);
   useEffect(() => {
@@ -165,10 +167,14 @@ export function PhoneAllocatedOrder({
   /** Whether the delivery open over the order has changed. */
   const [delivered, setDelivered] = useState(false);
   // While the order is read again the reason is still here to be lost.
-  const decides = !record || record.available_actions.length > 0;
-  const saving = busy && (!draft || review !== undefined);
+  const decides = record
+    ? record.available_actions.length > 0
+    : failed !== "refused";
   useFormChanged(
-    over ? delivered : !saving && (amended || (decides && reasoned)),
+    over
+      ? delivered
+      : (amended && saving !== "terms") ||
+          (decides && reasoned && saving !== "decision"),
     onChanged,
   );
   useEffect(() => {
@@ -196,6 +202,7 @@ export function PhoneAllocatedOrder({
     const controller = new AbortController();
     write.current = controller;
     setBusy(true);
+    setSaving(save ? "terms" : null);
     setOutcome(null);
     let problem: string | null = null;
     if (save && review) {
@@ -230,6 +237,7 @@ export function PhoneAllocatedOrder({
     if (controller.signal.aborted) return;
     write.current = null;
     setBusy(false);
+    setSaving(null);
     if (problem) {
       setOutcome({ text: problem, problem: true });
       setReview(undefined);
@@ -250,6 +258,7 @@ export function PhoneAllocatedOrder({
     const controller = new AbortController();
     write.current = controller;
     setBusy(true);
+    setSaving("decision");
     setOutcome(null);
     const answer = await api.decideAllocation(
       site,
@@ -264,6 +273,7 @@ export function PhoneAllocatedOrder({
     if (controller.signal.aborted) return;
     write.current = null;
     setBusy(false);
+    setSaving(null);
     if (answer.kind === "ok") setReason("");
     else setOutcome({ text: changeProblem(answer.kind), problem: true });
     setSentReason(answer.kind === "unreachable" ? reason : null);

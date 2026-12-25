@@ -218,7 +218,7 @@ export function PurchaseDraftScreen({
   const [operation] = useState(() => newDeviceId());
   // The covered draft sent last, while nobody knows whether it was saved.
   const [unanswered, setUnanswered] = useState<NewPurchaseRequest>();
-  const saving = busy && problem === null;
+  const [saving, setSaving] = useState(false);
   useFormChanged(!saving && changed, onChanged);
   useEffect(() => () => writing.current?.abort(), []);
   useEffect(() => {
@@ -410,6 +410,7 @@ export function PurchaseDraftScreen({
     const controller = new AbortController();
     writing.current = controller;
     setBusy(true);
+    setSaving(true);
     setProblem(null);
     const body = resend ?? request;
     const response =
@@ -430,6 +431,7 @@ export function PurchaseDraftScreen({
     if (controller.signal.aborted) return;
     writing.current = null;
     setBusy(false);
+    setSaving(false);
     if (response.kind === "ok") return onSave(response.value);
     setSent(response.kind === "unreachable" ? draft : null);
     if (coveredDraft && response.kind === "refused") {

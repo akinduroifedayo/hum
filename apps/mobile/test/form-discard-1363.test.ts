@@ -54,7 +54,7 @@ const closesAtOnce = (closed: () => boolean, exit: string) => {
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
     for (const [name, form] of Object.entries(forms)) {
-      const { send, elsewhere, unanswered, refused } = form;
+      const { send, elsewhere, unanswered, refused, undo } = form;
       it(`${name}, ${platform}, changed`, () =>
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
           await form.change(screen);
@@ -68,6 +68,13 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
           leave();
           closesAtOnce(closed, exit);
         }));
+      if (undo)
+        it(`${name}, ${platform}, changed back`, () =>
+          each(form, { platform }, async ({ screen, closed }, leave, exit) => {
+            await undo(screen);
+            leave();
+            closesAtOnce(closed, exit);
+          }));
       if (elsewhere)
         it(`${name}, ${platform}, untouched while someone else changed it`, () =>
           each(form, { platform }, async ({ screen, closed }, leave, exit) => {
