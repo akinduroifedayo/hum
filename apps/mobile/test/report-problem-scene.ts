@@ -102,13 +102,18 @@ type Listener = (event: unknown) => void;
 type HostRef = {
   current: {
     node: Node;
+    /** Its path among the drawn parts. */
+    host: string;
     measureLayout: (relative: unknown, done: Measured) => void;
   } | null;
 };
 type Layout = { nativeEvent: { layout: { height: number } } };
 type Measured = (x: number, y: number, width: number, height: number) => void;
 
-/** A context: its Provider sets the value its subtree reads, as drawn. */
+/**
+ * A context: its Provider sets the value its subtree reads, as drawn, and
+ * what is drawn after it reads the one round it again.
+ */
 function context<T>(fallback: T) {
   const ctx = {
     current: fallback,
@@ -116,8 +121,15 @@ function context<T>(fallback: T) {
       ctx.current = fallback;
     },
     Provider: function Provider(props: { value: T; children: unknown }) {
+      const around = ctx.current;
       ctx.current = props.value;
-      return props.children;
+      return [
+        props.children,
+        h(function After() {
+          ctx.current = around;
+          return null;
+        }),
+      ];
     },
   };
   return ctx;
@@ -126,19 +138,23 @@ function context<T>(fallback: T) {
 /**
  * React Native's Keyboard, as on-the-spot-scene.ts: iOS sends
  * will-change-frame then will-show or will-hide; Android did-show and
- * did-hide only.
+ * did-hide only. `coming` and `come` are an iPhone's keyboard taking its time:
+ * React Native calls it visible, and says where it is, only once it has come.
  */
 function keyboardOf(platform: Platform, phone: Phone) {
   const listeners = new Map<string, Set<Listener>>();
-  let metrics: {
-    screenX: number;
-    screenY: number;
-    width: number;
-    height: number;
-  } | null = null;
+  const top = phone.height - phone.keyboard;
+  const up = {
+    screenX: 0,
+    screenY: top,
+    width: phone.width,
+    height: phone.keyboard,
+  };
+  let metrics: typeof up | null = null;
+  let takes = platform === "ios" ? 250 : 0;
   const emit = (name: string, screenY: number, height: number) => {
     const event = {
-      duration: platform === "ios" ? 250 : 0,
+      duration: takes,
       easing: "keyboard",
       endCoordinates: { screenX: 0, screenY, width: phone.width, height },
     };
@@ -155,14 +171,18 @@ function keyboardOf(platform: Platform, phone: Phone) {
       listeners.set(name, set);
       return { remove: () => set.delete(listener) };
     },
+    top,
+    coming() {
+      takes = iphoneKeyboardMs;
+      emit("keyboardWillChangeFrame", top, phone.keyboard);
+      emit("keyboardWillShow", top, phone.keyboard);
+    },
+    come() {
+      metrics = up;
+      emit("keyboardDidShow", top, phone.keyboard);
+    },
     show() {
-      const top = phone.height - phone.keyboard;
-      metrics = {
-        screenX: 0,
-        screenY: top,
-        width: phone.width,
-        height: phone.keyboard,
-      };
+      metrics = up;
       if (platform === "ios") {
         emit("keyboardWillChangeFrame", top, phone.keyboard);
         emit("keyboardWillShow", top, phone.keyboard);
@@ -177,6 +197,26 @@ function keyboardOf(platform: Platform, phone: Phone) {
       } else emit("keyboardDidHide", phone.height, 0);
     },
   };
+}
+
+/** Measured on an iPhone 17 (#1363): how long its keyboard takes to come... */
+const iphoneKeyboardMs = 383;
+/** ...and how long after it starts the body is laid out at its new height. */
+const layoutComesMs = 100;
+const frameMs = 1000 / 60;
+
+/** The `Modal` a drawn host is in, as a walk up React Native's tree finds it. */
+const modals = new Map<string, { tagName: string; parentElement: unknown }>();
+function modalOf(path: string): unknown {
+  const end = path.lastIndexOf("/Modal>");
+  if (end < 0) return null;
+  const at = path.slice(0, end);
+  const known = modals.get(at) ?? {
+    tagName: "RN:ModalHostView",
+    parentElement: modalOf(at),
+  };
+  modals.set(at, known);
+  return known;
 }
 
 export interface Scene {
@@ -194,6 +234,16 @@ export interface Scene {
    * starts still in flight, its onScroll not sent, before it lands.
    */
   keyboardUp(held?: number): Drawn;
+  /**
+   * With `clock`, an iPhone's keyboard sets off, and the body is laid out at
+   * its new height while the native scroll view still has its old one.
+   */
+  keyboardComing(): Drawn;
+  /**
+   * ...and has come, the native scroll view after it, and all is at rest.
+   * `meanwhile` happens between the two.
+   */
+  keyboardCome(meanwhile?: () => void): Drawn;
   keyboardDown(): Drawn;
   /** Taps the grabber, as a person does to take the sheet from half to full. */
   grabber(): Drawn;
@@ -246,6 +296,8 @@ export function reportScene({
   name = "ReportProblemSheet",
   props: given,
   more = {},
+  files = [],
+  clock,
 }: {
   platform: Platform;
   fontScale: number;
@@ -266,6 +318,15 @@ export function reportScene({
   props?: Record<string, unknown>;
   /** Stand-ins its own file needs. */
   more?: Record<string, unknown>;
+  /** More source files whose functions are drawn as shipped. */
+  files?: string[];
+  /**
+   * Runs the test's mocked clock. With it an iPhone's keyboard takes its time
+   * (#1363): the layout comes first, `keyboardDidShow` next, and the native
+   * scroll view has its new height only once its own animation has ended, so
+   * until then a scroll goes no further than the old height lets it.
+   */
+  clock?: (ms: number) => void;
 }): Scene {
   let activatePan: () => void;
   let panTouch: (down: boolean) => void;
@@ -304,6 +365,7 @@ export function reportScene({
     {
       host: HostRef;
       props: {
+        multiline?: boolean;
         onFocus?: () => void;
         onBlur?: () => void;
         onChangeText?: (s: string) => void;
@@ -311,6 +373,8 @@ export function reportScene({
     }
   >();
   let focused: string | null = null;
+  /** The height the native scroll view still has while it animates. */
+  let heldHeight: number | null = null;
   const focusedInput = () =>
     focused === null ? undefined : inputs.get(focused);
   let scroller: {
@@ -321,8 +385,18 @@ export function reportScene({
     land: () => boolean;
     focused: () => void;
     bubbled: () => void;
+    dragged: () => void;
+    height: () => number | null;
+    keyboardMoves: (top: number | null) => void;
     scrollEnabled: boolean;
   } | null = null;
+  /** A host with its place in React Native's tree, for `parentElement`. */
+  const inTree = (host: HostRef) =>
+    host.current &&
+    Object.defineProperty(host.current, "parentElement", {
+      configurable: true,
+      value: modalOf(host.current.host),
+    });
   const measured = (host: HostRef, done: Measured) => {
     if (!host.current) return;
     const f = frame(host.current.node);
@@ -389,8 +463,6 @@ export function reportScene({
       setAccessibilityFocus: () => {},
     },
     SheetScroll,
-    // A page of its own, outside a DetentSheet, scrolls like any page.
-    outsideSheet: { scrollEnabled: true, onScroll: () => {} },
     BarScope,
     SheetOpening,
     FieldReveal,
@@ -488,6 +560,8 @@ export function reportScene({
       children: unknown;
       onScroll?: (e: unknown) => void;
       onFocus?: () => void;
+      onScrollBeginDrag?: () => void;
+      automaticallyAdjustKeyboardInsets?: boolean;
       scrollEnabled?: boolean;
       contentOffset?: { y: number };
       ref?: unknown;
@@ -507,6 +581,7 @@ export function reportScene({
           field: number;
           flight: number | null;
           late: number | null;
+          inset: number;
         } | null;
       };
       was.current ??= {
@@ -516,6 +591,7 @@ export function reportScene({
         field: 0,
         flight: null,
         late: null,
+        inset: 0,
       };
       const seen = was.current;
       seen.offset = offset;
@@ -535,7 +611,8 @@ export function reportScene({
         if (!host.current || !content.current) return;
         const max = Math.max(
           content.current.node.getComputedHeight() -
-            host.current.node.getComputedHeight(),
+            (heldHeight ?? host.current.node.getComputedHeight()) +
+            seen.inset,
           0,
         );
         const to = Math.min(Math.max(y, 0), max);
@@ -588,7 +665,28 @@ export function reportScene({
         measureInWindow: (done) => measured(host, done),
         measureLayout: (relative, done) =>
           host.current?.measureLayout(relative, done),
-        getInnerViewRef: () => content.current,
+        getInnerViewRef: () => inTree(content),
+        dragged: () => props.onScrollBeginDrag?.(),
+        height: () => seen.height,
+        // An iPhone's scroll view that keeps itself clear of the keyboard
+        // (_keyboardWillChangeFrame): room under its content, and the line in
+        // use brought just over the keyboard.
+        keyboardMoves(top) {
+          if (!ios || !props.automaticallyAdjustKeyboardInsets) return;
+          if (!host.current) return;
+          const box = frame(host.current.node);
+          seen.inset = top === null ? 0 : Math.max(box.y + box.height - top, 0);
+          // A field of one line comes whole; a longer one, to its last line.
+          const input = focusedInput();
+          const path = input?.host.current?.host ?? "";
+          const mine = modalOf(path) === modalOf(host.current.host);
+          const ends = (input?.props.multiline ? caret() : child())?.bottom;
+          const past =
+            top === null || !mine || ends === undefined || !content.current
+              ? 0
+              : frame(content.current.node).y + ends - top;
+          scrollTo({ y: seen.offset + Math.max(past, 0), animated: false });
+        },
         land() {
           if (seen.flight === null) return false;
           const to = seen.flight;
@@ -635,7 +733,7 @@ export function reportScene({
           return;
         }
         if (!ios || tall >= old) return;
-        const most = Math.max(tall - seen.height, 0);
+        const most = Math.max(tall - seen.height + seen.inset, 0);
         if (seen.offset <= most) return;
         move(most);
         seen.late = most;
@@ -702,8 +800,9 @@ export function reportScene({
         State: {
           currentlyFocusedInput: () => {
             const input = focusedInput();
-            return input
+            return input?.host.current
               ? {
+                  parentElement: modalOf(input.host.current.host),
                   measureInWindow: (done: Measured) =>
                     measured(input.host, done),
                   measureLayout: (relative: unknown, done: Measured) =>
@@ -728,6 +827,7 @@ export function reportScene({
     "shell/frame.tsx",
     "shell/focus-reveal.ts",
     "work-orders/blocks.tsx",
+    ...files,
   ]);
   const props = given ?? {
     origin: "qr",
@@ -758,6 +858,36 @@ export function reportScene({
     throw new Error("the body's scroll never settled");
   };
   const current = () => last ?? show();
+  /** Sends a focused input's event to the views around it, inmost first. */
+  const bubble = (name: "onFocus" | "onBlur", input: HostRef) => {
+    const from = input.current?.host;
+    if (from === undefined) return;
+    const around = current()
+      .parts.filter(
+        ({ type, props: { [name]: on }, path }) =>
+          type === "View" &&
+          typeof on === "function" &&
+          path !== from &&
+          from.startsWith(path),
+      )
+      .sort((a, b) => b.path.length - a.path.length);
+    for (const { props: on } of around) (on[name] as () => void)();
+  };
+  const leave = () => {
+    const input = focusedInput();
+    focused = null;
+    input?.props.onBlur?.();
+    if (input) bubble("onBlur", input.host);
+  };
+  /** Time passes, each frame drawn and its scrolls landed. */
+  const wait = (ms: number) => {
+    if (!clock) throw new Error("the scene has no clock");
+    for (let left = ms; left > 0; left -= frameMs) {
+      clock(Math.min(left, frameMs));
+      show();
+    }
+    return current();
+  };
   const grabberPart = () => {
     const part = current().parts.find(
       (p) =>
@@ -782,11 +912,33 @@ export function reportScene({
     listeners: keyboard.count,
     keyboardUp(held = 0) {
       current();
+      if (ios && clock) {
+        this.keyboardComing();
+        return this.keyboardCome();
+      }
+      scroller?.keyboardMoves(keyboard.top);
       keyboard.show();
       return show(held);
     },
+    keyboardComing() {
+      current();
+      heldHeight = scroller?.height() ?? null;
+      scroller?.keyboardMoves(keyboard.top);
+      keyboard.coming();
+      clock?.(layoutComesMs);
+      return show();
+    },
+    keyboardCome(meanwhile) {
+      wait(iphoneKeyboardMs - layoutComesMs);
+      keyboard.come();
+      meanwhile?.();
+      wait(layoutComesMs + frameMs);
+      heldHeight = null;
+      return wait(iphoneKeyboardMs);
+    },
     keyboardDown() {
       current();
+      scroller?.keyboardMoves(null);
       keyboard.hide();
       return show();
     },
@@ -815,6 +967,7 @@ export function reportScene({
       current();
       if (!scroller?.scrollEnabled)
         throw new Error("the body doesn't scroll at half");
+      scroller.dragged();
       scroller.scrollTo({ y, animated: false });
       return show();
     },
@@ -822,18 +975,18 @@ export function reportScene({
       current();
       const input = inputs.get(label);
       if (!input) throw new Error(`no input ${label}`);
+      if (focused !== null && focused !== label) leave();
       focused = label;
       scroller?.focused();
       input.props.onFocus?.();
       // A TextInput's focus event bubbles to the views around it.
+      bubble("onFocus", input.host);
       scroller?.bubbled();
       return show();
     },
     blur() {
       current();
-      const input = focusedInput();
-      focused = null;
-      input?.props.onBlur?.();
+      leave();
       return show();
     },
     type(text) {
