@@ -18,7 +18,6 @@ import {
 import { Badge } from "@/badge.tsx";
 import { Switch } from "@/switch.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
-import { Field } from "../auth/Field.tsx";
 import type { RequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy as words } from "../request-links-copy.ts";
 import {
@@ -34,8 +33,11 @@ import {
   sortedCodes,
   withCode,
 } from "../request-links-model.ts";
+import { SettingsFoot } from "../settings/SettingsFoot.tsx";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import type { SitesApi } from "../sites-api.ts";
@@ -97,7 +99,10 @@ export function RequestLinksPage({
   const site = currentSite(session);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [draft, setDraft] = useState<RequestLinksDraft | null>(null);
-  const [errors, setErrors] = useState<LimitErrors>({});
+  /** The limit the server refused, until it is changed. */
+  const [refusedLimit, setRefusedLimit] = useState<LimitErrors>({});
+  /** Saves that came back with a wrong limit. */
+  const [tried, setTried] = useState(0);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
@@ -111,6 +116,11 @@ export function RequestLinksPage({
   const drawerId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const codesRowRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const formId = `${drawerId}-form`;
+  useLayoutEffect(() => {
+    if (tried) focusFirstWrong(formRef.current);
+  }, [tried]);
 
   const refuse = useCallback(
     (error: string) => {
@@ -151,6 +161,10 @@ export function RequestLinksPage({
 
   const saved = load.kind === "loaded" ? load.saved : null;
   const dirty = saved !== null && draft !== null && isDirty(draft, saved);
+  const built = saved && draft ? draftChanges(draft, saved) : null;
+  const check = useFieldCheck(built && !built.ok ? built.errors : {});
+  const errors: LimitErrors = { ...check.problems, ...refusedLimit };
+  const wrong = Object.keys(errors).length;
 
   const leaveStay = useRef<(() => void) | null>(null);
   const askToLeave = useCallback((leave: () => void, stay?: () => void) => {
@@ -186,14 +200,14 @@ export function RequestLinksPage({
 
   const requesters = load.kind === "loaded" ? load.requesters : 0;
   const save = async (confirmed = false) => {
-    if (!saved || !draft) return;
-    const built = draftChanges(draft, saved);
+    if (!saved || !draft || !built) return;
+    setFailed(null);
     if (!built.ok) {
-      setErrors(built.errors);
+      check.askAll();
+      setTried((times) => times + 1);
       return;
     }
-    setErrors({});
-    setFailed(null);
+    setRefusedLimit({});
     if (Object.keys(built.changes).length === 0) return;
     const turningOff =
       saved.request_sign_in_required && !draft.request_sign_in_required;
@@ -249,7 +263,8 @@ export function RequestLinksPage({
       const field = result.error.field;
       if (field in REQUEST_LIMIT_RANGE) {
         const { min, max } = REQUEST_LIMIT_RANGE[field as LimitField];
-        setErrors({ [field]: words.outOfRange(min, max) });
+        setRefusedLimit({ [field]: words.outOfRange(min, max) });
+        setTried((times) => times + 1);
         return;
       }
     }
@@ -292,6 +307,8 @@ export function RequestLinksPage({
     />
   );
   const counts = codes.kind === "loaded" ? codeCounts(codes.codes) : null;
+  const offlineNote =
+    !online && saved ? <OfflineNote body={words.offlineBody} /> : null;
 
   return (
     <>
@@ -376,50 +393,63 @@ export function RequestLinksPage({
                 <p>{words.refusedBody(site.name)}</p>
               </div>
             </div>
-          ) : !online && saved ? (
-            <OfflineNote body={words.offlineBody} />
           ) : null}
+          <div className="sites-title">
+            <h1 className="hum-type-title-page">
+              {showCodes ? words.qrCodes : words.requestLinks}
+            </h1>
+            {showCodes ? null : (
+              <p className="hum-type-body">{words.scope(site.name)}</p>
+            )}
+          </div>
           {refused ? null : load.kind === "failed" ? (
-            <LoadFailed
-              title={words.loadFailed}
-              body={online ? statesCopy.serverBody : words.loadOfflineBody}
-              offline={!online}
-              onRetry={() => {
-                setLoad({ kind: "loading" });
-                read();
-              }}
-            />
-          ) : showCodes ? (
-            <CodeList
-              codes={codes}
-              api={api}
-              online={online}
-              notify={notify}
-              onChanged={(code) =>
-                setCodes((was) =>
-                  was.kind === "loaded"
-                    ? { kind: "loaded", codes: withCode(was.codes, code) }
-                    : was,
-                )
-              }
-              onRefused={refuse}
-              onRetry={read}
-            />
-          ) : (
-            <>
-              <div className="sites-title">
-                <h1 className="hum-type-title-page">{words.requestLinks}</h1>
-                <p className="hum-type-body">{words.scope(site.name)}</p>
+            <div className="settings-page">
+              <div className="form-panel">
+                <LoadFailed
+                  title={words.loadFailed}
+                  body={online ? statesCopy.serverBody : words.loadOfflineBody}
+                  offline={!online}
+                  onRetry={() => {
+                    setLoad({ kind: "loading" });
+                    read();
+                  }}
+                />
               </div>
-              <form
-                className="ai-section req-settings"
-                aria-busy={!draft}
-                aria-label={draft ? undefined : words.loading}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void save();
-                }}
-              >
+            </div>
+          ) : showCodes ? (
+            <div className="settings-page">
+              {offlineNote}
+              <CodeList
+                codes={codes}
+                api={api}
+                online={online}
+                notify={notify}
+                onChanged={(code) =>
+                  setCodes((was) =>
+                    was.kind === "loaded"
+                      ? { kind: "loaded", codes: withCode(was.codes, code) }
+                      : was,
+                  )
+                }
+                onRefused={refuse}
+                onRetry={read}
+              />
+            </div>
+          ) : (
+            <form
+              ref={formRef}
+              id={formId}
+              className="settings-page"
+              aria-busy={!draft}
+              aria-label={draft ? undefined : words.loading}
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (dirty && online && !saving) void save();
+              }}
+            >
+              {offlineNote}
+              <section className="form-panel">
                 <div className="ai-row ai-switch-row">
                   <label
                     id={`${drawerId}-sign-in-label`}
@@ -447,47 +477,73 @@ export function RequestLinksPage({
                     )}
                   </div>
                 </div>
-                <h2 className="ai-group">{words.limits}</h2>
+              </section>
+              <section
+                className="form-panel"
+                aria-labelledby={`${drawerId}-limits`}
+              >
+                <h2 id={`${drawerId}-limits`}>{words.limits}</h2>
                 {LIMIT_FIELDS.map((field) => {
                   const { min, max } = REQUEST_LIMIT_RANGE[field];
+                  const id = `${drawerId}-${field}`;
+                  const error = errors[field];
+                  const help = !error || error === words.whole;
                   return (
-                    <div key={field} className="req-limit">
-                      <Field
-                        label={LIMIT_LABEL[field]}
-                        help={
-                          errors[field] && errors[field] !== words.whole
-                            ? ""
-                            : words.range(min, max)
-                        }
-                        error={errors[field] ?? null}
-                      >
-                        {(control) =>
-                          draft ? (
-                            <input
-                              {...control}
-                              className="hum-input auth-input req-limit-input"
-                              inputMode="numeric"
-                              value={draft[field]}
-                              disabled={saving}
-                              onChange={(event) => {
-                                setDraft({
-                                  ...draft,
-                                  [field]: event.target.value,
-                                });
-                                setErrors(({ [field]: _, ...rest }) => rest);
-                              }}
-                            />
-                          ) : (
-                            <span
-                              className="hum-skeleton"
-                              style={{ width: 96 }}
-                            />
-                          )
-                        }
-                      </Field>
+                    <div key={field} className="ai-row">
+                      <div className="ai-row-text">
+                        <label className="ai-row-label" htmlFor={id}>
+                          {LIMIT_LABEL[field]}
+                        </label>
+                        {error ? (
+                          <span
+                            id={`${id}-error`}
+                            className="hum-field-error"
+                            role="alert"
+                          >
+                            {error}
+                          </span>
+                        ) : null}
+                        {help ? (
+                          <span id={`${id}-help`} className="ai-row-detail">
+                            {words.range(min, max)}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="ai-lane is-field">
+                        {draft ? (
+                          <input
+                            id={id}
+                            className="hum-input req-limit-input"
+                            inputMode="numeric"
+                            aria-invalid={error ? true : undefined}
+                            aria-describedby={[
+                              error && `${id}-error`,
+                              help && `${id}-help`,
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            value={draft[field]}
+                            disabled={saving}
+                            onBlur={(event) =>
+                              check.leave(field, event, event.target.value)
+                            }
+                            onChange={(event) => {
+                              setDraft({
+                                ...draft,
+                                [field]: event.target.value,
+                              });
+                              setRefusedLimit({});
+                            }}
+                          />
+                        ) : (
+                          <span className="hum-skeleton req-limit-input" />
+                        )}
+                      </div>
                     </div>
                   );
                 })}
+              </section>
+              <section className="form-panel">
                 <button
                   ref={codesRowRef}
                   type="button"
@@ -504,37 +560,27 @@ export function RequestLinksPage({
                     <Icon id="chevron-right" size={14} />
                   </span>
                 </button>
-                {failed ? (
-                  <p className="hum-field-error ai-inline-error" role="alert">
-                    {failed}
-                  </p>
-                ) : null}
-                <div className="ai-buttons">
-                  <button
-                    type="submit"
-                    className="hum-btn hum-btn--primary"
-                    aria-busy={saving}
-                    disabled={!dirty || !online || saving}
-                  >
-                    {saving ? words.saving : words.save}
-                  </button>
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    disabled={!dirty || saving}
-                    onClick={() => {
-                      if (saved) setDraft(draftOf(saved));
-                      setErrors({});
-                      setFailed(null);
-                    }}
-                  >
-                    {words.discard}
-                  </button>
-                </div>
-              </form>
-            </>
+              </section>
+            </form>
           )}
         </div>
+        {refused || showCodes ? null : (
+          <SettingsFoot
+            words={words}
+            form={formId}
+            dirty={dirty}
+            saving={saving}
+            blocked={online ? undefined : statesCopy.noConnection}
+            wrong={wrong ? words.wrong(wrong) : undefined}
+            failed={failed ?? undefined}
+            onSave={() => void save()}
+            onDiscard={() => {
+              if (saved) setDraft(draftOf(saved));
+              setRefusedLimit({});
+              setFailed(null);
+            }}
+          />
+        )}
       </main>
       {askOff ? (
         <Confirm
@@ -595,7 +641,9 @@ function CodeList({
 }) {
   const [asking, setAsking] = useState<RequestCode | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; text: string } | null>(
+    null,
+  );
 
   const change = async (code: RequestCode) => {
     setBusy(true);
@@ -614,24 +662,18 @@ function CodeList({
       return;
     }
     onRefused(result.error.error);
-    setFailed(
-      result.error.error === "no_connection"
-        ? words.offlineBody
-        : words.serverError,
-    );
+    setFailed({
+      id: code.id,
+      text:
+        result.error.error === "no_connection"
+          ? words.offlineBody
+          : words.serverError,
+    });
   };
 
   return (
     <>
-      <div className="sites-title">
-        <h1 className="hum-type-title-page">{words.qrCodes}</h1>
-      </div>
-      <section className="ai-section">
-        {failed ? (
-          <p className="hum-field-error ai-inline-error" role="alert">
-            {failed}
-          </p>
-        ) : null}
+      <section className="form-panel">
         {codes.kind === "failed" ? (
           <LoadFailed
             title={words.codesFailedTitle}
@@ -642,14 +684,11 @@ function CodeList({
         ) : codes.kind === "loading" ? (
           <SkeletonLines label={words.loading} />
         ) : codes.codes.length === 0 ? (
-          <p className="hum-type-body">{words.noCodes}</p>
+          <p className="ai-row-detail">{words.noCodes}</p>
         ) : (
           <ul className="ai-features">
             {sortedCodes(codes.codes).map((code) => (
-              <li
-                key={`${code.kind}:${code.id}`}
-                className="ai-row req-code-row"
-              >
+              <li key={`${code.kind}:${code.id}`} className="ai-row">
                 <span className="ai-row-text">
                   <span className="ai-row-label">{code.name}</span>
                   <span className="ai-row-detail req-code-line">
@@ -661,6 +700,11 @@ function CodeList({
                       {code.paused ? words.paused : words.active}
                     </Badge>
                   </span>
+                  {failed?.id === code.id ? (
+                    <span className="hum-field-error" role="alert">
+                      {failed.text}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="ai-lane">
                   <button

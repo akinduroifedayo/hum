@@ -35,19 +35,21 @@ describe("the page wash on P3, P6 and P7 (#881 A1)", () => {
 
 describe("Add person, side by side (#881 A2)", () => {
   const rebuild = read("ui-proof/rebuilds/AddPersonRebuild.tsx");
-  const css = read("ui-proof/proof.css");
 
-  it("draws the add-more links at today's height, padding and gap", () => {
+  it("stands on the parts today's form is made of", () => {
+    const form = read("people/AddPerson.tsx");
+    for (const panel of ["form-panel add-pair", "form-panel add-places"]) {
+      assert.ok(form.includes(`className="${panel}"`));
+      assert.ok(rebuild.includes(`className="${panel}"`));
+    }
+    assert.match(rebuild, /<SitePicker\b/);
+    assert.doesNotMatch(rebuild, /add-site-picker[ "]|site-tile/);
+  });
+
+  it("draws the add-more row as today's two secondary buttons", () => {
     const at = rebuild.indexOf('<div className="add-more');
     const row = rebuild.slice(at, rebuild.indexOf("</div>", at));
-    assert.match(row, /^<div className="add-more proof-add-more">/);
-    assert.equal(row.match(/<Button\b/g)?.length, 2);
-    assert.equal(row.match(/<Button\s+size="small"/g)?.length, 2);
-    const links = rule(css, ".proof-add-more > button");
-    assert.match(links, /height: auto;/);
-    assert.match(links, /padding-inline: 0;/);
-    assert.match(links, /gap: var\(--compact-space\);/);
-    assert.match(links, /border: 0;/);
+    assert.equal(row.match(/<Button\s+variant="secondary"/g)?.length, 2);
   });
 
   it("gives the Site chevron today's field chevron colour, --text-muted", () => {

@@ -484,9 +484,3 @@
 .co-section > .co-time-row + :is(.co-time-row, .co-time) {
   margin-top: calc(-1 * var(--space-lg));
 }
-
-.sites-sheet .ai-section:not(:has(> .state-failed)) {
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-}
