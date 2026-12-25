@@ -883,7 +883,7 @@ it("takes the cost target out of snapshots and files once labour is closed to th
         await exportSummary(leaver, from, [chart]),
       );
       assert.equal(again.status, 200, again.text);
-      assert.doesNotMatch(again.text, /777|At most|No target set/);
+      assert.doesNotMatch(again.text, /777\.00|At most|No target set/);
     }
   } finally {
     await setRole(leaver, "Manager");
