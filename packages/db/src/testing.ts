@@ -1,14 +1,22 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import pg from "pg";
 import {
   ensureAppLogin,
   startEphemeralPostgres,
 } from "../../../scripts/postgres.mjs";
-import { migrate } from "./migrate.ts";
+import { migrate, migrationsDir } from "./migrate.ts";
+
+// Any fixed number; copying a template takes it shared, building one alone.
+// PostgreSQL keeps these locks per database, so templates are per database too.
+const TEMPLATE_LOCK = 5_901_060;
 
 /**
  * A new, empty, migrated database for one test file, dropped afterwards.
  * Uses DATABASE_URL's server when set (CI), else a throwaway local cluster.
+ * On DATABASE_URL's server it copies one migrated template instead of applying
+ * every migration again. The template stays on that server for the next run.
  * Test files run in parallel, so each gets its own database.
  *
  * `pool` connects as the server's superuser and is for setup. `appPool`
@@ -33,13 +41,18 @@ export async function freshDatabase(migrationDirectory?: string): Promise<{
   const appPassword = randomBytes(12).toString("hex");
   const admin = new pg.Client({ connectionString: serverUrl });
   await admin.connect();
-  await admin.query(`CREATE DATABASE ${name}`);
-  await admin.end();
+  const copied = Boolean(process.env.DATABASE_URL) && !migrationDirectory;
+  try {
+    if (copied) await copyTemplate(admin, serverUrl, name);
+    else await admin.query(`CREATE DATABASE ${name}`);
+  } finally {
+    await admin.end();
+  }
 
-  const url = new URL(serverUrl);
-  url.pathname = `/${name}`;
+  const url = databaseUrl(serverUrl, name);
   const pool = new pg.Pool({ connectionString: url.toString() });
-  await migrate(pool, migrationDirectory);
+  if (copied) await pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+  else await migrate(pool, migrationDirectory);
   await ensureAppLogin(url.toString(), appRole, appPassword);
 
   const appUrl = new URL(url);
@@ -63,6 +76,97 @@ export async function freshDatabase(migrationDirectory?: string): Promise<{
   };
 }
 
+function databaseUrl(serverUrl: string, name: string): URL {
+  const url = new URL(serverUrl);
+  url.pathname = `/${name}`;
+  return url;
+}
+
+/**
+ * Creates `name` as a copy of the template for today's migrations. The
+ * template's name holds a hash of those files, so a changed migration gets a
+ * new template and the old one is dropped.
+ */
+async function copyTemplate(
+  admin: pg.Client,
+  serverUrl: string,
+  name: string,
+): Promise<void> {
+  const prefix = `hum_test_template_${shortHash(new URL(serverUrl).pathname)}_`;
+  const template = `${prefix}${migrationsHash()}`;
+  for (;;) {
+    await admin.query("SELECT pg_advisory_lock_shared($1)", [TEMPLATE_LOCK]);
+    try {
+      if (await databaseExists(admin, template)) {
+        await admin.query(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+        return;
+      }
+    } finally {
+      await admin.query("SELECT pg_advisory_unlock_shared($1)", [
+        TEMPLATE_LOCK,
+      ]);
+    }
+    await buildTemplate(admin, serverUrl, prefix, template);
+  }
+}
+
+async function buildTemplate(
+  admin: pg.Client,
+  serverUrl: string,
+  prefix: string,
+  template: string,
+): Promise<void> {
+  await admin.query("SELECT pg_advisory_lock($1)", [TEMPLATE_LOCK]);
+  try {
+    if (await databaseExists(admin, template)) return;
+    const { rows } = await admin.query<{ datname: string }>(
+      "SELECT datname FROM pg_database WHERE starts_with(datname, $1)",
+      [prefix],
+    );
+    for (const { datname } of rows) await dropDatabase(admin, datname);
+
+    // Renamed once migrated, so an interrupted build is never copied.
+    const building = `${prefix}building`;
+    await admin.query(`CREATE DATABASE ${building}`);
+    const pool = new pg.Pool({
+      connectionString: databaseUrl(serverUrl, building).toString(),
+    });
+    try {
+      await migrate(pool);
+    } finally {
+      await pool.end();
+    }
+    await waitUntilUnused(admin, building);
+    // An open connection to a template blocks every copy of it.
+    await admin.query(`ALTER DATABASE ${building} ALLOW_CONNECTIONS false`);
+    await admin.query(`ALTER DATABASE ${building} RENAME TO ${template}`);
+  } finally {
+    await admin.query("SELECT pg_advisory_unlock($1)", [TEMPLATE_LOCK]);
+  }
+}
+
+function shortHash(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 8);
+}
+
+function migrationsHash(): string {
+  const hash = createHash("sha256");
+  for (const file of fs.readdirSync(migrationsDir).sort()) {
+    if (!file.endsWith(".sql")) continue;
+    hash.update(`${file}\0`);
+    hash.update(fs.readFileSync(path.join(migrationsDir, file)));
+  }
+  return hash.digest("hex").slice(0, 16);
+}
+
+async function databaseExists(db: pg.Client, name: string): Promise<boolean> {
+  const { rowCount } = await db.query(
+    "SELECT 1 FROM pg_database WHERE datname = $1",
+    [name],
+  );
+  return rowCount === 1;
+}
+
 /**
  * Drops a test database after the pools you closed on it have let go.
  * `Pool.end()` resolves before its backends exit, so dropping `WITH (FORCE)`
@@ -70,6 +174,14 @@ export async function freshDatabase(migrationDirectory?: string): Promise<{
  * in whichever test is running. End every pool on the database first.
  */
 export async function dropDatabase(
+  db: pg.Pool | pg.Client,
+  name: string,
+): Promise<void> {
+  await waitUntilUnused(db, name);
+  await db.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+}
+
+async function waitUntilUnused(
   db: pg.Pool | pg.Client,
   name: string,
 ): Promise<void> {
@@ -81,5 +193,4 @@ export async function dropDatabase(
     if (rowCount === 0) break;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  await db.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
 }

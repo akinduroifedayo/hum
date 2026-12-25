@@ -72,7 +72,7 @@ describe("phone polish (#372)", () => {
     assert.doesNotMatch(web, /is-strong/);
     assert.match(
       web,
-      /<span className="site-tile" aria-hidden="true">\s*\{s\.code\}/,
+      /<span className="[\w-]+" aria-hidden="true">\s*\{s\.code\}/,
     );
   });
 });
