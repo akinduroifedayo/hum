@@ -38,6 +38,7 @@ export const themeKeyToCssToken = {
   redline: "signal-redline",
   redlineText: "signal-redline-text",
   redlineBg: "signal-redline-bg",
+  countBg: "rail-count-bg",
   // Additions beyond DESIGN.md's theme.ts listing:
   textOnFill: "text-on-fill",
   controlLine: "border-control",

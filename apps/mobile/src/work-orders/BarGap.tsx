@@ -1,13 +1,14 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Icon } from "../shell/icons";
-import { recordTextMaxScale } from "../shell/layout.ts";
+import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Lane } from "./step-blocks";
 
 /**
- * What still stops Complete, named in the bar. The whole row opens it. The
- * bar's words stop at 2×, so at the largest text the page behind still shows.
+ * What still stops Complete, named in the bar. The whole row opens it. At large
+ * text it shows its title alone and is read out in full, and its words stop at
+ * 2×, so the page behind still shows.
  */
 export function BarGap({
   title,
@@ -22,6 +23,7 @@ export function BarGap({
   onPress?: () => void;
 }) {
   const { colors, type, platform, fontScale } = useShell();
+  const brief = fontScale >= largeTextScale;
   const row = [styles.gap, { minHeight: phoneSizes.target[platform] }];
   const words = (
     <>
@@ -42,7 +44,7 @@ export function BarGap({
         >
           {title}
         </HumText>
-        {body ? (
+        {body && !brief ? (
           <HumText
             type="meta"
             text={type.checkReason}
@@ -52,7 +54,7 @@ export function BarGap({
             {body}
           </HumText>
         ) : null}
-        {action && onPress ? (
+        {action && onPress && !brief ? (
           <HumText
             type="body"
             text={type.status}

@@ -72,8 +72,8 @@ export function PlacePath({
         type="body"
         text={text}
         color={colors.textSecondary}
-        // A deep path truncates at every size; pressing it shows the full path.
-        lines={open ? undefined : { normal: 2, large: 2 }}
+        // A deep path is already cut in its middle; pressing it shows it whole.
+        lines={open ? undefined : { normal: 2, large: "wrap" }}
         style={styles.pathText}
       >
         {path}
