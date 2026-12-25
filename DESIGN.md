@@ -1146,8 +1146,8 @@ From 1280 the side column is beside the record. Below 1280 it moves under it or 
 
 Sizes, the top bar, cards, rows and the bottom bar follow *Phones*. The older phone sections still set the order, gestures, sheets and what can be done offline.
 
-- **Head.** The code sits in the top bar where a work order's does. The title and the state follow on the ground, except on an asset.
-- **An asset** opens with one card: its photo or its type's picture at the full card width, `178` high (*Asset picture*), then its name as the title, its state and its place, with `Add photo` on the right when it has no photo. `Report a problem` is the one filled button and stays where it is today. Then come its groups in today's order, a grouped card each. Their folding stays.
+- **Head.** The code sits in the top bar where a work order's does. The title and the state follow on the ground. An asset's title sits in its first card instead.
+- **An asset** opens with one card: its photo or its type's picture at the full card width, `178` high (*Asset picture*), then its name as the title and its place, with `Add photo` on the right when it has no photo. Its state follows under the card. `Report a problem` is the one filled button and stays where it is today. Then come its groups in today's order, a grouped card each. Their folding stays.
 - **A meter** has its figures as fact rows and its readings as rows with the newest first. The chart appears where it does today and follows *Charts › Phones*.
 - **A PM** has `Next due`, `Open work order` and `Last outcome` as fact rows in one card. A date and a meter have a row each. Its actions stay outlined. **A route** keeps its bar, with `Open work order` filled when there is one.
 - **A part** has its four figures in one card, two across, or one across at the largest text sizes. Each bin is a card with its label first and its figures as fact rows. The tinted box and the small bar in the list go. An available figure of zero or less keeps its warning colour and gains the warning icon.
