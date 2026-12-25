@@ -26,7 +26,7 @@ function sheetOn(
     props: {
       sheet,
       mayClose: over.mayClose,
-      onClose: () => did.push("closed"),
+      closing: { current: () => did.push("closed") },
     },
   });
   scene.show();
@@ -90,5 +90,32 @@ describe("a sheet that leaves for another window", () => {
     leave("the job opens");
     scene.windowGone();
     assert.deepEqual(did, ["closed", "the form opens"]);
+  });
+
+  it("closes as its owner means it once it is down, not as at the press", () => {
+    // Close out saves at the press, and closing saves what isn't saved yet.
+    for (const platform of platforms) {
+      const did: string[] = [];
+      const sheet: { current: DetentSheetHandle | null } = { current: null };
+      const landed: (() => void)[] = [];
+      const closing = { current: () => did.push("saved again") };
+      const scene = reportScene({
+        platform,
+        fontScale: 1,
+        file: "../test/sheet-leaves-first-probe.tsx",
+        name: "LeavingSheet",
+        props: { sheet, closing },
+        more: { scheduleOnRN: (run: () => void) => landed.push(run) },
+      });
+      scene.show();
+      assert.ok(sheet.current);
+      sheet.current.dismiss(() => did.push("the form opens"));
+      closing.current = () => did.push("closed");
+      scene.show();
+      for (const run of landed) run();
+      scene.show();
+      if (platform === "ios") scene.windowGone();
+      assert.deepEqual(did, ["closed", "the form opens"], platform);
+    }
   });
 });
