@@ -5,11 +5,13 @@ import {
   binCountAssignmentPath,
   parseBinCountAssignmentOptions,
 } from "@hum/session";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { Select } from "@/select.tsx";
 import { humFetch } from "../api-call.ts";
+import { Modal, Primary, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { guestCopy } from "../guest-copy.ts";
-import { useModalDialog } from "../modal-dialog.ts";
 import { partsCopy } from "../parts-copy.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
 const copy = {
   assign: t("web.work-orders.assignBinCount.open"),
@@ -112,9 +114,6 @@ function Confirmation({
   close: () => void;
   save: (command: BinCountAssignmentCommand) => Promise<boolean>;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  useModalDialog(ref);
   const [guestId, setGuest] = useState("");
   const [binId, setBin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -127,100 +126,107 @@ function Confirmation({
     : guest && bin
       ? { kind: "assign" as const, guest_id: guest.id, bin_id: bin.id }
       : null;
+  const leave = useLeaveAsk({
+    dirty: Boolean(guestId || binId),
+    onClose: close,
+  });
+  const action = assigned ? copy.revoke : copy.confirm;
+  async function send() {
+    if (!command || busy || !online) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      if (!(await save(command))) setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <dialog
-      ref={ref}
-      className="parts-dialog guest-bin-assignment-dialog"
-      aria-labelledby={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <h2 id={title} className="hum-type-title-section">
-        {assigned ? copy.revoke : copy.assign}
-      </h2>
-      <p>{label}</p>
-      <form
-        className="parts-form"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (!command || busy || !online) return;
-          setBusy(true);
-          setFailed(false);
-          try {
-            if (!(await save(command))) setFailed(true);
-          } catch {
-            setFailed(true);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {assigned ? (
-          <p>
-            {assigned.guest_name} · {binLabel(assigned)}
-          </p>
-        ) : (
+    <>
+      <Modal
+        width={480}
+        className={`part-dialog${assigned ? " at-confirm-sheet" : ""}`}
+        title={assigned ? copy.revoke : copy.assign}
+        intro={label}
+        busy={busy}
+        onClose={leave.close}
+        onSubmit={send}
+        body={
           <>
-            <label className="parts-field">
-              {copy.pickGuest}
-              <select
-                value={guestId}
-                onChange={(event) => setGuest(event.target.value)}
-              >
-                <option value="">
-                  {options.guests.length ? copy.pickGuest : copy.noGuest}
-                </option>
-                {options.guests.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="parts-field">
-              {copy.pickBin}
-              <select
-                value={binId}
-                onChange={(event) => setBin(event.target.value)}
-              >
-                <option value="">
-                  {options.bins.length ? copy.pickBin : copy.noBin}
-                </option>
-                {options.bins.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {binLabel(row)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {guest && bin ? (
+            {assigned ? (
               <p>
-                {guest.name} · {binLabel(bin)}
+                {assigned.guest_name} · {binLabel(assigned)}
+              </p>
+            ) : (
+              <>
+                <Row label={copy.pickGuest}>
+                  {(control) => (
+                    <Select
+                      {...control}
+                      disabled={busy}
+                      value={guestId}
+                      onChange={(event) => setGuest(event.target.value)}
+                    >
+                      <option value="">
+                        {options.guests.length ? copy.pickGuest : copy.noGuest}
+                      </option>
+                      {options.guests.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Row>
+                <Row label={copy.pickBin}>
+                  {(control) => (
+                    <Select
+                      {...control}
+                      disabled={busy}
+                      value={binId}
+                      onChange={(event) => setBin(event.target.value)}
+                    >
+                      <option value="">
+                        {options.bins.length ? copy.pickBin : copy.noBin}
+                      </option>
+                      {options.bins.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {binLabel(row)}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Row>
+              </>
+            )}
+            {failed ? (
+              <p className="hum-field-error" role="alert">
+                {copy.failed}
               </p>
             ) : null}
           </>
-        )}
-        {failed ? <p role="alert">{copy.failed}</p> : null}
-        <div className="parts-dialog-actions">
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
-            onClick={close}
-          >
-            {partsCopy.addPartDialog.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={!command || busy || !online}
-          >
-            {assigned ? copy.revoke : copy.confirm}
-          </button>
-        </div>
-      </form>
-    </dialog>
+        }
+        note=""
+        actions={
+          <>
+            <Secondary
+              busy={busy}
+              label={partsCopy.addPartDialog.cancel}
+              onClick={leave.close}
+            />
+            <Primary
+              busy={busy}
+              online={online}
+              disabled={!command}
+              label={action}
+              busyLabel={action}
+            />
+          </>
+        }
+      />
+      {leave.question}
+    </>
   );
 }

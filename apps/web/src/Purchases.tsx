@@ -17,11 +17,14 @@ import {
 } from "@hum/session";
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { DateField } from "@/date-field.tsx";
 import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
+import { Row } from "./asset-types/TypeDialogs.tsx";
 import { ActivityKindSelect } from "./audit/RecordActivity.tsx";
 import { auditCopy } from "./audit-copy.ts";
 import { PurchaseBadge } from "./PurchaseBadge.tsx";
@@ -40,6 +43,7 @@ import {
 import { Dock } from "./shell/Dock.tsx";
 import { Icon } from "./shell/Icon.tsx";
 import { StatusBar } from "./shell/StatusBar.tsx";
+import { useFieldCheck } from "./shell/useFieldCheck.ts";
 import { layoutFor, navFor } from "./shell-model.ts";
 import { useMedia } from "./use-media.ts";
 import "./parts-catalogue.css";
@@ -168,22 +172,29 @@ function Settings({
     <details>
       <summary>{w.settings}</summary>
       <div className="purchase-stack">
-        <label>
-          {w.limit}
-          <input
-            inputMode="decimal"
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-          />
-        </label>
-        <small>{w.limitsOff}</small>
-        <label>
-          {w.escalation}
-          <select value={manager} onChange={(e) => setManager(e.target.value)}>
-            <option value="">—</option>
-            <option value={client.escalation}>{client.escalation}</option>
-          </select>
-        </label>
+        <Row label={w.limit} help={w.limitsOff}>
+          {(control) => (
+            <input
+              {...control}
+              className="hum-input at-input"
+              inputMode="decimal"
+              value={limit}
+              onChange={(e) => setLimit(e.target.value)}
+            />
+          )}
+        </Row>
+        <Row label={w.escalation}>
+          {(control) => (
+            <Select
+              {...control}
+              value={manager}
+              onChange={(e) => setManager(e.target.value)}
+            >
+              <option value="">—</option>
+              <option value={client.escalation}>{client.escalation}</option>
+            </Select>
+          )}
+        </Row>
         <button
           type="button"
           className="hum-btn"
@@ -226,19 +237,14 @@ function Fields({
   const unitsError =
     !unitsValid ||
     !client.preview({ ...draft, date: "", jobUnits: "0" }, source);
-  const dateError =
-    amend &&
-    !!draft.date &&
-    (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date) ||
-      !Number.isFinite(Date.parse(draft.date)) ||
-      new Date(draft.date).toISOString().slice(0, 10) !== draft.date);
+  const check = useFieldCheck({
+    ...(unitsError && { units: t("web.purchases.invalidUnits") }),
+    ...(!amend &&
+      !jobValid && { jobUnits: t("web.purchases.invalidJobUnits") }),
+  });
   const fields = [
-    { key: "units", label: w.units, invalid: unitsError },
-    {
-      key: "jobUnits",
-      label: `${client.job} · ${w.jobUnits}`,
-      invalid: !amend && !jobValid,
-    },
+    { key: "units", label: w.units },
+    { key: "jobUnits", label: `${client.job} · ${w.jobUnits}` },
   ] as const;
   return (
     <div className="purchase-panel-body">
@@ -263,52 +269,31 @@ function Fields({
           </RadioChoice>
         ))}
       </RadioGroup>
-      {fields.map(({ key, label, invalid }) => (
-        <div key={key} className="parts-field">
-          <label htmlFor={`${prefix}-${key}`}>{label}</label>
-          <input
-            id={`${prefix}-${key}`}
-            inputMode="numeric"
-            disabled={key === "jobUnits" && amend}
-            value={draft[key]}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? `${prefix}-${key}-error` : undefined}
-            onChange={(e) => change({ ...draft, [key]: e.target.value })}
-          />
-          {invalid && (
-            <p
-              id={`${prefix}-${key}-error`}
-              className="parts-field-error"
-              role="alert"
-            >
-              {key === "units"
-                ? t("web.purchases.invalidUnits")
-                : t("web.purchases.invalidJobUnits")}
-            </p>
+      {fields.map(({ key, label }) => (
+        <Row key={key} label={label} error={check.problems[key] ?? null}>
+          {(control) => (
+            <input
+              {...control}
+              className="hum-input at-input"
+              inputMode="numeric"
+              disabled={key === "jobUnits" && amend}
+              value={draft[key]}
+              onChange={(e) => change({ ...draft, [key]: e.target.value })}
+              onBlur={(e) => check.leave(key, e, draft[key])}
+            />
           )}
-        </div>
+        </Row>
       ))}
       {amend && (
-        <div className="parts-field">
-          <label htmlFor={`${prefix}-date`}>{w.date}</label>
-          <input
-            id={`${prefix}-date`}
-            type="date"
-            value={draft.date}
-            aria-invalid={dateError}
-            aria-describedby={dateError ? `${prefix}-date-error` : undefined}
-            onChange={(e) => change({ ...draft, date: e.target.value })}
-          />
-          {dateError && (
-            <p
-              id={`${prefix}-date-error`}
-              className="parts-field-error"
-              role="alert"
-            >
-              {w.invalid}
-            </p>
+        <Row label={w.date}>
+          {(control) => (
+            <DateField
+              {...control}
+              value={draft.date}
+              onChange={(e) => change({ ...draft, date: e.target.value })}
+            />
           )}
-        </div>
+        </Row>
       )}
     </div>
   );
@@ -1198,28 +1183,30 @@ export function Purchases({
             {w.fixture} · {c.actor} · {w[c.role]}
           </summary>
           <div className="purchase-fixture-controls">
-            <label>
-              {t("web.purchases.fixtureActor")}
-              <select
-                value={c.actor === c.escalation ? c.escalation : c.role}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value === c.escalation) c.escalate();
-                  else c.as(value as PurchaseRole);
-                  reset();
-                  refresh();
-                }}
-              >
-                <option value="Storekeeper">{w.Storekeeper}</option>
-                <option value="Manager">
-                  {w.Manager} · {t("web.purchases.exampleManager")}
-                </option>
-                <option value={c.escalation}>
-                  {w.Manager} · {c.escalation}
-                </option>
-                <option value="Admin">{w.Admin}</option>
-              </select>
-            </label>
+            <Row label={t("web.purchases.fixtureActor")}>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={c.actor === c.escalation ? c.escalation : c.role}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === c.escalation) c.escalate();
+                    else c.as(value as PurchaseRole);
+                    reset();
+                    refresh();
+                  }}
+                >
+                  <option value="Storekeeper">{w.Storekeeper}</option>
+                  <option value="Manager">
+                    {w.Manager} · {t("web.purchases.exampleManager")}
+                  </option>
+                  <option value={c.escalation}>
+                    {w.Manager} · {c.escalation}
+                  </option>
+                  <option value="Admin">{w.Admin}</option>
+                </Select>
+              )}
+            </Row>
             <div className="purchase-line">
               {c.inbox.length > 0 && <strong>{w.inbox}</strong>}
               {c.rows

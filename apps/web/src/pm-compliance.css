@@ -839,22 +839,6 @@ details.pmc-cycles-note {
   outline: var(--focus-width) solid var(--focus-ring);
 }
 
-.pmc-dates-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-md);
-  margin-top: var(--space-lg);
-}
-.pmc-field {
-  display: grid;
-  gap: var(--space-unit);
-  font-weight: 600;
-}
-.pmc-dates-problem {
-  margin: var(--space-sm) 0 0;
-  color: var(--signal-redline);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .pmc-table tbody tr:not(.is-total):hover > * {
     background: var(--bg-elevated);
@@ -914,11 +898,7 @@ details.pmc-cycles-note {
     grid-template-columns: 20px minmax(0, 1fr) 3.5rem 3rem 14px;
     min-height: 56px;
   }
-  .pmc-dates-fields {
-    grid-template-columns: 1fr;
-  }
-  .pmc-change-actions > .hum-input,
-  .pmc-dates-fields .hum-input {
+  .pmc-change-actions > .hum-input {
     min-height: 44px;
   }
 }
@@ -1230,8 +1210,9 @@ details.pmc-how[open] summary {
   color: var(--text-secondary);
   font-weight: 500;
 }
-.pmc-filters .rb-days > .hum-field-error {
-  flex-basis: 100%;
+/* Room for the date, its calendar button and an error's icon. */
+.pmc-filters .rb-days .rb-field {
+  grid-template-columns: auto minmax(0, 192px);
 }
 .pmc-filters :is(.rb-record, .rb-days) {
   display: flex;
@@ -1261,7 +1242,8 @@ details.pmc-how[open] summary {
   .pmc-filters :is(.rb-record, .rb-days) > :is(.record-picker, .rb-field) {
     flex: 1 1 100%;
   }
-  .pmc-filters :is(.record-picker, .rb-field) {
+  .pmc-filters :is(.record-picker, .rb-field),
+  .pmc-filters .rb-days .rb-field {
     grid-template-columns: 84px minmax(0, 1fr);
   }
 }

@@ -5,6 +5,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { timeCategoryText } from "../cost-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -87,7 +88,7 @@ export function TimeCategoryControl({
           </label>
           <div className="wo-time-extra-category">
             <Icon id="clock" size={16} />
-            <select
+            <Select
               id={extraId}
               className="hum-input"
               value={extra.some(({ key }) => selected === key) ? selected : ""}
@@ -106,7 +107,7 @@ export function TimeCategoryControl({
                   {category.key === current ? ` · ${currentLabel}` : ""}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
       ) : null}

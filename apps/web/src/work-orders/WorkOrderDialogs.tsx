@@ -62,8 +62,9 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { TimeField } from "@/time-field.tsx";
-import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { Modal, Primary, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
 import { mediaCopy } from "../media-copy.ts";
 import { markProblem, markReasonError } from "../media-model.ts";
@@ -589,7 +590,7 @@ function FormDialog({
           <div className="wo-estimate">
             <Row label={words.workType}>
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input"
                   value={form.work_type}
@@ -605,12 +606,12 @@ function FormDialog({
                       {workTypeLabels[t]}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
             <Row label={words.subType}>
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input"
                   value={form.sub_type_id ?? ""}
@@ -623,7 +624,7 @@ function FormDialog({
                       {s.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </Row>
             <Row
@@ -734,27 +735,23 @@ function FormDialog({
       }
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={words.cancel}
             onClick={shared.onClose}
-          >
-            {words.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online}
-          >
-            {busy
-              ? words.saving
-              : editing
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={
+              editing
                 ? words.saveChanges
                 : origin
                   ? words.raiseFollowUp
-                  : words.createWorkOrder}
-          </button>
+                  : words.createWorkOrder
+            }
+            busyLabel={words.saving}
+          />
         </>
       }
     />
@@ -942,21 +939,17 @@ function PriorityDialog({
       note={problem ?? (shared.online ? "" : words.noConnectionNote)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={words.keepPriority(order.priority)}
             onClick={shared.onClose}
-          >
-            {words.keepPriority(order.priority)}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online}
-          >
-            {busy ? words.saving : words.changePriority}
-          </button>
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={words.changePriority}
+            busyLabel={words.saving}
+          />
         </>
       }
     />
@@ -1047,21 +1040,14 @@ function ReasonDialog({
       note={problem ?? (shared.online ? "" : words.noConnectionNote)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
-            onClick={shared.onClose}
-          >
-            {text.keep}
-          </button>
-          <button
-            type="submit"
-            className={`hum-btn ${kind === "cancel" ? "is-destructive" : "hum-btn--primary"}`}
-            disabled={busy || !shared.online}
-          >
-            {busy ? words.saving : text.act}
-          </button>
+          <Secondary busy={busy} label={text.keep} onClick={shared.onClose} />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={text.act}
+            busyLabel={words.saving}
+            destructive={kind === "cancel"}
+          />
         </>
       }
     />
@@ -1090,21 +1076,17 @@ function CloseDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
       note={problem ?? (shared.online ? "" : words.noConnectionNote)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={words.cancel}
             onClick={shared.onClose}
-          >
-            {words.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online}
-          >
-            {busy ? words.saving : words.closeWorkOrder}
-          </button>
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={words.closeWorkOrder}
+            busyLabel={words.saving}
+          />
         </>
       }
     />
@@ -1150,21 +1132,17 @@ function StartDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
           </button>
         ) : (
           <>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              disabled={busy}
+            <Secondary
+              busy={busy}
+              label={readinessCopy.dontStart}
               onClick={shared.onClose}
-            >
-              {readinessCopy.dontStart}
-            </button>
-            <button
-              type="submit"
-              className="hum-btn hum-btn--primary"
-              disabled={busy || !shared.online}
-            >
-              {busy ? readinessCopy.saving : readinessCopy.startAnyway}
-            </button>
+            />
+            <Primary
+              busy={busy}
+              online={shared.online}
+              label={readinessCopy.startAnyway}
+              busyLabel={readinessCopy.saving}
+            />
           </>
         )
       }
@@ -1234,21 +1212,17 @@ function ChooseChecksDialog({
       note={problem ?? (shared.online ? "" : readinessCopy.noConnection)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={readinessCopy.cancel}
             onClick={shared.onClose}
-          >
-            {readinessCopy.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online}
-          >
-            {busy ? readinessCopy.saving : readinessCopy.saveChecks}
-          </button>
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={readinessCopy.saveChecks}
+            busyLabel={readinessCopy.saving}
+          />
         </>
       }
     />
@@ -1307,21 +1281,18 @@ function SetBackDialog({
       note={problem ?? (shared.online ? "" : readinessCopy.noConnection)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={readinessCopy.cancel}
             onClick={shared.onClose}
-          >
-            {readinessCopy.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online || error !== null}
-          >
-            {busy ? readinessCopy.saving : readinessCopy.confirmSetBack}
-          </button>
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={readinessCopy.confirmSetBack}
+            busyLabel={readinessCopy.saving}
+            disabled={error !== null}
+          />
         </>
       }
     />
@@ -1369,21 +1340,18 @@ function DeleteRecordingDialog({
       note={problem ?? (shared.online ? "" : mediaCopy.noConnection)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={mediaCopy.keepRecording}
             onClick={shared.onClose}
-          >
-            {mediaCopy.keepRecording}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn is-destructive"
-            disabled={busy || !shared.online}
-          >
-            {busy ? mediaCopy.deleting : mediaCopy.confirmDelete}
-          </button>
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={mediaCopy.confirmDelete}
+            busyLabel={mediaCopy.deleting}
+            destructive
+          />
         </>
       }
     />
@@ -1448,21 +1416,17 @@ function MarkMissingDialog({
       note={problem ?? (shared.online ? "" : mediaCopy.markNoConnection)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={mediaCopy.keepWaiting}
             onClick={shared.onClose}
-          >
-            {mediaCopy.keepWaiting}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online}
-          >
-            {busy ? mediaCopy.marking : mediaCopy.confirmMark}
-          </button>
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={mediaCopy.confirmMark}
+            busyLabel={mediaCopy.marking}
+          />
         </>
       }
     />
@@ -1658,7 +1622,7 @@ function PlanDialog({
         <div className="wo-plan-form" ref={formRef}>
           <Row label={words.lead}>
             {(control) => (
-              <select
+              <Select
                 {...control}
                 className="hum-input at-input"
                 value={plan.lead_id ?? ""}
@@ -1675,7 +1639,7 @@ function PlanDialog({
                       : p.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Row>
           <fieldset className="wo-plan-people">
@@ -1753,7 +1717,7 @@ function PlanDialog({
           </fieldset>
           <Row label={words.crew} error={shown.crew ?? null}>
             {(control) => (
-              <select
+              <Select
                 {...control}
                 className="hum-input at-input"
                 value={plan.crew_id ?? ""}
@@ -1768,7 +1732,7 @@ function PlanDialog({
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Row>
           <div className="wo-plan-when">
@@ -1791,7 +1755,7 @@ function PlanDialog({
               error={shown.shift ?? null}
             >
               {(control) => (
-                <select
+                <Select
                   {...control}
                   className="hum-input at-input"
                   value={plan.scheduled_shift_id ?? ""}
@@ -1817,7 +1781,7 @@ function PlanDialog({
                   ) : (
                     choices.working.map(shiftOption)
                   )}
-                </select>
+                </Select>
               )}
             </Row>
           </div>
@@ -1855,25 +1819,19 @@ function PlanDialog({
       note={problem ?? (shared.online ? "" : words.noConnectionNote)}
       actions={
         <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
+          <Secondary
+            busy={busy}
+            label={words.cancel}
             onClick={shared.onClose}
-          >
-            {words.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online}
-          >
-            {busy
-              ? words.saving
-              : then === "schedule"
-                ? words.scheduleAction
-                : words.saveChanges}
-          </button>
+          />
+          <Primary
+            busy={busy}
+            online={shared.online}
+            label={
+              then === "schedule" ? words.scheduleAction : words.saveChanges
+            }
+            busyLabel={words.saving}
+          />
         </>
       }
     />

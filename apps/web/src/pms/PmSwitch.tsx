@@ -12,6 +12,7 @@ import {
   pmPointsText,
   pmSwitchConfirm,
   pmSwitchLabel,
+  type ReasonProblem,
 } from "@hum/session";
 import { type FormEvent, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
@@ -24,6 +25,8 @@ import {
 } from "../pm-state-model.ts";
 import type { PmAnswer, PmResult } from "../pms-api.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 import "../pm-state.css";
 
 interface OpenOrderProps {
@@ -134,19 +137,23 @@ export function PmControlDialog({
   onClose: () => void;
 }) {
   const [reason, setReason] = useState("");
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<PmControlAnswer | null>(null);
-  const typed = control === "off" ? moveReasonProblem(reason) : null;
-  const problem =
-    (tried ? typed : null) ??
-    (answer?.kind === "reason" ? answer.problem : null);
+  const reasonText = (problem: ReasonProblem | null) =>
+    problem
+      ? problem === "blank"
+        ? pmControlText.reasonBlank()
+        : pmControlText.reasonTooLong()
+      : undefined;
+  const check = useFieldCheck({
+    reason: reasonText(control === "off" ? moveReasonProblem(reason) : null),
+  });
+  const leave = useLeaveAsk({ dirty: reason !== "", onClose });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (answer?.kind === "refused") return onClose();
-    setTried(true);
-    if (typed || !online || busy) return;
+    if (check.askAll() || !online || busy) return;
     setBusy(true);
     setAnswer(null);
     const next = await runPmControl(control, () => send(reason.trim()), read);
@@ -197,83 +204,84 @@ export function PmControlDialog({
         : null;
 
   return (
-    <Modal
-      width={520}
-      className={`meter-dialog pm-control-dialog ${control === "off" ? "" : "at-confirm-sheet"}`}
-      title={words.title}
-      intro={pmNamed(pm)}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={(event) => void submit(event)}
-      body={
-        <>
-          {!online ? (
-            <p className="meter-offline" role="status">
-              <Icon id="wifi-off" size={16} />
-              {pmControlText.offline(control)}
-            </p>
-          ) : null}
-          {failed ? (
-            <p className="meter-write-error" role="alert">
-              {failed}
-            </p>
-          ) : null}
-          {words.body.map((paragraph) => (
-            <p key={paragraph} className="pm-control-words">
-              {paragraph}
-            </p>
-          ))}
-          {control === "off" ? (
-            <Row
-              label={pmControlText.reason()}
-              help={pmControlText.reasonHelp()}
-              error={
-                problem
-                  ? problem === "blank"
-                    ? pmControlText.reasonBlank()
-                    : pmControlText.reasonTooLong()
-                  : null
-              }
+    <>
+      <Modal
+        width={520}
+        className={`meter-dialog pm-control-dialog ${control === "off" ? "" : "at-confirm-sheet"}`}
+        title={words.title}
+        intro={pmNamed(pm)}
+        busy={busy}
+        onClose={leave.close}
+        onSubmit={(event) => void submit(event)}
+        body={
+          <>
+            {!online ? (
+              <p className="meter-offline" role="status">
+                <Icon id="wifi-off" size={16} />
+                {pmControlText.offline(control)}
+              </p>
+            ) : null}
+            {failed ? (
+              <p className="meter-write-error" role="alert">
+                {failed}
+              </p>
+            ) : null}
+            {words.body.map((paragraph) => (
+              <p key={paragraph} className="pm-control-words">
+                {paragraph}
+              </p>
+            ))}
+            {control === "off" ? (
+              <Row
+                label={pmControlText.reason()}
+                help={pmControlText.reasonHelp()}
+                error={
+                  check.problems.reason ??
+                  reasonText(answer?.kind === "reason" ? answer.problem : null)
+                }
+              >
+                {(field) => (
+                  <textarea
+                    {...field}
+                    className="hum-input pm-skip-reason"
+                    rows={3}
+                    value={reason}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      if (answer?.kind === "reason") setAnswer(null);
+                    }}
+                    onBlur={(e) => check.leave("reason", e, reason)}
+                  />
+                )}
+              </Row>
+            ) : null}
+          </>
+        }
+        note=""
+        actions={
+          <>
+            <button
+              type="button"
+              className="hum-btn hum-btn--ghost meter-dialog-cancel"
+              disabled={busy}
+              onClick={leave.close}
             >
-              {(field) => (
-                <textarea
-                  {...field}
-                  className="hum-input pm-skip-reason"
-                  rows={3}
-                  value={reason}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setReason(e.target.value);
-                    if (answer?.kind === "reason") setAnswer(null);
-                  }}
-                />
-              )}
-            </Row>
-          ) : null}
-        </>
-      }
-      note=""
-      actions={
-        <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--ghost meter-dialog-cancel"
-            disabled={busy}
-            onClick={onClose}
-          >
-            {pmControlText.cancel()}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            aria-busy={busy || undefined}
-            disabled={!online || busy}
-          >
-            {submitLabel}
-          </button>
-        </>
-      }
-    />
+              {pmControlText.cancel()}
+            </button>
+            <button
+              type="submit"
+              className="hum-btn hum-btn--primary"
+              aria-busy={busy || undefined}
+              disabled={!online || busy}
+            >
+              {submitLabel}
+            </button>
+          </>
+        }
+      />
+      {leave.question}
+    </>
   );
 }
 

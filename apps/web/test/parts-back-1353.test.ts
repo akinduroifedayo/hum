@@ -7,6 +7,7 @@ import {
   type Drawn,
   elements,
   mount,
+  one,
   unmountAll,
 } from "./drive-component.ts";
 
@@ -40,11 +41,11 @@ const part = (n: number) => ({
   manufacturer: null,
   manufacturer_part_number: null,
   stock_unit: "each",
-  totals: { on_hand: 4, reserved: 1, available: 3, on_order: 0 },
+  totals: { on_hand: 4, reserved: 1, available: 3, on_order: 2 },
   storerooms: [],
 });
 
-it("goes Back to the part's row, where the list was (#1353)", async () => {
+it("goes Back to the part's row, where the list was, still searched and filtered (#1353)", async () => {
   const site = sampleSession.sites.find(
     (site) => site.code === sampleSession.currentSiteCode,
   );
@@ -66,6 +67,17 @@ it("goes Back to the part's row, where the list was (#1353)", async () => {
   });
   mounted.tree();
   await new Promise(setImmediate);
+  const narrowed = () => [
+    one(mounted.tree(), "RecordSearch").props.query,
+    ...one(mounted.tree(), "SegmentedControl").props.selectedKeys,
+  ];
+  one(mounted.tree(), "RecordSearch").props.onChange("bearing");
+  mounted.tree();
+  await new Promise(setImmediate);
+  one(mounted.tree(), "SegmentedControl").props.onSelectionChange(
+    new Set(["ordered"]),
+  );
+  assert.deepEqual(narrowed(), ["bearing", "ordered"]);
 
   const focused: unknown[] = [];
   const row = {
@@ -83,4 +95,5 @@ it("goes Back to the part's row, where the list was (#1353)", async () => {
 
   assert.equal(list.scrollTop, 640);
   assert.deepEqual(focused, [{ preventScroll: true }]);
+  assert.deepEqual(narrowed(), ["bearing", "ordered"]);
 });

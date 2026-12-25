@@ -10,6 +10,7 @@ import { useCallback, useState } from "react";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { createReportSharingApi } from "../../report-sharing-api.ts";
+import { useSender } from "../../shell/useSender.ts";
 import {
   AccessChoice,
   ActionNotice,
@@ -61,8 +62,9 @@ export function ReportSharing({
     onSignedOut,
   );
   const action = useLibraryAction(onSignedOut);
-  const change = (work: () => Answer<unknown>) =>
+  const change = (work: () => Answer<unknown>, clear?: () => void) =>
     void action.run(work, () => {
+      clear?.();
       read.reload();
       return t("web.report-library.share.changed");
     });
@@ -81,21 +83,28 @@ export function ReportSharing({
             people={people}
             crews={crews}
             ownerId={ownerId}
+            busy={action.busy}
             disabled={!online || action.busy}
-            onGrant={(person, access) =>
-              change(() => reports.grant(siteId, reportId, person, access))
+            onGrant={(person, access, clear) =>
+              change(
+                () => reports.grant(siteId, reportId, person, access),
+                clear,
+              )
             }
             onRevoke={(person) =>
               change(() => reports.revoke(siteId, reportId, person))
             }
-            onShare={(audience, access) =>
-              change(() => sharing.share(siteId, reportId, audience, access))
+            onShare={(audience, access, clear) =>
+              change(
+                () => sharing.share(siteId, reportId, audience, access),
+                clear,
+              )
             }
             onUnshare={(audience) =>
               change(() => sharing.unshare(siteId, reportId, audience))
             }
-            onBlock={(person) =>
-              change(() => sharing.block(siteId, reportId, person))
+            onBlock={(person, clear) =>
+              change(() => sharing.block(siteId, reportId, person), clear)
             }
             onUnblock={(person) =>
               change(() => sharing.unblock(siteId, reportId, person))
@@ -116,6 +125,7 @@ export function SharingList({
   people,
   crews,
   ownerId,
+  busy,
   disabled,
   onGrant,
   onRevoke,
@@ -129,18 +139,32 @@ export function SharingList({
   people: readonly SitePerson[];
   crews: readonly SiteCrew[];
   ownerId: string;
+  /** While a change is on its way. */
+  busy: boolean;
+  /** Nothing can be sent now: busy, or offline. */
   disabled: boolean;
-  onGrant: (person: string, access: ReportGrantAccess) => void;
+  /** Adding calls `clear` once it is saved. */
+  onGrant: (
+    person: string,
+    access: ReportGrantAccess,
+    clear: () => void,
+  ) => void;
   onRevoke: (person: string) => void;
-  onShare: (audience: Audience, access: ReportGrantAccess) => void;
+  onShare: (
+    audience: Audience,
+    access: ReportGrantAccess,
+    clear: () => void,
+  ) => void;
   onUnshare: (audience: Audience) => void;
-  onBlock: (person: string) => void;
+  onBlock: (person: string, clear: () => void) => void;
   onUnblock: (person: string) => void;
 }) {
   const [person, setPerson] = useState("");
   const [personAccess, setPersonAccess] = useState<ReportGrantAccess>("viewer");
   const [group, setGroup] = useState("");
   const [groupAccess, setGroupAccess] = useState<ReportGrantAccess>("viewer");
+  const personForm = useSender(busy);
+  const groupForm = useSender(busy);
   const blocked = shared.blocks.map(({ person_id }) => person_id);
   const givable = peopleToChoose(people, [ownerId, ...blocked]);
   const chosen = givable.find(({ id }) => id === person);
@@ -190,16 +214,23 @@ export function SharingList({
           label={t("web.report-library.share.person")}
           people={givable}
           value={chosen?.id ?? ""}
+          disabled={busy}
           onChange={setPerson}
         />
-        <AccessChoice value={personAccess} onChange={setPersonAccess} />
+        <AccessChoice
+          value={personAccess}
+          disabled={busy}
+          onChange={setPersonAccess}
+        />
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
           disabled={disabled || !chosen}
-          onClick={() => {
-            if (chosen) onGrant(chosen.id, personAccess);
-            setPerson("");
+          aria-busy={personForm.sending || undefined}
+          onClick={(event) => {
+            if (!chosen) return;
+            personForm.sends(event.currentTarget);
+            onGrant(chosen.id, personAccess, () => setPerson(""));
           }}
         >
           {t("web.report-library.share.withPerson")}
@@ -209,6 +240,7 @@ export function SharingList({
         <Choice
           label={t("web.report-library.share.group")}
           value={audience?.key ?? ""}
+          disabled={busy}
           onChange={setGroup}
         >
           <option value="">{t("web.report-library.share.chooseGroup")}</option>
@@ -218,14 +250,20 @@ export function SharingList({
             </option>
           ))}
         </Choice>
-        <AccessChoice value={groupAccess} onChange={setGroupAccess} />
+        <AccessChoice
+          value={groupAccess}
+          disabled={busy}
+          onChange={setGroupAccess}
+        />
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
           disabled={disabled || !audience}
-          onClick={() => {
-            if (audience) onShare(audience.audience, groupAccess);
-            setGroup("");
+          aria-busy={groupForm.sending || undefined}
+          onClick={(event) => {
+            if (!audience) return;
+            groupForm.sends(event.currentTarget);
+            onShare(audience.audience, groupAccess, () => setGroup(""));
           }}
         >
           {t("web.report-library.share.withGroup")}
@@ -275,6 +313,7 @@ export function SharingList({
         label={t("web.report-library.block.person")}
         submit={t("web.report-library.block.add")}
         people={givable}
+        busy={busy}
         disabled={disabled}
         onAdd={onBlock}
       />

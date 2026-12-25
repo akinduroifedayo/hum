@@ -40,6 +40,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { useRecordActivity } from "../audit/RecordActivity.tsx";
@@ -1264,7 +1265,7 @@ function RequestSheet({
           </Row>
           <Row label={words.workType}>
             {(control) => (
-              <select
+              <Select
                 {...control}
                 className="hum-input"
                 value={draft.work_type}
@@ -1278,7 +1279,7 @@ function RequestSheet({
                     {workTypeLabels[t]}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Row>
           <fieldset role="presentation" className="wo-fieldset">
@@ -1324,6 +1325,7 @@ function RequestSheet({
               <p
                 id={`triage-urgency-${request.id}-problem`}
                 className="hum-field-error at-error"
+                role="alert"
               >
                 {approveProblems.urgency}
               </p>
@@ -1464,6 +1466,7 @@ function RequestSheet({
                 <p
                   id={`triage-merge-${request.id}-problem`}
                   className="hum-field-error at-error"
+                  role="alert"
                 >
                   {words.pickTarget}
                 </p>

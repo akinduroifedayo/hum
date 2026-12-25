@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
   groupReportChart,
   isReportBacklogChart,
@@ -28,6 +28,7 @@ import {
   newCombination,
 } from "../src/reports/combined/combined-edits.ts";
 import type { Loaded } from "../src/reports/combined/combined-loader.ts";
+import { choices, deep, unmountAll } from "./drive-component.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -159,6 +160,8 @@ const buttonNamed = (html: string, words: string) =>
     .match(/<button[^>]*>.*?<\/button>/gs)
     ?.find((button) => button.replace(/<[^>]*>/g, "").trim() === words) ?? "";
 const isOff = (button: string) => /<button[^>]* disabled=""/.test(button);
+
+afterEach(unmountAll);
 
 describe("the report builder", () => {
   it("shows the page, the chosen chart's settings and nothing to publish yet", () => {
@@ -331,22 +334,21 @@ describe("the report builder", () => {
       save: none,
     });
     await library.load();
-    const html = renderToStaticMarkup(
-      createElement(FormulaEditor, {
-        measure: "backlog_count",
-        value: newCalculation("Open jobs"),
-        library,
-        timeZone: "America/Chicago",
-        disabled: false,
-        applyLabel: "Use formula",
-        onApply: () => {},
-      }),
-    );
-    const builtIn = html.match(/<optgroup label="Built in">.*?<\/optgroup>/s);
-    const own = html.match(/<optgroup label="My formulas">.*?<\/optgroup>/s);
-    assert.match(builtIn?.[0] ?? "", /value="built_in:count"/);
-    assert.ok(own?.[0].includes(`value="personal:${mine.id}"`));
-    assert.ok(!builtIn?.[0].includes(mine.id));
+    const props = {
+      measure: "backlog_count" as const,
+      value: newCalculation("Open jobs"),
+      library,
+      timeZone: "America/Chicago",
+      disabled: false,
+      applyLabel: "Use formula",
+      onApply: () => {},
+    };
+    const offered = choices(deep(FormulaEditor, props), "Start from a formula");
+    const under = (heading: string) =>
+      offered.filter((each) => each.under === heading).map((c) => c.value);
+    assert.ok(under("Built in").includes("built_in:count"));
+    assert.deepEqual(under("My formulas"), [`personal:${mine.id}`]);
+    const html = renderToStaticMarkup(createElement(FormulaEditor, props));
     assert.match(html, /Only you see your formulas/);
     assert.ok(!isOff(buttonNamed(html, "Save to my formulas")));
   });
@@ -499,27 +501,39 @@ describe("combined records in the builder", () => {
   });
 
   it("guides the choices and says why some don't fit", () => {
-    const html = renderToStaticMarkup(
-      createElement(CombinedSettings, {
-        item: newCombination(id(70)),
-        fields: reportFields([]),
-        timeZone: "America/Chicago",
-        disabled: false,
-        onChange: () => {},
-        onRemove: () => {},
-      }),
-    );
+    const props = {
+      item: newCombination(id(70)),
+      fields: reportFields([]),
+      timeZone: "America/Chicago",
+      disabled: false,
+      onChange: () => {},
+      onRemove: () => {},
+    };
+    const html = renderToStaticMarkup(createElement(CombinedSettings, props));
     for (const words of [
       "Assets to include",
-      "Without work orders",
       "Hours worked",
-      "Status (work order)",
-      "Only number fields can be calculated.",
       "Choose a breakdown to use bars.",
       "Give credit to",
-      "Share of hours worked",
     ])
       assert.ok(html.includes(words), words);
+    const drawn = deep(CombinedSettings, props);
+    for (const [list, words, off] of [
+      ["Assets to include", "Without work orders", false],
+      [
+        "Total or average a field",
+        "Only number fields can be calculated.",
+        true,
+      ],
+      ["Break down by", "Status (work order)", false],
+      ["Give credit to", "Share of hours worked", false],
+    ] as const)
+      assert.ok(
+        choices(drawn, list).some(
+          (choice) => choice.words.includes(words) && choice.off === off,
+        ),
+        `${list}: ${words}`,
+      );
   });
 });
 
