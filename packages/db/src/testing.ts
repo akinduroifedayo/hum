@@ -8,7 +8,9 @@ import { migrate } from "./migrate.ts";
 
 /**
  * A new, empty, migrated database for one test file, dropped afterwards.
- * Uses DATABASE_URL's server when set (CI), else a throwaway local cluster.
+ * Uses DATABASE_URL's server when set (CI), else the one
+ * `scripts/with-test-postgres.mjs` started for the whole run, else its own
+ * throwaway local cluster.
  * Test files run in parallel, so each gets its own database.
  *
  * `pool` connects as the server's superuser and is for setup. `appPool`
@@ -20,7 +22,7 @@ export async function freshDatabase(migrationDirectory?: string): Promise<{
   appPool: pg.Pool;
   close: () => Promise<void>;
 }> {
-  let serverUrl = process.env.DATABASE_URL;
+  let serverUrl = process.env.DATABASE_URL ?? process.env.HUM_TEST_POSTGRES_URL;
   let stopPostgres = () => {};
   if (!serverUrl) {
     const postgres = await startEphemeralPostgres();
