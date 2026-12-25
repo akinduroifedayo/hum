@@ -1,4 +1,4 @@
-name: Purge baseline (temporary)
+name: Purge re-timing (temporary)
 on:
   push:
     branches: [claude/project-thread-ibcnx9]
