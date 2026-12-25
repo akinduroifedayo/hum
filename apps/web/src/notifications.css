@@ -565,258 +565,246 @@
   }
 }
 
-.notif-settings {
-  padding-inline: var(--space-md);
+/* The settings, a person's own and a site's defaults (#409): the header and
+   the foot stay, what is between them scrolls. */
+.notif-settings-page {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+/* It holds the words only a screen reader gets, like `.settings-page`. */
+.notif-settings-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* The table's header stays over the rows. */
+  scroll-padding-block: 40px var(--space-sm);
+}
+.notif-settings-body {
+  max-width: 1120px;
+  padding: var(--space-lg) var(--space-2xl) var(--space-2xl);
+}
+.notif-settings-personal {
+  max-width: 1120px;
+  padding-inline: var(--space-2xl);
+}
+.notif-settings-page > .settings-foot > .settings-foot-row {
+  max-width: calc(1120px + 2 * var(--space-2xl));
+}
+.notif-settings-page:has(.notif-settings-personal)
+  > .settings-foot
+  > .settings-foot-row {
+  margin-inline: auto;
+}
+.shell.is-narrow :is(.notif-settings-body, .notif-settings-personal) {
+  padding-inline: var(--space-lg);
 }
 .notif-settings .notif-back {
-  margin-inline-start: 0;
+  margin-inline-start: calc(-1 * var(--space-md));
 }
-.notif-settings-personal h1 {
+.notif-settings > h1 {
+  margin-block: 0 var(--space-lg);
+}
+.notif-settings-personal > h1 {
+  margin-block-start: var(--space-sm);
   font-size: var(--type-title-page-size);
-  margin-block: var(--space-sm) var(--space-lg);
 }
 /* The heading takes focus from code on load (tabindex=-1), never from Tab, so
    it draws no ring (#723, as #403). */
 .notif-settings h1[tabindex="-1"]:focus {
   outline: none;
 }
-/* Manage › Notifications: the Labour and cost frame (#723). The body sits at
-   the page inset, left-aligned, under the sheet header's breadcrumb. */
-.notif-settings-body {
-  padding: var(--space-2xl);
-}
-.notif-settings-body > h1 {
-  margin-block-end: var(--space-xl);
-}
-@media (max-width: 640px) {
-  .notif-settings-body {
-    padding: var(--space-lg);
-  }
-}
-.notif-settings h2,
-.notif-settings h3 {
-  font-size: var(--type-body-size);
-}
-.notif-settings p {
+.notif-settings > p {
+  margin: 0 0 var(--space-lg);
   color: var(--text-secondary);
 }
-.notif-settings-search,
-.notif-settings-actions {
+.settings-page.notif-settings-columns {
+  align-items: start;
+  padding: 0;
+}
+.notif-settings-side {
+  display: grid;
+  gap: var(--space-lg);
+}
+@media (min-width: 1000px) {
+  .notif-settings-columns:has(.notif-push, .notif-settings-hours) {
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  }
+  .notif-settings-side:has(.notif-push) {
+    grid-area: 1 / 2;
+  }
+  .notif-settings-channels {
+    grid-column: 1;
+  }
+  .notif-settings-side:not(:has(.notif-push)) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 1000px) and (min-height: 800px) {
+  .notif-settings-hours {
+    position: sticky;
+    top: var(--space-lg);
+  }
+}
+
+.notif-settings-channels
+  > :is(.notif-settings-search, .hum-skeleton):first-child {
+  margin-block-start: var(--space-lg);
+}
+.notif-settings-search {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--type-meta-size);
+  margin-block-end: var(--space-md);
   color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  font-variant-numeric: tabular-nums;
 }
-.notif-settings-search {
-  margin-bottom: var(--space-md);
-  flex-wrap: wrap;
-}
-.notif-settings-actions {
-  position: sticky;
-  bottom: 0;
-  border-top: 1px solid var(--border-hairline);
-  background: var(--bg-sheet);
-  padding: var(--space-md) 0;
-  z-index: 2;
-}
-.notif-page:has(.notif-settings) {
-  scroll-padding-block: 52px 96px;
-}
+/* The rows run edge to edge. The first column and the header stay in view, on
+   solid ground. */
 .notif-settings-matrix {
-  width: 100%;
+  width: calc(100% + 2 * var(--space-lg));
+  margin-inline: calc(-1 * var(--space-lg));
   border-collapse: collapse;
 }
-.notif-settings-matrix th,
-.notif-settings-matrix td {
+.notif-settings-matrix :is(th, td) {
   padding: var(--space-unit) var(--space-sm);
   border-bottom: 1px solid var(--border-hairline);
   text-align: center;
 }
-.notif-settings-matrix th:first-child {
-  padding-inline-start: 0;
+.notif-settings-matrix tbody td {
+  box-sizing: border-box;
+  width: 76px;
+  padding-block: 0;
+  color: var(--text-secondary);
+}
+.notif-settings-matrix td > .shell-icon {
+  display: block;
+  margin-inline: auto;
+}
+.notif-settings-matrix tr > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  padding-inline-start: var(--space-lg);
   overflow-wrap: anywhere;
   text-align: start;
+}
+.notif-settings-matrix tr > :last-child {
+  padding-inline-end: var(--space-lg);
 }
 .notif-settings-matrix thead th {
   position: sticky;
   top: 0;
   z-index: 1;
 }
+.notif-settings-matrix thead th:first-child {
+  z-index: 2;
+}
 .notif-settings-matrix tbody th {
-  font-weight: 500;
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font: 500 14px / 20px var(--font-sans);
 }
-.notif-settings-matrix tbody td {
-  width: 76px;
+.notif-settings-matrix:last-child > tbody > tr:last-child > * {
+  border-bottom: 0;
 }
-.notif-settings-matrix tr:focus-within > :is(th[scope="row"], td) {
-  background: var(--bg-tray);
+.notif-settings-matrix:last-child > tbody > tr:last-child > th {
+  border-end-start-radius: calc(var(--radius-sheet) - 1px);
 }
-@media (hover: hover) and (pointer: fine) {
-  .notif-settings-matrix tr:hover > :is(th[scope="row"], td) {
-    background: var(--bg-elevated);
-  }
+.settings-page
+  .notif-settings-channels:has(> .notif-settings-matrix:last-child) {
+  padding-block-end: 0;
+}
+.settings-page .notif-settings-matrix + p.ai-row-detail {
+  margin-block: 14px 0;
+}
+.notif-settings-channels > .hum-btn {
+  margin-block-start: var(--space-lg);
 }
 .notif-settings-matrix .notif-follow {
   display: flex;
+  min-height: 24px;
   padding-inline: 0;
-  color: var(--text-primary);
+  color: var(--link-fg);
   font-size: var(--type-meta-size);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 500;
   text-align: start;
 }
-.notif-settings-hours {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.notif-settings-hours :is(h3, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.notif-settings-hours h2 {
-  margin-block-start: var(--space-sm);
-  font-size: var(--type-title-section-size);
+.settings-page .notif-settings-hours > p.ai-row-detail:last-child {
+  margin-block: 14px 0;
 }
-.notif-settings-shift ul {
-  padding-inline-start: var(--space-lg);
-}
-.notif-settings-matrix + button,
-.notif-settings-hours,
-.notif-settings-actions {
-  margin-block-start: var(--space-lg);
-}
-.notif-settings-shift {
-  padding: var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-}
-.notif-settings-shift h3,
-.notif-settings-shift p,
-.notif-settings-shift ul {
-  margin-block: var(--space-unit);
-}
-.notif-settings-switch-row,
 .notif-settings-range {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-md);
 }
-.notif-settings-switch-row {
-  justify-content: space-between;
+/* Fits a time with AM or PM and the clock. */
+.notif-settings-range .hum-input {
+  width: 128px;
 }
-.notif-settings-range {
-  flex-wrap: wrap;
-}
-.notif-settings-range label {
-  display: grid;
-  gap: var(--space-unit);
+.settings-page .notif-settings-hours .is-dependent .ai-row-text {
+  gap: 6px;
 }
 
-@media (min-width: 768px) {
-  .notif-settings-personal {
-    max-width: 1120px;
-  }
-  .notif-settings-personal .notif-settings-editor {
-    display: grid;
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-xl);
-  }
-  .notif-settings-personal .notif-settings-hours {
-    margin-block-start: 0;
-    padding-left: var(--space-lg);
-    border-inline-start: 1px solid var(--border-hairline);
-  }
+/* Push from this server (#414): a dot, its name and what it does. Each choice
+   sits in a wrapper with no box, so the line between two is the choice's own. */
+.notif-settings-columns .notif-push > .form-panel-head {
+  margin-block-end: 0;
 }
-
-@media (max-width: 580px) {
-  .notif-settings-matrix tbody td {
-    width: 52px;
-    padding-inline: var(--space-unit);
-  }
-  .notif-settings-matrix th {
-    padding-inline-end: var(--space-unit);
-  }
+.notif-settings-side > .form-panel {
+  margin-block: 0;
 }
-@media (min-width: 900px) and (min-height: 800px) {
-  .notif-settings-hours {
-    position: sticky;
-    top: var(--space-md);
-  }
-}
-@media (min-width: 1000px) {
-  .notif-settings:has(.notif-push) {
-    display: flow-root;
-    max-width: 1120px;
-  }
-  .notif-settings-side:has(.notif-push) {
-    float: inline-end;
-    width: 34%;
-    margin-inline-start: var(--space-xl);
-  }
-  .notif-settings:has(.notif-push) .notif-settings-editor {
-    display: flow-root;
-  }
-  .notif-settings-side:has(.notif-push) .notif-push {
-    margin-block-start: 0;
-  }
-}
-
-.notif-push {
-  margin-block-start: var(--space-lg);
-  max-width: 480px;
-}
-.notif-push-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-sm);
-}
-.notif-push-heading h2 {
-  margin-block: var(--space-unit);
-}
-.notif-push-tag {
-  color: var(--text-muted);
-  font-size: var(--helper-size);
+.notif-delivery-log h2 {
+  margin: 0;
 }
 .notif-push-cards {
   display: grid;
-  gap: var(--space-sm);
   margin: 0;
   padding: 0;
   border: 0;
 }
-.notif-push-cards.is-offline {
-  opacity: var(--opacity-disabled);
-}
 .notif-push-card {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-md);
-  padding: var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-  background: var(--bg-sheet);
+  gap: var(--space-sm);
+  padding-block: 13px;
   cursor: pointer;
 }
-.notif-push-card.is-chosen {
-  border-color: var(--text-primary);
+.notif-push-cards > * + * .notif-push-card {
+  border-block-start: 1px solid var(--border-hairline);
 }
 .notif-push-card:has(:disabled) {
   cursor: not-allowed;
 }
 .notif-push-card-text {
   display: grid;
-  gap: var(--space-unit);
+  gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .notif-push-card-title {
   color: var(--text-primary);
-  font-weight: 600;
+  font: 500 14px / 20px var(--font-sans);
 }
 .notif-push-card-body {
   color: var(--text-secondary);
-  font-size: var(--helper-size);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+.settings-page .form-panel.notif-push > p.ai-row-detail,
+.notif-push > [role="alert"] {
+  margin-block: var(--space-md) 0;
+}
+.notif-push > div[role="alert"] > .hum-btn {
+  margin-block-start: 0;
 }
 .notif-push-dialog {
   width: 480px;
@@ -853,37 +841,26 @@
   gap: var(--space-md);
   margin-top: var(--space-xl);
 }
+@media (max-width: 580px) {
+  .notif-settings-matrix tbody td {
+    width: 52px;
+  }
+  .notif-settings-matrix :is(th, td) {
+    padding-inline: var(--space-unit);
+  }
+}
 
 .notif-page,
 .notif-page .sheet-head,
 .notif-page .state-long-wait {
   background: var(--bg-ground);
 }
-.notif-page .notif-section,
-.notif-settings :is(.notif-settings-channels, .notif-settings-hours),
-.notif-settings-body > section,
-.notif-settings-side > section {
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-}
-.notif-settings-hours > h2 {
-  align-content: center;
-  border-bottom: 1px solid var(--border-hairline);
-  box-sizing: border-box;
-  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
-  min-height: 48px;
-  padding: var(--space-sm) var(--space-lg);
-}
-.notif-settings h2 {
-  color: var(--text-primary);
-  font: 600 14px / 20px var(--font-sans);
-  text-transform: none;
-}
-/* A field never sits on the selected fill. */
 .notif-page .notif-section {
   margin-inline: var(--space-lg);
   overflow: clip;
+  background: var(--bg-sheet);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
 }
 .notif-page .notif-section:has(> .notif-day) {
   padding-block: 0;
@@ -897,91 +874,6 @@
     margin-inline: 0;
   }
 }
-.notif-settings :is(.notif-settings-channels, .notif-settings-hours) {
-  min-width: 0;
-  padding: var(--space-lg);
-}
-.notif-settings .notif-settings-editor {
-  gap: var(--space-lg);
-}
-.notif-settings .notif-settings-shift {
-  border: 0;
-  border-bottom: 1px solid var(--border-hairline);
-  border-radius: 0;
-  padding: 0 0 var(--space-md);
-}
-/* The first column and the header stay in view, on solid ground. */
-.notif-settings-matrix :is(thead th:first-child, tbody th[scope="row"]) {
-  inset-inline-start: 0;
-  position: sticky;
-}
-.notif-settings-matrix tbody th[scope="row"] {
-  background: var(--bg-sheet);
-}
-.notif-settings-matrix thead th:first-child {
-  z-index: 2;
-}
-/* The rows run edge to edge. */
-.notif-settings-channels > .notif-settings-matrix {
-  margin-inline: calc(-1 * var(--space-lg));
-  width: calc(100% + 2 * var(--space-lg));
-}
-.notif-settings-matrix tr > :first-child {
-  padding-inline-start: var(--space-lg);
-}
-.notif-settings-matrix tr > :last-child {
-  padding-inline-end: var(--space-lg);
-}
-.notif-settings-channels
-  > .notif-settings-matrix:last-child
-  > tbody
-  > tr:last-child
-  > * {
-  border-bottom: 0;
-}
-.notif-page .notif-settings-actions {
-  background: var(--bg-ground);
-}
-.notif-settings-body > section,
-.notif-settings-side > .notif-push {
-  max-width: none;
-  padding: 0 var(--space-lg);
-}
-.notif-settings-body > :is(section, .notif-settings-side) {
-  margin-block-end: var(--space-lg);
-}
-.notif-settings-body > section > h2,
-.notif-settings-side .notif-push-heading,
-.notif-settings-side > .notif-delivery-log {
-  align-content: center;
-  box-sizing: border-box;
-  min-height: 48px;
-  padding: var(--space-sm) var(--space-lg);
-}
-.notif-settings-body > section > h2,
-.notif-settings-side .notif-push-heading {
-  border-bottom: 1px solid var(--border-hairline);
-  margin: 0 calc(-1 * var(--space-lg));
-}
-.notif-settings-side > .notif-delivery-log {
-  margin-block-start: var(--space-lg);
-}
-.notif-push > div[role="alert"] {
-  padding-bottom: var(--space-lg);
-}
-/* The dot marks the choice, so a row needs no outline of its own. */
-.notif-settings-side .notif-push-cards {
-  gap: 0;
-}
-.notif-settings-side .notif-push-card {
-  border: 0;
-  border-bottom: 1px solid var(--border-hairline);
-  border-radius: 0;
-  padding-inline: 0;
-}
-.notif-settings-side .notif-push-card:last-child {
-  border-bottom: 0;
-}
 .shell.is-narrow .notif-page .notif-section {
   margin-inline: var(--space-lg);
 }
@@ -991,12 +883,4 @@
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   word-spacing: normal;
-}
-@media (min-width: 768px) {
-  .notif-settings-matrix tbody :is(th, td) {
-    padding-block: 0;
-  }
-  .notif-settings-matrix tbody th {
-    padding-block: var(--space-unit);
-  }
 }

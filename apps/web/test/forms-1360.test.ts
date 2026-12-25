@@ -157,6 +157,39 @@ describe("when a field says what is wrong with it", () => {
       });
   });
 
+  it("asks the fields that go together once they are all left", () => {
+    let pair = {} as ReturnType<typeof useFieldCheck>;
+    Object.assign(globalThis, {
+      document: { addEventListener() {}, removeEventListener() {} },
+    });
+    const { tree } = mount(() => {
+      pair = useFieldCheck({ first: "Add one", other: "Add two", more: "No" });
+      return null;
+    }, {});
+    const node = (tagName: string, inside = false) => ({
+      tagName,
+      inside,
+      getAttribute: () => null,
+    });
+    const leave = (relatedTarget: ReturnType<typeof node> | null) => {
+      tree();
+      const event = {
+        relatedTarget,
+        currentTarget: { contains: (to: typeof relatedTarget) => !!to?.inside },
+      } as unknown as FocusEvent;
+      pair.leave("first", event, "12x");
+      pair.leaveGroup(["first", "other"], event);
+      tree();
+      return pair.problems;
+    };
+    assert.deepEqual(leave(node("BUTTON")), {}, "a pressed button waits");
+    assert.deepEqual(leave(node("INPUT", true)), { first: "Add one" });
+    // An empty one too, and no field outside the group.
+    const both = { first: "Add one", other: "Add two" };
+    assert.deepEqual(leave(null), both);
+    assert.deepEqual(leave(node("INPUT")), both);
+  });
+
   it("tells a save whether anything is wrong", () => {
     let form = {} as ReturnType<typeof useFieldCheck>;
     const page = mount(

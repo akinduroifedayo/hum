@@ -1,7 +1,9 @@
 /* Manage › Notifications › Delivery log (#413, DESIGN.md "Delivery log (Notifications rule 11)").
    Reuses the audit trail's chips, menus, footer and states so the two logs read alike. */
 
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .dlog-page {
+  position: relative;
   grid-column: 2 / -1;
   grid-row: 1;
   display: flex;
@@ -55,7 +57,7 @@
 .dlog-body {
   flex: 1;
   min-width: 0;
-  padding: var(--space-xl) var(--space-2xl) var(--space-2xl);
+  padding: var(--space-lg) var(--space-2xl) var(--space-2xl);
 }
 .dlog-title {
   display: flex;
@@ -70,8 +72,9 @@
   outline: none;
 }
 .dlog-count {
-  color: var(--text-muted);
-  font-size: 13px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
 }
 .dlog-refresh {
   margin-left: auto;
@@ -81,15 +84,14 @@
   max-width: 720px;
   margin: var(--space-unit) 0 var(--space-lg);
   color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 12.5px;
+  line-height: 18px;
 }
 .dlog-offline > p {
   flex: 1;
   margin: 0;
 }
 
-/* Filters: offline they stay in place at 45%. */
 .dlog-filter-end {
   display: inline-flex;
   align-items: center;
@@ -97,8 +99,8 @@
   margin-left: auto;
 }
 .dlog-match {
-  color: var(--text-muted);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
   white-space: nowrap;
 }
 .dlog-more {
@@ -110,8 +112,9 @@
 .dlog-person-note {
   margin: 0;
   padding: 0 var(--space-md);
-  color: var(--text-muted);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
 }
 .dlog-person-note:empty {
   display: none;
@@ -120,45 +123,19 @@
   margin: var(--space-unit) var(--space-md) var(--space-sm);
 }
 
-/* Outcome dots: never a tinted row, never red. */
-.dlog-dot {
+/* An outcome is its icon and its word: never a tinted row, never red. */
+.dlog-mark {
   flex: none;
-  display: inline-block;
-  width: 0.5em;
-  min-width: 8px;
-  height: 0.5em;
-  min-height: 8px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  margin-top: 0.42em;
-}
-.dlog-dot.is-sent {
-  border: 1.5px solid var(--text-muted);
-}
-.dlog-dot.is-delivered {
-  background: var(--signal-clear);
-}
-.dlog-dot.is-failed {
-  background: var(--signal-amber);
-}
-.dlog-dot.is-not_sent {
-  background: var(--text-muted);
-}
-.chip-menu-row .dlog-dot,
-.dlog-foot-failed .dlog-dot {
-  margin-top: 0;
-}
-
-.notif-delivery-log {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
+  height: 20px;
+  color: var(--text-secondary);
 }
-
-.notif-delivery-log h2 {
-  margin: 0;
+.dlog-mark.is-delivered {
+  color: var(--signal-clear-text);
+}
+.dlog-mark.is-failed {
+  color: var(--signal-amber-text);
 }
 
 /* Ledger: When 64 | Channel 92 | Event 240 | Recipient 200 | Record 220 | Outcome. */
@@ -191,23 +168,23 @@
     width: 220px;
   }
 }
-.dlog-row {
-  border-top: 1px solid var(--border-hairline);
-  animation: audit-fade var(--duration-fade) var(--ease-out);
-}
-.dlog-row td {
-  padding: var(--space-sm);
-  vertical-align: top;
-  line-height: 18px;
+/* One line is 40px. A row grows for an address or for an outcome that wraps. */
+.dlog-row > td {
   box-sizing: border-box;
   height: var(--web-row-height);
+  padding: 9px var(--space-sm) 10px;
+  line-height: 20px;
+  vertical-align: top;
+}
+.dlog-row .dlog-trunc {
+  font-weight: 500;
 }
 .dlog-when {
   color: var(--text-secondary);
   white-space: nowrap;
 }
 .dlog-channel {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
@@ -231,11 +208,12 @@
   min-width: 0;
 }
 .dlog-address {
-  color: var(--text-muted);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
 }
 .dlog-muted {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .dlog-record {
   display: flex;
@@ -253,13 +231,24 @@
 .dlog-record > * {
   flex-shrink: 0;
 }
+.dlog-record .is-mono {
+  font-size: 12px;
+}
 .dlog-record.is-link {
   cursor: pointer;
 }
-.dlog-record.is-link .is-mono {
+.dlog-record.is-link .dlog-record-id {
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 3px;
+}
+.dlog-record.is-link:hover :is(.dlog-record-id, .dlog-record-title) {
+  color: var(--text-primary);
+  text-decoration-color: currentColor;
+}
+.dlog-record.is-link:active {
+  border-radius: var(--radius-xs);
+  background: var(--nav-press-bg);
 }
 .dlog-record-title {
   flex-shrink: 1;
@@ -267,7 +256,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* The outcome never truncates: the reason and hint wrap in full. */
@@ -287,15 +276,14 @@
 .dlog-outcome-detail {
   color: var(--text-secondary);
 }
-.dlog-tried {
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 500;
+.dlog-tried,
+.dlog-sealed {
+  color: var(--text-secondary);
+  font-size: 12.5px;
   white-space: nowrap;
 }
-.dlog-sealed {
-  margin-left: 6px;
-  vertical-align: 1px;
+.dlog-sealed::before {
+  content: " · ";
 }
 .dlog-outcome-head {
   display: inline-flex;
@@ -323,7 +311,7 @@
 .dlog-foot-end {
   flex-basis: 100%;
   margin: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .dlog-empty .shell-icon {
   color: var(--text-muted);
@@ -331,27 +319,35 @@
 
 /* Narrow web (<768) and 200% text: stacked entries, nothing truncated. */
 .dlog-stacked-day + .dlog-stacked-day {
-  margin-top: var(--space-md);
+  margin-top: var(--space-lg);
 }
 .dlog-day {
   margin: 0;
-  padding: var(--space-md) 0 var(--space-unit);
+  padding: 0 0 var(--space-sm);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 18px;
 }
 .dlog-stacked-list {
   margin: 0;
   padding: 0;
+  overflow: clip;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
   list-style: none;
 }
 .dlog-entry {
   display: grid;
   gap: 2px;
-  padding: var(--space-md) 0;
+  padding: var(--space-md) var(--space-lg);
   border-top: 1px solid var(--border-hairline);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.dlog-entry:first-child {
+  border-top: 0;
 }
 .dlog-entry.is-skeleton {
   gap: var(--space-sm);
@@ -384,7 +380,7 @@
   }
 }
 
-/* Focus and the offline 45% come last so nothing above overrides them. */
+/* Focus comes last so nothing above overrides it. */
 .dlog-crumb:focus-visible,
 .dlog-back:focus-visible,
 .dlog-record.is-link:focus-visible {
@@ -397,18 +393,6 @@
   outline-offset: calc(-1 * var(--focus-width));
   box-shadow: none;
 }
-/* A chip sits in its menu's trigger box, which has no box of its own. */
-.dlog-filters.is-offline > *,
-.dlog-filters.is-offline .audit-chip-wrap {
-  opacity: var(--opacity-disabled);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dlog-row {
-    animation: none;
-  }
-}
-
 .dlog-page,
 .dlog-page .state-long-wait {
   background: var(--bg-ground);

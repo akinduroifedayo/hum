@@ -1,238 +1,71 @@
+/* Mail service (#413): rows as on every settings page, in settings.css. */
 .mail-body {
-  container: mail-sheet / inline-size;
   padding-bottom: var(--space-3xl);
 }
-.mail-lede {
-  max-width: 560px;
-  margin: var(--space-sm) 0 0;
-  color: var(--text-secondary);
-}
 .mail-form {
-  display: grid;
-  gap: var(--space-lg);
-  max-width: calc(960px + var(--space-3xl));
-  padding: 0 var(--space-3xl) var(--space-2xl);
   overflow-wrap: anywhere;
-}
-.mail-columns,
-.mail-stack {
-  display: grid;
-  gap: var(--space-lg);
-  align-content: start;
-  min-width: 0;
-}
-.mail-columns {
-  grid-template-columns: minmax(0, 480px);
-}
-@container mail-sheet (width >= 54rem) {
-  .mail-columns {
-    grid-template-columns: repeat(2, minmax(0, 480px));
-    column-gap: var(--space-3xl);
-  }
-  .mail-body .mail-lede {
-    max-width: 72ch;
-  }
 }
 .mail-mono {
   font-family: var(--font-mono);
 }
 
-/* Status: a dot and one line; a failure is the amber banner instead. */
+/* Status: an icon and one line; a failure is a notice with its reason. */
 .mail-status {
   display: flex;
   align-items: flex-start;
   gap: var(--space-sm);
-  margin: 0;
   color: var(--text-secondary);
+  font: 14px / 20px var(--font-sans);
 }
-.mail-dot {
+.mail-status > .shell-icon {
   flex: none;
-  width: 8px;
-  height: 8px;
-  box-sizing: border-box;
-  margin-top: 0.42em;
-  border-radius: 50%;
+  margin-block-start: 2px;
 }
-.mail-dot.is-off {
-  border: 1.5px solid var(--text-muted);
-}
-.mail-dot.is-on {
-  background: var(--signal-clear);
-}
-.mail-banner p {
-  margin: 0;
-}
-.mail-banner > div {
-  display: grid;
-  gap: var(--space-unit);
+.mail-status.is-on > .shell-icon {
+  color: var(--signal-clear);
 }
 
-/* Groups split by hairlines; the legend reads as the group caption. */
-.mail-group {
-  display: grid;
-  gap: var(--space-md);
-  min-inline-size: 0;
-  margin: 0;
-  padding: var(--space-lg) 0 0;
-  border: 0;
-  border-top: var(--hairline-width) solid var(--border-hairline);
+.mail-field {
+  width: 320px;
+  max-width: 100%;
 }
-.mail-group-title {
-  float: left;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  font-weight: 600;
+.hum-skeleton.mail-field {
+  height: var(--height-input);
 }
-.mail-caption {
-  color: var(--text-secondary);
-  font-weight: 400;
+.mail-port {
+  width: 120px;
+  font-variant-numeric: tabular-nums;
 }
-.mail-pair {
-  display: grid;
-  align-items: start;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: var(--space-md);
-}
-.mail-saved {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
+.mail-security {
+  width: 160px;
 }
 .mail-saved-text {
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
 }
+.mail-saved-text > .shell-icon {
+  color: var(--text-secondary);
+}
 .mail-warn {
   color: var(--signal-amber-text);
-}
-
-/* Actions: Save, Send test, then Cancel only while the form has changes. */
-.mail-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-md);
-}
-.hum-btn.mail-ghost {
-  --btn-bg: transparent;
-  --btn-fg: var(--text-primary);
-  --btn-border: transparent;
 }
 .mail-test {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-sm);
+  gap: var(--space-unit);
   margin: 0;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
 }
-.mail-test.is-sent {
-  color: var(--text-primary);
-}
-.mail-test.is-sent > .shell-icon {
+.mail-test > .shell-icon {
+  flex: none;
+  margin-block-start: 1px;
   color: var(--signal-clear);
-}
-.mail-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-.mail-row p {
-  margin: 0;
-}
-.mail-row-title {
-  font-weight: 600;
 }
 
 /* Turn off… confirm: the second paragraph reads like the dialog's intro. */
 .mail-dialog-after {
   margin: 0;
   color: var(--text-secondary);
-}
-
-/* Load failure: pill, two lines, Try again. */
-.mail-failed {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-md);
-  max-width: 480px;
-}
-.mail-failed p {
-  margin: 0;
-}
-.mail-failed-title {
-  font-weight: 600;
-}
-
-/* Skeletons: field bars and help lines, shown only after 300ms. */
-.hum-skeleton.mail-skel.is-field {
-  height: 40px;
-  border-radius: var(--radius-md);
-}
-.hum-skeleton.mail-skel.is-help {
-  width: 80%;
-}
-.hum-skeleton.mail-skel.is-short {
-  width: 50%;
-}
-
-/* Compact: the same left edge as the page title above. */
-.is-compact .mail-form {
-  padding: 0 var(--space-2xl) var(--space-2xl);
-}
-/* Narrow web and 200%: the buttons go full width, Save first (DESIGN.md). */
-.is-compact .mail-buttons {
-  flex-direction: column;
-  align-items: stretch;
-}
-/* 200%: Port and Security stack (DESIGN.md Mail service, Narrow web, 200%).
-   A wide window (1280px and up) at 200% lays out at 640 CSS px or more in the
-   compact layout; a phone-width window stays under 640 and keeps the pair. */
-@media (min-width: 640px) {
-  .is-compact .mail-pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 720px) {
-  .mail-row {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-  }
-}
-
-.mail-form .mail-group {
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-  padding: var(--space-lg);
-}
-.mail-group > .mail-group-title {
-  align-content: center;
-  border-bottom: 1px solid var(--border-hairline);
-  box-sizing: border-box;
-  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
-  min-height: 48px;
-  padding: var(--space-sm) var(--space-lg);
-  width: calc(100% + 2 * var(--space-lg));
-}
-.mail-form .mail-group-title {
-  color: var(--text-primary);
-  font: 600 14px / 20px var(--font-sans);
-  text-transform: none;
-}
-.sites-sheet .mail-form {
-  gap: var(--space-lg);
-  padding-inline: var(--space-2xl);
-}
-.mail-form .mail-columns {
-  column-gap: var(--space-lg);
-}
-.shell.is-narrow .sites-sheet .mail-form {
-  padding-inline: var(--space-lg);
-}
-@media (min-width: 768px) {
-  .mail-group .mail-row {
-    box-sizing: border-box;
-    min-height: 42px;
-    padding-block: var(--space-sm);
-  }
 }

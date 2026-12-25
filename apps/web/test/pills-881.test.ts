@@ -65,7 +65,6 @@ describe("status pills are the Badge part (#881)", () => {
       "labour/TimeSheetExportDialog.tsx",
       "guest/GuestShell.tsx",
       "documents/DocumentsSection.tsx",
-      "mail-service/MailServicePage.tsx",
       "shell/States.tsx",
     ])
       assert.match(

@@ -972,54 +972,6 @@
   flex: 1;
 }
 
-.purchase-approval-settings {
-  padding: var(--space-2xl);
-  overflow-wrap: anywhere;
-}
-.shell.is-narrow .purchase-approval-settings {
-  padding: var(--space-lg);
-}
-/* As on the other settings pages: where you are in the head, the page's title
-   under it. */
-.shell .sheet-head:has(+ .purchase-approval-settings) > h1 {
-  font: 600 14px / 20px var(--font-sans);
-  letter-spacing: 0;
-}
-.purchase-approval-settings form {
-  max-width: 36rem;
-  padding: var(--space-lg);
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-}
-.purchase-approval-settings :is(fieldset, label) {
-  min-inline-size: 0;
-}
-.purchase-approval-settings fieldset {
-  margin: 0 0 var(--space-md);
-  border: 0;
-  padding: 0;
-}
-.purchase-approval-settings fieldset fieldset {
-  border-block-start: 1px solid var(--border-control);
-  padding-block-start: var(--space-sm);
-}
-.purchase-approval-settings form > fieldset > div:first-child {
-  border-top: 0;
-  box-sizing: border-box;
-  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
-  min-height: 48px;
-  padding: 2px var(--space-lg);
-}
-.purchase-approval-settings label:has(:is(input, select)) {
-  display: grid;
-  gap: var(--space-sm);
-  margin-block: var(--space-sm);
-}
-.purchase-approval-settings form > button + button {
-  margin-inline-start: var(--space-sm);
-}
-
 @media (max-width: 850px), (max-width: 56rem) {
   .purchase-body {
     grid-template-columns: minmax(0, 1fr);
