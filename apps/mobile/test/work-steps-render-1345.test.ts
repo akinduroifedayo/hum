@@ -1027,7 +1027,7 @@ describe("what still stops Complete", () => {
     assert.equal(opened, 1);
   });
 
-  it("grows to 200% text and stops, so the bar leaves the page in view", () => {
+  it("grows with the text, then shows its title alone and stops at 200%, so the bar leaves the page in view", () => {
     const tall = (fontScale: number) =>
       at(
         button(
@@ -1038,7 +1038,8 @@ describe("what still stops Complete", () => {
           "3 steps left. Go to step 3",
         ),
       ).height;
-    assert.ok(tall(2) > tall(1) * 1.5);
+    assert.ok(tall(1.4) > tall(1) * 1.2);
+    assert.ok(tall(2) < tall(1.4));
     assert.equal(tall(3.1), tall(2));
   });
 

@@ -14,13 +14,7 @@ import {
   stockTargetWords,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -53,6 +47,7 @@ import { barShowsTitle, largeTextScale } from "../shell/layout";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import { Notice, Panel, PanelRow } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
@@ -124,22 +119,11 @@ export function PartRecordView({
     scope: SuggestedUsageScope;
   }>();
   const [tab, setTab] = useState<"details" | "activity">("details");
-  const [storerooms, setStorerooms] = useState<readonly StoreroomSummary[]>([]);
   const [addBinOpen, setAddBinOpen] = useState(placementOnly);
   const [targetRoomId, setTargetRoomId] = useState<string>();
   const [targetDraft, setTargetDraft] = useState<StockTargetDraft>();
   const targetRoom = part.storerooms.find((room) => room.id === targetRoomId);
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
-
-  const [selectedStoreroomId, setSelectedStoreroomId] =
-    useState<string>("__new__");
-  const [newStoreroomName, setNewStoreroomName] = useState("");
-  const [selectedBinId, setSelectedBinId] = useState<string>("__new__");
-  const [newBinName, setNewBinName] = useState("");
-  const [addBinError, setAddBinError] = useState<string | null>(null);
-  const [savingBin, setSavingBin] = useState(false);
-  const newStoreroomInputRef = useRef<TextInputInstance>(null);
-  const newBinInputRef = useRef<TextInputInstance>(null);
 
   const activity = useRecordActivity(auditAccess, "part", part.id);
   const generalActivity = (
@@ -171,39 +155,10 @@ export function PartRecordView({
     setTab("details");
   }, [part.id, siteId]);
 
-  const closeAddBin = () => {
-    if (savingBin) return;
-    if (placementOnly) onBack();
-    else setAddBinOpen(false);
-  };
   useBack(() => {
-    if (addBinOpen) {
-      closeAddBin();
-      return true;
-    }
     onBack();
     return true;
   });
-
-  const loadStorerooms = useCallback(async () => {
-    if (!perms.mayRead || !online || !perms.mayAddBin) return;
-    const res = await api.listStorerooms(siteId);
-    if (res.kind === "ok") {
-      setStorerooms(res.value.storerooms);
-      const first = res.value.storerooms[0];
-      if (first) {
-        setSelectedStoreroomId(first.id);
-        setSelectedBinId(first.bins[0]?.id ?? "__new__");
-      } else {
-        setSelectedStoreroomId("__new__");
-        setSelectedBinId("__new__");
-      }
-    }
-  }, [api, online, perms.mayAddBin, perms.mayRead, siteId]);
-
-  useEffect(() => {
-    if (addBinOpen) void loadStorerooms();
-  }, [addBinOpen, loadStorerooms]);
 
   const totals = verifiedStockTotals(part);
   const binCount = flattenPartBins(part).length;
@@ -223,171 +178,25 @@ export function PartRecordView({
     }
   };
 
-  const handleSaveBin = async () => {
-    if (!online || !perms.mayAddBin) {
-      setAddBinError(words.offlineSaveBlocked);
-      return;
-    }
-    if (selectedStoreroomId === "__new__" && !newStoreroomName.trim()) {
-      setAddBinError(words.storeroomRequired);
-      newStoreroomInputRef.current?.focus();
-      return;
-    }
-    if (
-      (selectedStoreroomId === "__new__" || selectedBinId === "__new__") &&
-      !newBinName.trim()
-    ) {
-      setAddBinError(words.binRequired);
-      newBinInputRef.current?.focus();
-      return;
-    }
-    setSavingBin(true);
-    setAddBinError(null);
-
-    let storeroomId = selectedStoreroomId;
-    if (storeroomId === "__new__") {
-      const created = await api.createStoreroom(siteId, {
-        name: newStoreroomName.trim(),
-      });
-      if (created.kind !== "ok") {
-        setSavingBin(false);
-        if (
-          created.kind === "refused" &&
-          (created.error.error === "signed_out" ||
-            created.error.error === "session_ended")
-        ) {
-          onSignedOut();
-          return;
-        }
-        setAddBinError(words.saveFailed);
-        return;
-      }
-      storeroomId = created.value.storeroom.id;
-    }
-
-    let binId = selectedStoreroomId === "__new__" ? "__new__" : selectedBinId;
-    if (binId === "__new__") {
-      const createdBin = await api.createBin(siteId, storeroomId, {
-        name: newBinName.trim(),
-      });
-      if (createdBin.kind !== "ok") {
-        setSavingBin(false);
-        setAddBinError(words.saveFailed);
-        return;
-      }
-      binId = createdBin.value.bin.id;
-    }
-
-    const placed = await api.placePartInBin(siteId, part.id, binId);
-    setSavingBin(false);
-    if (placed.kind !== "ok") {
-      setAddBinError(
-        placed.kind === "refused" && placed.error.error === "already_placed"
-          ? words.alreadyPlaced
-          : words.saveFailed,
-      );
-      return;
-    }
-    setNewStoreroomName("");
-    setNewBinName("");
-    setAddBinError(null);
-    setAddBinOpen(false);
-    onPartUpdated?.(placed.value.part);
+  const closeAddBin = () => {
     if (placementOnly) onBack();
-    else void loadStorerooms();
+    else setAddBinOpen(false);
   };
-
-  const newRoom = selectedStoreroomId === "__new__";
   const addBinDialog =
     addBinOpen && perms.mayAddBin ? (
-      <FormSheet
-        title={words.addBinTitle}
-        androidSystemInsets
-        dismiss={{ label: words.cancel }}
-        confirm={{
-          label: words.save,
-          disabled: false,
-          busy: savingBin,
-          onPress: () => void handleSaveBin(),
+      <AddBinSheet
+        siteId={siteId}
+        siteName={siteName}
+        api={api}
+        online={online}
+        part={part}
+        onSaved={(saved) => {
+          onPartUpdated?.(saved);
+          closeAddBin();
         }}
+        onSignedOut={onSignedOut}
         onClose={closeAddBin}
-      >
-        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
-          {words.siteLabel}: {siteName}
-        </HumText>
-        {addBinError ? (
-          <Note tone="redline" icon="alert" body={addBinError} />
-        ) : null}
-        {storerooms.length > 0 ? (
-          <FieldFrame label={words.storeroomLabel} named={false}>
-            <View style={styles.chips}>
-              {storerooms.map((sr) => (
-                <Chip
-                  key={sr.id}
-                  radio
-                  wrap
-                  label={sr.name}
-                  chosen={selectedStoreroomId === sr.id}
-                  onPress={() => {
-                    setSelectedStoreroomId(sr.id);
-                    setSelectedBinId(sr.bins[0]?.id ?? "__new__");
-                  }}
-                />
-              ))}
-              <Chip
-                radio
-                wrap
-                label={`+ ${words.storeroomLabel}`}
-                chosen={newRoom}
-                onPress={() => {
-                  setSelectedStoreroomId("__new__");
-                  setSelectedBinId("__new__");
-                }}
-              />
-            </View>
-          </FieldFrame>
-        ) : null}
-        {newRoom ? (
-          <Field
-            ref={newStoreroomInputRef}
-            label={words.newStoreroomLabel}
-            value={newStoreroomName}
-            onChangeText={setNewStoreroomName}
-          />
-        ) : (
-          <FieldFrame label={words.binLabel} named={false}>
-            <View style={styles.chips}>
-              {(
-                storerooms.find((s) => s.id === selectedStoreroomId)?.bins ?? []
-              ).map((b) => (
-                <Chip
-                  key={b.id}
-                  radio
-                  wrap
-                  label={b.name}
-                  chosen={selectedBinId === b.id}
-                  onPress={() => setSelectedBinId(b.id)}
-                />
-              ))}
-              <Chip
-                radio
-                wrap
-                label={`+ ${words.binLabel}`}
-                chosen={selectedBinId === "__new__"}
-                onPress={() => setSelectedBinId("__new__")}
-              />
-            </View>
-          </FieldFrame>
-        )}
-        {newRoom || selectedBinId === "__new__" ? (
-          <Field
-            ref={newBinInputRef}
-            label={words.newBinLabel}
-            value={newBinName}
-            onChangeText={setNewBinName}
-          />
-        ) : null}
-      </FormSheet>
+      />
     ) : null;
   if (placementOnly) return addBinDialog;
 
@@ -811,6 +620,223 @@ function StockFigures({
   );
 }
 
+function AddBinSheet({
+  siteId,
+  siteName,
+  api,
+  online,
+  part,
+  onSaved,
+  onSignedOut,
+  onClose,
+}: {
+  siteId: string;
+  siteName: string;
+  api: PartsApi;
+  online: boolean;
+  part: PartSummary;
+  onSaved: (part: PartSummary) => void;
+  onSignedOut: () => void;
+  onClose: () => void;
+}) {
+  const { colors, type } = useShell();
+  const [storerooms, setStorerooms] = useState<readonly StoreroomSummary[]>([]);
+  /** What the person picked, or null while the first of each stands in. */
+  const [picked, setPicked] = useState<{ room: string; bin: string } | null>(
+    null,
+  );
+  const [newStoreroomName, setNewStoreroomName] = useState("");
+  const [newBinName, setNewBinName] = useState("");
+  const [addBinError, setAddBinError] = useState<string | null>(null);
+  const [savingBin, setSavingBin] = useState(false);
+  const newStoreroomInputRef = useRef<TextInputInstance>(null);
+  const newBinInputRef = useRef<TextInputInstance>(null);
+
+  useEffect(() => {
+    if (!online) return;
+    void api.listStorerooms(siteId).then((res) => {
+      if (res.kind === "ok") setStorerooms(res.value.storerooms);
+    });
+  }, [api, online, siteId]);
+
+  const firstBin = (room: StoreroomSummary | undefined) =>
+    room?.bins[0]?.id ?? "__new__";
+  const selectedStoreroomId = picked?.room ?? storerooms[0]?.id ?? "__new__";
+  const selectedBinId = picked?.bin ?? firstBin(storerooms[0]);
+  const elsewhere =
+    selectedStoreroomId !== (storerooms[0]?.id ?? "__new__") ||
+    selectedBinId !== firstBin(storerooms[0]);
+  const draft = {
+    picked: elsewhere ? picked : null,
+    newStoreroomName,
+    newBinName,
+  };
+  const { changed, sent, setSent } = useSentDraft(draft);
+
+  const handleSaveBin = async () => {
+    if (!online) {
+      setAddBinError(words.offlineSaveBlocked);
+      return;
+    }
+    if (selectedStoreroomId === "__new__" && !newStoreroomName.trim()) {
+      setAddBinError(words.storeroomRequired);
+      newStoreroomInputRef.current?.focus();
+      return;
+    }
+    if (
+      (selectedStoreroomId === "__new__" || selectedBinId === "__new__") &&
+      !newBinName.trim()
+    ) {
+      setAddBinError(words.binRequired);
+      newBinInputRef.current?.focus();
+      return;
+    }
+    setSavingBin(true);
+    setAddBinError(null);
+
+    let storeroomId = selectedStoreroomId;
+    if (storeroomId === "__new__") {
+      const created = await api.createStoreroom(siteId, {
+        name: newStoreroomName.trim(),
+      });
+      if (created.kind !== "ok") {
+        setSavingBin(false);
+        if (
+          created.kind === "refused" &&
+          (created.error.error === "signed_out" ||
+            created.error.error === "session_ended")
+        ) {
+          onSignedOut();
+          return;
+        }
+        setSent(created.kind === "unreachable" ? draft : null);
+        setAddBinError(words.saveFailed);
+        return;
+      }
+      storeroomId = created.value.storeroom.id;
+    }
+
+    let binId = selectedStoreroomId === "__new__" ? "__new__" : selectedBinId;
+    if (binId === "__new__") {
+      const createdBin = await api.createBin(siteId, storeroomId, {
+        name: newBinName.trim(),
+      });
+      if (createdBin.kind !== "ok") {
+        setSavingBin(false);
+        setSent(createdBin.kind === "unreachable" ? draft : null);
+        setAddBinError(words.saveFailed);
+        return;
+      }
+      binId = createdBin.value.bin.id;
+    }
+
+    const placed = await api.placePartInBin(siteId, part.id, binId);
+    setSavingBin(false);
+    if (placed.kind !== "ok") {
+      setSent(placed.kind === "unreachable" ? draft : null);
+      setAddBinError(
+        placed.kind === "refused" && placed.error.error === "already_placed"
+          ? words.alreadyPlaced
+          : words.saveFailed,
+      );
+      return;
+    }
+    onSaved(placed.value.part);
+  };
+
+  const newRoom = selectedStoreroomId === "__new__";
+  return (
+    <FormSheet
+      title={words.addBinTitle}
+      androidSystemInsets
+      dismiss={{ label: words.cancel }}
+      confirm={{
+        label: words.save,
+        disabled: false,
+        busy: savingBin,
+        onPress: () => void handleSaveBin(),
+      }}
+      onClose={() => {
+        if (!savingBin) leaveForm(changed, sent && part.name, onClose);
+      }}
+    >
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {words.siteLabel}: {siteName}
+      </HumText>
+      {addBinError ? (
+        <Note tone="redline" icon="alert" body={addBinError} />
+      ) : null}
+      {storerooms.length > 0 ? (
+        <FieldFrame label={words.storeroomLabel} named={false}>
+          <View style={styles.chips}>
+            {storerooms.map((sr) => (
+              <Chip
+                key={sr.id}
+                radio
+                wrap
+                label={sr.name}
+                chosen={selectedStoreroomId === sr.id}
+                onPress={() => setPicked({ room: sr.id, bin: firstBin(sr) })}
+              />
+            ))}
+            <Chip
+              radio
+              wrap
+              label={`+ ${words.storeroomLabel}`}
+              chosen={newRoom}
+              onPress={() => setPicked({ room: "__new__", bin: "__new__" })}
+            />
+          </View>
+        </FieldFrame>
+      ) : null}
+      {newRoom ? (
+        <Field
+          ref={newStoreroomInputRef}
+          label={words.newStoreroomLabel}
+          value={newStoreroomName}
+          onChangeText={setNewStoreroomName}
+        />
+      ) : (
+        <FieldFrame label={words.binLabel} named={false}>
+          <View style={styles.chips}>
+            {(
+              storerooms.find((s) => s.id === selectedStoreroomId)?.bins ?? []
+            ).map((b) => (
+              <Chip
+                key={b.id}
+                radio
+                wrap
+                label={b.name}
+                chosen={selectedBinId === b.id}
+                onPress={() =>
+                  setPicked({ room: selectedStoreroomId, bin: b.id })
+                }
+              />
+            ))}
+            <Chip
+              radio
+              wrap
+              label={`+ ${words.binLabel}`}
+              chosen={selectedBinId === "__new__"}
+              onPress={() =>
+                setPicked({ room: selectedStoreroomId, bin: "__new__" })
+              }
+            />
+          </View>
+        </FieldFrame>
+      )}
+      {newRoom || selectedBinId === "__new__" ? (
+        <Field
+          ref={newBinInputRef}
+          label={words.newBinLabel}
+          value={newBinName}
+          onChangeText={setNewBinName}
+        />
+      ) : null}
+    </FormSheet>
+  );
+}
+
 function StockTargetsModal({
   room,
   unit,
@@ -847,6 +873,8 @@ function StockTargetsModal({
     text: string;
   }>();
   const [saving, setSaving] = useState(false);
+  const draftNow = { minimum, maximum };
+  const { changed, setSent } = useSentDraft(draftNow);
   const savingNow = useRef(false);
   const active = useRef(false);
   useEffect(() => {
@@ -881,6 +909,7 @@ function StockTargetsModal({
       onSignedOut();
       return;
     }
+    setSent(result.kind === "unreachable" ? draftNow : null);
     setError({
       text:
         result.kind === "refused" && result.error.error === "version_changed"
@@ -894,7 +923,7 @@ function StockTargetsModal({
       androidSystemInsets
       dismiss={{ label: words.cancel }}
       onClose={() => {
-        if (!saving) onClose();
+        if (!saving) leaveForm(changed, room, onClose);
       }}
       footer={
         <ActionButton

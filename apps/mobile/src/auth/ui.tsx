@@ -480,7 +480,7 @@ interface FieldMessages {
 }
 
 /** A field's error, after the alert icon, or its help. */
-function Message({ error, help }: FieldMessages) {
+export function Message({ error, help }: FieldMessages) {
   const { colors, type } = useShell();
   if (!error)
     return help ? (

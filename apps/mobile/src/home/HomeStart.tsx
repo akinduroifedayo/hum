@@ -67,10 +67,13 @@ function startProblemText(problem: StartProblem): string {
 export function HomeStart({
   home: { monitor, arrange, start },
   online,
+  refreshNoted = false,
   timeZone,
 }: {
   home: Pick<PhoneHome, "monitor" | "arrange" | "start">;
   online: boolean;
+  /** Home already says it couldn’t refresh, with its own `Try again`. */
+  refreshNoted?: boolean;
   timeZone: string;
 }) {
   const { colors, type, platform } = useShell();
@@ -81,7 +84,7 @@ export function HomeStart({
   const [said, setSaid] = useState("");
   if (editing || status === "lost") return null;
   if (!opened || !shown)
-    return status === "failed" ? (
+    return status === "failed" && !refreshNoted ? (
       <View style={styles.tight}>
         <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {t("mobile.home.m5.start.loadFailed")}

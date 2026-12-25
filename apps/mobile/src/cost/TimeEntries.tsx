@@ -21,6 +21,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { TimeCategoryField } from "../work-orders/HoldSection";
@@ -187,7 +188,7 @@ export function TimeEntries({
           )}
           online={online && !locked && mayCorrect}
           onDraft={setDraft}
-          onSave={async (body) => {
+          onSave={async (body, onUnanswered) => {
             const result = await api.correct(draft.entry.timeId, body);
             if (result.kind === "saved") {
               setDraft(null);
@@ -195,8 +196,10 @@ export function TimeEntries({
               onCorrected();
               return null;
             }
-            if (result.kind === "offline")
+            if (result.kind === "offline") {
+              onUnanswered();
               return t("mobile.cost.time.offlineSave");
+            }
             // Re-read so the person sees why; the draft stays as typed.
             if (STALE.includes(result.problem)) reload();
             return (
@@ -328,6 +331,7 @@ function CorrectTimeSheet({
   /** Answers the problem to show, or null once saved. */
   onSave: (
     body: NonNullable<ReturnType<typeof timeCorrectionBody>>,
+    onUnanswered: () => void,
   ) => Promise<string | null>;
   onClose: () => void;
 }) {
@@ -336,7 +340,14 @@ function CorrectTimeSheet({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  useBack(onClose);
+  const { changed, sent, setSent } = useSentDraft(draft);
+  const entry = t("mobile.cost.time.entry", {
+    name: draft.entry.personName,
+    duration: duration(draft.entry.ms),
+    category: categoryCaption(draft.entry.categoryName, draft.entry.multiplier),
+  });
+  const close = () => leaveForm(!busy && changed, sent && entry, onClose);
+  useBack(close);
 
   // Never retarget: once the row on screen is replaced, saving stops until
   // the person closes and starts again from the newer entry.
@@ -359,7 +370,7 @@ function CorrectTimeSheet({
     inFlight.current = true;
     setBusy(true);
     try {
-      setProblem(await onSave(body));
+      setProblem(await onSave(body, () => setSent(draft)));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -379,7 +390,7 @@ function CorrectTimeSheet({
       visible
       transparent
       animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <KeyboardAvoidingView
         behavior={platform === "ios" ? "padding" : undefined}
@@ -398,7 +409,7 @@ function CorrectTimeSheet({
           <SheetHeader
             title={t("mobile.cost.time.title")}
             cancel={t("mobile.cost.correct.cancel")}
-            onClose={onClose}
+            onClose={close}
           />
           <PinnedBarScope
             style={styles.flex}
@@ -421,14 +432,7 @@ function CorrectTimeSheet({
                 keyboardShouldPersistTaps="handled"
               >
                 <HumText type="body" color={colors.textPrimary}>
-                  {t("mobile.cost.time.entry", {
-                    name: draft.entry.personName,
-                    duration: duration(draft.entry.ms),
-                    category: categoryCaption(
-                      draft.entry.categoryName,
-                      draft.entry.multiplier,
-                    ),
-                  })}
+                  {entry}
                 </HumText>
                 <TimeCategoryField
                   categories={choices}

@@ -256,8 +256,8 @@ Every value goes into `packages/tokens` before a screen uses it, for the theme c
 | Quiet text | `--text-secondary`, `--text-muted` | `#5A667B` | `#ADBBD2` |
 | Line | `--border-hairline` | `#E3E7ED` | `#2D3749` |
 | Header rule | `--header-rule` | `#D0D6E0` | `#3B475C` |
-| Button outline | `--border-strong` | `#C2C9D6` | `#4A566C` |
-| Field outline | `--border-control` | `#7C879E` | `#6E7C98` |
+| Button outline, web | `--border-strong` | `#C2C9D6` | `#4A566C` |
+| Field outline, button outline on phones | `--border-control` | `#7C879E` | `#6E7C98` |
 | Selected row | `--signal-focus-bg`, `--tab-current-bg` | `#EAEFFF` | `#20304F` |
 | Link, selected mark | `--link-fg` | `#304FD3` | `#9CB6FF` |
 | Waiting, as text | `--signal-amber-text` | `#8F5000` | `#FEB674` |
@@ -916,7 +916,7 @@ This is for the look of a choice a form already offers. It doesn’t change whic
 
 **Phones.** The label sits above its field in `14/18` 600. A field is `52` high on iPhone and `56` on Android, radius `12`, text `16/22`, on `--bg-sheet` with the `--border-control` outline. Two short numbers may share a row, and stack at large text. One of two or three short words is a row of equal buttons, `48` high, the chosen one with a `2` `--link-fg` outline and the `--signal-focus-bg` fill; longer choices open today’s sheet. Settings are rows in grouped cards. A chosen option in a list has a blue tick at the end of its row on iPhone and a blue tick box or radio on Android. Switches are the system’s own, blue when on. Numbers bring up the number keyboard, with the unit in the field. `Next` moves on through the fields and the last one closes the keyboard.
 
-The one filled button sits in the bottom bar at `56` and rises with the keyboard. The focused field, its label and its error always stay in view above it. While it can’t be pressed it keeps the look it has today. A result, such as the first due date, is a grouped card under the fields. A form that works offline today still does, and says it will send later. Swiping away or going back with something typed asks first where it does today. Who may edit what on a phone doesn’t change, and the settings that are web only, such as the Priority table, stay web only.
+The one filled button sits in the bottom bar at `56` and rises with the keyboard. The focused field, its label and its error always stay in view above it. While it can’t be pressed it keeps the look it has today. A result, such as the first due date, is a grouped card under the fields. A form that works offline today still does, and says it will send later. Leaving a form with something typed asks first, whether by its button, a swipe, a tap outside or Android Back. An untouched form closes at once. So does one whose save got no answer, when nothing changed since. Who may edit what on a phone doesn’t change, and the settings that are web only, such as the Priority table, stay web only.
 
 ### Dates and times
 
@@ -2320,7 +2320,7 @@ export const humTheme = {
 } as const;
 ```
 
-New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandBlue` → `brand-blue`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton`, `inverseBg` → `bg-inverse` and `dataSeries1` → `data-series-1`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandBlue` → `brand-blue`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton`, `inverseBg` → `bg-inverse`, `countBg` → `rail-count-bg` (the red count badge, white on red in both schemes) and `dataSeries1` → `data-series-1`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
 **The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. The blue of buttons, links and selected items never means state (*Hum accents*), and it is a different token from cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
 **The Blue Rule.** Blue marks what can be pressed, what is selected and the Hum mark (*Hum accents*). It never means a status.
@@ -2591,7 +2591,7 @@ Ife approved these four spots and the left-out list as drawn on 2026-12-10 (“A
 - **G2 back-edge zone:** a swipe that starts within `24pt` (`spacing.2xl`) of either side edge of the screen never moves the row, on both platforms.
 - **G2 `Undo`:** the toast (iOS) or Snackbar (Android) reads `Marked read.` with the action `Undo`, for **10 seconds**, the Undo window used elsewhere in Hum. `Undo` brings the word `Unread` back at `0ms`. It doesn’t repeat the row’s title. A second swipe inside the window replaces the first toast, and its `Undo` covers the newest row only.
 - **G2 `⋯` name:** the row’s menu button is named `Actions for <notification title>`, the phone’s row-menu pattern (`Actions for <name>` on location rows). `More actions` stays for page-level menus.
-- **G3 locked reason:** no new line. While fields are missing, the reason is the summary the Close-out sheet already has, `2 fields needed to complete` (one: `1 field needed to complete`) with its `Go to <field>` link (#145-14). With the thumb locked, a drag on the thumb or a tap on the track brings that summary up and moves nothing. The same words are the slide button’s screen-reader hint while it is locked. Locked only because the keyboard is up, it shows no reason line: the lock ends when the keyboard closes.
+- **G3 locked reason:** no new line. While fields are missing, the reason is the summary the Close-out sheet already has, `2 fields needed to complete` (one: `1 field needed to complete`) with its `Go to <field>` link (#145-14). With the thumb locked, a drag on the thumb or a tap on the track brings that summary up and moves nothing. The same words are the slide button’s screen-reader hint while it is locked. Locked only because the keyboard is up, it shows no reason line: the lock ends when the keyboard closes. From `1.5×` text the bar shows the title alone, still pressed as one row and read out in full, so the page behind stays in view.
 
 **Left out on purpose. Don’t add:**
 

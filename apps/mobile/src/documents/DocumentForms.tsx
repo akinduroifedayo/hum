@@ -19,7 +19,9 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Field } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
+import { inSystemWindow } from "../shell/system-window.ts";
 import { HumText, useShell } from "../shell/ui";
+import { useFormChanged } from "../sites/leave-form.ts";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
 import {
@@ -54,6 +56,7 @@ export function UploadDocumentForm({
   target,
   maxBytes,
   online,
+  onChanged,
   onBusy,
   onSaved,
   imageOnly = false,
@@ -62,6 +65,7 @@ export function UploadDocumentForm({
   target: Target;
   maxBytes: number;
   online: boolean;
+  onChanged: (changed: boolean) => void;
   onBusy: (busy: boolean) => void;
   onSaved: (id: string, version: string) => void;
   imageOnly?: boolean;
@@ -81,6 +85,12 @@ export function UploadDocumentForm({
   const [submitted, setSubmitted] = useState(false);
   const [picking, setPicking] = useState(false);
   const [safety, setSafety] = useState(false);
+  // Hum never answered this upload, so it may be saved already.
+  const [unanswered, setUnanswered] = useState(false);
+  useFormChanged(
+    !unanswered && (file !== null || title !== "" || safety),
+    onChanged,
+  );
   const instruction =
     target.kind === "new" &&
     (target.owner.kind === "work_order" || target.owner.kind === "pm");
@@ -102,10 +112,12 @@ export function UploadDocumentForm({
     setPicking(true);
     onBusy(true);
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        copyToCacheDirectory: true,
-        ...(imageOnly ? { type: [...mainPhotoMimeTypes] } : {}),
-      });
+      const result = await inSystemWindow(() =>
+        DocumentPicker.getDocumentAsync({
+          copyToCacheDirectory: true,
+          ...(imageOnly ? { type: [...mainPhotoMimeTypes] } : {}),
+        }),
+      );
       const asset = result.assets?.[0];
       if (!asset) return;
       if (!live.current) {
@@ -123,6 +135,7 @@ export function UploadDocumentForm({
       selected.current = tuple;
       prepared.current = null;
       setFile(tuple);
+      setUnanswered(false);
       setTitle((value) => value || titleFromFileName(asset.name));
       setError(
         tuple.size
@@ -161,6 +174,7 @@ export function UploadDocumentForm({
         setProgress,
       );
       if (!live.current) return;
+      setUnanswered(result.kind === "unreachable");
       if (result.kind === "ok") {
         onSaved(result.value.document_id, result.value.version_id);
       } else if (
@@ -291,6 +305,7 @@ export function DocumentNoteForm({
   authorName,
   initialNote = "",
   replacingNoteId,
+  onChanged,
   onBusy,
   onSaved,
   onQueued,
@@ -304,6 +319,7 @@ export function DocumentNoteForm({
   authorName?: string;
   initialNote?: string;
   replacingNoteId?: string;
+  onChanged: (changed: boolean) => void;
   onBusy: (busy: boolean) => void;
   onSaved: (answer: DocumentDetail) => void;
   onQueued?: () => void;
@@ -315,10 +331,14 @@ export function DocumentNoteForm({
   const pendingNote = useRef<{ id: string; stamp: DocumentNoteStamp } | null>(
     null,
   );
+  // Hum never answered this note, so it may be saved already.
+  const [unanswered, setUnanswered] = useState(false);
+  useFormChanged(!unanswered && note !== initialNote, onChanged);
   const canQueueOffline = siteCode !== undefined;
 
   function changeNote(next: string) {
     pendingNote.current = null;
+    setUnanswered(false);
     setNote(next);
   }
 
@@ -394,6 +414,7 @@ export function DocumentNoteForm({
     }
     onBusy(false);
     setBusy(false);
+    setUnanswered(answer.kind === "unreachable");
     if (answer.kind === "refused") {
       pendingNote.current = null;
       setProblem(

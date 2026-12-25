@@ -14,6 +14,7 @@ import {
 import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
 import { ActionButton } from "../shell/action-button";
+import { inSystemWindow } from "../shell/system-window.ts";
 import { HumText, useShell } from "../shell/ui";
 import { fileDigest } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
@@ -203,10 +204,12 @@ export function DocumentViewer({
       const output = new File(directory, name);
       if (local !== null) new File(local).copy(output);
       else if (source) await fetchFile(source, output, file.byte_size);
-      await Sharing.shareAsync(output.uri, {
-        mimeType: file.mime_type,
-        dialogTitle: copy.download,
-      });
+      await inSystemWindow(() =>
+        Sharing.shareAsync(output.uri, {
+          mimeType: file.mime_type,
+          dialogTitle: copy.download,
+        }),
+      );
     } catch {
       setDownloadError(true);
     } finally {

@@ -120,6 +120,7 @@ import {
   type PanelSection,
   type RoleSection,
   type RoleTodayInput,
+  refreshNotedOn,
   roleTodayOf,
 } from "../home/role-today.ts";
 import { phoneHomeDestinations } from "../home/shortcuts.ts";
@@ -584,7 +585,7 @@ function TabBadgeView({
       style={[
         styles.badge,
         inline && styles.inlineBadge,
-        { backgroundColor: crimson ? colors.redline : colors.textPrimary },
+        { backgroundColor: crimson ? colors.countBg : colors.textPrimary },
       ]}
     >
       <HumText
@@ -2768,6 +2769,12 @@ function Frame({
       onAsk={status.connection === "online" ? askBacklog : undefined}
     />
   ) : null;
+  const refreshNoted = refreshNotedOn({
+    page: roleFrame ? "role" : todaySource ? "today" : null,
+    offline: status.connection === "offline",
+    syncError: Boolean(status.syncError),
+    syncedAt,
+  });
   const homePanels = (
     sections: readonly RoleSection[],
     edit?: ReactNode,
@@ -2779,6 +2786,7 @@ function Frame({
         session={session}
         personId={workOrders?.personId ?? ""}
         timeZone={site.time_zone}
+        refreshNoted={refreshNoted}
         online={status.connection === "online"}
         sections={sections}
         edit={edit}

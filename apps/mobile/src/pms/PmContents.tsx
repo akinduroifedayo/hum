@@ -48,6 +48,7 @@ import {
   workOrderDocumentsCopy,
 } from "../documents/work-order-documents.ts";
 import { ActionButton } from "../shell/action-button";
+import { leaveForm } from "../sites/leave-form.ts";
 import type { PmDetail } from "./api.ts";
 import {
   linkedPmInstructions,
@@ -237,9 +238,8 @@ function StepSheet({
   onClose: () => void;
 }) {
   const step = index === null ? null : (steps[index] ?? null);
-  const [draft, setDraft] = useState<StepDraft>(() =>
-    stepDraftOf(step, section),
-  );
+  const [draftAtOpen] = useState(() => stepDraftOf(step, section));
+  const [draft, setDraft] = useState<StepDraft>(draftAtOpen);
   const [problem, setProblem] = useState<{
     field: ChecklistStepField;
     problem: StepDraftProblem;
@@ -252,6 +252,12 @@ function StepSheet({
     problem?.field === field
       ? stepProblemText(problem.field, problem.problem)
       : undefined;
+  const close = () =>
+    leaveForm(
+      JSON.stringify(draft) !== JSON.stringify(draftAtOpen),
+      step?.title ?? null,
+      onClose,
+    );
   const confirm = () => {
     const result = stepOfDraft(draft);
     if (!result.ok) return setProblem(result);
@@ -278,7 +284,7 @@ function StepSheet({
         busy: false,
         onPress: confirm,
       }}
-      onClose={onClose}
+      onClose={close}
     >
       <View style={styles.sheetBody}>
         <SegmentedField
@@ -388,6 +394,7 @@ function SectionSheet({
   const sections = pmChecklistSections(steps);
   const at = sections.findIndex((s) => s.name === name);
   const tooLong = typed.trim().length > 120;
+  const close = () => leaveForm(typed !== name, name, onClose);
   const confirm = () => {
     if (tooLong) return;
     onChange(renamePmSection(steps, name, typed));
@@ -403,7 +410,7 @@ function SectionSheet({
         busy: false,
         onPress: confirm,
       }}
-      onClose={onClose}
+      onClose={close}
     >
       <View style={styles.sheetBody}>
         <FieldGroup>
@@ -496,6 +503,7 @@ function SavedInstructions({
   const api = access?.api ?? null;
   const [route, setRoute] = useState<InstructionRoute | null>(null);
   const [busy, setBusy] = useState(false);
+  const [typed, setTyped] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const documents = useRemote<OwnerDocuments<"pm">>(
     data,
@@ -612,7 +620,7 @@ function SavedInstructions({
           title={pmCopy.addInstruction}
           back={{
             label: pmCopy.instructions,
-            onPress: () => setRoute(null),
+            onPress: () => leaveForm(typed, null, () => setRoute(null)),
             disabled: busy,
           }}
         >
@@ -622,6 +630,7 @@ function SavedInstructions({
               target={{ kind: "new", owner: list.owner }}
               maxBytes={list.max_file_bytes}
               online={data.online}
+              onChanged={setTyped}
               onBusy={setBusy}
               onSaved={() => changed(pmCopy.instructionAdded)}
             />

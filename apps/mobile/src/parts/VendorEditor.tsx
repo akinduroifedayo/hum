@@ -17,6 +17,7 @@ import { Field, Note, SearchField } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { Fact, Quiet } from "./facts";
 
@@ -78,6 +79,23 @@ export function VendorEditor({
     name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()),
   );
   const choosing = editor.kind === "choose";
+  const changed =
+    !choosing &&
+    [editor.openedAt, editor.sent].every(
+      (known) => JSON.stringify(known) !== JSON.stringify(editor.draft),
+    );
+  const named = () => {
+    switch (editor.kind) {
+      case "choose":
+        return null;
+      case "terms":
+        if ("vendor_id" in editor.vendor) return editor.vendor.vendor_name;
+        return editor.sent ? editor.vendor.name : null;
+      case "vendor":
+        if (editor.vendorId) return editor.openedAt.name;
+        return editor.sent?.name ?? null;
+    }
+  };
 
   function input(
     key: string,
@@ -111,7 +129,7 @@ export function VendorEditor({
       title={title}
       androidSystemInsets
       dismiss={{ label: words.cancel }}
-      onClose={owner.closeEditor}
+      onClose={() => leaveForm(!busy && changed, named(), owner.closeEditor)}
       confirm={
         choosing
           ? undefined

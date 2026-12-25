@@ -756,7 +756,11 @@ export function CloseOutSheet({
                   timeZone={timeZone}
                   online={online}
                   mayDecide={mayDecideDraft}
-                  onConfirmFor={onConfirmForDraft}
+                  onConfirmFor={
+                    onConfirmForDraft &&
+                    ((edits) =>
+                      sheetRef.current?.dismiss(() => onConfirmForDraft(edits)))
+                  }
                   waitingFor={draftWaitingFor}
                   mayKeepFollowUp={mayKeepFollowUp}
                   beforeDecision={keepTyped}

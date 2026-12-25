@@ -432,7 +432,7 @@ describe("a question and its answer", () => {
         [frame(review.node).height, button.borderRadius, button.borderWidth],
         [48, 12, 1],
       );
-      assert.equal(button.borderColor, colors.hairlineStrong);
+      assert.equal(button.borderColor, colors.controlLine);
       assert.equal(styleOf(reject).borderWidth, undefined, "words alone");
       under(review, title, 8);
       under(reject, review, 8);
@@ -469,7 +469,7 @@ describe("the suggested questions", () => {
       const { borderRadius, borderWidth, borderColor } = styleOf(chip);
       assert.deepEqual(
         [frame(chip.node).height, borderRadius, borderWidth, borderColor],
-        [48, 12, 1, colors.hairlineStrong],
+        [48, 12, 1, colors.controlLine],
       );
     }
   });

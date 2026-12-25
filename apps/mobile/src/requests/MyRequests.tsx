@@ -32,6 +32,7 @@ import { useBottomInset } from "../shell/frame";
 import { LocalList } from "../shell/LocalList";
 import { barShowsTitle, fabSize, screenMargin } from "../shell/layout.ts";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
+import { leaveForm, useFormChanged } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { ListRow, Panel, toneLook } from "../work-orders/blocks";
@@ -242,7 +243,11 @@ export function MyRequests({
     : rows;
   const titleInBody = platform === "ios" || !barShowsTitle(platform, fontScale);
   const leaves = active !== undefined && active.request.id === initial;
-  const back = () => (active && !leaves ? setOpened(null) : onClose?.());
+  const [changed, setChanged] = useState(false);
+  const back = () =>
+    leaveForm(changed, null, () =>
+      active && !leaves ? setOpened(null) : onClose?.(),
+    );
   useBack(back, !root || active !== undefined);
 
   return (
@@ -371,6 +376,7 @@ export function MyRequests({
             <RequestPage
               {...active.source}
               request={active.request}
+              onChanged={setChanged}
               place={active.place}
             />
           ) : (
@@ -607,6 +613,7 @@ function RequestPage({
   photoLimit,
   onWrite,
   onPhoto,
+  onChanged,
   place,
 }: Pick<
   SiteRequests & PhoneMyRequests,
@@ -620,14 +627,21 @@ function RequestPage({
   | "onPhoto"
 > & {
   request: SiteRequest;
+  onChanged: (changed: boolean) => void;
   place: RequestPlace | null;
 }) {
   const { colors, type } = useShell();
-  const [edit, setEdit] = useState<{ id?: string; text: string } | null>(null);
+  const [edit, setEdit] = useState<{
+    id?: string;
+    text: string;
+    from: string;
+  } | null>(null);
   const [editingPhotos, setEditingPhotos] = useState<Set<string> | null>(null);
   const [camera, setCamera] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const mayEdit = canEdit && request.state === "sent";
+  const changed = mayEdit && edit !== null && edit.text !== edit.from;
+  useFormChanged(changed, onChanged);
   const shell = useShellStatus();
   // The same decision as the Today row: hidden offline or after a failed refresh.
   const status = shownLinkedStatus(store, request, {
@@ -765,6 +779,7 @@ function RequestPage({
                     setEdit({
                       id: change.change_id,
                       text: String(change.fields.description),
+                      from: String(change.fields.description),
                     })
                   }
                 />
@@ -887,7 +902,7 @@ function RequestPage({
             align="start"
             tone="neutral"
             label={workOrderCopy.cancel}
-            onPress={() => setEdit(null)}
+            onPress={() => leaveForm(changed, null, () => setEdit(null))}
           />
         </Panel>
       ) : null}
@@ -921,7 +936,12 @@ function RequestPage({
             <TextButton
               align="start"
               label={words.edit}
-              onPress={() => setEdit({ text: request.description })}
+              onPress={() =>
+                setEdit({
+                  text: request.description,
+                  from: request.description,
+                })
+              }
             />
             <TextButton
               align="start"

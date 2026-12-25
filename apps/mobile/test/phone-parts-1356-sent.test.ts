@@ -212,7 +212,7 @@ const cases: Record<string, [show: (note: Notes) => Show, calls: unknown[]]> = {
       onTransfers(
         { receive: note("made", { path: "came in" }), send: note("sent") },
         { history: true },
-        "In transit, 2 ea, Hillside depot / Stores / D-02 to Riverside plant / Main store / A-01, 2026-12-09",
+        "In transit, 2 ea, Hillside depot / Stores / D-02 to Riverside plant / Main store / A-01, 9 Dec 2026",
         "Receive 2 ea",
       ),
     [

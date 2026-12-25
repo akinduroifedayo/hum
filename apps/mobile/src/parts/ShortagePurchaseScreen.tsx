@@ -8,6 +8,7 @@ import {
 } from "@hum/session";
 import { useState } from "react";
 import { ActionButton } from "../shell/action-button";
+import { leaveForm } from "../sites/leave-form.ts";
 import type { PartsApi } from "./api.ts";
 import { PartRecordView } from "./PartRecordView.tsx";
 import { PurchaseDraftScreen } from "./PurchaseDraftScreen.tsx";
@@ -45,14 +46,16 @@ export function ShortagePurchaseScreen({
     refresh: () => void;
   } | null>(null);
   const [matching, openMatching] = useState<string | null>(null);
+  const [changed, setChanged] = useState(false);
+  const leave = () => leaveForm(changed, null, close);
   const mayPlace = mayHere(session, "editParts");
   return (
-    <PurchaseWindow whole onBack={close}>
+    <PurchaseWindow whole onBack={leave}>
       <PurchaseDraftScreen
         api={api}
         parts={parts}
         jobs={[]}
-        leave={{ to: null, onPress: close }}
+        leave={{ to: null, onPress: leave }}
         site={{ id: siteId, name: siteName, timeZone }}
         record={null}
         shortage={shortage}
@@ -61,7 +64,7 @@ export function ShortagePurchaseScreen({
           saved(w.saved);
           close();
         }}
-        onCancel={close}
+        onChanged={setChanged}
         onOpenRequest={openMatching}
         {...(mayPlace && {
           renderAddBin: (part: PartSummary, refresh: () => void) => (

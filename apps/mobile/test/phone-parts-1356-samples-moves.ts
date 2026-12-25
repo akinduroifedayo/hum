@@ -1330,7 +1330,7 @@ export const transferShows: Record<string, Show> = {
   "transfers: one on its way": onTransfers(
     {},
     past,
-    "In transit, 2 ea, Hillside depot / Stores / D-02 to Riverside plant / Main store / A-01, 2026-12-09",
+    "In transit, 2 ea, Hillside depot / Stores / D-02 to Riverside plant / Main store / A-01, 9 Dec 2026",
   ),
   "notice: loading": onNotice({ lookup: never }),
   "notice: a transfer": onNotice(),

@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/session";
 import { flattenPartBins, type PartSummary } from "./parts.ts";
+import { intervalDay } from "./pm-interval-proposal.ts";
 import type { Session } from "./sample-session.ts";
 import {
   arrivalBalance,
@@ -38,6 +39,7 @@ export const transferWords = {
   invalid: t("session.transfer.invalid"),
   preview: t("session.transfer.preview"),
   date: t("session.transfer.date"),
+  original: t("session.transfer.original"),
   unchanged: t("session.transfer.unchanged"),
   rateInvalid: t("session.transfer.rateInvalid"),
   unavailable: t("session.transfer.unavailable"),
@@ -103,6 +105,9 @@ export function transferView(props: TransferProps) {
   let chosenSerials: string[] = [];
   let scanDraft = "";
   let readingSerials = false;
+  const typed = () => JSON.stringify([draft, chosenSerials, scanDraft]);
+  /** What was typed when the transfer opened, or was last saved. */
+  let openedAt = typed();
   let version = 0;
   const listeners = new Set<() => void>();
   function emit() {
@@ -289,9 +294,14 @@ export function transferView(props: TransferProps) {
     serialRead++;
     serialOptions = null;
     chosenSerials = [];
+    scanDraft = "";
     readingSerials = false;
     if (id === "new") {
       draft.source = flattenPartBins(part)[0]?.id ?? "";
+      draft.site = site;
+    }
+    openedAt = typed();
+    if (id === "new") {
       void destinations(site);
       void readSerials();
     } else emit();
@@ -378,13 +388,13 @@ export function transferView(props: TransferProps) {
       detail(w.heading, t("session.transfer.record", { id: r.id }));
       detail(w.from, path(r.source));
       detail(w.to, path(r.destination));
-      detail(w.date, r.shipment_date);
+      detail(w.date, intervalDay(r.shipment_date));
       detail(r.serial_numbers?.length ? w.expected : w.qty, amount(r.quantity));
       if (r.serial_numbers?.length)
         details.push({ label: w.serial, value: "", serials: r.serial_numbers });
       const cost = r.cost;
       if (cost) {
-        detail(w.from, cost.original_currency + " " + cost.original_value);
+        detail(w.original, cost.original_currency + " " + cost.original_value);
         const direction = t("session.transfer.direction", {
           from: cost.original_currency,
           to: cost.receiving_currency,
@@ -454,6 +464,8 @@ export function transferView(props: TransferProps) {
       saving,
       loaded,
       pending,
+      /** Leaving would drop something typed and not sent. */
+      changed: !!active && !pending && !attempt && typed() !== openedAt,
       valid:
         valid &&
         !loading &&
@@ -475,7 +487,7 @@ export function transferView(props: TransferProps) {
           state: r.status === "received" ? w.received : w.transit,
           amount: amount(r.quantity),
           path: path(r.source) + " → " + path(r.destination),
-          date: r.shipment_date,
+          date: intervalDay(r.shipment_date),
         };
         return { id: r.id, ...row, label: Object.values(row).join(" · ") };
       }),
@@ -517,6 +529,7 @@ export function transferView(props: TransferProps) {
       if (!online) {
         if (!attempt && props.queue?.enqueue(intent, selected)) {
           note = w.pending;
+          openedAt = typed();
           if (!selected?.serial_numbers?.length && !part.tracks_serial_spares)
             active = null;
         } else note = w.offline;
@@ -526,6 +539,7 @@ export function transferView(props: TransferProps) {
       if (disposed || !result) return;
       attempt = null;
       active = result.id;
+      openedAt = typed();
       rows = [result, ...rows.filter((x) => x.id !== result.id)];
       refresh = true;
     } catch (e) {

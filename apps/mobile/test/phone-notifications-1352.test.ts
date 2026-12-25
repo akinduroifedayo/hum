@@ -29,6 +29,7 @@ import {
   words,
 } from "./inbox-screen.ts";
 import { h } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // The Inbox tab's first screen of #1352, drawn from its shipped source:
 // DESIGN.md "Notifications (#409)", Phones.
@@ -162,6 +163,27 @@ const nothing = [
   "Work assigned to you, mentions and changes to your work orders show here.",
   "[Choose what reaches you]",
 ];
+
+describe("the notifications at the largest text", () => {
+  for (const platform of platforms)
+    it(`${platform}: gives the heading its own line and cuts no title`, () => {
+      for (const fontScale of [1, 3.1]) {
+        const drawn = open({}, {}, { platform, fontScale }).show();
+        const box = (part: Part) => frame(part.node);
+        const heading = box(words(drawn, "Notifications"));
+        const mark = box(button(drawn, "Mark all read"));
+        const large = fontScale > 1;
+        assert.equal(
+          Math.round(mark.y) >= Math.round(heading.y + heading.height),
+          large,
+        );
+        assert.deepEqual(words(drawn, "Boiler low water trip").props.lines, {
+          normal: 1,
+          large: "wrap",
+        });
+      }
+    });
+});
 
 describe("the Inbox tab on a phone", () => {
   it("lists what waits, then the notifications, in today's order", () => {

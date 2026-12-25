@@ -1942,6 +1942,7 @@ export const session = {
   "session.transfer.direction": "{to} per {from}",
   "session.transfer.preview": "Receipt value",
   "session.transfer.date": "Shipment date",
+  "session.transfer.original": "Original amount",
   "session.transfer.unchanged": "Destination on hand stays unchanged",
   "session.transfer.rateInvalid":
     "Enter a positive rate with up to eight decimal places.",

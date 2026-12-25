@@ -33,7 +33,7 @@ import {
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { pictureSizeFor } from "../flags/photo.ts";
-import { FullScreenTask, useBottomInset, useTopInset } from "../shell/frame";
+import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -403,7 +403,7 @@ export function Attachments({
       : undefined;
   const tileLook = [
     styles.tile,
-    { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
+    { backgroundColor: colors.surface, borderColor: colors.controlLine },
   ];
   return (
     <View style={styles.group}>
@@ -895,7 +895,6 @@ export function PhotoCamera({
   onClose: () => void;
 }) {
   const { colors } = useShell();
-  const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const [permission, requestPermission] = useCameraPermissions();
   const [size, setSize] = useState<string | undefined>(undefined);
@@ -910,12 +909,7 @@ export function PhotoCamera({
   };
   return (
     <FullScreenTask onRequestClose={onClose}>
-      <View
-        style={[
-          styles.fill,
-          { backgroundColor: colors.canvas, paddingTop: topInset },
-        ]}
-      >
+      <Screen style={[styles.fill, { backgroundColor: colors.canvas }]}>
         {permission?.granted ? (
           <CameraView
             ref={camera}
@@ -967,7 +961,7 @@ export function PhotoCamera({
           ) : null}
           <TextButton label={words.cancel} onPress={onClose} />
         </View>
-      </View>
+      </Screen>
     </FullScreenTask>
   );
 }
@@ -1042,6 +1036,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     minHeight: phoneSizes.barButton.height,
     borderWidth: 1,
     borderRadius: phoneSizes.check.buttonRadius,

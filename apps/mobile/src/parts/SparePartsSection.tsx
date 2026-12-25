@@ -30,6 +30,7 @@ import type { AuditAccess } from "../audit/ui";
 import { Field, Note, SearchField } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { useShell } from "../shell/ui";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { stockCopy as words } from "./copy.ts";
@@ -319,8 +320,8 @@ export function AssetSparePartsSection({
               return null;
             }
             return res.kind === "refused"
-              ? fitErrorMessage(res.error)
-              : words.saveFailed;
+              ? { error: fitErrorMessage(res.error), answered: true }
+              : { error: words.saveFailed, answered: false };
           }
           assetFitCache.set(siteId, assetId, res.value);
           dispatch({
@@ -602,8 +603,8 @@ export function AssetTypeSparePartsSection({
               return null;
             }
             return res.kind === "refused"
-              ? fitErrorMessage(res.error)
-              : words.saveFailed;
+              ? { error: fitErrorMessage(res.error), answered: true }
+              : { error: words.saveFailed, answered: false };
           }
           assetTypeFitCache.set(siteId, assetTypeId, res.value);
           dispatch({
@@ -789,7 +790,10 @@ function LinkPartModal({
   online: boolean;
   onClose: () => void;
   onSignedOut: () => void;
-  onLink: (partId: string, notes: string | null) => Promise<string | null>;
+  onLink: (
+    partId: string,
+    notes: string | null,
+  ) => Promise<{ error: string; answered: boolean } | null>;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<readonly PartSummary[]>([]);
@@ -800,6 +804,8 @@ function LinkPartModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const searchSeq = useRef(0);
+  const draft = { id: selected?.id, part: selected?.name, notes };
+  const { changed, sent, setSent } = useSentDraft(draft);
 
   const runSearch = useCallback(
     async (q: string) => {
@@ -849,16 +855,23 @@ function LinkPartModal({
     setSaving(true);
     setFormError(null);
     const trimmedNotes = notes.trim() || null;
-    const error = await onLink(selected.id, trimmedNotes);
+    const failed = await onLink(selected.id, trimmedNotes);
     setSaving(false);
-    if (error) {
-      setFormError(error);
+    if (failed) {
+      setSent(failed.answered ? null : draft);
+      setFormError(failed.error);
       return;
     }
+    leave();
+  };
+
+  // The form stays mounted while closed, so leaving empties it.
+  const leave = () => {
     setQuery("");
     setSelected(null);
     setNotes("");
     setFormError(null);
+    setSent(null);
     onClose();
   };
 
@@ -876,7 +889,9 @@ function LinkPartModal({
         busy: saving,
         onPress: () => void handleSubmit(),
       }}
-      onClose={onClose}
+      onClose={() => {
+        if (!saving) leaveForm(changed, sent?.part ?? null, leave);
+      }}
     >
       {formError ? <Note tone="redline" icon="alert" body={formError} /> : null}
       {target === "asset_type" ? <Quiet>{fitCopy.addTypeHint}</Quiet> : null}
