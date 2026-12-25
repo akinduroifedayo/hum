@@ -4,7 +4,7 @@ name: CI
 # shards: HUM_TEST_SHARD ("2/8") picks one, in each app's own test script.
 on:
   push:
-    branches: [main]
+    branches: [claude/project-thread-hfm44c-bench2]
 
 concurrency:
   group: ci-${{ github.ref }}
