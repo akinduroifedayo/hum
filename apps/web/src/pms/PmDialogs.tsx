@@ -52,7 +52,10 @@ export function SkipDialog({
         : t("web.pms.skipReasonTooLong")
       : undefined,
   });
-  const leave = useLeaveAsk({ dirty: reason !== "", onClose });
+  const leave = useLeaveAsk({
+    dirty: reason !== "" || becausePaused !== (target.pausedBy !== null),
+    onClose,
+  });
   const order = target.order?.code ?? null;
 
   async function submit(event: FormEvent) {

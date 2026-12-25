@@ -119,6 +119,9 @@ const FieldReveal = createContext<FocusReveal | null>(null);
  * keeps the focused field whole above the keyboard's pinned bar, with its
  * label (#824 G1, `useFocusReveal`); `obscured` is the docked bar's
  * clearance, when it has one. It tells its DetentSheet when it is at its top.
+ *
+ * A page sets `automaticallyAdjustKeyboardInsets`: an iPhone's keyboard comes
+ * up over it, and Android scrolls it by itself (#1363).
  */
 export function SheetScrollView({
   ref,
@@ -126,6 +129,7 @@ export function SheetScrollView({
   onScroll,
   onLayout,
   onFocus,
+  onScrollBeginDrag,
   children,
   ...props
 }: ScrollViewProps & {
@@ -134,11 +138,14 @@ export function SheetScrollView({
 }) {
   const sheet = useSheetScroll();
   const { platform, reduceMotion } = useShell();
+  const ios = platform === "ios";
+  const insets = props.automaticallyAdjustKeyboardInsets;
   const reveal = useFocusReveal({
-    ios: platform === "ios",
+    ios,
     reduceMotion,
     obscured: obscured ?? 0,
     start: props.contentOffset?.y ?? 0,
+    room: insets === undefined ? "body" : ios && insets ? "under" : "none",
   });
   // At half the content can't scroll: the sheet shows its top (G1 States;
   // #824 G1, design ruling 7654506274), however far it was scrolled at full.
@@ -155,7 +162,7 @@ export function SheetScrollView({
           else if (ref) ref.current = view;
         }}
         {...props}
-        {...sheet}
+        {...(sheet === outsideSheet ? null : sheet)}
         onScroll={(event) => {
           reveal.onScroll(event);
           sheet.onScroll(event);
@@ -168,6 +175,10 @@ export function SheetScrollView({
         onFocus={(event) => {
           reveal.onFocus();
           onFocus?.(event);
+        }}
+        onScrollBeginDrag={(event) => {
+          reveal.onDrag();
+          onScrollBeginDrag?.(event);
         }}
       >
         <RevealField.Provider value={reveal.onField}>

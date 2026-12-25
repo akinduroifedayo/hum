@@ -199,6 +199,11 @@ function Confirmation({
                     </Select>
                   )}
                 </Row>
+                {guest && bin ? (
+                  <p>
+                    {guest.name} · {binLabel(bin)}
+                  </p>
+                ) : null}
               </>
             )}
             {failed ? (

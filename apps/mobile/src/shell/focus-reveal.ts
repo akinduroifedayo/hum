@@ -3,6 +3,8 @@ import {
   type ComponentRef,
   createContext,
   type RefObject,
+  useEffect,
+  useLayoutEffect,
   useRef,
 } from "react";
 import {
@@ -15,8 +17,12 @@ import {
   type View,
 } from "react-native";
 import { focusedLine, revealOffset } from "../auth/look.ts";
+import { formSheetKeyboardInset } from "../work-orders/close-out-draft-model.ts";
 
 type Span = { top: number; bottom: number };
+type FocusedInput = NonNullable<
+  ReturnType<typeof TextInput.State.currentlyFocusedInput>
+>;
 
 /** A View as its ref holds it. */
 export type ViewRef = ComponentRef<typeof View>;
@@ -30,6 +36,13 @@ export const RevealField = createContext<(field: ViewRef, on: boolean) => void>(
   () => {},
 );
 
+/**
+ * Where a scroll view makes room for the keyboard: its `body` shrinks, as in a
+ * sheet; an iPhone's page keeps its height and gains the room `under` its
+ * content (`automaticallyAdjustKeyboardInsets`); or `none`, and nothing asks.
+ */
+export type RevealRoom = "body" | "under" | "none";
+
 /** What a form's scroll view and the fields in it share. */
 export interface FocusReveal {
   /** The scroll view: set as its ref. */
@@ -38,10 +51,22 @@ export interface FocusReveal {
   onField(field: ViewRef, on: boolean): void;
   /** The scroll view's onScroll: where it is. */
   onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void;
-  /** The scroll view's onLayout: a body the keyboard shrank reveals. */
+  /** The scroll view's onLayout: a body that shrank reveals, unless dragged. */
   onLayout(event: LayoutChangeEvent): void;
   /** The scroll view's onFocus, bubbled from a field in it. */
   onFocus(): void;
+  /** The scroll view's onScrollBeginDrag: from here a person places it. */
+  onDrag(): void;
+}
+
+/** How long an iPhone's page still moves after its animation should be over. */
+const settleMs = 32;
+
+/** The window (React Native's Modal) a view is drawn in, null for the app's. */
+function windowOf(view: ViewRef) {
+  let up = view.parentElement;
+  while (up && up.tagName !== "RN:ModalHostView") up = up.parentElement;
+  return up ?? null;
 }
 
 /**
@@ -69,6 +94,17 @@ export interface FocusReveal {
  * now, and an iPhone is told the place also when it should be there already:
  * where it is, nothing moves.
  *
+ * An iPhone is asked once more when the keyboard and the body are at rest
+ * (#1363). onLayout tells of a height the native scroll view reaches only as
+ * its animation ends, and until then it goes no further than its old height
+ * lets it: in a short sheet, nowhere. `keyboardDidShow` is still too early.
+ * A person who drags the page has placed it: it stays there, also when a bar
+ * then comes or grows, until a field takes focus or the one in use grows.
+ *
+ * On a page that takes its `room` under the content, an iPhone first brings
+ * the typed line over the keyboard by itself, so this asks only once the
+ * keyboard is up.
+ *
  * `obscured` is how much of the body's bottom the docked bar covers, and
  * `start` how far down the body opens.
  */
@@ -77,26 +113,61 @@ export function useFocusReveal({
   reduceMotion,
   obscured,
   start,
+  room,
 }: {
   ios: boolean;
   reduceMotion: boolean;
   obscured: number;
   start: number;
+  room: RevealRoom;
 }): FocusReveal {
   const scroll = useRef<ScrollViewInstance | null>(null);
   const offset = useRef(start);
   const height = useRef<number | null>(null);
   const holder = useRef<ViewRef | null>(null);
+  const keyboard = useRef({ up: false, takes: 0 });
+  const laidOutAt = useRef(0);
+  const dragged = useRef(false);
+  const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reveal = () => {
     const input = TextInput.State.currentlyFocusedInput();
     const view = scroll.current;
     const content = view?.getInnerViewRef();
-    const shows = height.current === null ? null : height.current - obscured;
-    if (!input || !view || !content || shows === null) return;
-    if (!ios && !Keyboard.isVisible()) return;
+    if (!input || !view || !content || height.current === null) return;
+    if (room === "none") return;
+    if ((!ios || room === "under") && !Keyboard.isVisible()) return;
+    if (!ios) return show(input, view, content, height.current - obscured, 0);
+    // Fabric measures a field in a window over the page as though it were in
+    // the page.
+    if (windowOf(input) !== windowOf(content)) return;
+    const body = height.current;
+    view.measureInWindow((_x, top, _w, tall) => {
+      const covered = keyboard.current.up
+        ? formSheetKeyboardInset(
+            top + tall,
+            Keyboard.metrics()?.screenY ?? null,
+          )
+        : 0;
+      show(
+        input,
+        view,
+        content,
+        body - Math.max(obscured, covered),
+        room === "under" ? covered : 0,
+      );
+    });
+  };
+  /** `shows` is the part of the body in sight, `under` the room past its end. */
+  const show = (
+    input: FocusedInput,
+    view: ScrollViewInstance,
+    content: ViewRef,
+    shows: number,
+    under: number,
+  ) => {
     const go = (field: Span, group: Span) =>
       content.measure((_x, _y, _w, tall) => {
-        const end = Math.max(tall - (height.current ?? 0), 0);
+        const end = Math.max(tall - (height.current ?? 0) + under, 0);
         const at = Math.min(offset.current, end);
         const y = revealOffset({
           offset: at,
@@ -131,6 +202,39 @@ export function useFocusReveal({
       () => {},
     );
   };
+  const revealNow = useRef(reveal);
+  useEffect(() => {
+    revealNow.current = reveal;
+  });
+  const askAtRest = () => {
+    clearTimeout(rest.current);
+    if (!keyboard.current.up || dragged.current) return;
+    const moves = laidOutAt.current + keyboard.current.takes - Date.now();
+    rest.current = setTimeout(
+      () => revealNow.current(),
+      Math.max(moves, 0) + settleMs,
+    );
+  };
+  const askAtRestNow = useRef(askAtRest);
+  const asksAtRest = ios && room !== "none";
+  useLayoutEffect(() => {
+    if (!asksAtRest) return;
+    keyboard.current = { up: Keyboard.isVisible(), takes: 0 };
+    const events = [
+      Keyboard.addListener("keyboardWillShow", (event) => {
+        keyboard.current = { up: true, takes: event.duration };
+      }),
+      Keyboard.addListener("keyboardDidShow", () => askAtRestNow.current()),
+      Keyboard.addListener("keyboardWillHide", () => {
+        keyboard.current.up = false;
+        clearTimeout(rest.current);
+      }),
+    ];
+    return () => {
+      for (const event of events) event.remove();
+      clearTimeout(rest.current);
+    };
+  }, [asksAtRest]);
   return {
     scroll,
     onField: (field, on) => {
@@ -145,10 +249,17 @@ export function useFocusReveal({
     },
     onLayout: (event) => {
       height.current = event.nativeEvent.layout.height;
-      reveal();
+      laidOutAt.current = Date.now();
+      if (!ios || !dragged.current) reveal();
+      askAtRest();
     },
     onFocus: () => {
+      dragged.current = false;
       if (Keyboard.isVisible()) reveal();
+    },
+    onDrag: () => {
+      dragged.current = true;
+      clearTimeout(rest.current);
     },
   };
 }

@@ -41,7 +41,6 @@ import {
   Animated,
   Easing,
   RefreshControl,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
@@ -226,6 +225,7 @@ import {
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
 import { addSheet, header, syncError, tabLabels, toast } from "./copy.ts";
+import { SheetScrollView } from "./DetentSheet";
 import { fabFill } from "./fab.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
@@ -3353,7 +3353,7 @@ function Frame({
                 rootBar
               )}
             </View>
-            <ScrollView
+            <SheetScrollView
               ref={bodyScroll}
               key={
                 inboxDetail
@@ -3558,7 +3558,7 @@ function Frame({
               ) : (
                 inboxTab
               )}
-            </ScrollView>
+            </SheetScrollView>
           </>
         )}
 

@@ -74,6 +74,38 @@ function PersonWords({ words }: { words: ReportUncheckedText }) {
   );
 }
 
+/** A button that shows it is working until what it sent is answered. */
+function SendButton({
+  busy,
+  disabled,
+  describedBy,
+  onSend,
+  children,
+}: {
+  busy: boolean;
+  disabled: boolean;
+  describedBy?: string;
+  onSend: () => void;
+  children: string;
+}) {
+  const { sending, sends } = useSender(busy);
+  return (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      aria-describedby={describedBy}
+      aria-busy={sending || undefined}
+      disabled={disabled}
+      onClick={(event) => {
+        sends(event.currentTarget);
+        onSend();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 function Line({
   line,
   disabled,
@@ -153,17 +185,16 @@ function Line({
       ) : (
         <div className="wk-row-actions">
           {line.decision !== "confirmed" ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              aria-describedby={`${id}-text`}
+            <SendButton
+              busy={busy}
               disabled={disabled}
-              onClick={() => void decide("confirmed")}
+              describedBy={`${id}-text`}
+              onSend={() => void decide("confirmed")}
             >
               {line.decision === "edited"
                 ? t("web.report-delivery.handover.removeNote")
                 : t("web.report-delivery.handover.confirm")}
-            </button>
+            </SendButton>
           ) : null}
           <button
             type="button"
@@ -176,17 +207,16 @@ function Line({
               ? t("web.report-delivery.handover.editNote")
               : t("web.report-delivery.handover.addNote")}
           </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            aria-describedby={`${id}-text`}
+          <SendButton
+            busy={busy}
             disabled={disabled}
-            onClick={async () => {
+            describedBy={`${id}-text`}
+            onSend={async () => {
               if (await decide("rejected")) onRejected();
             }}
           >
             {t("web.report-delivery.handover.reject")}
-          </button>
+          </SendButton>
           {onOpenFigure ? (
             <button
               type="button"
@@ -415,6 +445,7 @@ export function HandoverPanel({
             maxLength={MAX_REPORT_TEXT}
             aria-describedby={`${id}-help`}
             value={state.words}
+            disabled={busy === "saving" || busy === "discarding"}
             onChange={(event) => session.type(event.target.value)}
           />
           <p id={`${id}-help`} className="hum-field-help">
@@ -481,12 +512,11 @@ export function HandoverPanel({
                   {withheldText(line.reason)}
                 </p>
                 <div className="wk-row-actions">
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    aria-describedby={`${id}-held-${at}`}
+                  <SendButton
+                    busy={busy !== null}
                     disabled={locked}
-                    onClick={async () => {
+                    describedBy={`${id}-held-${at}`}
+                    onSend={async () => {
                       const removed = await session.decide({
                         line: line.id,
                         decision: "rejected",
@@ -496,7 +526,7 @@ export function HandoverPanel({
                     }}
                   >
                     {t("web.report-delivery.handover.removeLine")}
-                  </button>
+                  </SendButton>
                 </div>
               </li>
             ))}
@@ -504,16 +534,15 @@ export function HandoverPanel({
         ) : null}
         {lines.length + withheld.length > 1 ? (
           <div className="wk-row-actions">
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
+            <SendButton
+              busy={busy !== null}
               disabled={locked}
-              onClick={async () => {
+              onSend={async () => {
                 if (await session.discardSummary()) heading.current?.focus();
               }}
             >
               {t("web.report-delivery.handover.removeSummary")}
-            </button>
+            </SendButton>
           </div>
         ) : null}
       </section>

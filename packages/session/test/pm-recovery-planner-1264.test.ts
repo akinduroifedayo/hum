@@ -271,6 +271,34 @@ describe("reviewing and saving a manual recovery (#1264)", () => {
     assert.deepEqual(at.refused, []);
   });
 
+  it("names what changed until a new review of it is there", async () => {
+    const at = planning(
+      [A],
+      [ok(review(row(A))), { kind: "unreachable" }, ok(review(row(A)))],
+      [
+        {
+          kind: "refused",
+          refusal: {
+            error: "recovery_changed",
+            stale: [A],
+            review: review(row(A)),
+          },
+        },
+      ],
+    );
+    at.planner.edit(toCrew);
+    await at.planner.review();
+    await at.planner.save();
+    const again = at.planner.reviewAgain();
+    assert.equal(at.planner.read().busy, "review_again");
+    assert.deepEqual(at.planner.read().stale, [A]);
+    await again;
+    assert.equal(at.planner.read().notice, "review_failed");
+    assert.deepEqual(at.planner.read().stale, [A]);
+    await at.planner.reviewAgain();
+    assert.deepEqual(at.planner.read().stale, []);
+  });
+
   it("asks to check again after a save Hum didn't answer", async () => {
     const already = row(A, { before: plan({ crew_id: CREW }) });
     const at = planning(

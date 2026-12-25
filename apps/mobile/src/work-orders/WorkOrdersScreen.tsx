@@ -2505,7 +2505,7 @@ function WorkOrderPage({
           {(clearance) => {
             view.current.clear = clearance ?? 0;
             return (
-              <ScrollView
+              <SheetScrollView
                 // Activity starts at its top, not where the record was.
                 key={showingActivity ? "activity" : "page"}
                 contentOffset={
@@ -2558,7 +2558,7 @@ function WorkOrderPage({
                 ) : (
                   pageParts
                 )}
-              </ScrollView>
+              </SheetScrollView>
             );
           }}
         </PinnedBarScope>

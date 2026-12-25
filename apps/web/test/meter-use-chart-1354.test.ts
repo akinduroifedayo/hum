@@ -48,14 +48,22 @@ const row = (
   status: flag ? "flagged" : "confirmed",
   late_reason: null,
 });
-/** 4 h, then 8 h, then 6 h a day, and perhaps one far too high to check. */
-const past = (flagged: number | null) => {
-  const confirmed = [
-    point("r1", 100, 28),
-    point("r2", 140, 18),
-    point("r3", 220, 8),
-    point("r4", 250, 3),
-  ];
+/** 4 h, then 8 h, then 6 h a day. */
+const STEADY = [
+  point("r1", 100, 28),
+  point("r2", 140, 18),
+  point("r3", 220, 8),
+  point("r4", 250, 3),
+];
+/** 300 h within half a day has no rate of its own but counts in the average. */
+const RUSHED = [
+  point("r1", 100, 28),
+  point("r2", 140, 18),
+  point("r3", 440, 17.5),
+  point("r4", 450, 8),
+];
+/** The confirmed readings, and perhaps one far too high to check. */
+const past = (flagged: number | null, confirmed: typeof STEADY) => {
   return {
     meter: {
       ...meter,
@@ -67,8 +75,8 @@ const past = (flagged: number | null) => {
     last_confirmed: confirmed.at(-1),
     confirmed,
     readings: [
-      ...confirmed.map(({ id, value }, i) =>
-        row(id, value, [28, 18, 8, 3][i] ?? 0),
+      ...confirmed.map(({ id, value, at }) =>
+        row(id, value, (NOW - Date.parse(at)) / DAY),
       ),
       ...(flagged === null ? [] : [row("high", flagged, 1, "high_use")]),
     ],
@@ -102,8 +110,8 @@ const inside = (tree: unknown, name: string): Drawn => {
 const open = (element: Drawn) => mount(element.type, element.props);
 
 /** The page's own chart, with the plot as it stands after each press. */
-function chart(flagged: number | null) {
-  const history = past(flagged);
+function chart(flagged: number | null, confirmed = STEADY) {
+  const history = past(flagged, confirmed);
   const { tree } = mount(MeterPage as Drawn["type"], {
     asset: { id: "a1", name: "Boiler", code: "B-1" },
     meters: {
@@ -186,6 +194,19 @@ describe("Use per day on a meter's page (#1354)", () => {
     );
   });
 
+  it("keeps an average above every column inside the scale", () => {
+    const { classed } = chart(null, RUSHED);
+    const [average] = classed("meter-average");
+    assert.equal(words(average), "avg 17.5 a day");
+    const at = Number(styleOf(average)["--at"]);
+    const heights = classed("meter-use").map(
+      (use) => Number.parseFloat(String(styleOf(use).height)) / 100,
+    );
+    assert.equal(heights.length, 2);
+    assert.ok(at > Math.max(...heights), `${at} over ${heights}`);
+    assert.ok(at <= 1, `${at} is outside the plot`);
+  });
+
   it("says in one sentence what it draws, and shows three dates", () => {
     const { plot, classed } = chart(null);
     const picture = plot().find((element) => element.props.role === "img");
@@ -259,6 +280,30 @@ describe("the look of Use per day (#1354)", () => {
     const checked = of(".meter-use[data-flagged]");
     assert.equal(checked.background, "none");
     assert.equal(checked.outline, "1.5px solid var(--data-limit)");
+  });
+
+  it("keeps a narrow column being checked hollow", () => {
+    const side = Number.parseFloat(
+      of(".meter-use[data-flagged]").outline ?? "",
+    );
+    const least = Number.parseFloat(
+      of(".meter-use[data-flagged]")["min-width"] ?? "0",
+    );
+    assert.ok(least - 2 * side >= 2, `${least}px for two ${side}px sides`);
+  });
+
+  it("edges the cut in the outline's colour, since a hollow column has no fill to cut", () => {
+    const mark = of(".meter-break");
+    const gap = of(".meter-break::before");
+    assert.equal(mark.background, "var(--data-limit)");
+    assert.equal(gap.background, "var(--ground)");
+    assert.equal(gap.inset, "1.5px 0");
+    for (const size of ["width", "min-width", "left", "translate"])
+      assert.equal(
+        mark[size],
+        of(".meter-use")[size] ?? of(".meter-use[data-flagged]")[size],
+        size,
+      );
   });
 
   it("underlines the chosen day in the link colour, not by its ground alone", () => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
+import { followKeyboardTop } from "../src/work-orders/close-out-draft-model.ts";
 import { type Part, platforms } from "./draw-part.ts";
 import {
   proposalProps,
@@ -9,15 +10,19 @@ import {
 } from "./phone-fields-1360-draw.ts";
 import { has, typeName } from "./phone-screen.ts";
 import { type Drawn, h, standInHooks } from "./render-bar.ts";
-import { phones, reportScene, type Scene } from "./report-problem-scene.ts";
+import {
+  type Phone,
+  phones,
+  reportScene,
+  type Scene,
+} from "./report-problem-scene.ts";
 import { type Frame, frame } from "./yoga-style.ts";
 
 // With the keyboard up, the box being typed in and the button that ends it
 // both stay in sight, in Close out and in the screens over it.
 
 /** Over all of the sheet, or, drawn by itself, over all of the window. */
-const fillOf = (platform: "ios" | "android", name: string) => {
-  const { width, height } = phones[platform];
+const fillOf = ({ width, height }: Phone, name: string) => {
   return {
     position: "absolute",
     top: 0,
@@ -26,7 +31,45 @@ const fillOf = (platform: "ios" | "android", name: string) => {
   };
 };
 
+const shortPhone: Phone = {
+  width: 375,
+  height: 667,
+  topInset: 20,
+  bottomInset: 0,
+  keyboard: 260,
+};
+
+const shippedRoom = {
+  followKeyboardTop,
+  LayoutAnimation: { configureNext: () => {}, Types: {} },
+};
+const standInRoom = (platform: "ios" | "android", drawn: () => Scene) => ({
+  /**
+   * Ends where the keyboard starts, as shell/keyboard-room.tsx does: on
+   * iPhone from the window's bottom, on Android from its own.
+   */
+  KeyboardRoom: function KeyboardRoom({ children }: { children: unknown }) {
+    const own = standInHooks.useRef(0) as { current: number };
+    const top = drawn().keyboardTop();
+    const end = platform === "ios" ? phones.ios.height : own.current;
+    return h("View", {
+      onLayout: (e: { nativeEvent: { layout: Frame } }) => {
+        const { y, height } = e.nativeEvent.layout;
+        own.current = y + height;
+      },
+      style: {
+        flex: 1,
+        paddingBottom: top === null ? 0 : Math.max(end - top, 0),
+      },
+      children,
+    });
+  },
+});
+
 type Open = {
+  /** The keyboard takes its time, as an iPhone's does. */
+  clock?: (ms: number) => void;
+  phone?: Phone;
   name?: string;
   props?: Record<string, unknown>;
   more?: Record<string, unknown>;
@@ -34,7 +77,13 @@ type Open = {
 
 const open = (
   platform: "ios" | "android",
-  { name = "CloseOutSheet", props = sheetProps([]), more = {} }: Open = {},
+  {
+    name = "CloseOutSheet",
+    props = sheetProps([]),
+    more = {},
+    clock,
+    phone = phones[platform],
+  }: Open = {},
 ): Scene => {
   const scene: Scene = reportScene({
     platform,
@@ -42,30 +91,14 @@ const open = (
     file: "work-orders/CloseOutSheet.tsx",
     name,
     props,
+    clock,
+    phone,
+    files: clock ? ["shell/keyboard-room.tsx"] : [],
     more: {
       ...sheetParts,
       outsideSheet: { scrollEnabled: true, onScroll: () => {} },
-      StyleSheet: { absoluteFill: fillOf(platform, name), hairlineWidth: 0.5 },
-      /**
-       * Ends where the keyboard starts, as shell/keyboard-room.tsx does: on
-       * iPhone from the window's bottom, on Android from its own.
-       */
-      KeyboardRoom: function KeyboardRoom({ children }: { children: unknown }) {
-        const own = standInHooks.useRef(0) as { current: number };
-        const top = scene.keyboardTop();
-        const end = platform === "ios" ? phones.ios.height : own.current;
-        return h("View", {
-          onLayout: (e: { nativeEvent: { layout: Frame } }) => {
-            const { y, height } = e.nativeEvent.layout;
-            own.current = y + height;
-          },
-          style: {
-            flex: 1,
-            paddingBottom: top === null ? 0 : Math.max(end - top, 0),
-          },
-          children,
-        });
-      },
+      StyleSheet: { absoluteFill: fillOf(phone, name), hairlineWidth: 0.5 },
+      ...(clock ? shippedRoom : standInRoom(platform, () => scene)),
       ...more,
     },
   });
@@ -235,6 +268,39 @@ describe("the keyboard leaves the box and its button in sight", () => {
         }
         if (then.empty && then.button)
           sees(scene.press(then.button), "with nothing in it");
+        scene.unmount();
+      });
+});
+
+// The body of a short sheet had nowhere to scroll while the native scroll view
+// still had its old height, and nothing asked again after it (#1363).
+describe("and once an iPhone's keyboard has taken its time to come", () => {
+  before(() => {
+    mock.timers.reset();
+    mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  });
+  after(() => mock.timers.reset());
+  // On the shorter one the reason in `Confirm for` starts under the keyboard.
+  for (const [size, phone] of [
+    ["an iPhone 17", phones.ios],
+    ["a short iPhone", shortPhone],
+  ] as const)
+    for (const { what, open: shown, to = [], box, ...then } of cases)
+      it(`${what}, ${size}`, () => {
+        const scene = open("ios", {
+          ...shown,
+          phone,
+          clock: (ms) => mock.timers.tick(ms),
+        });
+        scene.show();
+        for (const label of to) scene.press(label);
+        scene.focus(box);
+        const typed = then.type ?? then.long;
+        if (typed) scene.type(typed);
+        const drawn = scene.keyboardUp();
+        clear(scene, drawn, box, inputOf(drawn, box));
+        if (then.button)
+          clear(scene, drawn, then.button, buttonOf(drawn, then.button));
         scene.unmount();
       });
 });

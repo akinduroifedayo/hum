@@ -328,6 +328,7 @@ function Review({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
+                aria-busy={state.busy === "plan_first" || undefined}
                 disabled={busy}
                 onClick={() => void planner.planFirst()}
               >
@@ -338,6 +339,7 @@ function Review({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
+                aria-busy={state.busy === "leave_out" || undefined}
                 disabled={busy}
                 onClick={() => void planner.leaveOut()}
               >
@@ -475,6 +477,7 @@ function Actions({
       <button
         type="button"
         className="hum-btn hum-btn--secondary"
+        aria-busy={state.busy === "back" || undefined}
         disabled={busy || (!form && !online)}
         onClick={form ? onCancel : onBack}
       >
@@ -484,7 +487,7 @@ function Actions({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          aria-busy={(busy && state.review === null) || undefined}
+          aria-busy={state.busy === "review_again" || undefined}
           disabled={busy || !online}
           onClick={() => void planner.reviewAgain()}
         >
@@ -505,7 +508,9 @@ function Actions({
         <button
           type="button"
           className="hum-btn"
-          aria-busy={busy || undefined}
+          aria-busy={
+            state.busy === "save" || state.busy === "review" || undefined
+          }
           disabled={!online || !pmRecoveryMaySave(state)}
           onClick={() => void planner.save()}
         >
