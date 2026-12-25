@@ -6,8 +6,8 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { Lane } from "./step-blocks";
 
 /**
- * What still stops Complete, named in the bar. The whole row opens it. The
- * bar's words stop at 2×, so at the largest text the page behind still shows.
+ * What still stops Complete. The whole row opens it. It stands in the bar, or
+ * on Close out's page at large text; its words stop at 2× as the bar's do.
  */
 export function BarGap({
   title,

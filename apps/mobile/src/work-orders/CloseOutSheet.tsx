@@ -386,7 +386,7 @@ export function CloseOutSheet({
       field === "problem" || field === "cause" || field === "remedy";
     if (picks && lists === "lists") setPicking(field);
   };
-  /** The bar already says it, so the page stays or moves to the field. */
+  /** `barGap` already says it, so the page stays or moves to the field. */
   const showGaps = (summary: ReturnType<typeof gapSummaryOf>) => {
     if (!summary) return;
     const text = `${summary.title}. ${summary.body}`;
@@ -612,6 +612,10 @@ export function CloseOutSheet({
               ]}
               keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
+              // What is missing shrinks above the field that was just filled.
+              maintainVisibleContentPosition={
+                large ? { minIndexForVisible: 0 } : undefined
+              }
             >
               <View style={styles.header}>
                 <Press

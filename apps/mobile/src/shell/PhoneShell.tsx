@@ -120,6 +120,7 @@ import {
   type PanelSection,
   type RoleSection,
   type RoleTodayInput,
+  refreshNotedOn,
   roleTodayOf,
 } from "../home/role-today.ts";
 import { phoneHomeDestinations } from "../home/shortcuts.ts";
@@ -2768,9 +2769,12 @@ function Frame({
       onAsk={status.connection === "online" ? askBacklog : undefined}
     />
   ) : null;
-  const refreshNoted =
-    (status.connection === "offline" || Boolean(status.syncError)) &&
-    (roleFrame ? syncedAt !== null : Boolean(todaySource));
+  const refreshNoted = refreshNotedOn({
+    page: roleFrame ? "role" : todaySource ? "today" : null,
+    offline: status.connection === "offline",
+    syncError: Boolean(status.syncError),
+    syncedAt,
+  });
   const homePanels = (
     sections: readonly RoleSection[],
     edit?: ReactNode,

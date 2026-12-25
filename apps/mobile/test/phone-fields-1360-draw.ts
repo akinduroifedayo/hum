@@ -332,6 +332,19 @@ export const closeOutSheet = (answers: Answers = {}, look: Look = {}) => {
   return part("CloseOutSheet", sheetProps(did, answers), did, look);
 };
 
+/** The lines of Close out with a job's status or checklist changed. */
+export const closeOutSheetWith = (
+  { status, ...props }: { status?: string; checklist?: unknown },
+  look: Look = {},
+) => {
+  const did: unknown[] = [];
+  const given = sheetProps(did);
+  const job = status ? { ...order, status } : given.order;
+  return shows(
+    part("CloseOutSheet", { ...given, ...props, order: job }, did, look).now(),
+  );
+};
+
 type Reason = (reason: string, note: string | null) => unknown;
 
 /** The props of `Confirm for Ana`. */
