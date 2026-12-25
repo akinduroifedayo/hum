@@ -394,8 +394,13 @@ export function DetentSheet({
     Keyboard.dismiss();
   };
 
+  // It closes some time after the press, so it asks what closing means by then.
+  const closed = useRef(onClose);
+  useLayoutEffect(() => {
+    closed.current = onClose;
+  });
   const over = () => {
-    onClose();
+    closed.current();
     opens.current?.();
   };
   // Only an iPhone says when a window has gone, and only it needs to be asked.
