@@ -161,7 +161,6 @@ const extra = {
   checklistCopy,
   checklistLoadOf,
   words: routeRunCopy,
-  nativeLift: () => ({}),
   AccessibilityInfo: {
     announceForAccessibility: (text: string) => spoken.push(text),
   },

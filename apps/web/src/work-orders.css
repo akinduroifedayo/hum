@@ -118,7 +118,6 @@
 .wo-list-head h1 {
   margin: 0;
 }
-/* On the wash's top 150px: secondary, never muted (DESIGN.md "Pass 2 look"). */
 .wo-list-count {
   margin: var(--space-unit) 0 0;
   color: var(--text-secondary);

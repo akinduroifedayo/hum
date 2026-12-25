@@ -644,75 +644,6 @@ export const shadows = {
   scrim: "rgba(20, 22, 28, 0.36)",
 } as const;
 
-/** One wash stop: the tint's opacity at a distance from the page top (pt or dp). */
-export interface WashStop {
-  readonly at: number;
-  readonly alpha: number;
-}
-
-/** The page wash on a phone's main tabs (DESIGN.md "Pass 2 look › Wash"). */
-export interface Wash {
-  readonly color: PrimitiveName;
-  readonly stops: readonly WashStop[];
-}
-
-/** The one lifted card on a phone screen (DESIGN.md "Pass 2 look › Lift"). */
-export interface Lift {
-  readonly surface: ColorTokenName;
-  /** The `1px` ring round the card. */
-  readonly ring: string;
-  /** The `1px` top edge, or null for none. */
-  readonly edge: PrimitiveName | null;
-  /** The shadow outside the ring, by platform; null for none. */
-  readonly shadow: Readonly<Record<"ios" | "android", string | null>>;
-}
-
-/** Wash and lift per scheme, for the phone theme. The web has neither. */
-export const depth: Readonly<
-  Record<Scheme, { readonly wash: Wash; readonly lift: Lift }>
-> = {
-  light: {
-    wash: {
-      color: "violet-700",
-      stops: [
-        { at: 0, alpha: 0.09 },
-        { at: 150, alpha: 0.054 },
-        { at: 320, alpha: 0 },
-      ],
-    },
-    lift: {
-      surface: "bg-sheet",
-      ring: "rgba(48, 79, 211, 0.08)",
-      edge: null,
-      shadow: {
-        ios: "0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(48, 79, 211, 0.08)",
-        // Material level 2, violet-tinted, never animated.
-        android:
-          "0 1px 2px rgba(20, 22, 28, 0.1), 0 2px 6px 2px rgba(48, 79, 211, 0.07)",
-      },
-    },
-  },
-  dark: {
-    wash: {
-      color: "violet-600",
-      stops: [
-        { at: 0, alpha: 0.22 },
-        { at: 150, alpha: 0.12 },
-        { at: 340, alpha: 0 },
-      ],
-    },
-    lift: {
-      surface: "bg-elevated",
-      ring: "rgba(255, 255, 255, 0.1)",
-      edge: "violet-300",
-      shadow: { ios: null, android: null },
-    },
-  },
-};
-
-/** Android draws the lifted card at this radius (dp); iOS keeps the card's own. */
-export const liftAndroidRadius = 16;
-
 /** The web is flat: a panel is a hairline on the ground, and no page has a wash. */
 export const webFlat = {
   "shadow-sheet": "none",
@@ -720,21 +651,6 @@ export const webFlat = {
   "lift-bg": "var(--bg-sheet)",
   "lift-shadow": "0 0 0 1px var(--border-hairline)",
 } as const;
-
-/** The lift's whole box shadow (top edge, ring, shadow) for one platform. */
-export function liftShadow(
-  scheme: Scheme,
-  platform: "ios" | "android",
-): string {
-  const { ring, edge, shadow } = depth[scheme].lift;
-  return [
-    edge ? `inset 0 1px 0 ${primitives[edge]}` : null,
-    `0 0 0 1px ${ring}`,
-    shadow[platform],
-  ]
-    .filter((part): part is string => part !== null)
-    .join(", ");
-}
 
 /** DESIGN.md tempo (from BRAND.md). Durations in ms. */
 const tempo = {
