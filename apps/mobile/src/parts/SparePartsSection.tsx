@@ -858,7 +858,7 @@ function LinkPartModal({
     const failed = await onLink(selected.id, trimmedNotes);
     setSaving(false);
     if (failed) {
-      if (!failed.answered) setSent(draft);
+      setSent(failed.answered ? null : draft);
       setFormError(failed.error);
       return;
     }

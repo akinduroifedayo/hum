@@ -145,7 +145,7 @@ export function PhonePurchaseReceiving({
     : receivingCopy.open;
   const data = live?.receiving;
   const over = nothingDue(data);
-  useFormChanged(Boolean(data) && !over && !busy && entered, onChanged);
+  useFormChanged(Boolean(data) && !over && !sending && entered, onChanged);
   if (!live || !data || !online || !(data.enabled || over))
     return (
       <PurchasePage
@@ -216,7 +216,7 @@ export function PhonePurchaseReceiving({
     if (answer.kind === "refused" && answer.error === "version_changed") {
       operation.current = null;
     }
-    if (answer.kind === "unreachable") setSent(draft);
+    setSent(answer.kind === "unreachable" ? draft : null);
     setSending(false);
     setFailure(answer.kind === "refused" ? "refused" : "unreachable");
     await reconcile(live, controller);

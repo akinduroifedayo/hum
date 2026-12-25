@@ -116,9 +116,14 @@ export function PhoneAllocatedOrder({
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((n) => n + 1);
   const [draft, setDraft] = useState<AllocatedOrderDraft>();
-  /** The new terms as they opened, or as they were sent with no answer. */
-  const [kept, setKept] = useState<AllocatedOrderDraft>();
-  const amended = JSON.stringify(draft) !== JSON.stringify(kept);
+  const [openedAt, setOpenedAt] = useState<AllocatedOrderDraft>();
+  /** What a save Hum never answered held. */
+  const [sent, setSent] = useState<AllocatedOrderDraft>();
+  const amended =
+    draft !== undefined &&
+    [openedAt, sent].every(
+      (known) => JSON.stringify(known) !== JSON.stringify(draft),
+    );
   const [review, setReview] = useState<AllocatedRevision>();
   const at = useProblemFocus<"review">();
   const [outcome, setOutcome] = useState<PurchaseMessage | null>();
@@ -128,12 +133,12 @@ export function PhoneAllocatedOrder({
     setOutcome(null);
   };
   const openDraft = (value: AllocatedOrderDraft | undefined) => {
-    setKept(value);
+    setOpenedAt(value);
+    setSent(undefined);
     changeDraft(value);
   };
   useEffect(() => {
     setDraft(undefined);
-    setKept(undefined);
     setReview(undefined);
   }, [site, id]);
   const [busy, setBusy] = useState(false);
@@ -151,7 +156,6 @@ export function PhoneAllocatedOrder({
       if (answer.kind === "refused") setService(undefined);
       if (answer.kind !== "ok" || !answer.value.can_edit) {
         setDraft(undefined);
-        setKept(undefined);
         setReview(undefined);
       }
     });
@@ -160,9 +164,11 @@ export function PhoneAllocatedOrder({
   const over = Boolean(receipt || service);
   /** Whether the delivery open over the order has changed. */
   const [delivered, setDelivered] = useState(false);
-  const decides = Boolean(record?.available_actions.length);
+  // While the order is read again the reason is still here to be lost.
+  const decides = !record || record.available_actions.length > 0;
+  const saving = busy && (!draft || review !== undefined);
   useFormChanged(
-    over ? delivered : !busy && (amended || (decides && reasoned)),
+    over ? delivered : !saving && (amended || (decides && reasoned)),
     onChanged,
   );
   useEffect(() => {
@@ -201,7 +207,7 @@ export function PhoneAllocatedOrder({
         controller.signal,
       );
       if (answer.kind !== "ok") problem = changeProblem(answer.kind);
-      if (answer.kind === "unreachable") setKept(draft);
+      setSent(answer.kind === "unreachable" ? draft : undefined);
     } else {
       const answer = await api.previewAllocatedRevision(
         site,
@@ -260,7 +266,7 @@ export function PhoneAllocatedOrder({
     setBusy(false);
     if (answer.kind === "ok") setReason("");
     else setOutcome({ text: changeProblem(answer.kind), problem: true });
-    if (answer.kind === "unreachable") setSentReason(reason);
+    setSentReason(answer.kind === "unreachable" ? reason : null);
     reload();
   }
   const code = record?.order.code;

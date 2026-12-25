@@ -40,6 +40,8 @@ export interface FormCase {
     /** What the question then says is lost. */
     body?: string;
   };
+  /** Its props where a save Hum never answered is then refused. */
+  refused?: () => Record<string, unknown>;
   /** Names its files import that nothing here answers. */
   names?: Record<string, unknown>;
   /** A button that closes it other than Cancel or Close. */

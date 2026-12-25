@@ -251,7 +251,7 @@ function RepairSheet({
       close();
       return;
     }
-    if (answer.kind === "unreachable") setSent(expense);
+    setSent(answer.kind === "unreachable" ? expense : null);
     setError(true);
   }
 

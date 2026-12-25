@@ -150,6 +150,7 @@ export function PhoneDeliveryResolution({
         reload();
         return null;
       }
+      setSent(response.kind === "unreachable" ? reason : null);
       if (
         response.kind === "refused" &&
         response.error === "amendment_pending"
@@ -157,7 +158,6 @@ export function PhoneDeliveryResolution({
         setChecked(true);
         return "open";
       }
-      if (response.kind === "unreachable") setSent(reason);
       setChecked(false);
       return checkOutcome(
         signal,

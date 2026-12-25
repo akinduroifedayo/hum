@@ -818,7 +818,7 @@ function AddPartSheet({
         onSignedOut();
         return;
       }
-      if (res.kind === "unreachable") setSent(draft);
+      setSent(res.kind === "unreachable" ? draft : null);
       setAddPartFormError(
         res.kind === "refused" && res.error.error === "duplicate_name"
           ? words.duplicateName
