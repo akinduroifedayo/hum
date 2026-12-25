@@ -2927,12 +2927,9 @@ td.wo-muted {
   .nq-list-head {
     padding-inline-end: 4px;
   }
-  .nq-tabs > :not([data-selected]) .nq-tab-count,
-  .nq-list-head:has(> .nq-icon-button + .nq-icon-button) .nq-tab-count {
+  .nq-tabs > :not([data-selected]) .nq-tab-count {
     display: none;
   }
-}
-@media (max-width: 1439px) and (pointer: coarse) {
   .nq-list-head:has(> .nq-icon-button + .nq-icon-button) {
     padding-inline-end: 0;
   }
@@ -2941,6 +2938,12 @@ td.wo-muted {
   }
   .nq-list-head > .nq-tabs + .nq-icon-button:has(+ .nq-icon-button) {
     margin-inline-start: 0;
+  }
+}
+/* 44px buttons leave no room for the current view's count either. */
+@media (max-width: 1439px) and (pointer: coarse) {
+  .nq-list-head:has(> .nq-icon-button + .nq-icon-button) .nq-tab-count {
+    display: none;
   }
 }
 .nq-icon-button {

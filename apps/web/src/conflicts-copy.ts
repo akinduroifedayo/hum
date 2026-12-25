@@ -139,6 +139,8 @@ export const conflictsCopy = {
   someone: t("web.conflicts-copy.conflictsCopy.someone"),
   changed: t("web.conflicts-copy.conflictsCopy.changed"),
   failed: t("web.conflicts-copy.conflictsCopy.failed"),
+  undoFailed: t("web.conflicts-copy.conflictsCopy.undoFailed"),
+  undoUnknown: t("web.conflicts-copy.conflictsCopy.undoUnknown"),
   tooLateToUndo: t("web.conflicts-copy.conflictsCopy.tooLateToUndo"),
   recordNeedsReview: (field: string) =>
     t("web.conflicts-copy.conflictsCopy.recordNeedsReview", { field }),

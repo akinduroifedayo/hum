@@ -777,6 +777,9 @@ describe("a held mouse on the settings pages (#1361)", () => {
       "rv-crumb",
       "audit-link",
       "reason-name",
+      "rov-stat",
+      "rov-group",
+      "wo-order-sort",
     ])
       assert.match(held(`.shell button.${name}`), /nav-press-bg/, name);
     for (const place of [
@@ -787,10 +790,38 @@ describe("a held mouse on the settings pages (#1361)", () => {
       assert.match(held(place), /nav-press-bg/, place);
   });
 
+  it("shows on a heading that folds, and on a row pressed by its name", () => {
+    const says = (selector: string) =>
+      written.some(
+        (each) =>
+          each.selector === selector &&
+          each.rule.declarations.some(
+            ([name, is]) =>
+              name === "background-image" && is.includes("--nav-press-bg"),
+          ),
+      );
+    for (const place of [
+      ".shell .can-do > details > summary:active",
+      ".shell .permission-lookup > summary:active",
+      ".shell .loc-content-row:has(.loc-open:active) > td",
+    ])
+      assert.ok(says(place), place);
+  });
+
+  it("finds the menu of an asset type's field in view", () => {
+    for (const [row, within] of [
+      [".at-fields tr:focus-within", ""],
+      [".at-fields tr:hover", mouse],
+      [".at-fields", "@media (hover: none)"],
+    ] as const)
+      assert.equal(shown(`${row} .loc-row-more`, "opacity", within), "1", row);
+  });
+
   it("shows on a chosen one too, in full ink", () => {
     for (const place of [
       '.shell button.person-row[aria-current="true"]',
       ".shell button.at-row.is-selected",
+      '.shell button.rov-group[aria-pressed="true"]',
     ]) {
       assert.match(held(place), /nav-press-bg/, place);
       for (const ink of ["--text-secondary", "--text-muted"])
@@ -848,6 +879,22 @@ describe("a row of Work Orders", () => {
     assert.equal(shown(edge, "inset-block"), "0");
     assert.equal(shown(edge, "inset-inline-end"), "100%");
     assert.equal(shown(edge, "width"), "8px");
+  });
+});
+
+describe("the count beside the view being shown", () => {
+  it("leaves below 1440px only for a finger, whose buttons need the room", () => {
+    const leaves = written
+      .filter(
+        ({ selector, rule }) =>
+          selector.endsWith(" .nq-tab-count") &&
+          !selector.includes(":not([data-selected])") &&
+          says(rule, "display", "none"),
+      )
+      .map(({ rule }) => rule.within.join());
+    assert.deepEqual(leaves, [
+      "@media (max-width: 1439px) and (pointer: coarse)",
+    ]);
   });
 });
 

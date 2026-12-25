@@ -164,17 +164,17 @@
   opacity: 1;
 }
 .loc-row.is-selected .loc-row-more,
-.loc-content-row:focus-within .loc-row-more {
+:is(.loc-content-row, .at-fields tr):focus-within .loc-row-more {
   opacity: 1;
 }
 @media (hover: hover) and (pointer: fine) {
   .loc-row:hover .loc-row-more,
-  .loc-content-row:hover .loc-row-more {
+  :is(.loc-content-row, .at-fields tr):hover .loc-row-more {
     opacity: 1;
   }
 }
 @media (hover: none) {
-  .loc-content-row .loc-row-more {
+  :is(.loc-content-row, .at-fields) .loc-row-more {
     opacity: 1;
   }
 }

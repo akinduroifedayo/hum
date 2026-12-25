@@ -40,6 +40,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
 import { barShowsTitle, screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { SkeletonBars } from "../shell/states";
@@ -322,7 +323,9 @@ export function NotificationSettingsScreen({
     pushMode,
   );
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>
+    <KeyboardRoom
+      style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}
+    >
       <ScreenBar
         kind="screen"
         title={words.title}
@@ -358,7 +361,7 @@ export function NotificationSettingsScreen({
           <SheetScrollView
             key={panel}
             ref={scroll}
-            automaticallyAdjustKeyboardInsets
+            obscured={clearance}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
               paddingBottom: clearance ?? bottom + spacing["3xl"],
@@ -643,7 +646,7 @@ export function NotificationSettingsScreen({
           </SheetScrollView>
         )}
       </PinnedBarScope>
-    </View>
+    </KeyboardRoom>
   );
 }
 

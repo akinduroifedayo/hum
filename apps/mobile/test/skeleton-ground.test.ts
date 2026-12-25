@@ -95,7 +95,7 @@ const screens: {
     // The file paints canvas twice (menu, then the settings page); the
     // last paint before the skeleton must be canvas.
     proof:
-      /backgroundColor: colors\.canvas \}\]\}>(?:(?!backgroundColor:)[\s\S])*<SkeletonBars\b/,
+      /backgroundColor: colors\.canvas \}\]\}\s*>(?:(?!backgroundColor:)[\s\S])*<SkeletonBars\b/,
     ground: () => ["canvas"],
   },
   {

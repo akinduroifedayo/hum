@@ -153,7 +153,7 @@ const late = {
 
 type Answer = { outcome: string; reason?: string; change_id?: string } | null;
 
-function inbox(answer: Answer, over: Props = {}) {
+function inbox(answer: Answer | (() => Answer), over: Props = {}) {
   const sent: unknown[] = [];
   const toasts: string[] = [];
   const shown = { ...view, review: [late] };
@@ -164,7 +164,7 @@ function inbox(answer: Answer, over: Props = {}) {
       reload: noop,
       send: async (change: unknown) => {
         sent.push(change);
-        return answer;
+        return typeof answer === "function" ? answer() : answer;
       },
       holdUndo: never,
     },
@@ -258,6 +258,27 @@ for (const [why, answer, says] of [
     });
   });
 }
+
+describe("an Undo of a clash's choice", () => {
+  for (const [why, answer, says] of [
+    ["Hum took", { outcome: "applied", change_id: "u1" }, []],
+    ["Hum couldn't take", { outcome: "failed" }, [copy.undoFailed]],
+    ["that got no answer", null, [copy.undoUnknown]],
+  ] as const) {
+    it(`${why} says ${says.length ? "so" : "nothing"}`, async () => {
+      const answers: Answer[] = [
+        { outcome: "applied", change_id: "k1" },
+        answer,
+      ];
+      const { mounted, toasts } = inbox(() => answers.shift() ?? null);
+      one(mounted.tree(), "ClashSheet").props.onChoose("device");
+      await settle();
+      one(mounted.tree(), "UndoToast").props.onUndo();
+      await settle();
+      assert.deepEqual(toasts, says);
+    });
+  }
+});
 
 const reasonField = (tree: unknown) =>
   one(one(tree, "Row").props.children({}), "textarea");

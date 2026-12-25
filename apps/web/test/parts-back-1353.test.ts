@@ -177,4 +177,37 @@ describe("a part or a count opened from a list (#1353)", () => {
     assert.equal(counts().length, 2);
     assert.equal(reads, 2);
   });
+
+  it("goes on to Try again when a saved count can't be read again", async () => {
+    let reads = 0;
+    const mounted = await parts(async () => {
+      reads += 1;
+      return reads === 1
+        ? answer([due(1, [1, 2])])
+        : { ok: false, error: { error: "server_error" } };
+    });
+    button(mounted.tree(), words.counts).props.onClick();
+    elements(mounted.tree())
+      .find(
+        ({ type, props }) =>
+          type === "button" && props.children === words.binCount.action,
+      )
+      ?.props.onClick();
+    one(mounted.tree(), "BinCountDialog").props.onSaved(false);
+    await new Promise(setImmediate);
+    let focused = 0;
+    const tryAgain = button(mounted.tree(), words.tryAgain);
+    (tryAgain.props.ref as { current: unknown }).current = {
+      isConnected: true,
+      focus: () => {
+        focused += 1;
+      },
+    };
+    // Each try that fails draws the button again.
+    tryAgain.props.onClick();
+    mounted.tree();
+    await new Promise(setImmediate);
+    mounted.tree();
+    assert.equal(focused, 1);
+  });
 });
