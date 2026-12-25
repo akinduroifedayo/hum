@@ -32,7 +32,7 @@ ax()  { "$HUM_AXE" "$@" --device-set "$SET" --udid "$UDID"; }
 
 ## Build a Release shell with this run's JavaScript
 
-A Release build embeds the JavaScript (`main.jsbundle`, Hermes bytecode) built from this checkout, so what the phone runs is pinned to `source.revision`. iOS allows plain `http` to `127.0.0.1` from the Expo template, and the app's own rule lets a release build send credentials over `http` only to the phone itself, so the simulator reaches the run's server directly.
+A Release build embeds the JavaScript (`main.jsbundle`, Hermes bytecode) built from this checkout, so what the phone runs is pinned to `source.revision`. `ARCHS` limits the build to this Mac's own processor type, which is all its simulator runs; without it a Release build compiles everything for Intel Macs too. iOS allows plain `http` to `127.0.0.1` from the Expo template, and the app's own rule lets a release build send credentials over `http` only to the phone itself, so the simulator reaches the run's server directly.
 
 ```sh
 API=$(node -p 'require(process.argv[1]).endpoints.api' "$EV/run.json")   # http://127.0.0.1:<server-port>
@@ -41,7 +41,7 @@ CI=1 pnpm exec expo prebuild --platform ios --no-install       # ios/ is generat
 (cd ios && pod install)
 EXPO_PUBLIC_API_URL=$API xcodebuild -workspace ios/Hum.xcworkspace -scheme Hum \
   -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath "$DD" build > "$EV/logs/ios-build.log"
+  -derivedDataPath "$DD" ARCHS="$(uname -m)" build > "$EV/logs/ios-build.log"
 APP=$DD/Build/Products/Release-iphonesimulator/Hum.app
 ```
 
