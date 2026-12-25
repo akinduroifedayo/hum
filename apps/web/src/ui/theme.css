@@ -95,7 +95,6 @@
   --color-segmented-control-background: var(--bg-elevated);
   --color-segmented-control-selected-background: var(--bg-sheet);
   --color-control-indicator-background: var(--link-fg);
-  /* The tab underline: a named Violet Rule exception (DESIGN.md, Pass 2). */
   --color-tab-current: var(--tab-current-fg);
   --color-border-button-default: var(--border-strong);
   --color-border-button-hover: var(--text-secondary);

@@ -1,9 +1,6 @@
 import {
   type ColorTokenName,
-  depth,
   displayTitleCap,
-  liftAndroidRadius,
-  liftShadow,
   type NativeTypeRole,
   nativeFontFamilies,
   nativeType,
@@ -103,47 +100,6 @@ export function themeForScheme(scheme: string | null | undefined): HumColors {
 }
 
 export type NativePlatform = "ios" | "android";
-
-/** The page wash for a phone's `react-native-svg` gradient: stops in pt or dp. */
-export interface NativeWash {
-  readonly color: string;
-  /** Where the wash is fully gone. */
-  readonly height: number;
-  readonly stops: readonly { readonly at: number; readonly alpha: number }[];
-}
-
-/** The wash on a main tab root. */
-export function nativeWash(scheme: Scheme): NativeWash {
-  const { color, stops } = depth[scheme].wash;
-  return {
-    color: primitives[color],
-    height: stops[stops.length - 1]?.at ?? 0,
-    stops,
-  };
-}
-
-export interface NativeLift {
-  readonly backgroundColor: string;
-  readonly boxShadow: string;
-  readonly borderRadius?: number;
-}
-
-/**
- * The style for the one lifted card on a phone screen. Android adds its `16dp`
- * radius; iOS keeps the card's own.
- */
-export function nativeLift(
-  platform: NativePlatform,
-  scheme: Scheme,
-): NativeLift {
-  const style = {
-    backgroundColor: resolvedColors(scheme)[depth[scheme].lift.surface],
-    boxShadow: liftShadow(scheme, platform),
-  };
-  return platform === "android"
-    ? { ...style, borderRadius: liftAndroidRadius }
-    : style;
-}
 
 export interface NativeTextStyle {
   fontSize: number;

@@ -5,7 +5,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 ## Start here
 
 - Product spec: `specs/hum-v1.md`. Design system: `DESIGN.md`. Terms: `GLOSSARY.md`. Product framing: `PRODUCT.md`. Setup and commands: `README.md`.
-- `DESIGN.md` is too long to read whole. List its sections with `grep -nE '^#{2,4} ' DESIGN.md`, then read the ones for your screen by line range. *Hum's look (2026-12-22)* wins where an older section differs.
+- `DESIGN.md` is too long to read whole. List its sections with `grep -nE '^#{2,4} ' DESIGN.md`, then read the ones for your screen by line range. *Hum's look (2026-12-22)* wins where an older section differs. When a decision replaces a rule there, delete the old rule and its history in the same PR; git keeps them.
 - Work in the cloud first: tests, web checks and Android builds run there. Keep the shared Mac for what needs one, such as iPhone builds.
 - Checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (`pnpm check` runs all four). `pnpm test:changed` runs only the tests that import or read what your branch changed. Lint and test failures name the fix; follow them.
 - `proofs/` holds throwaway proofs that back spec rules. Don't change their test assertions or logic.

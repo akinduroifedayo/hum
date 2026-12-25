@@ -1,6 +1,6 @@
 # Empty and calm states (#822)
 
-Every empty or calm state on web and phone is one of the four cases in DESIGN.md › *Pass 2 look* › *Quiet and empty states*, drawn with the anatomy in *Empty, Loading, Error and Offline* › *Empty*.
+Every empty or calm state on web and phone is one of the four cases in DESIGN.md › *Patterns on every screen* › *Quiet and empty states*, drawn with the anatomy in *Empty, Loading, Error and Offline* › *Empty*.
 
 The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass 2 visual review, 2026-12-11). It numbers each state W1–W30 (web) and P1–P15 (phone) and names its case. This page records what the code does for each one now. Where the two disagree, the inventory wins.
 
