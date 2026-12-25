@@ -382,7 +382,7 @@ A third line appears only when there is something to say: the first unmet check 
 - **Readiness heading** counts what is unmet. Before work starts, with a permit or lockout unmet, it says `3 checks before this can start` or `1 check before this can start`. In every other case it says `2 checks not met` or `1 check not met`.
 - **Readiness when all are met** is one row, `Ready` with its icon, after the lead. It shows because it is the way to `Set back`. It opens the full list. With none chosen, the row says `No checks apply`. `Set back` and `Choose checks` stay in that list under today's permissions.
 - **Readiness once the work is over**, on `Complete`, `Closed` and `Cancelled`, stays where it is today, met or not.
-- **Machine** shows the asset's photo at `148 × 80px`, leading, cropped from the centre. A missing, broken or not yet downloaded photo shows the type's picture (*Asset picture*). With no photo and no type, the machine is a plain row with its name. The panel uses `--bg-elevated`; `--signal-focus-bg` sits only behind the picture.
+- **Machine** shows the asset's photo at `212 × 110`, trailing, cropped from the centre. A missing, broken or not yet downloaded photo shows the type's picture (*Asset picture*). With no photo and no type, the machine is a plain row with its name. The panel uses `--bg-elevated`; `--signal-focus-bg` sits only behind the picture.
 
 **Bottom bar.** A solid `--bg-sheet` bar with a `1px` line above it, in place of the blur and fade. *Work order lead slot* still decides which buttons it holds. `Start work` is locked only by an unmet permit or lockout, with the reason shown, and from M6 by an approval that is waiting or rejected. Any other unmet check keeps its warning and `Start anyway`. While `Start work` can be used it is the one filled button, and the check buttons are outlined. While it is locked, the permit or lockout check's button is filled if the person may mark it; if not, nothing is filled. In every other state the check buttons are outlined. Slide to complete stays in the Close-out sheet, with its button beneath.
 
@@ -531,7 +531,7 @@ These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purc
 
 **Rows in a panel** are at least `42px` and grow with their text. A label column is `84px` in the details beside a record. In a full-width panel it is as wide as the longest label, up to `200px`. A long value wraps. A grid of settings or permissions keeps its first column and header in view, and a row being edited stays white, so its fields keep their outline.
 
-**Left out of the boards.** Sliders for permissions, dotted machine counts, machine drawings, score pips, the free-hours card on Requests, the paper-like shadow on Purchases and the lock-screen preview on Notifications. The Agents and People tables and the role grid keep today’s columns, in the new surfaces.
+**Left out of the boards.** Sliders for permissions, dotted machine counts, machine drawings, score pips, the free-hours card on Requests, the paper-like shadow on Purchases and the lock-screen preview on Notifications. The Agents and People tables and the role grid keep today’s columns, in the new surfaces. The picture of an asset's type in *Asset picture* is not one of these: it stays.
 
 | Width | List and page |
 |---|---|
@@ -1158,7 +1158,7 @@ Sizes, the top bar, cards, rows and the bottom bar follow *Phones*. The older ph
 
 **Motion.** As in *Work order page*. Tabs, figures and rows change at once.
 
-**Left out of the boards.** Machine drawings, the bin map, `on the shelf after` bars, stock steppers, progress bars on a PM or draft, tiles for cycles and walks, dot timelines, four-part request bars, `Open the job now`, `Start it early` and the crew's free hours. They repeat a figure or need something Hum doesn't have.
+**Left out of the boards.** Machine drawings, the bin map, `on the shelf after` bars, stock steppers, progress bars on a PM or draft, tiles for cycles and walks, dot timelines, four-part request bars, `Open the job now`, `Start it early` and the crew's free hours. They repeat a figure or need something Hum doesn't have. The picture of an asset's type in *Asset picture* is not one of these: it stays.
 
 ### Planner's week
 
@@ -3558,7 +3558,8 @@ A picture shows a kind of equipment, never the actual machine. It never shows ma
 | Phone job card (Today) | `72pt` | `16pt` | `32pt` | Right of the title |
 | Request sheet's asset row, web | `56px` | `12px` | `28px` | Beside the asset's name, code and place |
 | QR request asset plate | `64pt` | `16pt` | `32pt` | Left of the name |
-| List and child-asset rows, web | `40px` | `12px` | `24px` | Leading |
+| Register rows, web | `28px` | As *Registers and lists* | As *Registers and lists* | Leading |
+| Two-line and child-asset rows, web | `32px` | As *Registers and lists* | As *Registers and lists* | Leading |
 | List rows, phone, outside grouped cards | `48pt` | `12pt` | `24pt` | Leading |
 | Report page's place, web | `48px` | `8px` | `24px` | Leading, as *Signed-out, report and contractor pages* sets |
 
@@ -3586,7 +3587,7 @@ A picture shows a kind of equipment, never the actual machine. It never shows ma
 | Offline, photo not on the device | The type's picture, with no message. Pictures and icons ship inside the app |
 | No type and no photo | A plain row. No space |
 | Long name | Two lines, then cut. The full name is on the asset page |
-| 200% text | The picture keeps its size. The name, place and button stack under it at full width |
+| 200% text | The picture keeps its size. On record pages and in forms, the name, place and button stack under it at full width. List rows keep it leading |
 
 **Accessibility.** The photo's text is `Main photo of <asset name>`. Drawings and icons are decorative and hidden from screen readers, because the name is always beside them. Line contrast on the panel is 5.9 to 1 in light and 6.6 to 1 in dark.
 
@@ -3601,7 +3602,7 @@ The `Asset type` field in *Create and edit* is a searchable list. It chooses the
 - **No name appears twice.** If the company has its own type with exactly a Hum kind's name, only the company's type is listed. If that type is archived, neither is listed, and typing its name says so. Capitals and extra spaces don't make a name different.
 - Each row is the type's icon and its name. Icons, not pictures, because the space is small.
 - **Last row:** `+ New type “<what was typed>”`, with the icon that type would get. It shows only after typing, only to a company-level Manager or Admin, and not when the text is exactly the name of a listed type.
-- The four stand-ins (`building-system`, `appliance`, `device`, `generic-asset`) are not listed.
+- The four stand-ins (`building-system`, `appliance`, `device`, `generic-asset`) are not listed, so 196 of the 200 can be chosen: the 34 starters and 162 more.
 
 **Search** matches everyday words as well as names, such as `van`, `lift` and `till`. Every typed word must start a word in the name or in one of its search phrases. Name matches come first. The words are in the `words` field of `manifest.json`, in US and UK English.
 
@@ -3643,8 +3644,8 @@ The `Asset type` field in *Create and edit* is a searchable list. It chooses the
 | Offline, phone, existing asset | `Asset type` shows a lock and can be read but not changed. Note: `No connection` / `Changing the asset type needs a connection. Your other changes save on this phone.` |
 | Offline, web | `+ New asset` is already hidden (*Location & Asset Trees*, Foundation rule 6). A form that was open follows that section |
 | Long type name | One line, then cut. The full name shows in the field once chosen |
-| Archived type | Not listed, and nor is a Hum kind with the same name. Typing its full name shows `“<Type>” is archived`, `Choose another type. A company-level Manager or Admin can bring it back.` and `Reset search`, with no `+ New type`. An asset that already has it keeps its picture |
-| Archived before a queued asset synced | Only on the phone that made it: the asset shows a crimson `Needs review` pill. Its page follows *Work sheet, not applied*: `This asset wasn't added`, `“<Type>” was archived before this phone synced. Everything you entered is still here.`, `What you entered` with the type marked `archived`, then `Choose another type`, `Add without a type` and `Discard` |
+| Archived type | Not listed, and nor is a Hum kind with the same name. Typing its full name shows `“<Type>” is archived`, `Choose another type. A company-level Manager or Admin can bring it back.` and `Reset search`, with no `+ New type`. A type with assets can't be archived, so no asset loses its type |
+| Archived before a queued asset synced | Only on the phone that made it: the asset shows a crimson `Needs review` pill. Its page follows *Work sheet, not applied*: `This asset wasn't added`, `“<Type>” was archived before this phone synced. Everything you entered is still here.`, the amber note `A QR label may have been printed for it. It works once the asset is added.`, `What you entered` with the type marked `archived` and the code as `Given when it uploads`, then `Choose another type`, `Add without a type` and `Discard` |
 | Company type with a Hum kind's name | Listed once, as the company's type |
 
 ### How a custom type gets its picture
