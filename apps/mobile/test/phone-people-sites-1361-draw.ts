@@ -352,7 +352,6 @@ const base = {
     return h(ScrollView, props);
   },
   SheetFirstField: passes,
-  SheetFieldGroup: host("SheetFieldGroup"),
   DateTimePicker: host("DateTimePicker"),
   DateTimePickerAndroid: { open: () => {} },
 };

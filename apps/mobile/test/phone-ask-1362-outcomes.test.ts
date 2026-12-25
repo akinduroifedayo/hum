@@ -127,6 +127,18 @@ describe("a work order in an answer", () => {
     assert.ok(!isOpen(on) && offers(after, STRIP));
   });
 
+  it("is checked once, and the sheet makes way without asking again (#1363)", async () => {
+    const on = phone({}, { holds: ["job-1"] });
+    await asked(on, QUESTION);
+    const before = on.server.sent.length;
+    const after = await press(on, jobLabel(1));
+    assert.deepEqual(questions(on).slice(before), [[QUESTION]]);
+    assert.ok(offers(after, STRIP), says(after));
+    const back = await press(on, STRIP);
+    assert.deepEqual(questions(on).slice(before + 1), [[QUESTION]]);
+    assert.ok(says(back).includes(jobLabel(1)));
+  });
+
   it("is checked with the sheet still up, and opens once the sheet has gone", async () => {
     const on = phone({}, { holds: ["job-1"] });
     await asked(on, QUESTION);
@@ -324,6 +336,41 @@ describe("words typed before the first question", () => {
     await asked(on, QUESTION);
     type(on, TYPED);
     await press(on, "Close");
+    await press(on, "Ask Hum");
+    assert.equal(typed(on), "");
+  });
+
+  // Its answer leaves the thread as empty as before its question (#1363).
+  it("aren't kept once its only draft was rejected or saved", async () => {
+    for (const end of ["rejected", "saved"]) {
+      const on = phone();
+      on.server.answers[DRAFT] = draft;
+      await asked(on, DRAFT);
+      if (end === "saved") {
+        const review = await on.ask().session.review(0);
+        assert.ok(review);
+        review.saved();
+        await on.settle();
+      } else await press(on, "Reject draft");
+      assert.ok(!offers(on.draw(), "Reject draft"), end);
+      type(on, TYPED);
+      await press(on, "Close");
+      await press(on, "Ask Hum");
+      assert.equal(typed(on), "", end);
+    }
+  });
+
+  it("aren't kept once a question was sent, answered or not (#1363)", async () => {
+    const on = phone();
+    await asked(on);
+    on.server.hold = true;
+    type(on, QUESTION);
+    await press(on, "Send question");
+    type(on, TYPED);
+    await press(on, "Close");
+    on.server.hold = false;
+    on.server.release();
+    await on.settle();
     await press(on, "Ask Hum");
     assert.equal(typed(on), "");
   });

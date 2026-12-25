@@ -217,6 +217,21 @@ describe("Ask Hum's sheet and restore strip", () => {
     assert.equal(place(), "strip");
   });
 
+  it("asks again as it leaves when anything changed since the cited job was checked (#1363)", async () => {
+    const { asked, session, sent, place } = world();
+    await asked(ASSET, "show jobs");
+    assert.equal(await session.follow("7"), true);
+    assert.ok(session.ask("show open jobs"));
+    await settled();
+    const before = sent.length;
+    session.leave();
+    assert.equal(place(), "strip");
+    assert.deepEqual(
+      sent.slice(before).map(({ questions }) => questions),
+      [[]],
+    );
+  });
+
   it("opens no cited job once the sheet was put away during the check", async () => {
     const { asked, server, session } = world();
     await asked(ASSET, "show jobs");

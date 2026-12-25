@@ -739,6 +739,7 @@ function FitRow({
     <View>
       <ListRow
         title={part.name}
+        titleLines="wrap"
         figure={free}
         under={<Quiet>{[part.code, scope].join(" · ")}</Quiet>}
         label={spokenText(

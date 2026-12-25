@@ -273,7 +273,7 @@ export function PartMovementActivity({
                 <DateRow
                   label={t("session.partUsage.from")}
                   value={from}
-                  empty={t("session.partUsage.anyDay")}
+                  empty={t("session.partUsage.chooseDay")}
                   today={siteToday(new Date(), zone)}
                   disabled={!online}
                   onChange={(day) => {
@@ -288,7 +288,7 @@ export function PartMovementActivity({
                 <DateRow
                   label={t("session.partUsage.through")}
                   value={through}
-                  empty={t("session.partUsage.anyDay")}
+                  empty={t("session.partUsage.chooseDay")}
                   today={siteToday(new Date(), zone)}
                   disabled={!online}
                   onChange={(day) => {

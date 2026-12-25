@@ -236,7 +236,10 @@ const movementFilters: Move = (lines, name) => {
         ? `[Stock movements, ${view}]`
         : line === "[Main store]"
           ? "[Storeroom, Main store]"
-          : line.replace(/^\[(From|Through), Unavailable\]/, "[$1, Any day]"),
+          : line.replace(
+              /^\[(From|Through), Unavailable\]/,
+              "[$1, Choose a day]",
+            ),
     );
 };
 

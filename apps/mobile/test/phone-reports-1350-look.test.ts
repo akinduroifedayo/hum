@@ -494,6 +494,49 @@ describe("a date", () => {
           `no ${after}`,
         );
       });
+
+  // Two iPhone calendars are longer than the sheet they stand in.
+  for (const name of [
+    "PM compliance’s own dates",
+    "a report’s own dates",
+  ] as const)
+    it(`${name}: one calendar is open at a time on iPhone (#1363)`, async () => {
+      const page = await pick[name].open({
+        platform: "ios",
+        scheme: "light",
+        fontScale: 1,
+      });
+      let { drawn } = page;
+      const field = (day: string) => {
+        const found = drawn.parts.find(
+          (p) => isPress(p) && String(p.props.label).startsWith(day),
+        );
+        assert.ok(found, day);
+        return found.props;
+      };
+      const open = () => ({
+        calendars: drawn.parts.filter(
+          ({ type, props }) =>
+            typeof type !== "function" && props.display === "inline",
+        ).length,
+        fields: ["First day", "Last day"].filter(
+          (day) => (field(day).state as { expanded: boolean }).expanded,
+        ),
+      });
+      const press = async (day: string) => {
+        tap(drawn, String(field(day).label));
+        drawn = await page.show();
+        return open();
+      };
+      assert.deepEqual(open(), { calendars: 0, fields: [] });
+      for (const day of ["First day", "Last day", "First day"])
+        assert.deepEqual(await press(day), { calendars: 1, fields: [day] });
+      assert.deepEqual(await press("First day"), { calendars: 0, fields: [] });
+      assert.deepEqual(await press("Last day"), {
+        calendars: 1,
+        fields: ["Last day"],
+      });
+    });
 });
 
 describe("a section with nothing in it", () => {
