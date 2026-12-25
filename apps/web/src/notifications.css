@@ -621,6 +621,9 @@
 }
 .settings-page.notif-settings-columns {
   align-items: start;
+}
+/* It sits inside the page, which has the side space already. */
+.shell .notif-settings .settings-page.notif-settings-columns {
   padding: 0;
 }
 .notif-settings-side {

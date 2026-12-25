@@ -81,8 +81,12 @@ function shown(
   property: string,
   within = "",
 ): string | undefined {
-  const names =
-    property === "border-color" ? ["border", "border-color"] : [property];
+  const shorthands: Record<string, string> = {
+    "border-color": "border",
+    "background-image": "background",
+    "padding-inline": "padding",
+  };
+  const names = [shorthands[property] ?? property, property];
   let winner: { value: string; weighs: ReturnType<typeof weight> } | undefined;
   for (const { selector: other, rule } of written) {
     if (rule.within.length > 0 && rule.within.join() !== within) continue;
@@ -749,6 +753,61 @@ describe("what a held mouse shows", () => {
   });
 });
 
+describe("a held mouse on the settings pages (#1361)", () => {
+  const mouse = "@media (hover: hover) and (pointer: fine)";
+  const held = (place: string) =>
+    shown(`${place}:enabled:hover:active`, "background-image", mouse) ?? "";
+
+  it("shows on each row and small control, over its hover", () => {
+    for (const name of [
+      "settings-item",
+      "person-row",
+      "at-row",
+      "at-order",
+      "dpm-row-open",
+      "ai-section-link",
+      "ai-row-link",
+      "loc-row-more",
+      "ai-text-button",
+      "at-link",
+      "at-crumb",
+      "ai-crumb",
+      "dlog-crumb",
+      "loc-crumb",
+      "rv-crumb",
+      "audit-link",
+      "reason-name",
+    ])
+      assert.match(held(`.shell button.${name}`), /nav-press-bg/, name);
+    for (const place of [
+      ".auth-canvas button.auth-eye",
+      ".shell .audit-chip-wrap > button.audit-chip",
+      ".shell .wo-display .audit-chip-wrap > button.audit-chip",
+    ])
+      assert.match(held(place), /nav-press-bg/, place);
+  });
+
+  it("shows on a chosen one too, in full ink", () => {
+    for (const place of [
+      '.shell button.person-row[aria-current="true"]',
+      ".shell button.at-row.is-selected",
+    ]) {
+      assert.match(held(place), /nav-press-bg/, place);
+      for (const ink of ["--text-secondary", "--text-muted"])
+        assert.equal(
+          shown(`${place}:enabled:active`, ink),
+          "var(--text-primary)",
+          `${ink} on ${place}`,
+        );
+    }
+    // Blue over the blue of a chosen filter would show nothing.
+    assert.match(
+      held(".shell .audit-chip-wrap.is-active > button.audit-chip"),
+      /var\(--text-primary\)/,
+    );
+  });
+});
+
 describe("a row of Work Orders", () => {
   it("shows a press that differs from the hover", () => {
     for (const [row, hover] of [
@@ -1198,6 +1257,18 @@ const reachingOnly = (page: Set<string>) =>
   });
 
 // An asset's page has a job's columns, and its sections fail the same way.
+describe("a dialog a job's record holds", () => {
+  it("keeps the margins that centre it (#1360)", () => {
+    assert.equal(
+      shown(
+        ".wo-record-left > .part-issues > dialog.part-dialog",
+        "margin-block",
+      ),
+      undefined,
+    );
+  });
+});
+
 describe("the panels of a job's record", () => {
   const onAsset = classesOf("locations/AssetPage.tsx", "shell/States.tsx");
   const reaching = reachingOnly(onAsset);
