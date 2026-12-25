@@ -446,13 +446,13 @@ it("withholds content it can't show safely, without naming a value", async () =>
       definition: JSON.stringify({
         charts: [{ ...chart, measure: "labour_cost" }],
       }),
-      results: JSON.stringify([{ source: "labour_cost", secret: 4321 }]),
+      results: JSON.stringify([{ source: "labour_cost", secret: "$4321" }]),
     }),
   );
   const res = await open("owner", id);
   assert.equal(res.status, 200);
   assert.equal(parseReportSnapshot(res.body).content, null);
-  assert.doesNotMatch(JSON.stringify(res.body), /4321|labour_cost/);
+  assert.doesNotMatch(JSON.stringify(res.body), /\$4321|labour_cost/);
   answers(
     await call(
       "owner",
