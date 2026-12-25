@@ -238,7 +238,11 @@ describe("approve", () => {
       TZ,
     );
     assert.match(lines.rule, /^Priority \d · Crit C with High urgency\.$/);
-    assert.match(lines.finish, /^Finish within .+, by .+\.$/);
+    // The day too: a target can be weeks away.
+    assert.match(
+      lines.finish,
+      /^Finish within .+, by [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d\d:\d\d\.$/,
+    );
   });
 });
 

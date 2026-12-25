@@ -9,6 +9,7 @@ import {
   type PrioritySetting,
   type SiteRequest,
   siteClock,
+  siteDayTime,
   targetText,
   titleProblem,
   triageReasonProblem,
@@ -217,7 +218,7 @@ export function priorityLines(
     ),
     finish: words.finishLine(
       targetText(setting.targets[preview.priority]),
-      siteClock(preview.finish_by, timeZone),
+      siteDayTime(preview.finish_by, timeZone),
     ),
   };
 }
