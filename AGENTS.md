@@ -1,10 +1,12 @@
 # Hum
 
-Hum is an open-source CMMS (maintenance management) for plant maintenance teams, private while in early development. It is a pnpm monorepo in strict TypeScript: a Node server (Hono and PostgreSQL), a React web app (Vite), and an Expo phone app (React Native, New Architecture).
+Hum is an open-source CMMS (maintenance management) for plant maintenance teams, in early development. The repo is public (Ife, 2026-12-25). It is a pnpm monorepo in strict TypeScript: a Node server (Hono and PostgreSQL), a React web app (Vite), and an Expo phone app (React Native, New Architecture).
 
 ## Start here
 
 - Product spec: `specs/hum-v1.md`. Design system: `DESIGN.md`. Terms: `GLOSSARY.md`. Product framing: `PRODUCT.md`. Setup and commands: `README.md`.
+- `DESIGN.md` is too long to read whole. List its sections with `grep -nE '^#{2,4} ' DESIGN.md`, then read the ones for your screen by line range. *Hum's look (2026-12-22)* wins where an older section differs.
+- Work in the cloud first: tests, web checks and Android builds run there. Keep the shared Mac for what needs one, such as iPhone builds.
 - Checks: `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (`pnpm check` runs all four). `pnpm test:changed` runs only the tests that import or read what your branch changed. Lint and test failures name the fix; follow them.
 - `proofs/` holds throwaway proofs that back spec rules. Don't change their test assertions or logic.
 - Use invented sample data only: no real employer, plant or person names in code, tests, fixtures, docs or staging. Hum Cloud pilot companies may enter their own real data into their own hosted copy (`specs/hum-cloud.md`).
@@ -41,29 +43,27 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 ## Boundaries
 
-- CI is the only pipeline. No deployment, macOS runners, cloud mobile builds or paid services, except Hum Cloud's deployment and the paid services `specs/hum-cloud.md` names, within its budget cap, each opened at the ticket that needs it.
+- CI is the only pipeline. GitHub's standard macOS runners are allowed for iPhone builds and checks while the repo is public, because they are free (Ife, 2026-12-25). No deployment, hosted mobile build services or paid services, except Hum Cloud's deployment and the paid services `specs/hum-cloud.md` names, within its budget cap, each opened at the ticket that needs it.
 - Don't add a LICENSE file yet. That waits for the pre-launch gate.
 - Expo dependencies follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (`README.md`, "On your own phone, with a development build").
-- Ask before adding a runtime dependency to an app. Approved with limits: `sharp` in `apps/server` for asset-picture renditions only (#349); `pdfjs-dist` in `apps/web`, loaded lazily, only for a safety procedure's approval view, at the phone's version (#173); `pdfjs-dist` in `apps/server`, only to read page text from technical documents, at 6.5.438, the version web and phone already use (Ife, 2026-12-13, #525); `@modelcontextprotocol/server` in `apps/server` only, at exactly 2.5.0, only for the MCP endpoint (Ife, 2026-12-13, #574); in `apps/web` only (Ife, 2026-12-11), within the scopes the design lead sets in `DESIGN.md`, *Component sources*: `tailwindcss` 4 with `@tailwindcss/vite`; `tailwind-merge`; `react-aria-components`; `motion` (on shipped screens, only uses marked Approved in `DESIGN.md`); then `@tanstack/react-table` 8 with the first table rebuild and `recharts` 3 with Reports and Home charts, not before. Base UI and `cmdk` are withdrawn; Remix Icon and Next are refused. Any other use needs its own approval.
+- Ask before adding a runtime dependency to an app. Approved with limits: `sharp` in `apps/server` for asset-picture renditions only (#349); `pdfjs-dist` in `apps/web`, loaded lazily, only for a safety procedure's approval view, at the phone's version (#173); `pdfjs-dist` in `apps/server`, only to read page text from technical documents, at 6.5.438, the version web and phone already use (Ife, 2026-12-13, #525); `@modelcontextprotocol/server` in `apps/server` only, at exactly 2.5.0, only for the MCP endpoint (Ife, 2026-12-13, #574); in `apps/web` only (Ife, 2026-12-11), within the scopes set in `DESIGN.md`, *Component sources*: `tailwindcss` 4 with `@tailwindcss/vite`; `tailwind-merge`; `react-aria-components`; `motion` (on shipped screens, only uses marked Approved in `DESIGN.md`); `@tanstack/react-table` 8; `recharts` 3. Base UI and `cmdk` are withdrawn; Remix Icon and Next are refused. Any other use needs its own approval.
 - A screen follows its merged `DESIGN.md` section. A new screen, pattern or look that `DESIGN.md` doesn't settle needs Ife's approval before it's built.
-- Exception (Ife, 2026-12-10): a fix that only makes an existing screen fit or stay readable, with no new look, is the design lead's call, listed for Ife afterwards.
+- Exception (Ife, 2026-12-10): a fix that only makes an existing screen fit or stay readable, with no new look, needs no approval first; list it on the PR for Ife.
 - Design review happens once per milestone, before its work check, not on each PR. A new screen or pattern still needs its DESIGN.md section first (Ife, 2026-12-10).
-- An exception to a lint or test goes on the offending line with a reason, an expiry date and Ife's approval.
+- An exception to a lint or test goes on the offending line with a reason.
 - After a FAIL, the next verification round checks the fix only. Two FAILs of the same kind stop the rounds for `principle-attack-the-premise` (Ife, 2026-12-10).
 
 ## Merge authority
 
-Merge authority: any agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`) may merge it to `main` after an independent Shipping PASS (Ife, 2026-12-11).
+An agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`) may merge a small fix to `main` once CI and an independent Shipping PASS cover its final version. Anything else also needs Ife's go-ahead, for that PR or as a standing one (Ife, 2026-12-25).
 
 ### Before you merge
 
-CI checks `main` after each push, not pull requests, so run these yourself.
+CI runs all of `pnpm check` on every pull request, merged with `main` as it was at your last push. While you work, `pnpm lint`, `pnpm typecheck` and `pnpm test:changed` are enough. Neither you nor the reviewer repeats a full run that CI has done. If CI can't run, run `pnpm check` yourself.
 
-- **Ordinary PR.** Before merge: `pnpm lint`, `pnpm typecheck`, the tests for what changed and for code that depends on it, and one independent PASS. No full `pnpm check` on each head. Merge one PR at a time, bottom-up.
-- **Risky PR:** anything that changes how offline sync, photo or file upload, or PM scheduling behaves. When unsure, it's risky. Before merge, with `main` merged in, the final version needs a full `pnpm check`, the [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) run and an independent PASS. Save the full run for that version.
-- **Any PR that touches a file verify-sync-model covers:** compare the diff with the model and write the result on the PR. No effect: say why and don't rerun; the independent verifier confirms it. On a risky PR, still run the model for the area it changes, with its mutants and witnesses, even with no effect. Affects sync, media or PM: update the model in the same PR if needed, then rerun that model with its mutants and witnesses. Run `/maintain-formal-verification-skill` at the end of each milestone and before final QA.
-- **Docs-only or test-only PR:** `pnpm lint`, `pnpm typecheck`, any tests it changes, and one short independent verdict.
-- **`DESIGN.md` edits,** docs-only PRs included: run the tests that read it before merging. `git grep -lE '/DESIGN\.md"|/(glossary|design-md)\.ts"' -- '*.test.ts'` lists them.
+- **Every PR:** CI passes on the final version, and one independent PASS. Merge one PR at a time, bottom-up. For a docs-only or test-only PR the verdict can be short.
+- **Risky PR:** anything that changes how offline sync, photo or file upload, or PM scheduling behaves. When unsure, it's risky. Merge the latest `main` in before the final CI run and the PASS.
+- **Any PR that touches a file verify-sync-model covers** (`node .agents/skills/verify-sync-model/scripts/check.mjs --touches origin/main` lists them): compare the diff with the [model](.agents/skills/verify-sync-model/SKILL.md) and write the result on the PR, for the independent verifier to confirm. If a modelled step changes and the model doesn't hold it yet, update the model in the same PR. Run the model, with its mutants and witnesses, only when the PR changes the model or its script: it never reads Hum's code, so an unchanged model gives the same answer. Run `/maintain-formal-verification-skill` at the end of each milestone and before final QA.
 - **If CI fails on `main`,** every lane stops merging. Rerun only the failing test, to rule out a machine glitch. If it still fails, one lane finds the PR and fixes it quickly or reverts it with a normal revert PR, never a force-push. Merging restarts when CI passes on `main`.
-- **Reviews.** Every PR gets an independent verdict. Don't request or wait for the Codex review on GitHub.
+- **Reviews.** Don't request or wait for the Codex review on GitHub.
 - **On the shared build Mac,** lint and small test files that start no database, server or browser run without `slot`, one at a time per lane. Typecheck, database tests, builds, installs and full runs go through `slot`.

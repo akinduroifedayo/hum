@@ -1,6 +1,6 @@
 # hum
 
-Hum: an open-source CMMS (maintenance management). Private while in early development.
+Hum: an open-source CMMS (maintenance management), in early development.
 
 Right now the repo is a skeleton: a server, a web page and a phone app that only report whether the server and database are reachable. The product spec is in `specs/hum-v1.md`, and the design system is in `DESIGN.md`.
 
@@ -533,4 +533,4 @@ pnpm test:changed # only the tests your branch can affect; add --list to see the
 
 `pnpm test:changed` compares the branch with `origin/main` and picks the tests that import or read a changed file. Use it while you work and for the tests an ordinary pull request needs. It reads code, so it can miss a test that builds a path while it runs, and it doesn't replace a full `pnpm check` where `AGENTS.md` asks for one.
 
-CI runs every part of `pnpm check` on every push to `main`, side by side, not on pull requests. `AGENTS.md`, *Merge authority*, says which checks to run yourself before you merge.
+CI runs every part of `pnpm check`, side by side, on every pull request and every push to `main`. `AGENTS.md`, *Merge authority*, says what else a pull request needs before you merge.

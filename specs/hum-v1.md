@@ -999,7 +999,7 @@ Commercial targets are deferred with distribution.
 
 ## Pre-launch gates
 
-Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, or a launch. The Hum Cloud domain (`humcmms.com`) may be public and indexed during the hosted pilot before these clear (Ife, 2026-12-09). Invite-only TestFlight external testing and Google Play closed testing for the hosted pilot are not an app store listing (Ife, 2026-12-09, `specs/hum-cloud.md`).
+Nothing below blocks development. Each must be cleared before an app store listing or a launch. The repo itself may be public before these clear (Ife, 2026-12-25). The Hum Cloud domain (`humcmms.com`) may be public and indexed during the hosted pilot before these clear (Ife, 2026-12-09). Invite-only TestFlight external testing and Google Play closed testing for the hosted pilot are not an app store listing (Ife, 2026-12-09, `specs/hum-cloud.md`).
 
 1. **Trademark attorney's clearance and coexistence review of the name Hum.** The name screen of 2026-12-02 rated it high risk. Main conflicts: Hum Industrial (predictive-maintenance software for rail) and the live HUM trademark, registration 5147228 (vehicle diagnostics and maintenance records). Set by Ife on 2026-12-02.
 2. **Licence review** of the AGPL licence and the contributor agreement.
@@ -1012,7 +1012,7 @@ For Ife:
 1. **Approve this spec.** Approved 2026-12-02, on the condition of the scheduler and cost ledger proofs. See Status.
 2. **Licence.** Settled: AGPL for all code, with a contributor agreement; no enterprise files. See "Free and paid". Needs a licence review before release.
 3. **Pricing shape** for cloud. Settled: per site, in bands by headcount, two plans. Band sizes and amounts are still open and can wait until closer to launch.
-4. **Repo.** Answered Dec 2: private repo `hum`, opened on Ife's instruction ("open repo privately for now"). When it goes public is still his call.
+4. **Repo.** Answered Dec 2: private repo `hum`, opened on Ife's instruction ("open repo privately for now"). Ife confirmed on 2026-12-25 that it can be public.
 5. **Name.** Settled: Hum. Subject to the trademark gate under "Pre-launch gates".
 6. **Which ERP and which sensor feed** come first. Settled: ERPNext and a running-hours MQTT feed first, SAP next.
 7. **Owner's pre-public checks.** Tracked outside this repo (see the product lead). Must be settled before anything is public.
