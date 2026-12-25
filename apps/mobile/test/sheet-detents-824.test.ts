@@ -254,7 +254,7 @@ describe("the three sheets use it (#824 G1)", () => {
     assert.match(closeOut, /label=\{words\.cancel\}\s+onPress=\{leave\}/);
     assert.match(
       closeOut,
-      /<DetentSheet\s+ref=\{sheetRef\}\s+full=\{picking !== null && !ios\}\s+onClose=\{cancel\}/,
+      /<DetentSheet\s+ref=\{sheetRef\}\s+full=\{picking !== null && !ios\}\s+mayClose=\{mayClose\}\s+onClose=\{cancel\}/,
     );
     assert.match(closeOut, /<SheetScrollView\s+ref=\{scroll\}/);
   });

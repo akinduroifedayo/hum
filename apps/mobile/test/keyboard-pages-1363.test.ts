@@ -257,6 +257,8 @@ const item = {
   locationTree: { nodes: new Map() },
   siteName: "North site",
   show: (value: unknown) => String(value ?? ""),
+  onChanged: () => {},
+  leave: (onLeave: () => void) => onLeave(),
   onDone: () => {},
   actions: {},
 };

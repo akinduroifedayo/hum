@@ -332,6 +332,7 @@ export const reasonProps = (
   who: { id: ana, name: "Ana Ruiz", first: "Ana" },
   me: "Sam Kim",
   over: "page",
+  onChanged: () => {},
   onSubmit: (reason: string, note: string | null) => {
     did.push({ reason, note });
     return answer(reason, note);
@@ -357,6 +358,7 @@ export const proposalProps = (
   order,
   siteName: "North Works",
   large: fontScale >= largeTextScale,
+  onChanged: () => {},
   onSave: (next: unknown) => did.push({ save: next }),
   onCancel: () => did.push("cancelled"),
 });

@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it, mock } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
 import { forms } from "./form-cases-1363.ts";
+import { workForms } from "./form-cases-1363-work.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
 
 // A page that Hum didn't answer keeps asking it on a timer.
-mock.timers.enable({ apis: ["setInterval"] });
+// The samples stop the clock at their own times.
+mock.timers.reset();
+mock.timers.enable({
+  apis: ["Date", "setInterval"],
+  now: new Date("2026-12-15T15:00:00Z"),
+});
 
 // Every way out of a form asks before it drops what was typed (#1363).
 
@@ -53,7 +60,7 @@ const closesAtOnce = (closed: () => boolean, exit: string) => {
 
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
-    for (const [name, form] of Object.entries(forms)) {
+    for (const [name, form] of Object.entries({ ...forms, ...workForms })) {
       const { send, elsewhere, unanswered } = form;
       it(`${name}, ${platform}, changed`, () =>
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
@@ -105,4 +112,20 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
           asks(body, closed, exit);
         }));
     }
+});
+
+it("the Inbox's Back and the tab bar ask too, as its test page does", async () => {
+  const shell = await readFile(
+    new URL("../src/shell/PhoneShell.tsx", import.meta.url),
+    "utf8",
+  );
+  const frame = shell.slice(shell.indexOf("\nfunction Frame("));
+  assert.match(frame, /onChanged=\{setInboxChanged\}\s+leave=\{leaveInbox\}/);
+  assert.match(frame, /const inboxPop = \(\) =>\s+leaveInbox\(/);
+  assert.match(frame, /useBack\(inboxPop, inboxPushed\);/);
+  assert.match(frame, /else leaveInbox\(\(\) => selectTab\(id\)\);/);
+  assert.deepEqual(
+    [...new Set(frame.match(/onSelect=\{\w+\}/g))],
+    ["onSelect={pressTab}"],
+  );
 });

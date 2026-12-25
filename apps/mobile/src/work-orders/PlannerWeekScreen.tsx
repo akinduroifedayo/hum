@@ -40,6 +40,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
+import { leaveForm } from "../sites/leave-form.ts";
 import {
   MoreControl,
   NoConnectionBanner,
@@ -214,6 +215,9 @@ export function PlannerWeekScreen({
   const [backlogOpen, setBacklogOpen] = useState(false);
   const [groupedId, setGroupedId] = useState<string | null>(null);
   const [groupAsking, setGroupAsking] = useState(false);
+  const [groupChanged, setGroupChanged] = useState(false);
+  const stopAsking = () =>
+    leaveForm(groupChanged, null, () => setGroupAsking(false));
   const [placement, setPlacement] = useState<PhonePlacementDraft | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   // A move in a locked week asks for a reason (#175).
@@ -367,7 +371,7 @@ export function PlannerWeekScreen({
       return true;
     }
     if (groupedId) {
-      if (groupAsking) setGroupAsking(false);
+      if (groupAsking) stopAsking();
       else closeGroup();
       return true;
     }
@@ -1145,7 +1149,7 @@ export function PlannerWeekScreen({
         presentationStyle="pageSheet"
         onRequestClose={() => {
           if (placing) setPlacement(null);
-          else if (groupTile && groupAsking) setGroupAsking(false);
+          else if (groupTile && groupAsking) stopAsking();
           else if (groupTile) closeGroup();
           else setBacklogOpen(false);
         }}
@@ -1365,7 +1369,8 @@ export function PlannerWeekScreen({
             onBack={(reason) => moveGroupBack(groupTile, reason)}
             onClose={closeGroup}
             asking={groupAsking}
-            onAsking={setGroupAsking}
+            onAsking={(ask) => (ask ? setGroupAsking(true) : stopAsking())}
+            onChanged={setGroupChanged}
           />
         ) : (
           <WeekBacklogList

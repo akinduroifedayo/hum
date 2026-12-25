@@ -42,7 +42,7 @@ export interface FormCase {
   };
   /** Names its files import that nothing here answers. */
   names?: Record<string, unknown>;
-  /** A button that closes it other than Cancel or Close. */
+  /** How a button that closes it starts, other than Cancel or Close. */
   cancel?: string;
 }
 
@@ -148,13 +148,16 @@ export async function openForm(form: FormCase, look: Look) {
   const exits = (): Record<string, () => void> => {
     backs = [];
     const { parts }: Drawn = screen.drawn();
-    const words = ["Cancel", "Close", form.cancel];
+    const leaves = (label: string) =>
+      label === "Cancel" ||
+      label === "Close" ||
+      (form.cancel !== undefined && label.startsWith(form.cancel));
     const buttons = parts.filter(
       (p) =>
         isPress(p) &&
         !dimmed(p) &&
-        words.includes(
-          (p.props.label ?? p.props.accessibilityLabel ?? saidBy(p)) as string,
+        leaves(
+          String(p.props.label ?? p.props.accessibilityLabel ?? saidBy(p)),
         ),
     );
     // A window in a window is the one on top.
