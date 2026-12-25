@@ -252,7 +252,7 @@ export function VendorOffers({
       ) : null}
       {state.busy && !state.editor ? <p role="status">{words.saving}</p> : null}
       {state.error && !state.editor ? (
-        <p className="parts-field-error" role="alert">
+        <p className="hum-field-error" role="alert">
           {vendorErrorCopy(state.error)}
         </p>
       ) : null}

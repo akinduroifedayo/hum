@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web-ui";
 import {
   type ComponentProps,
+  type FocusEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -63,6 +64,7 @@ export function DateTimeField({
   required = false,
   disabled,
   className,
+  onBlur,
   ...date
 }: Omit<DateFieldProps, "min" | "max" | "from" | "to" | "ref">) {
   const rowRef = useRef<HTMLSpanElement>(null);
@@ -86,6 +88,11 @@ export function DateTimeField({
     onChange({ target, currentTarget: target } satisfies DateChange);
   };
 
+  // Going from one half to the other isn't leaving the field.
+  const left = (event: FocusEvent<Element>) => {
+    if (!rowRef.current?.contains(event.relatedTarget)) onBlur?.(event);
+  };
+
   const [label, setLabel] = useState("");
   useLayoutEffect(() => {
     if (dateRef.current) setLabel(labelWords(dateRef.current, rowRef.current));
@@ -102,6 +109,7 @@ export function DateTimeField({
           ref={dateRef}
           value={halves.day}
           onChange={(event) => change({ day: event.target.value })}
+          onBlur={left}
           // One half alone is not a value: the other one is then wanted too.
           required={required || halves.time !== ""}
           disabled={disabled}
@@ -116,6 +124,7 @@ export function DateTimeField({
           aria-describedby={date["aria-describedby"]}
           value={halves.time}
           onChange={(event) => change({ time: event.target.value })}
+          onBlur={left}
           required={required || halves.day !== ""}
           disabled={disabled}
         />

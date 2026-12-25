@@ -459,7 +459,69 @@ describe("a date field paired with its mark on a photo", () => {
   });
 });
 
+describe("a date field that is left with a wrong day in it", () => {
+  /** What it shows, and whether its form was told, after focus went here. */
+  const leftFor = (next: { role: string | null } | null) => {
+    let told = 0;
+    const around = mountInPage(DateField as Drawn["type"], {
+      value: "2026-03-08",
+      min: "2026-04-01",
+      onChange: nothing,
+      onBlur: () => {
+        told += 1;
+      },
+    });
+    const inner = elements(around.tree())[1] as Drawn;
+    const { tree } = mountInPage(inner.type, inner.props);
+    const picker = () =>
+      elements(tree()).find(
+        ({ type }) => (type as unknown) === DatePicker,
+      ) as Drawn;
+    assert.equal(picker().props.isInvalid, false);
+    picker()
+      .props.render({})
+      .props.onBlur({
+        relatedTarget: next && {
+          tagName: "BUTTON",
+          getAttribute: () => next.role,
+        },
+        currentTarget: { contains: () => false },
+      });
+    return { told, says: picker().props.isInvalid };
+  };
+
+  it("says so, but not to a button that was pressed", () => {
+    assert.deepEqual(leftFor(null), { told: 1, says: true });
+    assert.deepEqual(leftFor({ role: "combobox" }), { told: 1, says: true });
+    assert.deepEqual(leftFor({ role: null }), { told: 1, says: false });
+  });
+});
+
 describe("a date and a time in one row", () => {
+  it("is left only once focus is out of both halves", () => {
+    const time = {};
+    let left = 0;
+    const { tree } = mount(
+      DateTimeField as Drawn["type"],
+      {
+        value: "2026-03-08T02:30",
+        onChange: nothing,
+        onBlur: () => {
+          left += 1;
+        },
+      },
+      ({ type }) =>
+        type === "span" ? { contains: (node: unknown) => node === time } : null,
+    );
+    for (const half of ["DateField", "TimeField"]) {
+      left = 0;
+      one(tree(), half).props.onBlur({ relatedTarget: time });
+      assert.equal(left, 0, half);
+      one(tree(), half).props.onBlur({ relatedTarget: null });
+      assert.equal(left, 1, half);
+    }
+  });
+
   it("keep the native value whole", () => {
     for (const value of ["2026-03-08T02:30", "2028-02-29T00:00"])
       assert.equal(joinDateTime(splitDateTime(value)), value);
@@ -548,7 +610,9 @@ describe("a date and a time in one row", () => {
     const picker = elements(date).find(
       ({ type }) => (type as unknown) === DatePicker,
     );
-    return [picker?.props["aria-label"], time];
+    const said = [picker?.props["aria-label"], time];
+    unmountAll();
+    return said;
   };
 
   it("calls each half by the label, inside it or beside it", () => {

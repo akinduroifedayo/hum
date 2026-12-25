@@ -46,6 +46,9 @@ export const partIssue = {
   "session.part-issue.returnQuantity": "Return {quantity} {unit}",
   "session.part-issue.quantityUnit": "{quantity} {unit}",
   "session.part-issue.invalid": "Check the charge details and quantity.",
+  "session.part-issue.checkpointBlank": "Choose the checkpoint asset.",
+  "session.part-issue.reasonBlank": "Enter a reason.",
+  "session.part-issue.sending": "Saving…",
   "session.part-issue.returnLimit":
     "Enter a quantity within the remaining balance.",
   "session.part-issue.balanceChanged":

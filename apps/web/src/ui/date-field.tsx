@@ -41,6 +41,7 @@ import {
   useLocale,
 } from "react-aria-components";
 import { flushSync } from "react-dom";
+import { kindOf, toPlainButton, usePressedButton } from "../pressed-button.ts";
 import { Button } from "./button.tsx";
 import { cx } from "./cx.ts";
 import {
@@ -201,6 +202,7 @@ function Field({
   const fieldRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLElement>(null);
+  const pressed = usePressedButton();
   useImperativeHandle(ref, () => checkRef.current as HTMLInputElement);
   const problemId = useId();
   const { locale } = useLocale();
@@ -348,7 +350,10 @@ function Field({
               ? event.currentTarget.contains(next) || panel?.contains(next)
               : panel?.contains(event.target);
             if (stays) return;
-            if (typed.kind !== "empty") setSaysProblem(true);
+            // A press on a button isn't leaving: an error that pushes the page
+            // down would move the button from under the pointer.
+            const left = !toPlainButton(kindOf(pressed.current ?? next));
+            if (left && typed.kind !== "empty") setSaysProblem(true);
             onBlur?.(event);
           }}
           // A label around the field would send every click to the first part.

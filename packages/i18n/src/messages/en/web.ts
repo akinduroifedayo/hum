@@ -964,7 +964,8 @@ export const web = {
     "Default criticality: Not scored",
   "web.asset-types-copy.assetTypesCopy.newNotScoredBody":
     "You can set the four default criticality answers on the type page after creating it. Until then, new {name} assets with no parent asset start as Not scored (treated as C).",
-  "web.asset-types-copy.assetTypesCopy.newTypePlaceholder": "this type",
+  "web.asset-types-copy.assetTypesCopy.newNotScoredUnnamed":
+    "You can set the four default criticality answers on the type page after creating it. Until then, new assets of this type with no parent asset start as Not scored (treated as C).",
   "web.asset-types-copy.assetTypesCopy.createType": "Create asset type",
   "web.asset-types-copy.assetTypesCopy.creatingType": "Creating…",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank":
@@ -9549,4 +9550,5 @@ export const web = {
   "web.orderPage.asTable": "Show as table",
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
+  "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
 } as const satisfies Catalog;

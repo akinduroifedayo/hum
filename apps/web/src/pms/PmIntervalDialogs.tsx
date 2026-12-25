@@ -9,6 +9,7 @@ import {
   intervalReadingDetails,
   moveReasonProblem,
   pmControlText,
+  type ReasonProblem,
 } from "@hum/session";
 import { type FormEvent, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
@@ -21,6 +22,8 @@ import {
 } from "../pm-interval-model.ts";
 import type { IntervalDecisionResult, PmDetail } from "../pms-api.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
 import {
   IntervalReadingLinks,
@@ -85,7 +88,6 @@ export function PmIntervalDialog({
   onClose: () => void;
 }) {
   const [reason, setReason] = useState("");
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<Shown | null>(null);
   const approving = decision === "approve";
@@ -96,16 +98,19 @@ export function PmIntervalDialog({
   const readings = approval
     ? intervalReadingDetails(proposal.evidence.reading)
     : null;
-  const typed = approving ? null : moveReasonProblem(reason);
-  const problem =
-    (tried ? typed : null) ??
-    (shown?.kind === "refused" && shown.refusal.kind === "reason"
-      ? shown.refusal.problem
-      : null);
+  const reasonText = (problem: ReasonProblem | null) =>
+    problem
+      ? problem === "blank"
+        ? pmControlText.reasonBlank()
+        : pmControlText.reasonTooLong()
+      : undefined;
+  const check = useFieldCheck({
+    reason: reasonText(approving ? null : moveReasonProblem(reason)),
+  });
+  const leave = useLeaveAsk({ dirty: reason !== "", onClose });
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setTried(true);
-    if (typed || !online || busy) return;
+    if (check.askAll() || !online || busy) return;
     setBusy(true);
     const answer = await runIntervalDecision({
       decision,
@@ -125,108 +130,113 @@ export function PmIntervalDialog({
   }
 
   return (
-    <Modal
-      width={520}
-      className={`meter-dialog pm-control-dialog ${dismissal ? "" : "at-confirm-sheet"}`}
-      title={approval?.title ?? dismissal?.title ?? ""}
-      intro={approval ? pmName : (dismissal?.body ?? "")}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={(event) => void submit(event)}
-      body={
-        <>
-          {approval ? (
-            <div className="pm-interval-comparison">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">{approval.schedule}</th>
-                    <th scope="col">{approval.current}</th>
-                    <th scope="col">{approval.version}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {approval.rows.map(({ label, from, to }) => (
-                    <tr key={label}>
-                      <th scope="row">{label}</th>
-                      <td>{from}</td>
-                      <td>
-                        <strong>{to}</strong>
-                      </td>
+    <>
+      <Modal
+        width={520}
+        className={`meter-dialog pm-control-dialog ${dismissal ? "" : "at-confirm-sheet"}`}
+        title={approval?.title ?? dismissal?.title ?? ""}
+        intro={approval ? pmName : (dismissal?.body ?? "")}
+        busy={busy}
+        onClose={leave.close}
+        onSubmit={(event) => void submit(event)}
+        body={
+          <>
+            {approval ? (
+              <div className="pm-interval-comparison">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{approval.schedule}</th>
+                      <th scope="col">{approval.current}</th>
+                      <th scope="col">{approval.version}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              {approval.dueNote ? <p>{approval.dueNote}</p> : null}
-              {approval.opens ? <p>{approval.opens}</p> : null}
-              {readings ? (
-                <section>
-                  <h3>{readings.title}</h3>
-                  <p>{readings.summary}</p>
-                  <IntervalReadingLinks
-                    readings={readings}
-                    onOpen={onOpenReading}
-                    focus={focusReading}
+                  </thead>
+                  <tbody>
+                    {approval.rows.map(({ label, from, to }) => (
+                      <tr key={label}>
+                        <th scope="row">{label}</th>
+                        <td>{from}</td>
+                        <td>
+                          <strong>{to}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {approval.dueNote ? <p>{approval.dueNote}</p> : null}
+                {approval.opens ? <p>{approval.opens}</p> : null}
+                {readings ? (
+                  <section>
+                    <h3>{readings.title}</h3>
+                    <p>{readings.summary}</p>
+                    <IntervalReadingLinks
+                      readings={readings}
+                      onOpen={onOpenReading}
+                      focus={focusReading}
+                    />
+                  </section>
+                ) : null}
+                <p>
+                  <strong>{approval.keepsOrders}</strong>
+                </p>
+                <p>{approval.saved}</p>
+              </div>
+            ) : null}
+            {dismissal ? (
+              <Row
+                label={dismissal.reason}
+                error={
+                  check.problems.reason ??
+                  reasonText(
+                    shown?.kind === "refused" && shown.refusal.kind === "reason"
+                      ? shown.refusal.problem
+                      : null,
+                  )
+                }
+              >
+                {(field) => (
+                  <textarea
+                    {...field}
+                    className="hum-input pm-skip-reason"
+                    rows={3}
+                    required
+                    value={reason}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      if (shown?.kind === "refused") setShown(null);
+                    }}
+                    onBlur={(e) => check.leave("reason", e, reason)}
                   />
-                </section>
-              ) : null}
-              <p>
-                <strong>{approval.keepsOrders}</strong>
-              </p>
-              <p>{approval.saved}</p>
-            </div>
-          ) : null}
-          {dismissal ? (
-            <Row
-              label={dismissal.reason}
-              error={
-                problem
-                  ? problem === "blank"
-                    ? pmControlText.reasonBlank()
-                    : pmControlText.reasonTooLong()
-                  : null
-              }
+                )}
+              </Row>
+            ) : null}
+          </>
+        }
+        note={shownText(shown, online, busy)}
+        actions={
+          <>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={busy}
+              onClick={leave.close}
             >
-              {(field) => (
-                <textarea
-                  {...field}
-                  className="hum-input pm-skip-reason"
-                  rows={3}
-                  required
-                  value={reason}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setReason(e.target.value);
-                    if (shown?.kind === "refused") setShown(null);
-                  }}
-                />
-              )}
-            </Row>
-          ) : null}
-        </>
-      }
-      note={shownText(shown, online, busy)}
-      actions={
-        <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            {pmControlText.cancel()}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--secondary"
-            aria-busy={busy || undefined}
-            disabled={!online || busy}
-          >
-            {approving ? <Icon id="check" size={16} /> : null}
-            {approval?.confirm ?? dismissal?.confirm}
-          </button>
-        </>
-      }
-    />
+              {pmControlText.cancel()}
+            </button>
+            <button
+              type="submit"
+              className="hum-btn hum-btn--secondary"
+              aria-busy={busy || undefined}
+              disabled={!online || busy}
+            >
+              {approving ? <Icon id="check" size={16} /> : null}
+              {approval?.confirm ?? dismissal?.confirm}
+            </button>
+          </>
+        }
+      />
+      {leave.question}
+    </>
   );
 }

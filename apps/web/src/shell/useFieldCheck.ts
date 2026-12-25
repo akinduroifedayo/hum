@@ -1,4 +1,5 @@
-import { type FocusEvent, useEffect, useRef, useState } from "react";
+import { type FocusEvent, useState } from "react";
+import { kindOf, usePressedButton } from "../pressed-button.ts";
 import {
   checksOnLeaving,
   type FieldProblems,
@@ -15,20 +16,7 @@ export function useFieldCheck(now: FieldProblems) {
   const [asked, setAsked] = useState<readonly string[]>([]);
   const wrong = stillWrong(asked, now);
   if (wrong !== asked) setAsked(wrong);
-  // The button a press just went down on. Safari and Firefox on a Mac don't
-  // focus a button that is pressed, so the blur that follows can't name it.
-  const pressed = useRef<Element | null>(null);
-  useEffect(() => {
-    const down = (event: MouseEvent) => {
-      pressed.current = (event.target as Element).closest("button:enabled");
-      // That blur comes before any timer.
-      setTimeout(() => {
-        pressed.current = null;
-      });
-    };
-    document.addEventListener("mousedown", down, true);
-    return () => document.removeEventListener("mousedown", down, true);
-  }, []);
+  const pressed = usePressedButton();
   return {
     problems: shownProblems(wrong, now),
     /** For a field's `onBlur`. */
@@ -37,14 +25,15 @@ export function useFieldCheck(now: FieldProblems) {
       if (
         now[field] &&
         !wrong.includes(field) &&
-        checksOnLeaving(
-          value,
-          next && { tagName: next.tagName, role: next.getAttribute("role") },
-        )
+        checksOnLeaving(value, kindOf(next))
       )
         setAsked([...wrong, field]);
     },
-    /** For a save: every wrong field speaks. */
-    askAll: () => setAsked(Object.keys(now)),
+    /** For a save: every wrong field speaks. True when there is one. */
+    askAll: () => {
+      const wrongNow = Object.keys(now).filter((field) => now[field]);
+      setAsked(wrongNow);
+      return wrongNow.length > 0;
+    },
   };
 }

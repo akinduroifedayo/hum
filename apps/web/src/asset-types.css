@@ -826,6 +826,9 @@ button.at-crumb {
   overscroll-behavior: contain;
   scroll-padding-block: var(--space-xl);
 }
+.part-dialog .at-dialog-body p {
+  margin: 0;
+}
 .at-dialog-stack {
   display: grid;
   gap: var(--space-lg);
@@ -1114,18 +1117,13 @@ button.at-crumb {
 }
 
 /* Icons, by specificity */
-:is(.at-note, .at-banner, .at-archived) > .shell-icon {
+:is(.at-note, .at-banner, .at-archived, .at-unscored) > .shell-icon {
   flex-shrink: 0;
   margin-top: 2px;
   color: var(--text-primary);
 }
 .at-kind .shell-icon {
   color: var(--text-muted);
-}
-.at-unscored > .shell-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--signal-amber-text);
 }
 .at-later-rows .shell-icon {
   color: var(--text-muted);

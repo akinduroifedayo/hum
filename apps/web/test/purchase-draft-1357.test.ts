@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
-import { type Drawn, elements, mount, unmountAll } from "./drive-component.ts";
+import { purchaseCopy } from "@hum/session";
+import {
+  type Drawn,
+  elements,
+  mount,
+  one,
+  unmountAll,
+} from "./drive-component.ts";
+import { leave, problem, question, settle, type } from "./drive-form.ts";
 
 const { LivePurchaseDraft } = await import("../src/LivePurchaseDraft.tsx");
 
@@ -69,7 +77,6 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-const settle = () => new Promise((done) => setImmediate(done));
 const find = (tree: unknown, match: (element: Drawn) => boolean) => {
   const found = elements(tree).find(match);
   assert.ok(found, "nothing drawn matches");
@@ -86,25 +93,32 @@ const alertText = (tree: unknown) =>
       .map((e) => elements(e).map((inner) => inner.props.children)),
   );
 
-describe("a purchase change while it is being sent (#1357)", () => {
-  function open() {
-    const saved: unknown[] = [];
-    const page = mount(LivePurchaseDraft as Drawn["type"], {
+function open() {
+  const saved: unknown[] = [];
+  let cancelled = 0;
+  const event = { preventDefault() {} };
+  const page = mount(
+    LivePurchaseDraft as Drawn["type"],
+    {
       site: { id: SITE, currency: "USD", time_zone: "America/Chicago" },
       parts: {},
       jobs: undefined,
       record,
       before: order,
       onSave: (value: unknown) => saved.push(value),
-      onCancel() {},
-    });
-    const send = () =>
-      find(page.tree(), (e) => e.type === "form").props.onSubmit({
-        preventDefault() {},
-      });
-    return { page, saved, send };
-  }
+      onCancel: () => {
+        cancelled += 1;
+      },
+    },
+    ({ type, props }) =>
+      type === "form" ? { requestSubmit: () => props.onSubmit(event) } : null,
+  );
+  const send = () =>
+    find(page.tree(), (e) => e.type === "form").props.onSubmit(event);
+  return { page, saved, send, cancelled: () => cancelled };
+}
 
+describe("a purchase change while it is being sent (#1357)", () => {
   it("is sent once, can't be edited and shows it is busy until the answer", async () => {
     const { page, saved, send } = open();
     units(page.tree()).props.onChange({ target: { value: "20" } });
@@ -149,5 +163,67 @@ describe("a purchase change while it is being sent (#1357)", () => {
     void send();
     await settle();
     assert.equal(changes.length, 2);
+  });
+
+  it("is sent again by Try again, not only read again", async () => {
+    const { page, saved, send } = open();
+    units(page.tree()).props.onChange({ target: { value: "20" } });
+    void send();
+    await settle();
+    changes[0]?.answer(Response.json({ error: "internal" }, { status: 500 }));
+    await settle();
+    await settle();
+
+    one(page.tree(), "TryAgain").props.onClick();
+    await settle();
+    assert.equal(changes.length, 2);
+    assert.deepEqual(changes[1]?.body, changes[0]?.body);
+    changes[1]?.answer(Response.json({ request: record }));
+    await settle();
+    await settle();
+    assert.equal(saved.length, 1);
+    assert.ok(
+      !alertText(page.tree()).includes(t("web.purchases.changeFailed")),
+    );
+  });
+});
+
+describe("a purchase change that isn't right or isn't sent (#1360)", () => {
+  const label = purchaseCopy.units;
+  const wrong = t("web.purchases.invalidUnits");
+
+  it("says a wrong number once the field is left or Enter is pressed", () => {
+    const { page } = open();
+    type(page, label, "0");
+    assert.equal(problem(page.tree(), label), undefined);
+    leave(page, label, "press");
+    assert.equal(problem(page.tree(), label), undefined);
+    leave(page, label, "keyboard");
+    assert.equal(problem(page.tree(), label), wrong);
+    type(page, label, "20");
+    assert.equal(problem(page.tree(), label), undefined);
+
+    type(page, label, "0");
+    units(page.tree()).props.onKeyDown({ key: "Enter" });
+    assert.equal(problem(page.tree(), label), wrong);
+  });
+
+  it("asks before what was entered is lost", () => {
+    const { page, cancelled } = open();
+    const cancel = () =>
+      find(
+        page.tree(),
+        (e) => e.type === "button" && e.props.children === purchaseCopy.cancel,
+      ).props.onClick();
+    cancel();
+    assert.equal(cancelled(), 1, "nothing entered, nothing asked");
+    type(page, label, "20");
+    cancel();
+    assert.equal(cancelled(), 1);
+    question(page)?.props.onStay();
+    assert.equal(units(page.tree()).props.value, "20");
+    cancel();
+    question(page)?.props.onLeave();
+    assert.equal(cancelled(), 2);
   });
 });

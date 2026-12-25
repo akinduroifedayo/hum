@@ -64,11 +64,15 @@ export interface Mounted {
 }
 
 const mounted = new Set<Slot[]>();
+/** The page a component listens to for presses, where a test made none. */
+let page: EventTarget | undefined;
 /** Runs every effect's cleanup, so no timer outlives its test. */
 export function unmountAll() {
   for (const slots of mounted)
     for (const s of slots) if (typeof s.stop === "function") s.stop();
   mounted.clear();
+  if (page) Reflect.deleteProperty(globalThis, "document");
+  page = undefined;
 }
 
 /** `nodeOf` stands in for the DOM: the node an element's ref gets. */
@@ -84,6 +88,11 @@ export function mount(
   let pending: (() => void)[] = [];
   const slots: Slot[] = [];
   mounted.add(slots);
+  if (!("document" in globalThis)) {
+    // A closing dialog looks here for what had the focus before it.
+    page = Object.assign(new EventTarget(), { querySelectorAll: () => [] });
+    Object.assign(globalThis, { document: page });
+  }
   const slot = (make: () => unknown): Slot => {
     const i = at++;
     slots[i] ??= { value: make() };
@@ -176,8 +185,13 @@ export function elements(tree: unknown): Drawn[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);
   if (!tree || typeof tree !== "object" || !("props" in tree)) return [];
   const element = tree as Drawn;
+  const { children } = element.props;
   return [
     element,
+    // A form's row draws its field through a function.
+    ...(nameOf(element) === "Row" && typeof children === "function"
+      ? elements(children({ id: "row" }))
+      : []),
     ...Object.values(element.props).flatMap((value) =>
       Array.isArray(value) || (value && typeof value === "object")
         ? elements(value)
