@@ -224,7 +224,17 @@ export async function sweepGuests(pool: Pool): Promise<number> {
   return ended;
 }
 
-export function createAuthService({ pool }: { pool: Pool }): AuthService {
+export function createAuthService({
+  pool,
+  passwords = { hashPassword, verifyPassword },
+}: {
+  pool: Pool;
+  /** Tests pass a version that hashes each password once. */
+  passwords?: {
+    hashPassword: typeof hashPassword;
+    verifyPassword: typeof verifyPassword;
+  };
+}): AuthService {
   async function view(personId: string): Promise<SessionView> {
     const res = await pool.query<{
       id: string;
@@ -420,7 +430,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         [organisationId, email],
       );
       if (paused.rows[0]?.locked) return fail("paused");
-      const { ok, rehash } = await verifyPassword(
+      const { ok, rehash } = await passwords.verifyPassword(
         password,
         login?.password_hash ?? DUMMY_HASH,
       );
@@ -439,7 +449,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
     const judged = await judge(organisationId, email, password, device_id);
     if (!judged.ok) return judged;
     const { login, rehash } = judged;
-    const newHash = rehash ? await hashPassword(password) : null;
+    const newHash = rehash ? await passwords.hashPassword(password) : null;
     const token = await withActor(pool, login.person_id, async (tx) => {
       if (newHash)
         await updateRecord(tx, "login", login.id, { password_hash: newHash });
@@ -467,7 +477,7 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       const problem = await serverSetupProblem(request);
       if (problem) return { ok: false, error: "invalid", ...problem };
 
-      const passwordHash = await hashPassword(request.admin.password);
+      const passwordHash = await passwords.hashPassword(request.admin.password);
       const personId = randomUUID();
       const token = await withActor(pool, personId, async (tx) => {
         await tx.client.query("SELECT pg_advisory_xact_lock($1)", [SETUP_LOCK]);
