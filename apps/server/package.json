@@ -13,7 +13,7 @@
     "start:relay": "node dist/relay.js",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "node ../../scripts/with-test-postgres.mjs node --test --test-concurrency=4 test/*.test.ts"
+    "test": "node ../../scripts/with-test-postgres.mjs node --test --test-concurrency=4 ${HUM_TEST_SHARD:+--test-shard=$HUM_TEST_SHARD} test/*.test.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
