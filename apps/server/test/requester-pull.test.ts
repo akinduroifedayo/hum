@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { labelToken, type Role } from "@hum/session";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -187,9 +188,16 @@ describe("a Requester's phone keeps the site's labels (#287, call 3)", () => {
     });
     const next = await pull("Requester", { [site]: cursorOf(first.body) });
     assert.equal(next.status, 200, JSON.stringify(next.body));
-    const labels = rowsOf(next.body, "request_label");
+    // A pull sends a row again while any transaction on the Postgres server,
+    // another test file's too, was open at the last one.
+    const had = new Map(
+      rowsOf(first.body, "request_label").map((l) => [l.id, l]),
+    );
+    const changed = rowsOf(next.body, "request_label").filter(
+      (l) => !isDeepStrictEqual(l, had.get(l.id)),
+    );
     assert.deepEqual(
-      labels.map((l) => [l.id, l.name, l.requests_paused]),
+      changed.map((l) => [l.id, l.name, l.requests_paused]),
       [[line, "Line 3 (packing)", true]],
     );
     await withActor(h.pool, h.admin, async (tx) => {
