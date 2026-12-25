@@ -39,7 +39,6 @@
       ],
       "./plugins/android-dialog-theme.cjs",
       "./plugins/android-back-compat.cjs",
-      "./plugins/android-keyboard-events.cjs",
       [
         "expo-audio",
         {
