@@ -221,7 +221,11 @@ class Tree {
     this.seen.clear();
   }
   snapshot() {
-    return JSON.stringify([...this.instances].map(([p, h]) => [p, h.states]));
+    return JSON.stringify(
+      [...this.instances].map(([p, h]) => [p, h.states]),
+      // A timer kept in a ref draws nothing, and points back at itself.
+      (_, v) => (v?.constructor?.name === "Timeout" ? undefined : v),
+    );
   }
   private hooks() {
     assert.ok(this.current, "render-bar: a hook outside a component");
@@ -301,7 +305,10 @@ function compiler(
     spokenText: (s: unknown) => s,
     findNodeHandle: (host: unknown) => host ?? null,
     // A field tells its page when it is in use: here no page listens.
-    RevealField: { current: () => {} },
+    RevealField: {
+      current: () => {},
+      Provider: (p: { children: unknown }) => p.children,
+    },
     BarInPlaceOfTabs: { current: () => {} },
     useContext: (context: { current: unknown }) => context.current,
     AccessibilityInfo: {

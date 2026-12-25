@@ -54,6 +54,7 @@ const { partsCopy } = await import("../src/parts-copy.ts");
 const parts = await import("../src/parts/PartDialogs.tsx");
 const { BinCountDialog } = await import("../src/parts/BinCountDialog.tsx");
 const { LinkPartDialog } = await import("../src/parts/LinkPartDialog.tsx");
+const { VendorOffers } = await import("../src/parts/VendorOffers.tsx");
 const { VendorEditor } = await import("../src/parts/VendorEditor.tsx");
 const { SerialRepair } = await import("../src/parts/SerialRepair.tsx");
 const { PartIssues } = await import("../src/parts/PartIssues.tsx");
@@ -630,6 +631,45 @@ describe("a form with something in it", () => {
       question(page)?.props.onLeave();
       assert.equal(closed, 2);
     });
+
+  it("Skip a PM cycle: asks when only the box of a paused PM was changed", () => {
+    const page = form(SkipDialog, {
+      target: {
+        cycle_index: 3,
+        due_on: null,
+        order: null,
+        pausedBy: "in_storage",
+      },
+      today: "2026-12-24",
+      onSkip: unanswered,
+    });
+    const set = (on: boolean) =>
+      one(page.tree(), "Checkbox").props.onChange(on);
+    set(false);
+    dismiss(page);
+    assert.equal(closed, 0);
+    question(page)?.props.onStay();
+    set(true);
+    dismiss(page);
+    assert.equal(question(page), undefined, "back as it opened");
+    assert.equal(closed, 1);
+  });
+});
+
+it("names the guest and the bin before the count is assigned", async () => {
+  const assign = forms["Assign a bin count"];
+  assert.ok(assign);
+  const page = await assign.open();
+  const shown = () =>
+    elements(page.tree())
+      .filter((e) => e.props["aria-hidden"] === "true")
+      .map((e) => [e.props.children].flat().join(""));
+  const line = "Alex Doe · Filter · North · B1";
+  type(page, assign.label, assign.value);
+  assert.ok(!shown().includes(line));
+  for (const [other, entered] of Object.entries(assign.rest ?? {}))
+    type(page, other, entered);
+  assert.ok(shown().includes(line), String(shown()));
 });
 
 describe("a form while it is being sent", () => {
@@ -920,6 +960,144 @@ describe("the shared dialog pieces", () => {
     assert.equal(
       one(dialog(""), "dialog").props["aria-describedby"],
       undefined,
+    );
+  });
+});
+
+describe("the keyboard after a dialog that changes its own button", () => {
+  /** The page's focus: what `focus()` last landed on, or the body. */
+  const watch = (found: Record<string, unknown>) => {
+    const body = {};
+    const page = {
+      body,
+      activeElement: body as unknown,
+      getElementById: (id: string) => found[id] ?? null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    Object.defineProperty(globalThis, "document", {
+      value: page,
+      configurable: true,
+      writable: true,
+    });
+    return page;
+  };
+  afterEach(() => {
+    unmountAll();
+    for (const name of ["document", "window"])
+      Reflect.deleteProperty(globalThis, name);
+    Reflect.deleteProperty(navigator, "onLine");
+  });
+
+  it("goes to the serial whose cost was linked", async () => {
+    const removed = {
+      id: id(3),
+      serial: "EX-001",
+      part: "Filter",
+      expense: null as string | null,
+      can_link: true,
+    };
+    const read = () => ({
+      asset: "AC-2",
+      installed: [],
+      removed: [{ ...removed }],
+      expenses: [{ id: id(4), description: "Bench test" }],
+    });
+    reads["serial-repair"] = read();
+    let focused = 0;
+    watch({
+      "idEX-001": { isConnected: true, focus: () => (focused += 1) },
+    });
+    const page = await section(
+      SerialRepair,
+      { site: SITE, order: id(1), code: "WO-1", revision: 0 },
+      labelled(shared("session.serial-spare.linkCost")),
+    );
+    const row = elements(page.tree()).find(
+      ({ props }) => props.id === "idEX-001",
+    );
+    assert.equal(row?.props.tabIndex, -1);
+    const { refresh, onSaved, close } = one(page.tree(), "RepairDialog").props;
+    Object.assign(removed, { expense: "Bench test", can_link: false });
+    reads["serial-repair"] = read();
+    refresh();
+    onSaved();
+    close();
+    page.tree();
+    assert.equal(focused, 0, "its button is still there");
+    await settle();
+    page.tree();
+    assert.equal(focused, 1);
+  });
+
+  it("opens Choose vendor on its search once the vendors are read", async () => {
+    watch({});
+    let answer: (vendors: object) => void = () => {};
+    const owner = createPartVendorState({
+      vendors: () => new Promise((done) => (answer = done)),
+    } as unknown as Parameters<typeof createPartVendorState>[0]);
+    void owner.chooseVendor();
+    const props = () => ({
+      owner,
+      state: owner.snapshot(),
+      unit: "ea",
+      currency: "USD",
+      online: true,
+      mayEdit: true,
+      mayEditShared: true,
+    });
+    let focused = 0;
+    const search = {
+      type: "search",
+      matches: () => false,
+      getClientRects: () => [{}],
+      focus: () => (focused += 1),
+    };
+    const page = mount(VendorEditor as Drawn["type"], props(), (body) => ({
+      contains: () => false,
+      querySelectorAll: () =>
+        elements(body).some(({ props }) => props.type === "search")
+          ? [search]
+          : [],
+    }));
+    page.tree();
+    const vendor = { id: id(9), name: "Seal Supply", scope: "local" };
+    answer({ ok: true, value: { vendors: [vendor] } });
+    await settle();
+    page.update(props());
+    page.tree();
+    assert.equal(focused, 1);
+  });
+
+  it("keeps Choose vendor focusable while the vendors are read", async () => {
+    const listens = { addEventListener() {}, removeEventListener() {} };
+    Object.assign(watch({}), { hidden: false });
+    Object.assign(globalThis, { window: listens });
+    Object.assign(navigator, { onLine: true });
+    reads["/parts/"] = { order_date: "2026-12-25", vendors: [] };
+    const props = {
+      siteId: HERE,
+      partId: part.id,
+      unit: "ea",
+      online: true,
+      session: { ...sampleSession, rolesAt: { D02: ["Admin"] } },
+    };
+    const page = form(VendorOffers, props);
+    page.tree();
+    await settle();
+    await settle();
+    page.update({ ...props, onSignedOut() {} });
+    const choose = () => {
+      const found = elements(page.tree()).find(labelled(vendorCopy.choose));
+      assert.ok(found, "no Choose vendor");
+      return found.props;
+    };
+    choose().onClick({});
+    page.update({ ...props, onSignedOut() {} });
+    assert.deepEqual(
+      [choose().disabled, choose()["aria-disabled"]],
+      [false, true],
     );
   });
 });

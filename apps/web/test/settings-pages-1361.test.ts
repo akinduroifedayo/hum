@@ -7,7 +7,13 @@ import {
   sampleSession,
 } from "@hum/session";
 import { type FootState, footView } from "../src/settings-foot.ts";
-import { cssRules, spelledOut } from "./css-rules.ts";
+import {
+  compareWeight,
+  cssRules,
+  spelledOut,
+  subject,
+  weight,
+} from "./css-rules.ts";
 import {
   button,
   type Drawn,
@@ -96,6 +102,44 @@ describe("settings pages line up", () => {
       ],
       "var(--space-lg)",
     );
+  });
+
+  it("adds no second side space around the Notifications panels", () => {
+    const columns = ".settings-page.notif-settings-columns";
+    const inner = `.shell .notif-settings ${columns}`;
+    const { padding } = looks(cssRules(read("notifications.css")), inner);
+    assert.equal(padding, "0");
+    assert.ok(
+      compareWeight(weight(inner), weight(".shell.is-narrow .settings-page")) >
+        0,
+    );
+  });
+
+  it("gives Crews & shifts the container its narrow calendar asks about", () => {
+    const rules = cssRules(read("schedule.css"));
+    const drawn = read("schedule/CrewsShiftsPage.tsx");
+    const asked = new Set(
+      rules.flatMap(({ within }) =>
+        within.flatMap((each) => /^@container ([\w-]+)/.exec(each)?.[1] ?? []),
+      ),
+    );
+    assert.ok(asked.size > 0);
+    for (const name of asked) {
+      const holders = rules
+        .filter(({ declarations }) =>
+          declarations.some(
+            ([property, value]) =>
+              property === "container" && value.startsWith(`${name} /`),
+          ),
+        )
+        .flatMap(({ selectors }) => selectors.map(subject));
+      assert.ok(
+        holders.some((holder) =>
+          new RegExp(`["\\s]${holder.slice(1)}["\\s]`).test(drawn),
+        ),
+        `nothing on the page is the ${name} container`,
+      );
+    }
   });
 
   it("holds the panels and the foot to the same 720px", () => {

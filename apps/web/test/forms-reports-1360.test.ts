@@ -8,11 +8,16 @@ import {
   extraReportField,
   isReportBacklogChart,
   newReportChart,
+  pmRecoveryLeaveOutText,
   pmRecoveryNotices,
+  pmRecoveryPlanCopy,
+  pmRecoveryPlanFirstText,
+  pmRecoverySaveText,
   type ReportRun,
   readHandoverAnswer,
   reportBacklogResult,
 } from "@hum/session";
+import type { HandoverState } from "../src/reports/delivery/handover-session.ts";
 import {
   button,
   choices,
@@ -224,8 +229,8 @@ function schedule(over: object, busy: "preview" | "save" | null = null) {
 }
 
 const AT = "2026-12-22T08:00:00.000Z";
-/** One line of a handover, whose save is given its answer by the test. */
-function handoverLine(decide: (...what: unknown[]) => Promise<unknown>) {
+/** A handover, whose saves are given their answer by the test. */
+function handover(decide: (...what: unknown[]) => Promise<unknown>) {
   const chart = newReportChart(uuid(3), "backlog_count");
   assert.ok(isReportBacklogChart(chart));
   const backlog: Backlog = {
@@ -261,28 +266,33 @@ function handoverLine(decide: (...what: unknown[]) => Promise<unknown>) {
       revision: 1,
       report_id: run.report_id,
       summary: [{ ...figure, id: uuid(60), decision: "drafted", note: null }],
-      withheld: [],
+      withheld: [
+        {
+          id: uuid(61),
+          chart: figure.chart,
+          group: figure.group,
+          reason: "outdated",
+        },
+      ],
       commentary: "",
     },
     earlier: [],
     words: "",
-    busy: null as "saving" | null,
+    busy: null as HandoverState["busy"],
     problem: null,
     noDraft: null,
   };
-  const say = (busy: "saving" | null) => {
+  const say = (busy: HandoverState["busy"]) => {
     state.busy = busy;
     screen.update(props);
   };
-  const session = {
-    check: noop,
-    async decide(...what: unknown[]) {
-      say("saving");
-      const saved = await decide(...what);
-      say(null);
-      return saved;
-    },
+  const save = async (...what: unknown[]) => {
+    say("saving");
+    const saved = await decide(...what);
+    say(null);
+    return saved;
   };
+  const session = { check: noop, decide: save, discardSummary: save };
   const props = {
     online: true,
     state,
@@ -293,7 +303,11 @@ function handoverLine(decide: (...what: unknown[]) => Promise<unknown>) {
     onPdf: noop,
   };
   const screen = form(HandoverPanel, props);
-  const page = mountPart(screen, "Line", { redraw: true });
+  return { screen, line: mountPart(screen, "Line", { redraw: true }), say };
+}
+/** One line of a handover, with its note open. */
+function handoverLine(decide: (...what: unknown[]) => Promise<unknown>) {
+  const { line: page } = handover(decide);
   press(page, t("web.report-delivery.handover.addNote"));
   return page;
 }
@@ -1152,6 +1166,53 @@ describe("choosing the dates of PM Compliance", () => {
   });
 });
 
+describe("a handover while it saves", () => {
+  it("locks the commentary, but not while Hum drafts a summary", () => {
+    const { screen, say } = handover(unanswered);
+    const locked = (busy: HandoverState["busy"]) => {
+      say(busy);
+      return Boolean(one(screen.tree(), "textarea").props.disabled);
+    };
+    assert.deepEqual(
+      ([null, "saving", "discarding", "drafting"] as const).map(locked),
+      [false, true, true, false],
+    );
+  });
+
+  for (const [name, part] of [
+    ["confirm", "line"],
+    ["reject", "line"],
+    ["removeLine", "screen"],
+    ["removeSummary", "screen"],
+  ] as const)
+    it(`shows only the button that was pressed working: ${name}`, async () => {
+      let answer = (_: boolean) => {};
+      const shown = handover(() => new Promise((done) => (answer = done)));
+      const page = shown[part];
+      const words = t(`web.report-delivery.handover.${name}`);
+      const sends = () =>
+        elements(page.tree()).filter((e) => nameOf(e) === "SendButton");
+      const buttons = sends().map((e) => ({
+        words: e.props.children,
+        page: mount(e.type, e.props),
+      }));
+      const marked = () =>
+        sends().flatMap((e) => {
+          const at = buttons.find((b) => b.words === e.props.children);
+          at?.page.update(e.props);
+          return working(at?.page.tree()).length > 0 ? [at?.words] : [];
+        });
+      assert.deepEqual(marked(), []);
+      const pressedOne = buttons.find((b) => b.words === words);
+      assert.ok(pressedOne, `no ${words}`);
+      press(pressedOne.page, words);
+      assert.deepEqual(marked(), [words]);
+      answer(false);
+      await settle();
+      assert.deepEqual(marked(), []);
+    });
+});
+
 describe("a plan for overdue PMs", () => {
   const plan = {
     status: "planned",
@@ -1177,7 +1238,7 @@ describe("a plan for overdue PMs", () => {
     loads: [],
   };
   /** The sheet with its rota there, and one of its parts as it is now. */
-  async function planned() {
+  async function planned(shift: string = DAY_SHIFT.id) {
     const setup = { shifts: [DAY_SHIFT], crews: [CREW_A], people: [] };
     const told: string[] = [];
     const props = {
@@ -1208,7 +1269,7 @@ describe("a plan for overdue PMs", () => {
       target: { value: "2026-12-28" },
     });
     one(part("Form").tree(), "Select").props.onChange({
-      target: { value: DAY_SHIFT.id },
+      target: { value: shift },
     });
     return { now, part, told };
   }
@@ -1231,6 +1292,27 @@ describe("a plan for overdue PMs", () => {
     assert.equal(fields(), 0);
     assert.equal(working(part("Actions").tree()).length, 1);
     assert.deepEqual(pressable(part("Actions").tree()), []);
+  });
+
+  it("asks for a missing shift under its field, and nowhere else", async () => {
+    const { now, part } = await planned("");
+    buttons(part("Actions"))[1]?.props.onClick();
+    assert.equal(sent.length, 0, "nothing is reviewed without it");
+    const { place_incomplete } = pmRecoveryNotices;
+    assert.deepEqual(says(part("Form").tree()), [place_incomplete]);
+    const shift = one(part("Form").tree(), "Select").props;
+    assert.equal(shift["aria-invalid"], true);
+    assert.equal(
+      elements(part("Form").tree()).find(({ props }) => props.role === "alert")
+        ?.props.id,
+      shift["aria-describedby"],
+    );
+    assert.deepEqual(
+      elements(now()).filter(({ props }) => props.role === "alert"),
+      [],
+    );
+    shift.onChange({ target: { value: DAY_SHIFT.id } });
+    assert.deepEqual(says(part("Form").tree()), []);
   });
 
   it("asks for a missing reason under its field, and nowhere else", async () => {
@@ -1283,6 +1365,52 @@ describe("a plan for overdue PMs", () => {
     assert.deepEqual(told, []);
     await reply({ saved: 1 });
     assert.deepEqual(told, ["saved", "closed"]);
+  });
+
+  it("shows only the button that was pressed working, and keeps it there", async () => {
+    const { part } = await planned();
+    const marked = () =>
+      (["Actions", "Review"] as const).flatMap((name) =>
+        working(part(name).tree()).map(({ props }) => props.children),
+      );
+    const pressIn = (name: string, words: string) => press(part(name), words);
+    const { back, reviewAgain, saving } = pmRecoveryPlanCopy;
+    const reply = async (of: unknown, status?: number) => {
+      answer?.(of, status);
+      await settle();
+    };
+    const [due] = review.rows;
+    assert.ok(due);
+    const blocked = {
+      ...due,
+      work_order: { ...due.work_order, id: uuid(2) },
+      before: { ...plan, status: "approved" },
+      problem: "It isn't planned yet",
+    };
+    const mixed = { rows: [due, blocked], loads: [] };
+    buttons(part("Actions"))[1]?.props.onClick();
+    await reply(mixed);
+
+    pressIn("Review", pmRecoveryLeaveOutText(1));
+    assert.deepEqual(marked(), [pmRecoveryLeaveOutText(1)]);
+    await reply(null, 502);
+    pressIn("Review", pmRecoveryPlanFirstText(1));
+    assert.deepEqual(marked(), [pmRecoveryPlanFirstText(1)]);
+    await reply(review);
+    pressIn("Actions", back);
+    assert.deepEqual(marked(), [back]);
+    await reply(review);
+
+    one(part("Review").tree(), "textarea").props.onChange({
+      target: { value: "The line is down on Monday" },
+    });
+    pressIn("Actions", pmRecoverySaveText(1));
+    assert.deepEqual(marked(), [saving]);
+    await reply({ error: "recovery_changed", stale: [uuid(1)], review }, 409);
+    pressIn("Actions", reviewAgain);
+    assert.deepEqual(marked(), [reviewAgain]);
+    await reply(review);
+    assert.deepEqual(marked(), []);
   });
 
   it("closes and tells the page once the person may not plan", async () => {

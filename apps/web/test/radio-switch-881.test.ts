@@ -131,6 +131,15 @@ describe("radios and switches are the copied parts (#881)", () => {
     assert.ok(checked >= 11, `${checked} fieldsets checked`);
   });
 
+  it("keeps the hidden input in its own row (#1353)", () => {
+    // Without a positioned row the browser scrolls the whole page to the
+    // hidden input when an option far down takes focus.
+    const part = (name: string) => readFileSync(join(src, "ui", name), "utf8");
+    assert.match(part("switch.tsx"), /"group\/switch relative /);
+    assert.match(part("radio.tsx"), /"group\/radio relative /);
+    assert.match(part("radio.tsx"), /\bchoice: "relative"/);
+  });
+
   it("keeps arrow keys with controls in a group, without a lint exception", () => {
     const part = readFileSync(join(src, "ui/radio.tsx"), "utf8");
     assert.doesNotMatch(part, /biome-ignore/);

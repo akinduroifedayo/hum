@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
   defaultOrderDisplay,
   type OrderDisplay,
@@ -161,6 +162,21 @@ describe("one order for the table, both lists, the pager and the arrow keys (#13
         ["false", "false", "false", "false", "false"],
       );
     }
+  });
+});
+
+describe("a list that a search emptied", () => {
+  it("keeps its headings over the words and the way back (#1353)", () => {
+    const { html } = drawPage({
+      orders: [job("A"), job("B")],
+      width: 1440,
+      choices: { query: "nothing like this" },
+    });
+    assert.match(html, /<thead/);
+    const [, below = ""] = html.split("</thead>");
+    assert.ok(below.includes(workOrdersCopy.noResults("nothing like this")));
+    assert.ok(below.includes(workOrdersCopy.clearSearch));
+    assert.doesNotMatch(html, /wo-list-foot/);
   });
 });
 

@@ -109,6 +109,7 @@ import {
 import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
+import { restoreFocus } from "../focus-return.ts";
 import { createGuestsApi } from "../guest-api.ts";
 import { ShortagePurchaseDialog } from "../LivePurchaseDraft.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
@@ -376,6 +377,12 @@ export interface WorkOrdersPageProps {
   onAsk?: (orderId: string) => void;
 }
 
+/** A refusal, with the job it is about. */
+interface OrderProblem {
+  orderId: string;
+  text: string;
+}
+
 export function WorkOrdersPage({
   reservationClient,
   purchaseParts,
@@ -559,14 +566,14 @@ export function WorkOrdersPage({
   const [popover, setPopover] = useState(false);
   const [more, setMore] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [moveProblem, setMoveProblem] = useState<string | null>(null);
+  const [moveProblem, setMoveProblem] = useState<OrderProblem | null>(null);
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [holdReasons, setHoldReasons] = useState<readonly HoldReason[]>(
     defaultHoldReasons.reasons,
   );
   const [holdDialogOpen, setHoldDialogOpen] = useState(false);
   const [holdBusy, setHoldBusy] = useState(false);
-  const [holdError, setHoldError] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<OrderProblem | null>(null);
   const [timeEntry, setTimeEntry] = useState<{
     kind: "manual" | "stop";
     orderId: string;
@@ -591,6 +598,8 @@ export function WorkOrdersPage({
   const statusRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const recordBody = useRef<HTMLDivElement>(null);
+  /** The job another screen opened; that screen took its focus with it. */
+  const entering = useRef<string | null>(null);
   const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
@@ -600,12 +609,21 @@ export function WorkOrdersPage({
     setBoard("work_orders");
     setOpenedFrom("elsewhere");
     setSelected(opening);
+    entering.current = opening;
     onOpened();
   }, [opening, onOpened]);
 
   useEffect(() => onSelected?.(selected), [selected, onSelected]);
   const boardShown = board === "requests" && !triages ? "work_orders" : board;
   useLayoutEffect(() => onBoard?.(boardShown), [boardShown, onBoard]);
+  const onScreen = useRef<string | null>(null);
+  const orderShown = boardShown === "work_orders" ? selected : null;
+  useLayoutEffect(() => {
+    onScreen.current = orderShown;
+    return () => {
+      onScreen.current = null;
+    };
+  }, [orderShown]);
 
   useEffect(() => {
     if (!requestsOpening) return;
@@ -948,6 +966,14 @@ export function WorkOrdersPage({
       ?.focus({ preventScroll: true });
     entered();
   }, [enterRecord]);
+  const landed = order?.id ?? null;
+  useEffect(() => {
+    if (landed === null || landed !== entering.current) return;
+    entering.current = null;
+    restoreFocus(null, document, () =>
+      document.querySelector<HTMLElement>(".wo-record-sheet .wo-title"),
+    );
+  }, [landed]);
   // A menu row hands focus back to its trigger before it runs (the menu
   // part), so what has focus here is the button the dialog returns to.
   const openDialog = (next: WorkOrderDialog) => {
@@ -971,6 +997,24 @@ export function WorkOrdersPage({
     checklist.reload();
     onRefused();
   }, [reload, loadDetail, selected, checklist.reload, onRefused]);
+
+  /** Says a refusal on its own job, or in a toast once that job is left. */
+  const sayRefused = (
+    asked: WorkOrder,
+    text: string,
+    show = setMoveProblem,
+  ) => {
+    if (onScreen.current === asked.id) {
+      show({ orderId: asked.id, text });
+      return;
+    }
+    const code = codeOf(asked);
+    notify(
+      text.includes(code)
+        ? text
+        : t("web.orderPage.refusedElsewhere", { code, reason: text }),
+    );
+  };
 
   const pick = async (option: MoveOption) => {
     if (!order) return;
@@ -1004,7 +1048,7 @@ export function WorkOrdersPage({
       if (block) {
         setPopover(false);
         setMissingChecklistFor(order.id);
-        setMoveProblem(block.title);
+        setMoveProblem({ orderId: order.id, text: block.title });
         requestAnimationFrame(() =>
           document.getElementById(stepAnchor(block.stepId))?.focus(),
         );
@@ -1041,7 +1085,8 @@ export function WorkOrdersPage({
         setResumeFocusFor(order.id);
       return;
     }
-    setMoveProblem(
+    sayRefused(
+      order,
       refusalText(result.error, codeOf(order), null, {
         workType: order.work_type,
         mayAuthor: may("buildChecklists"),
@@ -1058,7 +1103,7 @@ export function WorkOrdersPage({
       notify(readinessCopy.markedMet(readinessCheckLabels[check]), true);
       return;
     }
-    setMoveProblem(refusalText(result.error, codeOf(order), null));
+    sayRefused(order, refusalText(result.error, codeOf(order), null));
     if (refusalReloads(result.error)) refused();
   };
 
@@ -1173,7 +1218,7 @@ export function WorkOrdersPage({
       );
       return;
     }
-    setHoldError(holdFailureMessage(result.error));
+    sayRefused(order, holdFailureMessage(result.error), setHoldError);
     if (refusalReloads(result.error)) refused();
   };
 
@@ -1197,7 +1242,7 @@ export function WorkOrdersPage({
       setResumeFocusFor(order.id);
       return;
     }
-    setMoveProblem(holdFailureMessage(result.error));
+    sayRefused(order, holdFailureMessage(result.error));
     if (refusalReloads(result.error)) refused();
   };
 
@@ -1214,7 +1259,7 @@ export function WorkOrdersPage({
       if (!pinned) setResumeFocusFor(order.id);
       return;
     }
-    setMoveProblem(holdFailureMessage(result.error));
+    sayRefused(order, holdFailureMessage(result.error));
     if (refusalReloads(result.error)) refused();
   };
 
@@ -2092,10 +2137,10 @@ export function WorkOrdersPage({
               ) : null}
             </div>
           ) : null}
-          {moveProblem ? (
+          {moveProblem?.orderId === selected ? (
             <div className="wo-note is-redline" role="alert">
               <Icon id="alert" size={16} />
-              <p>{moveProblem}</p>
+              <p>{moveProblem.text}</p>
             </div>
           ) : null}
           {detail && order && !(loading || failed) ? (
@@ -2514,7 +2559,7 @@ export function WorkOrdersPage({
           timersWarning={timersWarning.text}
           online={online}
           busy={holdBusy}
-          error={holdError}
+          error={holdError?.orderId === order.id ? holdError.text : null}
           onSubmit={(reasonKey, note) => void submitHold(reasonKey, note)}
           onClose={() => setHoldDialogOpen(false)}
         />
@@ -2758,6 +2803,31 @@ function WorkOrderList({
     rows.length === 0
       ? workOrdersEmptyOf({ query, chosen, view: shown, filtered: narrowed })
       : null;
+  const noMatches =
+    empty && "reset" in empty ? (
+      <EmptyView
+        className="wo-empty"
+        title={
+          empty.kind === "search"
+            ? words.noResults(query.trim())
+            : words.noFilterMatches
+        }
+        body={
+          empty.kind === "search"
+            ? words.searchScope(shown, siteName)
+            : undefined
+        }
+        actions={
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={clear}
+          >
+            {words[empty.reset]}
+          </button>
+        }
+      />
+    ) : null;
   const { sort } = filters;
   const active =
     shown === "closed"
@@ -2894,29 +2964,8 @@ function WorkOrderList({
           title={words.emptyClosedTitle}
           body={words.emptyClosedBody}
         />
-      ) : empty ? (
-        <EmptyView
-          className="wo-empty"
-          title={
-            empty.kind === "search"
-              ? words.noResults(query.trim())
-              : words.noFilterMatches
-          }
-          body={
-            empty.kind === "search"
-              ? words.searchScope(shown, siteName)
-              : undefined
-          }
-          actions={
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={clear}
-            >
-              {words[empty.reset]}
-            </button>
-          }
-        />
+      ) : empty && !tabular ? (
+        noMatches
       ) : (
         <div className="wo-table-wrap wash-card">
           {list.kind === "failed" && !online ? (
@@ -3140,23 +3189,25 @@ function WorkOrderList({
               />
             </ul>
           )}
-          <p className="wo-list-foot">
-            {words.listFooter(
-              rows.length,
-              counts.total,
-              shown === "open",
-              sort
-                ? t(
-                    sort.descending
-                      ? "web.workQueue.descending"
-                      : "web.workQueue.ascending",
-                    { column: words.columns[sort.column] },
-                  )
-                : shown === "open" && display.group === null
-                  ? t("web.orderPage.soonestFirst")
-                  : undefined,
-            )}
-          </p>
+          {noMatches ?? (
+            <p className="wo-list-foot">
+              {words.listFooter(
+                rows.length,
+                counts.total,
+                shown === "open",
+                sort
+                  ? t(
+                      sort.descending
+                        ? "web.workQueue.descending"
+                        : "web.workQueue.ascending",
+                      { column: words.columns[sort.column] },
+                    )
+                  : shown === "open" && display.group === null
+                    ? t("web.orderPage.soonestFirst")
+                    : undefined,
+              )}
+            </p>
+          )}
         </div>
       )}
     </main>

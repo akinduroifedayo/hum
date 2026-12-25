@@ -37,6 +37,7 @@ import {
 } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { barShowsTitle, screenMargin, touchTarget } from "../shell/layout.ts";
@@ -354,7 +355,7 @@ export function NotificationSettingsScreen({
         }
       >
         {(clearance) => (
-          <ScrollView
+          <SheetScrollView
             key={panel}
             ref={scroll}
             automaticallyAdjustKeyboardInsets
@@ -639,7 +640,7 @@ export function NotificationSettingsScreen({
                 ) : null}
               </>
             ) : null}
-          </ScrollView>
+          </SheetScrollView>
         )}
       </PinnedBarScope>
     </View>

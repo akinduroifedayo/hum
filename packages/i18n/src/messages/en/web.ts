@@ -2260,6 +2260,8 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.keyUndo": "⌘Z undo the last choice",
   "web.conflicts-copy.conflictsCopy.settled":
     "Settled · kept {value} from {from}",
+  "web.conflicts-copy.conflictsCopy.settledCorrected":
+    "Settled · saved {value}",
   "web.conflicts-copy.conflictsCopy.fromDevice": "the device",
   "web.conflicts-copy.conflictsCopy.fromHum": "Hum",
   "web.conflicts-copy.conflictsCopy.undo": "Undo",
@@ -9514,6 +9516,7 @@ export const web = {
   "web.orderPage.filters": "Filters",
   "web.orderPage.noMatch": "No work orders match",
   "web.orderPage.backToList": "Back to list",
+  "web.orderPage.refusedElsewhere": "{code}: {reason}",
   "web.orderPage.goHome": "Go to Home",
   "web.orderPage.beforeStart": "Before this can start",
   "web.orderPage.checksMet": "{met} of {total} met",

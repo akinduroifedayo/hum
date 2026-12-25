@@ -82,9 +82,12 @@ export function VendorEditor({
     onClose: owner.closeEditor,
   });
 
+  const candidates = editor?.kind === "choose" ? editor.candidates : null;
+  const choosing = (candidates?.length ?? 0) > 0;
+  // The search arrives with the vendors, after the dialog has opened.
   useEffect(() => {
-    focusFirstField(fields.current);
-  }, [editor?.kind]);
+    if (editor?.kind !== "choose" || choosing) focusFirstField(fields.current);
+  }, [editor?.kind, choosing]);
 
   if (!editor) return null;
   const submit = () => {
@@ -114,7 +117,6 @@ export function VendorEditor({
             : words.addLocal;
   const preview =
     editor.kind === "terms" ? vendorTermsPreview(editor.draft) : null;
-  const candidates = editor.kind === "choose" ? editor.candidates : null;
   const matches = candidates?.filter(({ name }) =>
     name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()),
   );

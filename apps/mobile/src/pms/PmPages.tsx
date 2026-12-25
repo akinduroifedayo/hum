@@ -16,12 +16,13 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
 import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
 import type { Answer } from "../auth/api.ts";
 import { Note, TextButton, useBackground } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
 import { barShowsTitle } from "../shell/layout.ts";
 import { LoadFailedNote } from "../shell/states";
@@ -128,7 +129,7 @@ export function PushedPage({
         }
       />
       {underBar}
-      <ScrollView
+      <SheetScrollView
         automaticallyAdjustKeyboardInsets={hasField}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
@@ -155,7 +156,7 @@ export function PushedPage({
           </View>
         )}
         {children}
-      </ScrollView>
+      </SheetScrollView>
     </View>
   );
 }

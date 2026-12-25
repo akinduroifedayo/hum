@@ -108,6 +108,7 @@ export function RecoveryPlan({
   }, [state.step, state.review]);
 
   const ready = setup !== null && setup !== "failed";
+  const atField = atReason(state) || (ready && atShift(state, setup));
   return (
     <WeekSheet
       labelledBy={TITLE}
@@ -141,7 +142,7 @@ export function RecoveryPlan({
           {words.offline}
         </p>
       )}
-      {state.notice && !atReason(state) ? (
+      {state.notice && !atField ? (
         <p className="wk-inline-error" role="alert">
           {pmRecoveryNotices[state.notice]}
         </p>
@@ -176,6 +177,15 @@ export function RecoveryPlan({
 /** A blank reason is said under its own field. */
 const atReason = ({ notice, review }: PmRecoveryPlannerState) =>
   notice === "reason_blank" && review !== null && pmRecoveryNeedsReason(review);
+
+/** A missing shift is said under its own field, while the day has one to pick. */
+const atShift = (
+  { notice, form }: PmRecoveryPlannerState,
+  setup: ScheduleSetup,
+) =>
+  notice === "place_incomplete" &&
+  form.day !== "" &&
+  pmRecoveryShifts(form, setup.shifts).length > 0;
 
 const KEEP = "keep";
 const NONE = "none";
@@ -232,6 +242,11 @@ function Form({
   const { form } = state;
   const busy = state.busy !== null;
   const shifts = pmRecoveryShifts(form, setup.shifts);
+  const shiftRef = useRef<HTMLButtonElement>(null);
+  const isMissing = atShift(state, setup);
+  useEffect(() => {
+    if (isMissing) shiftRef.current?.focus();
+  }, [isMissing]);
   return (
     <div className="wk-section">
       <Choice
@@ -269,9 +284,14 @@ function Form({
           <label className="hum-field">
             <span className="hum-label">{words.shift}</span>
             <Select
+              ref={shiftRef}
               className="hum-input"
               value={form.shift}
               disabled={busy}
+              aria-invalid={isMissing || undefined}
+              aria-describedby={
+                isMissing ? "pmc-recovery-shift-error" : undefined
+              }
               onChange={(e) => planner.edit({ ...form, shift: e.target.value })}
             >
               <option value="">{words.pickShift}</option>
@@ -281,6 +301,15 @@ function Form({
                 </option>
               ))}
             </Select>
+            {isMissing ? (
+              <span
+                id="pmc-recovery-shift-error"
+                className="hum-field-error"
+                role="alert"
+              >
+                {pmRecoveryNotices.place_incomplete}
+              </span>
+            ) : null}
           </label>
           <label className="hum-field">
             <span className="hum-label">{words.start}</span>
@@ -328,6 +357,7 @@ function Review({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
+                aria-busy={state.busy === "plan_first" || undefined}
                 disabled={busy}
                 onClick={() => void planner.planFirst()}
               >
@@ -338,6 +368,7 @@ function Review({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
+                aria-busy={state.busy === "leave_out" || undefined}
                 disabled={busy}
                 onClick={() => void planner.leaveOut()}
               >
@@ -475,6 +506,7 @@ function Actions({
       <button
         type="button"
         className="hum-btn hum-btn--secondary"
+        aria-busy={state.busy === "back" || undefined}
         disabled={busy || (!form && !online)}
         onClick={form ? onCancel : onBack}
       >
@@ -484,7 +516,7 @@ function Actions({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          aria-busy={(busy && state.review === null) || undefined}
+          aria-busy={state.busy === "review_again" || undefined}
           disabled={busy || !online}
           onClick={() => void planner.reviewAgain()}
         >
@@ -505,7 +537,9 @@ function Actions({
         <button
           type="button"
           className="hum-btn"
-          aria-busy={busy || undefined}
+          aria-busy={
+            state.busy === "save" || state.busy === "review" || undefined
+          }
           disabled={!online || !pmRecoveryMaySave(state)}
           onClick={() => void planner.save()}
         >

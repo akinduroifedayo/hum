@@ -1,6 +1,5 @@
 import { UNDO_HOLD_MS } from "@hum/session";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { InboxReceipt } from "../conflicts-api.ts";
 import type { Hold } from "../conflicts-model.ts";
 import {
   answerDecided,
@@ -10,7 +9,7 @@ import {
   holdDecided,
   undoDecisionChange,
 } from "../review-undo.ts";
-import type { Conflicts } from "./useConflicts.ts";
+import type { Conflicts, SendAnswer } from "./useConflicts.ts";
 
 /**
  * The Undo of the late entry decision this browser just made (#77): it
@@ -114,7 +113,7 @@ export function useDecisionUndo({
     },
     hold,
     /** Sends the undo; null with no connection or once the time is up. */
-    undo: async (): Promise<InboxReceipt | null> => {
+    undo: async (): Promise<SendAnswer> => {
       const d = ref.current;
       if (!d) return null;
       setDecided(null);

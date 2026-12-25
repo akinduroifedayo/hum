@@ -1,8 +1,9 @@
 import { t } from "@hum/i18n/session";
 import type { SerialRepairOrder } from "@hum/session";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Select } from "@/select.tsx";
 import { Modal, Primary, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
+import { restoreFocus } from "../focus-return.ts";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 import { partIssueApi } from "./part-issue-api.ts";
 
@@ -37,6 +38,16 @@ export function SerialRepair({
     return () => read.abort();
   }, [site, order, online, revision, attempt]);
   const refresh = () => setAttempt((value) => value + 1);
+  // The button that opened the dialog goes once Hum has the answer, so focus
+  // goes to the row of the serial it was about.
+  const rows = useId();
+  const acted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!view || acted.current === null) return;
+    const row = document.getElementById(`${rows}${acted.current}`);
+    acted.current = null;
+    restoreFocus(row, document);
+  }, [view, rows]);
   return (
     <>
       {online && view === null && (
@@ -49,7 +60,12 @@ export function SerialRepair({
         </button>
       )}
       {view?.installed.map((row) => (
-        <div className="part-issue-fields" key={row.id}>
+        <div
+          className="part-issue-fields"
+          key={row.id}
+          id={`${rows}${row.serial}`}
+          tabIndex={-1}
+        >
           <span>
             {row.part} · {row.serial}
           </span>
@@ -66,7 +82,12 @@ export function SerialRepair({
         </div>
       ))}
       {view?.removed.map((row) => (
-        <div className="part-issue-fields" key={row.id}>
+        <div
+          className="part-issue-fields"
+          key={row.id}
+          id={`${rows}${row.serial}`}
+          tabIndex={-1}
+        >
           <span>
             {t("session.serial-spare.removed")} · {row.part} · {row.serial}
           </span>
@@ -90,6 +111,9 @@ export function SerialRepair({
       {view && selection && (
         <RepairDialog
           {...{ site, order, code, online, view, selection, refresh }}
+          onSaved={() => {
+            acted.current = selection.row.serial;
+          }}
           close={() => setSelection(null)}
         />
       )}
@@ -105,6 +129,7 @@ function RepairDialog({
   view,
   selection,
   refresh,
+  onSaved,
   close,
 }: {
   site: string;
@@ -114,6 +139,7 @@ function RepairDialog({
   view: SerialRepairOrder;
   selection: Selection;
   refresh: () => void;
+  onSaved: () => void;
   close: () => void;
 }) {
   const [expense, setExpense] = useState("");
@@ -144,8 +170,10 @@ function RepairDialog({
     saving.current = false;
     setBusy(false);
     refresh();
-    if (answer.ok) close();
-    else setError(true);
+    if (answer.ok) {
+      onSaved();
+      close();
+    } else setError(true);
   }
 
   return (
