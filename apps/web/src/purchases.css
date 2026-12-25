@@ -184,6 +184,11 @@
   width: 40px;
   height: 44px;
 }
+/* A finger's 44px target keeps the box in its middle, off the page's edge. */
+.purchase-pick > label {
+  align-items: center;
+  justify-content: center;
+}
 /* One row that can be ticked sets every row's start, so names line up. */
 .parts-results:has(.purchase-pick) .purchase-row {
   padding-inline-start: 44px;

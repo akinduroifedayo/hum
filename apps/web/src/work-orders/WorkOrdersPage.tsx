@@ -2843,6 +2843,9 @@ function WorkOrderList({
     ["waiting", readinessCopy.notReady, counts.waitingTotal],
     ["closed", t("web.register.history"), counts.closed],
   ] as const;
+  // Nothing was read yet, so there is nothing to count.
+  const counted =
+    list.kind === "loaded" || (list.kind === "failed" && list.view !== null);
   return (
     <main className="shell-sheet wo-list-sheet is-washed register">
       <h1 className="sr-only">{words.workOrders}</h1>
@@ -2865,9 +2868,10 @@ function WorkOrderList({
             <SegmentedControlItem
               key={id}
               id={id}
-              aria-label={`${label} ${count}`}
+              aria-label={counted ? `${label} ${count}` : label}
             >
-              {label} <span className="register-count">{count}</span>
+              {label}{" "}
+              {counted ? <span className="register-count">{count}</span> : null}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
@@ -2875,11 +2879,13 @@ function WorkOrderList({
           className={tabular && filtered ? "wo-list-count" : "sr-only"}
           role="status"
         >
-          {filtered
-            ? words.filteredCount(rows.length, counts.total)
-            : shown === "open"
-              ? words.openCount(counts.open)
-              : words.closedCount(counts.closed)}
+          {!counted
+            ? null
+            : filtered
+              ? words.filteredCount(rows.length, counts.total)
+              : shown === "open"
+                ? words.openCount(counts.open)
+                : words.closedCount(counts.closed)}
         </p>
         {layoutTools}
       </div>

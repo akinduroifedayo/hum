@@ -498,7 +498,8 @@ input.hum-input[type="search"] {
     font-size: 16px;
   }
 }
-.hum-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--text-muted);
 }
 @media (pointer: coarse) {

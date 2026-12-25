@@ -9,6 +9,7 @@
   padding: var(--space-md) 0;
 }
 .hum-skeleton {
+  max-width: 100%;
   display: block;
   height: 12px;
   border-radius: var(--radius-status);

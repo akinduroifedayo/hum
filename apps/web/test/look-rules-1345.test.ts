@@ -1044,6 +1044,31 @@ describe("a tick box in a table under a finger", () => {
   });
 });
 
+describe("what the full check found (#1363)", () => {
+  it("keeps a purchase's box in the middle of its target", () => {
+    for (const way of ["align-items", "justify-content"])
+      assert.equal(shown(".purchase-pick > label", way), "center", way);
+  });
+
+  it("writes every hint in a token, not the browser's own grey", () => {
+    for (const hint of ["input::placeholder", "textarea::placeholder"])
+      assert.equal(shown(hint, "color"), "var(--text-muted)", hint);
+  });
+
+  it("keeps a loading bar inside what holds it", () => {
+    assert.equal(shown(".hum-skeleton", "max-width"), "100%");
+  });
+
+  it("leaves room for the ring at the ends of Work orders' strip", () => {
+    const room = "var(--ring-room)";
+    assert.equal(shown(".register-tabs", "padding-inline"), room);
+    assert.equal(
+      shown(".register-tabs button:focus-visible::after", "inset"),
+      `0 calc(-1 * ${room})`,
+    );
+  });
+});
+
 describe("links under a finger", () => {
   const coarse = "@media (pointer: coarse)";
   /** Links with room already, and where it comes from. */

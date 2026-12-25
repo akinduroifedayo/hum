@@ -188,7 +188,11 @@
   gap: 8px;
 }
 .register-tabs {
-  max-width: 100%;
+  /* Room at each end for the focus ring, which the strip would cut off. */
+  --ring-room: 6px;
+  max-width: calc(100% + 2 * var(--ring-room));
+  margin-inline: calc(-1 * var(--ring-room));
+  padding-inline: var(--ring-room);
   overflow: auto;
   scrollbar-width: thin;
 }
@@ -201,6 +205,18 @@
 }
 .register .register-tabs button[data-selected] {
   color: var(--register-key);
+}
+.register-tabs button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.register-tabs button:focus-visible::after {
+  position: absolute;
+  inset: 0 calc(-1 * var(--ring-room));
+  border-radius: 6px;
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+  content: "";
 }
 .register-tabs .motion-thumb {
   background: var(--register-key);
@@ -444,7 +460,7 @@
 }
 @media (max-width: 460px) {
   .register .register-tabs {
-    width: 100%;
+    width: calc(100% + 2 * var(--ring-room));
     justify-content: space-between;
     gap: 3px;
   }
