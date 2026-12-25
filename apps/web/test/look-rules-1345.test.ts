@@ -1352,3 +1352,13 @@ it("lets a step's minimum, maximum and unit shrink to their thirds", () => {
       each,
     );
 });
+
+it("cuts the spoken words of an audit row's other fields with the rest", () => {
+  assert.ok(
+    written.some(
+      ({ selector, rule }) =>
+        /(^| )\.audit-inline-more$/.test(selector) &&
+        says(rule, "position", "relative"),
+    ),
+  );
+});

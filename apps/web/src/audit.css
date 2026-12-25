@@ -486,8 +486,6 @@
   min-width: 0;
 }
 .audit-inline-line {
-  /* Holds the spoken words, which are placed on their own, inside the cut. */
-  position: relative;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -500,6 +498,8 @@
   font-weight: 600;
 }
 .audit-inline-more {
+  /* Holds the spoken words, which are placed on their own, inside the cut. */
+  position: relative;
   color: var(--text-muted);
   font-size: 11px;
   overflow: hidden;
