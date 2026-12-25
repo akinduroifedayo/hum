@@ -46,6 +46,7 @@ import { locations } from "../locations/copy.ts";
 import type { LocationNode } from "../locations/store.ts";
 import { SEPARATOR } from "../locations/view.ts";
 import { useProblemFocus } from "../pms/problem-focus.ts";
+import { leaveForm } from "../sites/leave-form.ts";
 import {
   assetEditProblem,
   assetCopy as copy,
@@ -104,17 +105,18 @@ export function AssetForm({
   const [photoWaitExpired, setPhotoWaitExpired] = useState(false);
   const [assetAtOpen] = useState(asset);
   const [name, setName] = useState(assetAtOpen?.name ?? "");
-  const [plateForm, dispatch] = useReducer(plateReducer, {
-    draft: {
-      nameplate: {
-        make: assetAtOpen?.make ?? "",
-        model: assetAtOpen?.model ?? "",
-        serial_number: assetAtOpen?.serial_number ?? "",
-        installed_on: assetAtOpen?.installed_on ?? "",
-      },
-      typeId: assetAtOpen?.asset_type_id ?? "",
-      fields: {},
+  const [draftAtOpen] = useState({
+    nameplate: {
+      make: assetAtOpen?.make ?? "",
+      model: assetAtOpen?.model ?? "",
+      serial_number: assetAtOpen?.serial_number ?? "",
+      installed_on: assetAtOpen?.installed_on ?? "",
     },
+    typeId: assetAtOpen?.asset_type_id ?? "",
+    fields: {},
+  });
+  const [plateForm, dispatch] = useReducer(plateReducer, {
+    draft: draftAtOpen,
     photo: null,
     read: { kind: "idle" },
   });
@@ -199,13 +201,22 @@ export function AssetForm({
   const pendingRead = plateForm.read.kind === "reading";
   const submittedOnce = useRef(false);
   const [state, setState] = useState<AssetState>("in_service");
-  const [placement, setPlacement] = useState({
+  const [placementAtOpen] = useState({
     locationId,
     parentId: parent?.id ?? null,
   });
+  const [placement, setPlacement] = useState(placementAtOpen);
   const [placePicker, setPlacePicker] = useState<"location" | "parent" | null>(
     null,
   );
+  const changed =
+    name !== (assetAtOpen?.name ?? "") ||
+    JSON.stringify(plateForm.draft) !== JSON.stringify(draftAtOpen) ||
+    plateForm.photo !== null ||
+    state !== "in_service" ||
+    placement.locationId !== placementAtOpen.locationId ||
+    placement.parentId !== placementAtOpen.parentId;
+  const close = () => leaveForm(changed, assetAtOpen?.name ?? null, onClose);
   const canChoosePlace = !assetAtOpen && !parent;
   const chosenLocation = tree.locations.get(placement.locationId);
   const locationPath = chosenLocation
@@ -475,7 +486,7 @@ export function AssetForm({
         )
       }
       scroll={wrongField.scroll}
-      onClose={savingPhoto ? () => {} : onClose}
+      onClose={savingPhoto ? () => {} : close}
     >
       {offline ? (
         <Note tone="neutral" icon="no-connection" body={copy.offline} />

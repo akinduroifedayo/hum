@@ -67,7 +67,7 @@ const more = [
 ];
 
 /** What a person types in: its lines, or its placeholder. */
-function TextInput(props: Record<string, unknown>) {
+export function TextInput(props: Record<string, unknown>) {
   const value = String(props.value ?? "");
   return h("View", {
     ...props,
@@ -91,6 +91,7 @@ function ScrollView({
   if (ref)
     (ref as { current: unknown }).current = {
       scrollTo: (to: { x?: number; y?: number }) => scrolls.push(to),
+      getInnerViewRef: () => null,
       scrollToEnd: () => scrolls.push({ y: Number.POSITIVE_INFINITY }),
     };
   return h("View", { ...props, children: h("View", { style, children }) });
@@ -435,9 +436,12 @@ export const at = (
 ): ((props: Record<string, unknown>) => Drawn) =>
   stage(file, name, {
     ...look,
-    more: more
-      .filter((each) => each !== file)
-      .sort((a, b) => Number(near(b, file)) - Number(near(a, file))),
+    more: [
+      ...(look.more ?? []),
+      ...more
+        .filter((each) => each !== file)
+        .sort((a, b) => Number(near(b, file)) - Number(near(a, file))),
+    ],
     extra: {
       ...without(file),
       Platform: { OS: look.platform ?? "ios" },
@@ -466,6 +470,20 @@ export const at = (
       ...extra,
     },
   });
+
+/** The same value made again; a client, all calls, stays as it is. */
+const again = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(again);
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Object.getPrototypeOf(value) !== Object.prototype
+  )
+    return value;
+  const said = Object.entries(value);
+  if (said.every(([, one]) => typeof one === "function")) return value;
+  return Object.fromEntries(said.map(([name, one]) => [name, again(one)]));
+};
 
 export const settle = async () => {
   for (let turns = 0; turns < 8; turns += 1)
@@ -569,6 +587,12 @@ export function opened(
     /** The parts around it say something else now, such as no signal. */
     with: async (now: Record<string, unknown>) => {
       props = { ...props, ...now };
+      await act(() => {});
+      return screen;
+    },
+    /** The page behind it draws again: its props equal, but new. */
+    redraw: async () => {
+      props = again(props) as typeof props;
       await act(() => {});
       return screen;
     },

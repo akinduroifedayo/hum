@@ -808,7 +808,7 @@ describe("a button", () => {
       const drawn = action({ tone: "danger", size: "list" }, look);
       const style = styleOf(button(drawn, "Discard note"));
       assert.equal(style.backgroundColor, colors.surface);
-      assert.equal(style.borderColor, colors.hairlineStrong);
+      assert.equal(style.borderColor, colors.controlLine);
       const label = words(drawn, "Discard note");
       assert.equal(label.props.color, colors.redlineText);
       readable(label.props.color, [colors.surface]);

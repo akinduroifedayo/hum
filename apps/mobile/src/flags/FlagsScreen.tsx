@@ -78,6 +78,7 @@ import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm, useFormChanged } from "../sites/leave-form.ts";
 import { BarIcon, PageTitle, ScreenBar } from "../sites/ui";
 import {
   CardCell,
@@ -240,7 +241,9 @@ export function FlagsScreen({
   const back = () =>
     history.length > 1 ? setHistory(history.slice(0, -1)) : onClose();
   const replace = (next: Step) => setHistory([...history.slice(0, -1), next]);
-  useBack(back);
+  const [changed, setChanged] = useState(false);
+  const leave = () => leaveForm(changed, null, back);
+  useBack(leave);
   const flagById = (id: string) => data.flags.find((f) => f.id === id);
 
   const form = step.kind === "form" ? step : null;
@@ -294,7 +297,13 @@ export function FlagsScreen({
     case "add": {
       const flag = flagById(page.id);
       body = flag ? (
-        <AddForm data={data} flag={flag} types={types} onDone={back} />
+        <AddForm
+          data={data}
+          flag={flag}
+          types={types}
+          onChanged={setChanged}
+          onDone={back}
+        />
       ) : null;
       break;
     }
@@ -308,7 +317,12 @@ export function FlagsScreen({
     case "dismiss": {
       const flag = flagById(page.id);
       body = flag ? (
-        <DismissForm data={data} flag={flag} onDone={back} />
+        <DismissForm
+          data={data}
+          flag={flag}
+          onChanged={setChanged}
+          onDone={back}
+        />
       ) : null;
       break;
     }
@@ -331,7 +345,7 @@ export function FlagsScreen({
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
-      onRequestClose={back}
+      onRequestClose={leave}
     >
       <View style={[styles.fill, { backgroundColor: ground }]}>
         <KeyboardRoom enabled={ios}>
@@ -343,7 +357,7 @@ export function FlagsScreen({
                 <BarIcon
                   label={history.length > 1 ? words.back : words.close}
                   icon={history.length > 1 ? "chevron-left" : "close"}
-                  onPress={back}
+                  onPress={leave}
                 />
               }
             />
@@ -981,6 +995,15 @@ function FlagForm({
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [openedAt] = useState({ name, location, near, note });
+  const changed =
+    name !== openedAt.name ||
+    location !== openedAt.location ||
+    near !== openedAt.near ||
+    note !== openedAt.note ||
+    photo !== undefined;
+  const cancel = () => leaveForm(changed, editing?.name ?? null, onCancel);
+  useBack(cancel);
   const nameProblem = flagNameProblem(name);
   const place = data.places.find((entry) => entry.id === location);
   const shownPhoto =
@@ -1180,7 +1203,7 @@ function FlagForm({
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
-      onRequestClose={onCancel}
+      onRequestClose={cancel}
     >
       <View
         accessibilityViewIsModal
@@ -1194,7 +1217,7 @@ function FlagForm({
               dismiss={{
                 cancel: words.cancel,
                 close: words.close,
-                onPress: onCancel,
+                onPress: cancel,
               }}
             />
             <StepPage
@@ -1315,11 +1338,13 @@ function AddForm({
   data,
   flag,
   types,
+  onChanged,
   onDone,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
   types: readonly AssetType[] | null;
+  onChanged: (changed: boolean) => void;
   onDone: () => void;
 }) {
   const { colors, type: text } = useShell();
@@ -1419,6 +1444,22 @@ function AddForm({
   );
   const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [openedAt] = useState({
+    name,
+    draft: plate.draft,
+    location,
+    parent,
+    keepPhoto,
+  });
+  useFormChanged(
+    name !== openedAt.name ||
+      JSON.stringify(plate.draft) !== JSON.stringify(openedAt.draft) ||
+      state !== "in_service" ||
+      location !== openedAt.location ||
+      parent !== openedAt.parent ||
+      keepPhoto !== openedAt.keepPhoto,
+    onChanged,
+  );
   const parents = data.assets.filter(
     (a) => a.location_id === location && a.state !== "retired",
   );
@@ -1843,13 +1884,16 @@ function AttachForm({
 function DismissForm({
   data,
   flag,
+  onChanged,
   onDone,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
+  onChanged: (changed: boolean) => void;
   onDone: () => void;
 }) {
   const [reason, setReason] = useState("");
+  useFormChanged(reason !== "", onChanged);
   const [tried, setTried] = useState(false);
   const reasonProblem = flagReasonProblem(reason);
   return (

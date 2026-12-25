@@ -38,6 +38,7 @@ import { LoadFailed } from "../pm-compliance/PmComplianceScreens";
 import type { ComplianceViewsApi } from "../pm-compliance/views-api.ts";
 import { readStatus } from "../pms/contents.ts";
 import { ActionButton } from "../shell/action-button";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import {
   deleteViewText,
   pinDetail,
@@ -102,6 +103,7 @@ export function ViewsSheet({
   const [charts, setCharts] = useState<Listed<HomeReportPin>>(unread);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [name, setName] = useState("");
+  const { changed, sent, setSent } = useSentDraft(name);
   const [nameError, setNameError] = useState<string | undefined>();
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -171,6 +173,7 @@ export function ViewsSheet({
       const saved = answer.value;
       setBacklog((was) => withRows(was, (rows) => putRow(rows, saved)));
       setName("");
+      setSent(null);
       setPendingViewId(newDeviceId());
     } else if (
       answer.kind === "refused" &&
@@ -178,6 +181,7 @@ export function ViewsSheet({
     )
       setNameError(viewsCopy.nameTaken);
     else {
+      if (answer.kind === "unreachable") setSent(name);
       setNotice({ failed: true, body: viewsCopy.saveFailed });
       void load();
     }
@@ -327,7 +331,7 @@ export function ViewsSheet({
         library ? t("mobile.customReport.viewsAndReports") : viewsCopy.title
       }
       dismiss={{ label: viewsCopy.close }}
-      onClose={onClose}
+      onClose={() => leaveForm(!busy && changed, sent, onClose)}
       androidSystemInsets
     >
       {library}

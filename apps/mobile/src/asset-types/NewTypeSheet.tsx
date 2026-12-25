@@ -17,6 +17,7 @@ import { useBottomInset, useTopInset } from "../shell/frame";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import type { AssetTypesApi } from "./api.ts";
 import { newType, saveError, typePage } from "./copy.ts";
@@ -61,12 +62,10 @@ export function NewTypeSheet(props: Props) {
   const { colors } = useShell();
   const editing = props.editing;
   const online = props.online;
-  const [name, setName] = useState(
-    editing?.name ?? (props.editing ? "" : props.startName),
-  );
-  const [drawing, setDrawing] = useState<string | null>(
-    editing?.drawing ?? null,
-  );
+  const startName = props.editing ? props.editing.name : props.startName;
+  const startDrawing = editing?.drawing ?? null;
+  const [name, setName] = useState(startName);
+  const [drawing, setDrawing] = useState<string | null>(startDrawing);
   const [copyFrom, setCopyFrom] = useState<string>(BLANK);
   const [nameError, setNameError] = useState<string | undefined>();
   const [failed, setFailed] = useState<string | null>(null);
@@ -79,6 +78,15 @@ export function NewTypeSheet(props: Props) {
   const wrong = useProblemFocus<"name">();
   const copyable = copyableTypes(props.types);
   const copyName = copyable.find((t) => t.id === copyFrom)?.name;
+
+  const draft = { name, drawing, copyFrom };
+  const { changed, sent, setSent } = useSentDraft(draft);
+  const close = () =>
+    leaveForm(
+      !saving && changed,
+      editing?.name ?? sent?.name ?? null,
+      props.onClose,
+    );
 
   const refuseName = (text: string) => {
     setNameError(text);
@@ -98,8 +106,10 @@ export function NewTypeSheet(props: Props) {
         .then((outcome) => {
           setSaving(false);
           if (outcome.kind === "ok") return props.onDone();
-          if (outcome.kind === "unreachable")
+          if (outcome.kind === "unreachable") {
+            setSent(draft);
             return setFailed(saveError.noConnection);
+          }
           const r = outcome.refusal;
           if (r.kind === "field" && r.field === "name") refuseName(r.text);
           else if (r.kind !== "lost") setFailed(r.text);
@@ -116,7 +126,10 @@ export function NewTypeSheet(props: Props) {
       .then((answer) => {
         setSaving(false);
         if (answer.kind === "ok") return create.onDone(answer.value);
-        if (answer.kind === "unreachable") return create.onUnreachable();
+        if (answer.kind === "unreachable") {
+          setSent(draft);
+          return create.onUnreachable();
+        }
         const r = refusal(answer.error);
         if (r.kind === "lost") create.onLost(r.error);
         else if (r.kind === "field" && r.field === "name") refuseName(r.text);
@@ -133,7 +146,7 @@ export function NewTypeSheet(props: Props) {
         busy: saving,
         onPress: save,
       }}
-      onClose={props.onClose}
+      onClose={close}
       scroll={wrong.scroll}
     >
       {!online ? (

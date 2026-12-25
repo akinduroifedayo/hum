@@ -97,7 +97,7 @@ describe("phone core buttons", () => {
       normal,
     );
     assert.equal(sec.backgroundColor, "#161D2A");
-    assert.equal(sec.borderColor, "#4A566C");
+    assert.equal(sec.borderColor, "#6E7C98");
   });
 
   it("labels Primary in white and Secondary in ink, both schemes", () => {

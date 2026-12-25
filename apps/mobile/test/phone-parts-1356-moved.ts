@@ -352,7 +352,8 @@ const repair: Move = (lines, name) => {
 
 /**
  * A transfer: its title and the names of its parts are headings, a field says
- * its name and its unit itself, and a fact is one stop.
+ * its name and its unit itself, and a fact is one stop. The shipment's day is
+ * written out.
  */
 const transfer: Move = (lines, name) => {
   if (!/^(transfers|notice):/.test(name)) return lines;
@@ -371,7 +372,9 @@ const transfer: Move = (lines, name) => {
   ];
   const after: Lines = [];
   for (const line of lines) {
-    const said = line.replaceAll(" → ", " to ");
+    const said = line
+      .replaceAll(" → ", " to ")
+      .replace("2026-12-09", "9 Dec 2026");
     const last = after.at(-1) ?? "";
     if (/^(Transfer history|Serial numbers)$/.test(line))
       after.push(`# ${line}`);

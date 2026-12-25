@@ -614,7 +614,7 @@ function Check({ on, label }: { on: boolean; label: string }) {
       style={[
         styles.check,
         {
-          borderColor: on ? colors.textPrimary : colors.hairlineStrong,
+          borderColor: on ? colors.textPrimary : colors.controlLine,
           backgroundColor: on ? colors.textPrimary : "transparent",
         },
       ]}

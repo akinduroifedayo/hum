@@ -77,6 +77,14 @@ export function newAddForm(
   };
 }
 
+/** What was typed and picked. */
+export const addFormDraft = (state: AddFormState) => ({
+  name: state.name,
+  email: state.email,
+  company_role: pickedCompanyRole(state),
+  grants: state.grants,
+});
+
 /** The company-level role the form will save, if any. */
 export function pickedCompanyRole(state: AddFormState): Role | null {
   return state.companyOpen ? state.companyRole : null;

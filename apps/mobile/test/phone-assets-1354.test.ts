@@ -137,6 +137,7 @@ const handling = (name: string, props: object = {}): Scene => [
     flag: flag({ photo_id: "p1" }),
     types,
     onDone: none,
+    onChanged: none,
     ...props,
   },
 ];
@@ -999,7 +1000,7 @@ describe("who may do what with a flag", () => {
         for (const label of [words.attach, words.dismissWithReason])
           assert.equal(
             styleOf(button(drawn, label)).borderColor,
-            humTheme[scheme].hairlineStrong,
+            humTheme[scheme].controlLine,
           );
       }
   });

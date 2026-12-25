@@ -216,7 +216,7 @@ export const paint = (drawn: Drawn, label: string, scheme: Scheme) => {
   const colors = humTheme[scheme];
   const style = styleOf(part);
   const ink = texts(drawn).find((p) => has(part, p))?.props.color;
-  const edged = style.borderColor === colors.hairlineStrong;
+  const edged = style.borderColor === colors.controlLine;
   if (style.backgroundColor === colors.ctaPrimaryBg) return "filled";
   if (style.backgroundColor === colors.redline) return "red fill";
   if (style.backgroundColor === colors.surface && edged)

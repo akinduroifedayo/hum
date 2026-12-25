@@ -439,7 +439,7 @@ const sheet =
     return screen.sheet();
   };
 /** The same for a choice of a row's or the page's own menu. */
-const menu =
+export const menu =
   (
     type: AssetType,
     setup: Setup,
@@ -582,7 +582,7 @@ const speed = [
     "Belt speed, More actions",
   ],
 ] satisfies Tap[];
-const drive = [
+export const drive = [
   fields,
   ["Drive, Choice, 0 of 180 assets have a value", "Drive, More actions"],
 ] satisfies Tap[];
