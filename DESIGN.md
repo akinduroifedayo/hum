@@ -304,7 +304,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 - **Your running timer** sits in the `Next step` row: the timer icon, the time since you started it, and an outlined `Stop timer`. The time uses the `Time` group's format (`42 min`, `1 h 20 min`) in fixed-width digits and updates each minute. Its spoken label is `Timer running, 42 min`. `Stop timer` opens today's stop-timer step and is unavailable whenever it is today. On a narrow page the time and button go under the sentence, and the bottom bar stays as today.
 - **Time** keeps its totals, its people and `Add time`. It doesn't repeat `Stop timer` while the `Next step` row has it. If your timer runs and no `Next step` row shows, `Stop timer` stays in `Time`.
 - **Readiness checks** each show their reason. Before work starts, while any is unmet, the heading is `Before this can start`. After work starts, and on hold, the heading is `1 check not met` or `2 checks not met`. There is no `Not ready` jump. An unmet permit or lockout still blocks starting; other unmet checks keep their warning. From M6 an approval that stops the start, waiting or rejected, blocks it too and is listed first (*Work order approvals (#1460)*).
-- **Machine** shows its picture or type icon, name, code and location. Add the last work order only where the person may see it. No empty placeholder.
+- **Machine** shows its picture (*Asset picture*), name, code and location. Add the last work order only where the person may see it. No empty placeholder.
 - **Checklist step:** number, type icon, instruction, `Required`, and the answer type on the right. A recorded result sits on one line under the instruction with who and when. Controls appear on the step being answered.
 - **Parts** is one table: part, bin, then `Required`, `Held`, `Picked` and `Short`. The actions column is left out when the person has no action. The storekeeper's pick list uses the same rows with its action at the end. A table laid out with CSS grid keeps its table roles.
 - **Close-out** uses the same panel and rows. Values use Geist, not the mono readout.
@@ -351,7 +351,7 @@ Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
 | List row | `12` above and below. Title `16/22` 600 on one line, second line `14/18`, a `1px` line between rows |
 | Grouped card | Radius `18`, `1px` line, no shadow |
 | Machine panel, active step | Radius `20`, padding `16`, as tall as its content |
-| Machine picture | `72` square, radius `16`, type icon `32` |
+| Machine picture | `212 × 110`, trailing, the photo or the type's picture (*Asset picture*). The card is `128` high while work is under way and `150` before it starts |
 | Readiness check | At least `64` high. Title `16/21` 600, reason `14/18`, button `48` high with radius `12` |
 | Fact row | At least `40` high, `16/22`. One that can be tapped is at least `44` iPhone, `48` Android |
 | Bottom bar button | `56` high, radius `14`, `17/22` 600 |
@@ -382,13 +382,13 @@ A third line appears only when there is something to say: the first unmet check 
 - **Readiness heading** counts what is unmet. Before work starts, with a permit or lockout unmet, it says `3 checks before this can start` or `1 check before this can start`. In every other case it says `2 checks not met` or `1 check not met`.
 - **Readiness when all are met** is one row, `Ready` with its icon, after the lead. It shows because it is the way to `Set back`. It opens the full list. With none chosen, the row says `No checks apply`. `Set back` and `Choose checks` stay in that list under today's permissions.
 - **Readiness once the work is over**, on `Complete`, `Closed` and `Cancelled`, stays where it is today, met or not.
-- **Machine** shows the asset's photo, cropped square from the centre. A missing, broken or not yet downloaded photo shows the type icon. With neither, the machine is a plain row with its name. The panel uses `--signal-focus-bg`.
+- **Machine** shows the asset's photo at `212 × 110`, trailing, cropped from the centre. A missing, broken or not yet downloaded photo shows the type's picture (*Asset picture*). With no photo and no type, the machine is a plain row with its name. The panel uses `--bg-elevated`; `--signal-focus-bg` sits only behind the picture.
 
 **Bottom bar.** A solid `--bg-sheet` bar with a `1px` line above it, with no blur and no fade. *Work order lead slot* still decides which buttons it holds. `Start work` is locked only by an unmet permit or lockout, with the reason shown, and from M6 by an approval that is waiting or rejected. Any other unmet check keeps its warning and `Start anyway`. While `Start work` can be used it is the one filled button, and the check buttons are outlined. While it is locked, the permit or lockout check's button is filled if the person may mark it; if not, nothing is filled. In every other state the check buttons are outlined. Slide to complete stays in the Close-out sheet, with its button beneath.
 
 **Always kept.** Phones save work offline and send it later. Every action that works offline today still does; the web's *Offline* row above is not for phones. Sync problems and `needs review` stay reachable from every work order screen, including those with no tab bar. At the largest text sizes, titles wrap, rows grow and buttons stack.
 
-**Drawn but not built.** Leave out anything on the boards that the app does not have today. That includes numbered lockout steps, stock steppers, the shift-time graphic, the parts arrival timeline, machine line drawings, the `Place`, `People` and `Due` filters, and the `Waiting to send` list. They need new data, a new step or invented art.
+**Drawn but not built.** Leave out anything on the boards that the app does not have today. That includes numbered lockout steps, stock steppers, the shift-time graphic, the parts arrival timeline, the `Place`, `People` and `Due` filters, and the `Waiting to send` list. They need new data, a new step or invented art.
 
 ### Charts
 
@@ -531,7 +531,7 @@ These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purc
 
 **Rows in a panel** are at least `42px` and grow with their text. A label column is `84px` in the details beside a record. In a full-width panel it is as wide as the longest label, up to `200px`. A long value wraps. A grid of settings or permissions keeps its first column and header in view, and a row being edited stays white, so its fields keep their outline.
 
-**Left out of the boards.** Sliders for permissions, dotted machine counts, machine drawings, score pips, the free-hours card on Requests, the paper-like shadow on Purchases and the lock-screen preview on Notifications. The Agents and People tables and the role grid keep today’s columns, on these surfaces.
+**Left out of the boards.** Sliders for permissions, dotted machine counts, machine drawings, score pips, the free-hours card on Requests, the paper-like shadow on Purchases and the lock-screen preview on Notifications. The Agents and People tables and the role grid keep today’s columns, on these surfaces. The picture of an asset's type in *Asset picture* is not one of these: it stays.
 
 | Width | List and page |
 |---|---|
@@ -1054,7 +1054,7 @@ These rules cover one asset, meter, flag, PM, route, part, purchase or request, 
 
 **Where the record sits.** An asset, a PM and a route open as a page of their own, with Back to the list they came from, as today. The asset tree stays in its drawer. Parts and Purchases keep their list beside the record. A request being decided keeps its list, the request and its side column. Widths follow *Pages and panels*.
 
-**Record head.** It sits on the ground like a work order's: the title in the record title size, one line under it, a permanent `1px` line beneath, `14px 24px 12px` padding, and the actions on the right. The line holds the code, the state as an icon and a word, then today's other facts in quiet text. An asset also has its picture on the left, `56px` with radius `10px`; a missing one shows the type icon. When the actions don't fit they wrap to a row of their own under the line. They keep today's order, and those already in a menu stay there.
+**Record head.** It sits on the ground like a work order's: the title in the record title size, one line under it, a permanent `1px` line beneath, `14px 24px 12px` padding, and the actions on the right. The line holds the code, the state as an icon and a word, then today's other facts in quiet text. An asset's picture is not in the head: its panel sits under it (*Asset picture*). When the actions don't fit they wrap to a row of their own under the line. They keep today's order, and those already in a menu stay there.
 
 **The one filled button.**
 
@@ -1146,8 +1146,8 @@ From 1280 the side column is beside the record. Below 1280 it moves under it or 
 
 Sizes, the top bar, cards, rows and the bottom bar follow *Phones*. The older phone sections still set the order, gestures, sheets and what can be done offline.
 
-- **Head.** The code sits in the top bar where a work order's does. The title and the state follow on the ground.
-- **An asset** has the machine panel with its photo or type icon and its place; the name is the title above it. `Report a problem` is the one filled button and stays where it is today. Then come its groups in today's order, a grouped card each. Their folding stays.
+- **Head.** The code sits in the top bar where a work order's does. The title and the state follow on the ground. An asset's title sits in its first card instead.
+- **An asset** opens with one card: its photo or its type's picture at the full card width, `178` high (*Asset picture*), then its name as the title and its place, with `Add photo` on the right when it has no photo. Its state follows under the card. `Report a problem` is the one filled button and stays where it is today. Then come its groups in today's order, a grouped card each. Their folding stays.
 - **A meter** has its figures as fact rows and its readings as rows with the newest first. The chart appears where it does today and follows *Charts › Phones*.
 - **A PM** has `Next due`, `Open work order` and `Last outcome` as fact rows in one card. A date and a meter have a row each. Its actions stay outlined. **A route** keeps its bar, with `Open work order` filled when there is one.
 - **A part** has its four figures in one card, two across, or one across at the largest text sizes. Each bin is a card with its label first and its figures as fact rows. No tinted box, and no small bar in the list. An available figure of zero or less keeps its warning colour and gains the warning icon.
@@ -1158,7 +1158,7 @@ Sizes, the top bar, cards, rows and the bottom bar follow *Phones*. The older ph
 
 **Motion.** As in *Work order page*. Tabs, figures and rows change at once.
 
-**Left out of the boards.** Machine drawings, the bin map, `on the shelf after` bars, stock steppers, progress bars on a PM or draft, tiles for cycles and walks, dot timelines, four-part request bars, `Open the job now`, `Start it early` and the crew's free hours. They repeat a figure or need something Hum doesn't have.
+**Left out of the boards.** Machine drawings, the bin map, `on the shelf after` bars, stock steppers, progress bars on a PM or draft, tiles for cycles and walks, dot timelines, four-part request bars, `Open the job now`, `Start it early` and the crew's free hours. They repeat a figure or need something Hum doesn't have. The picture of an asset's type in *Asset picture* is not one of these: it stays.
 
 ### Planner's week
 
@@ -1794,7 +1794,7 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 
 Hum is for technicians, planners and storekeepers who need to read what is ready, late, held or out of stock at a glance, under plant glare or in dim rooms. The look is *Hum's look*. These principles stand on every screen:
 
-- **Real equipment only:** an asset's picture is its main photo, else its asset type's icon, else nothing (#298).
+- **Real equipment only:** an asset's picture is its main photo, else its type's picture in large spaces and icon in small ones, else nothing (*Asset picture*).
 - **State honesty over cosmetic polish:** lifecycle Status is separate from Readiness; offline queues, conflicts (`Needs review`), meter jumps and zero-stock counts are never hidden.
 - **Human-confirmed inline AI:** proposals render as inspectable diffs (`Nothing saved until you confirm`), never floating sparkles or silent changes.
 - **No cards in cards**, no tinted panels, no coloured edges.
@@ -1809,7 +1809,7 @@ What each accent is now. Values are in *Colours*, *Web sizes* and *Phones*.
 |---|---|
 | **IDs** | Codes in JetBrains Mono, plain, never wrapped. No chip and no coloured fill |
 | **Titles** | Geist, at the title sizes in *Web sizes* and *Phones* |
-| **Equipment icons** | The #298 asset-type icon in a quiet tile, in rows and beside the machine. Never a brand illustration or a sample photo as an asset's picture |
+| **Equipment pictures and icons** | The type's icon in a quiet tile in rows and other small spaces, and its picture in large ones (*Asset picture*). Never a brand illustration or a sample photo as an asset's picture |
 | **One primary action** | At most one filled blue button per view (`--btn-primary-bg` with `--btn-primary-fg`). Every other action is outlined or text |
 | **Blue** | The filled button, links, the selected item, switches and ticks that are on, the focus ring, the Hum mark tile and the current series in a chart. Never a status, and never a decoration |
 | **Voice** | Short verbs and plain time: `Resume work`, `Later today`, `Next · 14:00`. No internal codes in product copy |
@@ -1930,7 +1930,7 @@ Every screen has one title block, on web, iOS and Android (ticket #821). *Web si
 
 **Order.** A work order's parts come in the order *Work order page* and *Phones* set. An asset's page on a phone reads top to bottom in one fixed order. A part with nothing to say is left out and the rest keep their order.
 
-1. **Nameplate:** the title, the state line and the machine panel with the asset's picture.
+1. **Nameplate:** the title, the state line and, on an asset, its picture (*Asset picture*).
 2. **Exception notes** the page already has (a refused change, `Needs review`, the offline note).
 3. **Lead slot:** the one "what's next" slot. Nothing else leads the page: not a status timeline, not a criticality callout (X9).
 4. **Readout strip:** the record's cost in tabular figures (X4).
@@ -1943,8 +1943,8 @@ Every screen has one title block, on web, iOS and Android (ticket #821). *Web si
 
 - **ID:** the record's ID alone, in mono (`WO-2418`, `AST-0187`; *The Tabular Telemetry Rule*). On web it starts the line under the title. On phones it sits in the top bar, or on the line above the title when it does not fit whole (*Phones*). The work order's work type and sub-type, `Unplanned`, the break-in mark, the record's own sync tag when it isn't synced and an asset's exception mark stay on the page.
 - **Title:** the record title, at its size in *Web sizes* and *Phones*. It is the screen's one heading.
-- **Facts:** a work order's facts are in *Work order page* and *Phones*. An asset shows its type's name and its path (the path row still opens the full path, as built). On phones the asset's `Choose main photo` / `Change main photo` control and the `Main photo didn't load` line (#298) stay directly under the nameplate, as built.
-- **Picture:** the asset's main photo, else its type icon. An asset with neither has no picture slot.
+- **Facts:** a work order's facts are in *Work order page* and *Phones*. An asset shows its type's name and its path (the path row still opens the full path, as built). On phones the asset's `Change main photo` control and the `Main photo didn't load` line stay directly under the nameplate, as built. `Add photo` sits with the picture (*Asset picture*).
+- **Picture:** on phones the asset record's picture fills the top of its first card, `178` high, with the name under it. On web its panel sits under the head (*Asset picture*). With no photo and no type there is no picture area.
 - **Status:** an icon and a word, shown once. On web a work order's status comes directly after the ID (Ife's pick A on 2026-12-11: [#881 pick table](https://github.com/akinduroifedayo/hum/issues/881#issuecomment-7637248094)); it is not beside the title or on a line of its own. On phones it sits under the title. An asset's state, condition and criticality stay together in one row: on web in the line under the title, on phones directly under the title.
 
 **Chrome**
@@ -1983,7 +1983,7 @@ Every screen has one title block, on web, iOS and Android (ticket #821). *Web si
 
 Staff may send requests from the app (Ife's decision, 2026-12-11, recorded on #905).
 
-On phones one `Report a problem` action sits under the nameplate, in the content, full width: the screen's one filled button. When the page shows an exception note (*Order*, item 2) or the nameplate's photo control (*Asset picture (#298)*), the button sits under them, as the order above has it. On web it is the last button in the row of the record's actions (*Asset, PM, part, purchase and request records*). At the largest text sizes the first-run flag tip sits directly under this button as a note (*Asset Page & Asset Forms (#53)* › *The tip at large text*). The criticality note never leads the page (X9): it reads as the criticality row's second line in the specification (design lead's fit call). That second line is the note's existing sentence (`Nothing is blocked. Until someone answers…`, *Criticality chip*), without the `Criticality not scored` heading, because the row's `Not scored` already says it; `Score criticality` stays for the people who have it today.
+On phones one `Report a problem` action sits under the nameplate, in the content, full width: the screen's one filled button. When the page shows an exception note (*Order*, item 2) or the nameplate's photo control (*Asset picture*), the button sits under them, as the order above has it. On web it is the last button in the row of the record's actions (*Asset, PM, part, purchase and request records*). At the largest text sizes the first-run flag tip sits directly under this button as a note (*Asset Page & Asset Forms (#53)* › *The tip at large text*). The criticality note never leads the page (X9): it reads as the criticality row's second line in the specification (design lead's fit call). That second line is the note's existing sentence (`Nothing is blocked. Until someone answers…`, *Criticality chip*), without the `Criticality not scored` heading, because the row's `Not scored` already says it; `Score criticality` stays for the people who have it today.
 
 - **Who sees it:** the people #905's rule lets send a request from the app at that site. A person who may not sees no lead slot, and the readout strip follows the nameplate. A retired asset shows no `Report a problem`, on phones as on web: its page stays read-only, as built.
 - **What it opens:** the existing report sheet (the phone's `Request` flow), or on web the existing `Report a problem` request form (*Request by QR & Requester Status (#146)*), with this asset and its location filled in. No new form (product lead's call, 2026-12-11, [#819 comment](https://github.com/akinduroifedayo/hum/issues/819#issuecomment-7627916414)).
@@ -2466,7 +2466,7 @@ Values are in the generated blocks above.
   - **Refused online (Foundation rule 10):** when a person's roles changed while a screen was open and the server refuses an action, reload the screen to what they may now do and show a plain message over it, not an error: `Your roles changed` / `Your roles at <Site> no longer let you <action>. Nothing was changed. This screen now shows what you can do.` + `OK` (Android Material 3 dialog, iOS alert, web inline banner at the top of the page). Drawn on an asset page (51-36): the reloaded page has no state, edit or move controls. Offline, work order rule 21 applies (the refused change shows as `Needs review`).
   - **Offline / error:** people and roles change only with a connection. Offline shows the saved list with `Queued · N` and a neutral `No connection` note; `Add person`, role edits, `Unlock now`, `End access` and `Restore access` are hidden (not disabled); a `Sign-in locked` card keeps its status. A load error keeps the saved list with a `Showing what this phone saved` note and an actionable `Try again` (Snackbar on Android, inline banner on web/iOS).
   - **Sample data:** the organisation in every artboard is `Northfield Foods`; sample emails use `@northfieldfoods.example`.
-- **Asset & location screens by role (#52, #53):** Assets and locations are master data. `Technician`, `Team lead`, `Viewer` and `Requester` get no add, edit, move or state controls (no `+ New asset`, no `Add location`, no `Edit`, no `Change state`, no drag-to-move); the screen reads as a clean record, not a locked form. `Planner`, `Storekeeper`, `Supervisor`, `Manager`, `Admin` get them. `Retire` shows only for `Manager` and `Admin`; `Score criticality` for `Planner`, `Supervisor`, `Manager`, `Admin`; asset types for `Manager` and `Admin`. `Print QR labels` is hidden for `Viewer` and `Requester`. The phone `+` button never offers `New asset` or `Add location` to these roles. A `Technician` or `Team lead` may `Flag equipment that is not in Hum` (Foundation rule 9; designed in #97); `Viewer` and `Requester` may not. The server enforces every rule; screens only hide.
+- **Asset & location screens by role (#52, #53):** Assets and locations are master data. `Technician`, `Team lead`, `Viewer` and `Requester` get no add, edit, move or state controls (no `+ New asset`, no `Add location`, no `Edit`, no `Change state`, no drag-to-move); the screen reads as a clean record, not a locked form. `Planner`, `Storekeeper`, `Supervisor`, `Manager`, `Admin` get them. `Retire` shows only for `Manager` and `Admin`; `Score criticality` for `Planner`, `Supervisor`, `Manager`, `Admin`; asset types for company-level `Manager` and `Admin`, though anyone who adds assets can be the first to use one of Hum's kinds (*Choosing an asset type*). `Print QR labels` is hidden for `Viewer` and `Requester`. The phone `+` button never offers `New asset` or `Add location` to these roles. A `Technician` or `Team lead` may `Flag equipment that is not in Hum` (Foundation rule 9; designed in #97); `Viewer` and `Requester` may not. The server enforces every rule; screens only hide.
 - **Modules not in this version:** Keep fixed positions in the web rail. Rail items show their label and a name tooltip on hover/focus (first-run learning); an unbuilt module's tooltip reads `<Module>` + `Coming later` and `<Module> will be added in a later version.` **Phone carve-out (Ife, 2026-12-10):** the phone tab bar, `More` and the add sheet don't keep places for unbuilt modules; an unbuilt module is absent there until it ships, with no `45%` tab and no `Coming later` snackbar (*Phone tabs by permission*). The web rail keeps the fixed places above. No milestone codes or internal labels in product copy.
 - **One primary action per view:** Web empty Assets shows one secondary button and no filled one: `Add location`, or `+ New asset` for a role that adds assets but not locations. The list carries no create button, and the header actions, `Print QR labels` included, are hidden until there is a location. On phones the `+` button is the primary action; empty states point to it (`Tap + to add the first asset…`) and offer only a secondary/tonal action. The label is always `Print QR labels`.
 - **List filters:** Asset state and condition signal are two separate select chips (`State: All`, `Condition: All`), never one tab row. List rows show condition signal in the trailing slot and asset state in the meta line; an asset that is not `In service` shows `—` for condition.
@@ -2616,7 +2616,7 @@ Ife approved these four spots and the left-out list as drawn on 2026-12-10 (“A
 
 Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 - **Web:** panels, dialogs and menu or action pop-up shells (#870) `10px` (`--radius-sheet`, `--radius-lg`); buttons, search and text fields, and the AI diff panel, `8px` (`--radius-action`, `--radius-md`). *Web sizes* has the rest.
-- **Phones:** a grouped card `18`, the machine panel and the active step `20`, the machine picture `16`, a bottom bar button and the slide-to-complete track `14` (thumb `8`), a readiness check's button and list tabs `12`, a sheet's own top corners as the platform draws them. *Phones* has the rest.
+- **Phones:** a grouped card `18`, the machine panel and the active step `20`, a bottom bar button and the slide-to-complete track `14` (thumb `8`), a readiness check's button and list tabs `12`, a sheet's own top corners as the platform draws them. *Phones* has the rest.
 - **`10px` (`--radius-lg`):** rail items, and the phone's `50pt` gloved `Pass / Fail` detent pads.
 - **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps), web menu rows, the week's work blocks and tiles (*Planner's week*).
 - **`5px` (`--radius-tag`):** a code drawn in its own small box, as in a proposal or a conflict. An ID on a row or a record is plain mono, with no chip.
@@ -3168,7 +3168,7 @@ While the keyboard is open, the dock takes up layout space below the scrolling c
 
 ### Asset-tag ID chip, equipment icon tile, Hum mark
 
-IDs are plain mono codes, not chips (*Hum accents*). The equipment tile sits leading in rows and beside the asset name in record headers (never beside a work order title). The Hum mark is always the real mark in white on the blue tile (web rail, phone nav bar on root screens), never a letter tile.
+IDs are plain mono codes, not chips (*Hum accents*). The equipment tile sits leading in rows and never beside a record title: an asset's page shows its picture instead (*Asset picture*). The Hum mark is always the real mark in white on the blue tile (web rail, phone nav bar on root screens), never a letter tile.
 
 **Hum mark: files and sizes.** Use the files in `brand/logo/` as they are. Never redraw the mark, use the old four-bar waveform icon (`Icon id="brand"`, mobile `waveform`) or add a wordmark in the app. The tile is `--brand-violet` (`#304FD3` light, `#3658D6` dark) and the mark is white in both themes. Use the pixel-snapped `hum-mark-16-*` file only when the mark is exactly `16px`; at every other size (including the `18pt/dp` root nav bar mark) use `hum-mark-*`. Keep the mark's own aspect ratio (it is taller than wide) and centre it in the tile. Accessible name: `Hum`; on a link to home, `Hum, home`.
 
@@ -3215,7 +3215,7 @@ Each screen answers its first question above the fold at `390pt` and `1440px`, l
 
 ### Icons for every status and reason, readouts, On hold everywhere (#158 root cause, from #316)
 
-- **Every status, reason and category has an icon; text alone never stands for one.** Icon style matches *Asset picture (#298)*: `24` grid, `1.75` stroke, round caps and joins, outline, `currentColor`. Never an emoji or a text glyph (`✓`, `!`, `●`). In a pill (sync, approval and the few others this file still names) the same icon sits at `14px` before the word; in rows, headers and the hold panel at `16–20px`.
+- **Every status, reason and category has an icon; text alone never stands for one.** Icon style matches *Equipment icons*: `24` grid, `1.75` stroke, round caps and joins, outline, `currentColor`. Never an emoji or a text glyph (`✓`, `!`, `●`). In a pill (sync, approval and the few others this file still names) the same icon sits at `14px` before the word; in rows, headers and the hold panel at `16–20px`.
   - **Work order status** (`brand/icons/work-order-status/` unless noted): `Requested` → `request` (`brand/icons/request.svg`), `To plan` → `to-plan`, `Planned` → `planner-week` (`brand/icons/planner-week.svg`), `Scheduled` → `scheduled`, `In progress` → `in-progress`, `On hold` → `hold`, `Complete` → `complete`, `Closed` → `closed`, `Cancelled` → `lock` (`brand/icons/lock.svg`).
     - **`to-plan` (#1511)** is a ring in six dashes: accepted, with nothing planned yet. Path on the `24` grid: `M20.3 13.85A8.5 8.5 0 0 1 17.75 18.26M14.54 20.11A8.5 8.5 0 0 1 9.46 20.11M6.25 18.26A8.5 8.5 0 0 1 3.7 13.85M3.7 10.15A8.5 8.5 0 0 1 6.25 5.74M9.46 3.89A8.5 8.5 0 0 1 14.54 3.89M17.75 5.74A8.5 8.5 0 0 1 20.3 10.15`. Draw it as this path, never as a dashed stroke, so web and phones match. It never turns or moves, so it can't be read as loading. It is not a calendar, which keeps it apart from `Planned` and `Scheduled`.
     - **`approved` is not a work order status icon (#1511).** It marks a request's `Approved` state, and it is the icon for the `Approved` approval state beside a work order's status (Approval rule 4).
@@ -3224,7 +3224,7 @@ Each screen answers its first question above the fold at `390pt` and `1440px`, l
   - **Time:** `timer` (`brand/icons/timer.svg`) marks a running timer and each person's time.
   - **Week:** `break-in` (`brand/icons/break-in.svg`, an arrow into the week) marks Break-in work in a Locked week, in redline in the week's own band and tiles, and in quiet text elsewhere (#175). The week lock uses `lock`, and Schedule changes uses `history`.
   - The reason icon is `--signal-amber` only inside the hold panel and the `On hold` row; everywhere else icons are `currentColor` ink or `--text-secondary`.
-- **A category leads with its icon.** Rows of statuses, reasons, documents and checks start with the icon in a fixed `20px` slot so icons form one vertical lane; assets lead with the equipment tile (*Asset-tag ID chip, equipment icon tile, Hum mark*). Free text (notes, names) needs no icon. The icon sits on the row, with no tile.
+- **A category leads with its icon.** Rows of statuses, reasons, documents and checks start with the icon in a fixed `20px` slot so icons form one vertical lane; asset rows lead with the equipment tile (*Asset-tag ID chip, equipment icon tile, Hum mark*). Free text (notes, names) needs no icon. The icon sits on the row, with no tile.
 - **Operational durations use tabular readouts.** In the work order, use Geist with aligned, tabular figures: hold duration in the hold panel and worked durations in the per-person strip. Keep the labels and meanings separate. Readouts never animate. A running clock ticks once a minute and stays out of live regions.
 - **On hold everywhere, in one form.** Wherever a work order appears while held, it shows `On hold` in amber with the `hold` icon and no pill, then the reason (its icon and words), then who and when or the age, in that order: tray and list rows, the phone Today `On hold · N` row, the record's hold panel, planner tiles and the backlog, asset `Open work` rows, Conflict Inbox and search results. A surface too narrow for all three keeps the hold icon, `On hold` and the reason's icon, and puts the rest in the accessible name (`WO-1039, on hold, waiting for parts, since Tue 13:40`). The record shows the hold once, in the hold panel (*Hold panel*); Activity keeps its history. On the web record the status of this form is the one on the ID line (*Work order page*), and the hold panel carries the reason, then who and when; the panel does not repeat the status (*Hold panel*, item 1).
 
@@ -3260,7 +3260,7 @@ Each screen answers its first question above the fold at `390pt` and `1440px`, l
 | **Error** | In the panel: `Load failed` in redline (icon + word), what failed (section title), what is safe and what Hum kept (`body`), `Try again` secondary with the sync icon. A failed load’s title reads `Couldn’t load <thing>` with no full stop (`Couldn’t load requests`, never `Requests didn’t load`); a sentence beside a button keeps its full stop (`Couldn’t load older entries.`). Phones: inline panel under the header (iOS) or actionable Snackbar (Android), as today |
 | **Offline** | Note on the ground under the header: no-connection icon (the app's one offline glyph: `no-connection` on the phone, `wifi-off` on the web) + `No connection`, what this device saved and when, which actions come back on reconnect; `Queued · N` pill. For connection-only write entry points and open forms, follow *Actions that need a connection*. Keep offline-capable actions available and follow each screen’s rules for read controls such as Delivery log filters, refresh and paging. One sync state per screen. The note’s icon is amber in light and `--text-secondary` in dark on every screen: in dark, amber reads as a pending sync. Muted inline offline lines beside a form and the `Connection needed` chip keep a `--text-secondary` glyph in both themes (*Technical documents*): they state availability, not sync. **Nothing loaded and no connection (#722):** a view with nothing loaded yet shows no `Try again`, because offline it can only fail. It uses the *Error* anatomy with the offline glyph in place of `Load failed` and the same `Couldn’t load <thing>` title; the body says what comes back, `Connect to Hum to load <thing>.`, and the view reloads by itself on reconnect. The time sheet export’s people list keeps its own `People need a connection to load.` (it already asks again on reconnect). `Try again` stays for online failures. A view that already shows data keeps it under the offline note or banner, with that screen’s own actions (assets *Web with no connection*, `145-36`) |
 | **Long text** | Clamp 3 lines only where hover, focus or opening shows the full text; names, actions, safety text and reasons always wrap at word boundaries (`overflow-wrap: anywhere` only breaks an ordinary word longer than the line; record codes stay together). Deep paths middle-truncate (unchanged) |
-| **200% text / AX sizes** | Text scales with the caps listed here; rows reflow; side-by-side buttons stack full width and grow to `72pt`; pills wrap to their own line and keep icon + word; the tab bar allows more room at large text sizes. Keep its shell label caps at `1×` on iOS and `1.5×` on Android, with the Large Content Viewer on iOS; the record header's asset picture drops below the title; phone titles reflow from `1.5×` (`largeTextScale`), with each title role retaining its scale limits. Wrap at word boundaries first. For a word wider than the line, use the record title’s shrink-to-fit fallback before breaking the word. Record codes stay together |
+| **200% text / AX sizes** | Text scales with the caps listed here; rows reflow; side-by-side buttons stack full width and grow to `72pt`; pills wrap to their own line and keep icon + word; the tab bar allows more room at large text sizes. Keep its shell label caps at `1×` on iOS and `1.5×` on Android, with the Large Content Viewer on iOS; the asset picture keeps its size and the words beside it stack under it (*Asset picture*); phone titles reflow from `1.5×` (`largeTextScale`), with each title role retaining its scale limits. Wrap at word boundaries first. For a word wider than the line, use the record title’s shrink-to-fit fallback before breaking the word. Record codes stay together |
 
 Plate rules: scenes and machines only in empty and first-run states, never on high-frequency lists; the seam colour always matches the ground the drawing sits on (use the file named for that ground); a Plate machine never stands in for an asset's picture. Plate SVGs for app grounds: [`brand/plate/app/`](brand/plate/app/), generated from the brand kit.
 
@@ -3268,35 +3268,229 @@ Plate rules: scenes and machines only in empty and first-run states, never on hi
 Open item: the `-dark` Plate scenes were exported for another dark ground (`#1D1828`); re-export them for `--bg-sheet` before a dark empty state ships. Until then a dark empty state is text only. The phone Inbox tray is not a Plate scene: it has its own dark file, so it shows in both themes.
 
 
-### Asset picture (#298)
+### Asset picture
 
-Ife's call, 2026-12-06 (spec PR #297, ticket #298). Every surface that shows an asset shows **its main photo, else its asset type's icon, else no picture**. Brand illustrations never stand in for real equipment: no Plate pump, no sample photo, no AI image.
+Approved by Ife, 2026-12-25.
 
-- **Main photo:** chosen from the asset's photos by a person who may edit the asset, never by AI; setting or clearing it goes in the activity log. Nothing ships with a sample photo (the grey squares on board 106 are board stand-ins).
-- **Type icon:** one per starter type (34) plus `generic-asset`. A custom type picks an icon from the set or gets `generic-asset`. Files: `brand/icons/asset-types/<key>.svg` (kebab-case of the type name, e.g. `fan-or-blower`, `ups-or-battery-system`; `manifest.json` maps `starter_key` `01`–`34` to files). The type icon picker shows `Generic icon` first, then the 34.
-- **Icon style:** `24` grid, `1.75` stroke, round caps and joins, `2px` corners, outline only, `currentColor`, `2px` safe margin. Legible at `16`, `20` and `24px`.
+**Not built yet (#1561).** Until it ships, the apps show a photo, else the type icon, and web shows ten older line drawings at `56px` and up. Those ten go in the same change that adds the new set, so two drawing styles never ship together. The pictures, the new icons, their manifest and `automatic-picture.json` land with that ticket.
 
-**Sizes, crop and radius per surface**
+Every surface that shows an asset shows **its main photo, else its type's picture or icon, else nothing**. **Nobody picks a picture.** The asset type decides it. The size of the space decides which one shows:
 
-| Surface | Slot | Radius | Icon | Where it sits |
+- **Large spaces** (80px high or more) show the type's **picture**, a line drawing.
+- **Small spaces** (under 80px) show the type's **icon**.
+- **No type and no photo:** no space is drawn. The text starts where it would have been.
+
+A picture shows a kind of equipment, never the actual machine. It never shows make, size, colour, condition or state. No status colour goes on it, and it never animates.
+
+**Sizes**
+
+| Surface | Space | Radius | Without a photo |
+|---|---|---|---|
+| Asset page, web, 1280 and up | Panel `214px` high, picture area `420px` wide | `10px` | Picture, with `No photo yet` and `Add photo` beside it |
+| Asset page, web, 768 to 1279 | Panel about `198px` high, picture area `380px` wide | `10px` | Same |
+| Asset page, web, under 768 | Full width, picture `178px` high, words and button under it | `10px` | Same |
+| Asset page, phone | Full card width, `178` high | card's | Picture, name and `Add photo` under it |
+| New asset, web, 768 and up | Panel `168px` high under `Asset type`, picture area `320px` wide | `10px` | Same as the asset page |
+| New asset, web, under 768 | Full width, picture `168px` high, words and button under it | `10px` | Same |
+| New asset, phone | Top of the form, full card width | card's | Picture, `No photo yet` and `Add photo` |
+| New asset type | Panel `104px` high, picture `148 × 80px`, trailing | `8px` | Picture |
+| Work order machine panel, web | `148 × 80px`, leading | `8px` | Picture |
+| Work order machine card, phone | `212 × 110`, trailing, in a card `128` high while work is under way and `150` before it starts | card's | Picture |
+| Asset type list | Tile `32px` on web, `40` under 768 and on phones | `8px` | Icon |
+| Asset list, phone | Rows in grouped cards, `40` square, as *Registers and lists* sets | As today | Icon |
+| Other small spaces | The next table | | Icon |
+
+| Small space | Slot | Radius | Icon | Where it sits |
 |---|---|---|---|---|
-| Asset header, web | `56px` | `10px` | `28px` | Left of the ID line and name |
-| Asset header, phone | `72pt` | `16pt` | `32pt` | Right of the name |
-| Work order header, web | `56px` | `12px` | `28px` | Beside the asset name, ID and location under the title; never with the work order title |
-| Work order header, phone | `48pt` | `12pt` | `24pt` | Same |
 | Phone job card (Today) | `72pt` | `16pt` | `32pt` | Right of the title |
-| QR request asset panel | `64pt` | `16pt` | `32pt` | Left of the name |
-| List and child-asset rows, web | `40px` | `12px` | `24px` | Leading slot |
-| List rows, phone | `48pt` | `12pt` | `24pt` | Leading slot |
+| Request sheet's asset row, web | `56px` | `12px` | `28px` | Beside the asset's name, code and place |
+| QR request asset plate | `64pt` | `16pt` | `32pt` | Left of the name |
+| Register rows, web | `28px` | As *Registers and lists* | As *Registers and lists* | Leading |
+| Two-line and child-asset rows, web | `32px` | As *Registers and lists* | As *Registers and lists* | Leading |
+| List rows, phone, outside grouped cards | `48pt` | `12pt` | `24pt` | Leading |
+| Report page's place, web | `48px` | `8px` | `24px` | Leading, as *Signed-out, report and contractor pages* sets |
 
-- **Photo:** square, `object-fit: cover`, centre crop, the slot's radius, no border; load a `2×` rendition of the slot size. Tap or click opens the existing photo viewer.
-- **Icon:** `--bg-elevated` tile with a `1px` hairline, icon in `--text-secondary`.
-- **None:** layout, not a placeholder. No slot and no frame; the text starts where the slot was and the panel keeps its height from its text and actions. In a list where some rows have a picture, a row without one keeps a blank lane of the slot's width (no frame) so names stay aligned; when no row in the list has a picture, drop the lane.
-- **Loading:** the static tile only, no shimmer; the photo fades in over `150ms` `hum-out`, instant under Reduced Motion.
-- **Broken, or not yet downloaded (offline):** fall back to the type icon. Only the asset page adds a meta line under the name: `Main photo didn't load · Try again`. Lists, cards and headers fall back quietly.
-- **Choosing it:** people who may edit the asset get an inline action under the ID line, `Choose main photo` (no photo yet) or `Change main photo`: `16px` image icon, ink `600`, like `Change` / `Score` / `Move`. It opens the main-photo picker (`Upload a photo`, the asset's photos with the current one marked `Now`, `Clear main photo`, primary `Use this photo`; the note `Everyone sees it wherever this asset shows. The change goes in Activity.` sits full width above the buttons). Clearing an asset with a type says `It shows its type's icon`; without a type it only says it cleared.
-- **Alt text:** photo `Main photo of <asset name>`. The type icon is decorative (`aria-hidden`, `importantForAccessibility="no"`) because the name sits next to it.
-- **200% text:** the picture keeps its slot size and drops below the title on record headers; list rows keep it leading.
+- **Photo:** fills the same space, `object-fit: cover`, centre crop, no border, from a rendition at twice the size of the space. Tap or click opens the photo viewer, as today. A drawing doesn't open anything.
+- **Drawing:** centred, with its whole shape visible. Never cropped, stretched, tilted or flipped.
+- **Ground:** `--signal-focus-bg` behind a drawing. The icon keeps its quiet tile: `--bg-elevated` with a `1px` hairline and the icon in `--text-secondary`.
+- **Same space for photo and drawing**, so nothing moves when a photo is added, loads or fails.
+- **No space in a list:** where some rows have a picture, a row without one keeps a blank lane of the same width, with no frame, so names stay aligned. When no row has one, drop the lane.
+
+**Choosing the main photo.** A person who may edit the asset chooses it, never AI. Setting or clearing it goes in the activity log. `Add photo` shows when there is no main photo. `Change main photo` shows under the asset's facts once there is one: `16px` image icon, ink `600`, like `Change`, `Score` and `Move`. Both open the main-photo picker: `Upload a photo`, the asset's photos with the current one marked `Now`, `Clear main photo`, the primary `Use this photo`, and the note `Everyone sees it wherever this asset shows. The change goes in Activity.` at full width above the buttons. Clearing says `It shows the picture for its type`. Without a type it only says it cleared.
+
+**States**
+
+| State | What shows |
+|---|---|
+| Has a photo | The photo |
+| No photo | The type's picture. On the asset page and in New asset only: `No photo yet`, `This is the picture for its type. Your photo will replace it.` and `Add photo` |
+| May not edit the asset | The same, without `Add photo` and without the second sentence |
+| Custom type, name matches | The matching picture, and its icon in small spaces |
+| Custom type, no match | `generic-asset` picture and icon |
+| The asset's type is changed | The new type's picture and icon, everywhere, at once |
+| A later release adds a better match | Every asset of that type gets it. Nobody does anything |
+| Photo loading | A still tile. The photo fades in over `150ms`, or at once under Reduced Motion |
+| Photo failed | The type's picture, or its icon in small spaces. Asset page only: `Main photo didn't load · Try again` |
+| Offline, photo not on the device | The type's picture, or its icon in small spaces, with no message. Pictures and icons ship inside the app |
+| No type and no photo | A plain row. No space |
+| Long name | Two lines, then cut. The full name is on the asset page |
+| 200% text | The picture keeps its size. On record pages and in forms, the name, place and button stack under it at full width. List rows keep it leading |
+
+**Accessibility.** The photo's text is `Main photo of <asset name>`. Drawings and icons are decorative and hidden from screen readers, because the name is always beside them. Line contrast on the panel is 5.9 to 1 in light and 6.6 to 1 in dark.
+
+### Choosing an asset type
+
+The `Asset type` field in *Create and edit* is a searchable list. It chooses the type. The picture and icon come with it.
+
+**The list**
+
+- **`In use here`** comes first: types with at least one asset at this site, with this site's count, such as `2 assets`.
+- **`More types`** follows: every other active type, A to Z, with no count. This includes types used only at other sites, the company's unused types and Hum's own kinds.
+- **No name appears twice.** If the company has its own type with exactly a Hum kind's name, only the company's type is listed. If that type is archived, neither is listed, and typing its name says so. Capitals and extra spaces don't make a name different.
+- Each row is the type's icon and its name. Icons, not pictures, because the space is small.
+- **Last row:** `+ New type “<what was typed>”`, with the icon that type would get. It shows only after typing, only to a company-level Manager or Admin, and not when the text is exactly the name of a listed type.
+- The four stand-ins (`building-system`, `appliance`, `device`, `generic-asset`) are not listed, so 196 of the 200 can be chosen: the 34 starters and 162 more.
+
+**Search** matches everyday words as well as names, such as `van`, `lift` and `till`. Every typed word must start a word in the name or in one of its search phrases. Name matches come first. The words are in the `words` field of `manifest.json`, in US and UK English.
+
+**After choosing,** the list closes, the picture appears in the form and the type's extra fields appear as they do today.
+
+**First use of a Hum kind** adds it to the company's asset types.
+
+- **Who:** Planner, Storekeeper, Supervisor, Manager and Admin. Adding a custom type still needs a company-level Manager or Admin.
+- **How it starts:** `Not scored`, with no extra fields, default PMs, spare parts list or criticality answers. The 34 starter types keep theirs.
+- **Audit trail:** records who added it and when.
+- **Never a second type.** If two people use the same kind first at the same moment, the company ends up with one type and both assets have it. If the company already has a type with that name, the asset gets that one.
+- **Offline on a phone:** a new asset may use a Hum kind for the first time. The kind travels with the queued asset. On sync, the server adds the type or uses the company's existing one.
+- **Archived before it synced:** the server refuses the asset, as it does for any archived type. It shows as Needs review with everything the person entered. They choose another type or leave it empty. The type stays archived.
+- **Imports** keep offering the 34 starter types for now.
+- **Changing a type itself** (its name, extra fields or default criticality answers) always needs a connection. Choosing a different type for an asset does not.
+
+**A wrong picture** has two fixes: choose a better type, or add a photo. There is no third way.
+
+**By size**
+
+- **Web, 768 and up:** the list opens under the field at the field's width, rows `48px`, and scrolls inside itself.
+- **Web, under 768:** the same, rows `56px`, field `48px` high. The name in a no-match message wraps in full.
+- **Phones:** `Asset type` opens a pushed screen with its own search field. Choosing returns to the form.
+- **Keyboard:** a standard combobox. Down and Up move, Enter chooses, Escape closes and keeps the earlier choice. A screen reader hears the name, the count and the group.
+
+**States**
+
+| State | What shows |
+|---|---|
+| Before typing | `In use here`, then `More types`. The phone search field reads `Try fridge, van or pump` |
+| No assets at this site | `More types` only |
+| New company, no types of its own | `More types` only, with no empty heading and no message |
+| Match | Matching rows under their group. An empty group is left out |
+| No match, may add types | `No asset types match “<text>”`, `Reset search`, then `+ New type “<text>”` |
+| No match, may not add types | `No asset types match “<text>”`, `You can leave this empty. A company-level Manager or Admin can add the type.`, `Reset search` |
+| Loading the company's types | The field works at once. Hum's kinds ship inside the app, so `More types` shows. `In use here` holds three skeleton rows |
+| Company's types didn't load | `More types` still shows. `Your types didn't load` and `Try again` sit in place of `In use here` |
+| Offline, phone, adding an asset | The types on the device and all of Hum's kinds, under `No connection` / `You can still choose any of these. The asset uploads when you're back online.` `+ New type` is left out |
+| Offline, phone, editing an asset | `Asset type` works as it does today, with the types on the device, under `No connection` / `You can choose any type already on this phone. The change uploads when you're back online.` Hum's kinds the company hasn't used yet and `+ New type` are left out |
+| Chosen type archived before a queued edit synced | The edit follows *Not applied*: only the person who made it sees it, with `Correct and resend` or `Discard`. The asset keeps its earlier type |
+| Offline, web | `+ New asset` is already hidden (*Location & Asset Trees*, Foundation rule 6). A form that was open follows that section |
+| Long type name | One line, then cut. The full name shows in the field once chosen |
+| Archived type | Not listed, and nor is a Hum kind with the same name. Typing its full name shows `“<Type>” is archived`, `Choose another type. A company-level Manager or Admin can bring it back.` and `Reset search`, with no `+ New type`. A type with assets can't be archived, so no asset loses its type |
+| Archived before a queued asset synced | Only on the phone that made it: the asset shows `Needs review` in red with its icon. Its page follows *Work sheet, not applied*: `This asset wasn't added`, `“<Type>” was archived before this phone synced. Everything you entered is still here.`, the amber note `A QR label may have been printed for it. It works once the asset is added.`, `What you entered` with the type marked `archived` and the code as `Given when it uploads`, then `Choose another type`, `Add without a type` and `Discard` |
+| Company type with a Hum kind's name | Listed once, as the company's type |
+
+### How a custom type gets its picture
+
+Hum compares the type's **name** with the kinds in the library. The rule is strict, because a wrong picture is worse than the general one.
+
+1. Read the part before a comma, bracket, slash, spaced dash, `for`, `at` or `in`. Drop numbers, single letters and size codes at the end.
+2. The name must **end** with a kind's name or one of its search phrases. The longest match wins. `Cake Fridge` is a fridge.
+3. **Broad single words count only when they are the whole name.** `Lift` is an elevator, but `Patient Lift` gets the general picture. The list is `wholeNameOnly` in `automatic-picture.json`.
+4. **Some names never match,** because they end like a kind but are something else, such as `Heart Valve` and `Wound Vacuum`. The list is `never`. A name comes off it when its own kind is drawn.
+5. If nothing matched and the last word is `machine`, try again without it. `Espresso Machine` is a coffee machine.
+6. If a phrase belongs to two kinds, use the fixed list in `automatic-picture.json`, or else the general picture.
+7. No match, or any doubt: the general picture. `Candle Warmer` and `Gelato Machine` get it today.
+
+**First tests.** These must get the general picture until their own kind is drawn: `Patient Lift`, `Heat Sink`, `Heart Valve`, `Enteral Pump`, `Wound Vacuum`, `Air Purifier`, `Surgical Robot`, `Pool Robot`, `Snow Plough` and `Dutch Oven`.
+
+The names of assets are never read. Only the type's name is. Renaming a type runs the rule again.
+
+**New asset type** (`580px` on web, full screen on phones) keeps its name, extra fields and criticality note. It has no icon picker. A panel shows the picture that follows the name, with `Assets of this type show this picture until someone adds a photo.` It updates when typing pauses for `300ms`. With no name yet, the panel shows the general picture.
+
+### Equipment picture style
+
+- One object, seen from the side or the front, standing on one ground line. Things fixed to a wall or ceiling, or afloat, have no ground line.
+- White body, one ink for the outline, and one lighter shade for undersides, bases, moving parts, screens and tyres.
+- Soft lines for vents and small detail only.
+- Canvas `0 8 260 135`. Ink `1.75`, soft `1.4`, ground `1.25`. Round caps and joins.
+- No words, brand marks, people or scenery. No second colour.
+- A new drawing sits beside the motor, the fridge and the van before it is accepted. It must look like the same set.
+
+| Role | Light | Dark |
+|---|---|---|
+| `--equipment-plate` | `#FFFFFF` | `#17233D` |
+| `--equipment-tone` | `#CBD7FF` | `#3A5596` |
+| `--equipment-soft` | `#A9BBFA` | `#5F7CC4` |
+| `--equipment-ink` | `#304FD3` | `#9CB6FF` |
+| `--equipment-ground` | `#B4C3FA` | `#4A639F` |
+
+### Equipment icons
+
+`24` grid, `1.75` stroke, round caps and joins, `2px` corners, outline, `currentColor`, `2px` safe margin, legible at `16`, `20` and `24`. The set has 200 icons. Five of the 35 shipped files are redrawn because they were hard to tell apart when small: fire protection system, transformer, packaging machine, actuator and machine tool. The other 30 stay as they are.
+
+Files are `brand/icons/asset-types/<key>.svg`, with the key in kebab-case. `manifest.json` maps the 34 starter types' saved keys, `01` to `34`, to their files. That mapping stays.
+
+An icon must be told apart from its neighbours at `16`: the truck has a tall box and a separate cab, so it doesn't read as the vehicle.
+
+### The library
+
+200 kinds, one picture and one icon each, under the same key. The 34 starter types are among them. Four are stand-ins: `building-system`, `appliance`, `device` and `generic-asset`.
+
+| Group | Kinds |
+|---|---|
+| Building and climate | 16 |
+| Water and plumbing | 10 |
+| Power and light | 7 |
+| Safety and access | 12 |
+| Kitchen and laundry | 15 |
+| Rooms and equipment | 14 |
+| Care | 10 |
+| Gym, pool and play | 6 |
+| Vehicles and grounds | 15 |
+| Farm and garden | 6 |
+| Building sites | 10 |
+| Tools and cleaning | 8 |
+| Metal, wood and making | 16 |
+| Process and materials | 15 |
+| Filling and packing | 8 |
+| Lifting and storage | 13 |
+| Workshop and production | 19 |
+
+### Adding more through V1
+
+Five batches of 20 take the set from 200 to 300. The full list is on the Paper board *What comes next*, in [Hum · Equipment pictures and icons](https://app.paper.design/file/01MANSJMDF3VQR3NEN6KGKNB1Y). Every state above is drawn in the same file.
+
+1. Clinics and labs
+2. Building and site basics
+3. More making
+4. Transport and outdoors
+5. Shops, venues and leisure
+
+Clinics and labs go first because health care has the most equipment by value of the industries the set covers thinly.
+
+- **Real use reorders the list.** Before each batch, look at which custom type names get the general picture most often. Those go first.
+- **Each batch is ready when** every kind has a picture, an icon and search words, passes the style and name checks, and has sat beside the motor, the fridge and the van.
+- **A batch never needs new screens or new settings.**
+
+### Building the equipment library
+
+For #1561.
+
+- **The saved type key accepts only `01` to `34` today.** The database, the server and the shared reader all need the wider list.
+- **An unknown key shows the general picture and icon.** It never throws. Phone apps already installed do throw, so the tolerant reader ships in them first, and the server doesn't send a new key to an app that can't read it.
+- **Work out a custom type's picture from its name when it shows. Don't save it.** Then a later batch reaches existing types with no data change. A custom type whose icon someone picked before this follows its name too, so a few icons change once.
+- **One name rule for web, iPhone and Android,** read from `automatic-picture.json`.
+- **The server settles first use.** Type names are unique in a company, so a second first use takes the type that is already there.
+- **A queued asset carries the kind's key,** not a type ID, because the type may not exist yet.
+- **Wide photos:** check that today's square renditions are large enough for the wide spaces.
+
 
 ### The 5 Signature Hum Components
 
@@ -3304,7 +3498,7 @@ Ife's call, 2026-12-06 (spec PR #297, ticket #298). Every surface that shows an 
    - Strictly separate from lifecycle Status. A work order is **`Ready`** when every applicable readiness check is met, or **`Not ready`** with the reason. Never display `"Blocked"` or `"Gated"` in labels, filter chips, or accessible text.
    - The checks, their panel and their words are in *Readiness (#159)*, *Work order page* and *Phones*. Unrequired checks are omitted.
 2. **SIG-02 · Asset codes, criticality and condition:**
-   - The **asset picture** (*Asset picture (#298)*) with the mono asset code (`AST-0304`) and criticality **`Crit A`** (the one written form everywhere: lists, trees, headers and phones; in words with no chip, accessible name `Criticality A`; an unscored asset shows **`Not scored`** the same way and is treated as C for priority). The level A–D is set by the **highest single answer** of the four 1–5 questions: `5 = A`, `4 = B`, `3 = C`, `1–2 = D`. Never display a summed total like `18/20` that implies a sum sets the level. `30d Downtime` stands apart, with its own stop and restart times.
+   - The **asset picture** (*Asset picture*) with the mono asset code (`AST-0304`) and criticality **`Crit A`** (the one written form everywhere: lists, trees, headers and phones; in words with no chip, accessible name `Criticality A`; an unscored asset shows **`Not scored`** the same way and is treated as C for priority). The level A–D is set by the **highest single answer** of the four 1–5 questions: `5 = A`, `4 = B`, `3 = C`, `1–2 = D`. Never display a summed total like `18/20` that implies a sum sets the level. `30d Downtime` stands apart, with its own stop and restart times.
    - **Asset state vs. Condition signal (strictly separate):** Asset lifecycle states are **`In service`**, **`Out of service`** (pauses PMs), **`In storage`**, and **`Retired`** (read-only, never deleted) — never use `On hold` (work order status only) for an asset. The **Condition signal** (`GLOSSARY.md`, Asset rule 3) is `Normal`, `Warning` (reading near or past a limit), or `Stopped` (active downtime recorded).
    - A reading past its limit has `role="meter"`, `aria-valuenow/min/max`, and plain-text status.
 3. **SIG-03 · AI proposal from voice:**
@@ -3454,7 +3648,7 @@ Foundation rule 9 (`specs/hum-v1.md`). A person who cannot add assets flags equi
 Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper page `M1 · #53 Asset Page & Forms` (artboards `53-01` to `53-37`). *Asset, PM, part, purchase and request records*, under *Hum's look*, sets how the page looks and wins where it differs. No summed criticality (`18/20`), `Child assets` not "Sub-Assets", the side tabs are `Details | Activity`.
 
 - **Web page anatomy (`≥1280px`):** The open asset is a full page beside the rail, with the tree in a drawer and `Details | Activity` in the side column. Header: middle-truncated breadcrumb (`… › Packaging Hall › Line 3 › Main Conveyor C-3`), then secondary `Print QR labels`, secondary `Edit`, `⋯` (`Move`, `Change state`, `Score criticality`, `Retire` for Manager/Admin), secondary `+ Add child asset`, and `Report a problem` as the one primary, for the people who may send a request at that site. A retired asset has none. The page holds:
-  1. **Nameplate (SIG-02):** asset picture (see *Asset picture (#298)*), the name as the record title, then one line: mono code, asset state, `Condition` as a word, `Crit A` + `<Question> <answer> sets the level`, type · `N child assets`, all but the state in quiet text.
+  1. **Nameplate (SIG-02):** asset picture, in its own panel (see *Asset picture*), the name as the record title, then one line: mono code, asset state, `Condition` as a word, `Crit A` + `<Question> <answer> sets the level`, type · `N child assets`, all but the state in quiet text.
   2. **`<Type> fields`** (`From the <Type> asset type`): in the side column, as facts (*Asset, PM, part, purchase and request records › Facts*); serial numbers in mono; label/value rows on phones.
   3. **`Child assets N`:** in `Maintenance`, with the #52 contents (`Code | Name | Type | State | Condition | Criticality`). No second add link: the header's `+ Add child asset` is the one add action.
   4. **`Meters N`:** see *Meters and readings (#517)*. It has its own tab.
@@ -3468,7 +3662,7 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
   - Each question: 5 equal cells (`36px` web, at least `44pt` on iOS and `48dp` on Android), selected = `--signal-focus-bg` fill with a `2px` `--link-fg` outline. The answer that sets the level carries a neutral `Sets the level` tag; ties tag the first in order.
   - Per-answer source tag (muted `11–12px`): `<Type> default`, `From <parent name>`, `Changed by <name>`. Footer `Changes go in the audit trail.`
   - **Where the answers start (Foundation rule 4):** a child asset starts from its parent's answers, even when it has a type (info line `<name> is a child asset of <parent>, so its answers start from <parent>'s answers. Change any that differ.`, tags `From <parent>`; `53-16`). An asset with no parent asset starts from its type's defaults (`<name> has no parent asset, so its answers start from the <Type> type's defaults.`, tags `<Type> default`; `53-31`). No parent and no type = `Not scored`. Build the source as data, not copy.
-- **Create and edit** (web: form replaces the sheet body, rail hidden on create, `max-width 720–760px`; iOS `formSheet`; Android full-screen dialog): `Basics` (`Name` required, `Code` next free with `Next free code. You can change it.`, `Asset type`, `Asset state` on create only, `Location`, `Parent asset (optional)`), then `<Type> fields` from the type (two columns web, one on phones), then on create a `Criticality` preview (`Crit C` + `Starts from the Pump type's default answers…`). Edit never changes state, criticality or location: location shows locked with `To change where it is, use Move. History moves with it.` Validation follows #97: errors under the field (`Give the asset a name so people can find it.`; `AST-0466 is already used by Vacuum Pump VP-3. Choose another code, or use the next free one, AST-0492.`), plus a linked error summary at the top of long web forms. Values stay as typed. Phones only: works offline (`Works with no signal. It uploads when you're back online.`). Web with no connection shows `No connection`, keeps what was typed and queues nothing (Foundation rule 6, spec PR #186); the primary stays but can't be pressed (*A save that can’t be pressed*) until the connection returns (see Layout, Actions that need a connection). The web form has no `Works with no signal` line (`53-04`).
+- **Create and edit** (web: form replaces the sheet body, rail hidden on create, `max-width 720–760px`; iOS `formSheet`; Android full-screen dialog): `Basics` (`Name` required, `Code` next free with `Next free code. You can change it.`, `Asset type` with the picture panel under it (*Choosing an asset type*; on phones the picture is at the top of the form), `Asset state` on create only, `Location`, `Parent asset (optional)`), then `<Type> fields` from the type (two columns web, one on phones), then on create a `Criticality` preview (`Crit C` + `Starts from the Pump type's default answers…`). Edit never changes state, criticality or location: location shows locked with `To change where it is, use Move. History moves with it.` Validation follows #97: errors under the field (`Give the asset a name so people can find it.`; `AST-0466 is already used by Vacuum Pump VP-3. Choose another code, or use the next free one, AST-0492.`), plus a linked error summary at the top of long web forms. Values stay as typed. Phones only: works offline (`Works with no signal. It uploads when you're back online.`). Web with no connection shows `No connection`, keeps what was typed and queues nothing (Foundation rule 6, spec PR #186); the primary stays but can't be pressed (*A save that can’t be pressed*) until the connection returns (see Layout, Actions that need a connection). The web form has no `Works with no signal` line (`53-04`).
 - **Change state** (`520px` dialog web with radio buttons in one outlined box; iOS sheet list with checkmark; Android bottom sheet): one line per state saying what it does (`Out of service`: `Broken down or taken out of use for now. Its PMs pause until it's back in service.`), `Now` on the current state, optional `Reason` (helper `For In service, Out of service and In storage. Retiring always asks for a reason.`). For Manager/Admin the last row is `Retire…`: a row with a chevron, never a radio, sub-line `Left use for good. Opens the retire confirm: you give a reason and choose what happens to any child assets.` Choosing it closes this dialog and opens the retire confirm; the optional reason never applies to retiring (`53-05`). Others read `Only a Manager or Admin can retire an asset.` Sub-copy `Asset state is separate from condition. Condition comes from readings.`
 - **Retire** (Manager/Admin; `520px` dialog web `53-12`, iOS `formSheet` `Cancel · Retire asset · Retire` `53-34`, Android full-screen dialog): `Retire <name>?` / `<name> leaves use for good. Its record becomes read-only and stays in Hum with its history and audit trail. Nothing is deleted.` If it has child assets (Foundation rule 11): `Its N child assets` listed (mono code + name, in one group), then a required choice, default first: `Move them up to <parent's place>` (`Default` tag; `They stay in use, directly in <place>. Each keeps its history.`) or `Retire these too` (`All N+1 become read-only, with the same reason.`). Then required `Reason`, then the muted rule 5 line `Readings or work saved offline that arrive after this go to the review queue, not onto the asset.` Buttons `Keep in use` + the filled `Retire asset` (not redline: nothing is destroyed). No child assets = no choice block.
 - **Retired asset page (read-only):** one line under the head first (`lock`, `Retired on <date> by <name>, <role>` + reason + where its child assets went, e.g. `Its 2 child assets moved up to Line 3.`); muted name and asset picture, `Retired` with its icon, condition `—`, `Crit A` in quiet text; no `Change`/`Score`/`Move`, no QR card, no FAB, no row chevrons. Read, never a locked form. The only action is **Restore**, for Manager/Admin only (web header secondary `Restore` with history icon; iOS row `Restore to In storage` under the banner, footer `You give a reason. It comes back In storage, and the restore shows in Activity.`; Android same row). Everyone else sees no action.
@@ -3481,7 +3675,7 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
     - **Child-asset count copy:** with direct children only: `Its N child assets move with it.` When the tree goes deeper, name both: `Its 2 child assets and 1 asset under them move with it.` Retire uses the same rule (`All 4 become read-only. That includes <name>, its 2 child assets and 1 asset under them.`). Retirement history reads `It was retired with N assets beneath it.`
     - **Dialog footers (all lifecycle dialogs):** buttons never wrap or shrink (`white-space: nowrap`, `flex-shrink: 0`). Only the footer note wraps.
   - **Both places show the move (Assets rule 2):** old place: a `Moved out N` group under its contents for **7 days** (Foundation rule 11; row `AST-0304 Drive Motor M-304 → Line 4 · Today 10:42 · Dana Reyes · Shows until 9 Dec`, note `Moved-out assets show here for 7 days. Their history went with them…`) and a `Last move` rail row; new place: a note on the asset page, an icon and words with no fill, `Moved here from Line 3 today at 10:42 by Dana Reyes. Its history came with it.` + `See in Activity`, and the rail `Location` sub-line `Moved from Line 3 · Today 10:42`. Toast after moving: `<name> moved to <place>.` + `Open`.
-- **Phones:** the asset's code in the top bar, or on the line above the title when it does not fit whole; the record title (`28/33` iOS / `26/33` Android) with the state under it; the machine panel with the photo or type icon, the type and the truncated path; `Report a problem`; then the `Details | Activity · N` segmented control and grouped cards (order in *Record page anatomy (#819) › Body*): open work and work history, state/condition/criticality (chevrons only where the role may act), `<Type> fields`, `Child assets N` (two-line rows), `Meters` (see #517). The top bar holds back (parent name on iOS, the arrow alone on Android), the sync pill only when sync needs attention (*Sync status placement*) and `⋯` (iOS context menu: `Edit asset`, `Change state`, `Move to another place`, `Score criticality`, `Print QR label`, then `Retire asset` for Manager/Admin; `⋮` on Android). FAB `+` = `Add child asset`. Android has no parent line above the title (#886).
+- **Phones:** the asset's code in the top bar, or on the line above the title when it does not fit whole; the first card with the photo or the type's picture (*Asset picture*), the record title (`28/33` iOS / `26/33` Android), the type and the truncated path; the state under the card; `Report a problem`; then the `Details | Activity · N` segmented control and grouped cards (order in *Record page anatomy (#819) › Body*): open work and work history, state/condition/criticality (chevrons only where the role may act), `<Type> fields`, `Child assets N` (two-line rows), `Meters` (see #517). The top bar holds back (parent name on iOS, the arrow alone on Android), the sync pill only when sync needs attention (*Sync status placement*) and `⋯` (iOS context menu: `Edit asset`, `Change state`, `Move to another place`, `Score criticality`, `Print QR label`, then `Retire asset` for Manager/Admin; `⋮` on Android). FAB `+` = `Add child asset`. Android has no parent line above the title (#886).
   - **No value is legible under a FAB (Android, `53-27`, `53-30`, `53-37`):** scroll content ends with an `88dp` bottom inset (FAB `56` + `16` above + `16` below) above the navigation bar, so at the end of the scroll the last row clears the FAB. While scrolling, rows pass under a `96dp` fade to the page colour that starts at the nav bar top (`linear-gradient` from transparent to page colour at `55%`), the same treatment iOS already has under its floating tab bar. No trailing value is ever legible under the FAB. iOS needs no change: its FAB sits beside the tab bar inside the existing fade (`53-17`).
 - **By role:** Planner, Storekeeper, Supervisor, Manager, Admin get edit, move, state and add-child. `Score` for Planner, Supervisor, Manager, Admin (not Storekeeper). `Retire` for Manager, Admin. For asset management, Technician and Team lead get only `Print QR labels`; on phones the FAB is the #97 flag. Meter actions follow *Meters and readings (#517) › Roles*.
   - **The flag says what it flags (`53-24`, `53-33`):** on an asset page the flag FAB carries `aria-label` / accessibility label `Flag equipment that isn't in Hum`, and the first time a person sees it, an iOS TipKit popover tip (Android: Material 3 rich tooltip) anchored to it reads `Flag equipment that isn't in Hum` / `For example, a part of <asset> that isn't listed. The flag opens with <asset> and <location> filled in.` + close; it never shows again for that person. At the largest text sizes the tip becomes a note in the page (*The tip at large text*, below). Flagging from an asset page opens the #97 flag form with `Location` = the asset's location and a new optional row **`Found on or near`** = this asset (asset picture, name, mono code, clear `×`), footer `Filled in because you flagged from its page. Clear it if it isn't on or near <asset>.` When a handler adds an asset from that flag, `Parent asset` starts as this asset. Viewer and Requester get no print either. Omit, never disable.
@@ -4129,17 +4323,17 @@ A custom type starts with no default PMs, also when its extra fields were copied
 
 Assets rules 4 and 5, Sites rule 10, Foundation rules 2, 4, 11 and 12, approved role table. Paper page `M1 · #54 Asset Types` (`https://app.paper.design/file/01M8VRSAAEZQM9P541T8T9117T/p-D-0`, artboards `54-01` to `54-35`). Exports are kept with the Paper file. Starter field definitions and default criticality data for the 34 starter types live in `specs/starter-asset-types.md`; `DESIGN.md` specifies the drawings, layout, components and interactions. A type's default PMs are in *PM setup (asset type defaults) (#527)*. See #1104 for its spare parts list.
 
-- **Who may create and change asset types (Foundation rule 12, approved role table):** Every asset type (starter or custom) is shared across the organisation. **Only a company-level `Manager` or `Admin`** creates or changes asset types and sees the `Manage › Asset types` edit path on web (`Manage` in the rail) and in the phone Site & Account sheet (`54-19`). Everyone else—including site-level `Manager` (`54-31`), site-level `Admin`, `Planner` (`54-15`), and `Viewer`—reads types cleanly with `Read-only · Company-level Manager or Admin can edit` and all edit, add, rename, remove, archive and bring-back controls omitted (never disabled walls).
+- **Who may create and change asset types (Foundation rule 12, approved role table):** Every asset type (starter or custom) is shared across the organisation. **Only a company-level `Manager` or `Admin`** creates a custom type or changes any type (the first use of one of Hum's kinds adds it for anyone who adds assets, *Choosing an asset type*) and sees the `Manage › Asset types` edit path on web (`Manage` in the rail) and in the phone Site & Account sheet (`54-19`). Everyone else—including site-level `Manager` (`54-31`), site-level `Admin`, `Planner` (`54-15`), and `Viewer`—reads types cleanly with `Read-only · Company-level Manager or Admin can edit` and all edit, add, rename, remove, archive and bring-back controls omitted (never disabled walls).
 - **Standard fields vs type extra fields (Foundation rule 12):** Every asset carries ten standard fields (`Name`, `Code`, `Location`, `Parent asset`, `Asset state`, `Criticality`, `Make`, `Model`, `Serial number`, and `Installed` date); these are not type fields and cannot be removed. An asset type defines only its own **extra fields** on top (for example `Conveyor` carries 4 extra fields: `Belt width`, `Length`, `Belt speed`, `Drive power`). No starter field is required by default (a company-level Manager or Admin can mark any field required later), and starter field units follow the organisation's first-run `Units` choice (`US` default or `Metric`; `specs/starter-asset-types.md` lists unit pairs and starter `Choice` options; `54-01` to `54-35` illustrate metric values).
 - **Web workbench (`≥1280px`, `54-01`, `54-04`, `54-12`):** the rail (`Manage` selected) + the list (*Pages and panels* sets its width; `Asset types N`, `All | Starter | Custom` segmented filter, search `Find an asset type` with `/` shortcut, A–Z rows of `24px` type icon + name + optional `Custom` / `Archived` in quiet text + asset count at current site) + the type page + the side column (`Details | Activity · N`) + the footer.
   - **Sheet header:** `Manage › Asset types › <Type>`, secondary `Archive` (custom types only; omitted on starter types), secondary `Edit type`, single filled primary `+ New asset type`. On an archived custom type (`54-33`), the header shows one primary **`Bring back`** (`history` icon) and omits edit actions.
   - **Type page body (the head on the ground, then one white panel for each part, never a panel in a panel):**
-    1. **Head:** the type's icon in a `48px` tile (`--bg-elevated` with a `1px` line, radius `10px`, icon `24px`; muted when archived), type name in the record title size (*Web sizes*), sub-line `<Starter|Custom> type · Shared across <Org> · <N> assets at <Site>`, then facts in quiet text with no box (`Starter/Custom type`, `Archived · Hidden from pickers` when archived, `<N> extra fields`, `Generic icon` when no icon was picked, `Crit B` + `<Question> <n> sets the level` or `Not scored`).
+    1. **Head:** the type's icon in a `48px` tile (`--bg-elevated` with a `1px` line, radius `10px`, icon `24px`; muted when archived), type name in the record title size (*Web sizes*), sub-line `<Starter|Custom> type · Shared across <Org> · <N> assets at <Site>`, then facts in quiet text with no box (`Starter/Custom type`, `Archived · Hidden from pickers` when archived, `<N> extra fields`, `Crit B` + `<Question> <n> sets the level` or `Not scored`).
     2. **`Extra fields N` (+ secondary `+ Add field`):** sub-line `Shown on every <Type> asset alongside the standard fields every asset has (Make, Model, Serial number, Installed).` Table (`40px` rows): `Field name (flex, min-width: 0) | Type (94px) | Unit (62px) | Required (76px) | Used on (86px, right) | ⋯ (28px)`. Supported field types: `Text`, `Number` (optional unit), `Date`, `Choice` (comma/line options), `Yes / No`. Row menu (`⋯`) offers `Rename or edit`, `Move up` / `Move down` (single-pointer reorder alternative alongside drag per WCAG 2.2 SC 2.5.7), and `Remove field`.
     3. **`Default criticality answers` (+ secondary `Edit defaults`):** Foundation rule 4 note (`Used when a new <Type> has no parent asset. Child assets start from their parent's answers instead.`), live level line (`Default Criticality B · Set by the highest answer: Production 4. 5 is A, 4 is B, 3 is C, 1 or 2 is D.` — never a sum/total), and a 4-column readout, split by `1px` lines, of `Safety`, `Production`, `Quality`, `Repair cost` with `Sets the level` tag. Unscored types show `No default criticality answers` as an icon and words, with no tinted box (`New <Type> assets with no parent asset start as Not scored and are treated as C for priority.`).
     4. **`Default PMs N` (+ secondary `+ Add default PM`):** the type's default PMs, specified in [PM setup (asset type defaults) (#527)](#pm-setup-asset-type-defaults-527).
     5. **`Spare parts list`:** use the shared parts linked to this type (#1104). Keep the placement in #527.
-  - **Side column `Details`:** `Source` (`Built-in Hum library · Cannot be archived` on starter types), `Icon` (`40px` icon tile + `Change` / `Choose icon`), `Scope` (`Shared across <Org>` · `Company-level Manager or Admin can edit`), `Assets using this type` (site count + org total + `View assets`), `Extra fields` (count + required count), `Default criticality` (`Crit` level + `Edit`), `Last updated`. `Activity · N` lists schema and default changes (`who`, `when`, before/after, affected values kept).
+  - **Side column `Details`:** `Source` (`Built-in Hum library · Cannot be archived` on starter types), `Icon` (`40px` icon tile, with no control: it follows the type, *How a custom type gets its picture*), `Scope` (`Shared across <Org>` · `Company-level Manager or Admin can edit`), `Assets using this type` (site count + org total + `View assets`), `Extra fields` (count + required count), `Default criticality` (`Crit` level + `Edit`), `Last updated`. `Activity · N` lists schema and default changes (`who`, `when`, before/after, affected values kept).
 - **Adding, renaming and removing an extra field — explicit impact on existing assets:**
   - **Add extra field (`54-05`, `54-27`; `520px` web dialog, iOS `formSheet`, Android full-screen dialog):** `Field name` (required, unique on this type), `Field type` (`Text`, `Number`, `Date`, `Choice`, `Yes / No`), conditional `Unit` or `Choices`, `Required on new assets` toggle, and a mandatory **Impact box** before saving: optional fields start blank on existing assets; required fields keep existing assets working with the field blank and prompt only on next edit or new asset creation. Validation errors (`54-11`) show a linked redline summary at top plus field-level messages (duplicate name, fewer than 2 choices).
   - **Rename or edit field (`54-06`; `520px` web dialog):** `Field name` editable (shows `Was "<old name>"`), `Unit` editable for `Number`, `Field type` **locked** once any asset holds a saved value (`Locked because 138 Conveyor assets already have saved values here`, Foundation rule 12). **Impact box:** `Renaming updates the label on all N <Type> assets right away. All M saved values stay intact — nothing is cleared. The previous name stays in the audit trail.`
@@ -4153,10 +4347,11 @@ Assets rules 4 and 5, Sites rule 10, Foundation rules 2, 4, 11 and 12, approved 
   - **Custom type with 0 assets (`54-32` confirm, `54-33` web archived, `54-35` iOS archived):** `Archive` opens a `500px` confirm dialog (`Archive "<Type>"?` / `<Type> has no assets across <Org>. Archiving hides <Type> from asset type lists and pickers. Its fields and audit trail stay in Hum, and a company-level Manager or Admin can bring it back any time. Nothing is deleted.` / `Keep active` + filled `Archive type`). While archived, the type leaves everyday lists and pickers, shows one quiet archived line and a muted head, stays read-only, and offers a single filled **`Bring back`** primary button (`history` icon) that restores it to lists and pickers.
   - **Custom type with existing assets (`54-34` blocked state):** attempting to archive shows a `520px` dialog `Can't archive "<Type>"` with an amber count warning (`16 assets at <Org> still use <Type> · Only a custom type with no assets can be archived`), plain guidance to change those assets to another type first, secondary `View 16 assets`, and primary `Close`.
 - **Edit default criticality (`54-09`, `54-23`; `560px` web dialog, iOS `formSheet`, Android full-screen dialog):** identical 4-question 1–5 instrument from `#53` (signed-off anchor copy, live highest-answer readout, `Sets the level` tag) with info line `Default answers apply only to new <Type> assets that have no parent asset. Child assets start from their parent's answers. Existing N <Type> assets keep the answers they already have.`
-- **New asset type & icon picker (`54-10`; `580px` web dialog):** `Asset type name` (unique across org), `Extra fields` (`Start blank` or copy from an existing starter type), **icon picker** offering `Generic icon` first (the default) alongside the 34 starter type icons, and default criticality note (`Not scored` until configured on the type page).
-- **Asset-type icon library (34 starter types + generic, #298; `54-02`, `54-03`, `54-04`, `54-28`):** `brand/icons/asset-types/`, drawn to the brand icon style (`24` grid, `1.75` stroke, round caps and joins, outline, `currentColor`). In lists the icon sits in a `--bg-elevated` tile with a `1px` line, in `--text-secondary`; there is no dashed fallback tile: a type with no picked icon uses `generic-asset`.
+- **New asset type (`54-10`; `580px` web dialog):** `Asset type name` (unique across org), `Extra fields` (`Start blank` or copy from an existing starter type), a panel with the picture that follows the name (*How a custom type gets its picture*), and default criticality note (`Not scored` until configured on the type page).
+- **Asset-type icon library (200 kinds, *The library*; `54-02`, `54-03`, `54-04`, `54-28`):** `brand/icons/asset-types/`, drawn to the brand icon style (`24` grid, `1.75` stroke, round caps and joins, outline, `currentColor`). In lists the icon sits in a `--bg-elevated` tile with a `1px` line, in `--text-secondary`; there is no dashed fallback tile: a custom type's icon follows its name, else `generic-asset` (*How a custom type gets its picture*).
 - **Compact (`768–1279px`, `54-15` to `54-18`, `54-31`):** The list collapses behind a `Types` button before the breadcrumb; the side column stacks below or opens via header menu.
-- **Phones (`54-19` to `54-30`, `54-35`):** Pushed from `Manage › Asset types` for company-level Manager/Admin (no bottom tab bar). iOS uses Large Title, `All · 35 | Starter · 34 | Custom · 1` segmented switch, inset grouped rows with type icons and chevrons, pinned `56pt` `+ New asset type` primary (or `Bring back` on archived custom types, `54-35`), and `formSheet` for field/criticality edits. Android uses Material 3 top app bar, segmented buttons, rows with a `1dp` line between them (no chevrons), `128dp` scroll fade + `88dp` bottom inset clearing the Extended FAB `+ New asset type` (`54-25`), Material primary tabs (`Details | Activity`), full-screen dialog for adding fields (`54-27`), and actionable Snackbar for refresh errors (`54-29`).
+- **Phones (`54-19` to `54-30`, `54-35`):** Pushed from `Manage › Asset types` for company-level Manager/Admin (no bottom tab bar). iOS uses Large Title, `All · 35 | Starter · 34 | Custom · 1` segmented switch, inset grouped rows with `40pt` type icon tiles and chevrons, pinned `56pt` `+ New asset type` primary (or `Bring back` on archived custom types, `54-35`), and `formSheet` for field/criticality edits. Android uses Material 3 top app bar, segmented buttons, rows with a `1dp` line between them (no chevrons), `128dp` scroll fade + `88dp` bottom inset clearing the Extended FAB `+ New asset type` (`54-25`), Material primary tabs (`Details | Activity`), full-screen dialog for adding fields (`54-27`), and actionable Snackbar for refresh errors (`54-29`).
+- **Hum's other kinds (*Choosing an asset type*):** this list shows the company's types, so the 34 keep their place and their count. One of Hum's other kinds joins once someone uses it. It shows under `Custom`, starts `Not scored` and follows the rules for a custom type.
 - **States:**
   - **Empty (`54-13`):** `Custom` filter with zero custom types shows `No custom asset types yet` and one outlined action, with no tile: `+ New asset type` for someone who may add one, `Browse 34 starter types` for everyone else; search with no hits shows `No asset types match "<query>"` + `Reset search` + `+ New type "<query>"`.
   - **Loading (`54-14`, `54-30`):** Geometry-matched skeletons in the list, head, table, criticality block, and side column (`--bg-skeleton`), zero blank spinners.
@@ -5044,7 +5239,7 @@ Not picked: B (triage tray) and C (notification preview); Ife picked A on 2026-1
 - **Sheet body, top to bottom:**
   1. The title: the request text, `16/24` and at most `640px` wide, the page's one `h1`. It wraps and never truncates. Where no request text shows, the `h1` is the state's: `Loading request` in S1, the state title in S2, S3's nothing-loaded state and S5.
   2. The requester's photos, at their real shape: a photo the reader can open is a tile that opens it full size; a photo not ready yet is a waiting tile: the tile on `--bg-elevated` (as shipped Triage) with a `16px` `clock` icon and no image, read to screen readers as `Photo still uploading`; it doesn't open. A tile that opens is read as `Open photo <n>`. When at least one photo can open, the caption reads `1 photo · click to open full size` (`N photos · …` for several; `tap` in the narrow layout). No photo, no photo block.
-  3. The asset row: the asset picture (*Asset picture (#298)*, its work order header web slot and its fallbacks) beside the asset meta, asset · code · place · criticality · condition, as #147's request. A request with no asset shows no picture and the place line alone (`Line 3 · Packaging Hall`).
+  3. The asset row: the asset picture (*Asset picture*, its request sheet row and its fallbacks) beside the asset meta, asset · code · place · criticality · condition, as #147's request. A request with no asset shows no picture and the place line alone (`Line 3 · Packaging Hall`).
   4. The source line: `From the QR label on M-304 · no account`, or `· signed in` when the requester was signed in. A place request reads `From the QR label on <place name> · …`.
   5. The state (icon + word) and state line: `Waiting for triage · sent 07:38, 8 min ago`.
   6. The email line: `Email updates on · the requester sees the request’s state on their link`, only while updates are on. After the requester uses #146's `Stop emails about this request`, it reads `Email updates off: the requester stopped them.` and keeps the status-link part (`· the requester sees the request’s state on their link`). When the requester gave no email, `No email: the requester didn’t give one.`; where the site has no mail service, no line. The requester's email address never shows, for any role.
@@ -5074,7 +5269,7 @@ Not picked: B (triage tray) and C (notification preview); Ife picked A on 2026-1
   - **≥1280:** navigation rail, sheet (fluid, min `540px`) and the `260px` rail.
   - **768–1279:** no tray to fold; the rail opens as a side sheet from `Activity · N` in the sheet head, with the composer at its foot, as Request triage does (#410 *Where it lives*, web 768–1279). Closing it returns focus to `Activity · N`.
   - **Below 768:** the narrow web shell (#409's `44px` bell in the header; no status bar). The narrow header title is `Request`. One column in the order of the sheet body, then Activity as a full-width section with the `Kind: All` menu and the composer after the last entry (#410 *Where it lives*, web below 768 and 200% zoom); `44px` targets.
-  - **200% text:** the narrow layout applies; the asset picture follows #298 *200% text* (it keeps its slot and drops below the title); the state keeps its icon and word; Activity uses the `Kind: All` menu (#410).
+  - **200% text:** the narrow layout applies; the asset picture keeps its size and the words beside it stack under it (*Asset picture*); the state keeps its icon and word; Activity uses the `Kind: All` menu (#410).
 - **Dark:** the existing dark tokens only (*Verified WCAG Contrast Matrix*), with the request states as #146 ships them.
 - **Accessibility:** one `h1` (the request text; `Loading request` in S1; the state's title in S2, S3's nothing-loaded state and S5); a state carries a word, not colour alone; the back link is the first focus stop, except for a mention (above) or an Activity link (#764, *Going back*); in S5, which has no crumb, its `Back` button is the first focus stop; `44px` targets on narrow web; contrast per the *Verified WCAG Contrast Matrix* token pairs.
 - **Tokens and motion:** no new tokens. The only new motion is the mention-tint fade, `200ms`, none with Reduce Motion.
@@ -6644,13 +6839,13 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 - **Known M1 mismatches, not yet redrawn** (M1 pages, listed so they get fixed when those pages are next open): #51 draws Dana Reyes as `Supervisor · Dallas Plant 02`; #56 draws Dana Reyes as `Planner` (about 30 labels, plus `Covering planning while Dana is on leave`); #49 invite copy has Dana Reyes adding a Technician (an Admin action).
 
 ### Operational Media Policy
-- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. An asset's picture is its main photo (taken or uploaded by a person), else its asset type's icon (`brand/icons/asset-types/`, 34 starter types + generic), else none (#298). Brand illustrations never stand in for real equipment: Plate illustrations (vector, from the brand kit) are allowed only in empty states and first-run screens; they never replace a type icon or a real photo.
+- **Inside core operational screens (Web, iOS, Android):** Zero fake AI-generated equipment or technician photos. An asset's picture is its main photo (taken or uploaded by a person), else its type's picture in large spaces and its type's icon in small ones, else none (*Asset picture*). Brand illustrations never stand in for real equipment: Plate illustrations (vector, from the brand kit) are allowed only in empty states and first-run screens; they never replace a type's picture, its icon or a real photo.
 - **Marketing & landing surfaces (`Persuade` mode):** Generated imagery via `codex-image-generation` is permitted strictly on marketing/landing pages and must remain separate from in-app operational views.
 
 ### Do:
 - **Do** build web as *Hum's look* sets it: the labelled `76px` navy rail, the `52px` top bar, the white list, white panels on the ground colour, the `30px` status bar.
 - **Do** separate rows with `1px` hairlines inside one panel or one grouped card, set every title in Geist at the sizes in *Web sizes* and *Phones*, and nest radii.
-- **Do** spend Hum only on its accents: every ID in plain mono, equipment icons on rows and headers, at most one filled blue button per view, blue on the mark and the selected item.
+- **Do** spend Hum only on its accents: every ID in plain mono, equipment icons on rows, at most one filled blue button per view, blue on the mark and the selected item.
 - **Do** keep status in its own colours with an icon and a word, changing at `0ms`; keep Readiness separate from lifecycle Status; show readiness on lists only when a check is unmet.
 - **Do** put the whole hold in one hold panel and pin `Resume work` outside it; guard the pinned action for `500ms` after a state change; announce state changes and move focus to the new action.
 - **Do** keep phone body `≥15pt`, row titles `16pt`, buttons in a card at least `48` high and the pinned bar’s `56`, and verify light, dark, Reduced Motion and `200%` text on Simulator/Emulator builds.
@@ -6661,7 +6856,7 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 - **Don't** use blue to mean a state, or a status colour as decoration. Use the approved focus treatment and neutral routine status labels on work order surfaces.
 - **Don't** animate status, counts, hours, totals, clocks or list order; don't loop anything for attention; don't animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches); never `ease-in`, `scale(0)`, `transition: all` or box-shadow pulses.
 - **Don't** drop the status icon (the deutan rule), show a nav item or tab without its label, use a letter tile for the Hum mark, or set web text below `11px` or phone text below `12pt`.
-- **Don't** show a brand illustration, sample photo or AI image as an asset's picture, or a placeholder graphic when an asset has no picture (#298). Main photo, else type icon, else nothing.
+- **Don't** show a brand illustration, sample photo or AI image as an asset's picture, or a placeholder graphic when an asset has no type and no photo. Main photo, else its type's picture or icon, else nothing (*Asset picture*).
 - **Don't** conflate lifecycle Status with Readiness, float AI sparkles over form inputs, or let Hum AI change records without explicit human confirmation (the sole direct-write exception is an outside agent explicitly granted direct writes by an admin per agent and change type).
 - **Don't** show a status, hold reason or other category as text alone, use an emoji or text glyph as its icon, write the number a screen is about into a sentence (make it a figure), or show On hold in a different form on any surface.
 - **Don't** fill an AI action (standard secondary + the AI marker), show met readiness anywhere but its one row on a work order record (`Ready to start` on web, `Ready` on phones), grey out a readiness control a role may not use (hide it), or let readiness block any move other than starting with an unmet Permit or lockout.
