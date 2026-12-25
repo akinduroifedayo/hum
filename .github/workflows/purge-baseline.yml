@@ -1,0 +1,63 @@
+name: Purge baseline (temporary)
+on:
+  push:
+    branches: [claude/project-thread-ibcnx9]
+    paths: [.github/workflows/purge-baseline.yml]
+permissions:
+  contents: read
+jobs:
+  suite:
+    name: run ${{ matrix.rep }} ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        part: [server 1/8, server 2/8, server 3/8, server 4/8, server 5/8, server 6/8, server 7/8, server 8/8, mobile 1/2, mobile 2/2, web, rest]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hum_test
+          POSTGRES_USER: hum
+          POSTGRES_PASSWORD: hum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hum -d hum_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Skip Postgres's crash safety, as ci.yml does
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U hum -d hum_test
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "SELECT pg_reload_conf()"
+      - name: Test
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -- $PART
+          R="--test-reporter=$GITHUB_WORKSPACE/.github/purge/reporter.mjs"
+          code=0
+          run() { ( cd "$1" && node --test --test-concurrency=4 $R $SHARD test/*.test.ts ) || code=1; }
+          db=postgres://hum:hum@127.0.0.1:5432/hum_test
+          SHARD="${2:+--test-shard=$2}"
+          case "$1" in
+            server) export DATABASE_URL=$db; run apps/server ;;
+            mobile) run apps/mobile ;;
+            web) run apps/web ;;
+            rest)
+              export DATABASE_URL=$db
+              for p in packages/*/; do run "$p"; done
+              node --test $R $(node -p "require('./package.json').scripts['test:scripts'].replace('node --test ','')") || code=1
+              pnpm test:proofs || code=1 ;;
+          esac
+          exit $code
