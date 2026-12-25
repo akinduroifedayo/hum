@@ -528,6 +528,9 @@ pnpm format       # apply Biome fixes
 pnpm typecheck    # tsc across apps/server, apps/web, apps/mobile
 pnpm build        # server to apps/server/dist, web to apps/web/dist
 pnpm test         # app tests, then the four proofs under proofs/
+pnpm test:changed # only the tests your branch can affect; add --list to see them first
 ```
+
+`pnpm test:changed` compares the branch with `origin/main` and picks the tests that import or read a changed file. Use it while you work and for the tests an ordinary pull request needs. It reads code, so it can miss a test that builds a path while it runs, and it doesn't replace a full `pnpm check` where `AGENTS.md` asks for one.
 
 CI runs `pnpm check` on every push to `main`, not on pull requests. `AGENTS.md`, *Merge authority*, says which checks to run yourself before you merge.
