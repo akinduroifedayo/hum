@@ -70,7 +70,6 @@ import {
   useSentDraft,
 } from "../sites/leave-form.ts";
 import { Attachments, type PhoneMedia } from "./Attachments";
-import { BarGap } from "./BarGap";
 import type { ChecklistOnPhone } from "./checklist.ts";
 import {
   afterSyncLine,
@@ -403,7 +402,7 @@ export function CloseOutSheet({
       field === "problem" || field === "cause" || field === "remedy";
     if (picks && lists === "lists") setPicking(field);
   };
-  /** `barGap` already says it, so the page stays or moves to the field. */
+  /** The bar already says it, so the page stays or moves to the field. */
   const showGaps = (summary: ReturnType<typeof gapSummaryOf>) => {
     if (!summary) return;
     const text = `${summary.title}. ${summary.body}`;
@@ -609,7 +608,7 @@ export function CloseOutSheet({
                   voiceBusy.current ||
                   (lists === "loading" && view.state.draftPending === false)
                 }
-                gap={large ? null : barGap}
+                gap={barGap}
                 missing={slideReason}
                 onComplete={attempt}
                 onMissing={() => void attempt()}
@@ -629,10 +628,6 @@ export function CloseOutSheet({
               ]}
               keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
-              // What is missing shrinks above the field that was just filled.
-              maintainVisibleContentPosition={
-                large ? { minIndexForVisible: 0 } : undefined
-              }
             >
               <View style={styles.header}>
                 <Press
@@ -735,11 +730,6 @@ export function CloseOutSheet({
                     </Press>
                   </View>
                 </View>
-              ) : null}
-
-              {/* At large text the bar keeps the slide and its button only. */}
-              {large && barGap && order.status !== "complete" ? (
-                <BarGap {...barGap} />
               ) : null}
 
               {media ? (
