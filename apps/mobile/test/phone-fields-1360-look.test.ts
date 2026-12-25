@@ -341,7 +341,8 @@ describe("the sheet itself", () => {
           ({ type }) =>
             typeof type === "function" && type.name === "ScrollView",
         )
-        .map((part) => part.props.overScrollMode);
+        // Unset, React Native takes "auto".
+        .map((part) => part.props.overScrollMode ?? "auto");
     assert.deepEqual(lists(scene.show()), ["never"]);
     const open = scene.press("Problem, Required: Choose from the site list");
     assert.deepEqual(lists(open), ["never", "auto"]);
