@@ -205,6 +205,7 @@ import {
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
+import { leaveForm } from "../sites/leave-form.ts";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import {
@@ -464,7 +465,7 @@ function HeaderBar({
           styles.chip,
           {
             backgroundColor: dark ? colors.canvas : colors.surface,
-            borderColor: dark ? colors.hairlineStrong : colors.hairline,
+            borderColor: colors.controlLine,
           },
           !layout.initials && styles.chipCodeOnly,
         ]}
@@ -507,8 +508,8 @@ function HeaderBar({
               { width: target.size, height: target.size },
               platform === "ios" && {
                 backgroundColor: colors.surface,
-                borderColor: dark ? colors.hairlineStrong : colors.hairline,
-                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.controlLine,
+                borderWidth: 1,
                 boxShadow: dark ? undefined : shadows.light.sheet,
               },
             ]}
@@ -1934,10 +1935,18 @@ function Frame({
     (inbox.requests?.data.rows ?? []).some(
       (r) => requestItemId(r.request.id) === inboxId,
     );
-  const inboxPop = () => {
-    if (inboxDetail) setInboxDetail(null);
-    else if (inboxFetching) setFetching(null);
-    else setInboxList(null);
+  const [inboxChanged, setInboxChanged] = useState(false);
+  const leaveInbox = (onLeave: () => void) =>
+    leaveForm(inboxChanged, null, onLeave);
+  const inboxPop = () =>
+    leaveInbox(() => {
+      if (inboxDetail) setInboxDetail(null);
+      else if (inboxFetching) setFetching(null);
+      else setInboxList(null);
+    });
+  const pressTab = (id: TabId) => {
+    if (id === "scan") selectTab(id);
+    else leaveInbox(() => selectTab(id));
   };
   useBack(inboxPop, inboxPushed);
 
@@ -1980,9 +1989,11 @@ function Frame({
       setWorkOrderOpen({ kind: "page", id: record.id, fromInbox: true });
       return;
     }
-    if (record.table === "asset") assets.openAsset(record.id);
-    else assets.open(record.id);
-    selectTab("assets");
+    leaveInbox(() => {
+      if (record.table === "asset") assets.openAsset(record.id);
+      else assets.open(record.id);
+      selectTab("assets");
+    });
   };
   const feed = inbox.feed;
   const proposals = inbox.proposals;
@@ -3041,6 +3052,8 @@ function Frame({
       swipeRead={swipeRead}
       onTarget={openTarget}
       proposals={inboxProposals}
+      onChanged={setInboxChanged}
+      leave={leaveInbox}
       actions={{ ...inbox.actions, openRecord: openInboxRecord }}
     />
   );
@@ -3639,7 +3652,7 @@ function Frame({
             items={layout.bar}
             active={barSelection(tab, layout)}
             badges={badges}
-            onSelect={selectTab}
+            onSelect={pressTab}
             add={purchaseVisible ? null : floatingAdd}
             bottom={bottomInset}
             onHeight={setBarHeight}
@@ -3686,7 +3699,7 @@ function Frame({
                   items={layout.bar}
                   active={barSelection(tab, layout)}
                   badges={badges}
-                  onSelect={selectTab}
+                  onSelect={pressTab}
                 />
               </View>
             ) : null}
@@ -3714,7 +3727,7 @@ function Frame({
             active={barSelection(tab, layout)}
             badges={badges}
             rail
-            onSelect={selectTab}
+            onSelect={pressTab}
           />
         </View>
       ) : null}

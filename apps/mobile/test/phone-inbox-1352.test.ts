@@ -66,6 +66,8 @@ function open(name: string, props: Record<string, unknown>, look: Look = {}) {
     locationTree: { nodes: new Map() },
     siteName: "North site",
     show: (value: unknown) => String(value ?? ""),
+    onChanged: () => {},
+    leave: (onLeave: () => void) => onLeave(),
     onDone: note("done"),
     onOpen: note("open"),
     actions: {
@@ -534,8 +536,8 @@ describe("a refused document note", () => {
     let done = () => {};
     const sent: unknown[] = [];
     const { show } = open(
-      "NoteReview",
-      { item: note, discardOnly: false },
+      "NoteReviews",
+      { notes: [note], discardOnly: false },
       {
         extra: {
           ...phone,
@@ -572,7 +574,7 @@ describe("a refused document note", () => {
 
   it("is plain words for a person who can only discard it", () => {
     assert.deepEqual(
-      screen(open("NoteReview", { item: note, discardOnly: true }).show()),
+      screen(open("NoteReviews", { notes: [note], discardOnly: true }).show()),
       [
         "The document changed",
         "Needs update, Version 3, Check the seal",
