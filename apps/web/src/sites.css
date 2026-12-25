@@ -30,21 +30,18 @@
   font-size: 11px;
   font-weight: 600;
 }
-/* The current or last-opened site: the obsidian code tile in both themes
+/* The current site in the switcher: the obsidian code tile in both themes
   ; dark adds the strong hairline so it holds on the sheet. */
-.site-tile.is-strong,
 .switcher-row.is-current .site-tile {
   background: var(--bg-inverse);
   border-color: var(--bg-inverse);
   color: var(--text-on-fill);
 }
-[data-theme="dark"]
-  :is(.site-tile.is-strong, .switcher-row.is-current .site-tile) {
+[data-theme="dark"] .switcher-row.is-current .site-tile {
   border-color: var(--border-strong);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"])
-    :is(.site-tile.is-strong, .switcher-row.is-current .site-tile) {
+  :root:not([data-theme="light"]) .switcher-row.is-current .site-tile {
     border-color: var(--border-strong);
   }
 }
@@ -365,6 +362,17 @@
   height: 32px;
   font-weight: 500;
 }
+/* Why New site can't be pressed, beside it. */
+.sites-new-reason {
+  margin: 0 0 0 auto;
+  color: var(--text-secondary);
+  font: 400 12.5px / 18px var(--font-sans);
+  text-align: end;
+}
+.sites-new-reason + .sites-new {
+  flex: none;
+  margin-left: 0;
+}
 .sites-tray-button {
   width: 32px;
   height: 32px;
@@ -465,16 +473,8 @@
 }
 .sites-tag {
   flex-shrink: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.sites-tag.is-current {
-  padding: 0 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xs);
   color: var(--text-secondary);
-  font-size: 11px;
-  line-height: 16px;
+  font: 400 12.5px / 18px var(--font-sans);
 }
 .is-number .hum-skeleton {
   margin-left: auto;
@@ -490,16 +490,15 @@
   border-radius: var(--radius-md);
 }
 .site-profile {
-  --site-gutter: clamp(16px, 4%, 36px);
-  margin-inline: auto;
+  --site-gutter: clamp(16px, 4%, 24px);
   max-width: 860px;
-  padding: var(--space-2xl) var(--site-gutter) var(--space-3xl);
+  padding: var(--space-lg) var(--site-gutter) var(--space-3xl);
 }
 .site-profile .panel-head {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-unit) var(--space-lg);
-  padding: 0 0 var(--space-xl);
+  padding: 0 0 var(--space-lg);
   border-bottom: 0;
 }
 .site-profile :is(.panel-title-row, .panel-edit) {
@@ -512,7 +511,6 @@
 }
 .site-profile .panel-subtitle {
   grid-column: 2;
-  font-size: var(--helper-size);
 }
 .site-profile .panel-rows {
   padding: 0 var(--space-lg);
@@ -532,13 +530,8 @@
   overflow-wrap: anywhere;
   text-align: start;
 }
-.site-profile .pm-site-tolerance {
-  margin: var(--space-2xl) 0 0;
-  margin-top: var(--space-lg);
-  padding: var(--space-lg);
-}
-.site-profile .pm-site-tolerance-row {
-  flex-wrap: wrap;
+.site-profile .site-limits {
+  margin: var(--space-lg) 0 0;
 }
 @media (max-width: 560px) {
   .site-profile .panel-head {
@@ -604,9 +597,15 @@
 }
 .panel-subtitle {
   margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 17px;
+  color: var(--text-secondary);
+  font: 400 12.5px / 18px var(--font-sans);
+}
+.panel-code {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--text-secondary);
+  font: 500 12px / 18px var(--font-mono);
 }
 .panel-edit {
   margin-top: 14px;
@@ -628,10 +627,11 @@
   gap: var(--space-md);
   min-height: 32px;
   border-bottom: 1px solid var(--border-hairline);
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 18px;
 }
 .panel-rows dt {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 .panel-rows dd {
   margin: 0;
@@ -649,6 +649,102 @@
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 17px;
+}
+/* What a site allows: one panel, a row for each limit with its name and help on
+   the left and its field, Save and why Save is off on the right. */
+.site-limits {
+  container: site-limits / inline-size;
+  margin: var(--space-lg) var(--space-lg) 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.site-limits:empty {
+  display: none;
+}
+.site-limits > * {
+  padding: var(--space-md) var(--space-lg);
+}
+.site-limits > * + * {
+  border-top: 1px solid var(--border-hairline);
+}
+.site-limit {
+  display: grid;
+  grid-template:
+    "name control" auto "help control" 1fr "error error" auto /
+    minmax(240px, 1fr) minmax(0, 300px);
+  align-items: start;
+  gap: 2px var(--space-lg);
+  box-sizing: border-box;
+  min-height: 48px;
+}
+.site-limit > .hum-label {
+  grid-area: name;
+  font: 500 14px / 20px var(--font-sans);
+}
+.site-limit > .site-limit-help {
+  grid-area: help;
+  margin: 0;
+  color: var(--text-secondary);
+  font: 400 12.5px / 18px var(--font-sans);
+}
+.site-limit > .hum-field-error {
+  grid-area: error;
+}
+.site-limit-control {
+  display: flex;
+  grid-area: control;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+}
+.site-limit-control > .hum-input {
+  width: 96px;
+}
+.site-limit-reason {
+  flex: 0 1 auto;
+  margin: 0;
+  color: var(--text-secondary);
+  font: 400 12.5px / 18px var(--font-sans);
+}
+.site-limit-reason:empty {
+  display: none;
+}
+/* Under 240px for the words, the field goes beneath them. */
+@container site-limits (width < 588px) {
+  .site-limit {
+    grid-template:
+      "name" auto "help" auto "control" auto "error" auto /
+      minmax(0, 1fr);
+  }
+  .site-limit-control {
+    margin-top: 6px;
+  }
+}
+.site-limit-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+}
+.site-limit-failed > p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.site-limits > .panel-rows {
+  margin: 0;
+  padding-block: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.site-limits > .panel-rows > div:last-child {
+  border-bottom: 0;
+}
+.site-limits > .panel-rows + .panel-rows {
+  margin-top: 0;
+  border-top: 1px solid var(--border-hairline);
 }
 /* Activity sits on the same 16px inset as Details. */
 .site-panel .audit-record-section {
@@ -854,22 +950,11 @@
     );
   }
 }
-.site-profile :is(.panel-rows, .pm-site-tolerance),
+.site-profile > .panel-rows,
 .sites-sheet .sites-table {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
-}
-.site-profile .pm-site-tolerance > .hum-label {
-  align-content: center;
-  border-bottom: 1px solid var(--border-hairline);
-  box-sizing: border-box;
-  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
-  min-height: 48px;
-  padding: var(--space-sm) var(--space-lg);
-  color: var(--text-primary);
-  font: 600 14px / 20px var(--font-sans);
-  text-transform: none;
 }
 .sites-sheet .sites-banner {
   background: var(--bg-sheet);
@@ -913,7 +998,7 @@
 .site-profile .panel-rows > div:last-child {
   border-bottom: 0;
 }
-.site-profile .panel-rows + .panel-rows {
+.site-profile > .panel-rows + .panel-rows {
   margin-top: var(--space-lg);
 }
 .sites-sheet .ai-section {

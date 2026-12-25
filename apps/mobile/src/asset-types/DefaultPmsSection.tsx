@@ -10,9 +10,9 @@ import {
 import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { RowPill } from "../locations/LocationRow";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { saveError } from "./copy.ts";
 import {
   type DefaultPmsLook,
@@ -50,26 +50,26 @@ export function DefaultPmsSection({
   onAdd: () => void;
   onRetry: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type: roles } = useShell();
   const ios = platform === "ios";
   const [shown, setShown] = useState(10);
   const pms = type.defaultPms;
   const { visible, more } = showMore(pms, shown);
-  const edge = ios ? styles.block : styles.margin;
+  const edge = ios ? null : styles.margin;
   const count = look === "list" || look === "empty" ? pms.length : undefined;
 
   const note = type.frequentCheck ? (
-    <View key="frequent-check" accessible style={styles.noteRow}>
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
+    <PanelRow key="frequent-check">
+      <Icon name="info" size={20} color={colors.textSecondary} />
+      <HumText
+        type="body"
+        text={roles.rowMeta}
+        color={colors.textSecondary}
+        style={styles.fill}
       >
-        <Icon name="info" size={20} color={colors.textSecondary} />
-      </View>
-      <HumText type="body" color={colors.textSecondary} style={styles.fill}>
         {defaultPmText.frequentCheck()}
       </HumText>
-    </View>
+    </PanelRow>
   ) : null;
 
   const add = editable ? (
@@ -88,54 +88,76 @@ export function DefaultPmsSection({
           <SkeletonRows rows={3} flush />
         </View>
       ) : look === "failed" ? (
-        <View style={[edge, styles.gap]}>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {defaultPmFormText.loadFailedTitle()}
-          </HumText>
-          <RowPill
-            pill={{
-              label: defaultPmFormText.loadFailedPill(),
-              tone: "redline",
-              reason: null,
-            }}
-          />
-          <HumText type="body" color={colors.textSecondary}>
-            {defaultPmFormText.loadFailedBody(type.name)}
-          </HumText>
-          <SecondaryAction label={saveError.tryAgain} onPress={onRetry} />
+        <View style={edge}>
+          <Panel kind="lead">
+            <View style={styles.words}>
+              <HumText
+                type="body-large"
+                text={roles.rowTitle}
+                color={colors.textPrimary}
+                accessibilityRole="header"
+              >
+                {defaultPmFormText.loadFailedTitle()}
+              </HumText>
+              <StatusLine
+                icon="alert"
+                label={defaultPmFormText.loadFailedPill()}
+                color={colors.redlineText}
+              />
+              <HumText
+                type="body-large"
+                text={roles.fact}
+                color={colors.textSecondary}
+              >
+                {defaultPmFormText.loadFailedBody(type.name)}
+              </HumText>
+            </View>
+            <SecondaryAction label={saveError.tryAgain} onPress={onRetry} />
+          </Panel>
         </View>
       ) : look === "empty" ? (
         <>
-          <View style={[edge, styles.gap]}>
-            <HumText type="body-large" color={colors.textPrimary}>
-              {defaultPmText.emptyTitle()}
-            </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {defaultPmText.emptyBody(type.name, { mayEdit })}
-            </HumText>
-          </View>
-          {note ? <Section>{note}</Section> : null}
+          <Section>
+            <PanelRow style={styles.wordsRow}>
+              <HumText
+                type="body-large"
+                text={roles.rowTitle}
+                color={colors.textPrimary}
+              >
+                {defaultPmText.emptyTitle()}
+              </HumText>
+              <HumText
+                type="body"
+                text={roles.rowMeta}
+                color={colors.textSecondary}
+              >
+                {defaultPmText.emptyBody(type.name, { mayEdit })}
+              </HumText>
+            </PanelRow>
+            {note}
+          </Section>
           {add ? <View style={ios ? null : styles.margin}>{add}</View> : null}
         </>
       ) : (
         <>
-          <View style={[edge, styles.gap]}>
-            <HumText type="body" color={colors.textSecondary}>
-              {defaultPmText.intro(type.name, { phone: true })}
-            </HumText>
-            <HumText
-              type="body"
-              color={colors.textPrimary}
-              style={styles.medium}
-            >
-              {defaultPmText.startingPoints()}
-            </HumText>
-          </View>
           <Section>
+            <PanelRow key="intro" style={styles.wordsRow}>
+              <HumText
+                type="body"
+                text={roles.rowMeta}
+                color={colors.textSecondary}
+              >
+                {defaultPmText.intro(type.name, { phone: true })}
+              </HumText>
+              <HumText
+                type="body"
+                text={roles.rowMeta}
+                color={colors.textPrimary}
+                style={styles.medium}
+              >
+                {defaultPmText.startingPoints()}
+              </HumText>
+            </PanelRow>
             {visible.map((pm) => {
               const index = pms.indexOf(pm);
               const { interval, lead, steps } = defaultPmSchedule(pm);
@@ -196,15 +218,11 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   medium: { fontWeight: "500" },
   section: { gap: spacing.md },
-  block: { paddingHorizontal: spacing.lg },
-  gap: { gap: spacing.sm },
-  margin: { marginHorizontal: spacing.lg },
-  noteRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.md,
-    minHeight: 56,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+  words: { gap: spacing.sm },
+  wordsRow: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: spacing.sm,
   },
+  margin: { marginHorizontal: spacing.lg },
 });

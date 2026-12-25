@@ -7,8 +7,6 @@ import type {
   PmRecoveryReviewRequest,
 } from "@hum/session";
 import * as session from "@hum/session";
-import { dayText } from "../src/pm-compliance/copy.ts";
-import { calendarDay } from "../src/pm-compliance/model.ts";
 import { recoveryPlanApi } from "../src/pm-compliance/recovery-plan-api.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 
@@ -59,7 +57,7 @@ const stub = (name: string) =>
   })[name];
 const parts = [
   "ChoiceField",
-  "DateTimePicker",
+  "DateField",
   "Field",
   "FieldGroup",
   "FormSheet",
@@ -86,8 +84,6 @@ function sheet(api: PmRecoveryPlanApi, online = true) {
       ...session,
       t,
       words,
-      dayText,
-      calendarDay,
       KEEP: "keep",
       NONE: "none",
       choiceValue: choice,

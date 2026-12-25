@@ -536,7 +536,8 @@ input.hum-input[type="search"] {
     .cl-panel,
     .co-section,
     .comment-compose,
-    .part-issue-form
+    .part-issue-form,
+    .role-editor
   ).is-busy
   :is(:disabled, [data-disabled]),
 :is(form, dialog):has(button[aria-busy="true"])
@@ -698,6 +699,10 @@ input.hum-input[type="search"] {
 .hum-choices .shell-icon {
   flex-shrink: 0;
   color: var(--text-muted);
+}
+/* The tick of the box itself keeps the box's ink. */
+.hum-choices label > span[aria-hidden="true"] .shell-icon {
+  color: inherit;
 }
 /* A row that opens something else lines up with the options, without a circle. */
 .hum-choices .hum-choice-link {

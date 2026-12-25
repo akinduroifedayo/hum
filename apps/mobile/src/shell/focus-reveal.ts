@@ -1,5 +1,10 @@
 import { spacing } from "@hum/tokens";
-import { type ComponentRef, type RefObject, useRef } from "react";
+import {
+  type ComponentRef,
+  createContext,
+  type RefObject,
+  useRef,
+} from "react";
 import {
   Keyboard,
   type LayoutChangeEvent,
@@ -9,107 +14,118 @@ import {
   TextInput,
   type View,
 } from "react-native";
-import { revealOffset } from "../auth/look.ts";
+import { focusedLine, revealOffset } from "../auth/look.ts";
 
 type Span = { top: number; bottom: number };
 
 /** A View as its ref holds it. */
 export type ViewRef = ComponentRef<typeof View>;
 
-/** What a sheet's scroll view and the field groups in it share. */
+/**
+ * Tells the page which field to keep in view, by the view that holds its
+ * label, its box and its error: `on` as it takes focus and as it grows,
+ * off as focus leaves it.
+ */
+export const RevealField = createContext<(field: ViewRef, on: boolean) => void>(
+  () => {},
+);
+
+/** What a form's scroll view and the fields in it share. */
 export interface FocusReveal {
   /** The scroll view: set as its ref. */
   scroll: RefObject<ScrollViewInstance | null>;
-  /** A label and its field, each drawn whole together where it fits. */
-  groups: Set<RefObject<ViewRef | null>>;
+  /** What `RevealField` gives the fields in the scroll view. */
+  onField(field: ViewRef, on: boolean): void;
   /** The scroll view's onScroll: where it is. */
   onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void;
   /** The scroll view's onLayout: a body the keyboard shrank reveals. */
   onLayout(event: LayoutChangeEvent): void;
   /** The scroll view's onFocus, bubbled from a field in it. */
   onFocus(): void;
-  /** Scrolls the focused field whole into the body. */
-  reveal(): void;
 }
 
 /**
  * #824 G1: when the keyboard and the pinned bar coming into flow shrink a
- * sheet's body after a field takes focus, or the focused field grows as it is
+ * form's body after a field takes focus, or the focused field grows as it is
  * typed in, UIScrollView keeps its offset and leaves the field behind the
  * bar, and Android's ScrollView brings only the field's text line on screen,
  * flush with the bar, its row cut. So the body scrolls the field whole between
- * the top of the body and the bar, with its label when they are a group and
- * fit (#930's reveal on On the spot).
+ * the top of the body and the bar, with its label where both fit (#930's
+ * reveal on On the spot).
  *
- * On Android, only while the keyboard is up: Back hides it and leaves the
- * field focused, and the body must stay where a person scrolls it. There a
- * field taller than the body, and large text, are left to Android's own
- * scroll, which keeps the caret line on screen; and a field that takes focus
- * with the keyboard already up reveals then, as the body doesn't resize.
+ * A field that takes focus with the keyboard already up reveals then, as the
+ * body doesn't resize; an iPhone by itself brings only one-line fields into
+ * view. On Android it reveals only while the keyboard is up: Back hides it and
+ * leaves the field focused, and the body must stay where a person scrolls it.
+ * There a field taller than the body is left to Android's own scroll, which
+ * keeps the caret line on screen.
  *
  * It scrolls to a place in the content (`revealOffset`), never by a
  * distance from the last offset: the content shrinking pulls the native
  * offset in within the same commit while onScroll says so only later, and an
  * animated scroll leaves the offset behind until it lands, so a distance
- * overshoots and pushes the field or its label under the header (#930).
- * `obscured` is how much of the body's bottom the docked bar covers.
+ * overshoots and pushes the field or its label under the header (#930). For
+ * the same reason the last offset counts only as far as the content reaches
+ * now, and an iPhone is told the place also when it should be there already:
+ * where it is, nothing moves.
+ *
+ * `obscured` is how much of the body's bottom the docked bar covers, and
+ * `start` how far down the body opens.
  */
 export function useFocusReveal({
   ios,
-  large,
   reduceMotion,
   obscured,
+  start,
 }: {
   ios: boolean;
-  large: boolean;
   reduceMotion: boolean;
   obscured: number;
+  start: number;
 }): FocusReveal {
   const scroll = useRef<ScrollViewInstance | null>(null);
-  const offset = useRef(0);
+  const offset = useRef(start);
   const height = useRef<number | null>(null);
-  const groups = useRef(new Set<RefObject<ViewRef | null>>()).current;
+  const holder = useRef<ViewRef | null>(null);
   const reveal = () => {
     const input = TextInput.State.currentlyFocusedInput();
-    const content = scroll.current?.getInnerViewRef();
+    const view = scroll.current;
+    const content = view?.getInnerViewRef();
     const shows = height.current === null ? null : height.current - obscured;
-    if (!input || !content || shows === null) return;
-    if (!ios && (large || !Keyboard.isVisible())) return;
+    if (!input || !view || !content || shows === null) return;
+    if (!ios && !Keyboard.isVisible()) return;
+    const go = (field: Span, group: Span) =>
+      content.measure((_x, _y, _w, tall) => {
+        const end = Math.max(tall - (height.current ?? 0), 0);
+        const at = Math.min(offset.current, end);
+        const y = revealOffset({
+          offset: at,
+          height: shows,
+          group,
+          field,
+          margin: spacing.lg,
+        });
+        if (y !== null || ios)
+          view.scrollTo({ y: y ?? at, animated: !reduceMotion });
+      });
     input.measureLayout(
       content,
-      (_x, top, _w, h) => {
-        if (!ios && h > shows) return;
-        const field = { top, bottom: top + h };
-        const go = (group: Span) => {
-          const y = revealOffset({
-            offset: offset.current,
-            height: shows,
-            group,
-            field,
-            margin: spacing.lg,
-          });
-          if (y !== null)
-            scroll.current?.scrollTo({ y, animated: !reduceMotion });
-        };
-        const around = [...groups].flatMap((g) => g.current ?? []);
-        if (around.length === 0) return go(field);
-        // The label goes with the field only in the field's own group.
-        let left = around.length;
-        let group: Span = field;
-        const done = () => {
-          left -= 1;
-          if (left === 0) go(group);
-        };
-        for (const wrap of around)
-          wrap.measureLayout(
-            content,
-            (_wx, y, _ww, wh) => {
-              if (field.top >= y - 0.5 && field.bottom <= y + wh + 0.5)
-                group = { top: y, bottom: field.bottom };
-              done();
-            },
-            done,
-          );
+      (_x, y, _w, h) => {
+        // The box's line is drawn around what is typed in.
+        const field = { top: y - focusedLine, bottom: y + h + focusedLine };
+        if (!ios && field.bottom - field.top > shows) return;
+        const alone = () => go(field, field);
+        if (!holder.current) return alone();
+        holder.current.measureLayout(
+          content,
+          (_hx, top, _hw, tall) => {
+            const bottom = top + tall;
+            if (top > y + 1 || bottom < y + h - 1) return alone();
+            // Too tall together: the label and the box, without the help.
+            go(field, { top, bottom: tall > shows ? field.bottom : bottom });
+          },
+          alone,
+        );
       },
       // A focused field outside the body (a composer under it) stays put.
       () => {},
@@ -117,7 +133,13 @@ export function useFocusReveal({
   };
   return {
     scroll,
-    groups,
+    onField: (field, on) => {
+      const known = holder.current === field;
+      if (on) holder.current = field;
+      else if (known) holder.current = null;
+      // One already in use that says so again has grown.
+      if (on && (known || Keyboard.isVisible())) reveal();
+    },
     onScroll: (event) => {
       offset.current = event.nativeEvent.contentOffset.y;
     },
@@ -126,8 +148,7 @@ export function useFocusReveal({
       reveal();
     },
     onFocus: () => {
-      if (!ios) reveal();
+      if (Keyboard.isVisible()) reveal();
     },
-    reveal,
   };
 }

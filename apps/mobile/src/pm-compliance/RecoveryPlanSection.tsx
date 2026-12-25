@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Section, Segments, SkeletonRows } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
-import { usePad } from "../pms/PmPages";
+import { NothingRow } from "../reports/ReportParts";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
@@ -40,8 +40,6 @@ export function RecoveryPlanSection({
   onReview: (weekStart: string) => void;
   onOpenPlanner: () => void;
 }) {
-  const { colors } = useShell();
-  const pad = usePad();
   const [choice, setChoice] = useState<"this" | "next">("this");
   const weekStart = useMemo(() => {
     const thisWeek = weekStartOf(siteToday(new Date(), timeZone));
@@ -111,37 +109,37 @@ export function RecoveryPlanSection({
             onOpenPlanner={onOpenPlanner}
           />
         ))}
-      </Section>
-      <View style={[pad, styles.block]}>
         {!connected && shown ? (
-          <OfflineLines savedAt={shown.at} timeZone={timeZone} />
+          <View style={styles.row}>
+            <OfflineLines savedAt={shown.at} timeZone={timeZone} />
+          </View>
         ) : null}
         {!connected && !shown ? (
           <LoadFailed
+            inside
             title={t("mobile.pm-recovery-plan.failed")}
             body={t("mobile.pm-recovery-plan.offlineBody")}
           />
         ) : connected && status === "failed" ? (
           <LoadFailed
+            inside
             title={t("mobile.pm-recovery-plan.failed")}
             body={recoveryCopy.failedBody}
             onRetry={() => setAttempt((n) => n + 1)}
           />
         ) : null}
-        {line ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {line}
-          </HumText>
-        ) : null}
+        {line ? <NothingRow text={line} /> : null}
         {fits && plan?.can_apply && connected ? (
-          <PrimaryButton
-            tone="secondary"
-            label={t("mobile.pm-recovery-plan.review")}
-            disabled={status !== "ok"}
-            onPress={() => onReview(weekStart)}
-          />
+          <View style={styles.row}>
+            <PrimaryButton
+              tone="secondary"
+              label={t("mobile.pm-recovery-plan.review")}
+              disabled={status !== "ok"}
+              onPress={() => onReview(weekStart)}
+            />
+          </View>
         ) : null}
-      </View>
+      </Section>
       {connected && !plan && status === "loading" ? (
         <SkeletonRows rows={3} />
       ) : null}
@@ -158,7 +156,7 @@ function PlanRow({
   rank: number;
   onOpenPlanner: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, type } = useShell();
   const { meta, outcome } = recoveryPlanLines(job, rank);
   const facts = [...(job.code ? [job.code] : []), ...meta];
   const late =
@@ -172,17 +170,31 @@ function PlanRow({
         )}
         style={styles.row}
       >
-        <HumText type="row-title" color={colors.textPrimary}>
+        <HumText
+          type="row-title"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+        >
           {job.title}
         </HumText>
-        <MetaLine parts={facts} type="meta" color={colors.textSecondary} />
+        <MetaLine
+          parts={facts}
+          type="meta"
+          color={colors.textSecondary}
+          style={type.rowMeta}
+        />
         <View style={styles.inline}>
           <Icon
             name={job.outcome.kind === "slot" ? "calendar" : "pm-schedule"}
             size={16}
             color={colors.textPrimary}
           />
-          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            color={colors.textPrimary}
+            style={styles.fill}
+          >
             {outcome}
           </HumText>
         </View>
@@ -196,7 +208,12 @@ function PlanRow({
           style={[styles.inline, styles.link]}
         >
           <Icon name="planner-week" size={16} color={colors.textSecondary} />
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          <HumText
+            type="body"
+            text={type.fact}
+            color={colors.textPrimary}
+            style={styles.strong}
+          >
             {t("mobile.pm-recovery-plan.openPlanner")}
           </HumText>
           <Icon name="chevron-right" size={15} color={colors.textSecondary} />
@@ -210,7 +227,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  block: { gap: spacing.md },
   row: {
     gap: spacing.unit,
     paddingHorizontal: spacing.lg,

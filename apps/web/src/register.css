@@ -496,15 +496,6 @@
 .shell .settings-head {
   padding-block: 20px 12px;
 }
-.shell
-  :is(
-    .person-avatar.is-page.is-active,
-    .person-row[aria-current="true"] .person-avatar.is-active,
-    .site-tile.is-strong
-  ) {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-}
 @media (hover: hover) and (pointer: fine) {
   .shell .ai-section-link:hover {
     background: var(--bg-elevated);
@@ -907,7 +898,7 @@ hr.list-divider {
   font-weight: 620;
 }
 .shell .can-do li {
-  line-height: 1.4;
+  line-height: 20px;
   padding-block: 3px;
 }
 .shell .can-do > div {

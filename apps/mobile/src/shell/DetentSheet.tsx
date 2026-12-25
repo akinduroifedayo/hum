@@ -23,11 +23,9 @@ import {
   ScrollView,
   type ScrollViewInstance,
   type ScrollViewProps,
-  type StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from "react-native";
 import {
   GestureDetector,
@@ -69,6 +67,7 @@ import {
 } from "./detent-sheet.ts";
 import {
   type FocusReveal,
+  RevealField,
   useFocusReveal,
   type ViewRef,
 } from "./focus-reveal.ts";
@@ -80,7 +79,13 @@ import { useShell } from "./ui";
 
 /** Closes the sheet the way Cancel does: it leaves, then `onClose` runs. */
 export interface DetentSheetHandle {
-  dismiss(): void;
+  /**
+   * `then` opens the window the sheet makes way for. It runs after `onClose`,
+   * once the sheet's own window has gone: an iPhone refuses a window over one
+   * that is still leaving, and never asks again. A sheet that stays, or was
+   * leaving already, never runs it.
+   */
+  dismiss(then?: () => void): void;
 }
 
 /** What the sheet's scroll view spreads so the sheet knows when it is at its top. */
@@ -110,10 +115,10 @@ export function useSheetScroll(): SheetScrollProps {
 const FieldReveal = createContext<FocusReveal | null>(null);
 
 /**
- * A scroll view that tells its DetentSheet when it is at its top. It keeps a
- * focused field whole above the keyboard's pinned bar (#824 G1,
- * `useFocusReveal`); `obscured` is the docked bar's clearance, when it has
- * one.
+ * The scroll view of a form, in a DetentSheet or on a page of its own. It
+ * keeps the focused field whole above the keyboard's pinned bar, with its
+ * label (#824 G1, `useFocusReveal`); `obscured` is the docked bar's
+ * clearance, when it has one. It tells its DetentSheet when it is at its top.
  */
 export function SheetScrollView({
   ref,
@@ -128,12 +133,12 @@ export function SheetScrollView({
   obscured?: number | null;
 }) {
   const sheet = useSheetScroll();
-  const { platform, fontScale, reduceMotion } = useShell();
+  const { platform, reduceMotion } = useShell();
   const reveal = useFocusReveal({
     ios: platform === "ios",
-    large: fontScale >= largeTextScale,
     reduceMotion,
     obscured: obscured ?? 0,
+    start: props.contentOffset?.y ?? 0,
   });
   // At half the content can't scroll: the sheet shows its top (G1 States;
   // #824 G1, design ruling 7654506274), however far it was scrolled at full.
@@ -165,42 +170,11 @@ export function SheetScrollView({
           onFocus?.(event);
         }}
       >
-        {children}
+        <RevealField.Provider value={reveal.onField}>
+          {children}
+        </RevealField.Provider>
       </ScrollView>
     </FieldReveal.Provider>
-  );
-}
-
-/**
- * A label and its field in a SheetScrollView: revealed together where they
- * fit, and again as the field grows while it is typed in.
- */
-export function SheetFieldGroup({
-  style,
-  children,
-}: {
-  style?: StyleProp<ViewStyle>;
-  children: ReactNode;
-}) {
-  const reveal = useContext(FieldReveal);
-  const wrap = useRef<ViewRef>(null);
-  const groups = reveal?.groups;
-  useEffect(() => {
-    if (!groups) return;
-    groups.add(wrap);
-    return () => {
-      groups.delete(wrap);
-    };
-  }, [groups]);
-  return (
-    <View
-      ref={wrap}
-      collapsable={false}
-      style={style}
-      onLayout={() => reveal?.reveal()}
-    >
-      {children}
-    </View>
   );
 }
 
@@ -324,6 +298,8 @@ export function DetentSheet({
   const at = useRef<Detent>(first.detent);
   const leaving = useRef(false);
   const [gone, setGone] = useState(false);
+  const opens = useRef<(() => void) | undefined>(undefined);
+  const [away, setAway] = useState(false);
   const top = useSharedValue(
     !first.waits && (reduceMotion || first.skipOpeningSpring)
       ? tops[first.detent]
@@ -395,7 +371,15 @@ export function DetentSheet({
     Keyboard.dismiss();
   };
 
-  const finish = () => onClose();
+  const over = () => {
+    onClose();
+    opens.current?.();
+  };
+  // Only an iPhone says when a window has gone, and only it needs to be asked.
+  const finish = () => {
+    if (ios && opens.current) setAway(true);
+    else over();
+  };
   /** Moves the top edge to `y`; `done` runs once it is there. */
   const land = (y: number, done?: () => void) => {
     landed.current = y;
@@ -428,11 +412,12 @@ export function DetentSheet({
       ),
     );
   };
-  const go = (to: Detent | "close") => {
+  const go = (to: Detent | "close", then?: () => void) => {
     if (leaving.current) return;
     if (waiting) setWaiting(false);
     if (to === "close" && (mayClose?.() ?? true)) {
       leaving.current = true;
+      opens.current = then;
       setGone(true);
       Keyboard.dismiss();
       land(tops.closed, finish);
@@ -448,7 +433,7 @@ export function DetentSheet({
     }
     land(tops[next]);
   };
-  useImperativeHandle(ref, () => ({ dismiss: () => go("close") }));
+  useImperativeHandle(ref, () => ({ dismiss: (then) => go("close", then) }));
   // Null: it never measured, and the sheet opens as though it had none.
   const place = (fieldBottom: number | null, barHeight: number) => {
     if (leaving.current) return;
@@ -596,7 +581,8 @@ export function DetentSheet({
 
   return (
     <Modal
-      visible
+      visible={!away}
+      onDismiss={over}
       transparent
       animationType="none"
       statusBarTranslucent
@@ -684,6 +670,11 @@ export function DetentSheet({
       </GestureHandlerRootView>
     </Modal>
   );
+}
+
+/** A screen over the sheet: its body scrolls by itself, not with the sheet. */
+export function OverSheet({ children }: { children: ReactNode }) {
+  return <SheetScroll.Provider value={null}>{children}</SheetScroll.Provider>;
 }
 
 const styles = StyleSheet.create({

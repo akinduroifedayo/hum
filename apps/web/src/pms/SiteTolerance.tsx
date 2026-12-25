@@ -5,6 +5,7 @@ import { createPmsApi } from "../pms-api.ts";
 import { problemText } from "../pms-copy.ts";
 import { pmFailure } from "../pms-model.ts";
 import { TryAgain } from "../shell/States.tsx";
+import { sitesCopy } from "../sites-copy.ts";
 
 const api = createPmsApi();
 
@@ -54,8 +55,8 @@ export function SiteTolerance({
 
   if (share === null)
     return loadFailed ? (
-      <div className="pm-site-tolerance">
-        <p className="panel-note">{t("web.pms.siteToleranceLoadFailed")}</p>
+      <div className="site-limit-failed">
+        <p>{t("web.pms.siteToleranceLoadFailed")}</p>
         <TryAgain onClick={() => setAttempt((n) => n + 1)} />
       </div>
     ) : null;
@@ -101,16 +102,22 @@ export function SiteTolerance({
 
   const help = "pm-site-tolerance-help";
   const errorId = "pm-site-tolerance-error";
+  const reason =
+    busy || error
+      ? null
+      : !online
+        ? sitesCopy.offlineBody
+        : next === null
+          ? problemText("tolerance_share", "share_out_of_range", null)
+          : changed
+            ? null
+            : sitesCopy.nothingToSave;
   return (
-    <form
-      className="pm-site-tolerance"
-      noValidate
-      onSubmit={(e) => void save(e)}
-    >
+    <form className="site-limit" noValidate onSubmit={(e) => void save(e)}>
       <label className="hum-label" htmlFor="pm-site-tolerance">
         {t("web.pms.siteTolerance")}
       </label>
-      <div className="pm-site-tolerance-row">
+      <div className="site-limit-control">
         <input
           id="pm-site-tolerance"
           className="hum-input"
@@ -132,13 +139,16 @@ export function SiteTolerance({
         >
           {t("web.pms.saveDefault")}
         </button>
+        <p className="site-limit-reason" role="status">
+          {reason}
+        </p>
       </div>
       {error ? (
         <p id={errorId} className="hum-field-error" role="alert">
           {error}
         </p>
       ) : null}
-      <p id={help} className="at-help">
+      <p id={help} className="site-limit-help">
         {t("web.pms.siteToleranceHelp")}
       </p>
     </form>

@@ -129,8 +129,8 @@ export function PhonePurchaseAllocations({
   function setFields(id: string, rows: AllocationLineDraft[]) {
     setDraft((current) => ({ ...current, [id]: rows }));
     setInvalid(undefined);
-    // Orders nobody knows the end of stay locked until the requests are read.
-    setFailed((now) => (now === "unreachable" ? now : undefined));
+    // What did not load, or may have been saved, still has to be read again.
+    setFailed((now) => (now === "refused" ? undefined : now));
   }
   async function submit() {
     if (

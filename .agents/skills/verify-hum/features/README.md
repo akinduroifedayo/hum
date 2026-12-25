@@ -9,11 +9,26 @@ Start with [launch, doctor, controls and evidence](../SKILL.md). These journeys 
 | sam.kim@example.test | Sam Kim, Supervisor |
 | dana.reyes@example.test | Dana Reyes, Technician |
 | luis.ortega@example.test | Luis Ortega, Storekeeper |
+| marco.velez@example.test | Marco Vélez, Team lead |
+| ahmed.siddiqui@example.test | Ahmed Siddiqui, Technician |
+| mei.tanaka@example.test | Mei Tanaka, Manager |
+| owen.clarke@example.test | Owen Clarke, Requester |
 
 Two fixture modes cover states the full fixture can't reach:
 
 - **Checklist not yet on the phone:** the fixture adds `Inspect palletizer PZ-1 guards` (Dana leads) with no checklist. Let the phone sync it, then run the fixture again with `--add-checklist`. Answer the phone's next `POST /api/sync/pull` with HTTP 400 `{"error":"cursor_refused","sites":["<D02 id>"]}` so it downloads D02 again, and fail that pull (HTTP 503, or go offline). The order stays on screen and its checklist is not known yet: online it shows Couldn’t load checklist, offline No connection. Let the pull through and the three steps fill in.
 - **Empty Audit trail:** on a new database, run the fixture with `--empty-company` instead. It does the first run only (Ada Admin, D02) and removes that run's audit entries, so the Audit trail starts empty, company-wide entries included. Don't run the full fixture on that database afterwards.
+
+Start the launcher with `HUM_FIXTURE` set to add records to the full fixture. One run takes one mode:
+
+| `HUM_FIXTURE` | Adds |
+| --- | --- |
+| `pms` | Calendar PMs in many states, and Hana Kowalczyk (Viewer). See [PMs](pms.md). |
+| `meter-pms` | Meters, readings and meter PMs. See [Meters](meters.md). |
+| `batch`, `empty-audit` | [Batch seeds](batch-seeds.md) |
+| `demo` | The [Milestone 2 journey](m2-journey.md) company |
+
+On web, wait for a page's own controls before acting: an asset has loaded when `Edit` shows, and the Audit trail when its rows do. Once a second site exists, people with access to both land on `Choose a site` after signing in.
 
 Start each journey on the named site and check the role before acting. On a phone, "site sheet" means the control labelled `Dallas Plant 02, site and account`. When a web tray is collapsed, open the named tray to reveal its controls. Use a separate signed-in session for a second actor. Read API receipts from the authenticated local installation, substituting IDs returned by Hum. Keep action, result and receipt evidence per platform. If a prerequisite fails, record that failure and the entry point affected.
 
@@ -32,6 +47,11 @@ Start each journey on the named site and check the role before acting. On a phon
 | [Audit trail](audit-trail.md) | Trace an edit from record Activity to the ledger and CSV |
 | [AI settings](ai-settings.md) | Inspect site controls and the persisted provider mode |
 | [Work orders](work-orders.md) | Create work on the motor and advance its status |
+| [PMs](pms.md) | Create a PM, check its due dates, skip a cycle and switch it off |
+| [Meters](meters.md) | Record a reading and decide one that needs checking |
+| [Parts](parts.md) | Add a part and bin, count it, issue it and read the balance back |
+| [Purchasing](purchasing.md) | Take a request through approval to a purchase order |
+| [Notifications](notifications.md) | Read a notification and change one push setting |
 | [Batch seeds](batch-seeds.md) | Extra records for device check batches: a checklist that arrives late, an empty Audit trail, a locked person, all four asset states, long names, locked and draft weeks |
 | [Milestone 5 checks](m5-reports-and-home.md) | Build, publish and drill into a report, then check drafts, snapshots, delivery, Home by role, Ask Hum and the phone’s Reports |
 | [Milestone 2 journey](m2-journey.md) | The #179 work check: QR report to guest job to close, on one demo company, with web stage scripts |

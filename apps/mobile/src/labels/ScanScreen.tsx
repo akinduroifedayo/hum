@@ -172,6 +172,7 @@ export function ScanScreen({
         presentationStyle="fullScreen"
         onRequestClose={close}
       >
+        <StatusBar style="light" />
         <ScannerBar siteName={siteName} onClose={close} />
         <ScrollView
           style={[styles.fill, { backgroundColor: colors.canvas }]}

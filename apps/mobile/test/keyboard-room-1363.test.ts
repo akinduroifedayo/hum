@@ -137,6 +137,29 @@ describe("a sheet with the keyboard up", () => {
     }
   });
 
+  it("and the sheets with fields on several lines bring them above it", () => {
+    // React Native does so for fields of one line only. The shared scroll view
+    // does it for the rest, and is told what the button's bar takes.
+    const read = (file: string) =>
+      readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+    for (const [file, tag] of [
+      ["asset-types/ui.tsx", "<SheetScrollView\n"],
+      ["work-orders/HoldSection.tsx", "<SheetScrollView\n"],
+      ["work-orders/WorkOrdersScreen.tsx", "<SheetScrollView\n"],
+      [
+        "work-orders/PlannerWeekScreen.tsx",
+        "<SheetScrollView\n ref={placeBody}\n obscured={clearance}\n",
+      ],
+    ] as const)
+      assert.ok(read(file).replace(/\n\s+/g, "\n ").includes(tag), file);
+    // The Inbox's pages scroll with the tab, which leaves the keyboard room.
+    assert.ok(
+      /automaticallyAdjustKeyboardInsets=\{\s*tab === "reports" \|\| inboxDetail\s*\}/.test(
+        read("shell/PhoneShell.tsx"),
+      ),
+    );
+  });
+
   it("is made in one place: no new file takes React Native's own view", () => {
     // It measures from the sheet's top, so an iPhone sheet falls short by its
     // offset. These draw over the whole window, are Android's, or move with
@@ -149,7 +172,6 @@ describe("a sheet with the keyboard up", () => {
       "locations/LocationForm.tsx",
       "pms/PmForm.tsx",
       "shell/keyboard-room.tsx",
-      "sites/SiteForm.tsx",
       "work-orders/HoldSection.tsx",
     ];
     const src = new URL("../src/", import.meta.url);

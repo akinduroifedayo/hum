@@ -201,11 +201,14 @@ describe("agent screen (#571)", () => {
   });
 
   it("says when each key was last used", () => {
-    assert.equal(model.keyLastUsed(key({}), TZ, NOW), "…7Q2m · 09:12");
-    assert.equal(
-      model.keyLastUsed(key({ last_used_at: null }), TZ, NOW),
-      "…7Q2m · Not used yet",
-    );
+    assert.deepEqual(model.keyLastUsed(key({}), TZ, NOW), {
+      ending: "…7Q2m",
+      used: "09:12",
+    });
+    assert.deepEqual(model.keyLastUsed(key({ last_used_at: null }), TZ, NOW), {
+      ending: "…7Q2m",
+      used: "Not used yet",
+    });
   });
 
   it("says who revoked the last key and that its calls are refused", () => {

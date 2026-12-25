@@ -12,8 +12,6 @@ import {
   AccessibilityInfo,
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -36,7 +34,10 @@ import type { PmsApi } from "../pms/api.ts";
 import { siteSaveSteps } from "../pms/model.ts";
 import { SiteTolerance, useSiteTolerance } from "../pms/SiteTolerance";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
+import { KeyboardRoom } from "../shell/keyboard-room";
+import { screenMargin } from "../shell/layout.ts";
 import { useShell } from "../shell/ui";
 import type { SitesApi } from "./api.ts";
 import { showDiscardSheet } from "./ask-discard";
@@ -192,6 +193,7 @@ export function SiteForm({
     <BarButton
       label={siteForm.save}
       strong
+      link
       align="end"
       disabled={!connected || saving}
       onPress={save}
@@ -248,17 +250,14 @@ export function SiteForm({
         trailing={saveButton}
       />
       {connected ? null : <NoConnectionBanner />}
-      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+      <KeyboardRoom>
         <BusyForm value={saving}>
-          <ScrollView
+          <SheetScrollView
             keyboardDismissMode={ios ? "interactive" : "on-drag"}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.body,
-              {
-                paddingHorizontal: spacing.lg,
-                paddingBottom: bottomInset + spacing["2xl"],
-              },
+              { paddingBottom: bottomInset + spacing["2xl"] },
             ]}
           >
             {status.kind === "failed" ? (
@@ -303,9 +302,9 @@ export function SiteForm({
             {isNew ? <Footnote>{siteForm.adminNote}</Footnote> : null}
             <SiteTolerance tolerance={siteTolerance} />
             <SiteLimits limits={siteLimits} />
-          </ScrollView>
+          </SheetScrollView>
         </BusyForm>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
       <Picker
         visible={picking !== null}
         title={picking === "currency" ? siteForm.currency : siteForm.timeZone}
@@ -326,6 +325,9 @@ export function SiteForm({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  body: { gap: spacing.xl, paddingTop: spacing.xl },
+  body: {
+    gap: spacing.xl,
+    paddingTop: spacing.xl,
+    paddingHorizontal: screenMargin,
+  },
 });

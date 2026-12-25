@@ -199,6 +199,8 @@ export interface Scene {
   grabber(): Drawn;
   /** Presses the element with this label (`label` or accessibilityLabel). */
   press(label: string): Drawn;
+  /** An iPhone says a window told to go has gone; Android never says so. */
+  windowGone(): Drawn;
   /** Scrolls the body to `y`, as a person's drag does; never at half. */
   scrollTo(y: number): Drawn;
   /**
@@ -267,6 +269,7 @@ export function reportScene({
 }): Scene {
   let activatePan: () => void;
   let panTouch: (down: boolean) => void;
+  let window: { visible?: boolean; onDismiss?: () => void } = {};
   const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
   let closes = 0;
@@ -281,15 +284,17 @@ export function reportScene({
   };
   const SafeAreaInsetsContext = context<typeof insets>(insets);
   // DetentSheet's opening (what its first field reports to) and its scroll
-  // view's focus reveal (what a field group registers with), #824 G1.
+  // view's focus reveal (what a field in use tells), #824 G1.
   const SheetOpening = context<unknown>(null);
   const FieldReveal = context<unknown>(null);
+  const RevealField = context<unknown>(() => {});
   const contexts = [
     SheetScroll,
     BarScope,
     SafeAreaInsetsContext,
     SheetOpening,
     FieldReveal,
+    RevealField,
   ];
   const placed: { top: number; opacity: number }[] = [];
   // The inputs drawn, by accessibility label; the focused one; the body's
@@ -298,7 +303,11 @@ export function reportScene({
     string,
     {
       host: HostRef;
-      props: { onFocus?: () => void; onChangeText?: (s: string) => void };
+      props: {
+        onFocus?: () => void;
+        onBlur?: () => void;
+        onChangeText?: (s: string) => void;
+      };
     }
   >();
   let focused: string | null = null;
@@ -380,11 +389,13 @@ export function reportScene({
       setAccessibilityFocus: () => {},
     },
     SheetScroll,
+    // A page of its own, outside a DetentSheet, scrolls like any page.
+    outsideSheet: { scrollEnabled: true, onScroll: () => {} },
     BarScope,
     SheetOpening,
     FieldReveal,
-    // The auth screens' own reveal and text cap: a sheet sets neither.
-    RevealField: { current: () => {} },
+    RevealField,
+    // The auth screens' own text cap: a sheet sets none.
     TextScaleOverride: { current: undefined },
     ...(firstFieldMeasures
       ? {}
@@ -446,8 +457,15 @@ export function reportScene({
     Stop: () => h("View"),
     Rect: () => h("View"),
     Image: (props: { style: unknown }) => h("View", { style: props.style }),
-    // The DetentSheet's transparent Modal fills the window.
-    Modal: function Modal(props: { children: unknown }) {
+    // The DetentSheet's transparent Modal fills the window. Told to go, an
+    // iPhone's stays until `windowGone`; Android's goes at once.
+    Modal: function Modal(props: {
+      visible?: boolean;
+      onDismiss?: () => void;
+      children: unknown;
+    }) {
+      window = props;
+      if (props.visible === false && !ios) return null;
       return h("View", {
         style: { width: phone.width, height: phone.height },
         children: props.children,
@@ -471,9 +489,11 @@ export function reportScene({
       onScroll?: (e: unknown) => void;
       onFocus?: () => void;
       scrollEnabled?: boolean;
+      contentOffset?: { y: number };
       ref?: unknown;
     }) {
-      const [offset, setOffset] = standInHooks.useState(0) as [
+      const opensAt = props.contentOffset?.y ?? 0;
+      const [offset, setOffset] = standInHooks.useState(opensAt) as [
         number,
         (n: number) => void,
       ];
@@ -490,7 +510,7 @@ export function reportScene({
         } | null;
       };
       was.current ??= {
-        offset: 0,
+        offset: opensAt,
         height: null,
         content: null,
         field: 0,
@@ -651,6 +671,7 @@ export function reportScene({
         value?: string;
         multiline?: boolean;
         onFocus?: () => void;
+        onBlur?: () => void;
         onChangeText?: (s: string) => void;
       }) {
         const host = standInHooks.useRef(null) as HostRef;
@@ -783,6 +804,13 @@ export function reportScene({
       (part.props.onPress as () => void)();
       return show();
     },
+    windowGone() {
+      current();
+      if (!ios || window.visible !== false)
+        throw new Error("the window is still up");
+      window.onDismiss?.();
+      return show();
+    },
     scrollTo(y) {
       current();
       if (!scroller?.scrollEnabled)
@@ -803,7 +831,9 @@ export function reportScene({
     },
     blur() {
       current();
+      const input = focusedInput();
       focused = null;
+      input?.props.onBlur?.();
       return show();
     },
     type(text) {

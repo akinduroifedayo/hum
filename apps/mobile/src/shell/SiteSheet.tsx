@@ -63,11 +63,7 @@ export function SheetSection({
       ) : null}
       <Panel>{children}</Panel>
       {foot ? (
-        <HumText
-          type="body"
-          color={colors.textSecondary}
-          style={styles.sectionFoot}
-        >
+        <HumText type="body" color={colors.textSecondary}>
           {foot}
         </HumText>
       ) : null}
@@ -290,7 +286,8 @@ function Row({
 
 /**
  * The #48 sheet's rows: the person, then the site, manage and account groups.
- * The sheet draws them, and so does `More` (#857), after its tab rows (`lead`).
+ * The sheet draws them, and so does `More` (#857), with its tab rows (`lead`)
+ * under the person.
  */
 export function SheetRows({
   session,
@@ -303,7 +300,7 @@ export function SheetRows({
 }: {
   session: Session;
   typesCount: number | null;
-  /** Sections drawn above the person's row. */
+  /** Sections drawn between the person and the groups. */
   lead?: ReactNode;
   onSelectSite: (siteCode: string) => void;
   onOpenScreen: (id: ScreenId) => void;
@@ -316,7 +313,6 @@ export function SheetRows({
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
   return (
     <View style={styles.rows}>
-      {lead}
       <SheetSection title={null}>
         <SheetButton
           label={session.person.name}
@@ -333,6 +329,7 @@ export function SheetRows({
           onPress={() => onMessage(comingLater.account)}
         />
       </SheetSection>
+      {lead}
       {groups.map((group) => (
         <SheetSection
           key={group.id}
@@ -472,7 +469,7 @@ export function SiteSheet({
             >
               <HumText
                 type="body-large"
-                color={colors.textPrimary}
+                color={colors.link}
                 maxScale={1}
                 style={styles.doneText}
               >
@@ -547,7 +544,6 @@ const styles = StyleSheet.create({
   rows: { gap: spacing["2xl"] },
   section: { gap: spacing.sm },
   insetSection: { marginHorizontal: spacing.lg },
-  sectionFoot: { paddingHorizontal: spacing.unit },
   row: {
     flexDirection: "row",
     alignItems: "center",

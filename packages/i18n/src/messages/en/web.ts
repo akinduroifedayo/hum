@@ -3340,6 +3340,7 @@ export const web = {
   "web.people-copy.peopleCopy.guestNewEndDate": "New end date",
   "web.people-copy.peopleCopy.guestNewEndDateHelp":
     "Restoring needs an end date of today or later at this site.",
+  "web.people-copy.peopleCopy.nothingToSave": "Nothing to save yet.",
   "web.people-copy.peopleCopy.unlockNow": "Unlock now",
   "web.people-copy.peopleCopy.unlockSooner":
     "An Admin for all of {first}’s sites can unlock it sooner.",
@@ -4247,7 +4248,6 @@ export const web = {
   "web.sites-copy.sitesCopy.onlySiteBody":
     "Add a site when you run more than one plant. Each site keeps its own assets, people, time zone and currency.",
   "web.sites-copy.sitesCopy.loading": "Loading sites",
-  "web.sites-copy.sitesCopy.tryAgain": "Try again",
   "web.sites-copy.sitesCopy.loadNoConnection":
     "Sites need a connection to load. Check Wi-Fi or the network, then try again.",
   "web.sites-copy.sitesCopy.newSiteTitle": "New site",
@@ -4269,6 +4269,7 @@ export const web = {
   "web.sites-copy.sitesCopy.saving": "Saving…",
   "web.sites-copy.sitesCopy.offlineTitle": "No connection.",
   "web.sites-copy.sitesCopy.offlineBody": "Sites need a connection to change.",
+  "web.sites-copy.sitesCopy.nothingToSave": "Nothing to save yet.",
   "web.sites-copy.sitesCopy.codeTaken": "another site",
   "web.sites-copy.sitesCopy.codeTaken.2":
     "{code} is already used by {value}. Choose another code.",
