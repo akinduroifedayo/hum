@@ -33,20 +33,25 @@ export function GuestAccount({
   );
   return (
     <View style={styles.stack}>
-      <Section flush title={guestAccount.title} foot={guestAccount.boundary}>
-        <PanelRow style={styles.name}>
-          <HumText
-            type="body-large"
-            text={type.rowTitle}
-            color={colors.textPrimary}
-          >
-            {session.person.name}
-          </HumText>
-          <Tag label={guestAccount.badge} />
-        </PanelRow>
-        {fact(guestAccount.site(currentSite(session).name))}
-        {fact(guestAccount.endsOn(dayWithYear(session.guest.ends_on)))}
-      </Section>
+      <View style={styles.account}>
+        <Section flush title={guestAccount.title}>
+          <PanelRow style={styles.name}>
+            <HumText
+              type="body-large"
+              text={type.rowTitle}
+              color={colors.textPrimary}
+            >
+              {session.person.name}
+            </HumText>
+            <Tag label={guestAccount.badge} />
+          </PanelRow>
+          {fact(guestAccount.site(currentSite(session).name))}
+          {fact(guestAccount.endsOn(dayWithYear(session.guest.ends_on)))}
+        </Section>
+        <HumText type="body" color={colors.textSecondary}>
+          {guestAccount.boundary}
+        </HumText>
+      </View>
       <PrimaryButton
         label={guestAccount.signOut}
         tone="secondary"
@@ -58,6 +63,7 @@ export function GuestAccount({
 
 const styles = StyleSheet.create({
   stack: { gap: spacing.xl },
+  account: { gap: spacing.sm },
   name: { flexWrap: "wrap", columnGap: spacing.sm, rowGap: 2 },
   fact: { flex: 1 },
 });
