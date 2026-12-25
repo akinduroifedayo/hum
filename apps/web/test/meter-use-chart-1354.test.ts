@@ -334,6 +334,11 @@ describe("the look of Use per day (#1354)", () => {
     ] as const)
       assert.equal(forced(drawn).background, colour, drawn);
     assert.equal(
+      forced(".meter-average > span")["-webkit-text-stroke"],
+      "0",
+      "the average's words, not a blot of their own outline",
+    );
+    assert.equal(
       forced(".meter-day[data-chosen]").outline,
       "1px solid CanvasText",
     );
