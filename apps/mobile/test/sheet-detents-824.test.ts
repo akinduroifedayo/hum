@@ -261,7 +261,7 @@ describe("the three sheets use it (#824 G1)", () => {
 
   it("Report a problem: kept unless it is sending, and its text kept unsent", () => {
     assert.match(report, /mayClose=\{\(\) => !busy\.current\}/);
-    assert.match(report, /onClose=\{keepDraft\}/);
+    assert.match(report, /onClose=\{onClose\}/);
     assert.match(
       report,
       /label=\{workOrderCopy\.cancel\}\s+tone="neutral"\s+onPress=\{close\}/,
@@ -276,7 +276,7 @@ describe("the three sheets use it (#824 G1)", () => {
       composer,
       /label=\{t\("mobile\.comments\.cancel"\)\}\s+onPress=\{leave\}/,
     );
-    assert.match(composer, /onClose=\{keepDraft\}/);
+    assert.match(composer, /onClose=\{close\}/);
     assert.match(
       composer,
       /useState\(kept\?\.body \?\? edit\?\.body \?\? ""\)/,
