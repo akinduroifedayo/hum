@@ -58,7 +58,6 @@ export const sitesCopy = {
     t("web.sites-copy.sitesCopy.onlySiteTitle", { name }),
   onlySiteBody: t("web.sites-copy.sitesCopy.onlySiteBody"),
   loading: t("web.sites-copy.sitesCopy.loading"),
-  tryAgain: t("web.sites-copy.sitesCopy.tryAgain"),
   loadNoConnection: t("web.sites-copy.sitesCopy.loadNoConnection"),
 
   newSiteTitle: t("web.sites-copy.sitesCopy.newSiteTitle"),
@@ -84,6 +83,7 @@ export const sitesCopy = {
   saving: t("web.sites-copy.sitesCopy.saving"),
   offlineTitle: t("web.sites-copy.sitesCopy.offlineTitle"),
   offlineBody: t("web.sites-copy.sitesCopy.offlineBody"),
+  nothingToSave: t("web.sites-copy.sitesCopy.nothingToSave"),
   serverErrorTitle: authCopy.serverErrorTitle,
   serverErrorBody: authCopy.serverErrorBody,
   codeTaken: (code: string, by: string | null) =>

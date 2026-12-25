@@ -1,45 +1,38 @@
 import { ROLE_SUMMARIES, type Role, roleName, type Site } from "@hum/session";
-import { iconSize } from "@hum/tokens";
 import { useId } from "react";
 import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { Field } from "../auth/Field.tsx";
 import { peopleCopy } from "../people-copy.ts";
-import { Icon } from "../shell/Icon.tsx";
 
 export function SitePicker({
   value,
   sites,
+  busy = false,
   onPick,
 }: {
   value: string;
   sites: readonly Pick<Site, "id" | "code" | "name">[];
+  /** The form is on its way: the site is read, not changed. */
+  busy?: boolean;
   onPick: (siteId: string) => void;
 }) {
-  const site = sites.find((s) => s.id === value);
   return (
     <Field label={peopleCopy.site}>
       {(control) => (
-        <div className="auth-input-wrap auth-chevron add-site-picker">
-          {site ? (
-            <span className="site-tile is-strong" aria-hidden="true">
-              {site.code}
-            </span>
-          ) : null}
-          <select
-            {...control}
-            className="hum-input auth-input has-trailing"
-            value={value}
-            onChange={(e) => onPick(e.target.value)}
-          >
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <Icon id="chevron-down" size={iconSize.compact} />
-        </div>
+        <Select
+          {...control}
+          value={value}
+          disabled={busy}
+          onChange={(e) => onPick(e.target.value)}
+        >
+          {sites.map((s) => (
+            <option key={s.id} value={s.id}>
+              {`${s.name} · ${s.code}`}
+            </option>
+          ))}
+        </Select>
       )}
     </Field>
   );
@@ -56,6 +49,7 @@ export function RolePicker({
   roles,
   picked,
   notice,
+  busy = false,
   onPick,
   onRemove,
 }: {
@@ -69,6 +63,8 @@ export function RolePicker({
   picked: readonly Role[];
   /** The one line saying what the last pick cleared (#287); polite, so it is read without moving focus. */
   notice?: string | null;
+  /** The form is on its way: the picks are read, not changed. */
+  busy?: boolean;
   onPick: (role: Role) => void;
   onRemove?: () => void;
 }) {
@@ -111,7 +107,12 @@ export function RolePicker({
     </>
   );
   const remove = onRemove ? (
-    <button type="button" className="add-remove" onClick={onRemove}>
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary add-remove"
+      disabled={busy}
+      onClick={onRemove}
+    >
       {peopleCopy.remove}
     </button>
   ) : null;
@@ -123,6 +124,7 @@ export function RolePicker({
           aria-labelledby={`${headId}-title`}
           aria-describedby={`${headId}-aside`}
           name={name}
+          isDisabled={busy}
           value={[...picked]}
           onChange={(next) => {
             const role =
@@ -147,6 +149,7 @@ export function RolePicker({
       <RadioGroup
         aria-labelledby={`${headId}-title ${headId}-aside`}
         name={name}
+        isDisabled={busy}
         value={picked[0] ?? null}
         onChange={(role) => onPick(role as Role)}
       >
