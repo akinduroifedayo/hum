@@ -72,11 +72,14 @@ function windows() {
 }
 
 /** The app's own window, over a stand-in for React Native's. */
-const realWindow = () => ({
+const realWindow = (systemWindows = new Set<symbol>()) => ({
   Modal: asShipped,
   NativeModal: ({ visible = true, children }: Props) =>
     visible ? children : null,
   windowsOver: new Map(),
+  systemWindows,
+  initialWindowMetrics: null,
+  SafeAreaProvider: ({ children }: Props) => children,
 });
 
 /** A part, opened from an asset's spare parts. */
@@ -560,6 +563,78 @@ describe("a notification pressed with windows open over the shell", () => {
     const { opens, stays } = press("android", [true, true]);
     assert.equal(opens([true, true], part), "a part");
     assert.deepEqual(stays, []);
+  });
+});
+
+/** An iPhone's photo library, share sheet and menus are windows of its own. */
+describe("a notification pressed with a window of the iPhone's own up", () => {
+  it("is dropped, and opens once that window has gone", () => {
+    for (const windows of [[], [true]]) {
+      const systemWindows = new Set([Symbol("the photo library")]);
+      const stays: string[] = [];
+      const show = stage(
+        "../test/window-leaves-first-probe.tsx",
+        "PressedOver",
+        { more: ["shell/window.tsx"], extra: realWindow(systemWindows) },
+      );
+      const opens = (tap: { opens: string } | null) =>
+        heard(
+          show({
+            over: { current: null },
+            onStays: () => stays.push("dropped"),
+            windows,
+            tap,
+          }),
+        ).join();
+      opens(null);
+      assert.equal(opens(part), "nothing");
+      assert.deepEqual(stays, ["dropped"]);
+      systemWindows.clear();
+      opens(null);
+      assert.equal(opens(part), "a part");
+    }
+  });
+
+  it("leaves a purchase or transfer window up", () => {
+    const systemWindows = new Set([Symbol("a share sheet")]);
+    const over = windowOf();
+    const did: string[] = [];
+    stage("../test/window-leaves-first-probe.tsx", "NoticeInOrder", {
+      more: ["shell/window.tsx"],
+      extra: realWindow(systemWindows),
+    })({ ref: over });
+    assert.equal(leaveFor(over, did), false);
+    systemWindows.clear();
+    assert.equal(leaveFor(over, did), true);
+  });
+});
+
+/** Inside a sheet or a page the status bar is already cleared: its inset is 0. */
+describe("a window over the whole display", () => {
+  const cleared = (platform: (typeof platforms)[number], style?: string) => {
+    let measured = 0;
+    stage("shell/window.tsx", "Modal", {
+      platform,
+      extra: {
+        ...realWindow(),
+        SafeAreaProvider: ({ children }: Props) => {
+          measured++;
+          return children;
+        },
+      },
+    })({ presentationStyle: style, children: h("View") });
+    return measured > 0;
+  };
+
+  it("measures its own status bar on an iPhone, so its bar can be tapped", () => {
+    assert.equal(cleared("ios", "fullScreen"), true);
+    assert.equal(cleared("ios", "overFullScreen"), true);
+  });
+
+  it("leaves sheets, and Android's windows, as they are", () => {
+    for (const style of ["pageSheet", "formSheet", undefined])
+      assert.equal(cleared("ios", style), false, style);
+    assert.equal(cleared("android", "fullScreen"), false);
   });
 });
 

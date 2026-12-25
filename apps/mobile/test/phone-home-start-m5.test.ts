@@ -392,7 +392,12 @@ describe("a published layout's widgets", () => {
 
 for (const platform of ["ios", "android"] as const)
   describe(`${platform}: choosing how Home opens`, () => {
-    async function screen(test: TestContext, server = hum(), online = true) {
+    async function screen(
+      test: TestContext,
+      server = hum(),
+      online = true,
+      refreshNoted = false,
+    ) {
       const opened = await open(test, server);
       const spoken: string[] = [];
       const mounted = mount(
@@ -439,6 +444,7 @@ for (const platform of ["ios", "android"] as const)
               },
             },
             online,
+            refreshNoted,
             timeZone: "America/Chicago",
           }))
           .at(-1);
@@ -464,6 +470,19 @@ for (const platform of ["ios", "android"] as const)
           .map(({ props }) => String(props.children));
       return { ...opened, button, press, said, spoken };
     }
+
+    it("says it couldn't load only where Home doesn't say so already", async (test) => {
+      const refusing = () => {
+        const server = hum();
+        server.held.refuse.start = "unreachable";
+        return server;
+      };
+      const alone = await screen(test, refusing());
+      assert.deepEqual(alone.said(), [t("mobile.home.m5.start.loadFailed")]);
+      alone.button(t("mobile.home.m5.retry"));
+      const noted = await screen(test, refusing(), true, true);
+      assert.throws(noted.said, /the screen draws nothing/);
+    });
 
     it("gives this phone its own start from the layout's name", async (test) => {
       const { press, button, held, said, spoken } = await screen(test);

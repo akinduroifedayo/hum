@@ -6,6 +6,7 @@ import { Tag } from "../asset-types/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
 import { PinnedActionBar } from "../shell/pinned-bar";
+import { inSystemWindow } from "../shell/system-window.ts";
 import { HumText, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PanelRow } from "../work-orders/blocks";
@@ -17,9 +18,11 @@ import type { Chip } from "./model.ts";
  */
 export async function shareLink(url: string, title: string): Promise<boolean> {
   try {
-    const result = await Share.share(
-      { message: url, title },
-      { dialogTitle: title, subject: title },
+    const result = await inSystemWindow(() =>
+      Share.share(
+        { message: url, title },
+        { dialogTitle: title, subject: title },
+      ),
     );
     return result.action === Share.sharedAction;
   } catch {
