@@ -220,12 +220,20 @@
   background: var(--ground);
   box-shadow: 0 2px var(--link-fg);
 }
-.meter-use {
-  bottom: 0;
+.meter-use,
+.meter-break {
   left: 50%;
   width: max(1px, min(38px, 100% - max(2px, 30%)));
-  background: var(--data-series-1);
   translate: -50% 0;
+}
+.meter-use {
+  bottom: 0;
+  background: var(--data-series-1);
+}
+/* Only a column being checked has a cut. Its two sides never meet. */
+.meter-use[data-flagged],
+.meter-break {
+  min-width: 5px;
 }
 .meter-use[data-flagged] {
   background: none;
@@ -234,11 +242,17 @@
 }
 /* A cut across a column that is higher than the plot. */
 .meter-break {
-  top: 8px;
-  height: 7px;
+  top: 7px;
+  height: 10px;
+  background: var(--data-limit);
+  clip-path: polygon(0 4px, 100% 0, 100% 6px, 0 100%);
+}
+.meter-break::before {
+  position: absolute;
   background: var(--ground);
   clip-path: polygon(0 4px, 100% 0, 100% 3px, 0 100%);
-  inset-inline: 0;
+  content: "";
+  inset: 1.5px 0;
 }
 .meter-average {
   background: var(--border-control);
