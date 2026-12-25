@@ -584,7 +584,7 @@ function TabBadgeView({
       style={[
         styles.badge,
         inline && styles.inlineBadge,
-        { backgroundColor: crimson ? colors.redline : colors.textPrimary },
+        { backgroundColor: crimson ? colors.countBg : colors.textPrimary },
       ]}
     >
       <HumText
@@ -2768,6 +2768,9 @@ function Frame({
       onAsk={status.connection === "online" ? askBacklog : undefined}
     />
   ) : null;
+  const refreshNoted =
+    (status.connection === "offline" || Boolean(status.syncError)) &&
+    (roleFrame ? syncedAt !== null : Boolean(todaySource));
   const homePanels = (
     sections: readonly RoleSection[],
     edit?: ReactNode,
@@ -2779,6 +2782,7 @@ function Frame({
         session={session}
         personId={workOrders?.personId ?? ""}
         timeZone={site.time_zone}
+        refreshNoted={refreshNoted}
         online={status.connection === "online"}
         sections={sections}
         edit={edit}

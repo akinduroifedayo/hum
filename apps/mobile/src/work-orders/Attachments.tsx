@@ -1042,6 +1042,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     minHeight: phoneSizes.barButton.height,
     borderWidth: 1,
     borderRadius: phoneSizes.check.buttonRadius,

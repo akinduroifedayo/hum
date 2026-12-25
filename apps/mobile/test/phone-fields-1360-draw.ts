@@ -37,28 +37,37 @@ const fits = (height: number) =>
     return h("View", { style: { height } });
   };
 
+type Gap = {
+  title: string;
+  body?: string | null;
+  action?: string | null;
+  onPress?: () => void;
+};
+
+/** What is missing, in the bar or, at large text, on the page. */
+function BarGap({ title, body, action, onPress }: Gap) {
+  return h("View", {
+    children: [
+      h("HumText", { type: "body", children: title }),
+      body ? h("HumText", { type: "body", children: body }) : null,
+      action ? h("Press", { label: action, onPress }) : null,
+    ],
+  });
+}
+
 /** The bar under the sheet: what is missing, and the way to complete. */
 function CompleteBar({
   gap,
   disabled,
   onButton,
 }: {
-  gap: {
-    title: string;
-    body?: string | null;
-    action?: string | null;
-    onPress?: () => void;
-  } | null;
+  gap: Gap | null;
   disabled: boolean;
   onButton: () => void;
 }) {
   return h("View", {
     children: [
-      gap ? h("HumText", { type: "body", children: gap.title }) : null,
-      gap?.body ? h("HumText", { type: "body", children: gap.body }) : null,
-      gap?.action
-        ? h("Press", { label: gap.action, onPress: gap.onPress })
-        : null,
+      gap ? h(BarGap, gap) : null,
       h("Press", {
         label: "Complete",
         onPress: onButton,
@@ -99,6 +108,7 @@ export const sheetParts = {
   useMotion: () => ({ reduced: true }),
   Attachments: fits(120),
   AiMark: fits(16),
+  BarGap,
   CompleteBar,
   emptyLineRoom,
 };

@@ -80,6 +80,23 @@ const since = (lines: readonly string[], { was, is }: Change) => {
   return [...lines.slice(0, from), ...is, ...lines.slice(from + was.length)];
 };
 
+/** At large text what is missing leaves the bar for the page, under its head. */
+const gapOnPage = (lines: readonly string[]) => {
+  const gap = lines.findIndex((line) =>
+    /^\d+ fields? needed to complete$/.test(line),
+  );
+  const bar = lines.findIndex((line) => line.startsWith("[Complete]"));
+  const head = lines.indexOf("# Close out");
+  if (gap < 0 || bar < gap || head < 0) return lines;
+  const page = head + 3; // the code, then its type, asset and priority
+  return [
+    ...lines.slice(0, page),
+    ...lines.slice(gap, bar),
+    ...lines.slice(page, gap),
+    ...lines.slice(bar),
+  ];
+};
+
 test("every state has its record", () => {
   assert.deepEqual(Object.keys(states), Object.keys(today));
   for (const name of Object.keys(changed)) assert.ok(name in today, name);
@@ -92,7 +109,7 @@ for (const [name, open] of Object.entries(states))
       for (const fontScale of [1, 3.1])
         assert.deepEqual(
           read(open({ platform, fontScale })),
-          lines,
+          fontScale > 1 ? gapOnPage(lines) : lines,
           `${platform} at ${fontScale}`,
         );
   });

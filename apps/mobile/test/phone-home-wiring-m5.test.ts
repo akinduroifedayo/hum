@@ -228,6 +228,7 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
       plate = false,
       placedAbove = false,
       kinds = [],
+      refreshNoted = false,
     }: {
       role?: session.Role;
       site?: boolean;
@@ -235,6 +236,7 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
       plate?: boolean;
       placedAbove?: boolean;
       kinds?: readonly RoleSectionKind[];
+      refreshNoted?: boolean;
     } = {},
   ) {
     const held = (value: unknown) => ({
@@ -269,6 +271,7 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
         personId: "person-1",
         timeZone: "UTC",
         online: true,
+        refreshNoted,
         insight: placedAbove ? null : h(stubs.HomeInsight),
         plate,
         sections: kinds.map((kind) => ({ kind })),
@@ -296,6 +299,16 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
     const propsOf = (name: string) =>
       shown.find((each) => each.name === name)?.props;
     assert.equal(propsOf("HomeWidgets")?.onAskChart, onAskChart);
+  });
+
+  it("tells both when Home already says it couldn't refresh", () => {
+    for (const refreshNoted of [true, false])
+      assert.deepEqual(
+        draw(own, null, { refreshNoted })
+          .filter(({ name }) => /^Home(Start|Widgets)$/.test(name))
+          .map(({ props }) => props.refreshNoted),
+        [refreshNoted, refreshNoted],
+      );
   });
 
   it("puts the Insight right after the first of the role's own cards, and the layout picker after them all", () => {
@@ -612,7 +625,7 @@ describe("Home in the shell", () => {
 
   it("shows a published layout in place of the person's widgets, never while they edit", () => {
     const panels = source("home/HomePanels.tsx");
-    assert.match(panels, /<HomeStart home=\{home\} online=\{online\}/);
+    assert.match(panels, /<HomeStart\s+home=\{home\}\s+online=\{online\}/);
     assert.match(
       panels,
       /\{start\.board && !editing \? \(\s*<PublishedWidgets/,

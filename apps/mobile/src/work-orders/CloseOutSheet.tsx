@@ -65,6 +65,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import { BarGap } from "./BarGap";
 import type { ChecklistOnPhone } from "./checklist.ts";
 import {
   afterSyncLine,
@@ -591,7 +592,7 @@ export function CloseOutSheet({
                   voiceBusy.current ||
                   (lists === "loading" && view.state.draftPending === false)
                 }
-                gap={barGap}
+                gap={large ? null : barGap}
                 missing={slideReason}
                 onComplete={attempt}
                 onMissing={() => void attempt()}
@@ -713,6 +714,11 @@ export function CloseOutSheet({
                     </Press>
                   </View>
                 </View>
+              ) : null}
+
+              {/* At large text the bar keeps the slide and its button only. */}
+              {large && barGap && order.status !== "complete" ? (
+                <BarGap {...barGap} />
               ) : null}
 
               {media ? (
