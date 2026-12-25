@@ -16,7 +16,6 @@ export const peopleScreen = {
   findPermission: t("mobile.people.copy.peopleScreen.findPermission"),
   noPermission: (query: string) =>
     t("mobile.people.copy.peopleScreen.noPermission", { query }),
-  clearFilter: t("mobile.people.copy.peopleScreen.clearFilter"),
   loading: t("mobile.people.copy.peopleScreen.loading"),
   you: t("mobile.people.copy.peopleScreen.you"),
   invited: t("mobile.people.copy.peopleScreen.invited"),

@@ -9,12 +9,13 @@ import {
   criticalityQuestions,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note } from "../auth/ui";
-import { touchTarget } from "../shell/layout.ts";
+import { choiceLook } from "../primitives.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Panel } from "../work-orders/blocks";
 import { criticality, saveError } from "./copy.ts";
 import { critSummary } from "./page.ts";
 import { LevelBanner, type Outcome } from "./TypeScreen";
@@ -113,7 +114,7 @@ export function CriticalityQuestions({
   onAnswer: (question: CriticalityQuestion, answer: number) => void;
   origin?: (question: CriticalityQuestion) => string | null;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, type } = useShell();
   return (
     <>
       <HumText
@@ -130,34 +131,28 @@ export function CriticalityQuestions({
       {criticalityQuestions.map((q) => {
         const label = criticalityLabels[q];
         return (
-          <View
-            key={q}
-            style={[
-              styles.card,
-              {
-                backgroundColor:
-                  scheme === "dark" ? colors.surfaceElevated : colors.surface,
-                borderColor: colors.hairline,
-              },
-            ]}
-          >
+          <Panel key={q} kind="lead">
             <View style={styles.head}>
               <HumText
                 type="body-large"
+                text={type.rowTitle}
                 color={colors.textPrimary}
                 accessibilityRole="header"
-                style={styles.strong}
               >
                 {label}
               </HumText>
               {setsLevel === q ? <Tag label={criticality.setsLevel} /> : null}
             </View>
             {origin?.(q) ? (
-              <HumText type="meta" color={colors.textMuted}>
+              <HumText type="meta" color={colors.textSecondary}>
                 {origin(q)}
               </HumText>
             ) : null}
-            <HumText type="body" color={colors.textSecondary}>
+            <HumText
+              type="body-large"
+              text={type.fact}
+              color={colors.textSecondary}
+            >
               {criticality.questions[q]}
             </HumText>
             <View
@@ -176,21 +171,18 @@ export function CriticalityQuestions({
                     onPress={() => onAnswer(q, n)}
                     style={[
                       styles.answer,
-                      {
-                        minHeight: touchTarget[platform].size,
-                        backgroundColor: chosen
-                          ? colors.surfaceElevated
-                          : undefined,
-                        borderColor: chosen
-                          ? colors.textPrimary
-                          : colors.hairlineStrong,
-                      },
+                      choiceLook(colors, chosen, {
+                        x: spacing.unit,
+                        y: spacing.sm,
+                      }),
                     ]}
                   >
                     <HumText
                       type="body-large"
-                      color={colors.textPrimary}
-                      style={chosen ? styles.strong : undefined}
+                      text={type.fact}
+                      tabular
+                      color={chosen ? colors.link : colors.textPrimary}
+                      style={chosen ? styles.strong : styles.medium}
                     >
                       {String(n)}
                     </HumText>
@@ -206,7 +198,7 @@ export function CriticalityQuestions({
                 {criticality.anchor(5, criticalityAnchors[q][5])}
               </HumText>
             </View>
-          </View>
+          </Panel>
         );
       })}
     </>
@@ -215,12 +207,7 @@ export function CriticalityQuestions({
 
 const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
-  card: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  medium: { fontWeight: "500" },
   head: {
     flexWrap: "wrap",
     flexDirection: "row",
@@ -230,10 +217,9 @@ const styles = StyleSheet.create({
   scale: { flexDirection: "row", gap: spacing.sm },
   answer: {
     flex: 1,
+    minHeight: phoneSizes.check.buttonHeight,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.md,
-    borderWidth: 1,
   },
   anchors: {
     flexDirection: "row",

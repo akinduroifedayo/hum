@@ -154,7 +154,8 @@ describe("pushed pages use the title-page role, roots large-title (#821)", () =>
   it("Guest Account has one display title: the tab's own", () => {
     const guest = source("shell/GuestAccount.tsx");
     assert.doesNotMatch(guest, /"large-title"|"title-page"|LargeTitle/);
-    assert.match(guest, /type="title-section"/);
+    // Its own title is the name above its card (#1361).
+    assert.match(guest, /<Section\s+flush\s+title=\{guestAccount\.title\}/);
   });
 });
 

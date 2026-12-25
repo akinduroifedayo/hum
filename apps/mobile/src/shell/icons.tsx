@@ -284,9 +284,6 @@ const glyphs = {
       { circle: [12, 16.5, 0.75], fill: true },
     ],
   },
-  "people-search": {
-    shapes: [{ circle: [11, 11, 6.5] }, { d: "M20 20l-4.4-4.4" }],
-  },
   ban: {
     shapes: [{ circle: [12, 12, 9] }, { d: "M5.6 5.6l12.8 12.8" }],
   },

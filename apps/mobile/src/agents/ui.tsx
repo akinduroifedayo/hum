@@ -1,5 +1,5 @@
 import type { AgentRow } from "@hum/session";
-import { iconSize, spacing } from "@hum/tokens";
+import { iconSize, peopleStyle, radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Tag } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
@@ -21,14 +21,28 @@ export function AgentMark() {
   );
 }
 
+/** The mark on the agent's own page: a square where a person has a circle. */
+export function AgentPlate() {
+  const { colors } = useShell();
+  return (
+    <View
+      accessible={false}
+      style={[
+        styles.plate,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      <Icon
+        name="source-agent"
+        size={iconSize.large}
+        color={colors.textSecondary}
+      />
+    </View>
+  );
+}
+
 /** The word `Agent`, then the name, which wraps. */
-export function AgentName({
-  name,
-  type,
-}: {
-  name: string;
-  type: "body-large" | "title-page";
-}) {
+export function AgentName({ name }: { name: string }) {
   const { colors, fontScale } = useShell();
   return (
     <View
@@ -36,9 +50,8 @@ export function AgentName({
     >
       <Tag label={agentRow.badge} />
       <HumText
-        type={type}
+        type="body-large"
         color={colors.textPrimary}
-        accessibilityRole={type === "title-page" ? "header" : undefined}
         style={styles.strong}
       >
         {name}
@@ -126,6 +139,14 @@ export function AgentsEmpty() {
 }
 
 const styles = StyleSheet.create({
+  plate: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: peopleStyle.native.avatar.detail,
+    height: peopleStyle.native.avatar.detail,
+    borderRadius: radius.sheet,
+    borderWidth: 1,
+  },
   strong: { flexShrink: 1, fontWeight: "600" },
   name: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
   nameStack: { flexDirection: "column", alignItems: "flex-start", gap: 0 },

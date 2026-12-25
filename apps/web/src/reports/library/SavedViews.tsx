@@ -156,6 +156,7 @@ export function SavedViews({
                     <SavedViewItem
                       key={row.view.id}
                       row={row}
+                      busy={action.busy}
                       disabled={locked}
                       pins={pinned.saved?.value ?? null}
                       taken={(name) =>
@@ -244,6 +245,7 @@ export function SavedViews({
                   label={t("web.report-library.views.saveCurrent")}
                   submit={t("web.report-library.views.save")}
                   max={MAX_SAVED_VIEW_NAME}
+                  busy={action.busy}
                   disabled={locked}
                   taken={(name) => viewNameTaken(rows, standard.kind, name)}
                   onSubmit={save}
@@ -262,6 +264,7 @@ export function SavedViews({
 export function SavedViewItem({
   row,
   pins: home,
+  busy,
   disabled,
   taken,
   onOpen,
@@ -274,6 +277,7 @@ export function SavedViewItem({
   row: ViewRow;
   /** Null until Home's pins are read. */
   pins: readonly HomePin[] | null;
+  busy: boolean;
   disabled: boolean;
   taken: (name: string) => boolean;
   onOpen: () => void;
@@ -300,6 +304,7 @@ export function SavedViewItem({
         submit={t("web.report-library.renameSave")}
         initial={row.view.name}
         max={MAX_SAVED_VIEW_NAME}
+        busy={busy}
         disabled={disabled}
         taken={taken}
         onSubmit={onRename}

@@ -14,9 +14,9 @@ import {
   parseOtherCostCategoriesInput,
   type TimeCategoryInput,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { DateField, DateRow } from "../auth/DateField";
 import {
   Field,
@@ -25,16 +25,20 @@ import {
   SearchField,
   TextButton,
 } from "../auth/ui";
+import { useProblemFocus } from "../pms/problem-focus.ts";
 import { useBack } from "../shell/back-handler.ts";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
-import { barShowsTitle } from "../shell/layout.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { KeyboardRoom } from "../shell/keyboard-room";
+import { barShowsTitle, screenMargin } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
-import { Panel } from "../work-orders/blocks";
+import { Panel, PanelRow } from "../work-orders/blocks";
 import {
   currentDefault,
   type LabourAnswer,
@@ -70,6 +74,19 @@ type SettingDraft =
       category: OtherCostCategoryInput;
     }
   | { kind: "visibility"; base: LabourSetting; open: boolean };
+
+type CategoryField = "name" | "multiplier";
+
+/** The first field of a category that Save can't send, in the form's order. */
+function wrongCategoryField(setting: SettingDraft): CategoryField | null {
+  if (setting.kind === "visibility") return null;
+  const name = setting.category.name.trim();
+  if (name === "" || [...name].length > MAX_TIME_CATEGORY_LENGTH) return "name";
+  return setting.kind === "time" &&
+    !isMultiplier(setting.category.multiplier.trim())
+    ? "multiplier"
+    : null;
+}
 
 type ExportProblem = "invalid" | "empty" | "failed" | "offline" | null;
 
@@ -127,10 +144,11 @@ export function LabourSettingsScreen({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, type } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const pad = [styles.group, !ios && styles.side];
+  const wrong = useProblemFocus<"rate" | CategoryField>();
   const api = useMemo(() => labourApi(server, token), [server, token]);
   const [labour, setLabour] = useState<SiteLabour | null>(null);
   const [problem, setProblem] = useState<
@@ -154,6 +172,8 @@ export function LabourSettingsScreen({
   >(null);
   const [setting, setSetting] = useState<SettingDraft | null>(null);
   const [settingError, setSettingError] = useState<string | null>(null);
+  /** The field `settingError` is about; the rest stands above Save. */
+  const [settingField, setSettingField] = useState<CategoryField | null>(null);
   const [stale, setStale] = useState(false);
   const [settingSaving, setSettingSaving] = useState(false);
   const offline = connection === "offline";
@@ -263,9 +283,16 @@ export function LabourSettingsScreen({
   const save = async () => {
     if (offline || !labour?.may_edit || !draft || !today || saving) return;
     const rate = draft.rate.trim();
-    if (rate !== "" && !isRate(rate))
-      return setDraftError(t("mobile.labour.rateInvalid"));
-    if (draft.from < today) return setDraftError(t("mobile.labour.backdated"));
+    const refused =
+      rate !== "" && !isRate(rate)
+        ? t("mobile.labour.rateInvalid")
+        : draft.from < today
+          ? t("mobile.labour.backdated")
+          : null;
+    if (refused) {
+      setDraftError(refused);
+      return wrong.focus("rate");
+    }
     setSaving(true);
     const answer = await api.rate(site.id, {
       target: draft.target,
@@ -300,12 +327,14 @@ export function LabourSettingsScreen({
     admin
       ? () => {
           setSettingError(null);
+          setSettingField(null);
           setStale(false);
           setSetting(next);
         }
       : undefined;
   const patchCategory = (fields: Partial<TimeCategoryInput>) => {
     setSettingError(null);
+    setSettingField(null);
     setSetting((s) =>
       s?.kind === "time"
         ? { ...s, category: { ...s.category, ...fields } }
@@ -345,15 +374,11 @@ export function LabourSettingsScreen({
 
   const saveSetting = async () => {
     if (offline || !admin || !setting || settingSaving || stale) return;
-    if (setting.kind !== "visibility") {
-      const name = setting.category.name.trim();
-      if (
-        name === "" ||
-        [...name].length > MAX_TIME_CATEGORY_LENGTH ||
-        (setting.kind === "time" &&
-          !isMultiplier(setting.category.multiplier.trim()))
-      )
-        return setSettingError(t("mobile.labour.categoryInvalid"));
+    const field = wrongCategoryField(setting);
+    setSettingField(field);
+    if (field) {
+      setSettingError(t("mobile.labour.categoryInvalid"));
+      return wrong.focus(field);
     }
     setSettingSaving(true);
     if (setting.kind === "other") {
@@ -464,6 +489,91 @@ export function LabourSettingsScreen({
   const guestDefault =
     labour && today ? currentDefault(labour, "guest_default", today) : null;
 
+  const cancel = (onPress: () => void) => (
+    <TextButton
+      tone="neutral"
+      align="stretch"
+      label={t("mobile.labour.cancel")}
+      onPress={onPress}
+    />
+  );
+  // One of the three forms is open, or none: its actions stay in view.
+  const actions = !labour ? null : draft && today ? (
+    <PinnedActionBar>
+      <PrimaryButton
+        label={t("mobile.labour.save")}
+        loadingLabel={t("mobile.labour.saving")}
+        loading={saving}
+        disabled={offline}
+        onPress={save}
+      />
+      {cancel(() => setDraft(null))}
+    </PinnedActionBar>
+  ) : setting && !scope ? (
+    <PinnedActionBar>
+      {settingError && !settingField ? (
+        <Banner
+          icon="alert"
+          lead={settingError}
+          body=""
+          inset
+          action={
+            stale && !offline
+              ? {
+                  label: t("mobile.labour.reload"),
+                  onPress: () =>
+                    void (setting.kind === "other" ? loadOther() : load()),
+                }
+              : undefined
+          }
+        />
+      ) : null}
+      <PrimaryButton
+        label={t("mobile.labour.saveSetting")}
+        loadingLabel={t("mobile.labour.saving")}
+        loading={settingSaving}
+        disabled={offline || stale}
+        onPress={saveSetting}
+      />
+      {cancel(() => setSetting(null))}
+    </PinnedActionBar>
+  ) : scope && today ? (
+    <PinnedActionBar>
+      {exportMessage ? (
+        <Banner icon="alert" lead={exportMessage} body="" inset />
+      ) : null}
+      <PrimaryButton
+        label={t("mobile.labour.shareCsv")}
+        loadingLabel={t("mobile.labour.exporting")}
+        loading={exporting}
+        disabled={offline}
+        onPress={exportCsv}
+      />
+      {cancel(closeExport)}
+    </PinnedActionBar>
+  ) : null;
+
+  const errorAt = (field: CategoryField) =>
+    settingField === field ? (settingError ?? undefined) : undefined;
+  const heading = (words: string) => (
+    <HumText
+      type="body-large"
+      text={type.rowTitle}
+      color={colors.textPrimary}
+      accessibilityRole="header"
+      style={ios ? undefined : styles.side}
+    >
+      {words}
+    </HumText>
+  );
+  /** An action among a card's rows, blue as every action in words. */
+  const act = (icon: IconName, label: string, onPress?: () => void) =>
+    onPress ? (
+      <PanelRow>
+        <TextButton align="start" icon={icon} label={label} onPress={onPress} />
+      </PanelRow>
+    ) : null;
+
   const leaveScreen = () => {
     closeExport();
     onClose();
@@ -476,562 +586,539 @@ export function LabourSettingsScreen({
         title={ios ? null : t("mobile.labour.title")}
         back={{ label: t("mobile.labour.manage"), onPress: leaveScreen }}
       />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          ios ? styles.iosBody : styles.androidBody,
-          { paddingBottom: bottomInset + spacing["3xl"] * 2 },
-        ]}
-      >
-        {ios || !barShowsTitle(platform, fontScale) ? (
-          <HumText
-            type="title-page"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={ios ? styles.largeTitle : styles.androidTitle}
-          >
-            {t("mobile.labour.title")}
-          </HumText>
-        ) : null}
-        {offline || problem === "offline" ? (
-          <NoConnectionBanner
-            inset={ios}
-            body={t("mobile.labour.offlineBody")}
-            // Offline it reloads on reconnect; Try again is for a server
-            // that didn't answer while the phone has a connection.
-            action={
-              offline
-                ? undefined
-                : { label: t("mobile.labour.retry"), onPress: load }
-            }
-          />
-        ) : null}
-        {problem === "refused" ? (
-          <Banner
-            icon="lock"
-            lead={t("mobile.labour.refused")}
-            body=""
-            inset={ios}
-          />
-        ) : null}
-        {problem === "failed" ? (
-          <Banner
-            icon="alert"
-            lead={t("mobile.labour.tryAgain")}
-            body=""
-            inset={ios}
-            action={{ label: t("mobile.labour.retry"), onPress: load }}
-          />
-        ) : null}
-        {problem === "loading" && !labour && !offline ? (
-          <View style={pad}>
-            <SkeletonBars shape="settings" label={t("mobile.labour.loading")} />
-          </View>
-        ) : null}
-        {labour && today && draft ? (
-          <View style={styles.editor}>
-            <HumText type="body-large" color={colors.textPrimary} style={pad}>
-              {draft.name}
-            </HumText>
-            <View style={pad}>
-              <FieldGroup>
-                <Field
-                  label={t("mobile.labour.hourly")}
-                  value={draft.rate}
-                  placeholder={t("mobile.labour.useDefault")}
-                  keyboardType="decimal-pad"
-                  editable={!saving}
-                  error={draftError ?? undefined}
-                  onChangeText={(rate) => {
-                    setDraftError(null);
-                    setDraft((d) => (d ? { ...d, rate } : d));
-                  }}
+      <KeyboardRoom>
+        <PinnedBarScope bar={actions}>
+          {(clearance) => (
+            <SheetScrollView
+              key={
+                draft ? "rate" : (setting?.kind ?? (scope ? "export" : "list"))
+              }
+              ref={wrong.scroll}
+              obscured={clearance}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[
+                ios ? styles.iosBody : styles.androidBody,
+                { paddingBottom: clearance ?? bottomInset + spacing["3xl"] },
+              ]}
+            >
+              {ios || !barShowsTitle(platform, fontScale) ? (
+                <LargeTitle
+                  text={t("mobile.labour.title")}
+                  kind="record"
+                  style={ios ? undefined : styles.androidTitle}
                 />
-                <DateField
-                  label={t("mobile.labour.appliesFrom")}
-                  value={draft.from}
-                  today={today}
-                  minimum={today}
-                  disabled={saving}
-                  help={t("mobile.labour.fixed")}
-                  onChange={(from) => setDraft((d) => (d ? { ...d, from } : d))}
+              ) : null}
+              {offline || problem === "offline" ? (
+                <NoConnectionBanner
+                  inset={ios}
+                  body={t("mobile.labour.offlineBody")}
+                  // Offline it reloads on reconnect; Try again is for a server
+                  // that didn't answer while the phone has a connection.
+                  action={
+                    offline
+                      ? undefined
+                      : { label: t("mobile.labour.retry"), onPress: load }
+                  }
                 />
-              </FieldGroup>
-            </View>
-            <View style={pad}>
-              <PrimaryButton
-                label={t("mobile.labour.save")}
-                loadingLabel={t("mobile.labour.saving")}
-                loading={saving}
-                disabled={offline}
-                onPress={save}
-              />
-              <TextButton
-                tone="neutral"
-                label={t("mobile.labour.cancel")}
-                onPress={() => setDraft(null)}
-              />
-            </View>
-          </View>
-        ) : null}
-        {labour && setting && !draft && !scope ? (
-          <View style={styles.editor}>
-            <HumText type="body-large" color={colors.textPrimary} style={pad}>
-              {setting.kind === "visibility"
-                ? t("mobile.labour.open")
-                : setting.category.key === null
-                  ? t("mobile.labour.addCategory")
-                  : t("mobile.labour.editCategory", {
-                      name: setting.category.name,
-                    })}
-            </HumText>
-            {setting.kind === "visibility" ? (
-              <SheetSection
-                title={t("mobile.labour.openLabel")}
-                foot={t(
-                  setting.open
-                    ? "mobile.labour.visibilityOn"
-                    : "mobile.labour.visibilityOff",
-                )}
-              >
-                {[false, true].map((open) => (
-                  <SheetButton
-                    key={String(open)}
-                    label={t(
-                      open
-                        ? "mobile.labour.openEveryone"
-                        : "mobile.labour.openManagers",
-                    )}
-                    radio
-                    selected={setting.open === open}
-                    chevron={false}
-                    lines={{ normal: 2, large: "wrap" }}
-                    onPress={() => {
-                      setSettingError(null);
-                      setSetting((s) =>
-                        s?.kind === "visibility" ? { ...s, open } : s,
-                      );
-                    }}
-                  />
-                ))}
-              </SheetSection>
-            ) : (
-              <>
+              ) : null}
+              {problem === "refused" ? (
+                <Banner
+                  icon="lock"
+                  lead={t("mobile.labour.refused")}
+                  body=""
+                  inset={ios}
+                />
+              ) : null}
+              {problem === "failed" ? (
+                <Banner
+                  icon="alert"
+                  lead={t("mobile.labour.tryAgain")}
+                  body=""
+                  inset={ios}
+                  action={{ label: t("mobile.labour.retry"), onPress: load }}
+                />
+              ) : null}
+              {problem === "loading" && !labour && !offline ? (
                 <View style={pad}>
-                  <FieldGroup>
-                    <Field
-                      label={t("mobile.labour.categoryName")}
-                      value={setting.category.name}
-                      maxLength={4 * MAX_TIME_CATEGORY_LENGTH}
-                      editable={!settingSaving}
-                      onChangeText={(name) => patchCategory({ name })}
-                    />
-                    {setting.kind === "time" ? (
+                  <SkeletonBars
+                    shape="settings"
+                    label={t("mobile.labour.loading")}
+                  />
+                </View>
+              ) : null}
+              {labour && today && draft ? (
+                <View style={styles.editor}>
+                  {heading(draft.name)}
+                  <View style={pad}>
+                    <FieldGroup>
                       <Field
-                        label={t("mobile.labour.multiplier")}
-                        value={setting.category.multiplier}
+                        ref={wrong.input("rate")}
+                        label={t("mobile.labour.hourly")}
+                        value={draft.rate}
+                        placeholder={t("mobile.labour.useDefault")}
                         keyboardType="decimal-pad"
-                        editable={!settingSaving}
-                        onChangeText={(multiplier) =>
-                          patchCategory({ multiplier })
+                        editable={!saving}
+                        error={draftError ?? undefined}
+                        onChangeText={(rate) => {
+                          setDraftError(null);
+                          setDraft((d) => (d ? { ...d, rate } : d));
+                        }}
+                      />
+                      <DateField
+                        label={t("mobile.labour.appliesFrom")}
+                        value={draft.from}
+                        today={today}
+                        minimum={today}
+                        disabled={saving}
+                        help={t("mobile.labour.fixed")}
+                        onChange={(from) =>
+                          setDraft((d) => (d ? { ...d, from } : d))
                         }
                       />
-                    ) : null}
-                  </FieldGroup>
+                    </FieldGroup>
+                  </View>
                 </View>
-                {setting.kind === "time" &&
-                setting.category.key === NORMAL_CATEGORY ? (
-                  <HumText type="meta" color={colors.textSecondary} style={pad}>
-                    {t("mobile.labour.normalKept")}
-                  </HumText>
-                ) : setting.category.key !== null ? (
-                  // Retire or bring back; a category is never deleted.
-                  <SheetSection title={t("mobile.labour.status")}>
-                    {[false, true].map((retired) => (
+              ) : null}
+              {labour && setting && !draft && !scope ? (
+                <View style={styles.editor}>
+                  {heading(
+                    setting.kind === "visibility"
+                      ? t("mobile.labour.open")
+                      : setting.category.key === null
+                        ? t("mobile.labour.addCategory")
+                        : t("mobile.labour.editCategory", {
+                            name: setting.category.name,
+                          }),
+                  )}
+                  {setting.kind === "visibility" ? (
+                    <SheetSection
+                      radioGroup
+                      title={t("mobile.labour.openLabel")}
+                      foot={t(
+                        setting.open
+                          ? "mobile.labour.visibilityOn"
+                          : "mobile.labour.visibilityOff",
+                      )}
+                    >
+                      {[false, true].map((open) => (
+                        <SheetButton
+                          key={String(open)}
+                          label={t(
+                            open
+                              ? "mobile.labour.openEveryone"
+                              : "mobile.labour.openManagers",
+                          )}
+                          radio
+                          selected={setting.open === open}
+                          chevron={false}
+                          lines={{ normal: 2, large: "wrap" }}
+                          onPress={() => {
+                            setSettingError(null);
+                            setSetting((s) =>
+                              s?.kind === "visibility" ? { ...s, open } : s,
+                            );
+                          }}
+                        />
+                      ))}
+                    </SheetSection>
+                  ) : (
+                    <>
+                      <View style={pad}>
+                        <FieldGroup>
+                          <Field
+                            ref={wrong.input("name")}
+                            label={t("mobile.labour.categoryName")}
+                            value={setting.category.name}
+                            maxLength={4 * MAX_TIME_CATEGORY_LENGTH}
+                            editable={!settingSaving}
+                            error={errorAt("name")}
+                            onChangeText={(name) => patchCategory({ name })}
+                          />
+                          {setting.kind === "time" ? (
+                            <Field
+                              ref={wrong.input("multiplier")}
+                              label={t("mobile.labour.multiplier")}
+                              value={setting.category.multiplier}
+                              keyboardType="decimal-pad"
+                              editable={!settingSaving}
+                              error={errorAt("multiplier")}
+                              onChangeText={(multiplier) =>
+                                patchCategory({ multiplier })
+                              }
+                            />
+                          ) : null}
+                        </FieldGroup>
+                      </View>
+                      {setting.kind === "time" &&
+                      setting.category.key === NORMAL_CATEGORY ? (
+                        <View style={pad}>
+                          <HumText type="body" color={colors.textSecondary}>
+                            {t("mobile.labour.normalKept")}
+                          </HumText>
+                        </View>
+                      ) : setting.category.key !== null ? (
+                        // Retire or bring back; a category is never deleted.
+                        <SheetSection
+                          radioGroup
+                          title={t("mobile.labour.status")}
+                        >
+                          {[false, true].map((retired) => (
+                            <SheetButton
+                              key={String(retired)}
+                              label={t(
+                                retired
+                                  ? "mobile.labour.retired"
+                                  : "mobile.labour.available",
+                              )}
+                              detail={
+                                retired
+                                  ? t("mobile.labour.retiredHelp")
+                                  : undefined
+                              }
+                              radio
+                              selected={setting.category.retired === retired}
+                              chevron={false}
+                              lines={{ normal: 2, large: "wrap" }}
+                              onPress={() => patchCategory({ retired })}
+                            />
+                          ))}
+                        </SheetSection>
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              ) : null}
+              {labour && today && scope && !draft ? (
+                <View style={styles.editor}>
+                  <SheetSection radioGroup title={t("mobile.labour.people")}>
+                    <SheetButton
+                      label={t("mobile.labour.everyone", {
+                        site: site.name,
+                        count: labour.people.length,
+                      })}
+                      radio
+                      selected={scope.person === null}
+                      chevron={false}
+                      onPress={() =>
+                        setScope((s) => (s ? { ...s, person: null } : s))
+                      }
+                    />
+                    {labour.people.map((person) => (
                       <SheetButton
-                        key={String(retired)}
-                        label={t(
-                          retired
-                            ? "mobile.labour.retired"
-                            : "mobile.labour.available",
-                        )}
+                        key={person.person_id}
+                        label={person.name}
                         detail={
-                          retired ? t("mobile.labour.retiredHelp") : undefined
+                          person.guest ? t("mobile.labour.guest") : undefined
                         }
                         radio
-                        selected={setting.category.retired === retired}
+                        selected={scope.person === person.person_id}
                         chevron={false}
-                        lines={{ normal: 2, large: "wrap" }}
-                        onPress={() => patchCategory({ retired })}
+                        onPress={() =>
+                          setScope((s) =>
+                            s ? { ...s, person: person.person_id } : s,
+                          )
+                        }
                       />
                     ))}
                   </SheetSection>
-                ) : null}
-              </>
-            )}
-            {settingError ? (
-              <Banner
-                icon="alert"
-                lead={settingError}
-                body=""
-                inset={ios}
-                action={
-                  stale && !offline
-                    ? {
-                        label: t("mobile.labour.reload"),
-                        onPress: () =>
-                          void (setting.kind === "other"
-                            ? loadOther()
-                            : load()),
-                      }
-                    : undefined
-                }
-              />
-            ) : null}
-            <View style={pad}>
-              <PrimaryButton
-                label={t("mobile.labour.saveSetting")}
-                loadingLabel={t("mobile.labour.saving")}
-                loading={settingSaving}
-                disabled={offline || stale}
-                onPress={saveSetting}
-              />
-              <TextButton
-                tone="neutral"
-                label={t("mobile.labour.cancel")}
-                onPress={() => setSetting(null)}
-              />
-            </View>
-          </View>
-        ) : null}
-        {labour && today && scope && !draft ? (
-          <View style={styles.editor}>
-            <SheetSection title={t("mobile.labour.people")}>
-              <SheetButton
-                label={t("mobile.labour.everyone", {
-                  site: site.name,
-                  count: labour.people.length,
-                })}
-                radio
-                selected={scope.person === null}
-                chevron={false}
-                onPress={() =>
-                  setScope((s) => (s ? { ...s, person: null } : s))
-                }
-              />
-              {labour.people.map((person) => (
-                <SheetButton
-                  key={person.person_id}
-                  label={person.name}
-                  detail={person.guest ? t("mobile.labour.guest") : undefined}
-                  radio
-                  selected={scope.person === person.person_id}
-                  chevron={false}
-                  onPress={() =>
-                    setScope((s) =>
-                      s ? { ...s, person: person.person_id } : s,
-                    )
-                  }
-                />
-              ))}
-            </SheetSection>
-            <View style={pad}>
-              <Panel>
-                <DateRow
-                  label={t("mobile.labour.from")}
-                  value={scope.from}
-                  today={today}
-                  onChange={pickScope("from")}
-                />
-                <DateRow
-                  label={t("mobile.labour.through")}
-                  value={scope.to}
-                  today={today}
-                  onChange={pickScope("to")}
-                />
-              </Panel>
-            </View>
-            {exportMessage ? (
-              <Banner icon="alert" lead={exportMessage} body="" inset={ios} />
-            ) : null}
-            <View style={pad}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.labour.csvHelp")}
-              </HumText>
-              <PrimaryButton
-                label={t("mobile.labour.shareCsv")}
-                loadingLabel={t("mobile.labour.exporting")}
-                loading={exporting}
-                disabled={offline}
-                onPress={exportCsv}
-              />
-              <TextButton
-                tone="neutral"
-                label={t("mobile.labour.cancel")}
-                onPress={closeExport}
-              />
-            </View>
-          </View>
-        ) : null}
-        {labour && !draft && !scope && !setting ? (
-          <>
-            <SheetSection
-              title={t("mobile.labour.siteCurrency", {
-                site: site.name,
-                currency: labour.currency,
-              })}
-            >
-              <SheetButton
-                label={t("mobile.labour.siteDefault")}
-                detail={
-                  scheduled({ kind: "site_default" }) ?? shown(siteDefault)
-                }
-                chevron={labour.may_edit}
-                onPress={edit(
-                  { kind: "site_default" },
-                  t("mobile.labour.siteDefault"),
-                  siteDefault ?? "",
-                )}
-              />
-              <SheetButton
-                label={t("mobile.labour.guestDefault")}
-                detail={
-                  scheduled({ kind: "guest_default" }) ?? shown(guestDefault)
-                }
-                chevron={labour.may_edit}
-                onPress={edit(
-                  { kind: "guest_default" },
-                  t("mobile.labour.guestDefault"),
-                  guestDefault ?? "",
-                )}
-              />
-            </SheetSection>
-            {labour.people.length > 0 ? (
-              <View style={pad}>
-                <SearchField
-                  label={t("mobile.labour.find")}
-                  value={personQuery}
-                  onChangeText={setPersonQuery}
-                />
-              </View>
-            ) : null}
-            <SheetSection title={t("mobile.labour.rates")}>
-              {labour.people.length === 0 ? (
-                <SheetButton
-                  label={t("mobile.labour.noPeople")}
-                  chevron={false}
-                />
-              ) : visiblePeople.length === 0 ? (
-                <SheetButton
-                  label={t("mobile.labour.noResults")}
-                  chevron={false}
-                />
-              ) : (
-                visiblePeople.map((person) => {
-                  const target = {
-                    kind: "person",
-                    person_id: person.person_id,
-                  } as const;
-                  const base =
-                    admin && person.source === "none"
-                      ? t("mobile.labour.noRate")
-                      : shown(person.rate);
-                  const next = scheduled(target);
-                  const rateDetail = [
-                    person.guest ? t("mobile.labour.guest") : null,
-                    next ?? base,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  const compactRate =
-                    !next &&
-                    !person.guest &&
-                    fontScale <= 1.15 &&
-                    base.length <= 15;
-                  return (
+                  <View style={pad}>
+                    <Panel>
+                      <DateRow
+                        label={t("mobile.labour.from")}
+                        value={scope.from}
+                        today={today}
+                        onChange={pickScope("from")}
+                      />
+                      <DateRow
+                        label={t("mobile.labour.through")}
+                        value={scope.to}
+                        today={today}
+                        onChange={pickScope("to")}
+                      />
+                    </Panel>
+                  </View>
+                  <View style={pad}>
+                    <HumText type="body" color={colors.textSecondary}>
+                      {t("mobile.labour.csvHelp")}
+                    </HumText>
+                  </View>
+                </View>
+              ) : null}
+              {labour && !draft && !scope && !setting ? (
+                <>
+                  <SheetSection
+                    title={t("mobile.labour.siteCurrency", {
+                      site: site.name,
+                      currency: labour.currency,
+                    })}
+                  >
                     <SheetButton
-                      key={person.person_id}
-                      spokenLabel={`${person.name}, ${rateDetail}`}
-                      icon={
-                        fontScale <= 1.15 ? (
-                          <Icon
-                            name="person"
-                            size={17}
-                            color={colors.textSecondary}
-                          />
-                        ) : undefined
+                      label={t("mobile.labour.siteDefault")}
+                      detail={
+                        scheduled({ kind: "site_default" }) ??
+                        shown(siteDefault)
                       }
-                      trailing={
-                        compactRate ? (
-                          <HumText
-                            type="body"
-                            color={colors.textPrimary}
-                            style={{
-                              fontVariant: ["tabular-nums"],
-                              fontWeight: "600",
-                              maxWidth: "44%",
-                            }}
-                          >
-                            {base}
-                          </HumText>
-                        ) : undefined
-                      }
-                      label={person.name}
-                      detail={compactRate ? undefined : rateDetail}
                       chevron={labour.may_edit}
                       onPress={edit(
-                        target,
-                        person.name,
-                        person.source === "person" || person.source === "guest"
-                          ? person.rate
-                          : "",
+                        { kind: "site_default" },
+                        t("mobile.labour.siteDefault"),
+                        siteDefault ?? "",
                       )}
                     />
-                  );
-                })
-              )}
-            </SheetSection>
-            <SheetSection title={t("mobile.labour.timeCategories")}>
-              {labour.setting.categories.map((row) => (
-                <SheetButton
-                  key={row.key}
-                  label={row.name}
-                  detail={[
-                    t("mobile.labour.multiplierValue", {
-                      value: row.multiplier,
-                    }),
-                    row.retired_at
-                      ? t("mobile.labour.retired")
-                      : row.key === NORMAL_CATEGORY
-                        ? t("mobile.labour.default")
-                        : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  lines={{ normal: 1, large: "wrap" }}
-                  chevron={admin}
-                  onPress={editSetting({
-                    kind: "time",
-                    base: labour.setting,
-                    category: {
-                      key: row.key,
-                      name: row.name,
-                      multiplier: row.multiplier,
-                      retired: row.retired_at !== null,
-                    },
-                  })}
-                />
-              ))}
-              {admin ? (
-                <SheetButton
-                  label={t("mobile.labour.addCategory")}
-                  onPress={editSetting({
-                    kind: "time",
-                    base: labour.setting,
-                    category: {
-                      key: null,
-                      name: "",
-                      multiplier: "1",
-                      retired: false,
-                    },
-                  })}
-                />
-              ) : null}
-            </SheetSection>
-            {admin ? (
-              <SheetSection title={t("mobile.labour.otherCategories")}>
-                {other?.categories.map((row) => (
-                  <SheetButton
-                    key={row.key}
-                    label={row.name}
-                    detail={
-                      row.retired_at ? t("mobile.labour.retired") : undefined
-                    }
-                    onPress={editSetting({
-                      kind: "other",
-                      base: other,
-                      category: {
-                        key: row.key,
-                        name: row.name,
-                        retired: row.retired_at !== null,
-                      },
-                    })}
-                  />
-                ))}
-                {other ? (
-                  <SheetButton
-                    label={t("mobile.labour.addCategory")}
-                    onPress={editSetting({
-                      kind: "other",
-                      base: other,
-                      category: { key: null, name: "", retired: false },
-                    })}
-                  />
-                ) : otherProblem === "loading" ? (
-                  <SheetButton
-                    label={t("mobile.labour.loading")}
-                    chevron={false}
-                  />
-                ) : otherProblem ? (
-                  <SheetButton
-                    label={t(
-                      otherProblem === "offline"
-                        ? "mobile.labour.offline"
-                        : "mobile.labour.tryAgain",
+                    <SheetButton
+                      label={t("mobile.labour.guestDefault")}
+                      detail={
+                        scheduled({ kind: "guest_default" }) ??
+                        shown(guestDefault)
+                      }
+                      chevron={labour.may_edit}
+                      onPress={edit(
+                        { kind: "guest_default" },
+                        t("mobile.labour.guestDefault"),
+                        guestDefault ?? "",
+                      )}
+                    />
+                  </SheetSection>
+                  {labour.people.length > 0 ? (
+                    <View style={pad}>
+                      <SearchField
+                        label={t("mobile.labour.find")}
+                        value={personQuery}
+                        onChangeText={setPersonQuery}
+                      />
+                    </View>
+                  ) : null}
+                  <SheetSection title={t("mobile.labour.rates")}>
+                    {labour.people.length === 0 ? (
+                      <SheetButton
+                        label={t("mobile.labour.noPeople")}
+                        chevron={false}
+                      />
+                    ) : visiblePeople.length === 0 ? (
+                      <SheetButton
+                        label={t("mobile.labour.noResults")}
+                        chevron={false}
+                      />
+                    ) : (
+                      visiblePeople.map((person) => {
+                        const target = {
+                          kind: "person",
+                          person_id: person.person_id,
+                        } as const;
+                        const unset = admin && person.source === "none";
+                        const base = unset
+                          ? t("mobile.labour.noRate")
+                          : shown(person.rate);
+                        const next = scheduled(target);
+                        const rateDetail = [
+                          person.guest ? t("mobile.labour.guest") : null,
+                          next ?? base,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                        const compactRate =
+                          !next &&
+                          !person.guest &&
+                          fontScale <= 1.15 &&
+                          base.length <= 15;
+                        return (
+                          <SheetButton
+                            key={person.person_id}
+                            spokenLabel={`${person.name}, ${rateDetail}`}
+                            icon={
+                              fontScale <= 1.15 ? (
+                                <Icon
+                                  name="person"
+                                  size={iconSize.standard}
+                                  color={colors.textSecondary}
+                                />
+                              ) : undefined
+                            }
+                            trailing={
+                              compactRate ? (
+                                <HumText
+                                  type="body-large"
+                                  text={type.fact}
+                                  color={
+                                    unset
+                                      ? colors.textSecondary
+                                      : colors.textPrimary
+                                  }
+                                  style={styles.rate}
+                                >
+                                  {base}
+                                </HumText>
+                              ) : undefined
+                            }
+                            label={person.name}
+                            detail={compactRate ? undefined : rateDetail}
+                            chevron={labour.may_edit}
+                            onPress={edit(
+                              target,
+                              person.name,
+                              person.source === "person" ||
+                                person.source === "guest"
+                                ? person.rate
+                                : "",
+                            )}
+                          />
+                        );
+                      })
                     )}
-                    detail={offline ? undefined : t("mobile.labour.retry")}
-                    lines={{ normal: 2, large: "wrap" }}
-                    chevron={false}
-                    onPress={offline ? undefined : () => void loadOther()}
-                  />
-                ) : null}
-              </SheetSection>
-            ) : null}
-            {admin ? (
-              <SheetSection
-                title={t("mobile.labour.open")}
-                foot={t(
-                  labour.setting.labour_cost_open
-                    ? "mobile.labour.visibilityOn"
-                    : "mobile.labour.visibilityOff",
-                )}
-              >
-                <SheetButton
-                  label={t(
-                    labour.setting.labour_cost_open
-                      ? "mobile.labour.openEveryone"
-                      : "mobile.labour.openManagers",
-                  )}
-                  lines={{ normal: 2, large: "wrap" }}
-                  onPress={editSetting({
-                    kind: "visibility",
-                    base: labour.setting,
-                    open: labour.setting.labour_cost_open,
-                  })}
-                />
-              </SheetSection>
-            ) : null}
-            <SheetSection title={t("mobile.labour.timeSheets")}>
-              <SheetButton
-                label={t("mobile.labour.export")}
-                detail={offline ? t("mobile.labour.exportOffline") : undefined}
-                chevron={!offline}
-                onPress={openExport}
-              />
-            </SheetSection>
-          </>
-        ) : null}
-      </ScrollView>
+                  </SheetSection>
+                  <SheetSection title={t("mobile.labour.timeCategories")}>
+                    {labour.setting.categories.map((row) => (
+                      <SheetButton
+                        key={row.key}
+                        label={row.name}
+                        detail={[
+                          t("mobile.labour.multiplierValue", {
+                            value: row.multiplier,
+                          }),
+                          row.retired_at
+                            ? t("mobile.labour.retired")
+                            : row.key === NORMAL_CATEGORY
+                              ? t("mobile.labour.default")
+                              : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        lines={{ normal: 1, large: "wrap" }}
+                        chevron={admin}
+                        onPress={editSetting({
+                          kind: "time",
+                          base: labour.setting,
+                          category: {
+                            key: row.key,
+                            name: row.name,
+                            multiplier: row.multiplier,
+                            retired: row.retired_at !== null,
+                          },
+                        })}
+                      />
+                    ))}
+                    {admin
+                      ? act(
+                          "plus",
+                          t("mobile.labour.addCategory"),
+                          editSetting({
+                            kind: "time",
+                            base: labour.setting,
+                            category: {
+                              key: null,
+                              name: "",
+                              multiplier: "1",
+                              retired: false,
+                            },
+                          }),
+                        )
+                      : null}
+                  </SheetSection>
+                  {admin ? (
+                    <SheetSection title={t("mobile.labour.otherCategories")}>
+                      {other?.categories.map((row) => (
+                        <SheetButton
+                          key={row.key}
+                          label={row.name}
+                          detail={
+                            row.retired_at
+                              ? t("mobile.labour.retired")
+                              : undefined
+                          }
+                          onPress={editSetting({
+                            kind: "other",
+                            base: other,
+                            category: {
+                              key: row.key,
+                              name: row.name,
+                              retired: row.retired_at !== null,
+                            },
+                          })}
+                        />
+                      ))}
+                      {other ? (
+                        act(
+                          "plus",
+                          t("mobile.labour.addCategory"),
+                          editSetting({
+                            kind: "other",
+                            base: other,
+                            category: { key: null, name: "", retired: false },
+                          }),
+                        )
+                      ) : otherProblem === "loading" ? (
+                        <SheetButton
+                          label={t("mobile.labour.loading")}
+                          chevron={false}
+                        />
+                      ) : otherProblem ? (
+                        <SheetButton
+                          label={t(
+                            otherProblem === "offline"
+                              ? "mobile.labour.offline"
+                              : "mobile.labour.tryAgain",
+                          )}
+                          detail={
+                            offline ? undefined : t("mobile.labour.retry")
+                          }
+                          lines={{ normal: 2, large: "wrap" }}
+                          chevron={false}
+                          onPress={offline ? undefined : () => void loadOther()}
+                        />
+                      ) : null}
+                    </SheetSection>
+                  ) : null}
+                  {admin ? (
+                    <SheetSection
+                      title={t("mobile.labour.open")}
+                      foot={t(
+                        labour.setting.labour_cost_open
+                          ? "mobile.labour.visibilityOn"
+                          : "mobile.labour.visibilityOff",
+                      )}
+                    >
+                      <SheetButton
+                        label={t(
+                          labour.setting.labour_cost_open
+                            ? "mobile.labour.openEveryone"
+                            : "mobile.labour.openManagers",
+                        )}
+                        lines={{ normal: 2, large: "wrap" }}
+                        onPress={editSetting({
+                          kind: "visibility",
+                          base: labour.setting,
+                          open: labour.setting.labour_cost_open,
+                        })}
+                      />
+                    </SheetSection>
+                  ) : null}
+                  <SheetSection title={t("mobile.labour.timeSheets")}>
+                    {openExport ? (
+                      act("share", t("mobile.labour.export"), openExport)
+                    ) : (
+                      <SheetButton
+                        label={t("mobile.labour.export")}
+                        detail={t("mobile.labour.exportOffline")}
+                        chevron={false}
+                      />
+                    )}
+                  </SheetSection>
+                </>
+              ) : null}
+            </SheetScrollView>
+          )}
+        </PinnedBarScope>
+      </KeyboardRoom>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  androidBody: { paddingTop: spacing.sm, gap: spacing.lg },
-  largeTitle: { paddingHorizontal: spacing.unit },
-  androidTitle: { marginHorizontal: spacing.lg },
+  iosBody: { paddingHorizontal: screenMargin, gap: spacing.xl },
+  androidBody: { paddingTop: spacing.sm, gap: spacing.xl },
+  androidTitle: { marginHorizontal: screenMargin },
   group: { gap: spacing.sm },
-  side: { paddingHorizontal: spacing.lg },
+  side: { paddingHorizontal: screenMargin },
   editor: { gap: spacing.lg },
+  rate: { fontVariant: ["tabular-nums"], maxWidth: "44%" },
 });

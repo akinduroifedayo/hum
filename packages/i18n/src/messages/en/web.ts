@@ -964,7 +964,8 @@ export const web = {
     "Default criticality: Not scored",
   "web.asset-types-copy.assetTypesCopy.newNotScoredBody":
     "You can set the four default criticality answers on the type page after creating it. Until then, new {name} assets with no parent asset start as Not scored (treated as C).",
-  "web.asset-types-copy.assetTypesCopy.newTypePlaceholder": "this type",
+  "web.asset-types-copy.assetTypesCopy.newNotScoredUnnamed":
+    "You can set the four default criticality answers on the type page after creating it. Until then, new assets of this type with no parent asset start as Not scored (treated as C).",
   "web.asset-types-copy.assetTypesCopy.createType": "Create asset type",
   "web.asset-types-copy.assetTypesCopy.creatingType": "Creating…",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank":
@@ -2472,8 +2473,6 @@ export const web = {
   "web.conflicts.ConflictInboxPage.ClashSheet": " with {noSignal}",
   "web.conflicts.ConflictInboxPage.ClashSheet.2":
     "{value} changed it {inSentence} at {at}{value2}. {value3} changed it in Hum at {at2}. {nothingChanges}",
-  "web.conflicts.ConflictInboxPage.ClashSheet.placeholder": "YYYY-MM-DD",
-  "web.conflicts.RefusalSheet.RefusalSheet.placeholder": "YYYY-MM-DD",
   "web.documents-copy.words.documents": "Documents",
   "web.documents-copy.words.documentsCount": "Documents · {n}",
   "web.documents-copy.words.findFile": "Find technical files",
@@ -3331,6 +3330,7 @@ export const web = {
   "web.people-copy.peopleCopy.guestNewEndDate": "New end date",
   "web.people-copy.peopleCopy.guestNewEndDateHelp":
     "Restoring needs an end date of today or later at this site.",
+  "web.people-copy.peopleCopy.nothingToSave": "Nothing to save yet.",
   "web.people-copy.peopleCopy.unlockNow": "Unlock now",
   "web.people-copy.peopleCopy.unlockSooner":
     "An Admin for all of {first}’s sites can unlock it sooner.",
@@ -4239,7 +4239,6 @@ export const web = {
   "web.sites-copy.sitesCopy.onlySiteBody":
     "Add a site when you run more than one plant. Each site keeps its own assets, people, time zone and currency.",
   "web.sites-copy.sitesCopy.loading": "Loading sites",
-  "web.sites-copy.sitesCopy.tryAgain": "Try again",
   "web.sites-copy.sitesCopy.loadNoConnection":
     "Sites need a connection to load. Check Wi-Fi or the network, then try again.",
   "web.sites-copy.sitesCopy.newSiteTitle": "New site",
@@ -4261,6 +4260,7 @@ export const web = {
   "web.sites-copy.sitesCopy.saving": "Saving…",
   "web.sites-copy.sitesCopy.offlineTitle": "No connection.",
   "web.sites-copy.sitesCopy.offlineBody": "Sites need a connection to change.",
+  "web.sites-copy.sitesCopy.nothingToSave": "Nothing to save yet.",
   "web.sites-copy.sitesCopy.codeTaken": "another site",
   "web.sites-copy.sitesCopy.codeTaken.2":
     "{code} is already used by {value}. Choose another code.",
@@ -5716,8 +5716,8 @@ export const web = {
   "web.meters.excluded": "Flagged · Excluded from forecast",
   "web.meters.findReading": "Show reading",
   "web.meters.chartAverage": "avg {value} a day",
-  "web.meters.chartFlagged":
-    "Hatched: the flagged reading. Not counted until someone checks it.",
+  "web.meters.chartFlaggedOutline":
+    "The flagged reading. Not counted until someone checks it.",
   "web.meters.readingsTitle": "Readings",
   "web.meters.filters": "Reading filters",
   "web.meters.all": "All",
@@ -9548,4 +9548,5 @@ export const web = {
   "web.orderPage.asTable": "Show as table",
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
+  "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
 } as const satisfies Catalog;

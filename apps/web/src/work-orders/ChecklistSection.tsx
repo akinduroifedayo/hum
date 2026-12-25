@@ -26,6 +26,7 @@ import {
 import { Checkbox } from "@/checkbox.tsx";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import {
   type ChecklistRecord,
@@ -1361,7 +1362,7 @@ function UseTemplate({
   useUnsavedDraft("record", chosen !== "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
+  const selectRef = useRef<HTMLButtonElement>(null);
 
   const read = () => {
     setLoad({ kind: "loading" });
@@ -1414,7 +1415,7 @@ function UseTemplate({
           <label htmlFor={`${base}-template`} className="hum-label">
             {words.template}
           </label>
-          <select
+          <Select
             id={`${base}-template`}
             ref={selectRef}
             className="hum-input co-select"
@@ -1429,7 +1430,7 @@ function UseTemplate({
                 {words.templateOption(t.name, t.steps.length)}
               </option>
             ))}
-          </select>
+          </Select>
           <p id={`${base}-help`} className="co-help">
             {words.applyHelp}
           </p>

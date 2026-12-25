@@ -56,7 +56,7 @@ function PersonalDetails({
       {check.state === "ready" ? (
         <p className="hum-field-help">{check.words}</p>
       ) : (
-        <p className="hum-field-error">
+        <p className="hum-field-error" role="alert">
           {t("web.report-builder.library.unfit", { why: check.why })}
         </p>
       )}

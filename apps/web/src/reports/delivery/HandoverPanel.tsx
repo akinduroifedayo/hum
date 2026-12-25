@@ -12,6 +12,7 @@ import { Badge } from "@/badge.tsx";
 import { momentText } from "../../audit-model.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { OfflineNote } from "../../shell/States.tsx";
+import { useSender } from "../../shell/useSender.ts";
 import type { DeliverableReport } from "./delivery-session.ts";
 import { sourceKey } from "./follow.ts";
 import {
@@ -76,18 +77,22 @@ function PersonWords({ words }: { words: ReportUncheckedText }) {
 function Line({
   line,
   disabled,
+  busy,
   session,
   onRejected,
   onOpenFigure,
 }: {
   line: ReportHandoverLine;
   disabled: boolean;
+  /** Anything of this handover is being saved. */
+  busy: boolean;
   session: HandoverSession;
   onRejected: () => void;
   onOpenFigure?: (figure: ReportFigureRef) => void;
 }) {
   const id = useId();
   const [note, setNote] = useState<string | null>(null);
+  const { sending, sends } = useSender(busy);
   const decide = (
     decision: "confirmed" | "edited" | "rejected",
     words: string | null = null,
@@ -119,6 +124,7 @@ function Line({
             className="hum-input wk-textarea"
             maxLength={MAX_REPORT_TEXT}
             value={note}
+            disabled={busy}
             onChange={(event) => setNote(event.target.value)}
           />
           <div className="wk-row-actions">
@@ -126,7 +132,9 @@ function Line({
               type="button"
               className="hum-btn hum-btn--secondary"
               disabled={disabled || note.trim() === ""}
-              onClick={async () => {
+              aria-busy={sending || undefined}
+              onClick={async (event) => {
+                sends(event.currentTarget);
                 if (await decide("edited", note.trim())) setNote(null);
               }}
             >
@@ -135,6 +143,7 @@ function Line({
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
+              disabled={busy}
               onClick={() => setNote(null)}
             >
               {t("web.report-delivery.cancel")}
@@ -276,6 +285,8 @@ export function HandoverPanel({
   const heading = useRef<HTMLHeadingElement>(null);
   const discard = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
+  const saving = useSender(state.busy === "saving");
+  const previewing = useSender(state.busy === "saving");
   const { source, run: shownRun } = report;
   useEffect(() => {
     void session.check(source, shownRun);
@@ -454,6 +465,7 @@ export function HandoverPanel({
                 key={line.id}
                 line={line}
                 disabled={locked}
+                busy={busy !== null}
                 session={session}
                 onRejected={() => heading.current?.focus()}
                 onOpenFigure={onOpenFigure}
@@ -546,7 +558,11 @@ export function HandoverPanel({
               type="button"
               className="hum-btn hum-btn--secondary"
               disabled={locked || !unsaved}
-              onClick={() => void session.save()}
+              aria-busy={saving.sending || undefined}
+              onClick={(event) => {
+                saving.sends(event.currentTarget);
+                void session.save();
+              }}
             >
               {t("web.report-delivery.save")}
             </button>
@@ -554,7 +570,9 @@ export function HandoverPanel({
               type="button"
               className="hum-btn hum-btn--primary"
               disabled={locked || empty || fileBusy}
-              onClick={async () => {
+              aria-busy={previewing.sending || undefined}
+              onClick={async (event) => {
+                previewing.sends(event.currentTarget);
                 const ready = await session.ready();
                 if (ready) onPdf(ready);
               }}

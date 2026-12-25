@@ -43,11 +43,13 @@ export function OwnerTransfers({
           <AwaitingOwners
             waiting={waiting}
             people={people}
+            busy={action.busy}
             disabled={!online || action.busy}
-            onGive={(report, person) =>
+            onGive={(report, person, clear) =>
               void action.run(
                 () => ownership.transfer(siteId, report, person),
                 ({ owner }) => {
+                  clear();
                   read.reload();
                   onChanged();
                   return t("web.report-library.owners.given", {
@@ -71,13 +73,15 @@ export function OwnerTransfers({
 export function AwaitingOwners({
   waiting,
   people,
+  busy,
   disabled,
   onGive,
 }: {
   waiting: readonly ReportAwaitingOwner[];
   people: readonly SitePerson[];
+  busy: boolean;
   disabled: boolean;
-  onGive: (report: string, person: string) => void;
+  onGive: (report: string, person: string, clear: () => void) => void;
 }) {
   if (waiting.length === 0)
     return <p className="rl-empty">{t("web.report-library.owners.none")}</p>;
@@ -95,8 +99,9 @@ export function AwaitingOwners({
             label={t("web.report-library.owners.newFor", { name })}
             submit={t("web.report-library.owners.give")}
             people={peopleToChoose(people, [owner.person_id])}
+            busy={busy}
             disabled={disabled}
-            onAdd={(person) => onGive(report_id, person)}
+            onAdd={(person, clear) => onGive(report_id, person, clear)}
           />
         </li>
       ))}

@@ -77,10 +77,15 @@
 .part-usage-fields {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-sm);
+  align-items: flex-start;
+  gap: var(--space-md) var(--space-sm);
 }
 
-.part-usage-fields .parts-field {
-  max-width: 100%;
+.part-usage-fields .at-row-field {
+  flex: 0 1 176px;
+}
+
+/* Level with the fields beside it, whose labels stand above them. */
+.part-usage-fields > .hum-btn {
+  margin-top: 24px;
 }

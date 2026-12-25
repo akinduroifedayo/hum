@@ -206,17 +206,18 @@ export function agentKeyOffNote(
   return keyOffNote(detail, (iso) => dayText(new Date(iso), timeZone));
 }
 
-/** Last activity's `Key last used`, one per active key: `…7Q2m · 09:12`. */
+/** Last activity's `Key last used`, one per active key: `…7Q2m` and `09:12`. */
 export function keyLastUsed(
   key: AgentKey,
   timeZone: string,
   now: Date,
-): string {
-  return `${keyEnding(key.last_four)} · ${
-    key.last_used_at
+): { ending: string; used: string } {
+  return {
+    ending: keyEnding(key.last_four),
+    used: key.last_used_at
       ? whenText(key.last_used_at, timeZone, now)
-      : agentScreen.notUsedYet
-  }`;
+      : agentScreen.notUsedYet,
+  };
 }
 
 /** `Key revoked · Priya Natarajan · 09:52 · its calls are refused.` */
@@ -328,7 +329,7 @@ export function lastActivity(
 ): {
   /** No title when there is none: `Last change: none yet` says it. */
   lastChange: { title: string | null; line: string } | null;
-  keys: string[];
+  keys: { ending: string; used: string }[];
   recent: { id: string; line: string; outcome: string | null }[];
 } | null {
   const activity = detail.activity;

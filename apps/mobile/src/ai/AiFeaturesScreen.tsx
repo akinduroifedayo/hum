@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
-import { barShowsTitle, touchTarget } from "../shell/layout.ts";
+import { barShowsTitle, screenMargin, touchTarget } from "../shell/layout.ts";
 import { SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
@@ -44,7 +44,7 @@ export function AiFeaturesScreen({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, type } = useShell();
   const ios = platform === "ios";
   const bottomInset = useBottomInset();
   const api = useMemo(() => aiAcceptanceApi(server, token), [server, token]);
@@ -99,8 +99,7 @@ export function AiFeaturesScreen({
           <LargeTitle
             text={aiCopy.title}
             kind="record"
-            margin={ios ? spacing.lg + spacing.unit : spacing.lg}
-            style={ios ? styles.largeTitle : styles.androidTitle}
+            style={ios ? undefined : styles.androidTitle}
           />
         ) : null}
         {ios && !online ? (
@@ -146,28 +145,27 @@ export function AiFeaturesScreen({
                 <View style={styles.head}>
                   <HumText
                     type="body-large"
+                    text={type.fact}
                     color={colors.textPrimary}
                     style={styles.fill}
                   >
                     {row.label}
                   </HumText>
                   <HumText
-                    type="meta"
-                    color={colors.textPrimary}
-                    style={{
-                      backgroundColor: colors.surfaceSubtle,
-                      paddingVertical: 3,
-                      paddingHorizontal: 8,
-                      borderRadius: 7,
-                      fontWeight: "600",
-                      flexShrink: 1,
-                    }}
+                    type="body-large"
+                    text={type.fact}
+                    color={colors.textSecondary}
+                    style={styles.state}
                   >
                     {row.state}
                   </HumText>
                 </View>
                 {row.where ? (
-                  <HumText type="body" color={colors.textSecondary}>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                  >
                     {row.where}
                   </HumText>
                 ) : null}
@@ -182,10 +180,9 @@ export function AiFeaturesScreen({
 }
 
 const styles = StyleSheet.create({
-  iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  androidBody: { paddingTop: spacing.sm, gap: spacing.lg },
-  largeTitle: { paddingHorizontal: spacing.unit },
-  androidTitle: { marginHorizontal: spacing.lg },
+  iosBody: { paddingHorizontal: screenMargin, gap: spacing.xl },
+  androidBody: { paddingTop: spacing.sm, gap: spacing.xl },
+  androidTitle: { marginHorizontal: screenMargin },
   row: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -194,4 +191,5 @@ const styles = StyleSheet.create({
   },
   head: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   fill: { flex: 1, flexShrink: 1 },
+  state: { flexShrink: 1 },
 });

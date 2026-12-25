@@ -793,18 +793,17 @@ function FlagForm({
   // A new photo, or null to remove; undefined keeps the flag's own.
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [photoProblem, setPhotoProblem] = useState(false);
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const nameProblem = flagNameProblem(name);
-  const noteProblem = flagNoteProblem(note);
-  const nameError = tried
-    ? nameProblem === "blank"
-      ? words.nameBlank
-      : nameProblem
-        ? words.nameLong
-        : null
-    : null;
+  const check = useFieldCheck({
+    name: nameProblem
+      ? nameProblem === "blank"
+        ? words.nameBlank
+        : words.nameLong
+      : undefined,
+    note: flagNoteProblem(note) ? words.noteLong : undefined,
+  });
   const hasPhoto =
     photo === undefined ? Boolean(editing?.photo_id) : photo !== null;
   const preview = photo
@@ -824,8 +823,7 @@ function FlagForm({
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setTried(true);
-    if (busy || (!retry && (nameProblem || noteProblem || !location))) return;
+    if (busy || (!retry && (check.askAll() || !location))) return;
     setBusy(true);
     setProblem(null);
     const raise = retry ?? {
@@ -884,7 +882,11 @@ function FlagForm({
           className="flg-form-fields at-dialog-stack"
           disabled={busy || retry !== null}
         >
-          <Row label={words.name} help={words.nameHelp} error={nameError}>
+          <Row
+            label={words.name}
+            help={words.nameHelp}
+            error={check.problems.name}
+          >
             {(control) => (
               <input
                 {...control}
@@ -893,6 +895,7 @@ function FlagForm({
                 // biome-ignore lint/a11y/noAutofocus: the dialog opens to write the name.
                 autoFocus
                 onChange={(e) => setName(e.target.value)}
+                onBlur={(e) => check.leave("name", e, name)}
               />
             )}
           </Row>
@@ -977,16 +980,14 @@ function FlagForm({
               </p>
             ) : null}
           </div>
-          <Row
-            label={words.note}
-            error={tried && noteProblem ? words.noteLong : null}
-          >
+          <Row label={words.note} error={check.problems.note}>
             {(control) => (
               <textarea
                 {...control}
                 className="hum-input at-input"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
+                onBlur={(e) => check.leave("note", e, note)}
               />
             )}
           </Row>
@@ -1083,17 +1084,16 @@ function DismissDialog({
   onClose,
 }: DialogProps & { flag: Flag }) {
   const [reason, setReason] = useState("");
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const reasonProblem = flagReasonProblem(reason);
-  const error = !tried
-    ? null
-    : reasonProblem === "blank"
-      ? words.reasonBlank(flag.raised_by_name)
-      : reasonProblem
-        ? words.reasonLong
-        : null;
+  const check = useFieldCheck({
+    reason: reasonProblem
+      ? reasonProblem === "blank"
+        ? words.reasonBlank(flag.raised_by_name)
+        : words.reasonLong
+      : undefined,
+  });
   return (
     <Modal
       width={480}
@@ -1103,8 +1103,7 @@ function DismissDialog({
       onClose={onClose}
       onSubmit={async (e) => {
         e.preventDefault();
-        setTried(true);
-        if (reasonProblem) return;
+        if (check.askAll()) return;
         setBusy(true);
         const result = await flags.command(flag, { kind: "dismiss", reason });
         setBusy(false);
@@ -1116,7 +1115,7 @@ function DismissDialog({
         else setProblem(flagErrorText(result.error, flag.raised_by_name));
       }}
       body={
-        <Row label={words.reason} error={error}>
+        <Row label={words.reason} error={check.problems.reason}>
           {(control) => (
             <textarea
               {...control}
@@ -1126,6 +1125,7 @@ function DismissDialog({
               // biome-ignore lint/a11y/noAutofocus: the dialog opens to write the reason.
               autoFocus
               onChange={(e) => setReason(e.target.value)}
+              onBlur={(e) => check.leave("reason", e, reason)}
             />
           )}
         </Row>

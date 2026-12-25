@@ -100,6 +100,7 @@ export function DeleteReport({
                           dependent={dependent}
                           draft={drafts[key] ?? null}
                           reports={all.filter(({ id }) => id !== reportId)}
+                          busy={action.busy}
                           onDraft={(draft) =>
                             setDrafts((was) => {
                               const { [key]: _, ...rest } = was;
@@ -149,12 +150,14 @@ export function DependentChoice({
   dependent,
   draft,
   reports: others,
+  busy,
   onDraft,
 }: {
   dependent: ReportDependent;
   draft: DependentDraft | null;
   /** The reports that can take its place. */
   reports: readonly SavedReport[];
+  busy: boolean;
   onDraft: (draft: DependentDraft | null) => void;
 }) {
   const name = useId();
@@ -169,6 +172,7 @@ export function DependentChoice({
       <Choice
         label={t("web.report-library.trash.choose", { name: dependent.name })}
         value={draft?.action ?? ""}
+        disabled={busy}
         onChange={(value) => {
           const picked = dependent.actions.find((each) => each === value);
           onDraft(
@@ -189,6 +193,7 @@ export function DependentChoice({
         <Choice
           label={t("web.report-library.trash.replacement")}
           value={draft.report}
+          disabled={busy}
           onChange={(report) => onDraft({ ...draft, report, chart: "" })}
         >
           <option value="">{t("web.report-library.trash.chooseReport")}</option>
@@ -203,7 +208,7 @@ export function DependentChoice({
         <Choice
           label={t("web.report-library.chart")}
           value={draft.chart}
-          disabled={charts.length === 0}
+          disabled={busy || charts.length === 0}
           onChange={(chart) => onDraft({ ...draft, chart })}
         >
           <option value="">{t("web.report-library.chooseChart")}</option>
@@ -223,6 +228,7 @@ export function DependentChoice({
             id={name}
             className="hum-input"
             maxLength={MAX_REPORT_NAME}
+            disabled={busy}
             value={draft.name}
             onChange={(event) =>
               onDraft({ ...draft, name: event.target.value })

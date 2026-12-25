@@ -1,6 +1,7 @@
 // Adapted from BoardUI (dashboard page, stat-cards, data-table) for Hum.
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see ./BOARDUI-LICENSE
+
 import { t } from "@hum/i18n/web";
 import {
   type BacklogOrder,
@@ -42,6 +43,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import {
   pmComplianceGroupLine,
   pmComplianceOfflineText,
@@ -328,7 +330,7 @@ function Filters({
   report: ReportsOverviewRead;
   compare: boolean;
 }) {
-  const priority = useRef<HTMLSelectElement>(null);
+  const priority = useRef<HTMLButtonElement>(null);
   const past = source
     ? overviewTrend(source)
         .filter(({ ago }) => ago > 0)
@@ -714,13 +716,13 @@ function Choice({
 }: {
   label: string;
   value: string;
-  field?: Ref<HTMLSelectElement>;
+  field?: Ref<HTMLButtonElement>;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
   return (
     <span className="rov-select">
-      <select
+      <Select
         className="hum-input"
         aria-label={label}
         value={value}
@@ -728,8 +730,7 @@ function Choice({
         onChange={(event) => onChange(event.target.value)}
       >
         {children}
-      </select>
-      <Icon id="chevron-down" size={16} />
+      </Select>
     </span>
   );
 }

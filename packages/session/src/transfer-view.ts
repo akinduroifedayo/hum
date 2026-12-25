@@ -308,6 +308,8 @@ export function transferView(props: TransferProps) {
       label: string;
       value: string;
       options?: Choice[];
+      /** What is wrong with it, in the words a refused submit uses. */
+      problem?: string | undefined;
     }[] = [];
     const details: { label: string; value: string; serials?: string[] }[] = [];
     const detail = (label: string, value: string | number) =>
@@ -349,7 +351,13 @@ export function transferView(props: TransferProps) {
         { key: "bin", label: w.bin, value: draft.bin, options: targets },
       );
       if (!tracked)
-        fields.push({ key: "quantity", label: w.qty, value: draft.quantity });
+        fields.push({
+          key: "quantity",
+          label: w.qty,
+          value: draft.quantity,
+          problem:
+            !source || (qty && qty <= source.on_hand) ? undefined : w.invalid,
+        });
       valid =
         !!source &&
         !!qty &&
@@ -393,8 +401,13 @@ export function transferView(props: TransferProps) {
           r.destination.site_id === site &&
           online
         ) {
-          fields.push({ key: "rate", label: direction, value: draft.rate });
           valid = transferRate(draft.rate);
+          fields.push({
+            key: "rate",
+            label: direction,
+            value: draft.rate,
+            problem: valid ? undefined : w.rateInvalid,
+          });
           if (valid)
             detail(
               w.preview,

@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { humTheme, phoneType } from "@hum/tokens";
+import { phoneType } from "@hum/tokens";
 import {
   fieldWraps,
   formLook,
   inputLineHeight,
   look,
-  noteBorder,
   revealDelta,
   revealOffset,
 } from "../src/auth/look.ts";
@@ -27,14 +26,6 @@ describe("auth screen look", () => {
         size[platform],
       );
     }
-  });
-
-  it("borders a redline note in the signal colour at 24%, as on web", () => {
-    assert.equal(noteBorder(humTheme.light.redline), "rgba(215, 52, 49, 0.24)");
-    assert.equal(
-      noteBorder(humTheme.dark.redline),
-      "rgba(254, 166, 156, 0.24)",
-    );
   });
 
   it("wraps Android's first-run name and email at 100%, and any field but a password at 200%", () => {

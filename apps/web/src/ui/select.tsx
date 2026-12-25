@@ -31,6 +31,7 @@ import { useDirection } from "./direction.tsx";
 import { FormCheck } from "./form-check.tsx";
 import { Glyph } from "./glyph.tsx";
 import { FieldProblem } from "./hint-text.tsx";
+import { keepTyping } from "./keep-typing.ts";
 import { labelWords, useLabelFocus } from "./label.tsx";
 import { dialogAround, popMotion, themeAround } from "./menu.tsx";
 import {
@@ -322,7 +323,18 @@ export function Select({
       // The field itself is the box its form lays out. React Aria adds a hidden
       // native select for autofill and named forms, which Hum has no use for.
       className="contents"
-      render={({ children: _, ...root }) => <div {...root}>{parts}</div>}
+      render={({ children: _, ...root }) => (
+        // biome-ignore lint/a11y/noStaticElementInteractions: hears its field's and its list's keys
+        <div
+          {...root}
+          onKeyDown={(event) => {
+            root.onKeyDown?.(event);
+            keepTyping(event);
+          }}
+        >
+          {parts}
+        </div>
+      )}
     >
       {parts}
     </AriaSelect>

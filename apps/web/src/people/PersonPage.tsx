@@ -28,11 +28,13 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useReducer,
   useRef,
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { DateField } from "@/date-field.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
@@ -113,18 +115,16 @@ export function RoleChips({
 }: {
   roles: readonly Role[];
   muted: boolean;
-  /** Their company role: shown dashed on every site row, never edited there. */
+  /** Their company role: named on every site row, never edited there. */
   inherited?: Role | null;
 }) {
   return (
-    <span className="role-chips">
+    <span className={`role-words${muted ? " is-muted" : ""}`}>
       {roles.map((r) => (
-        <span key={r} className={`role-chip${muted ? " is-muted" : ""}`}>
-          {roleName(r)}
-        </span>
+        <span key={r}>{roleName(r)}</span>
       ))}
       {inherited ? (
-        <span className="role-chip is-inherited">
+        <span className="is-inherited">
           {peopleCopy.inherited(roleName(inherited))}
         </span>
       ) : null}
@@ -203,8 +203,13 @@ export function RoleEditor({
   // Requester at a site and a company-level role are never held together
   // (#287): the editor says so up front and doesn't save.
   const refused = roleEditProblem(person, roleEditChange(edit));
-  const actions = (save: boolean, canRemoveSiteRoles = false) => (
+  // `off` says why Save roles can't be pressed; the refusal line above it
+  // says so already when it is the reason.
+  const actions = (off: string | null, canRemoveSiteRoles = false) => (
     <div className="role-editor-actions">
+      <p className="role-editor-reason" role="status">
+        {busy || refused ? "" : (off ?? "")}
+      </p>
       {canRemoveSiteRoles ? (
         <button
           type="button"
@@ -228,7 +233,7 @@ export function RoleEditor({
       <button
         type="button"
         className="hum-btn hum-btn--primary"
-        disabled={!save}
+        disabled={off !== null || refused !== null}
         aria-busy={busy}
         onClick={() => {
           if (!busy) saveEdit(edit);
@@ -241,7 +246,7 @@ export function RoleEditor({
   );
   if (edit.scope === "company")
     return (
-      <div className="role-editor">
+      <div className={`role-editor${busy ? " is-busy" : ""}`}>
         <RoleRefusal
           text={
             requesterSites(person).length > 0
@@ -256,12 +261,13 @@ export function RoleEditor({
           name={`company-role-${person.id}`}
           roles={COMPANY_ROLES}
           picked={edit.role ? [edit.role] : []}
+          busy={busy}
           onPick={(role) => onEdit({ ...edit, role })}
           onRemove={
             edit.role ? () => onEdit({ ...edit, role: null }) : undefined
           }
         />
-        {actions(edit.role !== edit.from && !refused)}
+        {actions(edit.role === edit.from ? peopleCopy.nothingToSave : null)}
       </div>
     );
   const site =
@@ -281,11 +287,12 @@ export function RoleEditor({
     person.sign_in_sites.includes(site.id) &&
     !offered.includes("Requester"); // i18n-ignore: a role key, not words
   return (
-    <div className="role-editor">
+    <div className={`role-editor${busy ? " is-busy" : ""}`}>
       {edit.adding ? (
         <SitePicker
           value={edit.site_id}
           sites={person.addable_sites}
+          busy={busy}
           onPick={(site_id) => {
             setCleared(null);
             onEdit(editAtSite(edit, site_id, person.sign_in_sites));
@@ -299,6 +306,7 @@ export function RoleEditor({
         name={`roles-${person.id}-${site.id}`}
         roles={offered}
         picked={edit.roles}
+        busy={busy}
         notice={
           cleared === "others_cleared"
             ? peopleCopy.othersCleared(site.name)
@@ -324,7 +332,10 @@ export function RoleEditor({
             : null
         }
       />
-      {actions(edit.roles.length > 0 && !refused, edit.from.length > 0)}
+      {actions(
+        edit.roles.length > 0 ? null : personProblemMessage("roles", "no_role"),
+        edit.from.length > 0,
+      )}
     </div>
   );
 }
@@ -382,8 +393,8 @@ function RolesSection({
         </div>
         <ul className="person-rows">
           <li className="site-role-row">
-            <span className="site-tile is-company" aria-hidden="true">
-              <Icon id="building" size={iconSize.compact} />
+            <span className="role-site" aria-hidden="true">
+              <Icon id="building" size={iconSize.small} />
             </span>
             <span className="site-role-name">
               {person.company_role
@@ -414,8 +425,7 @@ function RolesSection({
             );
             return (
               <li key={s.id} className="site-role-row">
-                {/* The hairline mono site badge for every site (#372). */}
-                <span className="site-tile" aria-hidden="true">
+                <span className="role-site" aria-hidden="true">
                   {s.code}
                 </span>
                 <span className="site-role-name">{s.name}</span>
@@ -443,7 +453,7 @@ function RolesSection({
         {addEdit && mayMakeRoleEdit(person, addEdit) ? (
           <button
             type="button"
-            className="add-more-button"
+            className="hum-btn hum-btn--secondary person-section-more"
             onClick={() => onEdit(addEdit)}
           >
             <Icon id="plus" size={iconSize.compact} />
@@ -707,6 +717,7 @@ export function PersonPage({
   const detailRequest = useRef(0);
   // A guest's restore needs an end date still ahead (#176).
   const [guestEndsOn, setGuestEndsOn] = useState("");
+  const endDateId = useId();
 
   const load = useCallback(() => {
     const request = ++detailRequest.current;
@@ -817,6 +828,11 @@ export function PersonPage({
   const { person, link, emailing, busy } = page;
   const first = firstName(person.name);
   const now = new Date();
+  const today = siteToday(now, site.time_zone);
+  // The row's help says why Restore is off until then.
+  const needsEndDate = Boolean(
+    person.guest && (guestEndsOn === "" || guestEndsOn < today),
+  );
   const mayAct = online && person.may_act;
   const locked = signInLockedUntil(person, now);
   const url = link ? linkUrl(window.location.origin, link) : null;
@@ -1019,28 +1035,24 @@ export function PersonPage({
                   }
                 >
                   {person.guest ? (
-                    <label className="person-guest-date">
-                      <span className="hum-label">
+                    <div className="person-guest-date">
+                      <label className="hum-label" htmlFor={endDateId}>
                         {peopleCopy.guestNewEndDate}
-                      </span>
-                      <input
-                        type="date"
-                        className="hum-input at-input"
-                        min={siteToday(now, site.time_zone)}
+                      </label>
+                      <DateField
+                        id={endDateId}
+                        min={today}
+                        today={today}
+                        disabled={busy === "restore"}
                         value={guestEndsOn}
                         onChange={(e) => setGuestEndsOn(e.target.value)}
                       />
-                    </label>
+                    </div>
                   ) : null}
                   <button
                     type="button"
                     className="hum-btn hum-btn--primary"
-                    disabled={
-                      person.guest !== undefined &&
-                      person.guest !== null &&
-                      (guestEndsOn === "" ||
-                        guestEndsOn < siteToday(now, site.time_zone))
-                    }
+                    disabled={needsEndDate}
                     aria-busy={busy === "restore"}
                     onClick={() => {
                       run("restore")?.then((result) => {

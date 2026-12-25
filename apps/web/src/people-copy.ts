@@ -100,6 +100,7 @@ export const peopleCopy = {
   },
   guestNoRoles: t("web.people-copy.peopleCopy.guestNoRoles"),
   guestNewEndDate: t("web.people-copy.peopleCopy.guestNewEndDate"),
+  nothingToSave: t("web.people-copy.peopleCopy.nothingToSave"),
   guestNewEndDateHelp: t("web.people-copy.peopleCopy.guestNewEndDateHelp"),
   unlockNow: t("web.people-copy.peopleCopy.unlockNow"),
   unlockSooner: (first: string) =>

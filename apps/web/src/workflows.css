@@ -26,8 +26,12 @@
   outline-offset: 3px;
   border-radius: 3px;
 }
-.row-quantity,
 .can-do summary span {
+  color: var(--text-secondary);
+  font: 400 12.5px / 18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.row-quantity {
   display: inline-block;
   font: 550 12px / 1.45 var(--font-sans);
   font-variant-numeric: tabular-nums;
@@ -155,7 +159,6 @@
 }
 .can-do > details {
   min-width: 0;
-  border-block-start: 1px solid var(--border-hairline);
 }
 .can-do > details > ul {
   gap: 0;
@@ -498,16 +501,11 @@
 .doc-group .doc-row,
 .cost-row,
 .co-part-row,
-.dpm-row,
-.at-row-field {
+.dpm-row {
   padding-block: 12px;
-}
-:is(.at-dialog-body, .pm-card) .at-row-field {
-  padding: 0;
 }
 .doc-row .doc-meta,
 .doc-trail,
-.meter-average-label,
 .meter-input-head,
 .wo-upload,
 .wo-recording,
@@ -523,7 +521,6 @@
 }
 .asset-form-grid,
 .sch-form,
-.parts-form,
 .wo-hold-add-form,
 .site-form,
 .labour-form,
@@ -544,28 +541,16 @@
 .flg-body .flg-actions {
   gap: 8px;
 }
-.parts-field :is(textarea, select) {
-  border-radius: 8px;
-  min-height: 36px;
-}
-:is(
-    .at-dialog,
-    .parts-dialog,
-    .doc-dialog,
-    .lst-modal,
-    .wk-dialog,
-    .mail-dialog
-  )
+:is(.at-dialog, .doc-dialog, .lst-modal, .wk-dialog, .mail-dialog)
   :is(.hum-field-error, [role="alert"]) {
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-:is(.parts-dialog-actions, .add-foot, .co-actions, .notif-settings-actions)
-  .hum-btn {
+:is(.co-actions, .notif-settings-actions) .hum-btn {
   min-height: 36px;
 }
 @media (min-width: 768px) {
-  :is(.parts-dialog, .wk-dialog, .mail-dialog) {
+  :is(.wk-dialog, .mail-dialog) {
     border-radius: 15px;
   }
   .at-dialog:has(.sch-form, .labour-form, .dpm-form),
@@ -654,14 +639,7 @@
   :is(.notif-day, .can-do details)[open] > ul {
     animation: hum-reveal-rows 145ms var(--ease-out);
   }
-  :is(
-    .at-dialog,
-    .parts-dialog,
-    .doc-dialog,
-    .lst-modal,
-    .wk-dialog,
-    .mail-dialog
-  )[open] {
+  :is(.at-dialog, .doc-dialog, .lst-modal, .wk-dialog, .mail-dialog)[open] {
     animation: hum-enter-task 165ms var(--ease-out);
   }
   .record-index .index-trigger,
@@ -793,47 +771,6 @@
 .triage-panel .wo-priority-card {
   line-height: 1.5;
 }
-.parts-dialog .parts-form {
-  gap: 16px;
-}
-.parts-dialog
-  .parts-field
-  :is(
-    input:not([type="checkbox"], [type="radio"]),
-    select,
-    textarea:not(.hum-input)
-  ) {
-  border-radius: 8px;
-}
-@media (min-width: 768px) {
-  .parts-dialog
-    .parts-field
-    :is(
-      input:not([type="checkbox"], [type="radio"], .parts-search-input),
-      select,
-      textarea:not(.hum-input)
-    ) {
-    font-size: 14px;
-  }
-}
-@media not all and (pointer: coarse) {
-  .parts-dialog
-    .parts-field
-    :is(
-      input:not([type="checkbox"], [type="radio"], .parts-search-input),
-      select,
-      textarea:not(.hum-input)
-    ) {
-    min-height: 38px;
-  }
-}
-.parts-dialog :is(h2, h3) {
-  line-height: 1.3;
-}
-.parts-dialog .parts-dialog-actions {
-  border-top: 1px solid var(--border-hairline);
-  padding-block-start: 14px;
-}
 .part-vendors-grid td,
 .part-vendors-grid th {
   font-variant-numeric: tabular-nums;
@@ -844,9 +781,6 @@
   flex-wrap: wrap;
 }
 @media (min-width: 768px) {
-  .parts-dialog:not(.guest-bin-assignment-dialog) {
-    padding: 22px;
-  }
   .wo-compose .at-dialog-foot .at-help {
     max-width: 43ch;
   }
@@ -993,14 +927,9 @@
 }
 
 .purchase-approval-settings :is(input, select),
-.parts-dialog .parts-field input,
 .cost-form-columns input {
   font-variant-numeric: tabular-nums;
 }
-.parts-dialog .parts-form {
-  row-gap: 16px;
-}
-.parts-dialog .parts-field-error,
 .cost-form-receipt .hum-field-error {
   line-height: 1.4;
 }
@@ -1075,7 +1004,6 @@
     flex-wrap: wrap;
   }
   .wo-hold-panel .wo-hold-reason-row,
-  .parts-dialog .parts-dialog-actions,
   .wk-dialog-actions,
   .wk-row-actions {
     flex-wrap: wrap;
@@ -1095,7 +1023,6 @@
     overflow-wrap: anywhere;
   }
   .wk-row-actions .hum-btn,
-  .parts-dialog-actions .hum-btn,
   .tsp-foot-actions .hum-btn,
   .inbox-footer .hum-btn,
   .lbl-code-actions .hum-btn {

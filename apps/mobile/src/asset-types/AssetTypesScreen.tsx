@@ -3,20 +3,15 @@ import type {
   AssetTypesView,
   SessionView,
 } from "@hum/session";
-import { spokenText } from "@hum/session";
-import { iconSize, nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { iconSize, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Keyboard,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { TypeIconSvg } from "../assets/picture";
 import type { AuditAccess } from "../audit/ui";
+import { SearchField } from "../auth/ui";
 import type { SparePartsAccess } from "../parts/SparePartsSection";
+import { choiceLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -26,7 +21,6 @@ import {
   fabFade,
   fabListBottom,
   largeTextScale,
-  rowMark,
   touchTarget,
 } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
@@ -35,6 +29,7 @@ import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
 import { Banner, ScreenBar, Snackbar } from "../sites/ui";
+import { ListRow, PanelRow } from "../work-orders/blocks";
 import { assetTypesApi } from "./api.ts";
 import type { Saved } from "./cache.ts";
 import { emptyTypes, loadError, noConnection, typesScreen } from "./copy.ts";
@@ -337,7 +332,7 @@ function ListFrame({
   onClose: () => void;
   sheet: React.ReactNode;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, type, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   // The iPhone's list keeps its own side space.
@@ -524,7 +519,13 @@ function ListFrame({
                     fontScale >= largeTextScale && styles.stacked,
                   ]}
                 >
-                  <SearchField value={query} onChange={onQuery} />
+                  <View style={styles.search}>
+                    <SearchField
+                      label={typesScreen.find}
+                      value={query}
+                      onChangeText={onQuery}
+                    />
+                  </View>
                   {list.counts.all > 1 ? (
                     <Press
                       label={typesScreen.mostUsed}
@@ -532,21 +533,14 @@ function ListFrame({
                       onPress={onSort}
                       style={[
                         styles.order,
-                        {
-                          minHeight: touchTarget[platform].size,
-                          borderColor: mostUsed
-                            ? colors.textPrimary
-                            : colors.hairlineStrong,
-                          borderRadius: ios ? radius.md + 2 : radius.pill,
-                          backgroundColor: mostUsed
-                            ? colors.textPrimary
-                            : colors.surface,
-                        },
+                        choiceLook(colors, mostUsed, { x: spacing.md, y: 0 }),
+                        { minHeight: touchTarget[platform].size },
                       ]}
                     >
                       <HumText
                         type="body"
-                        color={mostUsed ? colors.surface : colors.textPrimary}
+                        text={type.rowMeta}
+                        color={mostUsed ? colors.link : colors.textPrimary}
                         style={styles.strong}
                       >
                         {typesScreen.mostUsed}
@@ -641,60 +635,6 @@ function ListFrame({
   );
 }
 
-function SearchField({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
-  return (
-    <View
-      style={[
-        styles.search,
-        {
-          minHeight: touchTarget[platform].size,
-          borderRadius: ios ? radius.md + 2 : radius.pill,
-          backgroundColor: colors.surface,
-          borderColor:
-            ios && scheme === "light" ? colors.hairline : colors.hairlineStrong,
-        },
-      ]}
-    >
-      <Icon name="search" size={18} color={colors.textMuted} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={typesScreen.find}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.focus}
-        accessibilityLabel={spokenText(typesScreen.find)}
-        autoCorrect={false}
-        spellCheck={false}
-        returnKeyType="search"
-        style={[
-          styles.searchInput,
-          {
-            color: colors.textPrimary,
-            fontSize: nativeTextStyle(platform, "body-large").fontSize,
-          },
-        ]}
-      />
-      {value ? (
-        <Press
-          label={typesScreen.clearSearch}
-          onPress={() => onChange("")}
-          style={styles.clear}
-        >
-          <Icon name="close" size={16} color={colors.textMuted} />
-        </Press>
-      ) : null}
-    </View>
-  );
-}
-
 function TypeList({
   rows,
   onOpen,
@@ -702,48 +642,45 @@ function TypeList({
   rows: TypeRow[];
   onOpen: (id: string) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
   return (
-    <View
-      style={
-        ios
-          ? [
-              styles.group,
-              {
-                backgroundColor: colors.surface,
-                borderColor:
-                  scheme === "dark" ? colors.hairline : "transparent",
-              },
-            ]
-          : null
-      }
-    >
-      {rows.map((row, i) => (
-        <View key={row.id}>
-          {i > 0 ? (
-            <View
-              style={[
-                styles.line,
-                ios ? styles.lineInset : null,
-                { backgroundColor: colors.hairline },
-              ]}
-            />
-          ) : null}
-          <Row row={row} onPress={() => onOpen(row.id)} />
-        </View>
+    <Section>
+      {rows.map((row) => (
+        <Row key={row.id} row={row} onPress={() => onOpen(row.id)} />
       ))}
-    </View>
+    </Section>
   );
 }
 
 function Row({ row, onPress }: { row: TypeRow; onPress: () => void }) {
-  const { colors, platform, fontScale } = useShell();
-  const ios = platform === "ios";
-  const large = fontScale >= largeTextScale;
-  const crit = row.archived ? null : <CritChip level={row.crit} />;
+  const { colors, type } = useShell();
+  const line = {
+    type: "body",
+    text: type.rowMeta,
+    color: colors.textSecondary,
+  } as const;
   return (
-    <Press
+    <ListRow
+      leading={
+        <TypeIconSvg
+          drawing={row.drawing}
+          size={iconSize.large}
+          color={row.archived ? colors.textMuted : colors.focus}
+        />
+      }
+      title={row.name}
+      titleLines={2}
+      quiet={row.archived}
+      under={
+        <View>
+          {row.field ? (
+            <HumText {...line} color={colors.textPrimary}>
+              {row.field}
+            </HumText>
+          ) : null}
+          <HumText {...line}>{row.line}</HumText>
+        </View>
+      }
+      state={row.archived ? null : <CritChip level={row.crit} />}
       label={[
         row.name,
         ...(row.field ? [row.field] : []),
@@ -755,38 +692,7 @@ function Row({ row, onPress }: { row: TypeRow; onPress: () => void }) {
             : typesScreen.notScored,
       ].join(", ")}
       onPress={onPress}
-      style={[styles.row, { minHeight: ios ? 60 : 66 }]}
-    >
-      <View style={styles.mark}>
-        <TypeIconSvg
-          drawing={row.drawing}
-          size={iconSize.large}
-          color={row.archived ? colors.textMuted : colors.focus}
-        />
-      </View>
-      <View style={styles.fill}>
-        <HumText
-          type="body-large"
-          color={row.archived ? colors.textSecondary : colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-        >
-          {row.name}
-        </HumText>
-        {row.field ? (
-          <HumText type="body" color={colors.textPrimary}>
-            {row.field}
-          </HumText>
-        ) : null}
-        <HumText type="body" color={colors.textSecondary}>
-          {row.line}
-        </HumText>
-        {large ? crit : null}
-      </View>
-      {large ? null : crit}
-      {ios ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
-      ) : null}
-    </Press>
+    />
   );
 }
 
@@ -797,31 +703,31 @@ function ArchivedLink({
   count: number;
   onPress: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   return (
-    <Press
-      label={typesScreen.showArchived(count)}
-      onPress={onPress}
-      style={[styles.row, { minHeight: platform === "ios" ? 52 : 56 }]}
-    >
+    <PanelRow label={typesScreen.showArchived(count)} onPress={onPress}>
       <Icon name="archive" size={20} color={colors.textSecondary} />
-      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
+      <HumText
+        type="body-large"
+        text={type.fact}
+        color={colors.textPrimary}
+        style={styles.fill}
+      >
         {typesScreen.showArchived(count)}
       </HumText>
       {platform === "ios" ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
       ) : null}
-    </Press>
+    </PanelRow>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  mark: { width: rowMark, alignItems: "center" },
   strong: { fontWeight: "600" },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.md },
-  titleBlock: { gap: spacing.unit, paddingHorizontal: spacing.unit },
+  titleBlock: { gap: spacing.unit },
   margin: { marginHorizontal: spacing.lg },
   readOnly: {
     flexDirection: "row",
@@ -833,40 +739,8 @@ const styles = StyleSheet.create({
   order: {
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  search: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 180,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  searchInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
-  clear: {
-    width: 44,
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  line: { height: StyleSheet.hairlineWidth },
-  lineInset: { marginLeft: spacing.lg + 36 + spacing.md },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
+  search: { flexGrow: 1, flexShrink: 1, minWidth: 180 },
   fabFade: {
     position: "absolute",
     right: 0,

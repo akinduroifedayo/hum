@@ -72,7 +72,7 @@ import {
   type Session,
   sampleSession,
 } from "../src/sample-session.ts";
-import { transferView } from "../src/transfer-view.ts";
+import { transferView, transferWords } from "../src/transfer-view.ts";
 
 test("both clients gate shipment-date conversion on the receiving cost role and hide value offline", async () => {
   const site = currentSite(sampleSession).id;
@@ -137,8 +137,13 @@ test("both clients gate shipment-date conversion on the receiving cost role and 
       await model.load();
       assert.ok(model.snapshot().loaded);
       model.choose("shipment");
-      model.edit("rate", "0.90");
       const allowed = role === "Manager" && receiving;
+      const wrong = () =>
+        model.snapshot().fields.find((field) => field.key === "rate")?.problem;
+      model.edit("rate", "0");
+      assert.equal(wrong(), allowed ? transferWords.rateInvalid : undefined);
+      model.edit("rate", "0.90");
+      assert.equal(wrong(), undefined);
       assert.equal(model.snapshot().valid, allowed);
       assert.equal(
         model.snapshot().details.some((d) => d.value === "EUR 90.0000"),

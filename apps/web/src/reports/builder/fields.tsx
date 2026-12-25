@@ -1,10 +1,20 @@
 import { t } from "@hum/i18n/web";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { DateField } from "@/date-field.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import { onChoice } from "../../segments.ts";
+import { useLeftCheck } from "../../shell/useLeftCheck.ts";
 
 const PAUSE_MS = 500;
 
@@ -192,10 +202,11 @@ export function NumberField({
     const given = read(text);
     if (given !== undefined) onCommit(given);
   });
-  const error =
+  const { error, leave } = useLeftCheck(
     read(typed.text) === undefined
       ? t("web.report-builder.numberBetween", { min, max })
-      : null;
+      : null,
+  );
   return (
     <Field
       id={id}
@@ -216,7 +227,10 @@ export function NumberField({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, error, help)}
         onChange={(event) => typed.type(event.target.value)}
-        onBlur={typed.flush}
+        onBlur={() => {
+          typed.flush();
+          leave();
+        }}
       />
     </Field>
   );
@@ -271,7 +285,7 @@ export function SelectField<T extends string>({
       help={help}
       error={error}
     >
-      <select
+      <Select
         id={id}
         className="hum-input"
         value={value}
@@ -291,7 +305,7 @@ export function SelectField<T extends string>({
             {optionsIn(group)}
           </optgroup>
         ))}
-      </select>
+      </Select>
     </Field>
   );
 }
@@ -352,37 +366,52 @@ export function DaysField({
   const [days, setDays] = useState(value);
   const { from, to } = value;
   useEffect(() => setDays({ from, to }), [from, to]);
-  const wrong = days.from !== "" && days.to !== "" && days.from > days.to;
+  const { error, leave } = useLeftCheck(
+    days.from !== "" && days.to !== "" && days.from > days.to
+      ? t("web.report-builder.period.wrongOrder")
+      : null,
+  );
   const change = (next: { from: string; to: string }) => {
     setDays(next);
     if (next.from !== "" && next.to !== "" && next.from <= next.to)
       onCommit(next);
   };
+  // Going on to the end leaves only half of the pair.
+  const pair = useRef<HTMLFieldSetElement>(null);
+  const left = (event: FocusEvent<Element>) => {
+    if (!pair.current?.contains(event.relatedTarget)) leave();
+  };
   return (
-    <fieldset className="rb-days" disabled={disabled}>
+    <fieldset ref={pair} className="rb-days" disabled={disabled}>
       <legend className="sr-only">{label}</legend>
-      {(["from", "to"] as const).map((end) => (
-        <div className="hum-field rb-field" key={end}>
-          <label htmlFor={`${id}-${end}`} className="hum-label">
-            {t(`web.report-builder.period.${end}`)}
-          </label>
-          <input
-            id={`${id}-${end}`}
-            className="hum-input"
-            type="date"
-            required
-            value={days[end]}
-            aria-invalid={wrong || undefined}
-            aria-describedby={wrong ? `${id}-error` : undefined}
-            onChange={(event) => change({ ...days, [end]: event.target.value })}
-          />
-        </div>
-      ))}
-      {wrong ? (
-        <p id={`${id}-error`} className="hum-field-error" role="alert">
-          {t("web.report-builder.period.wrongOrder")}
-        </p>
-      ) : null}
+      <Field id={`${id}-from`} label={t("web.report-builder.period.from")}>
+        <DateField
+          id={`${id}-from`}
+          required
+          value={days.from}
+          from={days.from}
+          to={days.to}
+          onChange={(event) => change({ ...days, from: event.target.value })}
+          onBlur={left}
+        />
+      </Field>
+      <Field
+        id={`${id}-to`}
+        label={t("web.report-builder.period.to")}
+        error={error}
+      >
+        <DateField
+          id={`${id}-to`}
+          required
+          value={days.to}
+          from={days.from}
+          to={days.to}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(`${id}-to`, error, null)}
+          onChange={(event) => change({ ...days, to: event.target.value })}
+          onBlur={left}
+        />
+      </Field>
     </fieldset>
   );
 }

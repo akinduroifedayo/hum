@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Select } from "@/select.tsx";
 import type { AgentsApi } from "../agents-api.ts";
 import { agentsCopy } from "../agents-copy.ts";
 import {
@@ -74,6 +75,7 @@ export function AddAgent({
   const { values, status } = form;
   const editing = status.kind === "editing" ? status : null;
   const problem = editing?.problem ?? null;
+  const note = editing?.note ?? null;
   const busy = status.kind === "adding";
 
   useEffect(() => {
@@ -86,6 +88,14 @@ export function AddAgent({
         ?.querySelector<HTMLElement>('[aria-invalid="true"], input')
         ?.focus();
   }, [problem]);
+
+  // Add stands at the foot of a long form and the note at its head.
+  useEffect(() => {
+    if (note)
+      formRef.current
+        ?.querySelector(".auth-note")
+        ?.scrollIntoView({ block: "center" });
+  }, [note]);
 
   // The one line under a site's roles saying what the last pick cleared
   // (#287); it goes at the next change or submit.
@@ -159,14 +169,14 @@ export function AddAgent({
           {agentsCopy.addAgent}
         </h1>
       </header>
-      {editing?.note === "no_connection" ? (
+      {note === "no_connection" ? (
         <SheetNote
           tone="neutral"
           icon="wifi-off"
           title={peopleCopy.offlineTitle}
           body={peopleCopy.offlineChange}
         />
-      ) : editing?.note === "server_error" ? (
+      ) : note === "server_error" ? (
         <SheetNote
           tone="neutral"
           title={authCopy.serverErrorTitle}
@@ -174,7 +184,7 @@ export function AddAgent({
         />
       ) : null}
       <div className={`add-fields${busy ? " is-busy" : ""}`}>
-        <div className="add-pair">
+        <div className="form-panel add-pair">
           <Field label={agentsCopy.name} error={errorFor("name")}>
             {(control) => (
               <input
@@ -191,108 +201,111 @@ export function AddAgent({
           </Field>
           <Field label={agentsCopy.actsForLabel} error={errorFor("acts_for")}>
             {(control) => (
-              <div className="auth-input-wrap auth-chevron">
-                <select
-                  {...control}
-                  className="hum-input auth-input has-trailing"
-                  disabled={busy}
-                  value={values.actsFor ?? ""}
-                  onChange={(e) =>
-                    change({
-                      type: "acts_for_picked",
-                      personId: e.target.value || null,
-                    })
-                  }
-                >
-                  <option value="">{agentsCopy.nobody}</option>
-                  {choices.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <Icon id="chevron-down" size={iconSize.compact} />
-              </div>
+              <Select
+                {...control}
+                disabled={busy}
+                value={values.actsFor ?? ""}
+                onChange={(e) =>
+                  change({
+                    type: "acts_for_picked",
+                    personId: e.target.value || null,
+                  })
+                }
+              >
+                <option value="">{agentsCopy.nobody}</option>
+                {choices.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
             )}
           </Field>
         </div>
 
-        <p className="hum-label agent-roles-label">{agentsCopy.roles}</p>
-        {values.sites.map((row, index) => (
-          <div key={row.site_id} className="add-site">
-            <div className="add-site-picker-row">
-              <SitePicker
-                value={row.site_id}
-                sites={sites.filter(
-                  (s) =>
-                    s.id === row.site_id || left.some((l) => l.id === s.id),
-                )}
-                onPick={(siteId) =>
-                  change({ type: "site_picked", index, siteId })
+        <section className="form-panel add-places">
+          <h2>{agentsCopy.roles}</h2>
+          {values.sites.map((row, index) => (
+            <div key={row.site_id} className="add-site">
+              <div className="add-site-picker-row">
+                <SitePicker
+                  value={row.site_id}
+                  sites={sites.filter(
+                    (s) =>
+                      s.id === row.site_id || left.some((l) => l.id === s.id),
+                  )}
+                  busy={busy}
+                  onPick={(siteId) =>
+                    change({ type: "site_picked", index, siteId })
+                  }
+                />
+              </div>
+              <RolePicker
+                title={peopleCopy.rolesAt(siteName(row.site_id))}
+                aside={peopleCopy.siteRolesAside(offeredAt(row.site_id))}
+                pick="many"
+                name={`agent-roles-${index}`}
+                roles={offeredAt(row.site_id)}
+                picked={row.roles}
+                notice={noticeAt(index, row.site_id)}
+                busy={busy}
+                onPick={(role) => change({ type: "role_toggled", index, role })}
+                onRemove={
+                  index === 0
+                    ? undefined
+                    : () => change({ type: "site_removed", index })
                 }
               />
             </div>
+          ))}
+          {values.companyRole !== undefined ? (
             <RolePicker
-              title={peopleCopy.rolesAt(siteName(row.site_id))}
-              aside={peopleCopy.siteRolesAside(offeredAt(row.site_id))}
-              pick="many"
-              name={`agent-roles-${index}`}
-              roles={offeredAt(row.site_id)}
-              picked={row.roles}
-              notice={noticeAt(index, row.site_id)}
-              onPick={(role) => change({ type: "role_toggled", index, role })}
-              onRemove={
-                index === 0
-                  ? undefined
-                  : () => change({ type: "site_removed", index })
-              }
+              title={peopleCopy.companyRole}
+              aside={peopleCopy.appliesEverywhere}
+              pick="one"
+              name="agent-company-role"
+              roles={COMPANY_ROLES}
+              picked={values.companyRole ? [values.companyRole] : []}
+              busy={busy}
+              onPick={(role) => change({ type: "company_picked", role })}
+              onRemove={() => change({ type: "company_removed" })}
             />
+          ) : null}
+          {rolesError ? (
+            <p className="hum-field-error auth-error" role="alert">
+              <span>
+                <Icon id="alert" size={iconSize.compact} />
+                {rolesError}
+              </span>
+            </p>
+          ) : null}
+          <div className="add-more">
+            {left[0] ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={busy}
+                onClick={() =>
+                  left[0] && change({ type: "site_added", siteId: left[0].id })
+                }
+              >
+                <Icon id="plus" size={iconSize.compact} />
+                {peopleCopy.giveAnotherSite}
+              </button>
+            ) : null}
+            {mayGiveCompanyRole && values.companyRole === undefined ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={busy}
+                onClick={() => change({ type: "company_opened" })}
+              >
+                <Icon id="plus" size={iconSize.compact} />
+                {peopleCopy.giveCompanyRole}
+              </button>
+            ) : null}
           </div>
-        ))}
-        {values.companyRole !== undefined ? (
-          <RolePicker
-            title={peopleCopy.companyRole}
-            aside={peopleCopy.appliesEverywhere}
-            pick="one"
-            name="agent-company-role"
-            roles={COMPANY_ROLES}
-            picked={values.companyRole ? [values.companyRole] : []}
-            onPick={(role) => change({ type: "company_picked", role })}
-            onRemove={() => change({ type: "company_removed" })}
-          />
-        ) : null}
-        {rolesError ? (
-          <p className="hum-field-error auth-error" role="alert">
-            <span>
-              <Icon id="alert" size={iconSize.compact} />
-              {rolesError}
-            </span>
-          </p>
-        ) : null}
-        <div className="add-more">
-          {left[0] ? (
-            <button
-              type="button"
-              className="add-more-button"
-              onClick={() =>
-                left[0] && change({ type: "site_added", siteId: left[0].id })
-              }
-            >
-              <Icon id="plus" size={iconSize.compact} />
-              {peopleCopy.giveAnotherSite}
-            </button>
-          ) : null}
-          {mayGiveCompanyRole && values.companyRole === undefined ? (
-            <button
-              type="button"
-              className="add-more-button"
-              onClick={() => change({ type: "company_opened" })}
-            >
-              <Icon id="plus" size={iconSize.compact} />
-              {peopleCopy.giveCompanyRole}
-            </button>
-          ) : null}
-        </div>
+        </section>
       </div>
       <div className="add-foot">
         <button

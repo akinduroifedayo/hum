@@ -3,18 +3,11 @@
   gap: var(--space-sm);
   margin-block: var(--space-md);
 }
-.stock-transfer .hum-btn,
-.stock-transfer-dialog .hum-btn {
+.stock-transfer .hum-btn:not(:where(dialog *)) {
   white-space: normal;
   height: auto;
   min-height: 44px;
   overflow-wrap: anywhere;
-}
-.stock-transfer-dialog .parts-dialog-actions {
-  position: sticky;
-  bottom: 0;
-  background: var(--bg-sheet);
-  padding-block: var(--space-sm);
 }
 .transfer-line {
   display: flex;
@@ -24,19 +17,6 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.stock-transfer-dialog select {
-  max-width: 100%;
-}
-@media (max-width: 600px) {
-  .stock-transfer-dialog[open] {
-    margin: auto 0 0;
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 100%;
-    padding-bottom: calc(var(--space-md) + env(safe-area-inset-bottom));
-  }
-}
-
 .stock-transfer-serials {
   overflow-wrap: anywhere;
 }

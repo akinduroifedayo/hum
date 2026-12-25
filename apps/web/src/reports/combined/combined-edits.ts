@@ -205,6 +205,13 @@ function readValue(
   return given;
 }
 
+/** Whether a pair of dates ends before it starts. */
+export const isBackwards = (
+  { kind }: Pick<CombinedReportField, "kind">,
+  { mode, from, to }: FilterDraft,
+): boolean =>
+  kind === "date" && mode === "range" && from !== "" && to !== "" && from > to;
+
 /** The filter the draft makes; null until it has a value Hum can use. */
 export function filterOf(
   { id, kind }: Pick<CombinedReportField, "id" | "kind">,

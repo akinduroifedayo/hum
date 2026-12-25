@@ -11,8 +11,9 @@ import {
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
-import { useModalDialog } from "../modal-dialog.ts";
+import { Modal, Primary, Secondary } from "../asset-types/TypeDialogs.tsx";
 import type { PartsApi } from "../parts-api.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
 export function SerialSparesSection({
   api,
@@ -167,9 +168,7 @@ function SerialSpareDialog({
     command: SerialSpareCommand,
   ) => Promise<"saved" | "uncertain" | "changed">;
 }) {
-  const title = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useModalDialog(dialog);
+  const group = useId();
   const [choice, setChoice] = useState<SerialSpareOutcome | null>(null);
   const [retry, setRetry] = useState<SerialSpareCommand | null>(null);
   const [message, setMessage] = useState<"uncertain" | "changed" | null>(null);
@@ -179,6 +178,7 @@ function SerialSpareDialog({
   const release = spare.eligibility.release;
   const actionable = online && (inspect || release);
   const label = inspect ? "inspect" : release ? "release" : "details";
+  const leaving = useLeaveAsk({ dirty: choice !== null, onClose: close });
   async function submit() {
     if (running.current || !online) return;
     const next = serialSpareCommand(
@@ -198,131 +198,128 @@ function SerialSpareDialog({
     if (result === "saved") close();
     if (result === "changed") setChoice(null);
   }
+  const action = t(
+    retry ? "session.serial-spare.retry" : `session.serial-spare.${label}`,
+  );
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={title}
-      className="parts-dialog part-issue-dialog serial-spare-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <form
-        className="part-issue-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <h2 id={title}>{t(`session.serial-spare.${label}`)}</h2>
-        <div className="part-issue-fields">
-          <p>
-            {part.name} · <strong>{spare.cycle.serial_number}</strong>
-          </p>
-          {spare.repair_order &&
-            (onOpenRepairOrder ? (
-              <button
-                type="button"
-                className="hum-btn"
-                onClick={() => {
-                  close();
-                  if (spare.repair_order)
-                    onOpenRepairOrder(spare.repair_order.id);
-                }}
-              >
-                {t("session.serial-spare.openOrder", {
-                  code: spare.repair_order.code,
-                })}
-              </button>
-            ) : (
-              <p>
-                {t("session.serial-spare.order")} · {spare.repair_order.code}
-              </p>
-            ))}
-          <p role="status">
-            {t(`session.serial-spare.${serialSpareState(spare)}`)}
-          </p>
-          {spare.inspector && (
-            <p>
-              {t("session.serial-spare.inspector", {
-                name: spare.inspector.name,
-                at: new Date(spare.inspector.at).toLocaleString(),
-              })}
-            </p>
-          )}
-          {spare.state.kind === "passed" && (
-            <dl>
-              <dt>{t("session.serial-spare.bin")}</dt>
-              <dd>{spare.return_bin}</dd>
-              <dt>{t("session.serial-spare.projected")}</dt>
-              <dd>{spare.projected_available}</dd>
-            </dl>
-          )}
-          {spare.state.kind === "failed" && (
-            <p>{t("session.serial-spare.failedHelp")}</p>
-          )}
-          {!online && (
-            <p role="status">
-              {t(
-                release
-                  ? "session.serial-spare.releaseOffline"
-                  : "session.serial-spare.offline",
-              )}
-            </p>
-          )}
-          {inspect && online && (
-            <RadioGroup
-              aria-label={t("session.serial-spare.result")}
-              label={t("session.serial-spare.result")}
-              name={title}
-              orientation="horizontal"
-              value={choice}
-              isDisabled={busy || Boolean(retry)}
-              onChange={(value) => {
-                if (value === "pass" || value === "fail") setChoice(value);
-              }}
-              optionsClassName="serial-spare-result-options"
-            >
-              {(["pass", "fail"] as const).map((outcome) => (
-                <Radio key={outcome} value={outcome}>
-                  {t(`session.serial-spare.${outcome}`)}
-                </Radio>
+    <>
+      <Modal
+        width={480}
+        // Only an inspection has something to fill in.
+        className={
+          inspect && online ? "part-dialog" : "part-dialog at-confirm-sheet"
+        }
+        title={t(`session.serial-spare.${label}`)}
+        intro={`${part.name} · ${spare.cycle.serial_number}`}
+        busy={busy}
+        onClose={leaving.close}
+        onSubmit={() => void submit()}
+        body={
+          <>
+            {spare.repair_order &&
+              (onOpenRepairOrder ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary serial-spare-order"
+                  disabled={busy}
+                  onClick={() => {
+                    close();
+                    if (spare.repair_order)
+                      onOpenRepairOrder(spare.repair_order.id);
+                  }}
+                >
+                  {t("session.serial-spare.openOrder", {
+                    code: spare.repair_order.code,
+                  })}
+                </button>
+              ) : (
+                <p>
+                  {t("session.serial-spare.order")} · {spare.repair_order.code}
+                </p>
               ))}
-            </RadioGroup>
-          )}
-          {message && (
-            <p role="alert">{t(`session.serial-spare.${message}`)}</p>
-          )}
-        </div>
-        <div className="parts-dialog-actions">
-          <button
-            type="button"
-            className="hum-btn"
-            disabled={busy}
-            onClick={close}
-          >
-            {t(
-              actionable
-                ? "session.serial-spare.cancel"
-                : "session.serial-spare.done",
+            <p role="status">
+              {t(`session.serial-spare.${serialSpareState(spare)}`)}
+            </p>
+            {spare.inspector && (
+              <p>
+                {t("session.serial-spare.inspector", {
+                  name: spare.inspector.name,
+                  at: new Date(spare.inspector.at).toLocaleString(),
+                })}
+              </p>
             )}
-          </button>
-          {actionable && (
-            <button
-              type="submit"
-              className="hum-btn hum-btn--primary"
-              disabled={busy || (inspect && !choice)}
-            >
-              {t(
-                retry
-                  ? "session.serial-spare.retry"
-                  : `session.serial-spare.${label}`,
+            {spare.state.kind === "passed" && (
+              <dl>
+                <dt>{t("session.serial-spare.bin")}</dt>
+                <dd>{spare.return_bin}</dd>
+                <dt>{t("session.serial-spare.projected")}</dt>
+                <dd>{spare.projected_available}</dd>
+              </dl>
+            )}
+            {spare.state.kind === "failed" && (
+              <p>{t("session.serial-spare.failedHelp")}</p>
+            )}
+            {!online && (
+              <p role="status">
+                {t(
+                  release
+                    ? "session.serial-spare.releaseOffline"
+                    : "session.serial-spare.offline",
+                )}
+              </p>
+            )}
+            {inspect && online && (
+              <RadioGroup
+                aria-label={t("session.serial-spare.result")}
+                label={t("session.serial-spare.result")}
+                name={group}
+                orientation="horizontal"
+                value={choice}
+                isDisabled={busy || Boolean(retry)}
+                onChange={(value) => {
+                  if (value === "pass" || value === "fail") setChoice(value);
+                }}
+                optionsClassName="serial-spare-result-options"
+              >
+                {(["pass", "fail"] as const).map((outcome) => (
+                  <Radio key={outcome} value={outcome}>
+                    {t(`session.serial-spare.${outcome}`)}
+                  </Radio>
+                ))}
+              </RadioGroup>
+            )}
+            {message && (
+              <p className="hum-field-error" role="alert">
+                {t(`session.serial-spare.${message}`)}
+              </p>
+            )}
+          </>
+        }
+        note=""
+        actions={
+          <>
+            <Secondary
+              busy={busy}
+              label={t(
+                actionable
+                  ? "session.serial-spare.cancel"
+                  : "session.serial-spare.done",
               )}
-            </button>
-          )}
-        </div>
-      </form>
-    </dialog>
+              onClick={leaving.close}
+            />
+            {actionable && (
+              <Primary
+                busy={busy}
+                online={online}
+                disabled={inspect && !choice}
+                label={action}
+                busyLabel={action}
+              />
+            )}
+          </>
+        }
+      />
+      {leaving.question}
+    </>
   );
 }
