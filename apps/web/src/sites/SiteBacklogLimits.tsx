@@ -12,6 +12,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { createBacklogApi } from "../backlog-api.ts";
 import { pmFailure } from "../pms-model.ts";
 import { TryAgain } from "../shell/States.tsx";
+import { sitesCopy } from "../sites-copy.ts";
 
 const api = createBacklogApi();
 
@@ -84,8 +85,8 @@ export function SiteBacklogLimits({
   return (
     <>
       {loadFailed ? (
-        <div className="pm-site-tolerance">
-          <p className="panel-note">{backlogLimitsCopy.loadFailed}</p>
+        <div className="site-limit-failed">
+          <p>{backlogLimitsCopy.loadFailed}</p>
           <TryAgain onClick={() => setAttempt((n) => n + 1)} />
         </div>
       ) : null}
@@ -151,16 +152,20 @@ export function LimitField({
   const id = `site-backlog-limit-${measure}`;
   const help = `${id}-help`;
   const errorId = `${id}-error`;
+  const reason =
+    busy || error
+      ? null
+      : !online
+        ? sitesCopy.offlineBody
+        : edit.changed
+          ? null
+          : sitesCopy.nothingToSave;
   return (
-    <form
-      className="pm-site-tolerance"
-      noValidate
-      onSubmit={(e) => void submit(e)}
-    >
+    <form className="site-limit" noValidate onSubmit={(e) => void submit(e)}>
       <label className="hum-label" htmlFor={id}>
         {words.label}
       </label>
-      <div className="pm-site-tolerance-row">
+      <div className="site-limit-control">
         <input
           id={id}
           className="hum-input"
@@ -182,13 +187,16 @@ export function LimitField({
         >
           {backlogLimitsCopy.save}
         </button>
+        <p className="site-limit-reason" role="status">
+          {reason}
+        </p>
       </div>
       {error ? (
         <p id={errorId} className="hum-field-error" role="alert">
           {error}
         </p>
       ) : null}
-      <p id={help} className="at-help">
+      <p id={help} className="site-limit-help">
         {words.help}
       </p>
     </form>

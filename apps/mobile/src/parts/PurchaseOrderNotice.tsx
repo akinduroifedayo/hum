@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type PurchaseOrderRecord,
   type PurchaseRequestRecord,
   type parseReceivablePurchaseOrders,
   type ReplenishmentSuggestion,
@@ -81,7 +82,8 @@ export function PurchaseOrderNotice({
 }) {
   const android = useShell().platform === "android";
   const [selection, select] = useState(target);
-  const [receiving, setReceiving] = useState(false);
+  /** The order a delivery is entered for. The form outlives a new read of it. */
+  const [receiving, setReceiving] = useState<PurchaseOrderRecord | null>(null);
   const [pickingReceipt, setPickingReceipt] = useState(false);
   const [receiptSearch, setReceiptSearch] = useState("");
   const [pickerRevision, refreshPicker] = useState(0);
@@ -226,7 +228,9 @@ export function PurchaseOrderNotice({
                 : { kind: "failed", refused: answer.kind === "refused" },
           );
     void request.then((data) => {
-      if (!controller.signal.aborted) setResult({ key, data });
+      if (controller.signal.aborted) return;
+      setResult({ key, data });
+      if (data.kind === "failed" && data.refused) setReceiving(null);
     });
     return () => controller.abort();
   }, [api, before, key, online, pickingReceipt, selection, siteId]);
@@ -287,7 +291,7 @@ export function PurchaseOrderNotice({
     if (allocatedReceiptUnconfirmed) return;
     if (inner.current) return inner.current();
     if (receiving) {
-      setReceiving(false);
+      setReceiving(null);
     } else if (allocation) {
       setAllocation(null);
       setSources([]);
@@ -360,21 +364,21 @@ export function PurchaseOrderNotice({
           )}
         </PurchasePage>
       );
-    if (receiving && record?.receivingOrder)
+    if (receiving)
       return (
         <PhonePurchaseReceiving
           api={api}
-          leave={leaveForm}
+          leave={leave(receiving.code ?? w.order)}
           siteName={siteName}
-          order={record.receivingOrder}
+          order={receiving}
           onOpenRequest={(id) => {
-            setReceiving(false);
+            setReceiving(null);
             select({ kind: "request", id });
           }}
           onOpenJob={onOpenJob}
           online={online}
           onSaved={() => {
-            setReceiving(false);
+            setReceiving(null);
             reload();
           }}
         />
@@ -437,7 +441,7 @@ export function PurchaseOrderNotice({
           refresh={() => refreshSources((n) => n + 1)}
         />
       );
-    if (editor && prepare && online)
+    if (editor && prepare)
       return (
         <PurchaseDraftScreen
           api={api}
@@ -448,6 +452,7 @@ export function PurchaseOrderNotice({
           )}
           site={{ id: siteId, name: siteName, timeZone }}
           record={editor === "new" ? null : editor}
+          offline={!online}
           onCancel={() => setEditor(null)}
           onUnknown={reload}
           onMoved={() => {
@@ -526,7 +531,7 @@ export function PurchaseOrderNotice({
           onCancel={() => setConfirmVersion(null)}
           onEdit={() => setEditor(record)}
           onSplit={() => setAllocation([record.id])}
-          onReceive={() => setReceiving(true)}
+          onReceive={() => setReceiving(record.receivingOrder ?? null)}
           onOpen={open}
           onOpenJob={onOpenJob}
           onUnknown={() => {

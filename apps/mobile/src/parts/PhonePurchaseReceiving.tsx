@@ -127,6 +127,9 @@ export function PhonePurchaseReceiving({
     null,
   );
   const [checked, setChecked] = useState(false);
+  /** Someone else received units first, so nothing of this was recorded. */
+  const [moved, setMoved] = useState(false);
+  const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const operation = useRef<string | null>(null);
@@ -188,6 +191,7 @@ export function PhonePurchaseReceiving({
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
+    setSending(true);
     setChecked(false);
     operation.current ??= newDeviceId();
     const answer = await api.receive(
@@ -206,6 +210,7 @@ export function PhonePurchaseReceiving({
     if (answer.kind === "refused" && answer.error === "version_changed") {
       operation.current = null;
     }
+    setSending(false);
     setFailure(answer.kind === "refused" ? "refused" : "unreachable");
     await reconcile(live, controller);
   }
@@ -251,6 +256,7 @@ export function PhonePurchaseReceiving({
     if (!operation.current) {
       setReview(null);
       setFailure(null);
+      setMoved(true);
     }
     setChecked(true);
   }
@@ -302,7 +308,10 @@ export function PhonePurchaseReceiving({
           label: receivingCopy.review,
           filled: true,
           disabled: !quantities,
-          onPress: () => setReview(data.due),
+          onPress: () => {
+            setMoved(false);
+            setReview(data.due);
+          },
         },
       ];
   return (
@@ -319,7 +328,7 @@ export function PhonePurchaseReceiving({
       busy={busy}
       message={
         reviewing
-          ? failure
+          ? failure && !sending
             ? {
                 text: changed
                   ? receivingCopy.changed
@@ -329,9 +338,11 @@ export function PhonePurchaseReceiving({
                 problem: true,
               }
             : null
-          : !quantities && typed
-            ? { text: receivingCopy.invalid, problem: true }
-            : null
+          : moved
+            ? { text: receivingCopy.changed, problem: true }
+            : !quantities && typed
+              ? { text: receivingCopy.invalid, problem: true }
+              : null
       }
       notes={[
         !reviewing && !typed ? t("mobile.purchases.enterDelivery") : null,
@@ -391,6 +402,7 @@ export function PhonePurchaseReceiving({
               numeric
               change={(value) => {
                 operation.current = null;
+                setMoved(false);
                 setDraft({ ...draft, [key]: value });
               }}
             />

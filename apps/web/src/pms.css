@@ -1027,26 +1027,6 @@
   gap: var(--space-sm);
 }
 
-/* Site settings: the site's default PM tolerance (#518). */
-.pm-site-tolerance {
-  display: grid;
-  gap: 6px;
-  margin: var(--space-lg) var(--space-lg) 0;
-}
-.pm-site-tolerance-row {
-  display: flex;
-  gap: var(--space-sm);
-}
-.pm-site-tolerance-row > .hum-input {
-  width: 96px;
-}
-.pm-site-tolerance p {
-  margin: 0;
-}
-.pm-site-tolerance .panel-note {
-  margin: 0;
-}
-
 /* #521: PM contents, versions and the apply question. */
 .pm-versions {
   display: grid;

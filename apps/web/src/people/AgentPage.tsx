@@ -205,8 +205,8 @@ function AgentRoles({
       <ul className="person-rows">
         {agent.company_role || agent.may_edit_company_role ? (
           <li className="site-role-row">
-            <span className="site-tile is-company" aria-hidden="true">
-              <Icon id="building" size={iconSize.compact} />
+            <span className="role-site" aria-hidden="true">
+              <Icon id="building" size={iconSize.small} />
             </span>
             <span className="site-role-name">
               {agent.company_role
@@ -228,7 +228,7 @@ function AgentRoles({
           );
           return (
             <li key={s.id} className="site-role-row">
-              <span className="site-tile" aria-hidden="true">
+              <span className="role-site" aria-hidden="true">
                 {s.code}
               </span>
               <span className="site-role-name">{s.name}</span>
@@ -259,7 +259,7 @@ function AgentRoles({
       {addEdit ? (
         <button
           type="button"
-          className="add-more-button"
+          className="hum-btn hum-btn--secondary person-section-more"
           onClick={() => onEdit(addEdit)}
         >
           <Icon id="plus" size={iconSize.compact} />

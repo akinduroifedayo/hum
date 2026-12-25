@@ -203,14 +203,28 @@ describe("Ask Hum's sheet and restore strip", () => {
     assert.equal(place(), null);
   });
 
-  it("opens a cited job only while it is still cited, and then minimizes", async () => {
-    const { asked, server, session, place } = world();
+  it("opens a cited job only while it is still cited, and leaves the sheet to make way", async () => {
+    const { asked, server, session, read, place } = world();
     await asked(ASSET, "show jobs");
     server.answer = () => jobs("8");
     assert.equal(await session.follow("7"), false);
     assert.equal(place(), "sheet");
     assert.equal(await session.follow("8"), true);
+    assert.equal(place(), "sheet");
+    const state = read();
+    assert.ok(state.kind === "ready" && state.turns.length === 1);
+    session.leave();
     assert.equal(place(), "strip");
+  });
+
+  it("opens no cited job once the sheet was put away during the check", async () => {
+    const { asked, server, session } = world();
+    await asked(ASSET, "show jobs");
+    server.answer = () => jobs("8");
+    const followed = session.follow("8");
+    session.leave();
+    assert.equal(await followed, false);
+    assert.equal(await session.follow("8"), false);
   });
 
   it("offers the job on screen without changing the question itself", async () => {
@@ -292,6 +306,8 @@ describe("Ask Hum's follow-up drafts", () => {
     await asked(JOB, FIRST, SECOND);
     const review = await session.review(0);
     assert.equal(review?.draft.title, FIRST);
+    assert.equal(place(), "sheet");
+    session.leave();
     assert.equal(place(), "strip");
     await settled();
     review?.saved();
@@ -310,6 +326,7 @@ describe("Ask Hum's follow-up drafts", () => {
     server.answer = draftOf;
     await asked(JOB, FIRST);
     assert.ok(await session.review(0));
+    session.leave();
     session.restore();
     await settled();
     let state = read();

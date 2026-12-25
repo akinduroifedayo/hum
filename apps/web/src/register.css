@@ -500,15 +500,6 @@
   font-weight: 600;
   font-size: 11px;
 }
-.shell
-  :is(
-    .person-avatar.is-page.is-active,
-    .person-row[aria-current="true"] .person-avatar.is-active,
-    .site-tile.is-strong
-  ) {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-}
 @media (width < 768px) {
   .shell .ai-settings-grid .ai-row {
     padding-block: 13px;
@@ -951,7 +942,7 @@ hr.list-divider {
   font-weight: 620;
 }
 .shell .can-do li {
-  line-height: 1.4;
+  line-height: 20px;
   padding-block: 3px;
 }
 .shell .can-do > div {

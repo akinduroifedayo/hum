@@ -33,6 +33,7 @@ import { requestLinksCopy } from "../request-links-copy.ts";
 import { scheduleCopy } from "../schedule-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { ProfileContext } from "../shell/Profile.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
 import type { SitesApi } from "../sites-api.ts";
@@ -476,7 +477,7 @@ function SitePanel({
     <>
       <div className="panel-head">
         <div className="panel-title-row">
-          <span className="site-tile is-strong" aria-hidden={!focused}>
+          <span className="panel-code" aria-hidden={!focused}>
             {site.code}
           </span>
           {onClose ? (
@@ -530,7 +531,7 @@ function SitePanel({
         </div>
       </dl>
       {pm.read ? (
-        <>
+        <div className="site-limits">
           <SiteTolerance
             key={`tolerance:${site.id}`}
             siteId={site.id}
@@ -547,7 +548,7 @@ function SitePanel({
             notify={notify}
             onSignedOut={onSignedOut}
           />
-        </>
+        </div>
       ) : null}
     </>
   );
@@ -795,6 +796,11 @@ export function SitesPage({
               <li aria-current="page">{sitesCopy.sites}</li>
             </ol>
           </nav>
+          {mayCreate && !online ? (
+            <p className="sites-new-reason" role="status">
+              {sitesCopy.offlineBody}
+            </p>
+          ) : null}
           {mayCreate ? (
             <button
               type="button"
@@ -834,31 +840,24 @@ export function SitesPage({
             </div>
           )}
           {focused ? null : list.kind === "failed" ? (
-            <div className="sites-failed">
-              <div className="auth-note" role="status">
-                <Icon id="wifi-off" size={16} />
-                <p className="auth-note-title">
-                  {list.failure.error === "no_connection"
-                    ? sitesCopy.offlineTitle
-                    : sitesCopy.serverErrorTitle}
-                </p>
-                <p>
-                  {list.failure.error === "no_connection"
-                    ? sitesCopy.loadNoConnection
-                    : sitesCopy.serverErrorBody}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => {
-                  setList({ kind: "loading" });
-                  load();
-                }}
-              >
-                {sitesCopy.tryAgain}
-              </button>
-            </div>
+            <LoadFailed
+              className="sites-failed"
+              title={
+                list.failure.error === "no_connection"
+                  ? sitesCopy.offlineTitle
+                  : sitesCopy.serverErrorTitle
+              }
+              body={
+                list.failure.error === "no_connection"
+                  ? sitesCopy.loadNoConnection
+                  : sitesCopy.serverErrorBody
+              }
+              offline={!online}
+              onRetry={() => {
+                setList({ kind: "loading" });
+                load();
+              }}
+            />
           ) : (
             <table
               className="sites-table"
@@ -947,7 +946,7 @@ export function SitesPage({
                                 {s.name}
                               </span>
                               {tag === "current" ? (
-                                <span className="sites-tag is-current">
+                                <span className="sites-tag">
                                   {sitesCopy.current}
                                 </span>
                               ) : tag === "created_today" ? (
