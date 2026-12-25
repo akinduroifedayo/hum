@@ -14,9 +14,13 @@ test("every file runs in exactly one share, a new one without a time too", () =>
   }
 });
 
-test("shares are even by time, not by number of files", () => {
-  assert.deepEqual(shardFiles(["a", "b", "c", "d"], times, "1/2"), ["a", "d"]);
-  assert.deepEqual(shardFiles(["a", "b", "c", "d"], times, "2/2"), ["b", "c"]);
+test("shares are even by time, and a long file shares with little else", () => {
+  assert.deepEqual(shardFiles(["a", "b", "c", "d"], times, "1/2"), ["a"]);
+  assert.deepEqual(shardFiles(["a", "b", "c", "d"], times, "2/2"), [
+    "b",
+    "c",
+    "d",
+  ]);
 });
 
 test("a shard that isn't one of the shares is refused, so no file is skipped quietly", () => {

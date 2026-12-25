@@ -68,18 +68,21 @@ export function PushModeSection({
   if (state.kind === "loading" || state.kind === "hidden") return null;
 
   const heading = (
-    <div className="notif-push-heading">
+    <div className="form-panel-head">
       <h2 id="notif-push-title">{words.title}</h2>
-      <span className="notif-push-tag">{words.selfHosted}</span>
+      <p>{words.selfHosted}</p>
     </div>
   );
 
   if (state.kind === "failed")
     return (
-      <section className="notif-push" aria-labelledby="notif-push-title">
+      <section
+        className="form-panel notif-push"
+        aria-labelledby="notif-push-title"
+      >
         {heading}
         <div role="alert">
-          <p>{words.loadFailed}</p>
+          <p className="ai-row-detail">{words.loadFailed}</p>
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
@@ -96,7 +99,10 @@ export function PushModeSection({
   const disabled = !online || busy || state.confirming;
   const shown = state.pending ?? state.mode;
   return (
-    <section className="notif-push" aria-labelledby="notif-push-title">
+    <section
+      className="form-panel notif-push"
+      aria-labelledby="notif-push-title"
+    >
       {heading}
       <RadioGroup
         aria-labelledby="notif-push-title"
@@ -110,7 +116,7 @@ export function PushModeSection({
       >
         <fieldset
           role="presentation"
-          className={`notif-push-cards${online ? "" : " is-offline"}`}
+          className="notif-push-cards"
           disabled={!online}
         >
           {pushModes.map((mode) => (
@@ -120,7 +126,7 @@ export function PushModeSection({
                 if (input) radios.current.set(mode, input);
                 else radios.current.delete(mode);
               }}
-              className={`notif-push-card${shown === mode ? " is-chosen" : ""}`}
+              className="notif-push-card"
               value={mode}
               isDisabled={disabled && shown !== mode}
             >
@@ -144,17 +150,25 @@ export function PushModeSection({
           ))}
         </fieldset>
       </RadioGroup>
-      <p id="notif-push-scope">{words.scope}</p>
+      <p id="notif-push-scope" className="ai-row-detail">
+        {words.scope}
+      </p>
       {!online ? (
-        <p className="notif-push-offline" role="status">
+        <p className="ai-row-detail" role="status">
           {words.noConnection}
         </p>
       ) : null}
-      {busy && !state.confirming ? <p role="status">{words.saving}</p> : null}
-      {state.saveFailed && !state.confirming ? (
-        <p role="alert">{words.saveFailed}</p>
+      {busy && !state.confirming ? (
+        <p className="ai-row-detail" role="status">
+          {words.saving}
+        </p>
       ) : null}
-      <p>{words.relayNote}</p>
+      {state.saveFailed && !state.confirming ? (
+        <p className="hum-field-error" role="alert">
+          {words.saveFailed}
+        </p>
+      ) : null}
+      <p className="ai-row-detail">{words.relayNote}</p>
       {state.confirming ? (
         <dialog
           ref={dialogRef}
@@ -176,7 +190,7 @@ export function PushModeSection({
             {words.offBody}
           </p>
           {state.saveFailed ? (
-            <p className="notif-push-dialog-error" role="alert">
+            <p className="notif-push-dialog-error hum-field-error" role="alert">
               {words.saveFailed}
             </p>
           ) : null}

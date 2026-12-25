@@ -342,7 +342,9 @@ describe("AI settings (#164, AI rules 8 and 11)", () => {
       let waiting = false;
       for (let attempt = 0; attempt < 100 && !waiting; attempt++) {
         const locks = await h.pool.query(
-          "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+          `SELECT 1 FROM pg_locks
+           WHERE locktype = 'advisory' AND NOT granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
         );
         waiting = locks.rowCount !== 0;
         if (!waiting) await delay(20);

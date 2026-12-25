@@ -344,7 +344,6 @@ describe("dialogs give focus back to their opener (#679)", () => {
     // These open and close one long-lived <dialog> from state and give focus
     // back by hand when they close.
     const byHand = new Set([
-      "audit/ExportDialog.tsx",
       "locations/MoveDialog.tsx",
       "notifications/PushModeSection.tsx",
       "planner/PlannerWeekPage.tsx",

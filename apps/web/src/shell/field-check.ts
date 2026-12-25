@@ -25,16 +25,19 @@ export function shownProblems(
   );
 }
 
+type Next = { tagName: string; role: string | null } | null;
+
 /**
- * Whether leaving a field checks it. One left empty waits for the save. A
- * press on a button isn't leaving either: an error that pushes the page down
- * would move the button from under the pointer.
+ * A press on a button isn't leaving: an error that pushes the page down would
+ * move the button from under the pointer.
  */
-export function checksOnLeaving(
-  value: string,
-  next: { tagName: string; role: string | null } | null,
-): boolean {
-  return value.trim() !== "" && !toPlainButton(next);
+export function isLeaving(next: Next): boolean {
+  return !toPlainButton(next);
+}
+
+/** Whether leaving a field checks it. One left empty waits for the save. */
+export function checksOnLeaving(value: string, next: Next): boolean {
+  return value.trim() !== "" && isLeaving(next);
 }
 
 /** Whether a form holds anything other than what it opened with. */

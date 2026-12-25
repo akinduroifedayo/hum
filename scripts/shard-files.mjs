@@ -37,17 +37,23 @@ export function shardFiles(files, times, shard) {
   const cost = (/** @type {string} */ file) =>
     START_SECONDS + (times[file] ?? median);
   const shares = Array.from({ length: count }, () => ({
-    seconds: 0,
+    longest: 0,
+    rest: 0,
     files: /** @type {string[]} */ ([]),
   }));
-  // Longest first, each to the share with the least so far.
+  // The longest a share can take: Node runs four files at once, in name order,
+  // so a share's longest file may start only when the others are done.
+  const seconds = (/** @type {typeof shares[number]} */ share) =>
+    share.longest + share.rest / 4;
+  // Longest file first, each to the share with the least so far.
   for (const file of files.toSorted(
     (a, b) => cost(b) - cost(a) || a.localeCompare(b),
   )) {
     const share = shares.reduce((least, next) =>
-      next.seconds < least.seconds ? next : least,
+      seconds(next) < seconds(least) ? next : least,
     );
-    share.seconds += cost(file);
+    if (share.longest === 0) share.longest = cost(file);
+    else share.rest += cost(file);
     share.files.push(file);
   }
   return shares[index - 1].files;

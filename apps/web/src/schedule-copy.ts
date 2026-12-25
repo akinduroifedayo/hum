@@ -51,7 +51,6 @@ export const scheduleCopy = {
   name: t("web.schedule-copy.scheduleCopy.name"),
   starts: t("web.schedule-copy.scheduleCopy.starts"),
   ends: t("web.schedule-copy.scheduleCopy.ends"),
-  nextDay: t("web.schedule-copy.scheduleCopy.nextDay"),
   rotation: t("web.schedule-copy.scheduleCopy.rotation"),
   weekly: t("web.schedule-copy.scheduleCopy.weekly"),
   cycle: t("web.schedule-copy.scheduleCopy.cycle"),

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/@typescript/typescript/bin/tsc --noEmit",
     "test": "files=$(node ../../scripts/shard-files.mjs) && node --test --test-concurrency=4 $files"
   },
   "dependencies": {

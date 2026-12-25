@@ -109,7 +109,9 @@ const recordIcons: Record<DeliveryRecordKind, IconId> = {
 
 export interface RecordView {
   icon: IconId;
-  /** Mono: a work order's or asset's code, or `Request`. */
+  /** `Request`: a request has no code, so it leads with its kind, in words. */
+  kind: string | null;
+  /** In mono: a work order's or an asset's code. */
   code: string | null;
   title: string | null;
   /** For the tooltip and the accessible name. */
@@ -120,11 +122,13 @@ export interface RecordView {
 /** Null shows `—` (account emails, or a record the Admin can't see). */
 export function recordView(record: DeliveryRecord | null): RecordView | null {
   if (!record) return null;
-  const code = record.kind === "request" ? words.request() : record.code;
-  const label = [code, record.title].filter(Boolean).join(" · ");
+  const kind = record.kind === "request" ? words.request() : null;
+  const code = kind ? null : record.code;
+  const label = [kind ?? code, record.title].filter(Boolean).join(" · ");
   if (label === "") return null;
   return {
     icon: recordIcons[record.kind],
+    kind,
     code,
     title: record.title,
     label,
@@ -151,6 +155,7 @@ export function entryRecordView(
   const label = scheduleText(schedule);
   return {
     icon: "reports",
+    kind: null,
     code: null,
     title: label,
     label,
@@ -159,6 +164,14 @@ export function entryRecordView(
 }
 
 // Outcomes.
+
+/** A state is its icon and its word. Failed is amber: nothing on a record broke. */
+export const outcomeIcon: Record<DeliveryOutcome, IconId> = {
+  sent: "send",
+  delivered: "check-circle",
+  failed: "warning",
+  not_sent: "ban",
+};
 
 export interface OutcomeView {
   outcome: DeliveryOutcome;

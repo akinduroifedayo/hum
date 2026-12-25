@@ -100,11 +100,7 @@ describe("radios and switches are the copied parts (#881)", () => {
     // These fieldsets also group other controls (Set up, the days box, the
     // Retire button, Reset search, a PM's schedule), so they stay groups of
     // their own.
-    const keep = new Set([
-      "ai/AiSettingsPage.tsx ai-section ai-modes",
-      "ai/RecordingSettings.tsx ai-modes ai-retention",
-      "pms/PmScreens.tsx pm-card",
-    ]);
+    const keep = new Set(["pms/PmScreens.tsx pm-card"]);
     const spans = (text: string, open: string, close: string) => {
       const found: [number, number][] = [];
       let at = text.indexOf(open);

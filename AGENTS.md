@@ -32,7 +32,8 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 - Prove a change a person could notice on a running Hum, with [verify-hum](.agents/skills/verify-hum/SKILL.md). If the change puts one of its guides out of date, fix the guide in the same PR. Run `/maintain-verification-skill` at the end of each milestone.
 - Prefer `node:test` with behavior assertions, in each app's `test/` folder.
-- Without `DATABASE_URL`, database tests start a throwaway cluster (needs `initdb` and `pg_ctl`; the test role needs `CREATEDB` and `CREATEROLE`). On macOS, if `initdb` fails with "could not create shared memory segment", stop leftover `postgres -D …/hum-pg-*/data` processes you started with `pg_ctl -D <dir> -m immediate stop`.
+- Without `DATABASE_URL`, `pnpm test` starts one throwaway cluster for each package's database tests, and a test file you run directly starts its own. To run several files, share one: `node scripts/with-test-postgres.mjs node --test --test-concurrency=4 <files>`. A throwaway cluster needs `initdb` and `pg_ctl`; the test role needs `CREATEDB` and `CREATEROLE`. On macOS, if `initdb` fails with "could not create shared memory segment", stop leftover `postgres -D …/hum-pg-*/data` processes you started with `pg_ctl -D <dir> -m immediate stop`.
+- In a Claude cloud session, run `service postgresql start` before database tests. `DATABASE_URL` is already set there, but PostgreSQL is off when a session starts.
 
 | Browser history rule | Regression check |
 | --- | --- |

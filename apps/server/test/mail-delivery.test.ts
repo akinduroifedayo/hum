@@ -327,7 +327,8 @@ test("turning mail off while a crashed claim is being recovered still drops the 
     const lockWaits = async () =>
       (
         await pool.query<{ n: number }>(
-          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
         )
       ).rows[0]?.n ?? 0;
     const waitFor = async (check: () => Promise<boolean>) => {

@@ -310,50 +310,6 @@
   min-height: 32px;
 }
 
-/* Settings › Close-out. */
-.cos-types {
-  height: auto;
-  flex-wrap: wrap;
-}
-.cos-types > button {
-  min-height: 24px;
-}
-.cos-group {
-  display: grid;
-  gap: var(--space-sm);
-  max-width: 720px;
-}
-.cos-checks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--space-sm) var(--space-lg);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-@media (max-width: 767px) {
-  .cos-checks {
-    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  }
-}
-.cos-check {
-  justify-content: center;
-  min-height: 36px;
-}
-.cos-list-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-sm) var(--space-lg);
-}
-.cos-heading {
-  margin: 0;
-}
-.cos-other {
-  color: var(--text-secondary);
-}
-
 /* Hum's proposal from a spoken note (#165, DESIGN "AI proposal"): a neutral
    elevated block with a hairline; the AI chip is the nameplate's, and the
    cobalt AI mark sits on each row until it is confirmed. No sparkle, no
@@ -529,82 +485,8 @@
   margin-top: calc(-1 * var(--space-lg));
 }
 
-.sites-sheet
-  .ai-section:not(
-    .ai-actions,
-    .wo-settings-body,
-    :has(> :is(.state-failed, .ai-settings-grid))
-  ),
-.wo-settings-body
-  > :is(
-    .cos-group,
-    .wo-hold-settings-group,
-    .wo-hold-add-form,
-    .state-skeleton
-  ) {
+.sites-sheet .ai-section:not(:has(> .state-failed)) {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
-}
-.cos-group > .cos-list-head,
-.wo-hold-settings-group > h2 {
-  align-content: center;
-  border-bottom: 1px solid var(--border-hairline);
-  box-sizing: border-box;
-  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
-  min-height: 48px;
-  padding: var(--space-sm) var(--space-lg);
-}
-.wo-settings-body h2 {
-  color: var(--text-primary);
-  font: 600 14px / 20px var(--font-sans);
-  text-transform: none;
-}
-.sites-sheet .ai-section.wo-settings-body {
-  padding: 0;
-}
-.sites-sheet .wo-settings-body {
-  gap: var(--space-lg);
-}
-.wo-settings-body
-  > :is(
-    .cos-group,
-    .wo-hold-settings-group,
-    .wo-hold-add-form,
-    .state-skeleton
-  ) {
-  margin: 0;
-  max-width: none;
-  padding: var(--space-lg);
-}
-.wo-settings-body > .cos-group {
-  gap: var(--space-md);
-}
-.cos-group > .ai-row:last-child,
-.wo-hold-settings-group .wo-hold-settings-row:last-child {
-  border-bottom: 0;
-}
-.wo-settings-body
-  > :is(.wo-hold-settings-group, .cos-group:has(> .wo-hold-settings-list)) {
-  gap: 0;
-}
-.wo-settings-body :is(h2, .cos-list-head) + .wo-hold-settings-list {
-  border-top: 0;
-}
-.cos-group
-  > .wo-hold-settings-list
-  ~ :not(.wo-hold-settings-list, .cos-list-head) {
-  margin-block: var(--space-md) 0;
-}
-@media (pointer: fine) {
-  .wo-hold-row-controls button {
-    min-height: 32px;
-  }
-}
-@media (min-width: 768px) {
-  .wo-hold-settings-list .wo-hold-settings-row {
-    box-sizing: border-box;
-    min-height: 42px;
-    padding-block: var(--space-unit);
-  }
 }

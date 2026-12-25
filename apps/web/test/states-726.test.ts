@@ -360,11 +360,13 @@ describe("Leftovers after #722, Ink's rulings (#738)", () => {
 
   it("Notification settings: offline after a failed load shows the offline note alone, no Try again", () => {
     const page = read("notifications/NotificationSettingsPage.tsx");
-    assert.match(page, /\{problem && !\(problem === "load" && !online\) \? \(/);
+    // Its panel, with the reason and the way on, is only drawn while online.
     assert.match(
       page,
-      /\{online && \(problem === "load" \|\| problem === "changed"\) \? \(\s*<TryAgain/,
+      /\{editor \|\| \(online && problem !== "noAccess"\) \? \(\s*<section className="form-panel/,
     );
+    assert.match(page, /problem === "load" \? \(\s*<LoadFailed/);
+    assert.match(page, /\{online && problem === "changed" \? \(\s*<TryAgain/);
     assert.doesNotMatch(page, /<TryAgain\s+disabled=\{!online\}/);
   });
 });
