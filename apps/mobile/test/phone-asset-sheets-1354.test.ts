@@ -484,13 +484,13 @@ describe("the main photo's choices (#1354)", () => {
     added_at: "2026-12-10T15:00:00.000Z",
     ...over,
   });
-  const screen = () => {
+  const screen = (platform: "ios" | "android" = "ios") => {
     const asked: unknown[] = [];
     let finish: (answer: unknown) => void = none;
     const show = placeRecord(
       "assets/MainPhotoScreen.tsx",
       "MainPhotoScreen",
-      { more: ["documents/ui.tsx"] },
+      { platform, more: ["documents/ui.tsx"] },
       {
         samePhoto: (a: { id: string } | null, b: { id: string } | null) =>
           a?.id === b?.id,
@@ -502,6 +502,12 @@ describe("the main photo's choices (#1354)", () => {
         ScreenBar: (p: { leading: unknown }) =>
           h("View", { children: p.leading }),
         BarButton: (p: Record<string, unknown>) => h("Press", p),
+        SafeAreaView: function SafeAreaView(p: { children: unknown }) {
+          return h("View", { children: p.children });
+        },
+        SheetInsets: function SheetInsets(p: { children: unknown }) {
+          return h("View", { children: p.children });
+        },
       },
     );
     const list = {
@@ -533,6 +539,18 @@ describe("the main photo's choices (#1354)", () => {
     return { draw, asked, said, finish: (answer: unknown) => finish(answer) };
   };
   const settle = () => new Promise((done) => setImmediate(done));
+
+  // The iPhone's sheet starts below the status bar; Android's window doesn't.
+  for (const platform of platforms)
+    it(`leaves the status bar's height to the bar alone, ${platform}`, () => {
+      const drawn = screen(platform).draw();
+      const page = named(drawn, "SafeAreaView")[0];
+      assert.deepEqual(page?.props.edges, ["left", "right", "bottom"]);
+      assert.deepEqual(
+        named(drawn, "SheetInsets").map((p) => p.props.top),
+        platform === "ios" ? [0] : [],
+      );
+    });
 
   it("chooses one of them, and holds them still while it saves", async () => {
     const { draw, asked, said, finish } = screen();
