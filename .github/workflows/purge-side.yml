@@ -1,0 +1,105 @@
+name: Temporary, one side of a before and after timing
+on:
+  workflow_call:
+    inputs:
+      ref: { type: string, required: true }
+      phone: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  static:
+    name: Lint, types and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+
+  server:
+    name: Server tests ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    services: &postgres
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hum_test
+          POSTGRES_USER: hum
+          POSTGRES_PASSWORD: hum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hum -d hum_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env: &database
+      DATABASE_URL: postgres://hum:hum@127.0.0.1:5432/hum_test
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: ./.github/actions/setup
+      - name: Skip Postgres's crash safety, since this database is thrown away
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U hum -d hum_test
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "SELECT pg_reload_conf()"
+      - run: pnpm --filter @hum/server run test
+        env:
+          HUM_TEST_SHARD: ${{ matrix.shard }}
+
+  mobile:
+    name: Phone tests ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.phone) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @hum/mobile run test
+        env:
+          HUM_TEST_SHARD: ${{ matrix.shard }}
+
+  web:
+    name: Web tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @hum/web run test
+
+  # Everything the jobs above don't name, so a new package is tested here.
+  rest:
+    name: Package, script and proof tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *postgres
+    env: *database
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: ./.github/actions/setup
+      - run: >-
+          pnpm --workspace-concurrency=1
+          --filter './apps/*' --filter './packages/*'
+          --filter '!@hum/server' --filter '!@hum/mobile' --filter '!@hum/web'
+          run test
+      - run: pnpm test:scripts
+      - run: pnpm test:proofs
+

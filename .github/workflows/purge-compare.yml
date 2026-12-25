@@ -1,0 +1,91 @@
+name: Temporary before and after timing
+on:
+  push:
+    branches: [claude/project-thread-ibcnx9]
+    paths: [.github/workflows/purge-compare.yml]
+permissions:
+  contents: read
+jobs:
+  settle:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 480
+  b1:
+    name: before 1
+    needs: settle
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 83b599bb0b01f4388dad4f527cf39a01e57f4835
+      phone: '["1/2","2/2"]'
+  a1:
+    name: after 1
+    needs: b1
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 6492653382ca088903ad40195909baeaf77bdf0b
+      phone: '["1/3","2/3","3/3"]'
+  a2:
+    name: after 2
+    needs: a1
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 6492653382ca088903ad40195909baeaf77bdf0b
+      phone: '["1/3","2/3","3/3"]'
+  b2:
+    name: before 2
+    needs: a2
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 83b599bb0b01f4388dad4f527cf39a01e57f4835
+      phone: '["1/2","2/2"]'
+  b3:
+    name: before 3
+    needs: b2
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 83b599bb0b01f4388dad4f527cf39a01e57f4835
+      phone: '["1/2","2/2"]'
+  a3:
+    name: after 3
+    needs: b3
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 6492653382ca088903ad40195909baeaf77bdf0b
+      phone: '["1/3","2/3","3/3"]'
+  a4:
+    name: after 4
+    needs: a3
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 6492653382ca088903ad40195909baeaf77bdf0b
+      phone: '["1/3","2/3","3/3"]'
+  b4:
+    name: before 4
+    needs: a4
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 83b599bb0b01f4388dad4f527cf39a01e57f4835
+      phone: '["1/2","2/2"]'
+  b5:
+    name: before 5
+    needs: b4
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 83b599bb0b01f4388dad4f527cf39a01e57f4835
+      phone: '["1/2","2/2"]'
+  a5:
+    name: after 5
+    needs: b5
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/purge-side.yml
+    with:
+      ref: 6492653382ca088903ad40195909baeaf77bdf0b
+      phone: '["1/3","2/3","3/3"]'
