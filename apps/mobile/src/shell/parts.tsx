@@ -210,8 +210,8 @@ export function EmptyState({
 }
 
 /**
- * A calm screen's one flat line on the wash (DESIGN.md Pass 2 look › Quiet
- * and empty states): the green check and one sentence in Section title type,
+ * A calm screen's one flat line on the ground (DESIGN.md › Quiet and
+ * empty states): the green check and one sentence in Section title type,
  * no card, no button, where the screen's first row would start. The sentence
  * wraps at every text size and the check stays level with its first line.
  * The check is decoration; the sentence is plain text, not a header or a

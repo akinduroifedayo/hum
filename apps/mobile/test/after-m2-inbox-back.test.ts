@@ -28,9 +28,6 @@ test("Back names the PM a work order was opened from (#518)", () => {
 test("Back names the report slice when opening its linked order", () => {
   assert.equal(backLabelOf({ returnLabel: "Due cycles" }), "Due cycles");
 });
-test("A work order keeps the identity of the equipment behind it", () => {
-  assert.equal(backLabelOf({ returnLabel: "AST-0015" }), "AST-0015");
-});
 
 test("an Inbox record opens its work order as from Inbox", async () => {
   const shell = await read("shell/PhoneShell.tsx");

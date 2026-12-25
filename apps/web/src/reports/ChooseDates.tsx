@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/web";
-import { useRef, useState } from "react";
-import { useModalDialog } from "../modal-dialog.ts";
+import { useState } from "react";
+import { DateField } from "@/date-field.tsx";
+import { Modal, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { pmComplianceDatesProblemText } from "../pm-compliance-copy.ts";
 import { pmComplianceDatesProblem } from "../pm-compliance-model.ts";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
 
 /** `Choose dates`: a first and a last day in the site's calendar, neither after today. */
 export function ChooseDates({
@@ -18,84 +20,83 @@ export function ChooseDates({
   onChoose: (from: string, to: string) => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const openNow = useModalDialog(ref);
   const [from, setFrom] = useState(startFrom);
   const [to, setTo] = useState(startTo);
-  const [tried, setTried] = useState(false);
   const problem = pmComplianceDatesProblem(from, to, today);
+  // The words belong to the day that is wrong. An end before its start is the
+  // end's.
+  const onFirst =
+    problem === "missing"
+      ? from === ""
+      : problem === "after_today" && from > today;
+  const text = problem ? pmComplianceDatesProblemText(problem) : undefined;
+  const check = useFieldCheck({
+    from: onFirst ? text : undefined,
+    to: onFirst ? undefined : text,
+  });
   return (
-    <dialog
-      ref={ref}
-      className="wk-dialog pmc-dates"
-      aria-labelledby="pmc-dates-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
+    <Modal
+      width={480}
+      title={t("web.pm-compliance.chooseDates")}
+      intro=""
+      busy={false}
+      onClose={onClose}
+      onSubmit={() => {
+        if (!check.askAll()) onChoose(from, to);
       }}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setTried(true);
-          if (!problem) onChoose(from, to);
-        }}
-      >
-        <h2
-          ref={openNow}
-          id="pmc-dates-title"
-          className="hum-type-title-section wk-dialog-title"
-        >
-          {t("web.pm-compliance.chooseDates")}
-        </h2>
-        <div className="pmc-dates-fields">
-          <label className="pmc-field">
-            <span>{t("web.pm-compliance.choose.first")}</span>
-            <input
-              type="date"
-              className="hum-input"
-              value={from}
-              max={today}
-              onChange={(e) => setFrom(e.target.value)}
-              aria-invalid={tried && problem !== null}
-              aria-describedby={
-                tried && problem ? "pmc-dates-problem" : undefined
-              }
-            />
-          </label>
-          <label className="pmc-field">
-            <span>{t("web.pm-compliance.choose.last")}</span>
-            <input
-              type="date"
-              className="hum-input"
-              value={to}
-              max={today}
-              onChange={(e) => setTo(e.target.value)}
-              aria-invalid={tried && problem !== null}
-              aria-describedby={
-                tried && problem ? "pmc-dates-problem" : undefined
-              }
-            />
-          </label>
-        </div>
-        {tried && problem ? (
-          <p id="pmc-dates-problem" className="pmc-dates-problem" role="alert">
-            {pmComplianceDatesProblemText(problem)}
-          </p>
-        ) : null}
-        <div className="wk-dialog-actions">
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onClose}
+      body={
+        <div className="hum-day-pair">
+          <Row
+            label={t("web.pm-compliance.choose.first")}
+            error={check.problems.from ?? null}
           >
-            {t("web.pm-compliance.choose.cancel")}
-          </button>
+            {(control) => (
+              <DateField
+                {...control}
+                required
+                value={from}
+                max={today}
+                today={today}
+                from={from}
+                to={to}
+                onChange={(event) => setFrom(event.target.value)}
+                onBlur={(event) => check.leave("from", event, from)}
+              />
+            )}
+          </Row>
+          <Row
+            label={t("web.pm-compliance.choose.last")}
+            error={check.problems.to ?? null}
+          >
+            {(control) => (
+              <DateField
+                {...control}
+                required
+                value={to}
+                max={today}
+                today={today}
+                from={from}
+                to={to}
+                onChange={(event) => setTo(event.target.value)}
+                onBlur={(event) => check.leave("to", event, to)}
+              />
+            )}
+          </Row>
+        </div>
+      }
+      note={null}
+      actions={
+        <>
+          <Secondary
+            busy={false}
+            label={t("web.pm-compliance.choose.cancel")}
+            onClick={onClose}
+          />
           <button type="submit" className="hum-btn hum-btn--primary">
             {t("web.pm-compliance.choose.apply")}
           </button>
-        </div>
-      </form>
-    </dialog>
+        </>
+      }
+    />
   );
 }

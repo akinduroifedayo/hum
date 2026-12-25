@@ -1,6 +1,6 @@
 # hum
 
-Hum: an open-source CMMS (maintenance management). Private while in early development.
+Hum: an open-source CMMS (maintenance management), in early development.
 
 Right now the repo is a skeleton: a server, a web page and a phone app that only report whether the server and database are reachable. The product spec is in `specs/hum-v1.md`, and the design system is in `DESIGN.md`.
 
@@ -466,7 +466,7 @@ iPhones install Hum over the air with Apple's free **TestFlight** app: no cable,
 4. **(membership)** Choose Product › Archive. When it finishes, the Organizer window opens: click Distribute App and choose the option that uploads to TestFlight (Xcode's wording changes between versions). If it asks about encryption, Hum uses only the standard encryption built into iOS (HTTPS).
 5. After Apple finishes processing (often 10 to 30 minutes), testers get an email or a TestFlight notification. They open TestFlight on the iPhone and tap Install.
 
-A TestFlight build is a normal release build. It has no developer menu and doesn't load code from your computer. On the sign-in screen, tap Server › Change and enter your Hum server's `https://` address: a release build sends passwords only over HTTPS, so it can't sign in to `pnpm dev` on your laptop. Hum makes no cloud builds (see `AGENTS.md`), so every upload is archived on a Mac.
+A TestFlight build is a normal release build. It has no developer menu and doesn't load code from your computer. On the sign-in screen, tap Server › Change and enter your Hum server's `https://` address: a release build sends passwords only over HTTPS, so it can't sign in to `pnpm dev` on your laptop. No workflow builds the phone apps yet, so every upload is archived on a Mac.
 
 *To work on the code on your own iPhone (developers):* **(membership)** turn on Developer Mode on the iPhone (Settings › Privacy & Security › Developer Mode; the phone restarts), plug it into the Mac and tap Trust, then run `pnpm dev:mobile:ios --device`. Pick your iPhone from the list and, if Xcode asks, the membership's team. You can unplug the phone once Hum opens. This development build loads code from your computer, like the Android one.
 
@@ -528,6 +528,9 @@ pnpm format       # apply Biome fixes
 pnpm typecheck    # tsc across apps/server, apps/web, apps/mobile
 pnpm build        # server to apps/server/dist, web to apps/web/dist
 pnpm test         # app tests, then the four proofs under proofs/
+pnpm test:changed # only the tests your branch can affect; add --list to see them first
 ```
 
-CI runs `pnpm check` on every push to `main`, not on pull requests. `AGENTS.md`, *Merge authority*, says which checks to run yourself before you merge.
+`pnpm test:changed` compares the branch with `origin/main` and picks the tests that import or read a changed file. Use it while you work. It reads code, so it can miss a test that builds a path while it runs, and it doesn't replace CI, which runs every test on the pull request.
+
+CI runs every part of `pnpm check`, side by side, on every pull request and every push to `main`. `AGENTS.md`, *Merge authority*, says what else a pull request needs before you merge.

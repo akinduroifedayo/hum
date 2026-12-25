@@ -21,19 +21,15 @@ import {
   stockDifference,
   stockQuantity,
 } from "@hum/session";
-import {
-  type FormEvent,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Select } from "@/select.tsx";
 import { writeSignal } from "../api-call.ts";
+import { Modal, Primary, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { createAssetsApi } from "../assets-api.ts";
 import { createLabelsApi } from "../labels-api.ts";
-import { useModalDialog } from "../modal-dialog.ts";
 import { createPartsApi, type PartsApi } from "../parts-api.ts";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 import { partIssueApi } from "./part-issue-api.ts";
 import { SerialRepair } from "./SerialRepair.tsx";
 import "./part-issue.css";
@@ -554,9 +550,6 @@ function MovementDialog({
   onSaved: () => void;
   onSignedOut: (() => void) | undefined;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useModalDialog(dialog);
-  const title = useId();
   const [selected, setPart] = useState(part);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<readonly PartSummary[] | null>(null);
@@ -575,7 +568,6 @@ function MovementDialog({
   const [balanceChanged, setBalanceChanged] = useState(false);
   const running = useRef(false);
   const generation = useRef(0);
-  const form = useRef<HTMLFormElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const issue = balanceChanged ? latest : original;
   const item = balanceChanged ? selected : (part ?? selected);
@@ -604,6 +596,40 @@ function MovementDialog({
           Math.max(0, stockDifference(count, picked ?? 0)),
         )
       : null;
+  // The charge is asked for only when no work order carries it.
+  const direct = !original && !job;
+  const check = useFieldCheck(
+    retry || !item
+      ? {}
+      : {
+          ...(!original &&
+            job?.route &&
+            !checkpoint && {
+              checkpoint: t("session.part-issue.checkpointBlank"),
+            }),
+          ...(direct &&
+            !targetValue.trim() && {
+              charge: t("session.part-issue.rechargeRequired"),
+            }),
+          ...(direct &&
+            !reason.trim() && {
+              reason: t("session.part-issue.reasonBlank"),
+            }),
+          ...(issue
+            ? left === null && {
+                quantity: t("session.part-issue.returnLimit"),
+              }
+            : count === null && { quantity: t("session.part-issue.invalid") }),
+        },
+  );
+  const leaving = useLeaveAsk({
+    dirty:
+      selected?.id !== part?.id ||
+      [binId, checkpoint, targetValue, reason, serial].some(Boolean) ||
+      target !== "asset" ||
+      quantity !== "1",
+    onClose,
+  });
   useEffect(() => {
     if (!serialBin || !online) return;
     const request = new AbortController();
@@ -692,13 +718,12 @@ function MovementDialog({
     else setError(t("session.part-issue.loadFailed"));
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit() {
     if (running.current || !online || !item || looking) return;
     const id = retry?.input.id ?? crypto.randomUUID();
     let intent = retry;
     if (!intent) {
-      if (!form.current?.reportValidity()) return;
+      if (check.askAll()) return;
       if (issue) {
         const input = partReturnInput(id, issue, quantity);
         if (input) intent = { kind: "return", issueId: issue.id, input };
@@ -733,7 +758,6 @@ function MovementDialog({
           ? t("session.part-issue.returnLimit")
           : t("session.part-issue.invalid"),
       );
-      form.current?.querySelector<HTMLInputElement>("[data-quantity]")?.focus();
       return;
     }
     const key = intentKey(intent);
@@ -782,456 +806,496 @@ function MovementDialog({
     }
   }
 
+  const chooseBlank = (
+    <option value="">{t("session.part-issue.choose")}</option>
+  );
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={title}
-      className="parts-dialog part-issue-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-    >
-      <form
-        ref={form}
-        className={`part-issue-form${busy || retry ? " is-busy" : ""}`}
-        onSubmit={(event) => void submit(event)}
-      >
-        <h2 id={title}>
-          {original
+    <>
+      <Modal
+        width={480}
+        className="part-dialog"
+        title={
+          original
             ? t("session.part-issue.return")
-            : t("session.part-issue.issue")}
-        </h2>
-        {!online && <p role="status">{t("session.part-issue.offline")}</p>}
-        <div className="part-issue-fields">
-          {!item ? (
-            <>
-              <label>
-                {t("session.part-issue.search")}
-                <input
-                  className="hum-input"
-                  value={query}
-                  disabled={!editable}
-                  onChange={(event) => {
-                    generation.current++;
-                    setLooking(false);
-                    setQuery(event.target.value);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      void search();
-                    }
-                  }}
-                />
-              </label>
-              <div className="co-part-actions">
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  disabled={!editable || looking}
-                  onClick={() => void search()}
-                >
-                  {t("session.part-issue.search")}
-                </button>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => {
-                    generation.current++;
-                    setLooking(false);
-                    setQuery("");
-                    setMatches(null);
-                    setError("");
-                  }}
-                >
-                  {t("session.part-issue.clear")}
-                </button>
-              </div>
-              {looking && (
-                <p role="status">{t("session.part-issue.loading")}</p>
-              )}
-              {matches?.length === 0 && (
-                <p>{t("session.part-issue.emptySearch")}</p>
-              )}
-              {matches?.map((result) => (
-                <button
-                  key={result.id}
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => {
-                    setPart(result);
-                    setBinId("");
-                    setSerial("");
-                  }}
-                >
-                  {result.name} · {result.code}
-                </button>
-              ))}
-            </>
-          ) : (
-            <>
-              <strong>
-                {item.name} · {item.code}
-              </strong>
-              {original ? (
-                <>
-                  {bin && (
-                    <p>
-                      {bin.storeroom_name} / {bin.bin_name}
-                    </p>
-                  )}
-                  {issue && (
-                    <>
-                      <p>{issueChargeLabel(issue, job, assets)}</p>
-                      <p>
-                        {t("session.part-issue.issuedAt", {
-                          date: dateOf(issue, timeZone),
-                        })}
-                      </p>
-                      <dl className="part-issue-metrics">
-                        <div>
-                          <dt>{t("session.part-issue.issued")}</dt>
-                          <dd>
-                            {movementAmount(issue.quantity, item.stock_unit)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>{t("session.part-issue.returned")}</dt>
-                          <dd>
-                            {movementAmount(
-                              issue.returned_quantity,
-                              item.stock_unit,
-                            )}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>{t("session.part-issue.remaining")}</dt>
-                          <dd>
-                            {movementAmount(
-                              issue.remaining_quantity,
-                              item.stock_unit,
-                            )}
-                          </dd>
-                        </div>
-                      </dl>
-                      {issue.remaining_quantity === 0 && (
-                        <p>{t("session.part-issue.noReturns")}</p>
-                      )}
-                    </>
-                  )}
-                </>
-              ) : (
-                <>
-                  {!part && (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      disabled={!editable}
-                      onClick={() => {
-                        setPart(undefined);
-                        setBinId("");
-                        setSerial("");
-                      }}
-                    >
-                      {t("session.part-issue.search")}
-                    </button>
-                  )}
-                  {bins.length === 0 ? (
-                    <p>{t("session.part-issue.noBins")}</p>
-                  ) : (
-                    <label>
-                      {t("session.part-issue.bin")}
-                      <select
-                        className="hum-input"
-                        required
-                        value={bin?.id ?? ""}
+            : t("session.part-issue.issue")
+        }
+        intro={item ? `${item.name} · ${item.code}` : ""}
+        busy={busy}
+        onClose={leaving.close}
+        onSubmit={() => void submit()}
+        body={
+          <div className={`part-issue-form${retry ? " is-busy" : ""}`}>
+            {!online && <p role="status">{t("session.part-issue.offline")}</p>}
+            {!item ? (
+              <>
+                <Row label={t("session.part-issue.search")}>
+                  {(control) => (
+                    <div className="parts-fit-search-row">
+                      <input
+                        {...control}
+                        className="hum-input at-input"
+                        value={query}
                         disabled={!editable}
                         onChange={(event) => {
-                          setPicked(null);
-                          setBinId(event.target.value);
+                          generation.current++;
+                          setLooking(false);
+                          setQuery(event.target.value);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void search();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        disabled={!editable}
+                        onClick={() => void search()}
+                      >
+                        {t("session.part-issue.search")}
+                      </button>
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        onClick={() => {
+                          generation.current++;
+                          setLooking(false);
+                          setQuery("");
+                          setMatches(null);
+                          setError("");
+                        }}
+                      >
+                        {t("session.part-issue.clear")}
+                      </button>
+                    </div>
+                  )}
+                </Row>
+                {looking && (
+                  <p role="status">{t("session.part-issue.loading")}</p>
+                )}
+                {matches?.length === 0 && (
+                  <p>{t("session.part-issue.emptySearch")}</p>
+                )}
+                {matches?.map((result) => (
+                  <button
+                    key={result.id}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => {
+                      setPart(result);
+                      setBinId("");
+                      setSerial("");
+                    }}
+                  >
+                    {result.name} · {result.code}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                {original ? (
+                  <>
+                    {bin && (
+                      <p>
+                        {bin.storeroom_name} / {bin.bin_name}
+                      </p>
+                    )}
+                    {issue && (
+                      <>
+                        <p>{issueChargeLabel(issue, job, assets)}</p>
+                        <p>
+                          {t("session.part-issue.issuedAt", {
+                            date: dateOf(issue, timeZone),
+                          })}
+                        </p>
+                        <dl className="part-issue-metrics">
+                          <div>
+                            <dt>{t("session.part-issue.issued")}</dt>
+                            <dd>
+                              {movementAmount(issue.quantity, item.stock_unit)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{t("session.part-issue.returned")}</dt>
+                            <dd>
+                              {movementAmount(
+                                issue.returned_quantity,
+                                item.stock_unit,
+                              )}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{t("session.part-issue.remaining")}</dt>
+                            <dd>
+                              {movementAmount(
+                                issue.remaining_quantity,
+                                item.stock_unit,
+                              )}
+                            </dd>
+                          </div>
+                        </dl>
+                        {issue.remaining_quantity === 0 && (
+                          <p>{t("session.part-issue.noReturns")}</p>
+                        )}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {!part && (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary part-issue-again"
+                        disabled={!editable}
+                        onClick={() => {
+                          setPart(undefined);
+                          setBinId("");
                           setSerial("");
                         }}
                       >
-                        <option value="">
-                          {t("session.part-issue.choose")}
-                        </option>
-                        {bins.map((row) => (
-                          <option key={row.id} value={row.id}>
-                            {row.storeroom_name} / {row.bin_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {job ? (
-                    <>
-                      <p>
-                        {t("session.part-issue.charge")} ·{" "}
-                        {t("session.part-issue.jobCharge", { code: job.code })}
-                        {trackedIssue && job.assetName && ` · ${job.assetName}`}
-                      </p>
-                      {job.route && (
-                        <label>
-                          {t("session.part-issue.checkpoint")}
-                          <select
-                            className="hum-input"
-                            required
+                        {t("session.part-issue.search")}
+                      </button>
+                    )}
+                    {bins.length === 0 ? (
+                      <p>{t("session.part-issue.noBins")}</p>
+                    ) : (
+                      <Row label={t("session.part-issue.bin")}>
+                        {(control) => (
+                          <Select
+                            {...control}
+                            aria-required
+                            value={bin?.id ?? ""}
                             disabled={!editable}
-                            value={checkpoint}
-                            onChange={(event) =>
-                              setCheckpoint(event.target.value)
-                            }
+                            onChange={(event) => {
+                              setPicked(null);
+                              setBinId(event.target.value);
+                              setSerial("");
+                            }}
                           >
-                            <option value="">
-                              {t("session.part-issue.choose")}
-                            </option>
-                            {job.checkpoints.map((row) => (
+                            {chooseBlank}
+                            {bins.map((row) => (
                               <option key={row.id} value={row.id}>
-                                {row.name}
+                                {row.storeroom_name} / {row.bin_name}
                               </option>
                             ))}
-                          </select>
-                        </label>
-                      )}
-                      {picked !== null && (
+                          </Select>
+                        )}
+                      </Row>
+                    )}
+                    {job ? (
+                      <>
                         <p>
-                          {t("session.part-issue.picked")} ·{" "}
-                          {movementAmount(picked, item.stock_unit)}
+                          {t("session.part-issue.charge")} ·{" "}
+                          {t("session.part-issue.jobCharge", {
+                            code: job.code,
+                          })}
+                          {trackedIssue &&
+                            job.assetName &&
+                            ` · ${job.assetName}`}
                         </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <label>
-                        {t("session.part-issue.charge")}
-                        <select
-                          className="hum-input"
-                          disabled={!editable}
-                          value={target}
-                          onChange={(event) => {
-                            setTarget(
-                              event.target.value === "asset"
-                                ? "asset"
-                                : "centre",
-                            );
-                            setTargetValue("");
-                          }}
-                        >
-                          <option value="asset">
-                            {t("session.part-issue.asset")}
-                          </option>
-                          <option value="centre">
-                            {t("session.part-issue.centre")}
-                          </option>
-                        </select>
-                      </label>
-                      {target === "asset" ? (
-                        <label>
-                          {t("session.part-issue.asset")}
-                          <select
-                            className="hum-input"
-                            required
-                            disabled={!editable}
-                            value={targetValue}
-                            onChange={(event) =>
-                              setTargetValue(event.target.value)
-                            }
+                        {job.route && (
+                          <Row
+                            label={t("session.part-issue.checkpoint")}
+                            error={check.problems.checkpoint ?? null}
                           >
-                            <option value="">
-                              {t("session.part-issue.choose")}
-                            </option>
-                            {assets.map((row) => (
-                              <option key={row.id} value={row.id}>
-                                {row.name}
+                            {(control) => (
+                              <Select
+                                {...control}
+                                aria-required
+                                disabled={!editable}
+                                value={checkpoint}
+                                onChange={(event) =>
+                                  setCheckpoint(event.target.value)
+                                }
+                              >
+                                {chooseBlank}
+                                {job.checkpoints.map((row) => (
+                                  <option key={row.id} value={row.id}>
+                                    {row.name}
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          </Row>
+                        )}
+                        {picked !== null && (
+                          <p>
+                            {t("session.part-issue.picked")} ·{" "}
+                            {movementAmount(picked, item.stock_unit)}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Row label={t("session.part-issue.charge")}>
+                          {(control) => (
+                            <Select
+                              {...control}
+                              disabled={!editable}
+                              value={target}
+                              onChange={(event) => {
+                                setTarget(
+                                  event.target.value === "asset"
+                                    ? "asset"
+                                    : "centre",
+                                );
+                                setTargetValue("");
+                              }}
+                            >
+                              <option value="asset">
+                                {t("session.part-issue.asset")}
                               </option>
-                            ))}
-                          </select>
-                        </label>
-                      ) : (
-                        <label>
-                          {t("session.part-issue.centre")}
-                          <input
-                            className="hum-input"
-                            required
-                            disabled={!editable}
-                            value={targetValue}
-                            onChange={(event) =>
-                              setTargetValue(event.target.value)
-                            }
-                          />
-                        </label>
-                      )}
-                      <label>
-                        {t("session.part-issue.reason")}
+                              <option value="centre">
+                                {t("session.part-issue.centre")}
+                              </option>
+                            </Select>
+                          )}
+                        </Row>
+                        <Row
+                          key={target}
+                          label={
+                            target === "asset"
+                              ? t("session.part-issue.asset")
+                              : t("session.part-issue.centre")
+                          }
+                          error={check.problems.charge ?? null}
+                        >
+                          {(control) =>
+                            target === "asset" ? (
+                              <Select
+                                {...control}
+                                aria-required
+                                disabled={!editable}
+                                value={targetValue}
+                                onChange={(event) =>
+                                  setTargetValue(event.target.value)
+                                }
+                              >
+                                {chooseBlank}
+                                {assets.map((row) => (
+                                  <option key={row.id} value={row.id}>
+                                    {row.name}
+                                  </option>
+                                ))}
+                              </Select>
+                            ) : (
+                              <input
+                                {...control}
+                                className="hum-input at-input"
+                                required
+                                disabled={!editable}
+                                value={targetValue}
+                                onChange={(event) =>
+                                  setTargetValue(event.target.value)
+                                }
+                              />
+                            )
+                          }
+                        </Row>
+                        <Row
+                          label={t("session.part-issue.reason")}
+                          error={check.problems.reason ?? null}
+                        >
+                          {(control) => (
+                            <input
+                              {...control}
+                              className="hum-input at-input"
+                              required
+                              disabled={!editable}
+                              value={reason}
+                              onChange={(event) =>
+                                setReason(event.target.value)
+                              }
+                            />
+                          )}
+                        </Row>
+                      </>
+                    )}
+                  </>
+                )}
+                {trackedIssue ? (
+                  <>
+                    {serialBin && eligible === undefined && (
+                      <p role="status">{t("session.part-issue.loading")}</p>
+                    )}
+                    {eligible === null && (
+                      <p>
+                        {t("session.part-issue.loadFailed")}{" "}
+                        <button
+                          type="button"
+                          className="at-link"
+                          onClick={() => setSerialAttempt((value) => value + 1)}
+                        >
+                          {t("session.part-issue.retry")}
+                        </button>
+                      </p>
+                    )}
+                    {eligible?.length === 0 && (
+                      <p>{t("session.serial-spare.noEligible")}</p>
+                    )}
+                    {!!eligible?.length && (
+                      <>
+                        <Row label={t("session.serial-spare.scanNumber")}>
+                          {(control) => (
+                            <input
+                              {...control}
+                              className="hum-input at-input"
+                              disabled={!editable}
+                              maxLength={120}
+                              value={serial}
+                              onChange={(event) =>
+                                setSerial(event.target.value)
+                              }
+                            />
+                          )}
+                        </Row>
+                        <Row label={t("session.serial-spare.chooseNumber")}>
+                          {(control) => (
+                            <Select
+                              {...control}
+                              disabled={!editable}
+                              value={validSerial ? serial.trim() : ""}
+                              onChange={(event) =>
+                                setSerial(event.target.value)
+                              }
+                            >
+                              {chooseBlank}
+                              {eligible.map((number) => (
+                                <option key={number} value={number}>
+                                  {number}
+                                </option>
+                              ))}
+                            </Select>
+                          )}
+                        </Row>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Row
+                    label={t("session.part-issue.quantity")}
+                    error={check.problems.quantity ?? null}
+                  >
+                    {(control) => (
+                      <div className="part-issue-quantity">
+                        <button
+                          type="button"
+                          className="hum-btn hum-btn--secondary"
+                          disabled={!editable}
+                          aria-label={t("session.part-issue.less")}
+                          onClick={() =>
+                            setQuantity(stepStockQuantity(quantity, -1))
+                          }
+                        >
+                          −
+                        </button>
                         <input
-                          className="hum-input"
+                          {...control}
+                          className="hum-input at-input"
+                          inputMode="decimal"
                           required
                           disabled={!editable}
-                          value={reason}
-                          onChange={(event) => setReason(event.target.value)}
+                          value={quantity}
+                          onChange={(event) => setQuantity(event.target.value)}
+                          onBlur={(event) =>
+                            check.leave("quantity", event, quantity)
+                          }
                         />
-                      </label>
-                    </>
-                  )}
-                </>
-              )}
-              {trackedIssue ? (
-                <div className="part-issue-fields">
-                  {serialBin && eligible === undefined && (
-                    <p role="status">{t("session.part-issue.loading")}</p>
-                  )}
-                  {eligible === null && (
-                    <p>
-                      {t("session.part-issue.loadFailed")}{" "}
-                      <button
-                        type="button"
-                        onClick={() => setSerialAttempt((value) => value + 1)}
-                      >
-                        {t("session.part-issue.retry")}
-                      </button>
-                    </p>
-                  )}
-                  {eligible?.length === 0 && (
-                    <p>{t("session.serial-spare.noEligible")}</p>
-                  )}
-                  {!!eligible?.length && (
-                    <>
-                      <label>
-                        {t("session.serial-spare.scanNumber")}
-                        <input
-                          className="hum-input"
+                        <button
+                          type="button"
+                          className="hum-btn hum-btn--secondary"
                           disabled={!editable}
-                          maxLength={120}
-                          value={serial}
-                          onChange={(event) => setSerial(event.target.value)}
-                        />
-                      </label>
-                      <label>
-                        {t("session.serial-spare.chooseNumber")}
-                        <select
-                          className="hum-input"
-                          disabled={!editable}
-                          value={validSerial ? serial.trim() : ""}
-                          onChange={(event) => setSerial(event.target.value)}
+                          aria-label={t("session.part-issue.more")}
+                          onClick={() =>
+                            setQuantity(stepStockQuantity(quantity, 1))
+                          }
                         >
-                          <option value="">
-                            {t("session.part-issue.choose")}
-                          </option>
-                          {eligible.map((number) => (
-                            <option key={number} value={number}>
-                              {number}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <div className="part-issue-quantity">
-                  <button
-                    type="button"
-                    disabled={!editable}
-                    aria-label={t("session.part-issue.less")}
-                    onClick={() => setQuantity(stepStockQuantity(quantity, -1))}
-                  >
-                    −
-                  </button>
-                  <label>
-                    {t("session.part-issue.quantity")}
-                    <input
-                      className="hum-input"
-                      data-quantity
-                      inputMode="decimal"
-                      required
-                      disabled={!editable}
-                      value={quantity}
-                      onChange={(event) => setQuantity(event.target.value)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!editable}
-                    aria-label={t("session.part-issue.more")}
-                    onClick={() => setQuantity(stepStockQuantity(quantity, 1))}
-                  >
-                    +
-                  </button>
-                </div>
-              )}
-              {!original && bin && (
-                <p>
-                  {t("session.part-issue.onHand")} ·{" "}
-                  <span className="wo-mono">
-                    {bin.on_hand}
-                    {projected === null
-                      ? ""
-                      : ` → ${movementAmount(projected, item.stock_unit)}`}
-                  </span>
-                </p>
-              )}
-              {projected !== null && projected < 0 && (
-                <p className="part-issue-count" role="status">
-                  {t("session.part-issue.count")}
-                </p>
-              )}
-              {issue && left !== null && (
-                <p>
-                  {t("session.part-issue.kept")} ·{" "}
-                  {movementAmount(left, item.stock_unit)} ·{" "}
-                  {movementMoney(
-                    issue.currency,
-                    chargedAfterReturn(issue, left),
-                  )}
-                </p>
-              )}
-            </>
-          )}
-          {error && <p role="alert">{error}</p>}
-        </div>
-        <div className="parts-dialog-actions">
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
-            onClick={onClose}
-          >
-            {t("session.part-issue.cancel")}
-          </button>
-          {item && (
-            <button
-              type="submit"
-              className="hum-btn hum-btn--primary"
-              disabled={
-                busy ||
-                !online ||
-                (original
-                  ? !issue || issue.remaining_quantity <= 0
-                  : !bin || (!!trackedIssue && !validSerial && !retry))
-              }
-            >
-              {retry
-                ? t("session.part-issue.retry")
-                : trackedIssue
-                  ? t("session.serial-spare.issueOne")
-                  : count === null
-                    ? t(
-                        original
-                          ? "session.part-issue.return"
-                          : "session.part-issue.issue",
-                      )
-                    : t(
-                        original
-                          ? "session.part-issue.returnQuantity"
-                          : "session.part-issue.issueQuantity",
-                        { quantity: count, unit: item.stock_unit },
-                      )}
-            </button>
-          )}
-        </div>
-      </form>
-    </dialog>
+                          +
+                        </button>
+                      </div>
+                    )}
+                  </Row>
+                )}
+                {!original && bin && (
+                  <p>
+                    {t("session.part-issue.onHand")} ·{" "}
+                    <span className="wo-mono">
+                      {bin.on_hand}
+                      {projected === null
+                        ? ""
+                        : ` → ${movementAmount(projected, item.stock_unit)}`}
+                    </span>
+                  </p>
+                )}
+                {projected !== null && projected < 0 && (
+                  <p className="part-issue-count" role="status">
+                    {t("session.part-issue.count")}
+                  </p>
+                )}
+                {issue && left !== null && (
+                  <p>
+                    {t("session.part-issue.kept")} ·{" "}
+                    {movementAmount(left, item.stock_unit)} ·{" "}
+                    {movementMoney(
+                      issue.currency,
+                      chargedAfterReturn(issue, left),
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+            {error && (
+              <p className="hum-field-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        }
+        note=""
+        actions={
+          <>
+            <Secondary
+              busy={busy}
+              label={t("session.part-issue.cancel")}
+              onClick={leaving.close}
+            />
+            {item && (
+              <Primary
+                busy={busy}
+                online={online}
+                disabled={
+                  original
+                    ? !issue || issue.remaining_quantity <= 0
+                    : !bin || (!!trackedIssue && !validSerial && !retry)
+                }
+                label={
+                  retry
+                    ? t("session.part-issue.retry")
+                    : trackedIssue
+                      ? t("session.serial-spare.issueOne")
+                      : count === null
+                        ? t(
+                            original
+                              ? "session.part-issue.return"
+                              : "session.part-issue.issue",
+                          )
+                        : t(
+                            original
+                              ? "session.part-issue.returnQuantity"
+                              : "session.part-issue.issueQuantity",
+                            { quantity: count, unit: item.stock_unit },
+                          )
+                }
+                busyLabel={t("session.part-issue.sending")}
+              />
+            )}
+          </>
+        }
+      />
+      {leaving.question}
+    </>
   );
 }
 

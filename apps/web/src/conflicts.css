@@ -537,7 +537,7 @@ kbd {
 }
 .inbox-correct {
   display: grid;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   max-width: 480px;
 }
 .inbox-problem {

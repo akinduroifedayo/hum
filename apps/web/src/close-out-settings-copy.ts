@@ -78,6 +78,7 @@ export const closeOutSettingsCopy = {
     t("web.close-out-settings-copy.closeOutSettingsCopy.renameLabel", { name }),
   saveName: t("web.close-out-settings-copy.closeOutSettingsCopy.saveName"),
   cancelName: t("web.close-out-settings-copy.closeOutSettingsCopy.cancelName"),
+  finishName: t("web.close-out-settings-copy.closeOutSettingsCopy.finishName"),
   retire: t("web.close-out-settings-copy.closeOutSettingsCopy.retire"),
   retireLabel: (name: string) =>
     t("web.close-out-settings-copy.closeOutSettingsCopy.retireLabel", { name }),

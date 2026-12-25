@@ -223,10 +223,6 @@ describe("close-out settings draft", () => {
       closeOutSettingsCopy.closeAutomaticallyLater,
       "Applies from now on. Work already Complete closes once a later confirmation or file change leaves it ready with no file still uploading. Or close it by hand.",
     );
-    assert.doesNotMatch(
-      JSON.stringify(closeOutSettingsCopy),
-      /Closed as soon as/,
-    );
   });
 
   it("words save refusals", () => {

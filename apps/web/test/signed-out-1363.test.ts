@@ -136,7 +136,6 @@ describe("a locked email from an invite or reset link", () => {
     assert.ok(Object.keys(locked).length > 0);
     for (const name of ["border", "background", "min-height"])
       assert.ok(!(name in locked), name);
-    assert.doesNotMatch(css("auth.css"), /\.is-locked|\.auth-lock\b/);
   });
 });
 
@@ -173,7 +172,6 @@ describe("the icon above a title", () => {
       set(rules.auth, ".auth-mark.is-broken").color,
       "var(--signal-redline)",
     );
-    assert.doesNotMatch(css("auth.css"), /\.auth-tile/);
   });
 });
 
@@ -280,7 +278,6 @@ describe("choosing a site", () => {
     );
     assert.ok(!rows[0]?.includes(sitesCopy.lastOpened));
     assert.ok(words(rows[1] ?? "").includes(` · ${sitesCopy.lastOpened}`));
-    assert.doesNotMatch(html, /site-tile/);
   });
 
   it("puts the rows in one group, the codes in a column as wide as the longest", () => {

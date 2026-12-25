@@ -8,6 +8,7 @@ import {
   pickLists,
 } from "@hum/session";
 import { useId, useRef, useState } from "react";
+import { Select } from "@/select.tsx";
 import { closeOutCopy } from "../close-out-copy.ts";
 import {
   type ProposalRow,
@@ -345,31 +346,27 @@ function RowEditor({
         />
       ) : isPick && lists ? (
         <>
-          <div className="auth-input-wrap auth-chevron">
-            <select
-              id={id}
-              className="hum-input auth-input has-trailing co-select"
-              value={working[which]?.key ?? ""}
-              // biome-ignore lint/a11y/noAutofocus: the row the person chose to edit
-              autoFocus
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? errorId : undefined}
-              onChange={(e) => {
-                setWorking(
-                  choosePick(working, which, e.target.value, lists[which]),
-                );
-                setProblem(null);
-              }}
-            >
-              <option value="">{closeOutCopy.choose}</option>
-              {pickChoices(lists[which], working[which]).map((o) => (
-                <option key={o.key} value={o.key}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-            <Icon id="chevron-down" size={14} />
-          </div>
+          <Select
+            id={id}
+            className="hum-input co-select"
+            value={working[which]?.key ?? ""}
+            autoFocus
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? errorId : undefined}
+            onChange={(e) => {
+              setWorking(
+                choosePick(working, which, e.target.value, lists[which]),
+              );
+              setProblem(null);
+            }}
+          >
+            <option value="">{closeOutCopy.choose}</option>
+            {pickChoices(lists[which], working[which]).map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.name}
+              </option>
+            ))}
+          </Select>
           {working[which]?.key === OTHER_KEY ? (
             <input
               type="text"

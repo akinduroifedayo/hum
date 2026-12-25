@@ -18,10 +18,13 @@ import {
   useState,
 } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { DateField } from "@/date-field.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
+import { TimeField } from "@/time-field.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import type { ScheduleApi, ScheduleFailure } from "../schedule-api.ts";
 import { scheduleCopy as words } from "../schedule-copy.ts";
@@ -61,7 +64,7 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
-import { LoadFailed, OfflineNote } from "../shell/States.tsx";
+import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { siteTimeZoneName } from "../site-fields.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
@@ -300,59 +303,55 @@ export function CrewsShiftsPage({
             </p>
             {mayEdit ? null : <p className="sch-muted">{words.readOnly}</p>}
           </div>
-          {problem ? (
-            <p className="hum-field-error ai-inline-error" role="alert">
-              {problem}
-            </p>
-          ) : null}
-          {load.kind === "failed" ? (
-            <div className="ai-section">
-              <LoadFailed
-                title={words.loadFailed}
-                body={online ? statesCopy.serverBody : words.loadOfflineBody}
-                offline={!online}
-                onRetry={() => {
-                  setLoad({ kind: "loading" });
-                  fetchSetup();
-                }}
-              />
-            </div>
-          ) : !setup ? (
-            <div
-              className="ai-section pri-skeleton"
-              role="status"
-              aria-busy="true"
-            >
-              <span className="sr-only">{words.loading}</span>
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className="hum-skeleton" />
-              ))}
-            </div>
-          ) : (
-            <>
-              <ShiftsSection
-                setup={setup}
-                today={today}
-                mayEdit={mayEdit}
-                writes={writes}
-                onAdd={() => open({ kind: "shift", shift: null })}
-                onEdit={(shift) => open({ kind: "shift", shift })}
-                onArchive={(row, archived) =>
-                  void archive({ kind: "shift", row }, archived)
-                }
-              />
-              <CrewsSection
-                setup={setup}
-                mayEdit={mayEdit}
-                writes={writes}
-                onAdd={() => open({ kind: "crew", crew: null })}
-                onEdit={(crew) => open({ kind: "crew", crew })}
-                onArchive={(row, archived) =>
-                  void archive({ kind: "crew", row }, archived)
-                }
-              />
-            </>
-          )}
+          <div className="settings-page">
+            {problem ? (
+              <p className="hum-field-error" role="alert">
+                {problem}
+              </p>
+            ) : null}
+            {load.kind === "failed" ? (
+              <div className="form-panel">
+                <LoadFailed
+                  title={words.loadFailed}
+                  body={online ? statesCopy.serverBody : words.loadOfflineBody}
+                  offline={!online}
+                  onRetry={() => {
+                    setLoad({ kind: "loading" });
+                    fetchSetup();
+                  }}
+                />
+              </div>
+            ) : !setup ? (
+              <section className="form-panel">
+                <h2>{words.shifts}</h2>
+                <SkeletonLines label={words.loading} />
+              </section>
+            ) : (
+              <>
+                <ShiftsSection
+                  setup={setup}
+                  today={today}
+                  mayEdit={mayEdit}
+                  writes={writes}
+                  onAdd={() => open({ kind: "shift", shift: null })}
+                  onEdit={(shift) => open({ kind: "shift", shift })}
+                  onArchive={(row, archived) =>
+                    void archive({ kind: "shift", row }, archived)
+                  }
+                />
+                <CrewsSection
+                  setup={setup}
+                  mayEdit={mayEdit}
+                  writes={writes}
+                  onAdd={() => open({ kind: "crew", crew: null })}
+                  onEdit={(crew) => open({ kind: "crew", crew })}
+                  onArchive={(row, archived) =>
+                    void archive({ kind: "crew", row }, archived)
+                  }
+                />
+              </>
+            )}
+          </div>
         </div>
       </main>
       {setup && editing?.kind === "shift" ? (
@@ -606,12 +605,10 @@ function ShiftsSection({
     );
   };
   return (
-    <section className="ai-section sch-section" aria-labelledby="sch-shifts">
-      <div className="sch-section-head">
-        <h2 id="sch-shifts" className="hum-type-title-section">
-          <span className="row-quantity">{groups.live.length}</span>
-          {words.shifts}
-        </h2>
+    <section className="form-panel sch-section" aria-labelledby="sch-shifts">
+      <div className="form-panel-head sch-section-head">
+        <h2 id="sch-shifts">{words.shifts}</h2>
+        <p>{groups.live.length}</p>
         {mayEdit ? (
           <button
             type="button"
@@ -642,7 +639,7 @@ function ShiftsSection({
       )}
       {groups.archived.length > 0 ? (
         <>
-          <p className="ai-group">{words.archived}</p>
+          <h3 className="sch-group">{words.archived}</h3>
           <ul className="sch-list">
             {groups.archived.map((s) => row(s, true))}
           </ul>
@@ -690,12 +687,10 @@ function CrewsSection({
     );
   };
   return (
-    <section className="ai-section sch-section" aria-labelledby="sch-crews">
-      <div className="sch-section-head">
-        <h2 id="sch-crews" className="hum-type-title-section">
-          <span className="row-quantity">{groups.live.length}</span>
-          {words.crews}
-        </h2>
+    <section className="form-panel sch-section" aria-labelledby="sch-crews">
+      <div className="form-panel-head sch-section-head">
+        <h2 id="sch-crews">{words.crews}</h2>
+        <p>{groups.live.length}</p>
         {mayEdit ? (
           <button
             type="button"
@@ -718,7 +713,7 @@ function CrewsSection({
       )}
       {groups.archived.length > 0 ? (
         <>
-          <p className="ai-group">{words.archived}</p>
+          <h3 className="sch-group">{words.archived}</h3>
           <ul className="sch-list">
             {groups.archived.map((c) => row(c, true))}
           </ul>
@@ -835,10 +830,8 @@ function ShiftDialog({
           <div className="sch-times">
             <Row label={words.starts} error={errors.start_time}>
               {(control) => (
-                <input
+                <TimeField
                   {...control}
-                  type="time"
-                  className="hum-input at-input sch-figures"
                   value={draft.start_time}
                   disabled={busy}
                   onChange={(e) =>
@@ -847,16 +840,11 @@ function ShiftDialog({
                 />
               )}
             </Row>
-            <Row
-              label={words.ends}
-              help={overnight ? words.nextDay : null}
-              error={errors.end_time}
-            >
+            <Row label={words.ends} error={errors.end_time}>
               {(control) => (
-                <input
+                <TimeField
                   {...control}
-                  type="time"
-                  className="hum-input at-input sch-figures"
+                  isNextDay={overnight}
                   value={draft.end_time}
                   disabled={busy}
                   onChange={(e) =>
@@ -869,6 +857,7 @@ function ShiftDialog({
           <fieldset className="sch-kind">
             <legend className="hum-label">{words.rotation}</legend>
             <SegmentedControl
+              isField
               aria-label={words.rotation}
               isDisabled={busy}
               selectedKeys={[draft.rotation_kind]}
@@ -945,10 +934,10 @@ function ShiftDialog({
           )}
           <Row label={words.effectiveOn} error={errors.effective_on}>
             {(control) => (
-              <input
+              <DateField
                 {...control}
-                type="date"
-                className="hum-input at-input sch-figures"
+                className="sch-date"
+                today={today}
                 value={draft.effective_on}
                 disabled={busy}
                 onChange={(e) =>
@@ -1063,9 +1052,8 @@ function CrewDialog({
           </Row>
           <Row label={words.shift}>
             {(control) => (
-              <select
+              <Select
                 {...control}
-                className="hum-input at-input"
                 value={draft.shift_id ?? ""}
                 disabled={busy}
                 onChange={(e) =>
@@ -1078,7 +1066,7 @@ function CrewDialog({
                     {s.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Row>
           <fieldset className="sch-people">

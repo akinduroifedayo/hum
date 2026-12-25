@@ -37,7 +37,6 @@
   gap: var(--space-unit);
 }
 
-/* On the wash's top 150px: secondary, never muted (DESIGN.md "Pass 2 look"). */
 .pm-stale-crumbs,
 .sheet-crumbs.pm-stale-crumbs li + li::before {
   color: var(--text-secondary);

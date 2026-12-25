@@ -57,7 +57,7 @@
   outline-offset: 2px;
 }
 /* The rail, narrow head and footer take the work-surface ring with its
-   Porcelain gap (DESIGN.md "Pass 2 look › Web rail and footer"). */
+   gap (DESIGN.md › Colours). */
 :is(.shell-dock, .shell-narrow-head, .shell-status) :focus-visible {
   outline-color: var(--focus-ring-on-dock);
   box-shadow: 0 0 0 2px var(--focus-ring-gap);
@@ -794,8 +794,7 @@
   border-top: 1px solid var(--border-hairline);
 }
 
-/* DESIGN.md "Pass 2 look › Lift": one card per screen, only when live or
-   selected. Positioned so its shadow paints over the sheet's sticky heads. */
+/* A flat panel with a hairline. Positioned so its shadow paints over the sheet's sticky heads. */
 .lift {
   position: relative;
   background: var(--lift-bg);

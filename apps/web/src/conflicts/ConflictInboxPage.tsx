@@ -11,9 +11,11 @@ import {
   isDay,
   type Keep,
   type LocationTree,
+  siteToday,
   UNDO_HOLD_MS,
 } from "@hum/session";
 import {
+  type FormEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -21,13 +23,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Badge } from "@/badge.tsx";
+import { DateField } from "@/date-field.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Select } from "@/select.tsx";
 import type { AgentProposalsApi } from "../agent-proposals-api.ts";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
+import { Row } from "../asset-types/TypeDialogs.tsx";
 import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
@@ -70,9 +76,12 @@ import {
 } from "../review-model.ts";
 import { decidedText, startDecided } from "../review-undo.ts";
 import { onChoice } from "../segments.ts";
+import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useSender } from "../shell/useSender.ts";
 import type { Layout } from "../shell-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
@@ -552,7 +561,7 @@ export function ConflictInboxPage({
         (reviewing ? review.items.length : items.length) > 1;
       return move(key === "next" ? 1 : -1);
     }
-    if (reviewing || item?.kind !== "clash" || !online) return;
+    if (reviewing || item?.kind !== "clash" || !online || busy) return;
     if (key === "keep_device") void choose(item, "device");
     if (key === "keep_server") void choose(item, "server");
     if (key === "enter" && correctable(item)) setCorrecting(true);
@@ -752,7 +761,8 @@ export function ConflictInboxPage({
           }}
           timeZone={timeZone}
           path={reviewPath}
-          online={online && !busy}
+          online={online}
+          busy={busy}
           headless={compact}
           problem={unsaved?.id === reviewItem.entry.id ? unsaved.text : null}
           show={show}
@@ -790,7 +800,8 @@ export function ConflictInboxPage({
         timeZone={timeZone}
         locationTree={locationTree}
         siteName={siteName}
-        online={online && !busy}
+        online={online}
+        busy={busy}
         headless={compact}
         correcting={correcting}
         setCorrecting={(on) => {
@@ -810,7 +821,9 @@ export function ConflictInboxPage({
         discardOnly={view?.may_settle_own === false}
         locationTree={locationTree}
         siteName={siteName}
-        online={online && !busy}
+        today={siteToday(new Date(), timeZone)}
+        online={online}
+        busy={busy}
         headless={compact}
         show={show}
         problem={unsaved?.id === item.id ? unsaved.text : null}
@@ -1097,6 +1110,7 @@ function ClashSheet({
   locationTree,
   siteName,
   online,
+  busy,
   headless,
   correcting,
   setCorrecting,
@@ -1113,6 +1127,8 @@ function ClashSheet({
   locationTree: LocationTree;
   siteName: string;
   online: boolean;
+  /** A choice is on its way: nothing here can change until its answer. */
+  busy: boolean;
   /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
   headless: boolean;
   correcting: boolean;
@@ -1140,15 +1156,24 @@ function ClashSheet({
         ? TOP_LEVEL
         : "",
   );
-  const [problem, setProblem] = useState(false);
-  const save = () => {
-    const value = correctedValue(
-      c.table_name,
-      c.field,
-      kind === "location" ? parentOf(text) : text,
-    );
-    if (!value) return setProblem(true);
-    onChoose("corrected", value.value);
+  const { sending, sends } = useSender(busy);
+  const corrected = correctedValue(
+    c.table_name,
+    c.field,
+    kind === "location" ? parentOf(text) : text,
+  );
+  const { problems, askAll } = useFieldCheck({
+    value: corrected ? undefined : copy.correctedProblem,
+  });
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!corrected) {
+      flushSync(askAll);
+      focusFirstWrong(event.currentTarget);
+      return;
+    }
+    sends(event.currentTarget);
+    onChoose("corrected", corrected.value);
   };
   const serverWas =
     c.server_steps.length > 1
@@ -1229,6 +1254,7 @@ function ClashSheet({
             <KeepButton
               card={deviceName}
               hint="1"
+              busy={busy}
               onKeep={() => onChoose("device")}
             />
           ) : null}
@@ -1253,6 +1279,7 @@ function ClashSheet({
             <KeepButton
               card={copy.alreadyInHum}
               hint="2"
+              busy={busy}
               onKeep={() => onChoose("server")}
             />
           ) : null}
@@ -1262,67 +1289,67 @@ function ClashSheet({
         correcting ? (
           <form
             className="inbox-correct"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save();
-            }}
+            onSubmit={save}
             onKeyDown={(e) => {
-              if (e.key === "Escape") setCorrecting(false);
+              if (e.key === "Escape" && !busy) setCorrecting(false);
             }}
           >
-            <label className="hum-field" htmlFor={`conflict-value-${c.id}`}>
-              <span>{field}</span>
-              {kind === "location" ? (
-                <select
-                  id={`conflict-value-${c.id}`}
-                  className="hum-input"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                >
-                  {parentChoices(locationTree, c.record_id, siteName).map(
-                    ({ value, label }) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ),
-                  )}
-                </select>
-              ) : (
-                <input
-                  id={`conflict-value-${c.id}`}
-                  className="hum-input"
-                  // biome-ignore lint/a11y/noAutofocus: the person asked to enter it
-                  autoFocus
-                  value={text}
-                  placeholder={
-                    kind === "date"
-                      ? t(
-                          "web.conflicts.ConflictInboxPage.ClashSheet.placeholder",
-                        )
-                      : undefined
-                  }
-                  aria-invalid={problem}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setProblem(false);
-                  }}
-                />
-              )}
-            </label>
-            {problem ? (
-              <p className="inbox-problem">{copy.correctedProblem}</p>
-            ) : null}
-            <p className="inbox-meta">{copy.correctedHelp}</p>
+            <Row label={field} help={copy.correctedHelp} error={problems.value}>
+              {(control) =>
+                kind === "location" ? (
+                  <Select
+                    {...control}
+                    className="hum-input"
+                    value={text}
+                    disabled={busy}
+                    onChange={(e) => setText(e.target.value)}
+                  >
+                    {parentChoices(locationTree, c.record_id, siteName).map(
+                      ({ value, label }) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ),
+                    )}
+                  </Select>
+                ) : kind === "date" ? (
+                  <DateField
+                    {...control}
+                    autoFocus
+                    value={text}
+                    today={siteToday(new Date(), timeZone)}
+                    disabled={busy}
+                    onChange={(e) => setText(e.target.value)}
+                  />
+                ) : (
+                  <input
+                    {...control}
+                    className="hum-input"
+                    // biome-ignore lint/a11y/noAutofocus: the person asked to enter it
+                    autoFocus
+                    value={text}
+                    disabled={busy}
+                    onChange={(e) => setText(e.target.value)}
+                  />
+                )
+              }
+            </Row>
             <SaveProblem text={unsaved} />
             <div className="inbox-actions">
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
+                disabled={busy}
                 onClick={() => setCorrecting(false)}
               >
                 {copy.cancel}
               </button>
-              <button type="submit" className="hum-btn">
+              <button
+                type="submit"
+                className="hum-btn"
+                disabled={busy}
+                aria-busy={sending || undefined}
+              >
                 {copy.saveCorrected}
               </button>
             </div>
@@ -1335,6 +1362,7 @@ function ClashSheet({
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
+              disabled={busy}
               onClick={() => setCorrecting(true)}
             >
               {copy.enterCorrected} <kbd>3</kbd>
@@ -1357,17 +1385,25 @@ function ClashSheet({
 function KeepButton({
   card,
   hint,
+  busy,
   onKeep,
 }: {
   card: string;
   hint: string;
+  busy: boolean;
   onKeep: () => void;
 }) {
+  const { sending, sends } = useSender(busy);
   return (
     <button
       type="button"
       className="hum-btn hum-btn--secondary inbox-keep"
-      onClick={onKeep}
+      disabled={busy}
+      aria-busy={sending || undefined}
+      onClick={(event) => {
+        sends(event.currentTarget);
+        onKeep();
+      }}
     >
       <Icon id="check" size={16} />
       {copy.keepThisValue}

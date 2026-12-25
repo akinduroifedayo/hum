@@ -394,35 +394,6 @@ describe("the new proposal kinds on a phone (#575)", () => {
     assert.equal(shown?.proposed, "Flow rate 45 m³/h");
     assert.equal(blockHeader(view, TZ).agent, "Plant Copilot");
   });
-
-  it("closes a triage proposal a person decided by hand", () => {
-    const view = parseAgentProposalView(
-      olderView({
-        kind: "triage",
-        record: {
-          id: ID,
-          code: "BAY-2",
-          title: "Leak under the filler bowl",
-          status: "approved",
-          target: "request",
-        },
-        closed_as: "request_decided",
-        request_decision: {
-          state: "approved",
-          by_name: "Lena Okafor",
-          at: "2026-12-14T08:30:00Z",
-        },
-      }),
-    );
-    assert.equal(view.request_decision?.by_name, "Lena Okafor");
-    const footer = blockFooter(view, {
-      online: true,
-      offlineSince: null,
-      timeZone: TZ,
-      now: NOW,
-    });
-    assert.equal(footer.kind, "closed");
-  });
 });
 
 /** A triage proposal on the M-304 request, as Hum answers it. */

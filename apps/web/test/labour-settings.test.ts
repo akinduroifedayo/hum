@@ -23,6 +23,7 @@ import {
   rateDates,
   rosterRole,
   validPeriod,
+  wrongField,
 } from "../src/labour-model.ts";
 
 const person = "00000000-0000-4000-8000-000000000123";
@@ -397,4 +398,33 @@ test("a labour edit is unsaved only once it differs from what opened (#669)", ()
     ),
     false,
   );
+});
+
+test("a refused labour save says why at the field it is about (#1361)", () => {
+  const rate = {
+    kind: "rate",
+    target: { kind: "person", person_id: person },
+    rate: "31.00",
+    clear: false,
+  } as const;
+  assert.equal(wrongField("labour_rate_backdated", rate), "from");
+  assert.equal(wrongField("rate", rate), "from", "the rate itself is fine");
+  assert.equal(wrongField("rate", { ...rate, rate: "31.005" }), "rate");
+  assert.equal(wrongField("rate", { ...rate, rate: "" }), "rate");
+  assert.equal(wrongField("rate", { ...rate, rate: "", clear: true }), "from");
+  // Nothing in the dialog can put this right: it stays in the dialog's foot.
+  assert.equal(wrongField("500", rate), null);
+
+  const time = { kind: "time", category: { name: "Weekend" } } as const;
+  const other = { kind: "other", category: { name: "Travel" } } as const;
+  assert.equal(wrongField("time_category_name_taken", time), "name");
+  assert.equal(wrongField("other_cost_category_name_taken", other), "name");
+  assert.equal(wrongField("invalid", time), "multiplier");
+  assert.equal(wrongField("invalid", other), "name");
+  for (const name of ["  ", "x".repeat(121)])
+    assert.equal(
+      wrongField("invalid", { ...time, category: { name } }),
+      "name",
+    );
+  assert.equal(wrongField("500", other), null);
 });

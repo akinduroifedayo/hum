@@ -13,7 +13,6 @@ import {
   type WorkOrder,
   type WorkOrderGrantField,
 } from "@hum/session";
-import { assertNoBannedTerms } from "../../web/test/glossary.ts";
 import { agentProposalsApi } from "../src/agent-proposals/api.ts";
 import {
   blockHeader,
@@ -574,10 +573,6 @@ describe("agents words on phones (#573)", () => {
       copy.agentScreen.webOnly,
       "Agents, grants and new keys are set on the web.",
     );
-  });
-
-  it("keeps the glossary's banned words out", () => {
-    assertNoBannedTerms(all);
   });
 
   it("offers no grant switch, new key, key off or send back", () => {

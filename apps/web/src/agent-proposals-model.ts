@@ -304,18 +304,22 @@ export function typedValue(
   return typed;
 }
 
-/** What blocks `Save and confirm` for one control. */
-export function typedProblem(field: AgentProposalField, typed: Typed): boolean {
-  if (Array.isArray(typed)) return false;
+/** What blocks `Save and confirm` for one control, in words. */
+export function typedProblem(
+  field: AgentProposalField,
+  typed: Typed,
+): string | null {
+  if (Array.isArray(typed)) return null;
   if (
     field === "title" ||
     field === "name" ||
     field === "code" ||
     field === "requester_reason"
   )
-    return typed.trim() === "";
-  if (field === "estimated_hours") return estimateProblem(typed) !== null;
-  return false;
+    return typed.trim() === "" ? conflictsCopy.correctedProblem : null;
+  if (field === "estimated_hours")
+    return estimateProblem(typed) ? words.hoursProblem : null;
+  return null;
 }
 
 /** The fields a person changed while editing; one left as proposed stays the agent's. */

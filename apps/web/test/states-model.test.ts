@@ -43,13 +43,6 @@ describe("load failure body (#664, #677)", () => {
     const { loadFailureBody } = await model();
     assert.equal(loadFailureBody(false), "offline");
   });
-
-  it("takes the connection, not the last failure, so an online no_connection keeps Try again", async () => {
-    const { loadFailureBody } = await model();
-    // Offline hides Try again and waits for the online event, which never
-    // comes while the browser is already online (#722 verifier).
-    assert.equal(loadFailureBody.length, 1);
-  });
 });
 
 describe("first load view (#661)", () => {

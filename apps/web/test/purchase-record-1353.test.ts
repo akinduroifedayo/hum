@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { purchaseCopy } from "@hum/session";
 import {
   type Drawn,
   elements,
@@ -14,6 +15,7 @@ const { LivePurchases } = await import("../src/LivePurchases.tsx");
 const SITE = "a0000000-0000-4000-8000-000000000001";
 const WANTED = "b0000000-0000-4000-8000-000000000001";
 const OTHER = "b0000000-0000-4000-8000-000000000002";
+const ORDER = "e0000000-0000-4000-8000-000000000001";
 const root = `/api/sites/${SITE}/purchase-requests`;
 
 const request = (id: string, code: string, vendor: string) => ({
@@ -91,7 +93,7 @@ afterEach(() => {
 });
 
 async function open(props: Props = {}) {
-  const page = mount(LivePurchases as Drawn["type"], {
+  const now = {
     site: { id: SITE, name: "North plant", currency: "USD", time_zone: "UTC" },
     online: true,
     viewer: {},
@@ -99,7 +101,8 @@ async function open(props: Props = {}) {
     prepare: true,
     parts: {},
     ...props,
-  });
+  };
+  const page = mount(LivePurchases as Drawn["type"], now);
   const settle = async () => {
     for (let i = 0; i < 10; i++) {
       page.tree();
@@ -124,6 +127,11 @@ async function open(props: Props = {}) {
   return {
     settle,
     button,
+    /** What the app knows about the person or the connection changes. */
+    async change(next: Props) {
+      page.update({ ...now, ...next });
+      await settle();
+    },
     async press(text: string) {
       const found = button(text);
       assert.ok(found, `no ${text} button`);
@@ -143,12 +151,20 @@ async function open(props: Props = {}) {
         .filter((element) => element.type === "p")
         .filter((element) => element.props.role === "alert")
         .map((element) => element.props.children),
+    says: (text: string) =>
+      elements(page.tree()).some(
+        ({ type, props }) => type === "p" && props.children === text,
+      ),
     listed: () =>
       elements(page.tree()).flatMap((element) =>
         element.props["data-purchase-row"]
           ? [element.props["data-purchase-row"]]
           : [],
       ),
+    row: (id: string) =>
+      elements(page.tree()).find(
+        (element) => element.props["data-purchase-row"] === id,
+      )?.props,
     /** The parts it draws of this name, by their props. */
     parts: (name: string) =>
       elements(page.tree())
@@ -207,6 +223,22 @@ describe("A purchase opened by its own link (#1353)", () => {
     assert.deepEqual(writes(), []);
   });
 
+  it("goes Back to the list as it was searched and filtered", async () => {
+    oneColumn = true;
+    const page = await open({ initialId: undefined });
+    page.parts("RecordSearch")[0]?.onChange("bearing");
+    page
+      .parts("MenuOption")
+      .find((option) => option.id === "pending")
+      ?.onPick();
+    page.row(OTHER)?.onClick({ currentTarget: {} });
+    await page.settle();
+    assert.deepEqual(page.commands(), ["Approve", "Reject"]);
+    await page.press("Back to Purchases");
+    assert.equal(page.parts("RecordSearch")[0]?.query, "bearing");
+    assert.deepEqual(page.parts("ChipMenuRows")[0]?.selected, ["pending"]);
+  });
+
   it("offers its commands once a second try loads it", async () => {
     record = { status: 500 };
     const page = await open();
@@ -233,6 +265,16 @@ describe("A purchase opened by its own link (#1353)", () => {
     assert.deepEqual(offline.commands(), []);
   });
 
+  it("takes an open new request away, unsent, once the person may not prepare purchases", async () => {
+    const page = await open();
+    await page.press("New request");
+    assert.equal(page.parts("LivePurchaseDraft").length, 1);
+    await page.change({ prepare: false });
+    assert.equal(page.parts("LivePurchaseDraft").length, 0);
+    assert.equal(page.button("New request"), undefined);
+    assert.deepEqual(writes(), []);
+  });
+
   it("combines requests only for people who prepare, and never without fresh sources", async () => {
     record = { status: 500 };
     const reader = await open({ prepare: false });
@@ -249,4 +291,38 @@ describe("A purchase opened by its own link (#1353)", () => {
     assert.equal(pane?.loading, false);
     assert.deepEqual(writes(), []);
   });
+});
+
+describe("why a purchase can't be approved here, on its page", () => {
+  const usd = wanted.terms;
+  const cad = { ...usd, currency: "CAD" };
+  const order = { id: ORDER, version: 1, status: "pending" };
+  const cases: [string, "requests" | "orders", object, boolean][] = [
+    ["a request in the site's currency", "requests", { terms: usd }, true],
+    ["a request in another currency", "requests", { terms: cad }, false],
+    [
+      "an order in the site's currency",
+      "orders",
+      { terms: usd, order: { ...order, terms: usd } },
+      true,
+    ],
+    [
+      "an order whose request was in another currency",
+      "orders",
+      { terms: cad, order: { ...order, terms: usd } },
+      false,
+    ],
+  ];
+  for (const [name, tab, own, said] of cases)
+    it(`${name}: ${said ? "names" : "doesn't name"} the limit`, async () => {
+      const shown = { ...wanted, ...own, available_actions: ["reject"] };
+      record = { status: 200, body: { request: shown } };
+      list.rows = [shown];
+      const page = await open();
+      await page.tab(tab);
+      page.row(WANTED)?.onClick({ currentTarget: {} });
+      await page.settle();
+      assert.deepEqual(page.commands(), ["Reject"]);
+      assert.equal(page.says(purchaseCopy.over), said);
+    });
 });

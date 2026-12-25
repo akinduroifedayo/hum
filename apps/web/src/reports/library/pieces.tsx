@@ -1,12 +1,17 @@
 import { t } from "@hum/i18n/web";
 import type { ReportGrantAccess, SitePerson } from "@hum/session";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Select } from "@/select.tsx";
+import { focusFirstWrong } from "../../shell/field-check.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import {
   SectionLoadFailed,
   SkeletonLines,
   TryAgain,
 } from "../../shell/States.tsx";
+import { useLeftCheck } from "../../shell/useLeftCheck.ts";
+import { useSender } from "../../shell/useSender.ts";
 import { accessText, libraryErrorText } from "./report-library-model.ts";
 import type { LibraryAction } from "./useLibrary.ts";
 
@@ -206,6 +211,7 @@ export function NameForm({
   submit,
   initial = "",
   max,
+  busy,
   disabled,
   taken,
   onSubmit,
@@ -214,6 +220,9 @@ export function NameForm({
   submit: string;
   initial?: string;
   max: number;
+  /** While the panel is saving. */
+  busy: boolean;
+  /** Nothing can be saved now: busy, or offline. */
   disabled: boolean;
   taken?: (name: string) => boolean;
   /** Calls `clear` once the name is saved. */
@@ -222,12 +231,22 @@ export function NameForm({
   const [name, setName] = useState(initial);
   const id = useId();
   const clash = name.trim() !== "" && (taken?.(name) ?? false);
+  const { error, leave } = useLeftCheck(
+    clash ? t("web.report-library.error.nameTaken") : null,
+  );
+  const { sending, sends } = useSender(busy);
   return (
     <form
       className="rl-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (disabled || clash || !name.trim()) return;
+        if (disabled || !name.trim()) return;
+        if (clash) {
+          flushSync(leave);
+          focusFirstWrong(event.currentTarget);
+          return;
+        }
+        sends(event.currentTarget);
         onSubmit(name.trim(), () => setName(initial));
       }}
     >
@@ -240,21 +259,24 @@ export function NameForm({
           className="hum-input"
           value={name}
           maxLength={max}
-          aria-invalid={clash || undefined}
-          aria-describedby={clash ? `${id}-error` : undefined}
+          disabled={busy}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           onChange={(event) => setName(event.target.value)}
+          onBlur={leave}
         />
         <button
           type="submit"
           className="hum-btn hum-btn--primary"
-          disabled={disabled || clash || !name.trim()}
+          disabled={disabled || !name.trim()}
+          aria-busy={sending || undefined}
         >
           {submit}
         </button>
       </div>
-      {clash ? (
-        <p id={`${id}-error`} className="rl-notice is-failed" role="alert">
-          {t("web.report-library.error.nameTaken")}
+      {error ? (
+        <p id={`${id}-error`} className="hum-field-error" role="alert">
+          {error}
         </p>
       ) : null}
     </form>
@@ -280,7 +302,7 @@ export function Choice({
       <label className="hum-label" htmlFor={id}>
         {label}
       </label>
-      <select
+      <Select
         id={id}
         className="hum-input"
         value={value}
@@ -288,7 +310,7 @@ export function Choice({
         onChange={(event) => onChange(event.target.value)}
       >
         {children}
-      </select>
+      </Select>
     </div>
   );
 }
@@ -324,7 +346,7 @@ export function AccessChoice({
   onChange,
 }: {
   value: ReportGrantAccess;
-  disabled?: boolean;
+  disabled: boolean;
   onChange: (access: ReportGrantAccess) => void;
 }) {
   return (
@@ -345,16 +367,21 @@ export function AddPerson({
   label,
   submit,
   people,
+  busy,
   disabled,
   onAdd,
 }: {
   label: string;
   submit: string;
   people: readonly SitePerson[];
+  /** While the panel is saving. */
+  busy: boolean;
   disabled: boolean;
-  onAdd: (person: string) => void;
+  /** Calls `clear` once the person is in. */
+  onAdd: (person: string, clear: () => void) => void;
 }) {
   const [picked, setPicked] = useState("");
+  const { sending, sends } = useSender(busy);
   const person = people.find(({ id }) => id === picked);
   return (
     <div className="rl-inline">
@@ -362,15 +389,18 @@ export function AddPerson({
         label={label}
         people={people}
         value={person?.id ?? ""}
+        disabled={busy}
         onChange={setPicked}
       />
       <button
         type="button"
         className="hum-btn hum-btn--secondary"
         disabled={disabled || !person}
-        onClick={() => {
-          if (person) onAdd(person.id);
-          setPicked("");
+        aria-busy={sending || undefined}
+        onClick={(event) => {
+          if (!person) return;
+          sends(event.currentTarget);
+          onAdd(person.id, () => setPicked(""));
         }}
       >
         {submit}

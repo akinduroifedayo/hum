@@ -17,13 +17,11 @@ import {
   type ReadingFilter,
   readingCounts,
   siteToday,
-  usageBarHeight,
   usageChart,
   usageColumns,
-  usageScale,
   useForReading,
 } from "@hum/session";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
   SegmentedControl,
@@ -59,6 +57,7 @@ import {
   RecordDialog,
   ResetDialog,
 } from "./MeterDialogs.tsx";
+import { UsePlot } from "./UsePlot.tsx";
 import type { Meters } from "./useMeters.ts";
 
 interface PageProps {
@@ -460,20 +459,13 @@ function DailyUse({
   timeZone: string;
   findReading: (id: string) => void;
 }) {
-  const pattern = useId();
-  const label = useId();
   const [inspected, setInspected] = useState<string>();
   const chart = usageChart(history, now, timeZone);
   if (!chart) return null;
   const { bars, average } = chart;
-  const max = usageScale(bars, average);
-  const plotTop = 4;
-  const plot = 96;
-  const baseline = plotTop + plot;
   const averageText = t("web.meters.chartAverage", {
     value: rateText(average),
   });
-  const averageY = baseline - (Math.max(0, average) * plot) / max;
   const columns = usageColumns(bars);
   const point = columns.find((bar) => bar.id === inspected) ?? columns.at(-1);
   const reading =
@@ -487,103 +479,19 @@ function DailyUse({
     <section className="asset-section meter-chart">
       <div className="meter-chart-head">
         <h2 className="hum-type-title-section">{t("web.meters.useChart")}</h2>
-        <span className="meter-average-label" aria-hidden="true">
-          {averageText}
-        </span>
       </div>
       <figure>
-        <svg
-          viewBox="0 0 467 104"
-          preserveAspectRatio="none"
-          role="img"
-          aria-labelledby={label}
-        >
-          <title id={label}>
-            {t("web.meters.useChart")} · {averageText}
-          </title>
-          <defs>
-            <pattern
-              id={pattern}
-              width="5"
-              height="5"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <path d="M0 0v5" className="meter-hatch" strokeWidth="2" />
-            </pattern>
-          </defs>
-          <line
-            x1="0"
-            x2="465"
-            y1={baseline}
-            y2={baseline}
-            className="meter-chart-baseline"
-          />
-          {columns.map((bar) => {
-            const { height, capped } = usageBarHeight(bar, max, plot);
-            const { x, width } = bar;
-            return (
-              <g
-                key={bar.id}
-                className={bar.id === point?.id ? "is-inspected" : undefined}
-              >
-                {bar.id === point?.id ? (
-                  <rect
-                    x={bar.left}
-                    y={0}
-                    height={baseline}
-                    width={bar.slot}
-                    className="meter-cursor"
-                  />
-                ) : null}
-                <rect
-                  x={x}
-                  y={baseline - height}
-                  width={width}
-                  rx={Math.min(1.3, height / 2)}
-                  height={height}
-                  className={
-                    bar.flagged ? "meter-bar-flagged" : "meter-bar-confirmed"
-                  }
-                  fill={bar.flagged ? `url(#${pattern})` : undefined}
-                />
-                {capped ? (
-                  <path
-                    d={`M${bar.left} ${plotTop + 9}l${bar.slot} -4v3l-${bar.slot} 4z`}
-                    className="meter-bar-break"
-                  />
-                ) : null}
-                <rect
-                  x={bar.left}
-                  width={bar.slot}
-                  y={0}
-                  height={baseline}
-                  fill="transparent"
-                  cursor="pointer"
-                  onPointerEnter={(event) => {
-                    if (event.pointerType === "mouse") setInspected(bar.id);
-                  }}
-                  onPointerUp={() => setInspected(bar.id)}
-                />
-              </g>
-            );
-          })}
-          <line
-            x1="0"
-            x2="465"
-            y1={averageY}
-            y2={averageY}
-            className="meter-average"
-          />
-        </svg>
-
-        <div className="meter-axis" aria-hidden="true">
-          {[forecastWindow, forecastWindow / 2, 0].map((ago) => (
-            <span key={ago}>
-              {meterDate(new Date(now - ago).toISOString(), timeZone, false)}
-            </span>
-          ))}
-        </div>
+        <UsePlot
+          label={[t("web.meters.useChart"), averageText].join(" · ")}
+          bars={bars}
+          average={average}
+          averageName={averageText}
+          dates={[forecastWindow, forecastWindow / 2, 0].map((ago) =>
+            meterDate(new Date(now - ago).toISOString(), timeZone, false),
+          )}
+          chosen={point?.id}
+          onChoose={setInspected}
+        />
         {point ? (
           <div className="meter-inspect">
             {columns.length > 1 ? (
@@ -660,7 +568,7 @@ function DailyUse({
           </div>
         ) : null}
         {bars.some((bar) => bar.flagged) ? (
-          <figcaption>{t("web.meters.chartFlagged")}</figcaption>
+          <figcaption>{t("web.meters.chartFlaggedOutline")}</figcaption>
         ) : null}
       </figure>
     </section>

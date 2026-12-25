@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef } from "react";
+import { useRef } from "react";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { auditCopy as words } from "../audit-copy.ts";
 import { auditZoneLabel, exportsInBackground } from "../audit-model.ts";
 import type { ExportRun } from "./useAuditExport.ts";
 
 /** `Export audit trail` (56-05): the current filters, as a CSV, never grouped. */
 export function ExportDialog({
-  open,
   siteName,
   timeZone,
   filters,
@@ -15,7 +15,6 @@ export function ExportDialog({
   onExport,
   onClose,
 }: {
-  open: boolean;
   siteName: string;
   timeZone: string;
   filters: string;
@@ -26,50 +25,26 @@ export function ExportDialog({
   onExport: () => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
-  const titleId = useId();
+  const primary = useRef<HTMLButtonElement>(null);
+  /** The width Export had when it was pressed: "Exporting…" is another word. */
+  const width = useRef<number | undefined>(undefined);
   const background = exportsInBackground(count);
   const sending = run.kind === "sending";
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      returnTo.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-      returnTo.current?.focus();
-    }
-  }, [open]);
-
   return (
-    <dialog
-      ref={ref}
-      className="audit-export"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!sending) onClose();
+    <Modal
+      width={480}
+      className="audit-export-dialog"
+      title={words.exportTitle}
+      intro={background ? words.exportBodyLarge : words.exportBody}
+      busy={sending}
+      onClose={onClose}
+      onSubmit={() => {
+        if (sending) return;
+        width.current = primary.current?.offsetWidth;
+        onExport();
       }}
-    >
-      {open ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!sending) onExport();
-          }}
-        >
-          <h2 id={titleId} className="hum-type-title-section">
-            {words.exportTitle}
-          </h2>
-          <p className="audit-export-body">
-            {background ? words.exportBodyLarge : words.exportBody}
-          </p>
+      body={
+        <>
           <dl className="audit-export-summary">
             <div>
               <dt>{words.summarySite}</dt>
@@ -81,43 +56,43 @@ export function ExportDialog({
             </div>
             <div>
               <dt>{words.summaryEntries}</dt>
-              <dd className="is-mono">{count.toLocaleString("en-US")}</dd>
+              <dd>{count.toLocaleString("en-US")}</dd>
             </div>
           </dl>
-          <p className="audit-export-label">{words.rowHas}</p>
-          <p className="audit-export-fields">{words.rowFields(admin)}</p>
-          <p className="audit-export-note">
-            {words.timeZoneNote(auditZoneLabel(timeZone))}
-          </p>
-          {run.kind === "problem" ? (
-            <p className="audit-export-problem" role="alert">
-              {run.text}
-            </p>
-          ) : null}
-          <div className="audit-export-actions">
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              disabled={sending}
-              onClick={onClose}
-            >
-              {words.cancel}
-            </button>
-            <button
-              type="submit"
-              className="hum-btn hum-btn--primary"
-              aria-busy={sending ? true : undefined}
-              disabled={sending}
-            >
-              {sending
-                ? words.exporting
-                : background
-                  ? words.prepare(count)
-                  : words.exportNow(count)}
-            </button>
+          <div className="audit-export-row">
+            <p className="hum-label">{words.rowHas}</p>
+            <p>{words.rowFields(admin)}</p>
+            <p>{words.timeZoneNote(auditZoneLabel(timeZone))}</p>
           </div>
-        </form>
-      ) : null}
-    </dialog>
+        </>
+      }
+      note={run.kind === "problem" ? run.text : null}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={sending}
+            onClick={onClose}
+          >
+            {words.cancel}
+          </button>
+          <button
+            ref={primary}
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            style={sending ? { minWidth: width.current } : undefined}
+            aria-busy={sending || undefined}
+            aria-disabled={sending || undefined}
+          >
+            {sending
+              ? words.exporting
+              : background
+                ? words.prepare(count)
+                : words.exportNow(count)}
+          </button>
+        </>
+      }
+    />
   );
 }

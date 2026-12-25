@@ -1,6 +1,7 @@
 import { currentSite, type Session } from "@hum/session";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -9,10 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/badge.tsx";
+import { Select } from "@/select.tsx";
 import type { Failure } from "../api-call.ts";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
-import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
+import { PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { monoSegments } from "../delivery-log/model.ts";
 import {
   type MailSecurity,
@@ -37,14 +38,16 @@ import {
   passwordLine,
   saveBody,
   serverFields,
-  showsCancel,
   statusLine,
   testLine,
 } from "../mail-service-model.ts";
+import { SettingsFoot } from "../settings/SettingsFoot.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
 
 export interface MailServicePageProps {
   session: Session;
@@ -97,6 +100,79 @@ function Mono({ text, mono }: { text: string; mono: readonly string[] }) {
   );
 }
 
+/** One setting: its name, help and error on the left, the control on the right. */
+function MailRow({
+  label,
+  help,
+  error,
+  children,
+}: {
+  label: string;
+  help?: ReactNode;
+  error?: string | null;
+  children: (control: {
+    id: string;
+    "aria-invalid": true | undefined;
+    "aria-describedby": string | undefined;
+  }) => ReactNode;
+}) {
+  const id = useId();
+  const described = [error && `${id}-error`, help && `${id}-help`]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className="ai-row">
+      <div className="ai-row-text">
+        <label className="ai-row-label" htmlFor={id}>
+          {label}
+        </label>
+        {help ? (
+          <span id={`${id}-help`} className="ai-row-detail">
+            {help}
+          </span>
+        ) : null}
+        {error ? (
+          <span id={`${id}-error`} className="hum-field-error">
+            {error}
+          </span>
+        ) : null}
+      </div>
+      <div className="ai-lane is-field">
+        {children({
+          id,
+          "aria-invalid": error ? true : undefined,
+          "aria-describedby": described || undefined,
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Labels in place and still bars where the values go. */
+function MailLoading() {
+  return (
+    <div className="settings-page" role="status" aria-label={words.loading()}>
+      {[
+        [words.server(), [words.host(), words.port(), words.security()]],
+        [words.signIn(), [words.username(), words.password()]],
+        [words.sender(), [words.fromName(), words.fromAddress()]],
+      ].map(([name, rows]) => (
+        <section key={String(name)} className="form-panel" aria-hidden="true">
+          <h2>{name}</h2>
+          {(rows as string[]).map((row) => (
+            <div key={row} className="ai-row">
+              <span className="ai-row-text ai-row-label">{row}</span>
+              <div className="ai-lane is-field">
+                <span className="hum-skeleton mail-field" />
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /** Settings › Mail service for the open site (#413). Mount it per site. */
 export function MailServicePage({
   session,
@@ -130,7 +206,11 @@ export function MailServicePage({
   }, [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
   const [refused, setRefused] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  /** Why the last save or test never got an answer about the mail server. */
+  const [actionError, setActionError] = useState<{
+    of: "save" | "test";
+    text: string;
+  } | null>(null);
   const [skeleton, setSkeleton] = useState(false);
   const [confirm, setConfirm] = useState<{
     waiting: number | null;
@@ -144,6 +224,7 @@ export function MailServicePage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const focusPassword = useRef(false);
+  const focusField = useRef<MailFieldName | undefined>(undefined);
   const fields = useRef(new Map<MailFieldName, HTMLElement>());
   const live = useRef(true);
   const status = useRef(onStatus);
@@ -188,18 +269,6 @@ export function MailServicePage({
     });
   }, [api, site.id, onFailure]);
   useEffect(load, [load]);
-  // Offline, a failed load waits for the connection and then reloads (#714).
-  const failedOffline = state.load === "failed" && !online;
-  const reconnectReload = useRef(false);
-  useEffect(() => {
-    if (failedOffline) reconnectReload.current = true;
-    else if (online && reconnectReload.current) {
-      reconnectReload.current = false;
-      dispatch({ type: "reload" });
-      load();
-    }
-  }, [failedOffline, online, load]);
-
   // Skeletons wait 300ms, so a quick answer never flashes them.
   const loading = state.load === "loading";
   useEffect(() => {
@@ -209,24 +278,25 @@ export function MailServicePage({
   }, [loading]);
 
   useLayoutEffect(() => {
-    if (!focusPassword.current) return;
+    if (focusPassword.current) passwordRef.current?.focus();
+    // After a refused save the field can only take focus once it is unlocked.
+    if (focusField.current) fields.current.get(focusField.current)?.focus();
     focusPassword.current = false;
-    passwordRef.current?.focus();
+    focusField.current = undefined;
   });
 
   const draft = state.draft;
   const saved = state.saved;
-  const busy = state.phase !== "idle";
+  const saving = state.phase === "saving";
 
   const markInvalid = (marked: MailFieldName[]) => {
     dispatch({ type: "invalid", fields: marked });
-    const first = fieldOrder.find((f) => marked.includes(f));
-    if (first) fields.current.get(first)?.focus();
+    focusField.current = fieldOrder.find((f) => marked.includes(f));
   };
 
   const handleActionFailure = (
     failure: Failure<MailServiceError>,
-    fallback: string,
+    of: "save" | "test",
   ) => {
     dispatch({ type: "failed" });
     if (onFailure(failure)) return;
@@ -234,11 +304,15 @@ export function MailServicePage({
       markInvalid(serverFields(failure.fields));
       return;
     }
-    setActionError(
-      failure.error === "mail_secret_unavailable"
-        ? words.secretUnavailable()
-        : fallback,
-    );
+    setActionError({
+      of,
+      text:
+        failure.error === "mail_secret_unavailable"
+          ? words.secretUnavailable()
+          : of === "save"
+            ? words.saveFailed()
+            : words.testUnreached(),
+    });
   };
 
   const save = async () => {
@@ -252,7 +326,7 @@ export function MailServicePage({
     const result = await api.save(site.id, saveBody(draft));
     if (!live.current) return;
     if (!result.ok) {
-      handleActionFailure(result.error, words.saveFailed());
+      handleActionFailure(result.error, "save");
       return;
     }
     dispatch({ type: "saved", view: result.value });
@@ -272,7 +346,7 @@ export function MailServicePage({
     const result = await api.test(site.id, saveBody(draft));
     if (!live.current) return;
     if (!result.ok) {
-      handleActionFailure(result.error, words.testUnreached());
+      handleActionFailure(result.error, "test");
       return;
     }
     dispatch({ type: "tested", result: result.value });
@@ -345,6 +419,12 @@ export function MailServicePage({
   };
   const error = (field: MailFieldName) =>
     state.errors.includes(field) ? fieldError(field, site.name) : null;
+  const typed =
+    (
+      field: Extract<Parameters<typeof dispatch>[0], { type: "edit" }>["field"],
+    ) =>
+    (event: { target: { value: string } }) =>
+      dispatch({ type: "edit", field, value: event.target.value });
   const line = passwordLine(state);
   const result = testLine(state, timeZone);
   const failure = failedLoad(online);
@@ -359,71 +439,25 @@ export function MailServicePage({
         <p>{words.refusedBody(site.name)}</p>
       </div>
     </div>
-  ) : state.load === "failed" && failure.kind === "offline" ? (
-    <div className="sites-failed mail-failed" role="status">
-      <SheetNote
-        tone="neutral"
-        icon="wifi-off"
-        title={failure.title}
-        body={failure.body}
-      />
-    </div>
   ) : state.load === "failed" ? (
-    <div className="sites-failed mail-failed">
-      <Badge color="amber" icon="alert" role="status">
-        {words.loadFailedPill()}
-      </Badge>
-      <div>
-        <p className="mail-failed-title">{failure.title}</p>
-        <p>{failure.body}</p>
+    <div className="settings-page">
+      <div className="form-panel">
+        <LoadFailed
+          title={failure.title}
+          body={failure.body}
+          offline={failure.kind === "offline"}
+          onRetry={load}
+        />
       </div>
-      <button
-        type="button"
-        className="hum-btn hum-btn--secondary"
-        onClick={load}
-      >
-        <Icon id="refresh" size={16} />
-        {words.tryAgain()}
-      </button>
     </div>
   ) : state.load === "loading" ? (
     skeleton ? (
-      <div
-        className="mail-form mail-skeleton"
-        role="status"
-        aria-label={words.loading()}
-      >
-        <div className="mail-columns">
-          <div className="mail-stack">
-            <div className="mail-group">
-              <span className="hum-skeleton mail-skel is-field" />
-              <div className="mail-pair">
-                <span className="hum-skeleton mail-skel is-field" />
-                <span className="hum-skeleton mail-skel is-field" />
-              </div>
-              <span className="hum-skeleton mail-skel is-help" />
-              <span className="hum-skeleton mail-skel is-help is-short" />
-            </div>
-            <div className="mail-group">
-              <span className="hum-skeleton mail-skel is-field" />
-              <span className="hum-skeleton mail-skel is-field" />
-              <span className="hum-skeleton mail-skel is-help" />
-            </div>
-          </div>
-          <div className="mail-stack">
-            <div className="mail-group">
-              <span className="hum-skeleton mail-skel is-field" />
-              <span className="hum-skeleton mail-skel is-field" />
-              <span className="hum-skeleton mail-skel is-help" />
-            </div>
-          </div>
-        </div>
-      </div>
+      <MailLoading />
     ) : null
   ) : (
     <form
       id={formId}
-      className={`mail-form${state.phase === "saving" ? " is-saving" : ""}`}
+      className="settings-page mail-form"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -432,7 +466,7 @@ export function MailServicePage({
     >
       {status_ ? (
         status_.kind === "failed" ? (
-          <div className="req-banner is-amber mail-banner" role="status">
+          <div className="req-banner is-amber" role="status">
             <Icon id="warning" size={16} />
             <div>
               <p className="req-banner-title">{status_.text}</p>
@@ -454,10 +488,10 @@ export function MailServicePage({
             </div>
           </div>
         ) : (
-          <p className="mail-status" role="status">
-            <span
-              className={`mail-dot is-${status_.kind}`}
-              aria-hidden="true"
+          <p className={`mail-status is-${status_.kind}`} role="status">
+            <Icon
+              id={status_.kind === "on" ? "check-circle" : "info"}
+              size={16}
             />
             <span>
               <Mono text={status_.text} mono={status_.mono} />
@@ -469,313 +503,237 @@ export function MailServicePage({
         <SheetNote tone="neutral" icon="wifi-off" body={words.offline()} />
       ) : null}
 
-      <div className="mail-columns">
-        <div className="mail-stack">
-          <fieldset className="mail-group" disabled={state.phase === "saving"}>
-            <legend className="mail-group-title">{words.server()}</legend>
-            <Field label={words.host()} error={error("host")}>
-              {(control) => (
-                <input
-                  {...control}
-                  ref={ref("host")}
-                  className="hum-input auth-input"
-                  placeholder={words.hostPlaceholder()}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={draft.host}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "edit",
-                      field: "host",
-                      value: e.target.value,
-                    })
-                  }
-                />
-              )}
-            </Field>
-            <div className="mail-pair">
-              <div className="mail-port">
-                <Field label={words.port()} error={error("port")}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      ref={ref("port")}
-                      className="hum-input auth-input mail-mono"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      value={draft.port}
-                      onChange={(e) =>
-                        dispatch({
-                          type: "edit",
-                          field: "port",
-                          value: e.target.value,
-                        })
-                      }
-                    />
-                  )}
-                </Field>
-              </div>
-              <Field label={words.security()}>
-                {(control) => (
-                  <div className="auth-input-wrap auth-chevron">
-                    <select
-                      {...control}
-                      className="hum-input auth-input has-trailing"
-                      value={draft.security}
-                      onChange={(e) =>
-                        dispatch({
-                          type: "security",
-                          value: e.target.value as MailSecurity,
-                        })
-                      }
-                    >
-                      {mailSecurities.map((s) => (
-                        <option key={s} value={s}>
-                          {words.securityOption[s]()}
-                        </option>
-                      ))}
-                    </select>
-                    <Icon id="chevron-down" size={14} />
-                  </div>
-                )}
-              </Field>
-            </div>
-            <p className="auth-help-text">{words.securityHelp()}</p>
-          </fieldset>
-
-          <fieldset className="mail-group" disabled={state.phase === "saving"}>
-            <legend className="mail-group-title">
-              {words.signIn()}{" "}
-              <span className="mail-caption">{words.signInCaption()}</span>
-            </legend>
-            <Field label={words.username()} error={error("username")}>
-              {(control) => (
-                <input
-                  {...control}
-                  ref={ref("username")}
-                  className="hum-input auth-input"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={draft.username}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "edit",
-                      field: "username",
-                      value: e.target.value,
-                    })
-                  }
-                />
-              )}
-            </Field>
-            <Field
-              label={
-                line.kind === "input" || line.kind === "saved"
-                  ? words.password()
-                  : words.newPassword()
+      <section className="form-panel" aria-labelledby={`${formId}-server`}>
+        <h2 id={`${formId}-server`}>{words.server()}</h2>
+        <MailRow label={words.host()} error={error("host")}>
+          {(control) => (
+            <input
+              {...control}
+              ref={ref("host")}
+              className="hum-input mail-field"
+              placeholder={words.hostPlaceholder()}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={saving}
+              value={draft.host}
+              onChange={typed("host")}
+            />
+          )}
+        </MailRow>
+        <MailRow label={words.port()} error={error("port")}>
+          {(control) => (
+            <input
+              {...control}
+              ref={ref("port")}
+              className="hum-input mail-port"
+              inputMode="numeric"
+              autoComplete="off"
+              disabled={saving}
+              value={draft.port}
+              onChange={typed("port")}
+            />
+          )}
+        </MailRow>
+        <MailRow label={words.security()} help={words.securityHelp()}>
+          {(control) => (
+            <Select
+              {...control}
+              className="mail-security"
+              disabled={saving}
+              value={draft.security}
+              onChange={(e) =>
+                dispatch({
+                  type: "security",
+                  value: e.target.value as MailSecurity,
+                })
               }
-              error={error("password")}
             >
-              {(control) => (
-                <>
-                  {line.kind === "saved" ? (
-                    <div className="ai-saved-secret mail-saved" id={control.id}>
-                      <span className="mail-saved-text">
-                        <Icon id="lock" size={16} />
-                        {words.passwordSaved()}
-                      </span>
-                      <button
-                        type="button"
-                        className="ai-text-button"
-                        onClick={() => {
-                          focusPassword.current = true;
-                          dispatch({ type: "replace" });
-                        }}
-                      >
-                        {words.replace()}
-                      </button>
-                    </div>
-                  ) : (
-                    <PasswordInput
-                      {...control}
-                      inputRef={(el) => {
-                        passwordRef.current = el;
-                        ref("password")(el);
-                      }}
-                      showLabel={words.show()}
-                      autoComplete="off"
-                      value={draft.password}
-                      onChange={(e) =>
-                        dispatch({
-                          type: "edit",
-                          field: "password",
-                          value: e.target.value,
-                        })
-                      }
-                    />
-                  )}
-                  <p
-                    className={`auth-help-text${line.kind === "removes" ? " mail-warn" : ""}`}
-                  >
-                    {line.help}
-                    {line.kind === "replacing" ? (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          className="ai-text-button"
-                          onClick={() => dispatch({ type: "keepSaved" })}
-                        >
-                          {words.keepSaved()}
-                        </button>
-                      </>
-                    ) : null}
-                  </p>
-                </>
-              )}
-            </Field>
-          </fieldset>
-        </div>
-        <div className="mail-stack">
-          <fieldset className="mail-group" disabled={state.phase === "saving"}>
-            <legend className="mail-group-title">{words.sender()}</legend>
-            <Field label={words.fromName()} error={error("from_name")}>
-              {(control) => (
-                <input
-                  {...control}
-                  ref={ref("from_name")}
-                  className="hum-input auth-input"
-                  placeholder={words.fromNamePlaceholder(site.name)}
-                  autoComplete="off"
-                  value={draft.fromName}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "edit",
-                      field: "fromName",
-                      value: e.target.value,
-                    })
-                  }
-                />
-              )}
-            </Field>
-            <Field
-              label={words.fromAddress()}
-              help={words.senderHelp(site.name)}
-              error={error("from_address")}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  ref={ref("from_address")}
-                  className="hum-input auth-input"
-                  type="email"
-                  placeholder={words.fromAddressPlaceholder()}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={draft.fromAddress}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "edit",
-                      field: "fromAddress",
-                      value: e.target.value,
-                    })
-                  }
-                />
-              )}
-            </Field>
-          </fieldset>
+              {mailSecurities.map((s) => (
+                <option key={s} value={s}>
+                  {words.securityOption[s]()}
+                </option>
+              ))}
+            </Select>
+          )}
+        </MailRow>
+      </section>
 
-          <div className="mail-group mail-actions">
-            {state.errors.length > 0 ? (
-              <SheetNote
-                tone="redline"
-                icon="alert"
-                title={words.summary(state.errors.length)}
-                body=""
-              />
-            ) : null}
-            {actionError ? (
-              <SheetNote
-                tone="redline"
-                icon="alert"
-                title={actionError}
-                body=""
-              />
-            ) : null}
-            <div className="mail-buttons">
-              <button
-                type="submit"
-                className="hum-btn hum-btn--primary"
-                aria-busy={state.phase === "saving"}
-                disabled={!maySave(state, online)}
-              >
-                {state.phase === "saving" ? (
-                  <>
-                    <span className="hum-spinner" aria-hidden="true" />
-                    {words.saving()}
-                  </>
-                ) : (
-                  words.save()
-                )}
-              </button>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                aria-busy={state.phase === "testing"}
-                disabled={!mayTest(state, online)}
-                onClick={() => void sendTest()}
-              >
-                {state.phase === "testing" ? (
-                  <>
-                    <span className="hum-spinner" aria-hidden="true" />
-                    {words.sendingTest()}
-                  </>
-                ) : (
-                  <>
-                    <Icon id="send" size={16} />
-                    {words.sendTest()}
-                  </>
-                )}
-              </button>
-              {showsCancel(state) ? (
+      <section className="form-panel" aria-labelledby={`${formId}-sign-in`}>
+        <div className="form-panel-head">
+          <h2 id={`${formId}-sign-in`}>{words.signIn()}</h2>
+          <p>{words.signInCaption()}</p>
+        </div>
+        <MailRow label={words.username()} error={error("username")}>
+          {(control) => (
+            <input
+              {...control}
+              ref={ref("username")}
+              className="hum-input mail-field"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={saving}
+              value={draft.username}
+              onChange={typed("username")}
+            />
+          )}
+        </MailRow>
+        <MailRow
+          label={
+            line.kind === "input" || line.kind === "saved"
+              ? words.password()
+              : words.newPassword()
+          }
+          help={
+            line.kind === "removes" ? (
+              <span className="mail-warn">{line.help}</span>
+            ) : line.kind === "replacing" ? (
+              <>
+                {line.help}{" "}
                 <button
                   type="button"
-                  className="hum-btn mail-ghost"
-                  disabled={busy}
+                  className="ai-text-button"
+                  disabled={saving}
+                  onClick={() => dispatch({ type: "keepSaved" })}
+                >
+                  {words.keepSaved()}
+                </button>
+              </>
+            ) : (
+              line.help
+            )
+          }
+          error={error("password")}
+        >
+          {(control) =>
+            line.kind === "saved" ? (
+              <div id={control.id} className="ai-saved-secret mail-field">
+                <span className="mail-saved-text">
+                  <Icon id="lock" size={16} />
+                  {words.passwordSaved()}
+                </span>
+                <button
+                  type="button"
+                  className="ai-text-button"
+                  aria-describedby={control["aria-describedby"]}
+                  disabled={saving}
                   onClick={() => {
-                    setActionError(null);
-                    dispatch({ type: "cancel" });
+                    focusPassword.current = true;
+                    dispatch({ type: "replace" });
                   }}
                 >
-                  {words.cancel()}
+                  {words.replace()}
                 </button>
-              ) : null}
-            </div>
-            <p className="auth-help-text">
+              </div>
+            ) : (
+              <div className="mail-field">
+                <PasswordInput
+                  {...control}
+                  inputRef={(el) => {
+                    passwordRef.current = el;
+                    ref("password")(el);
+                  }}
+                  showLabel={words.show()}
+                  autoComplete="off"
+                  disabled={saving}
+                  value={draft.password}
+                  onChange={typed("password")}
+                />
+              </div>
+            )
+          }
+        </MailRow>
+      </section>
+
+      <section className="form-panel" aria-labelledby={`${formId}-sender`}>
+        <h2 id={`${formId}-sender`}>{words.sender()}</h2>
+        <MailRow label={words.fromName()} error={error("from_name")}>
+          {(control) => (
+            <input
+              {...control}
+              ref={ref("from_name")}
+              className="hum-input mail-field"
+              placeholder={words.fromNamePlaceholder(site.name)}
+              autoComplete="off"
+              disabled={saving}
+              value={draft.fromName}
+              onChange={typed("fromName")}
+            />
+          )}
+        </MailRow>
+        <MailRow
+          label={words.fromAddress()}
+          help={words.senderHelp(site.name)}
+          error={error("from_address")}
+        >
+          {(control) => (
+            <input
+              {...control}
+              ref={ref("from_address")}
+              className="hum-input mail-field"
+              type="email"
+              placeholder={words.fromAddressPlaceholder()}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={saving}
+              value={draft.fromAddress}
+              onChange={typed("fromAddress")}
+            />
+          )}
+        </MailRow>
+      </section>
+
+      <div className="form-panel mail-actions">
+        <div className="ai-row">
+          <div className="ai-row-text">
+            <p className="ai-row-detail">
               {words.testHelp(saved?.recipient ?? "")}
             </p>
-            {result ? (
-              result.kind === "sent" ? (
-                <p className="mail-test is-sent" role="status">
-                  <Icon id="check" size={16} />
-                  <span>{result.text}</span>
-                </p>
-              ) : (
-                <div className="auth-note tone-redline mail-test" role="status">
-                  <Icon id="alert" size={16} />
-                  <p>
-                    <Mono text={result.text} mono={result.mono} />
-                  </p>
-                </div>
-              )
+            {result?.kind === "sent" ? (
+              <p className="mail-test" role="status">
+                <Icon id="check" size={16} />
+                <span>{result.text}</span>
+              </p>
+            ) : result ? (
+              <p className="hum-field-error" role="status">
+                <span>
+                  <Mono text={result.text} mono={result.mono} />
+                </span>
+              </p>
+            ) : actionError?.of === "test" ? (
+              <p className="hum-field-error" role="alert">
+                {actionError.text}
+              </p>
             ) : null}
           </div>
-
-          <div className="mail-group mail-row">
-            <div>
-              <p className="mail-row-title">{words.deliveryLog()}</p>
-              <p className="auth-help-text">{words.deliveryLogHelp()}</p>
-            </div>
-            {onOpenDeliveryLog ? (
+          <div className="ai-lane">
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              aria-busy={state.phase === "testing"}
+              disabled={!mayTest(state, online)}
+              onClick={() => void sendTest()}
+            >
+              {state.phase === "testing" ? (
+                <>
+                  <span className="hum-spinner" aria-hidden="true" />
+                  {words.sendingTest()}
+                </>
+              ) : (
+                <>
+                  <Icon id="send" size={16} />
+                  {words.sendTest()}
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+        <div className="ai-row">
+          <div className="ai-row-text">
+            <p className="ai-row-label">{words.deliveryLog()}</p>
+            <p className="ai-row-detail">{words.deliveryLogHelp()}</p>
+          </div>
+          {onOpenDeliveryLog ? (
+            <div className="ai-lane">
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
@@ -784,25 +742,27 @@ export function MailServicePage({
                 <Icon id="history" size={16} />
                 {words.openDeliveryLog()}
               </button>
-            ) : null}
-          </div>
-
-          {saved?.status === "on" && mayTurnOff(state, online) ? (
-            <div className="mail-group mail-row">
-              <div>
-                <p className="mail-row-title">{words.turnOffTitle()}</p>
-                <p className="auth-help-text">{words.turnOffHelp(site.name)}</p>
-              </div>
+            </div>
+          ) : null}
+        </div>
+        {saved?.status === "on" && online ? (
+          <div className="ai-row">
+            <div className="ai-row-text">
+              <p className="ai-row-label">{words.turnOffTitle()}</p>
+              <p className="ai-row-detail">{words.turnOffHelp(site.name)}</p>
+            </div>
+            <div className="ai-lane">
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
+                disabled={!mayTurnOff(state, online)}
                 onClick={openConfirm}
               >
                 {words.turnOff()}
               </button>
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
     </form>
   );
@@ -862,10 +822,38 @@ export function MailServicePage({
         <div className="sites-body mail-body">
           <div className="sites-title">
             <h1 className="hum-type-title-page">{words.title()}</h1>
-            <p className="hum-type-body mail-lede">{words.lede(site.name)}</p>
+            <p className="hum-type-body">{words.lede(site.name)}</p>
           </div>
           {body}
         </div>
+        {refused ? null : (
+          <SettingsFoot
+            words={{
+              save: words.save(),
+              saving: words.saving(),
+              discard: words.cancel(),
+            }}
+            form={formId}
+            dirty={dirty}
+            saving={saving}
+            open={state.errors.length > 0}
+            waiting={
+              state.phase === "testing" ? words.sendingTest() : undefined
+            }
+            blocked={online ? undefined : statesCopy.noConnection}
+            wrong={
+              state.errors.length > 0
+                ? words.summary(state.errors.length)
+                : undefined
+            }
+            failed={actionError?.of === "save" ? actionError.text : undefined}
+            onSave={() => void save()}
+            onDiscard={() => {
+              setActionError(null);
+              dispatch({ type: "cancel" });
+            }}
+          />
+        )}
       </main>
       {confirm ? (
         <TurnOffDialog

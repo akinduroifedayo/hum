@@ -336,7 +336,7 @@ const fabLabelRoom = 320;
 /** The Material 3 active indicator behind the selected tab's icon. */
 const androidIndicator = { width: 64, height: 32 };
 
-/** Android's bottom nav: 80dp tall plus the gesture inset (DESIGN.md "Pass 2 look › Android"). */
+/** Android's bottom nav: 80dp tall plus the gesture inset (DESIGN.md "Patterns on every screen › Android"). */
 const androidNavHeight = 80;
 /** The Navigation Rail takes over from the bottom nav at this width. */
 const railFrom = 600;

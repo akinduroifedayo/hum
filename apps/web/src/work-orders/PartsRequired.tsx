@@ -21,6 +21,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import { Select } from "@/select.tsx";
 import {
   Table,
   TableBody,
@@ -30,10 +31,13 @@ import {
   TableRow,
 } from "@/table.tsx";
 import { writeSignal } from "../api-call.ts";
+import { Row } from "../asset-types/TypeDialogs.tsx";
 import { useModalDialog } from "../modal-dialog.ts";
 import { partsPulled } from "../readiness-model.ts";
+import { changed } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
 import { PartKit } from "./PartKit.tsx";
 import { liveSource, savingSignal } from "./saving-signal.ts";
@@ -280,6 +284,12 @@ function ReservationDialog({
   useModalDialog(ref);
   useEffect(() => title.current?.focus(), []);
   const [, render] = useReducer((n) => n + 1, 0);
+  const entered = { choice: editor.choice, quantity: editor.quantity };
+  const [opened] = useState(entered);
+  const leave = useLeaveAsk({
+    dirty: changed(entered, opened),
+    onClose: close,
+  });
   const view = editor.view;
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
@@ -301,113 +311,120 @@ function ReservationDialog({
     else render();
   };
   return (
-    <dialog
-      ref={ref}
-      className="at-dialog is-480 wo-kit-dialog"
-      aria-labelledby="reserve-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!locked) close();
-      }}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
+    <>
+      <dialog
+        ref={ref}
+        className="at-dialog is-480 wo-kit-dialog"
+        aria-labelledby="reserve-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!locked) leave.close();
         }}
       >
-        <header className="at-dialog-head">
-          <h2
-            id="reserve-title"
-            className="hum-type-title-section"
-            tabIndex={-1}
-            ref={title}
-          >
-            {view.title}
-          </h2>
-        </header>
-        <div
-          className={`at-dialog-body${locked ? " is-busy" : ""}`}
-          style={{ overflowWrap: "anywhere" }}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
         >
-          {view.options.length > 0 && (
-            <label>
-              {view.field}
-              <select
-                className="hum-input"
-                disabled={locked}
-                value={editor.choice}
-                onChange={(e) => {
-                  editor.select(e.target.value);
-                  render();
-                }}
-              >
-                <option value="">{t("session.reservations.choose")}</option>
-                {view.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {view.unit && (
-            <label>
-              {t("session.reservations.qty", { unit: view.unit })}
-              <input
-                className="hum-input"
-                inputMode="decimal"
-                disabled={locked}
-                value={editor.quantity}
-                onChange={(e) => {
-                  editor.quantity = e.target.value;
-                  render();
-                }}
-              />
-            </label>
-          )}
-          <div aria-live="polite">
-            {view.details.map((d, i) => (
-              <p key={`${d}-${i}`}>{d}</p>
-            ))}
-            {view.warning && (
-              <strong>{t("session.reservations.warning")}</strong>
-            )}
-            {(editor.stale || editor.refreshed) && (
-              <p role="status">
-                {t(
-                  editor.stale
-                    ? "session.reservations.retry"
-                    : "session.reservations.refreshed",
+          <header className="at-dialog-head">
+            <h2
+              id="reserve-title"
+              className="hum-type-title-section"
+              tabIndex={-1}
+              ref={title}
+            >
+              {view.title}
+            </h2>
+          </header>
+          <div
+            className={`at-dialog-body${locked ? " is-busy" : ""}`}
+            style={{ overflowWrap: "anywhere" }}
+          >
+            {view.options.length > 0 && (
+              <Row label={view.field}>
+                {(control) => (
+                  <Select
+                    {...control}
+                    className="hum-input at-input"
+                    disabled={locked}
+                    value={editor.choice}
+                    onChange={(e) => {
+                      editor.select(e.target.value);
+                      render();
+                    }}
+                  >
+                    <option value="">{t("session.reservations.choose")}</option>
+                    {view.options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
                 )}
-              </p>
+              </Row>
             )}
-            {editor.uncertain && <p>{t("session.reservations.uncertain")}</p>}
+            {view.unit && (
+              <Row label={t("session.reservations.qty", { unit: view.unit })}>
+                {(control) => (
+                  <input
+                    {...control}
+                    className="hum-input at-input"
+                    inputMode="decimal"
+                    disabled={locked}
+                    value={editor.quantity}
+                    onChange={(e) => {
+                      editor.quantity = e.target.value;
+                      render();
+                    }}
+                  />
+                )}
+              </Row>
+            )}
+            <div aria-live="polite">
+              {view.details.map((d, i) => (
+                <p key={`${d}-${i}`}>{d}</p>
+              ))}
+              {view.warning && (
+                <strong>{t("session.reservations.warning")}</strong>
+              )}
+              {(editor.stale || editor.refreshed) && (
+                <p role="status">
+                  {t(
+                    editor.stale
+                      ? "session.reservations.retry"
+                      : "session.reservations.refreshed",
+                  )}
+                </p>
+              )}
+              {editor.uncertain && <p>{t("session.reservations.uncertain")}</p>}
+            </div>
           </div>
-        </div>
-        <footer className="at-dialog-foot">
-          <button
-            className="hum-btn hum-btn--secondary"
-            type="button"
-            disabled={locked}
-            onClick={close}
-          >
-            {t("session.reservations.cancel")}
-          </button>
-          <button
-            className="hum-btn hum-btn--primary"
-            type="submit"
-            disabled={!view.command || editor.busy}
-          >
-            {editor.stale
-              ? t("session.reservations.refresh")
-              : editor.uncertain
-                ? t("session.reservations.check")
-                : view.action}
-          </button>
-        </footer>
-      </form>
-    </dialog>
+          <footer className="at-dialog-foot">
+            <button
+              className="hum-btn hum-btn--secondary"
+              type="button"
+              disabled={locked}
+              onClick={leave.close}
+            >
+              {t("session.reservations.cancel")}
+            </button>
+            <button
+              className="hum-btn hum-btn--primary"
+              type="submit"
+              disabled={!view.command || editor.busy}
+            >
+              {editor.stale
+                ? t("session.reservations.refresh")
+                : editor.uncertain
+                  ? t("session.reservations.check")
+                  : view.action}
+            </button>
+          </footer>
+        </form>
+      </dialog>
+      {leave.question}
+    </>
   );
 }
 

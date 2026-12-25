@@ -5,15 +5,17 @@ import {
   type PartBinView,
   countRegisterWords as shelf,
 } from "@hum/session";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "@/input-group.tsx";
 import { humFetch } from "../api-call.ts";
-import { useModalDialog } from "../modal-dialog.ts";
+import { Modal, Primary, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { partsCopy } from "../parts-copy.ts";
+import { useFieldCheck } from "../shell/useFieldCheck.ts";
+import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
 
 export function BinCountDialog({
   siteId,
@@ -41,21 +43,23 @@ export function BinCountDialog({
   onSignedOut: () => void;
 }) {
   const words = partsCopy.binCount;
-  const ref = useRef<HTMLDialogElement>(null);
   const active = useRef(true);
   const inFlight = useRef(false);
-  const title = useId();
-  const qtyId = useId();
-  const [touched, setTouched] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const reasonField = useRef<HTMLTextAreaElement>(null);
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [attempt, setAttempt] = useState<{ id: string; counted_at: string }>();
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState(false);
   const [message, setMessage] = useState("");
-  useModalDialog(ref);
+  const now = {
+    ...(countQuantityValid(quantity) ? {} : { quantity: shelf.quantityError }),
+    ...(reason.trim() ? {} : { reason: shelf.addReason }),
+  };
+  const check = useFieldCheck(now);
+  const leaving = useLeaveAsk({
+    dirty: !refused && (quantity !== "" || reason !== ""),
+    onClose,
+  });
   useEffect(() => {
     active.current = true;
     return () => {
@@ -63,18 +67,11 @@ export function BinCountDialog({
     };
   }, []);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!online || inFlight.current || refused) return;
-    setTouched(true);
-    if (!countQuantityValid(quantity)) {
-      field.current?.focus();
-      return;
-    }
-    if (!reason.trim()) {
-      reasonField.current?.focus();
-      return;
-    }
+    check.askAll();
+    if (Object.keys(now).length > 0) return;
     inFlight.current = true;
     setSaving(true);
     setMessage("");
@@ -115,97 +112,87 @@ export function BinCountDialog({
   }
 
   return (
-    <dialog
-      ref={ref}
-      className={
-        assignmentId
-          ? "parts-dialog guest-bin-assignment-dialog"
-          : "parts-dialog"
-      }
-      aria-labelledby={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!saving) onClose();
-      }}
-    >
-      <h2 id={title} className="hum-type-title-section">
-        {words.action}
-      </h2>
-      <div className="count-identity">
-        <strong>{bin.bin_name}</strong>
-        <div>
-          <b>{part}</b>
-          <p>
-            {siteName} · {bin.storeroom_name}
-          </p>
-        </div>
-      </div>
-      <form className="parts-form" noValidate onSubmit={submit}>
-        <div className="hum-field">
-          <label htmlFor={qtyId}>{words.quantity}</label>
-          <InputGroup>
-            <InputGroupInput
-              id={qtyId}
-              ref={field}
-              aria-invalid={touched && !countQuantityValid(quantity)}
-              aria-describedby={`${qtyId}-hint`}
-              placeholder={shelf.quantityHint}
-              required
-              inputMode="decimal"
-              readOnly={attempt !== undefined}
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
+    <>
+      <Modal
+        width={480}
+        title={words.action}
+        intro=""
+        busy={saving}
+        onClose={leaving.close}
+        onSubmit={(event) => void submit(event)}
+        body={
+          <>
+            <div className="count-identity">
+              <strong>{bin.bin_name}</strong>
+              <div>
+                <b>{part}</b>
+                <p>
+                  {siteName} · {bin.storeroom_name}
+                </p>
+              </div>
+            </div>
+            <Row label={words.quantity} error={check.problems.quantity ?? null}>
+              {(control) => (
+                <InputGroup>
+                  <InputGroupInput
+                    {...control}
+                    placeholder={shelf.quantityHint}
+                    required
+                    inputMode="decimal"
+                    disabled={saving}
+                    readOnly={attempt !== undefined}
+                    value={quantity}
+                    onChange={(event) => setQuantity(event.target.value)}
+                    onBlur={(event) => check.leave("quantity", event, quantity)}
+                  />
+                  {unit && (
+                    <InputGroupAddon align="inline-end">{unit}</InputGroupAddon>
+                  )}
+                </InputGroup>
+              )}
+            </Row>
+            <Row label={words.reason} error={check.problems.reason ?? null}>
+              {(control) => (
+                <textarea
+                  {...control}
+                  className="hum-input at-input"
+                  rows={3}
+                  required
+                  maxLength={500}
+                  disabled={saving}
+                  readOnly={attempt !== undefined}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  onBlur={(event) => check.leave("reason", event, reason)}
+                />
+              )}
+            </Row>
+            {message ? (
+              <p className="hum-field-error" role="alert">
+                {message}
+              </p>
+            ) : null}
+          </>
+        }
+        note=""
+        actions={
+          <>
+            <Secondary
+              busy={saving}
+              label={partsCopy.addPartDialog.cancel}
+              onClick={leaving.close}
             />
-            {unit && (
-              <InputGroupAddon align="inline-end">{unit}</InputGroupAddon>
-            )}
-          </InputGroup>
-          {touched && !countQuantityValid(quantity) ? (
-            <p id={`${qtyId}-hint`} className="parts-field-error" role="alert">
-              {shelf.quantityError}
-            </p>
-          ) : null}
-        </div>
-        <label className="parts-field">
-          {words.reason}
-          <textarea
-            ref={reasonField}
-            aria-invalid={touched && !reason.trim()}
-            required
-            maxLength={500}
-            readOnly={attempt !== undefined}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </label>
-        {touched && !reason.trim() ? (
-          <p className="parts-field-error" role="alert">
-            {shelf.addReason}
-          </p>
-        ) : null}
-        {message && (
-          <p className="parts-field-error" role="alert">
-            {message}
-          </p>
-        )}
-        <div className="parts-dialog-actions">
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={saving}
-            onClick={onClose}
-          >
-            {partsCopy.addPartDialog.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={saving || !online || refused}
-          >
-            {saving ? partsCopy.addPartDialog.saving : words.save}
-          </button>
-        </div>
-      </form>
-    </dialog>
+            <Primary
+              busy={saving}
+              online={online}
+              disabled={refused}
+              label={words.save}
+              busyLabel={partsCopy.addPartDialog.saving}
+            />
+          </>
+        }
+      />
+      {leaving.question}
+    </>
   );
 }

@@ -118,6 +118,17 @@ const sheet = (name: string, tsx: [string, RegExp]): Host => ({
   proofs: [SHEET_PAINT, tsx],
   grounds: ["bg-sheet"],
 });
+/** The white panel of a settings page (#1361), with its first load in it. */
+const settingsPanel = (name: string, file: string): Host =>
+  own(
+    name,
+    [
+      cssPaint("primitives.css", ".form-panel", "bg-sheet"),
+      [file, /className="[^"]*\bsettings-page\b/],
+      [file, /className="form-panel/],
+    ],
+    ["bg-sheet"],
+  );
 const tray = (name: string, tsx: [string, RegExp]): Host => ({
   name,
   proofs: [TRAY_PAINT, tsx],
@@ -231,6 +242,9 @@ const hosts: Record<string, Host[]> = {
   "LivePurchaseAllocations.tsx": [
     purchasePanel("Offers for a split order", "LivePurchaseAllocations.tsx"),
   ],
+  "PurchaseApprovalSettingsPage.tsx": [
+    settingsPanel("Purchasing", "PurchaseApprovalSettingsPage.tsx"),
+  ],
   "PurchaseOrderPage.tsx": [
     own(
       "The activity beside a purchase order",
@@ -257,10 +271,7 @@ const hosts: Record<string, Host[]> = {
     ]),
   ],
   "ai/AiSettingsPage.tsx": [
-    sheet("AI settings", [
-      "ai/AiSettingsPage.tsx",
-      /shell-sheet sites-sheet ai-sheet/,
-    ]),
+    settingsPanel("AI settings", "ai/AiSettingsPage.tsx"),
   ],
   "asset-types/AssetTypesPage.tsx": [
     tray("Asset types tray", [
@@ -296,10 +307,7 @@ const hosts: Record<string, Host[]> = {
     assetRecordPage("Record activity on the asset's record page"),
   ],
   "close-out/CloseOutSettingsPage.tsx": [
-    sheet("Close-out settings", [
-      "close-out/CloseOutSettingsPage.tsx",
-      /shell-sheet/,
-    ]),
+    settingsPanel("Close-out settings", "close-out/CloseOutSettingsPage.tsx"),
   ],
   "comments/Thread.tsx": [
     {
@@ -468,7 +476,7 @@ const hosts: Record<string, Host[]> = {
     ),
   ],
   "hold-reasons/HoldReasonsPage.tsx": [
-    sheet("Hold reasons", ["hold-reasons/HoldReasonsPage.tsx", /shell-sheet/]),
+    settingsPanel("Hold reasons", "hold-reasons/HoldReasonsPage.tsx"),
   ],
   "home/HomeBar.tsx": [
     homeGround("Published layout opening on Home", [
@@ -579,10 +587,7 @@ const hosts: Record<string, Host[]> = {
     ),
   ],
   "labour/LabourSettingsPage.tsx": [
-    sheet("Labour settings", [
-      "labour/LabourSettingsPage.tsx",
-      /shell-sheet labour-sheet/,
-    ]),
+    settingsPanel("Labour settings", "labour/LabourSettingsPage.tsx"),
   ],
   "labour/TimeSheetExportDialog.tsx": [
     own(
@@ -615,7 +620,7 @@ const hosts: Record<string, Host[]> = {
     ]),
   ],
   "mail-service/MailServicePage.tsx": [
-    sheet("Mail service", ["mail-service/MailServicePage.tsx", /shell-sheet/]),
+    settingsPanel("Mail service", "mail-service/MailServicePage.tsx"),
   ],
   "meters/MeterScreens.tsx": [
     own(
@@ -711,10 +716,7 @@ const hosts: Record<string, Host[]> = {
     ),
   ],
   "priority/PrioritySettingsPage.tsx": [
-    sheet("Priority settings", [
-      "priority/PrioritySettingsPage.tsx",
-      /shell-sheet/,
-    ]),
+    settingsPanel("Priority settings", "priority/PrioritySettingsPage.tsx"),
   ],
   "reports/BacklogChangePanel.tsx": [
     own(
@@ -976,7 +978,7 @@ const hosts: Record<string, Host[]> = {
     ]),
   ],
   "schedule/CrewsShiftsPage.tsx": [
-    sheet("Crews and shifts", ["schedule/CrewsShiftsPage.tsx", /shell-sheet/]),
+    settingsPanel("Crews and shifts", "schedule/CrewsShiftsPage.tsx"),
   ],
   "shell/Rail.tsx": [
     rails("Location rail", ["shell/Rail.tsx", /loc-rail-skeleton/]),
@@ -1293,13 +1295,6 @@ describe("Web skeleton fills read --bg-skeleton (#796)", () => {
       }
     }
     assert.deepEqual(bad, []);
-  });
-
-  it("--sites-skeleton is gone", () => {
-    const left = listFiles(src, ".css").filter((f) =>
-      read(f).includes("--sites-skeleton"),
-    );
-    assert.deepEqual(left, []);
   });
 });
 

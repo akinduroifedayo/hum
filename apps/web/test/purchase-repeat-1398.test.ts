@@ -185,7 +185,7 @@ async function open(from: Record<string, unknown> = {}) {
       });
     }
     await settle(page);
-    field((e) => e.type === "select").onChange({ target: { value: BIN } });
+    one(page.tree(), "Select").props.onChange({ target: { value: BIN } });
   }
   one(page.tree(), "RadioGroup").props.onChange(OFFER);
   await settle(page);

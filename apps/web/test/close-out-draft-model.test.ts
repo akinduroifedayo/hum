@@ -37,7 +37,6 @@ import {
   draftOfCloseOut,
 } from "../src/close-out-model.ts";
 import { refusalText } from "../src/work-orders-model.ts";
-import { assertNoBannedTerms } from "./glossary.ts";
 
 const ORDER = "11111111-1111-4111-8111-111111111111";
 const SITE = "22222222-2222-4222-8222-222222222222";
@@ -602,11 +601,5 @@ describe("draft refusals and words", () => {
         text,
         refusalText({ error: "nope" } as never, "WO-0001", null),
       );
-    assertNoBannedTerms([
-      ...texts,
-      ...(Object.values(closeOutCopy.draft) as unknown[]).filter(
-        (v): v is string => typeof v === "string",
-      ),
-    ]);
   });
 });

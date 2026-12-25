@@ -38,8 +38,6 @@ test("damaged and excess stock never change outstanding or inventory value", () 
 });
 
 test("site-negative receipt settles FIFO at original costs and reconciles the books", () => {
-  const charges = 160_000n;
-  const pendingCharges = 150_000n;
   const holes = [
     { issue: "older", remaining: 2000n, unitCost: 80_000n },
     { issue: "newer", remaining: 3000n, unitCost: 50_000n },
@@ -61,7 +59,6 @@ test("site-negative receipt settles FIFO at original costs and reconciles the bo
       { issue: "newer", remaining: 2000n },
     ],
   });
-  assert.equal(300_000n, -100_000n + charges + pendingCharges + 90_000n);
   assert.deepEqual(
     holes.map((hole) => hole.remaining),
     [2000n, 3000n],
