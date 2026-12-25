@@ -3583,8 +3583,8 @@ A picture shows a kind of equipment, never the actual machine. It never shows ma
 | The asset's type is changed | The new type's picture and icon, everywhere, at once |
 | A later release adds a better match | Every asset of that type gets it. Nobody does anything |
 | Photo loading | A still tile. The photo fades in over `150ms`, or at once under Reduced Motion |
-| Photo failed | The type's picture. Asset page only: `Main photo didn't load · Try again` |
-| Offline, photo not on the device | The type's picture, with no message. Pictures and icons ship inside the app |
+| Photo failed | The type's picture, or its icon in small spaces. Asset page only: `Main photo didn't load · Try again` |
+| Offline, photo not on the device | The type's picture, or its icon in small spaces, with no message. Pictures and icons ship inside the app |
 | No type and no photo | A plain row. No space |
 | Long name | Two lines, then cut. The full name is on the asset page |
 | 200% text | The picture keeps its size. On record pages and in forms, the name, place and button stack under it at full width. List rows keep it leading |
@@ -3617,7 +3617,7 @@ The `Asset type` field in *Create and edit* is a searchable list. It chooses the
 - **Offline on a phone:** a new asset may use a Hum kind for the first time. The kind travels with the queued asset. On sync, the server adds the type or uses the company's existing one.
 - **Archived before it synced:** the server refuses the asset, as it does for any archived type. It shows as Needs review with everything the person entered. They choose another type or leave it empty. The type stays archived.
 - **Imports** keep offering the 34 starter types for now.
-- **Changing a type itself** (its name, fields or icon) always needs a connection. Choosing a different type for an asset does not.
+- **Changing a type itself** (its name, extra fields or default criticality answers) always needs a connection. Choosing a different type for an asset does not.
 
 **A wrong picture** has two fixes: choose a better type, or add a photo. There is no third way.
 
@@ -3637,7 +3637,7 @@ The `Asset type` field in *Create and edit* is a searchable list. It chooses the
 | New company, no types of its own | `More types` only, with no empty heading and no message |
 | Match | Matching rows under their group. An empty group is left out |
 | No match, may add types | `No asset types match “<text>”`, `Reset search`, then `+ New type “<text>”` |
-| No match, may not add types | `No asset types match “<text>”`, `You can leave this empty. A Manager or Admin can add the type.`, `Reset search` |
+| No match, may not add types | `No asset types match “<text>”`, `You can leave this empty. A company-level Manager or Admin can add the type.`, `Reset search` |
 | Loading the company's types | The field works at once. Hum's kinds ship inside the app, so `More types` shows. `In use here` holds three skeleton rows |
 | Company's types didn't load | `More types` still shows. `Your types didn't load` and `Try again` sit in place of `In use here` |
 | Offline, phone, adding an asset | The types on the device and all of Hum's kinds, under `No connection` / `You can still choose any of these. The asset uploads when you're back online.` `+ New type` is left out |
@@ -7113,7 +7113,7 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 ### Do:
 - **Do** build web as Quiet Flow: the labelled `76px` Obsidian left sidebar, the Alabaster queue tray, the white work sheet, the `30px` status bar. No top bar, no floating nav plate.
 - **Do** separate rows with `1px` hairlines inside one sheet or one inset group, keep titles small (Barlow only on the page title), and nest radii.
-- **Do** spend Hum only on its accents: the Asset-tag ID chip on every ID, equipment icons on rows and headers, one Marigold (light) or Porcelain (dark) primary with an ink label per view, violet on the mark and the selected nav item.
+- **Do** spend Hum only on its accents: the Asset-tag ID chip on every ID, equipment icons on rows, one Marigold (light) or Porcelain (dark) primary with an ink label per view, violet on the mark and the selected nav item.
 - **Do** keep status in its own colours with an icon and a word, changing at `0ms`; keep Readiness separate from lifecycle Status; show readiness on lists only when a check is unmet.
 - **Do** put the whole hold in one hold panel and pin `Resume work` outside it; guard the pinned action for `500ms` after a state change; announce state changes and move focus to the new action.
 - **Do** keep phone body `≥15pt`, row titles `16pt`, in-list floor buttons `50pt` and the pinned bar `56pt`, and verify light, dark, Reduced Motion and `200%` text on Simulator/Emulator builds.
