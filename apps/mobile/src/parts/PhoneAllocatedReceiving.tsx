@@ -26,7 +26,7 @@ import {
   PurchaseField,
   PurchaseWords,
 } from "./PurchaseParts.tsx";
-import { changeProblem, nothingEntered } from "./purchase-look.ts";
+import { changeProblem, nothingDue, nothingEntered } from "./purchase-look.ts";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 
 /** One delivery of an order with several lines: each in turn, then all of it. */
@@ -148,7 +148,13 @@ export function PhoneAllocatedReceiving({
       return;
     }
     if (history.some(Boolean)) return;
-    if (definiteBalanceChange) {
+    const read = (line: string) =>
+      result.value.lines.find(({ id }) => id === line)?.receiving;
+    // Refused, or nothing is left that it could still be recorded against.
+    if (
+      definiteBalanceChange ||
+      payload.every(({ allocation_id }) => nothingDue(read(allocation_id)))
+    ) {
       onUnconfirmed(false);
       setSubmitted(undefined);
       setReview(undefined);
@@ -157,9 +163,7 @@ export function PhoneAllocatedReceiving({
       return;
     }
     const unchanged = payload.every(({ allocation_id, receipt }) => {
-      const receiving = result.value.lines.find(
-        ({ id }) => id === allocation_id,
-      )?.receiving;
+      const receiving = read(allocation_id);
       return receiving?.enabled && receiving.due === receipt.due_before;
     });
     setStatus(unchanged ? "retry" : "check");
@@ -225,19 +229,26 @@ export function PhoneAllocatedReceiving({
     !current ||
     !plan ||
     !lines.some(({ receiving }) => receiving?.enabled)
-  )
+  ) {
+    const over = lines.every(({ receiving }) => nothingDue(receiving));
     return (
       <PurchasePage
         leave={leave}
         name={receivingCopy.open}
         site={siteName}
         offline={online ? undefined : purchaseCopy.live}
+        message={
+          online && !instead && over
+            ? { text: t("mobile.purchases.nothingDue"), problem: true }
+            : null
+        }
       >
-        {!online
+        {!online || (over && !instead)
           ? null
           : instead || <PurchaseWords>{purchaseCopy.denied}</PurchaseWords>}
       </PurchasePage>
     );
+  }
 
   const totals = planned.reduce(
     (sum, { quantities }) => ({
@@ -301,9 +312,9 @@ export function PhoneAllocatedReceiving({
     ? submitted &&
       !sending &&
       (refused ? changeProblem("refused") : receivingCopy.unconfirmed)
-    : !plan.quantities
-      ? receivingCopy.invalid
-      : status === "changed" && receivingCopy.changed;
+    : status === "changed"
+      ? receivingCopy.changed
+      : !plan.quantities && receivingCopy.invalid;
   return (
     <PurchasePage
       leave={leave}
@@ -403,12 +414,13 @@ export function PhoneAllocatedReceiving({
               label={label}
               value={plan.draft[key]}
               numeric
-              change={(value) =>
+              change={(value) => {
+                setStatus(undefined);
                 setDrafts({
                   ...drafts,
                   [current.id]: { ...plan.draft, [key]: value },
-                })
-              }
+                });
+              }}
             />
           ))}
           {plan.quantities && !plan.blank ? (

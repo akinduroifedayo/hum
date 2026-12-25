@@ -175,6 +175,8 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
   let draftIndexGeneration = 0;
   let savedDraft: number | null = null;
   let unasked = false;
+  /** What the conversation was when a cited job's check just passed. */
+  let followed: number | null = null;
 
   const settle = () => {
     const state = conversation.read();
@@ -184,8 +186,6 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       return;
     }
     lastView = state.view;
-    if (state.kind === "ready" && state.view === "open")
-      unasked = state.turns.length === 0;
     if (savedDraft === null || state.kind !== "ready" || state.view !== "open")
       return;
     const index = savedDraft;
@@ -354,6 +354,8 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
         (state.kind === "ready" && state.turns.length === 0)
       )
         end();
+      else if (followed === conversation.version())
+        conversation.minimizeChecked();
       else conversation.minimize();
     },
     /** Whether a job may still be opened from here: cited, asked again now. */
@@ -362,15 +364,16 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
         const state = conversation.read();
         return state.kind === "ready" && state.view === "open";
       };
-      return (
+      const cited =
         isOpen() &&
         (await conversation.confirm(
           (answer) =>
             answer.kind === "jobs" &&
             answer.orders.some((order) => order.id === orderId),
         )) &&
-        isOpen()
-      );
+        isOpen();
+      if (cited) followed = conversation.version();
+      return cited;
     },
     async review(index: number): Promise<AskReview | null> {
       const reviewGeneration = draftIndexGeneration;

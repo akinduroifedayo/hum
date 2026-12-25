@@ -20,10 +20,11 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { type HostInstance, StyleSheet, View } from "react-native";
 import { Section, SectionTitle, SkeletonRows } from "../asset-types/ui";
 import { DateField } from "../auth/DateField";
 import { Field, FieldFrame } from "../auth/ui";
+import { useProblemFocus } from "../pms/problem-focus.ts";
 import { ActionButton } from "../shell/action-button";
 import { useShell } from "../shell/ui";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
@@ -37,6 +38,7 @@ import {
 import { PhoneServiceVendorDate } from "./PhoneServiceVendorDate.tsx";
 import {
   type PurchaseBarAction,
+  PurchaseButtons,
   type PurchaseLeave,
   type PurchaseMessage,
   PurchasePage,
@@ -107,6 +109,7 @@ export function PhoneAllocatedOrder({
   const reload = () => setAttempt((n) => n + 1);
   const [draft, setDraft] = useState<AllocatedOrderDraft>();
   const [review, setReview] = useState<AllocatedRevision>();
+  const at = useProblemFocus<"review">();
   const [outcome, setOutcome] = useState<PurchaseMessage | null>();
   const changeDraft = (value: AllocatedOrderDraft | undefined) => {
     setDraft(value);
@@ -129,6 +132,7 @@ export function PhoneAllocatedOrder({
       if (controller.signal.aborted) return;
       setRecord(answer.kind === "ok" ? answer.value : undefined);
       setFailed(answer.kind === "ok" ? undefined : answer.kind);
+      if (answer.kind === "refused") setService(undefined);
       if (answer.kind !== "ok" || !answer.value.can_edit) {
         setDraft(undefined);
         setReview(undefined);
@@ -182,8 +186,11 @@ export function PhoneAllocatedOrder({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      if (answer.kind === "ok") setReview(answer.value);
-      else
+      if (answer.kind === "ok") {
+        setReview(answer.value);
+        // It is drawn after the form, which the keyboard or the bar covers.
+        at.focus("review");
+      } else
         problem =
           answer.kind === "refused"
             ? changeProblem("refused")
@@ -201,7 +208,7 @@ export function PhoneAllocatedOrder({
       reload();
     }
   }
-  async function decide(decision: PurchaseDecision) {
+  async function act(decision: PurchaseDecision) {
     if (
       !record ||
       write.current ||
@@ -262,7 +269,7 @@ export function PhoneAllocatedOrder({
         onOpenRequest={onOpenRequest}
         onOpenJob={onOpenJob}
         onUnconfirmed={onReceiptUnconfirmed}
-        onBack={() => setReceipt(undefined)}
+        onBack={finish}
         onSaved={finish}
       />
     );
@@ -309,6 +316,37 @@ export function PhoneAllocatedOrder({
   };
   const lineName = (line: string) => allocatedLineName(record.lines, line);
   const amending = record.can_edit ? draft : undefined;
+  const decide = decisions.map((action) => ({
+    id: action,
+    label: w[action],
+    // The bar's button is filled, and an amendment has the bar to itself.
+    filled: action === filled && !amending,
+    rejects: action === "reject",
+    disabled: busy || (action === "reject" && !reason.trim()),
+    onPress: () => void act(action),
+  }));
+  const note = purchaseDecisionNote({
+    status: record.order.status,
+    actions: decisions,
+    sameCurrency: record.lines.every(
+      ({ terms }) => terms.currency === currency,
+    ),
+  });
+  const reasonBox =
+    decisions.length > 0 ? (
+      <Field
+        label={w.decisionReason}
+        help={
+          decisions.includes("reject") && !reason.trim()
+            ? t("mobile.purchases.rejectReason")
+            : undefined
+        }
+        multiline
+        maxLength={2000}
+        value={reason}
+        onChangeText={setReason}
+      />
+    ) : null;
   const bar: PurchaseBarAction[] = amending
     ? [
         {
@@ -329,18 +367,12 @@ export function PhoneAllocatedOrder({
         ...(filled === "receive"
           ? [{ id: "receive", filled: true, ...receive }]
           : []),
-        ...decisions.map((action) => ({
-          id: action,
-          label: w[action],
-          filled: action === filled,
-          rejects: action === "reject",
-          disabled: busy || (action === "reject" && !reason.trim()),
-          onPress: () => void decide(action),
-        })),
+        ...decide,
       ];
   return (
     <PurchasePage
       leave={leave}
+      scroll={at.scroll}
       name={code ?? w.order}
       title={record.vendor_name}
       state={
@@ -352,37 +384,14 @@ export function PhoneAllocatedOrder({
       site={siteName}
       busy={busy}
       message={said}
-      notes={[
-        purchaseDecisionNote({
-          status: record.order.status,
-          actions: decisions,
-          sameCurrency: record.lines.every(
-            ({ terms }) => terms.currency === currency,
-          ),
-        }),
-      ]}
-      foot={
-        decisions.length > 0 && !amending ? (
-          <Field
-            label={w.decisionReason}
-            help={
-              decisions.includes("reject") && !reason.trim()
-                ? t("mobile.purchases.rejectReason")
-                : undefined
-            }
-            multiline
-            maxLength={2000}
-            value={reason}
-            onChangeText={setReason}
-          />
-        ) : null
-      }
+      notes={[amending ? null : note]}
+      foot={amending ? null : reasonBox}
       actions={bar}
     >
       {record.order.decision_reason ? (
         <PurchaseWords>{`${w.decisionReason} · ${record.order.decision_reason}`}</PurchaseWords>
       ) : null}
-      {receives && filled !== "receive" ? (
+      {receives && (amending || filled !== "receive") ? (
         <ActionButton size="list" tone="secondary" {...receive} />
       ) : null}
       <OrderLines record={record} />
@@ -490,6 +499,7 @@ export function PhoneAllocatedOrder({
                 record={record}
                 draft={amending}
                 review={review}
+                reviewed={at.choice("review")}
                 busy={busy}
                 zone={zone}
                 change={changeDraft}
@@ -498,6 +508,13 @@ export function PhoneAllocatedOrder({
           </View>
         );
       })}
+      {amending && (note || reasonBox) ? (
+        <View style={styles.line}>
+          {note ? <PurchaseWords>{note}</PurchaseWords> : null}
+          {reasonBox}
+          <PurchaseButtons size="list" actions={decide} />
+        </View>
+      ) : null}
       {record.dispatch ? (
         <PhoneOrderActivity dispatch={record.dispatch} timeZone={zone} />
       ) : null}
@@ -552,6 +569,7 @@ function AmendLine({
   record,
   draft,
   review,
+  reviewed,
   busy,
   zone,
   change,
@@ -559,6 +577,8 @@ function AmendLine({
   record: AllocatedOrderRecord;
   draft: AllocatedOrderDraft;
   review: AllocatedRevision | undefined;
+  /** Where the page goes once the change was reviewed. */
+  reviewed: (node: HostInstance | null) => void;
   busy: boolean;
   zone: string;
   change: (draft: AllocatedOrderDraft) => void;
@@ -605,7 +625,9 @@ function AmendLine({
       ) : null}
       {review ? (
         <>
-          <PurchaseStatus size="row" status={review.preview.status} />
+          <View ref={reviewed} accessible>
+            <PurchaseStatus size="row" status={review.preview.status} />
+          </View>
           <Panel>
             {review.preview.lines.map((line) => {
               const name = allocatedLineName(record.lines, line.id);

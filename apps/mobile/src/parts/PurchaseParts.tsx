@@ -30,6 +30,7 @@ export function PurchaseChoice({
   choose,
   disabled = false,
   detail,
+  hint,
 }: {
   label: string;
   selected: boolean;
@@ -37,9 +38,12 @@ export function PurchaseChoice({
   disabled?: boolean;
   /** Quiet words under the answer: what is wrong with it. */
   detail?: string | undefined;
+  /** Spoken after the row: what is wrong with the answers together. */
+  hint?: string | undefined;
 }) {
   return (
     <PickRow
+      hint={hint}
       label={detail ? spokenParts([label, detail]) : label}
       title={label}
       detail={detail}
@@ -86,6 +90,7 @@ export function PurchaseField({
         onBlur={focus?.onBlur}
         editable={!disabled}
         error={error}
+        accessibilityHint={error}
         keyboardType={
           decimal ? "decimal-pad" : numeric ? "number-pad" : "default"
         }

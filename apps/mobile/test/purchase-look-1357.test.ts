@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { purchaseCopy as w } from "@hum/session";
 import {
+  nothingDue,
   purchaseDecisionNote,
   purchaseOrderTotal,
   waitsForYou,
@@ -44,4 +45,11 @@ test("an order's total is its lines, and there is none over two currencies", () 
     null,
   );
   assert.equal(purchaseOrderTotal([]), null);
+});
+
+test("nothing is due only once the units are in, not while they can't be received", () => {
+  assert.equal(nothingDue({ enabled: false, due: 0 }), true);
+  assert.equal(nothingDue({ enabled: false, due: 4 }), false);
+  assert.equal(nothingDue({ enabled: true, due: 0 }), false);
+  assert.equal(nothingDue(undefined), false);
 });

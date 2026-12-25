@@ -112,6 +112,9 @@ export function PurchaseList({
   );
   const waiting = listed.filter(({ waits }) => waits);
   const rest = listed.filter(({ waits }) => !waits);
+  // The list doesn't say who decides a split order, so while one is pending
+  // nobody knows how many wait for this person.
+  const counted = !split.some((order) => order.status === "pending");
   return (
     <PurchasePage
       leave={leave}
@@ -161,7 +164,7 @@ export function PurchaseList({
         <Section
           flush
           title={t("mobile.purchases.waiting")}
-          count={waiting.length}
+          count={counted ? waiting.length : undefined}
         >
           {waiting.map(line)}
         </Section>

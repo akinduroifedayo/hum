@@ -571,7 +571,11 @@ describe("Home in the shell", () => {
     );
     assert.match(shell, /openPickList: workOrders && openPickList/);
     assert.equal(shell.match(/toPickList: true/g)?.length, 1);
-    assert.match(shell, /closePurchase\(\);\s*openHeldOrder\(/);
+    // The purchase's window closes first, and its order opens once it has gone.
+    assert.match(
+      shell,
+      /onClose=\{closePurchase\}\s*onOpenJob=\{\(id\) =>\s*notice\.current\?\.dismiss\(\(\) =>\s*openHeldOrder\(/,
+    );
   });
 
   it("reads approvals again after a purchase closes", () => {

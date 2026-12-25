@@ -19,6 +19,7 @@ import { Field, Note } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { AndroidModalFrame, SheetInsets } from "../shell/frame";
 import { useShell } from "../shell/ui";
+import { useSheetOver } from "../shell/window-leave.ts";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { PurchaseButtons, PurchasePage } from "./PurchasePage.tsx";
 import { PurchaseFact, PurchaseWords } from "./PurchaseParts.tsx";
@@ -66,6 +67,7 @@ export function PhoneDeliveryResolution({
   const [fresh, setFresh] = useState<PurchaseOrderRecord | null>();
   const [checked, setChecked] = useState(false);
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
+  useSheetOver(Boolean(data && review));
   if (!data) return null;
   const orderCode = data.order_code ?? order.code;
 
@@ -216,6 +218,12 @@ export function PhoneDeliveryResolution({
           : review?.kind === "amend" &&
             Boolean(selected?.amendment || selected?.supplier_return);
   const held = data.history.filter((row) => row.held > 0);
+  const left =
+    held.length > 0
+      ? t("mobile.purchases.leftOver")
+      : data.due > 0
+        ? receivingCopy.due
+        : undefined;
   const day = (at: string) => new Date(at).toLocaleDateString();
   const money = (minor: string, currency: string) =>
     `${formatMinor(BigInt(minor))} ${currency}`;
@@ -389,7 +397,7 @@ export function PhoneDeliveryResolution({
   return (
     <>
       {shown.length > 0 ? (
-        <Section flush title={t("mobile.purchases.leftOver")}>
+        <Section flush title={left}>
           {shown}
         </Section>
       ) : null}

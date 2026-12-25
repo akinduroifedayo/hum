@@ -52,6 +52,7 @@ import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
+import { useWindowLeave } from "../shell/window-leave.ts";
 import { ScreenBar } from "../sites/ui";
 import { Notice, Panel, PanelRow } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
@@ -962,7 +963,8 @@ export function PartRecordModal({
   onPrintLabel?: (records: readonly LabelRecord[]) => void;
   onSignedOut: () => void;
 }) {
-  const { reduceMotion } = useShell();
+  const { platform, reduceMotion } = useShell();
+  const { modal, leave } = useWindowLeave(onClose);
   const background = useBackground();
   const [part, setPart] = useState<PartSummary | null>(initialPart);
   const perms = stockPermissions(session);
@@ -1009,7 +1011,7 @@ export function PartRecordModal({
 
   return (
     <Modal
-      visible={visible}
+      {...modal}
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={onClose}
@@ -1031,7 +1033,12 @@ export function PartRecordModal({
             backLabel={backLabel}
             onBack={onClose}
             onPartUpdated={setPart}
-            onPrintLabel={onPrintLabel}
+            // The label's window opens from the app's root, so this one goes.
+            onPrintLabel={
+              onPrintLabel && platform === "ios"
+                ? (records) => leave(() => onPrintLabel(records))
+                : onPrintLabel
+            }
             onSignedOut={onSignedOut}
           />
         </SheetInsets>
