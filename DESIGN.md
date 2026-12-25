@@ -256,8 +256,8 @@ Every value goes into `packages/tokens` before a screen uses it, for the theme c
 | Quiet text | `--text-secondary`, `--text-muted` | `#5A667B` | `#ADBBD2` |
 | Line | `--border-hairline` | `#E3E7ED` | `#2D3749` |
 | Header rule | `--header-rule` | `#D0D6E0` | `#3B475C` |
-| Button outline | `--border-strong` | `#C2C9D6` | `#4A566C` |
-| Field outline | `--border-control` | `#7C879E` | `#6E7C98` |
+| Button outline, web | `--border-strong` | `#C2C9D6` | `#4A566C` |
+| Field outline, button outline on phones | `--border-control` | `#7C879E` | `#6E7C98` |
 | Selected row | `--signal-focus-bg`, `--tab-current-bg` | `#EAEFFF` | `#20304F` |
 | Link, selected mark | `--link-fg` | `#304FD3` | `#9CB6FF` |
 | Waiting, as text | `--signal-amber-text` | `#8F5000` | `#FEB674` |
