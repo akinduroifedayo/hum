@@ -1213,6 +1213,71 @@ describe("the People page (#1361)", () => {
     assert.deepEqual(shown(), ["Ended Row"]);
   });
 
+  it("filters and clears by a press on the chip's own rows and button", async () => {
+    const everyone = {
+      people: [
+        you,
+        row({ id: "person-2", name: "Ended Row", access: "ended" }),
+        row({ id: "person-3", name: "Planning Row", roles: ["Planner"] }),
+        row({ id: "person-4", name: "Guest Row", roles: [], login: "guest" }),
+      ],
+      agents: [
+        agentRow(),
+        agentRow({ id: "agent-2", name: "Store Helper", roles: ["Viewer"] }),
+      ],
+    };
+    const chosen = [
+      ["people", "Role:", "Planner", "Planning Row"],
+      ["people", "Role:", "Guests", "Guest Row"],
+      ["people", "Access:", "Access ended", "Ended Row"],
+      ["agents", "Role:", "Viewer", "Store Helper"],
+    ] as const;
+    for (const [kind, label, option, left] of chosen) {
+      const page = people(() => ok(list(everyone)), { kind });
+      await ready(page);
+      const tray = () => {
+        const [drawn] = named(page, "PeopleTray");
+        assert.ok(drawn);
+        return elements(mount(drawn.type, drawn.props).tree());
+      };
+      const shown = () =>
+        tray()
+          .filter((e) => /^(Person|Agent)ListRow$/.test(nameOf(e)))
+          .map((e) => e.props.row.name);
+      const menu = () => {
+        const filter = tray().find(
+          (e) => nameOf(e) === "ListFilter" && e.props.label === label,
+        );
+        assert.ok(filter, `no ${label} filter`);
+        return one(mount(filter.type, filter.props).tree(), "ChipMenu");
+      };
+      const clear = () => {
+        const { type, props } = menu();
+        return elements(mount(type, props).tree()).find(
+          (e) => e.props.className === "audit-chip-clear",
+        );
+      };
+      const all = shown();
+      assert.ok(all.length > 1);
+      assert.equal(clear(), undefined, "nothing to clear yet");
+      const pick = (name: string) => {
+        const found = elements(menu()).find(
+          (e) => nameOf(e) === "MenuOption" && e.props.label === name,
+        );
+        assert.ok(found, `no ${name} in ${label}`);
+        const item = one(mount(found.type, found.props).tree(), "MenuItem");
+        item.props.onAction();
+      };
+      pick(option);
+      assert.deepEqual(shown(), [left], `${kind} ${label} ${option}`);
+      clear()?.props.onClick();
+      assert.deepEqual(shown(), all, `${label} cleared by its button`);
+      pick(option);
+      pick("All");
+      assert.deepEqual(shown(), all, `${label} back to All`);
+    }
+  });
+
   it("lets only who may give a company-level role give one", async () => {
     for (const may of [true, false])
       for (const [kind, add, form] of [
