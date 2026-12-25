@@ -36,6 +36,7 @@ import { ActionRow } from "../people/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { AndroidMovePicker } from "./AndroidMovePicker";
 import { commandProblemText, lifecycleCopy as words } from "./copy.ts";
 import { type MoveDestination, moveDestinationPath } from "./move-picker.ts";
@@ -87,6 +88,8 @@ export function StateSheet({
   const [reason, setReason] = useState("");
   const { problem, queue } = useQueue(send, onSaved);
   const reasonProblem = assetReasonProblem(reason, false);
+  const close = () =>
+    leaveForm((to ?? from) !== from || reason !== "", null, onClose);
   const android = platform === "android";
   const confirm = {
     label: words.save,
@@ -103,7 +106,7 @@ export function StateSheet({
       confirm={android ? undefined : confirm}
       bottom={android}
       footer={android ? <ActionButton {...confirm} /> : undefined}
-      onClose={onClose}
+      onClose={close}
     >
       {android ? (
         <HumText
@@ -312,6 +315,8 @@ export function RetireSheet({
     plan.children.length,
     plan.inUseBelow,
   );
+  const close = () =>
+    leaveForm(children !== "move_up" || reason !== "", null, onClose);
   return (
     <FormSheet
       title={words.retireTitle}
@@ -330,7 +335,7 @@ export function RetireSheet({
           });
         },
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
       <HumText type="body" color={colors.textSecondary}>
@@ -407,6 +412,7 @@ export function RestoreSheet({
   const parentRetired = parent?.state === "retired";
   const { problem, queue } = useQueue(send, onSaved);
   const reasonProblem = assetReasonProblem(reason, true);
+  const close = () => leaveForm(reason !== "", null, onClose);
   return (
     <FormSheet
       title={words.restoreTitle}
@@ -420,7 +426,7 @@ export function RestoreSheet({
             queue({ kind: "restore", reason });
         },
       }}
-      onClose={onClose}
+      onClose={close}
     >
       {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
       <HumText type="body" color={colors.textSecondary}>

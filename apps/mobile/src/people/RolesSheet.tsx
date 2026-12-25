@@ -14,10 +14,12 @@ import { nativeSheet, radius, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 import { Section } from "../asset-types/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import { Notice, Panel } from "../work-orders/blocks";
 import { RoleList } from "./AddPersonSheet";
@@ -32,6 +34,7 @@ import { ActionRow } from "./ui";
 export function RolesSheet({
   person,
   edit,
+  sent = null,
   live,
   busy,
   onEdit,
@@ -40,6 +43,8 @@ export function RolesSheet({
 }: {
   person: PersonDetail;
   edit: RoleEdit;
+  /** The edit a save that Hum never answered sent. */
+  sent?: RoleEdit | null;
   live: boolean;
   busy: boolean;
   onEdit: (edit: RoleEdit) => void;
@@ -94,17 +99,25 @@ export function RolesSheet({
     />
   ) : null;
   const changed =
-    !refused &&
-    (edit.scope === "company"
+    edit.scope === "company"
       ? edit.role !== edit.from
-      : edit.roles.length > 0 && !sameRoles(edit.roles, edit.from));
+      : !sameRoles(edit.roles, edit.from);
+  const ready =
+    changed && !refused && (edit.scope === "company" || edit.roles.length > 0);
+  const close = () =>
+    leaveForm(
+      !busy && changed && JSON.stringify(edit) !== JSON.stringify(sent),
+      person.name,
+      onClose,
+    );
+  useBack(close);
   const save = (
     <BarButton
       label={roleSheet.save}
       strong
       link
       align="end"
-      disabled={!live || busy || !changed}
+      disabled={!live || busy || !ready}
       onPress={() => saveEdit(edit)}
     />
   );
@@ -129,7 +142,7 @@ export function RolesSheet({
         dismiss={{
           cancel: addPerson.cancel,
           close: addPerson.close,
-          onPress: onClose,
+          onPress: close,
         }}
         trailing={save}
       />
@@ -225,7 +238,7 @@ export function RolesSheet({
       visible
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <ShellProvider platform={platform}>
         <SheetInsets top={0}>{page}</SheetInsets>

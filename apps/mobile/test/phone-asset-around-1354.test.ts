@@ -56,7 +56,7 @@ describe("the label buttons (#1354)", () => {
           const { borderColor, borderWidth } = styleOf(button);
           assert.equal(borderWidth, 1);
           // The shared outlined button's line, not a card's faint one.
-          assert.equal(borderColor, humTheme[scheme].hairlineStrong);
+          assert.equal(borderColor, humTheme[scheme].controlLine);
         }
         assert.deepEqual(marks, ["scan", "pencil", "share"]);
       });

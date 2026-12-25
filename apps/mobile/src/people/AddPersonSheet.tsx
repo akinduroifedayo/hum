@@ -29,6 +29,7 @@ import {
   useBackground,
   useFormLook,
 } from "../auth/ui";
+import { useBack } from "../shell/back-handler.ts";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -44,9 +45,11 @@ import {
   useShell,
 } from "../shell/ui";
 import { Modal } from "../shell/window";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Banner, ScreenBar, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import {
+  addFormDraft,
   addRequest,
   newAddForm,
   offeredAtSite,
@@ -94,14 +97,13 @@ export function AddPersonSheet({
   const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
+  const [openedAt] = useState(() =>
+    sites.some((s) => s.id === openSiteId)
+      ? openSiteId
+      : (sites[0]?.id ?? openSiteId),
+  );
   const [state, dispatch] = useReducer(reduceAddForm, undefined, () =>
-    newAddForm(
-      organisation,
-      sites.some((s) => s.id === openSiteId)
-        ? openSiteId
-        : (sites[0]?.id ?? openSiteId),
-      signInSites,
-    ),
+    newAddForm(organisation, openedAt, signInSites),
   );
   const mailOn = useMailOn(api, openSiteId);
   const [picking, setPicking] = useState<number | null>(null);
@@ -114,6 +116,9 @@ export function AddPersonSheet({
   const emailRef = useRef<TextInputInstance>(null);
   const { status, problem, grants } = state;
   const busy = status.kind === "saving" || status.kind === "restoring";
+  const { changed, sent, setSent } = useSentDraft(addFormDraft(state));
+  const close = () => leaveForm(!busy && changed, sent?.name ?? null, onClose);
+  useBack(close);
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? "";
   const change = (event: Parameters<typeof reduceAddForm>[1]) => {
     const notice =
@@ -146,7 +151,15 @@ export function AddPersonSheet({
     );
 
   const callbacks = useRef({ onDone, onLost, onRefused, onUnreachable });
-  callbacks.current = { onDone, onLost, onRefused, onUnreachable };
+  callbacks.current = {
+    onDone,
+    onLost,
+    onRefused,
+    onUnreachable: () => {
+      setSent(addFormDraft(state));
+      onUnreachable();
+    },
+  };
 
   useEffect(() => {
     if (status.kind !== "saving" && status.kind !== "restoring") return;
@@ -228,7 +241,7 @@ export function AddPersonSheet({
           title={addPerson.title}
           cancel={addPerson.cancel}
           style={styles.sheetHead}
-          onClose={onClose}
+          onClose={close}
         />
       ) : (
         <ScreenBar
@@ -237,7 +250,7 @@ export function AddPersonSheet({
           dismiss={{
             cancel: addPerson.cancel,
             close: addPerson.close,
-            onPress: onClose,
+            onPress: close,
           }}
         />
       )}
@@ -445,7 +458,7 @@ export function AddPersonSheet({
       visible
       animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <ShellProvider platform={platform}>
         <SheetInsets top={0}>{page}</SheetInsets>

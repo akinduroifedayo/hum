@@ -26,7 +26,7 @@ import {
   typeName,
   words,
 } from "./inbox-screen.ts";
-import { scrolls } from "./phone-week-1359-draw.ts";
+import { alerts, scrolls } from "./phone-week-1359-draw.ts";
 import {
   crews,
   lockedRows,
@@ -633,6 +633,24 @@ describe("Draft week", () => {
       assert.equal(paint(drawn, String(edit.props.label), look.scheme), "text");
       isTarget(edit, look.platform);
     }
+  });
+
+  everyLook("asks before a moved placement is dropped", async (look) => {
+    const week = await openWeek(look, draft);
+    await week.tap("Week options", "Draft week");
+    const edit = "Edit placement, WO-2604, Repair the case sealer door";
+    const asked = alerts.length;
+    await week.tap(edit, "Cancel", edit, "Draft week");
+    assert.equal(alerts.length, asked);
+    await week.tap(edit, "Sun 20 Dec", "Cancel");
+    assert.equal(alerts.length, asked + 1);
+    words(week.drawn, "Working that day: Weekend shift");
+    alerts
+      .at(-1)
+      ?.buttons.find((button) => button.text === "Discard")
+      ?.onPress?.();
+    await week.settle();
+    await week.tap(edit);
   });
 
   /** How far the icon in front of these words stands in from their line. */
