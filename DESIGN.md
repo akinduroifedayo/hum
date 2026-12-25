@@ -200,7 +200,7 @@ components:
 
 Start with *Hum's look*, below. It is the one current look, and it wins over every older section. [`BRAND.md`](BRAND.md) sets the mark, tag and lockup. The generated token blocks, the contrast matrix and the installed components hold the exact values.
 
-**Drawn version.** The current drawings are in one Paper folder, [Hum · Current designs (start here)](https://app.paper.design/files/01MAND0ARJQJB78SG0C0SD15RJ). It has three files: [1, the design system and the M6 pages](https://app.paper.design/file/01MAN1N69PT4M7ZHT5RQJYBWV1), [2, the approved web, iPhone and Android screens](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) and [3, Import](https://app.paper.design/file/01MAMJBEMBSEQX7R62CSZ9Z8Y6). Any other Paper file linked below is an earlier board, kept for reference only. The design system pages in file 1 draw this look: values, icons, layers, every shared part in its states in light and dark, the web and phone layouts, and a short "use this, not that" beside each part. Copy parts from there for a new board. It adds no new look. Where it differs from this file, this file wins and the drawing gets fixed. When a value, part or pattern changes here, the design lead updates the drawing in the same piece of work. Hum uses no shaders (Ife, 2026-12-23: "we can leave shaders out"); the drawing's *Shaders* page is only a record of what was tried.
+**Drawn version.** The current drawings are in one Paper folder, [Hum · Current designs (start here)](https://app.paper.design/files/01MAND0ARJQJB78SG0C0SD15RJ). It has three files: [1, the design system and the M6 pages](https://app.paper.design/file/01MAN1N69PT4M7ZHT5RQJYBWV1), [Step change 01, the approved web, iPhone and Android screens](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) and [3, Import](https://app.paper.design/file/01MAMJBEMBSEQX7R62CSZ9Z8Y6). Any other Paper file linked below is an earlier board, kept for reference only. The design system pages in file 1 draw this look: values, icons, layers, every shared part in its states in light and dark, the web and phone layouts, and a short "use this, not that" beside each part. Copy parts from there for a new board. It adds no new look. Where it differs from this file, this file wins and the drawing gets fixed. When a value, part or pattern changes here, the design lead updates the drawing in the same piece of work. Hum uses no shaders (Ife, 2026-12-23: "we can leave shaders out"); the drawing's *Shaders* page is only a record of what was tried.
 
 ## Hum's look (2026-12-22)
 
@@ -1717,8 +1717,8 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 
 **The AI suggestion.** With AI on, one short text sits inside the next step, under its fact: the AI chip, the suggestion, then `From` with the records it used as links, and when it was written.
 
-- It reads what is in the data and proposes what to do first: `All 12 imported PMs are still switched off, and three are on critical assets: boiler BP-1, compressor K-2 and chiller CH-1. Start with those three.`, then `From PM-0107 PM-0112 PM-0118 and 9 more. Today, 07:58`.
-- It has no button of its own and changes nothing. The person acts with the step’s button. Nothing switches on, sends or prints from it. It proposes an order to work in, not a change to a record, so there is nothing to confirm or reject (*Design lead’s calls*). The audit trail records what the person then does, as their own change.
+- It reads what is in the data and suggests what to do first: `All 12 imported PMs are still switched off, and three are on critical assets: boiler BP-1, compressor K-2 and chiller CH-1. Start with those three.`, then `From PM-0107 PM-0112 PM-0118 and 9 more. Today, 07:58`.
+- It has no button of its own and changes nothing. The person acts with the step’s button. Nothing switches on, sends or prints from it. It is a suggestion, not a proposal, so there is nothing to confirm or reject (AI rule 15). The audit trail records what the person then does, as their own change.
 - It is about the next step in the fixed order. It never reorders the list, and only shows when the data gives a reason. With nothing worth saying there is no text and no gap.
 - It is written when the list opens and again when the step or its records change, never while someone reads. While Hum writes, two still skeleton bars hold its place. If nothing has come after three seconds they go.
 - `AI settings` lists it as one more feature, `First week suggestions`, with the data it sends: the site’s counts, and the codes, names and criticality of assets and PMs, whether each PM is on, and whether it came in with an import. An Admin can switch it off there like the others (AI rule 8).
@@ -1772,12 +1772,10 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 - A step counts from its first real one, and stays done.
 - Labels count from the record Hum already keeps when a label file is made, on the web or a phone. Hum can’t know that a printer ran.
 - The order of the steps never changes. AI suggests what to do in the next step, not which step is next.
-- A suggestion isn’t confirmed or rejected. AI rule 15 calls it a proposal, but it changes no record, so AI rule 6 has nothing to record beyond the change the person makes.
 - `First week suggestions` has a switch of its own, because AI rule 8 lets an Admin switch AI off per feature. It isn’t part of `Ask Hum`, which stays when it is off.
 - Finished and hidden lists stay reachable for good.
 - The list doesn’t pass to another Admin.
-
-**For the product lead.** A company that finished first run before this is built never sees the list. The spec says “after first run” and is silent on them, so this is the narrow reading.
+- A company that finished first run before this is built never sees the list.
 
 ### Done when
 
@@ -2656,7 +2654,7 @@ Before/after captures of web and both phones, light and dark, go to the design l
     - **Never offered:** a Not invited person is absent from every picker of people, on the web and on phones: lead, other technicians, crew members, approver and backup, a rule's people, and mentions. Their name still shows on the history that came in.
     - **Person page:** a neutral note, `Not invited yet`, `Came in with Import 1 on 24 Dec. <First name> can't sign in and isn't offered for work.` On the web an Admin has `Invite`, the page's one filled button. It opens the same dialog as inviting many, for one person. With no email it is `Add an email`, a field and `Save`; `Invite` follows. An email someone already has says `<Name> already uses this email.` and saves nothing.
     - **Inviting many, web:** ticking rows gives `Invite 12`. Its dialog has `Site` and `Role`, the same role editor as *Add person*, once for everyone ticked. Anyone without an email is named first: `2 can't be invited until they have an email: T. Ruiz, S. Kim.` The rest go ahead. The button counts them: `Invite 10 people`.
-    - **After it:** with mail off, the dialog lists each person with `Copy invite link` and, above them, `Copy all 10 links`. With mail on it says `Hum is emailing 10 invites.` and the links are there too. If some fail, they stay ticked with the reason, and the others are done. Links work once, for 7 days, as today, and the badge changes to `Invited`.
+    - **After it:** with mail off, the dialog lists each person with `Copy invite link` and, above them, `Copy all 10 links`. With mail on it says `Hum is emailing 10 invites.` and the links are there too. For one person the words are singular: `Invite 1 person` and `Hum is emailing 1 invite.`, with no `Copy all`. If some fail, they stay ticked with the reason, and the others are done. Links work once, for 7 days, as today, and the badge changes to `Invited`.
     - **Phones:** the badge, the filter and the note, no invite: the note ends `You can invite them on a computer.` With no signal the saved list shows them as before.
   - **Roles tab:** read-only matrix of what each role may do, rows straight from the approved table: groups `Records`, `Assets and locations` (including `Flag equipment that is not in Hum` and `Add an asset from a flag, or dismiss a flag`, Foundation rule 9), `Audit trail`, `Conflicts`, `People and sites`; one column per built-in role; check icon for may, dash for may not, `Own requests` text for Requester. Never colour alone. The nine built-in roles are shown read-only; copying a role and changing what it may do comes in a later milestone, so don't promise or rule it out in copy.
   - **Refused online (Foundation rule 10):** when a person's roles changed while a screen was open and the server refuses an action, reload the screen to what they may now do and show a plain message over it, not an error: `Your roles changed` / `Your roles at <Site> no longer let you <action>. Nothing was changed. This screen now shows what you can do.` + `OK` (Android Material 3 dialog, iOS alert, web inline banner at the top of the work sheet). Drawn on an asset page (51-36): the reloaded page has no state, edit or move controls. Offline, work order rule 21 applies (the refused change shows as `Needs review`).
@@ -6118,12 +6116,14 @@ It is M6 work. Until it is built the app stays as it is. No new tokens and no bo
 | On | `On`, quiet | Everything in `More` |
 | On, with trouble | Under it in amber: `3 deliveries are being tried again. Last answer: 503 at 13:42.` | The line opens those deliveries |
 | Paused | `Paused by Priya Natarajan, 22 Dec`, and `14 events skipped`, which opens them | `Resume`, outlined on the row |
-| Switched off after failures | `Switched off`, amber with the alert icon: `Tried about 10 times over 3 days. Last answer: 503 on 24 Dec at 08:10.` | `Switch on`, outlined on the row |
-| After a restore | `Off since the restore on 24 Dec`, amber: `Its old signing secret no longer works.` | `Switch on and issue new secret`, outlined on the row. The secret block below follows |
+| Switched off after failures | `Switched off`, amber with the alert icon: `Tried about 10 times over 3 days. Last answer: 503 on 24 Dec at 08:10.` Then `14 events skipped`, which opens them | `Switch on`, outlined on the row |
+| After a restore | `Off since the restore on 24 Dec`, amber: `Its old signing secret no longer works.` Then `14 events skipped`, counted since the restore, which opens them | `Switch on and issue new secret`, outlined on the row. The secret block below follows |
 | Service account without access | Under the state, amber: `Line Watch has no role here any more, so nothing is sent.` | `Edit` |
 | Workspace read-only | One notice above the list: `This workspace is read-only, so webhooks send nothing. Skipped events are kept in the log for 30 days.` | Reading only |
 
-When Hum switches one off, the site’s Admins get it in the inbox, and by email where mail is set up: `Webhook “Line board” was switched off after 3 days of failed deliveries.` It opens that row. Switching it on again says `Line board is on.`, and `2 failed deliveries can still be sent again` opens them.
+When Hum switches one off, the site’s Admins get it in the inbox, and by email where mail is set up: `Webhook “Line board” was switched off after 3 days of failed deliveries.` It opens that row. Switching it on again says `Line board is on.`, and `16 events can still be sent by hand` opens the failed and skipped ones. For one it is `1 event can still be sent by hand`. Resuming a paused webhook says the same. With none to send, only `Line board is on.` shows. After a restore the same line follows `Done` on the new secret.
+
+**Skipped events.** While a webhook is paused or switched off, after failures or by a restore, every event it would have sent is in the log as `Skipped` for 30 days (Webhook rule 8). The count on the row starts when the webhook was paused or switched off, and leaves out any more than 30 days old. For one it says `1 event skipped`, and with none there is no line. An Admin sends them by hand once the webhook is on again (*Sending again*). Events skipped while the workspace was read-only are sent the same way once it no longer is.
 
 **Adding and changing** is a side sheet over the list.
 
@@ -6151,7 +6151,7 @@ The foot has `Cancel` and a filled `Save webhook`. A missing part is named under
 | Cloud-internal, everywhere | `Hum never sends here. This address belongs to the machine Hum runs on.` |
 | Not found | `Hum can’t find this address. Check the spelling.` |
 
-**Private addresses** is a second panel on the page, on self-host only. `Allow addresses inside your own network` is a switch, off by default: `For a system in the plant that isn’t on the internet. Addresses that belong to a cloud machine itself stay refused.` While it is on, a second switch sits under it, `Also allow plain http`: `Anyone on that network could read what is sent.` Turning either off while a webhook needs it asks first and names them: `Line board sends to an address inside your network. Its deliveries will fail.` The buttons are `Keep it on` and `Switch off`.
+**Private addresses** is a second panel on the page, on self-host only. It is set for each site (Webhook rule 7). `Allow addresses inside your own network` is a switch, off by default: `For a system in the plant that isn’t on the internet. Addresses that belong to a cloud machine itself stay refused.` While it is on, a second switch sits under it, `Also allow plain http`: `Anyone on that network could read what is sent.` Turning either off while a webhook needs it asks first and names them: `Line board sends to an address inside your network. Its deliveries will fail.` The buttons are `Keep it on` and `Switch off`.
 
 **Webhook delivery log.** `Settings › Webhooks › Webhook delivery log`. It follows *Delivery log (Notifications rule 11)* for its rows by day, filters, paging, states and stacked entries on narrow screens. Neither log links to the other, or to the audit trail. What differs:
 
@@ -6166,10 +6166,10 @@ The foot has `Cancel` and a filled `Save webhook`. A missing part is named under
 | `Failed`, amber dot | The last answer, or the refusal’s own words, and `Tried 10 times` | None |
 | `Skipped`, filled `--mute` dot | `Webhook was paused`, `Workspace was read-only` or `Webhook was switched off` | None |
 
-`Webhook was switched off` is for an automation rule’s call, which leaves a row so the author can see it.
+`Webhook was switched off` covers every event missed while a webhook is off, after failures or since a restore, and an automation rule’s call to it.
 
 - **One delivery.** A row opens a side sheet: the event, the record as a link, the delivery ID with `Copy`, and each try with its time and answer. An event made with no signal shows both times: `Happened 08:05. Reached Hum 09:20.` What was sent isn’t shown; `Send again` is there for that.
-- **Sending again.** `Send again` in the sheet, or `Send 14 again` for ticked rows, works on any row for 30 days. The row keeps its place and its ID and gains a try: `Sent again by Priya Natarajan, 14:10`. More than one asks first: `Send 14 deliveries again? They may arrive in any order.` While the webhook is paused, switched off or read-only it waits, with that reason. Rows of a removed webhook say `Line board, removed` and have no `Send again` and no tick box.
+- **Sending again.** `Send again` in the sheet, or `Send 14 again` for ticked rows, works on any row for 30 days. The row keeps its place and its ID and gains a try: `Sent again by Priya Natarajan, 14:10`. More than one asks first: `Send 14 deliveries again? They may arrive in any order.` While the webhook is paused or switched off, or the workspace is read-only, it waits, with that reason. After a restore the reason is `Switch Line board on with its new signing secret first.` (Webhook rule 9). Rows of a removed webhook say `Line board, removed` and have no `Send again` and no tick box.
 
 **Removing** asks in red: `Remove Line board?`, `Hum stops sending to it now. Its deliveries stay in the log until they are 30 days old.` If automation rules call it, they are named: `“Line 3 breakdowns” calls it and will send nothing.` The buttons are `Keep it` and `Remove webhook`. Adding, changing, pausing and removing are in the audit trail. Deliveries aren’t.
 
@@ -6195,9 +6195,7 @@ The foot has `Cancel` and a filled `Save webhook`. A missing part is named under
 
 **Left out:** sending payloads to the page, choosing the wording of a payload, a retry schedule to set, and webhooks for the whole company.
 
-**Design lead’s calls:** a webhook has a name. A service account can be made in the same sheet. A second new secret waits until the first 24 hours are over. The private address setting is per site. A test event counts for nothing. A try that is waiting when a webhook is paused becomes `Skipped`, and when it is switched off, `Failed`.
-
-**For the product lead:** events that happen while a webhook is switched off, not paused, aren’t kept. Webhook rule 8 names only paused and read-only, so the row says nothing about them. Should they be listed as skipped too?
+**Design lead’s calls:** a webhook has a name. A service account can be made in the same sheet. A second new secret waits until the first 24 hours are over. A test event counts for nothing. A try that is waiting when a webhook is paused becomes `Skipped`, and when it is switched off, `Failed`.
 
 ### Automation rules (#412)
 
@@ -6235,7 +6233,7 @@ A resumed rule starts with the next event. What happened while it was paused isn
 
 Changing the event keeps every row. One that no longer fits turns amber and says `This doesn’t fit the event. Remove it, or choose another event.` `Save rule` waits until none are left.
 
-Conditions are work type and sub-type, priority, urgency, asset, asset type, location with anything under it, criticality, crew, shift, who raised it, words in the title, and a reading. A reading is one row: the meter or its kind, `is over` or `is under`, and a number with its unit in the field. It says `Only confirmed readings count.` It is true for every reading past the limit, not only the first, and works on readings people enter.
+Conditions are work type and sub-type, priority, urgency, asset, asset type, location with anything under it, criticality, crew, shift, who raised it, words in the title, and a reading. A reading fits one event, `A meter reading is confirmed` (Automation rule 2). It is one row: the meter or its kind, `is over` or `is under`, and a number with its unit in the field. It says `Only confirmed readings count.` It is true for every reading past the limit, not only the first, and works on readings people enter.
 
 | Action | Offered when | What the author sets | The line under it |
 |---|---|---|---|
@@ -6312,12 +6310,6 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 **Left out:** dragging rows, “or” inside a rule, schedules, rules for the whole company, a run-it-now button, and switching on all rules at once.
 
 **Design lead’s calls:** the switch pauses a rule that has been on, and a rule that has never been on goes through its preview. The editor is a page. A work order is raised only where the event names an asset, since the spec counts open ones per asset. Changing a rule leaves its author. `Rule drafts` has its own switch, as AI rule 8 asks of each AI feature. A draft never picks a webhook, because it would send data out of Hum. A phone can’t switch on a rule that is off, because it has no preview.
-
-**For the product lead:**
-
-- *When a person resumes a rule whose author has gone, they become its author.* The spec says only that the rule pauses.
-- *The event list needs `A reading is confirmed`.* A condition on a reading has nothing to start from otherwise (Automation rule 2, Event rule 2). This section is written as if it is there.
-- *Only an Admin switches rules on after a restore,* as Import, export and restore rule 31 says. #1494 says anyone who may build rules.
 
 ### Comments, mentions and messages to the requester (#410)
 
