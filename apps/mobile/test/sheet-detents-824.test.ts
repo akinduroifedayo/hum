@@ -227,7 +227,10 @@ describe("detent sheet buttons and keyboard (#824 G1)", () => {
 
   it("keeps the draft on every close: Back, the scrim, a drag and Cancel all end in onClose", () => {
     // Drawn and closed in sheet-leaves-first-1362.test.ts.
-    assert.match(sheet, /const over = \(\) => \{\s+onClose\(\);/);
+    assert.match(
+      sheet,
+      /closed\.current = onClose;[\s\S]*const over = \(\) => \{\s+closed\.current\(\);/,
+    );
     assert.match(sheet, /else over\(\);/);
     assert.match(sheet, /land\(tops\.closed, finish\);/);
   });

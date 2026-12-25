@@ -390,12 +390,14 @@ export function CloseOutSheet({
       closeOut.setting.lists[order.work_type],
     ) !== null;
   const discarded = useRef(false);
+  const askThenLeave = (then?: () => void) =>
+    leaveForm(wouldLose(), null, () => {
+      discarded.current = true;
+      sheetRef.current?.dismiss(then);
+    });
   const mayClose = () => {
     if (discarded.current || !wouldLose()) return true;
-    leaveForm(true, null, () => {
-      discarded.current = true;
-      leave();
-    });
+    askThenLeave();
     return false;
   };
 
@@ -782,7 +784,10 @@ export function CloseOutSheet({
                   timeZone={timeZone}
                   online={online}
                   mayDecide={mayDecideDraft}
-                  onConfirmFor={onConfirmForDraft}
+                  onConfirmFor={
+                    onConfirmForDraft &&
+                    ((edits) => askThenLeave(() => onConfirmForDraft(edits)))
+                  }
                   waitingFor={draftWaitingFor}
                   mayKeepFollowUp={mayKeepFollowUp}
                   beforeDecision={keepTyped}
