@@ -66,6 +66,7 @@ import {
   useKeyboardShown,
 } from "../shell/pinned-bar";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { BackControl } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { Panel } from "../work-orders/blocks";
@@ -275,6 +276,8 @@ export function PurchaseFixtureScreen({
   const [query, setQuery] = useState("");
   const [id, setId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PurchaseDraft | null>(null);
+  /** The draft as it opened, or as it was sent with no answer. */
+  const kept = useRef<PurchaseDraft | null>(null);
   const [confirm, setConfirm] = useState(false);
   const origin = useRef<HostInstance | null>(null);
   const newRequest = useRef<HostInstance | null>(null);
@@ -341,11 +344,17 @@ export function PurchaseFixtureScreen({
     if (writing.current) return;
     Keyboard.dismiss();
     if (confirm) setConfirm(false);
-    else if (draft) {
-      setDraft(null);
-      if (!row) setId(null);
-      if (client.notice !== w.sendAgain) client.notice = "";
-    } else if (row) {
+    else if (draft)
+      leaveForm(
+        JSON.stringify(draft) !== JSON.stringify(kept.current),
+        row?.id ?? null,
+        () => {
+          setDraft(null);
+          if (!row) setId(null);
+          if (client.notice !== w.sendAgain) client.notice = "";
+        },
+      );
+    else if (row) {
       setId(null);
       if (client.notice !== w.sendAgain) client.notice = "";
     } else close();
@@ -394,6 +403,7 @@ export function PurchaseFixtureScreen({
   };
   const startDraft = (next: PurchaseDraft) => {
     client.notice = "";
+    kept.current = next;
     setDraft(next);
   };
   const submit = () =>
@@ -415,6 +425,7 @@ export function PurchaseFixtureScreen({
           setId(next);
         }
       }
+      if (client.notice === w.sendAgain) kept.current = draft;
     });
   const controls = (
     <View style={ui.body}>

@@ -7,7 +7,7 @@ import {
   receivingCopy as received,
 } from "@hum/session";
 import { platforms } from "./draw-part.ts";
-import { pageScroll, wentTo } from "./phone-purchases-1357-draw.ts";
+import { asked, pageScroll, wentTo } from "./phone-purchases-1357-draw.ts";
 import {
   allocations,
   catalogue,
@@ -64,6 +64,12 @@ const does = async (shown: Shown, ...steps: ((shown: Shown) => void)[]) => {
     await settle(shown);
   }
   return heard(shown.drawn);
+};
+/** Answers the question a changed page asks before it closes. */
+const discard = () => {
+  const { title, choices = [] } = asked.pop() ?? {};
+  assert.equal(title, "Discard your changes?");
+  choices.find(({ text }) => text === "Discard")?.onPress?.();
 };
 /** The id the first line of a split order's delivery went out with. */
 const sentFirst = ([call = []]: Call[]) =>
@@ -880,9 +886,15 @@ for (const platform of platforms)
         { kind: "allocation", id: "split-1" },
       )(platform);
       const open = `[${received.open}]`;
-      for (const [shown, reads, back, ...steps] of [
-        [one, read, "Back to PO-0007"],
-        [two, several, w.back, press(received.nextItem("Conveyor bearing"))],
+      // With nothing left to receive there is nothing to discard.
+      for (const [shown, reads, out, ...steps] of [
+        [one, read, [press("Back to PO-0007")]],
+        [
+          two,
+          several,
+          [press(w.back), discard],
+          press(received.nextItem("Conveyor bearing")),
+        ],
       ] as const) {
         const before = await does(
           shown,
@@ -893,7 +905,7 @@ for (const platform of platforms)
           press(received.record),
         );
         assert.equal(reads.calls.length, 2, before.join(" | "));
-        const after = await does(shown, press(back));
+        const after = await does(shown, ...out);
         assert.equal(reads.calls.length, 3, after.join(" | "));
         assert.ok(!after.includes(open), after.join(" | "));
       }

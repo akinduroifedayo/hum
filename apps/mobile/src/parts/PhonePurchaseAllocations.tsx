@@ -26,6 +26,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { FieldFrame, Note } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { useShell } from "../shell/ui";
+import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { type PurchaseLeave, PurchasePage } from "./PurchasePage.tsx";
@@ -56,6 +57,7 @@ export function PhonePurchaseAllocations({
   siteName,
   sources,
   online,
+  onChanged,
   onSaved,
   refresh,
   loading,
@@ -68,6 +70,7 @@ export function PhonePurchaseAllocations({
   siteName: string;
   sources: PurchaseRequestRecord[];
   online: boolean;
+  onChanged: (changed: boolean) => void;
   onSaved: (id: string) => void;
   refresh: () => void;
   loading: boolean;
@@ -86,6 +89,13 @@ export function PhonePurchaseAllocations({
   }>();
   const batch = useRef<{ key: string; id: string } | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const { changed, setSent } = useSentDraft(draft);
+  const filled = Object.values(draft)
+    .flat()
+    .some((row) =>
+      [row.offer, row.units, ...Object.values(row.jobs)].some(Boolean),
+    );
+  useFormChanged(!busy && filled && changed, onChanged);
   const request = useRef<AbortController | undefined>(undefined);
   const parts = JSON.stringify([
     ...new Set(
@@ -154,8 +164,12 @@ export function PhonePurchaseAllocations({
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        if (result.kind === "ok") onSaved(result.value.orders[0]?.id ?? "");
-        else setFailed(result.kind);
+        if (result.kind === "ok") {
+          onSaved(result.value.orders[0]?.id ?? "");
+          return;
+        }
+        if (result.kind === "unreachable") setSent(draft);
+        setFailed(result.kind);
         return;
       }
       const grouped = groupAllocationDraft(

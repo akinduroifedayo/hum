@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import type { Look } from "./draw-part.ts";
-import { dimmed, isPress } from "./phone-requests-1358-draw.ts";
+import { dimmed, isPress, saidBy } from "./phone-requests-1358-draw.ts";
 import { asked, opened, TextInput } from "./phone-settings-1361-draw.ts";
 import { type Drawn, h, standInHooks } from "./render-bar.ts";
 
@@ -153,7 +153,9 @@ export async function openForm(form: FormCase, look: Look) {
       (p) =>
         isPress(p) &&
         !dimmed(p) &&
-        words.includes((p.props.label ?? p.props.accessibilityLabel) as string),
+        words.includes(
+          (p.props.label ?? p.props.accessibilityLabel ?? saidBy(p)) as string,
+        ),
     );
     // A window in a window is the one on top.
     const window = parts

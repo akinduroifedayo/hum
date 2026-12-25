@@ -8,6 +8,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Note, PrimaryButton } from "../auth/ui";
 import type { IconName } from "../shell/icons";
 import { useShell, useShellStatus } from "../shell/ui";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel, StatusLine } from "../work-orders/blocks";
 import { ChoiceCard, ChoiceRow, StepButton } from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
@@ -207,6 +208,7 @@ function RepairSheet({
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const { changed, sent, setSent } = useSentDraft(expense);
   const removing = selection.kind === "removal";
   const label = t(
     removing ? "session.serial-spare.removal" : "session.serial-spare.linkCost",
@@ -245,8 +247,12 @@ function RepairSheet({
     saving.current = false;
     setBusy(false);
     refresh();
-    if (answer.kind === "ok") close();
-    else setError(true);
+    if (answer.kind === "ok") {
+      close();
+      return;
+    }
+    if (answer.kind === "unreachable") setSent(expense);
+    setError(true);
   }
 
   return (
@@ -255,7 +261,8 @@ function RepairSheet({
       title={label}
       dismiss={{ label: t("session.part-issue.cancel") }}
       onClose={() => {
-        if (!saving.current) close();
+        if (!saving.current)
+          leaveForm(changed, sent && selection.row.part, close);
       }}
       footer={
         <>
