@@ -1015,7 +1015,7 @@ For Ife:
 4. **Repo.** Answered Dec 2: private repo `hum`, opened on Ife's instruction ("open repo privately for now"). Ife confirmed on 2026-12-25 that it can be public.
 5. **Name.** Settled: Hum. Subject to the trademark gate under "Pre-launch gates".
 6. **Which ERP and which sensor feed** come first. Settled: ERPNext and a running-hours MQTT feed first, SAP next.
-7. **Owner's pre-public checks.** Tracked outside this repo (see the product lead). Must be settled before anything is public.
+7. **Owner's pre-public checks.** Tracked outside this repo (see the product lead). Must be settled before an app store listing or a launch.
 
 For the team:
 8. Stack and sync approach. Settled: see Implementation Decisions. To be proven by the offline sync proof.

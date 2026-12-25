@@ -59,7 +59,7 @@ An agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `
 
 ### Before you merge
 
-CI runs all of `pnpm check` on every pull request, merged with `main` as it was at your last push. While you work, `pnpm lint`, `pnpm typecheck` and `pnpm test:changed` are enough. Neither you nor the reviewer repeats a full run that CI has done. If CI can't run, run `pnpm check` yourself.
+CI runs all of `pnpm check` on every pull request, merged with its base branch as it was at your last push. When a stacked PR's base changes to `main`, merge `main` in and push, so CI runs again. While you work, `pnpm lint`, `pnpm typecheck` and `pnpm test:changed` are enough. Neither you nor the reviewer repeats a full run that CI has done. If CI can't run, run `pnpm check` yourself.
 
 - **Every PR:** CI passes on the final version, and one independent PASS. Merge one PR at a time, bottom-up. For a docs-only or test-only PR the verdict can be short.
 - **Risky PR:** anything that changes how offline sync, photo or file upload, or PM scheduling behaves. When unsure, it's risky. Merge the latest `main` in before the final CI run and the PASS.
