@@ -3774,6 +3774,10 @@ export const web = {
   "web.request-links-copy.requestLinksCopy.whole": "Enter a whole number.",
   "web.request-links-copy.requestLinksCopy.outOfRange":
     "Enter a number from {min} to {max}.",
+  "web.request-links-copy.requestLinksCopy.wrong": {
+    one: "Check the 1 field marked above.",
+    other: "Check the {count} fields marked above.",
+  },
   "web.request-links-copy.requestLinksCopy.save": "Save changes",
   "web.request-links-copy.requestLinksCopy.saving": "Saving…",
   "web.request-links-copy.requestLinksCopy.discard": "Discard",

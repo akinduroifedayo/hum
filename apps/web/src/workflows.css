@@ -237,14 +237,6 @@
   line-height: 1.5;
   max-width: 68ch;
 }
-@media (width < 768px) {
-  .ai-section .ai-row {
-    padding-block: 14px;
-  }
-}
-.req-code-row input {
-  min-height: 36px;
-}
 .labour-sheet .labour-secondary,
 .labour-rate-table,
 .labour-rate-card-details,
