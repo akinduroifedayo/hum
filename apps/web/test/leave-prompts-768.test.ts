@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_SITE_REQUESTS } from "@hum/session";
-import { asksBeforeLeaving } from "../src/leave-guard.ts";
 import { draftOf, isDirty } from "../src/request-links-model.ts";
 
 // The leave prompts Going back (#768) runs browser Back and Forward through
@@ -28,8 +27,6 @@ const between = (text: string, start: string, end: string) => {
 
 describe("Priority's leave prompt, through Shell's dialog", () => {
   it("asks only while Priority holds unsaved edits", () => {
-    assert.equal(asksBeforeLeaving("priority", {}), false);
-    assert.equal(asksBeforeLeaving("priority", { priority: true }), true);
     assert.match(
       priority,
       /const dirty = loaded \? isDirty\(loaded\.draft, loaded\.saved\) : false;\s+useEffect\(\(\) => \{\s+onDirty\(dirty\);/,

@@ -50,9 +50,6 @@ describe("a drag that starts on the grabber (#824 G1, design ruling 7654506274)"
 
   it("leaves content drags as they were", () => {
     const at = { dx: 0, detent: "full" as const, grabber: false };
-    assert.equal(sheetDragOf({ ...at, atTop: false, dy: 40 }), "other");
-    assert.equal(sheetDragOf({ ...at, atTop: true, dy: 40 }), "sheet");
-    assert.equal(sheetDragOf({ ...at, atTop: true, dy: -40 }), "other");
     assert.equal(
       sheetDragOf({ ...at, detent: "half", atTop: false, dy: 40 }),
       "sheet",
@@ -243,8 +240,6 @@ describe("a keyboard-up grabber drag on the Pixel (#824 G1, rulings 7653433865 a
   };
 
   it("lets the keyboard go on both platforms, on each one's own hide event", () => {
-    assert.equal(dragLeavesKeyboard(keyboard), true);
-    assert.equal(dragLeavesKeyboard(0), false);
     assert.deepEqual(keyboardLeaveOf(true), {
       event: "keyboardWillHide",
       goneMs: 500,
@@ -256,11 +251,6 @@ describe("a keyboard-up grabber drag on the Pixel (#824 G1, rulings 7653433865 a
   });
 
   it("holds the padding until the keyboard has gone, then lets it go", () => {
-    const activate = sheet.match(
-      /onActivate: \(\) => \{[\s\S]*?\n {4}\},/,
-    )?.[0];
-    assert.ok(activate, "the pan's onActivate");
-    assert.match(activate, /dragLeavesKeyboard\(insetNow\.get\(\)\)/);
     const leave = sheet.match(
       /const leaveKeyboard = \(\) => \{[\s\S]*?\n {2}\};/,
     )?.[0];

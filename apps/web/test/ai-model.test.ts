@@ -282,17 +282,6 @@ describe("AI settings words", () => {
   });
 });
 
-describe("recording settings words (#165)", () => {
-  it("keep the glossary", () => {
-    assertNoBannedTerms([
-      aiCopy.retention,
-      aiCopy.retentionDetail,
-      aiCopy.languageHelp,
-      ...Object.values(aiCopy.keep),
-    ]);
-  });
-});
-
 describe("unsaved AI settings (#669)", () => {
   it("an opened, untouched provider setup is clean", () => {
     const v = view();

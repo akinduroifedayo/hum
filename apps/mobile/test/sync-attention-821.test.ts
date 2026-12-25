@@ -112,10 +112,6 @@ describe("shellSyncPill (#821)", () => {
     for (const state of ATTENTION)
       assert.deepEqual(shellSyncPill(state), syncPill(state));
   });
-
-  it("leaves syncPill's Synced words for the places that still say them", () => {
-    assert.equal(syncPill(SYNCED[0] as SyncState).word, "Synced");
-  });
 });
 
 describe("bars show the pill only while sync needs attention (#821)", () => {

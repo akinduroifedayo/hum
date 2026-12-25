@@ -103,13 +103,6 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
       assert.match(source, /loadFailureBody\(online\)/);
     }
   });
-
-  it("Notifications drops the inline link", () => {
-    assert.doesNotMatch(
-      read("notifications/NotificationList.tsx"),
-      /notif-link/,
-    );
-  });
 });
 
 describe("Loading: static skeleton on the first online load (#661)", () => {

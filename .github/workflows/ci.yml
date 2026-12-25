@@ -1,7 +1,8 @@
 name: CI
 
 # The parts of `pnpm check`, side by side. The slowest suites also run in
-# shards: HUM_TEST_SHARD ("2/8") picks one, in each app's own test script.
+# shards: HUM_TEST_SHARD ("2/8") picks one, split evenly by recorded test time
+# (scripts/shard-files.mjs).
 on:
   push:
     branches: [main]
@@ -70,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/2, 2/2]
+        shard: [1/4, 2/4, 3/4, 4/4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -79,13 +80,19 @@ jobs:
           HUM_TEST_SHARD: ${{ matrix.shard }}
 
   web:
-    name: Web tests
+    name: Web tests ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm --filter @hum/web run test
+        env:
+          HUM_TEST_SHARD: ${{ matrix.shard }}
 
   # Everything the jobs above don't name, so a new package is tested here.
   rest:

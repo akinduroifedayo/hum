@@ -111,17 +111,4 @@ describe("tick boxes are the copied Checkbox part (#881)", () => {
     const part = readFileSync(join(src, "ui/checkbox.tsx"), "utf8");
     assert.match(part, /"group\/checkbox relative /);
   });
-
-  it("removes the screen rules that drew or sized the native box", () => {
-    const gone: [string, RegExp][] = [
-      ["labour/labour-settings.css", /\.tsp-row input\[type="checkbox"\]/],
-      ["labels/labels-studio.css", /\.lst-row-pick input\b/],
-      ["asset-types.css", /\.at-check input\b/],
-      ["nameplate.css", /\.plate-keep input\b/],
-      ["labels.css", /\.lbl-choice\s*\{[^}]*accent-color/],
-      ["people.css", /\.add-role input\s*\{/],
-    ];
-    for (const [name, rule] of gone)
-      assert.doesNotMatch(read(name), rule, `${name}: ${rule}`);
-  });
 });

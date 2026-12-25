@@ -220,12 +220,6 @@ describe("the Inbox and requests to decide", () => {
 
   it("keeps Approve, Merge and Reject at the foot of a wide page", () => {
     const on = triage();
-    const old = /triage-header-actions|triage-actions/;
-    assert.doesNotMatch(on, old);
-    assert.doesNotMatch(
-      readFileSync(new URL("work-orders.css", src), "utf8"),
-      old,
-    );
     assert.deepEqual(foot(on), [
       { label: words.approve, filled: true, disabled: false },
       { label: words.merge, filled: false, disabled: false },

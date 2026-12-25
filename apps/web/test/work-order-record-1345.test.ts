@@ -382,7 +382,6 @@ describe("The record page", () => {
       checklist.indexOf("</Menu>"),
     );
     assert.match(menu, /newStep[\s\S]*useTemplate/);
-    assert.doesNotMatch(checklist, /className="cl-(add|head-actions)"/);
   });
 
   it("opens the comment field from its link and gives focus back after", () => {

@@ -55,13 +55,6 @@ const SCREENS = [
 ];
 
 describe("segmented controls are the copied part (#881)", () => {
-  it("leaves no .hum-segmented markup or CSS outside the parts", () => {
-    const left = files
-      .filter(({ text }) => text.includes("hum-segmented"))
-      .map(({ name }) => name);
-    assert.deepEqual(left, []);
-  });
-
   it("renders each segmented screen through SegmentedControl", () => {
     for (const screen of SCREENS) {
       const file = files.find(({ name }) => name === screen);

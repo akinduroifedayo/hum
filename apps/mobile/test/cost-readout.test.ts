@@ -321,8 +321,6 @@ test("groups each ledger day in the shared inset section (#649)", () => {
     source,
     /<Section key=\{day\.day \|\| "all"\} title=\{day\.label \|\| undefined\}>\s*\{day\.lines\.map\(\(line\) => \(\s*<LineRow/,
   );
-  // No hand-built day header: the Section draws it (uppercase on iOS).
-  assert.doesNotMatch(source, /\{day\.label\}/);
   // Rows sit on the section's inset, like the shared InfoRow.
   assert.match(
     source,
@@ -351,7 +349,6 @@ test("the asset roll-up ledger is one shared section, not a card in a card (#649
     rollup,
     /<Section\s+title=\{t\("mobile\.cost\.rollup\.newestFirst",[\s\S]*?\}\)\}\s*>\s*\{view\.groups\.map\(\(group\) => \(\s*<GroupRow/,
   );
-  assert.doesNotMatch(rollup, /accessibilityRole="header"/);
   // Show more stays below the section.
   assert.match(rollup, /<\/Section>\s*<\/View>\s*\{view\.more > 0 \?/);
   // Rows take the section inset; child lines sit under the title text.

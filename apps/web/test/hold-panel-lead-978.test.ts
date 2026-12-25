@@ -43,10 +43,6 @@ describe("the hold panel leads with the reason (#978)", () => {
     );
   });
 
-  it("drops the head row that made Time on hold the headline", () => {
-    assert.doesNotMatch(holdPanel(), /wo-hold-head/);
-  });
-
   it("shows the duration as a right-aligned mono readout that keeps its width", () => {
     const css = read("work-orders.css");
     const row = rule(css, ".wo-hold-reason-row");

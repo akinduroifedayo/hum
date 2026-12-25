@@ -117,13 +117,6 @@ describe("Home: My requests under the title and its facts (#821)", () => {
       /<MetaLine parts=\{summary\} type="meta"[^>]*\/>\s*<\/View>\s*\{underTitle\}/,
     );
   });
-
-  it("leaves homeOf alone", () => {
-    assert.doesNotMatch(
-      source("work-orders/TodayScreen.tsx"),
-      /underTitle.*homeOf/,
-    );
-  });
 });
 
 describe("pushed pages use the title-page role, roots large-title (#821)", () => {

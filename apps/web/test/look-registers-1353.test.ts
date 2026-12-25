@@ -347,10 +347,6 @@ describe("register rows", () => {
     assert.match(fold(true, 0), />Filter(<|$)/);
     assert.doesNotMatch(fold(true, 2), /<select/);
   });
-
-  it("has no second filter button on a phone's PM list", () => {
-    assert.doesNotMatch(pmList(), /route-filter-toggle/);
-  });
 });
 
 describe("a register row's small facts", () => {

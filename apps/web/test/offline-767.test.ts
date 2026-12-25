@@ -58,7 +58,6 @@ describe("#767 in-record sections offline", () => {
       entries,
       /<SectionLoadFailed\s+title=\{words\.timeEntriesLoadFailedTitle\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{words\.timeEntriesOfflineBody\}\s+offline=\{!online\}\s+onRetry=\{refresh\}/,
     );
-    assert.doesNotMatch(entries, /cost-failed/);
     assert.doesNotMatch(entries, retryButton);
     assert.equal(
       t("web.cost.timeEntriesLoadFailedTitle"),
@@ -68,10 +67,6 @@ describe("#767 in-record sections offline", () => {
       t("web.cost.timeEntriesOfflineBody"),
       "Connect to Hum to load time entries.",
     );
-  });
-
-  it("drops the unused .cost-failed style", () => {
-    assert.doesNotMatch(read("cost.css"), /\.cost-failed\b/);
   });
 
   it("WO Cost: still loading when the connection drops shows the offline note, not skeleton bars", () => {

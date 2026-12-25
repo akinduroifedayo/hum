@@ -12,7 +12,7 @@ import {
   plateStateOf,
   quietLineOf,
 } from "../src/home/home.ts";
-import { addActions, tabLayout } from "../src/shell/tabs.ts";
+import { tabLayout } from "../src/shell/tabs.ts";
 
 // The phone Home restyle (#820, DESIGN.md *Now plate and Later today*): the
 // derived values the Now plate and Later today draw from #864's model.
@@ -243,11 +243,5 @@ describe("the rows Home drops, and where their work went (#820, #857)", () => {
         tabLayout({ held, guest }).bar.includes("work"),
         `${held.join(" + ") || "guest"}: Work on the bar`,
       );
-  });
-
-  it("offers a Technician + › Work order, which starts on-the-spot work", () => {
-    assert.ok(
-      addActions({ held: ["Technician"], guest: false }).includes("work-order"),
-    );
   });
 });

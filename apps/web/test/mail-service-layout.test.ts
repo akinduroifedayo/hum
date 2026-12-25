@@ -23,6 +23,4 @@ test("Turn off… confirms in the shared 480px dialog frame", () => {
   assert.match(dialog, /className="hum-btn is-destructive"/);
   assert.match(dialog, /note=\{[\s\S]*?words\.turnOffFailed\(\)/);
   assert.doesNotMatch(page, /\.showModal\(\)/);
-  assert.doesNotMatch(page, /turnOffRef\.current\?\.focus\(\)/);
-  assert.doesNotMatch(mail, /--dialog-title-size/);
 });

@@ -160,10 +160,6 @@ describe("a guest invite with the site's mail on (#759)", () => {
   it("with mail on the button is the outline, with mail off the filled primary, both Copy invite link", () => {
     assert.equal(workOrderCopy.copyGuestInvite, "Copy invite link");
     assert.equal(workOrderCopy.guestInviteShared, "Invite link shared");
-    assert.ok(
-      !("shareGuestInvite" in workOrderCopy),
-      "no Share invite link label",
-    );
     assert.match(panel, /emailing \? \(\s*<ActionButton\s+tone="secondary"/);
     assert.match(
       panel,

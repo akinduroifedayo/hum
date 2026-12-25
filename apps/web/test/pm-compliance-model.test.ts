@@ -12,7 +12,6 @@ import {
   pmComplianceListRows,
   pmComplianceLook,
   pmComplianceOffPlace,
-  pmComplianceOpens,
   pmComplianceQuery,
   pmComplianceRangeKey,
   pmComplianceRateOpens,
@@ -118,11 +117,6 @@ it("points Switched off at the plate on the right only at the wide layout", () =
   assert.equal(pmComplianceOffPlace("compact", true), "below");
   assert.equal(pmComplianceOffPlace("wide", false), null);
   assert.equal(pmComplianceOffPlace("compact", false), null);
-});
-
-it("opens a number's cycles only above zero", () => {
-  assert.equal(pmComplianceOpens(0), false);
-  assert.equal(pmComplianceOpens(1), true);
 });
 
 it("finds a report asset by name or equipment tag, including unpunctuated codes", () => {

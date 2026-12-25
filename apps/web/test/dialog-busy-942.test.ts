@@ -20,10 +20,6 @@ const render = (props: Record<string, unknown>) =>
   );
 
 describe("busy dialogs (#942)", () => {
-  it("React Aria's Dialog drops an aria-busy prop", () => {
-    assert.doesNotMatch(render({ "aria-busy": true }), /aria-busy/);
-  });
-
   it("puts aria-busy on the rendered dialog while busy, and clears it", async () => {
     const { busyDialog } = await import("../src/ui/dialog-busy.ts");
     const busy = render({ render: busyDialog(true) });

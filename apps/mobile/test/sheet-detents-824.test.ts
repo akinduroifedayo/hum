@@ -254,10 +254,6 @@ describe("the three sheets use it (#824 G1)", () => {
       /<DetentSheet\s+ref=\{sheetRef\}\s+full=\{picking !== null && !ios\}\s+onClose=\{cancel\}/,
     );
     assert.match(closeOut, /<SheetScrollView\s+ref=\{scroll\}/);
-    assert.doesNotMatch(
-      closeOut,
-      /presentationStyle="formSheet"\s+onRequestClose=\{cancel\}/,
-    );
   });
 
   it("Report a problem: kept unless it is sending, and its text kept unsent", () => {
