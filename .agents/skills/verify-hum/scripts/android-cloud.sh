@@ -11,9 +11,11 @@ APK=$ROOT/checkout/apps/mobile/android/app/build/outputs/apk/release/app-release
 LOG=$ROOT/evidence/logs/android-emulator.log
 PID_FILE=$ROOT/android-home/emulator.pid
 export ANDROID_AVD_HOME=$ROOT/android-home/avds ANDROID_USER_HOME=$ROOT/android-home/user
+# The emulator reads this too, to tell adb about itself.
+export ANDROID_ADB_SERVER_PORT=5684
 mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME" "$OUT"
 
-ad() { timeout "${LIMIT:-60}" "$ANDROID_HOME/platform-tools/adb" -P 5684 -s "emulator-$PORT" "$@"; }
+ad() { timeout "${LIMIT:-60}" "$ANDROID_HOME/platform-tools/adb" -s "emulator-$PORT" "$@"; }
 prop() { ad shell getprop "$1" 2>/dev/null | tr -d '\r' || true; }
 say() { echo "[android-cloud] ${SECONDS}s $*"; }
 

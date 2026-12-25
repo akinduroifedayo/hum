@@ -49,7 +49,7 @@ A=$ROOT/checkout/.agents/skills/verify-hum/scripts/android-cloud.sh
 bash $A setup                            # emulator and Android image, about a minute
 bash $A build                            # release app, about 8 minutes
 bash $A boot                             # about 10 minutes the first time, 5 after that
-bash $A launch                           # install and open Hum, about 4 minutes
+bash $A launch                           # install and open Hum, about 5 minutes
 bash $A signin dana.reyes@example.test   # returns once Hum has synced
 bash $A shot 02-today                    # evidence/android/02-today.png
 bash $A tap Work                         # a label on screen; `labels` lists them
