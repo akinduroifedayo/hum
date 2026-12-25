@@ -3369,7 +3369,12 @@ function MoveSheet({
                     <Press
                       key={row.kind}
                       label={`${row.label}. ${effect}`}
-                      onPress={() => leave(() => onPick(row))}
+                      // A held start is reviewed in this same sheet.
+                      onPress={() =>
+                        notice?.kind === "blocked"
+                          ? onPick(row)
+                          : leave(() => onPick(row))
+                      }
                       style={styles.row}
                     >
                       <Icon

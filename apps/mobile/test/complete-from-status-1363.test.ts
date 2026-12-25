@@ -13,7 +13,7 @@ import { h } from "./render-bar.ts";
 type Props = Record<string, unknown>;
 
 /** Change status on a work order in progress, and what the page is told. */
-function statusOn(platform: (typeof platforms)[number]) {
+function statusOn(platform: (typeof platforms)[number], held = false) {
   const did: string[] = [];
   let window: Props = {};
   const show = stage("work-orders/WorkOrdersScreen.tsx", "MoveSheet", {
@@ -26,7 +26,7 @@ function statusOn(platform: (typeof platforms)[number]) {
       codeOf: ({ code }: { code: string }) => code,
       sheetLayout: () => ({ detent: "fit", cancel: "bottom" }),
       wholeWordScale: () => 1,
-      startMoveNotice: () => null,
+      startMoveNotice: () => held && { kind: "blocked", text: "" },
       workOrderStatusIcon: {},
       siteClock: () => "9:00",
       Group: slot(),
@@ -48,6 +48,7 @@ function statusOn(platform: (typeof platforms)[number]) {
         readiness: null,
       },
       rows: [
+        { kind: "start", to: "in_progress", label: "Start", effect: "" },
         { kind: "complete", to: "completed", label: "Complete", effect: "" },
       ],
       note: null,
@@ -79,4 +80,17 @@ describe("a status picked on a work order", () => {
         }
         assert.deepEqual(did, ["closed", told]);
       });
+
+  it("reviews a held start in the same sheet, which stays up", () => {
+    for (const platform of platforms) {
+      const { did, draw, window } = statusOn(platform, true);
+      const drawn = draw();
+      const row = heard(drawn).find((said) => said.includes("Start"));
+      assert.ok(row);
+      tap(drawn, row.replace(/^\[|\]$/g, ""));
+      draw();
+      assert.deepEqual(did, ["start"], platform);
+      assert.notEqual(window().visible, false, platform);
+    }
+  });
 });
