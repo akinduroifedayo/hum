@@ -68,45 +68,53 @@ describe("the pinned bar hides the page behind it (A1)", () => {
 
 describe("a pinned bar that comes up over a page (#1363)", () => {
   for (const platform of ["ios", "android"] as const)
-    it(`leaves the page's end as it is until it has laid out on ${platform}`, () => {
-      // The end the page pads, draw by draw: null is the page's own.
-      const ends: (number | null)[] = [];
-      const page = mount(
-        {
-          platform,
-          fontScale: 1,
-          width: 412,
-          sync: { kind: "synced", ago: "just-now" },
-        },
-        "shell/pinned-bar.tsx",
-        "PinnedBarScope",
-        {
-          pinnedBarClearance,
-          useShell: () => ({ platform }),
-          BarScope: {
-            Provider: ({ children }: Drawn["parts"][0]["props"]) => children,
+    describe(platform, () => {
+      /** The ends the page pads as it is drawn: null is the page's own. */
+      const pageUnder = (typing: boolean) => {
+        const ends: (number | null)[] = [];
+        const page = mount(
+          {
+            platform,
+            fontScale: 1,
+            width: 412,
+            sync: { kind: "synced", ago: "just-now" },
           },
-          Keyboard: {
-            isVisible: () => false,
-            addListener: () => ({ remove: () => {} }),
+          "shell/pinned-bar.tsx",
+          "PinnedBarScope",
+          {
+            pinnedBarClearance,
+            useShell: () => ({ platform }),
+            BarScope: {
+              Provider: ({ children }: Drawn["parts"][0]["props"]) => children,
+            },
+            Keyboard: {
+              isVisible: () => typing,
+              addListener: () => ({ remove: () => {} }),
+            },
           },
-        },
-      );
-      const show = (bar: boolean) => {
-        ends.length = 0;
-        page.show(() => ({
-          bar: bar ? h("View", { style: { height: 77 } }) : null,
-          children: (clearance: number | null) => {
-            ends.push(clearance);
-            return h("View", { style: { height: 300 } });
-          },
-        }));
-        return [...new Set(ends)];
+        );
+        return (bar: boolean) => {
+          ends.length = 0;
+          page.show(() => ({
+            bar: bar ? h("View", { style: { height: 77 } }) : null,
+            children: (clearance: number | null) => {
+              ends.push(clearance);
+              return h("View", { style: { height: 300 } });
+            },
+          }));
+          return [...new Set(ends)];
+        };
       };
-      const over = pinnedBarClearance(77);
-      assert.deepEqual(show(false), [null]);
-      assert.deepEqual(show(true), [null, over]);
-      assert.deepEqual(show(false), [null]);
-      assert.deepEqual(show(true), [over]);
+      it("leaves the page's end as it is until it has laid out", () => {
+        const show = pageUnder(false);
+        const over = pinnedBarClearance(77);
+        assert.deepEqual(show(false), [null]);
+        assert.deepEqual(show(true), [null, over]);
+        assert.deepEqual(show(false), [null]);
+        assert.deepEqual(show(true), [over]);
+      });
+      it("takes its own room over a keyboard, so the page's end adds none", () => {
+        assert.deepEqual(pageUnder(true)(true), [null]);
+      });
     });
 });

@@ -4,9 +4,10 @@ import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { spacing } from "@hum/tokens";
 import * as fieldLook from "../src/auth/look.ts";
+import { screenMargin } from "../src/shell/layout.ts";
 import { workOrderCopy as words } from "../src/work-orders/copy.ts";
 import * as model from "../src/work-orders/model.ts";
-import { platforms, stage } from "./draw-part.ts";
+import { platforms, stage, styleOf } from "./draw-part.ts";
 import { type Drawn, h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -224,6 +225,18 @@ describe("a work order that can't be saved yet goes to what is missing", () => {
   });
 });
 
+it("the form is left without saving by Cancel, or Android's close", () => {
+  for (const [platform, label] of [
+    ["ios", words.cancel],
+    ["android", words.close],
+  ] as const) {
+    let left = 0;
+    const f = form({ platform }, { onCancel: () => left++ });
+    f.press(label);
+    assert.deepEqual([left, f.made], [1, []], platform);
+  }
+});
+
 describe("the form's title", () => {
   const rows = (
     look: Parameters<typeof form>[0],
@@ -238,9 +251,17 @@ describe("the form's title", () => {
     const button = parts.findIndex(
       (p) => p.type === "Press" && p.props.label === act,
     );
-    assert.ok(parts[heading] && parts[button]);
+    const cancel = parts.find(
+      (p) =>
+        p.type === "Press" &&
+        p.props.label ===
+          (look?.platform === "ios" ? words.cancel : words.close),
+    );
+    assert.ok(parts[heading] && parts[button] && cancel);
     return {
       heading: frame(parts[heading].node),
+      margin: styleOf(parts[heading]).paddingHorizontal,
+      cancel: frame(cancel.node),
       button: frame(parts[button].node),
       first: heading < button,
     };
@@ -254,7 +275,7 @@ describe("the form's title", () => {
           [{}, words.newTitle, words.create],
           [{ order: job }, words.editTitle("WO-1046"), words.save],
         ] as const) {
-          const { heading, button, first } = rows(
+          const { heading, margin, cancel, button, first } = rows(
             { platform, fontScale },
             props,
             title,
@@ -263,6 +284,10 @@ describe("the form's title", () => {
           assert.ok(heading.y >= button.y + button.height, title);
           assert.ok(button.x + button.width <= 390, act);
           assert.equal(heading.width, 390, title);
+          assert.equal(margin, screenMargin, title);
+          assert.ok(cancel.x + cancel.width <= button.x, "side by side");
+          assert.ok(button.x + button.width >= 390 - screenMargin, act);
+          assert.equal(cancel.y, button.y);
           assert.ok(first, "a screen reader hears it before the buttons");
         }
       });

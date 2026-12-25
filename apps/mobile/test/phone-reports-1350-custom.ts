@@ -295,6 +295,8 @@ export interface Net {
   runs: "ready" | "running" | "failed";
   down: boolean;
   evidenceDown: boolean;
+  /** What an answer with records waits for. */
+  evidenceWaits: () => Promise<void>;
   options: () => Promise<unknown>;
   views: () => Promise<unknown>;
   pins: HomePinsApi["reportPins"];
@@ -337,6 +339,7 @@ export function customProps({
     runs: "ready",
     down: false,
     evidenceDown: false,
+    evidenceWaits: async () => {},
     options: async () => ok(assets),
     views: async () => ok([]),
     pins: async () => ok([]),
@@ -413,6 +416,7 @@ export function customProps({
       ask: session.ReportEvidenceAsk,
     ) => {
       net.asked.push(ask);
+      await net.evidenceWaits();
       if (net.down || net.evidenceDown) return down;
       const given = shownFor.get(run)?.charts.find(({ id }) => id === chart);
       assert.ok(given);

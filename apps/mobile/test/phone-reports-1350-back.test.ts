@@ -317,6 +317,41 @@ describe("back from a record", () => {
       );
     });
 
+    it(`${platform}: records go back once a slow later page fails, the rows long laid out (#1363)`, async () => {
+      const from = scrolls.length;
+      let fail = () => {};
+      const waits: Step = ({ props }) => {
+        const net = props.net as RecordsNet;
+        net.evidenceWaits = () =>
+          net.asked.length > 3
+            ? new Promise((done) => {
+                fail = done;
+              })
+            : Promise.resolve();
+      };
+      const seen: number[] = [];
+      const note: Step = () => void seen.push(scrolls.length - from);
+      await openCustom(
+        { net: { orders: many }, props: { openable } },
+        [
+          "View records behind Work orders",
+          "Show more",
+          scrolledTo(300),
+          "Sample job 3,",
+          cover,
+          laterPages("fail"),
+          waits,
+          uncover,
+          note,
+          () => fail(),
+          note,
+        ],
+        look,
+      );
+      assert.deepEqual(seen, [0, 1]);
+      assert.deepEqual(scrolls.at(-1), { y: 300, animated: false });
+    });
+
     it(`${platform}: another figure's records start at their top`, async () => {
       const from = scrolls.length;
       const page = await openCustom(

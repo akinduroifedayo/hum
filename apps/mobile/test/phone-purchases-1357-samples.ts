@@ -247,7 +247,7 @@ export const catalogue = (more: object = {}) => ({
   }),
   ...more,
 });
-const suggestion = {
+export const suggestion = {
   part_id: "part-1",
   storeroom_id: "room-1",
   part_bin_id: "bin-1",
@@ -458,7 +458,7 @@ export const allocations = (props: Record<string, unknown> = {}) =>
     refresh: nothing,
     ...props,
   });
-const drafting = (props: Record<string, unknown> = {}) =>
+export const drafting = (props: Record<string, unknown> = {}) =>
   screen("PurchaseDraftScreen.tsx", "PurchaseDraftScreen", {
     api: { preview, previewDirect: preview },
     parts: catalogue(),

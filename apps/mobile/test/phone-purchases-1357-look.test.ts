@@ -256,9 +256,12 @@ describe("the buttons of a purchase", () => {
   });
 
   it("outline Reject, in red words, beside a filled Approve", async () => {
-    for (const look of plain) {
+    for (const [state, look] of [
+      "record, waiting for this person",
+      "split order, a reason written",
+    ].flatMap((state) => plain.map((look) => [state, look] as const))) {
       const colors = humTheme[look.scheme];
-      const drawn = await open("record, waiting for this person", look);
+      const drawn = await open(state, look);
       const bar = barOf(drawn);
       assert.deepEqual(
         presses(drawn)
@@ -266,6 +269,7 @@ describe("the buttons of a purchase", () => {
           .map(nameOf),
         [w.approve, w.reject],
       );
+      assert.deepEqual(filled(drawn, look.scheme), [w.approve]);
       const reject = pressed(drawn, w.reject);
       const { borderWidth, borderColor } = styleOf(reject);
       assert.deepEqual([borderWidth, borderColor], [1, colors.hairlineStrong]);

@@ -19,6 +19,7 @@ import {
   shipment,
   transferClient,
 } from "./phone-parts-1356-samples-moves.ts";
+import { at as purchaseAt } from "./phone-purchases-1357-draw.ts";
 import {
   line,
   list,
@@ -48,6 +49,8 @@ function windows() {
       return h("View", props.visible === false ? {} : props);
     },
     isUp: () => last.visible !== false,
+    /** A swipe down on an iPhone, or Android's own Back. */
+    back: () => (last.onRequestClose as () => void)(),
     gone() {
       assert.equal(last.visible, false, "the window is still up");
       (last.onDismiss as () => void)();
@@ -56,7 +59,7 @@ function windows() {
 }
 
 /** A part, opened from an asset's spare parts. */
-async function partOn(platform: (typeof platforms)[number]) {
+function partOn(platform: (typeof platforms)[number], prints = true) {
   const did: string[] = [];
   const { gone, isUp, Modal } = windows();
   const screen = at(
@@ -73,28 +76,37 @@ async function partOn(platform: (typeof platforms)[number]) {
       auditAccess: audit,
       backLabel: "Asset",
       onClose: () => did.push("closed"),
-      onPrintLabel: ([label]: { name: string }[]) =>
-        did.push(`the label of ${label?.name}`),
+      onPrintLabel: prints
+        ? ([label]: { name: string }[]) =>
+            did.push(`the label of ${label?.name}`)
+        : undefined,
       onSignedOut: () => {},
     },
     { platform, extra: { Modal } },
   );
-  tap(await screen.show(), "QR label");
-  screen.now();
-  return { did, gone, isUp };
+  return { did, gone, isUp, screen };
+}
+async function labelOn(platform: (typeof platforms)[number]) {
+  const part = partOn(platform);
+  tap(await part.screen.show(), "QR label");
+  part.screen.now();
+  return part;
 }
 
 describe("a label printed from a part", () => {
   it("opens on an iPhone once the part's window has gone", async () => {
-    const { did, gone, isUp } = await partOn("ios");
+    const { did, gone, isUp, screen } = await labelOn("ios");
     assert.equal(isUp(), false);
     assert.deepEqual(did, []);
     gone();
     assert.deepEqual(did, ["closed", "the label of Oil filter"]);
+    // The asset's parts keep it, to open the next part in.
+    screen.now();
+    assert.equal(isUp(), true);
   });
 
   it("opens over the part on Android", async () => {
-    const { did, isUp } = await partOn("android");
+    const { did, isUp } = await labelOn("android");
     assert.equal(isUp(), true);
     assert.deepEqual(did, ["the label of Oil filter"]);
   });
@@ -116,6 +128,14 @@ const leaveFor = (over: { current: WindowHandle | null }, did: string[]) => {
   assert.ok(over.current);
   return over.current.dismiss(() => did.push("the notification opens"));
 };
+
+it("a part offers no label where none can be printed", async () => {
+  for (const platform of platforms) {
+    const drawn = heard(await partOn(platform, false).screen.show());
+    assert.ok(drawn.includes("# Oil filter"), drawn.join(" | "));
+    assert.ok(!drawn.includes("[QR label]"), platform);
+  }
+});
 
 describe("a window that a pressed notification finds open", () => {
   for (const platform of platforms) {
@@ -185,7 +205,22 @@ describe("a window that a pressed notification finds open", () => {
       assert.equal(leaveFor(over, did), false);
       shown.show();
       assert.equal(native.isUp(), true);
+      native.back();
       assert.deepEqual(did, []);
+    });
+
+    it(`${platform}: a purchase closes by hand too`, async () => {
+      const did: string[] = [];
+      const native = windows();
+      const shown = notice(
+        list(),
+        null,
+        { onClose: () => did.push("closed") },
+        { Modal: native.Modal },
+      )(platform);
+      await settle(shown);
+      native.back();
+      assert.deepEqual(did, ["closed"]);
     });
 
     it(`${platform}: a transfer leaves first`, async () => {
@@ -199,6 +234,17 @@ describe("a window that a pressed notification finds open", () => {
       assert.equal(leaveFor(over, did), true);
       screen.now();
       leaves(did, native);
+    });
+
+    it(`${platform}: a transfer closes by hand too`, async () => {
+      const did: string[] = [];
+      const native = windows();
+      await kept(onNotice({}, { onClose: () => did.push("closed") }), {
+        platform,
+        extra: { Modal: native.Modal },
+      });
+      native.back();
+      assert.deepEqual(did, ["closed"]);
     });
 
     it(`${platform}: a transfer stays while it is sent`, async () => {
@@ -278,11 +324,27 @@ describe("a pressed notification", () => {
     assert.deepEqual(stays, []);
   });
 
+  it("is all that makes a window leave", () => {
+    let asked = 0;
+    const { opens } = pressed({ dismiss: () => Boolean(++asked) });
+    assert.equal(opens(null), "nothing");
+    assert.equal(asked, 0);
+  });
+
   it("is dropped when the window has to stay", () => {
     const { opens, stays } = pressed({ dismiss: () => false });
     assert.equal(opens({ opens: "a part" }), "nothing");
     assert.deepEqual(stays, ["dropped"]);
   });
+});
+
+it("a purchase window that makes way for nothing is simply up", () => {
+  const { isUp, Modal } = windows();
+  purchaseAt("PurchasePage.tsx", "PurchaseWindow", { extra: { Modal } })({
+    onBack: () => {},
+    children: h("View"),
+  });
+  assert.equal(isUp(), true);
 });
 
 it("gives the shell's windows their place", () => {
