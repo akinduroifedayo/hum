@@ -24,6 +24,7 @@ import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { flagText, meterDate, meterIcon, readingText } from "../meters/copy.ts";
 import { noneConfirmed } from "../meters/view.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
+import { SheetScrollView } from "../shell/DetentSheet";
 import { Icon } from "../shell/icons";
 import { largeTextScale, wholeWordScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
@@ -68,6 +69,7 @@ import {
 } from "./route-run-view.ts";
 import {
   EntryField,
+  FieldWithButton,
   Indent,
   StepBones,
   StepButton,
@@ -746,7 +748,7 @@ export function CheckpointScreen({
         })}
       >
         {(clearance) => (
-          <ScrollView
+          <SheetScrollView
             ref={scroll}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets={ios}
@@ -900,7 +902,7 @@ export function CheckpointScreen({
             {large && screen.activity ? (
               <ActivityLink row {...screen.activity} />
             ) : null}
-          </ScrollView>
+          </SheetScrollView>
         )}
       </PinnedBarScope>
     </View>
@@ -1013,7 +1015,7 @@ function MeterRow({
       onLayout={(event) => onLayout(event.nativeEvent.layout.y)}
       control={
         view ? (
-          <>
+          <FieldWithButton>
             <EntryField
               label={checklistCopy.readingLabel(name, view.meter.unit)}
               unit={view.meter.unit}
@@ -1049,7 +1051,7 @@ function MeterRow({
               </StepNote>
             ) : null}
             <StepButton label={checklistCopy.saveReading} onPress={commit} />
-          </>
+          </FieldWithButton>
         ) : null
       }
       noted={!!error || !!pending || !!reading.refused}

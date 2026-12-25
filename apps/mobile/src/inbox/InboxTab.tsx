@@ -74,7 +74,11 @@ import { largeTextScale } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
-import { ChoiceCard, ChoiceRow } from "../work-orders/step-blocks";
+import {
+  ChoiceCard,
+  ChoiceRow,
+  FieldWithButton,
+} from "../work-orders/step-blocks";
 import {
   clashTitle,
   inboxCopy as copy,
@@ -1099,85 +1103,87 @@ function LateSheet({
         </Panel>
       ) : rejecting ? (
         <View style={styles.form}>
-          <Field
-            label={reasonLabel}
-            multiline
-            value={reason}
-            onChangeText={setReason}
-            error={error ?? undefined}
-            help={
-              reasonLength >= REJECT_COUNTER_FROM
-                ? copy.reasonCount(reasonLength, MAX_REJECT_REASON_LENGTH)
-                : undefined
-            }
-          />
-          {isMovement ? (
-            <SegmentedField
-              label={
-                stock?.targetLabel ??
-                partText("session.part-issue.rechargeTarget")
+          <FieldWithButton>
+            <Field
+              label={reasonLabel}
+              multiline
+              value={reason}
+              onChangeText={setReason}
+              error={error ?? undefined}
+              help={
+                reasonLength >= REJECT_COUNTER_FROM
+                  ? copy.reasonCount(reasonLength, MAX_REJECT_REASON_LENGTH)
+                  : undefined
               }
-              choices={[
-                {
-                  value: "centre",
-                  label: partText("session.part-issue.centre"),
-                },
-                {
-                  value: "asset",
-                  label: partText("session.part-issue.asset"),
-                },
-              ]}
-              value={charge}
-              onChange={(next) => {
-                setCharge(next);
-                setTarget("");
+            />
+            {isMovement ? (
+              <SegmentedField
+                label={
+                  stock?.targetLabel ??
+                  partText("session.part-issue.rechargeTarget")
+                }
+                choices={[
+                  {
+                    value: "centre",
+                    label: partText("session.part-issue.centre"),
+                  },
+                  {
+                    value: "asset",
+                    label: partText("session.part-issue.asset"),
+                  },
+                ]}
+                value={charge}
+                onChange={(next) => {
+                  setCharge(next);
+                  setTarget("");
+                }}
+              />
+            ) : null}
+            {isMovement && charge === "centre" ? (
+              <Field
+                label={partText("session.part-issue.centre")}
+                value={target}
+                onChangeText={setTarget}
+                autoCorrect={false}
+              />
+            ) : isMovement && charge === "asset" ? (
+              <>
+                <SearchField
+                  label={partText("session.part-issue.asset")}
+                  value={assetQuery}
+                  onChangeText={setAssetQuery}
+                />
+                {assets.length > 0 ? (
+                  <ChoiceCard label={partText("session.part-issue.asset")}>
+                    {assets.map(({ id, name }) => (
+                      <ChoiceRow
+                        key={id}
+                        label={name}
+                        chosen={target === id}
+                        onPress={() => setTarget(id)}
+                      />
+                    ))}
+                  </ChoiceCard>
+                ) : null}
+              </>
+            ) : null}
+            <ItemButton
+              label={copy.rejectEntry}
+              tone="danger"
+              disabled={isMovement && (!!problem || !recharge)}
+              onPress={() => {
+                setTried(true);
+                if (problem || (isMovement && !recharge)) return;
+                actions.decide(item, {
+                  kind: "reject",
+                  reason,
+                  ...(recharge && { recharge }),
+                });
+                // A refused stock settlement returns to this draft when sync clears the pending decision.
+                if (!isMovement) onDone();
               }}
             />
-          ) : null}
-          {isMovement && charge === "centre" ? (
-            <Field
-              label={partText("session.part-issue.centre")}
-              value={target}
-              onChangeText={setTarget}
-              autoCorrect={false}
-            />
-          ) : isMovement && charge === "asset" ? (
-            <>
-              <SearchField
-                label={partText("session.part-issue.asset")}
-                value={assetQuery}
-                onChangeText={setAssetQuery}
-              />
-              {assets.length > 0 ? (
-                <ChoiceCard label={partText("session.part-issue.asset")}>
-                  {assets.map(({ id, name }) => (
-                    <ChoiceRow
-                      key={id}
-                      label={name}
-                      chosen={target === id}
-                      onPress={() => setTarget(id)}
-                    />
-                  ))}
-                </ChoiceCard>
-              ) : null}
-            </>
-          ) : null}
-          <ItemButton
-            label={copy.rejectEntry}
-            tone="danger"
-            disabled={isMovement && (!!problem || !recharge)}
-            onPress={() => {
-              setTried(true);
-              if (problem || (isMovement && !recharge)) return;
-              actions.decide(item, {
-                kind: "reject",
-                reason,
-                ...(recharge && { recharge }),
-              });
-              // A refused stock settlement returns to this draft when sync clears the pending decision.
-              if (!isMovement) onDone();
-            }}
-          />
+          </FieldWithButton>
           <TextButton
             align="stretch"
             label={copy.cancel}
@@ -1705,27 +1711,29 @@ function ClashSheet({
         />
       ) : (
         <View style={styles.form}>
-          <Field
-            label={field}
-            value={text}
-            onChangeText={(next) => {
-              setText(next);
-              setProblem(null);
-            }}
-            autoCorrect={false}
-            placeholder={
-              kind === "date"
-                ? t("mobile.inbox.InboxTab.CorrectedField.placeholder")
-                : undefined
-            }
-            error={problem ?? undefined}
-            help={copy.correctedHelp}
-          />
-          <ItemButton
-            label={copy.saveCorrected}
-            tone="primary"
-            onPress={save}
-          />
+          <FieldWithButton>
+            <Field
+              label={field}
+              value={text}
+              onChangeText={(next) => {
+                setText(next);
+                setProblem(null);
+              }}
+              autoCorrect={false}
+              placeholder={
+                kind === "date"
+                  ? t("mobile.inbox.InboxTab.CorrectedField.placeholder")
+                  : undefined
+              }
+              error={problem ?? undefined}
+              help={copy.correctedHelp}
+            />
+            <ItemButton
+              label={copy.saveCorrected}
+              tone="primary"
+              onPress={save}
+            />
+          </FieldWithButton>
           <TextButton
             align="stretch"
             label={copy.cancel}

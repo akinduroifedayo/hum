@@ -46,6 +46,7 @@ import {
   Answer,
   AnswerPair,
   EntryField,
+  FieldWithButton,
   Indent,
   StepBones,
   StepButton,
@@ -650,7 +651,7 @@ function ChecklistRow({
             })}
           </AnswerPair>
         ) : (
-          <>
+          <FieldWithButton>
             {step.kind === "reading" ? (
               <>
                 <EntryField
@@ -701,7 +702,7 @@ function ChecklistRow({
               disabled={!input.trim() && !step.required}
               onPress={saveText}
             />
-          </>
+          </FieldWithButton>
         )
       }
       noted={
