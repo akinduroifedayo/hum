@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
 import { forms } from "./form-cases-1363.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
+
+// A page that Hum didn't answer keeps asking it on a timer.
+mock.timers.enable({ apis: ["setInterval"] });
 
 // Every way out of a form asks before it drops what was typed (#1363).
 
@@ -20,37 +23,58 @@ const each = async (
   const { exits, closed } = await openForm(form, look);
   const ways = Object.keys(exits());
   assert.ok(ways.length > 0 && !closed());
+  if (look.platform === "android")
+    assert.ok(
+      ways.some((exit) => exit.includes("Back")),
+      "Android Back does nothing",
+    );
   for (const exit of ways) {
     const opened = await openForm(form, look);
     await way(opened, () => opened.exits()[exit]?.(), exit);
   }
 };
 
+const asks = (body: string, closed: () => boolean, exit: string) => {
+  assert.ok(!closed(), `${exit} closed it`);
+  assert.deepEqual(
+    asked.map(({ title, body }) => [title, body]),
+    [["Discard your changes?", body]],
+    exit,
+  );
+  answer("Keep editing");
+  assert.ok(!closed());
+  answer("Discard");
+  assert.ok(closed(), `${exit} left it open`);
+};
+const closesAtOnce = (closed: () => boolean, exit: string) => {
+  assert.deepEqual(asked, [], exit);
+  assert.ok(closed(), `${exit} left it open`);
+};
+
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
     for (const [name, form] of Object.entries(forms)) {
+      const { send, elsewhere, unanswered } = form;
       it(`${name}, ${platform}, changed`, () =>
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
           await form.change(screen);
+          await screen.redraw();
           leave();
-          assert.ok(!closed(), `${exit} closed it`);
-          assert.deepEqual(
-            asked.map(({ title, body }) => [title, body]),
-            [["Discard your changes?", form.body]],
-            exit,
-          );
-          answer("Keep editing");
-          assert.ok(!closed());
-          answer("Discard");
-          assert.ok(closed(), `${exit} left it open`);
+          asks(form.body, closed, exit);
         }));
       it(`${name}, ${platform}, untouched`, () =>
-        each(form, { platform }, async ({ closed }, leave, exit) => {
+        each(form, { platform }, async ({ screen, closed }, leave, exit) => {
+          await screen.redraw();
           leave();
-          assert.deepEqual(asked, [], exit);
-          assert.ok(closed(), `${exit} left it open`);
+          closesAtOnce(closed, exit);
         }));
-      const { send } = form;
+      if (elsewhere)
+        it(`${name}, ${platform}, untouched while someone else changed it`, () =>
+          each(form, { platform }, async ({ screen, closed }, leave, exit) => {
+            await screen.with(elsewhere);
+            leave();
+            closesAtOnce(closed, exit);
+          }));
       if (send)
         it(`${name}, ${platform}, being saved`, () =>
           each(form, { platform }, async ({ screen }, leave, exit) => {
@@ -59,5 +83,26 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
             leave();
             assert.deepEqual(asked, [], exit);
           }));
+      if (!unanswered) continue;
+      const unknown = { ...form, given: unanswered.props };
+      // What was sent may be saved: only a change since is surely lost.
+      it(`${name}, ${platform}, sent with no answer`, () =>
+        each(unknown, { platform }, async ({ screen, closed }, leave, exit) => {
+          await form.change(screen);
+          await unanswered.send(screen);
+          await screen.redraw();
+          leave();
+          closesAtOnce(closed, exit);
+        }));
+      const { again, body = form.body } = unanswered;
+      if (!again) continue;
+      it(`${name}, ${platform}, changed after no answer`, () =>
+        each(unknown, { platform }, async ({ screen, closed }, leave, exit) => {
+          await form.change(screen);
+          await unanswered.send(screen);
+          await again(screen);
+          leave();
+          asks(body, closed, exit);
+        }));
     }
 });

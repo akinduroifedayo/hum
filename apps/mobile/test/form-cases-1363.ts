@@ -3,9 +3,15 @@ import * as session from "@hum/session";
 import type { FormCase, Screen } from "./form-exits-1363.ts";
 import { assets, tank, tankType } from "./phone-record-scene.ts";
 import { mine, request } from "./phone-requests-1358-samples.ts";
-import { answers, SERVER, SITE } from "./phone-settings-1361-draw.ts";
+import {
+  answers,
+  chooseDay,
+  SERVER,
+  SITE,
+} from "./phone-settings-1361-draw.ts";
 import { aiRoutes, labourRoutes, luis } from "./phone-settings-1361-samples.ts";
 import { conveyor } from "./phone-settings-1361-types.ts";
+import { view as drafted } from "./pm-draft-samples.ts";
 
 // The phone's forms of #1363, with invented records, and what a person changes.
 
@@ -15,10 +21,16 @@ const never = () => new Promise<never>(() => {});
 const nothing = () => {};
 /** Hum, which takes every call and answers none. */
 const api = new Proxy({}, { get: () => never });
+/** No answer came, and the phone stopped waiting. */
+const lost = async () => ({ kind: "unreachable" });
+const lostApi = new Proxy({}, { get: () => lost });
 
 const type = (label: string, text: string) => (screen: Screen) =>
   screen.type(label, text);
-const tap = (label: string) => (screen: Screen) => screen.tap(label);
+const tap =
+  (...labels: string[]) =>
+  (screen: Screen) =>
+    screen.tap(...labels);
 
 const omar = {
   id: "p-9",
@@ -26,12 +38,96 @@ const omar = {
   initials: "OH",
   company_role: null,
   sites: [
-    { id: "s-1", code: "D02", name: "Dallas Plant 02", roles: ["Planner"] },
+    {
+      id: "s-1",
+      code: "D02",
+      name: "Dallas Plant 02",
+      roles: ["Planner"],
+      may_edit: true,
+    },
   ],
   addable_sites: [],
+  access: "active",
+  may_edit_company_role: false,
   sign_in_sites: ["s-1"],
 } as unknown as PersonDetail;
 
+const technician = `Technician, ${session.ROLE_SUMMARIES.Technician}`;
+const people = {
+  detail: async () => ({ kind: "ok", value: omar }),
+  mailOn: async () => false,
+};
+const told = Object.fromEntries(
+  [
+    "onRefused",
+    "onUnreachable",
+    "onChanged",
+    "onPerson",
+    "onRestored",
+    "onLost",
+    "onBack",
+  ].map((name) => [name, nothing]),
+);
+const week = {
+  weekStart: "2026-12-07",
+  orders: [],
+  shifts: [
+    {
+      id: "sh-1",
+      site_id: "s-1",
+      name: "Day shift",
+      start_time: "06:00",
+      end_time: "18:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4],
+      cycle_pattern: null,
+      effective_on: "2026-11-30",
+      archived_at: null,
+      version: 1,
+    },
+  ],
+  crews: [],
+} as const;
+/** Hum's proposal for the week, open at its one work order. */
+const placement = (start_time: string | null) => ({
+  kind: "open",
+  proposal: {
+    rows: [
+      {
+        order: {
+          id: "wo-1",
+          code: "WO-1042",
+          title: "Oil the chain",
+          status: "planned",
+          estimated_hours: 2,
+          assignee_ids: [],
+          readiness: [],
+        },
+        day: "2026-12-07",
+        shift_id: "sh-1",
+        crew_id: null,
+        reason: null,
+        lead_id: null,
+        start_time,
+        preview: { ok: false, reason: "past_day" },
+        warnings: [],
+        valid: true,
+      },
+    ],
+    leftInBacklog: [],
+    totals: [],
+  },
+  left: [],
+  held: [],
+  flags: {},
+  edited: false,
+  editing: "wo-1",
+  confirming: false,
+  confirmFailed: false,
+  askDiscard: false,
+  reason: "",
+  reasonProblem: null,
+});
 const meter = {
   id: "m-1",
   name: "Run hours",
@@ -67,6 +163,12 @@ const pms = {
   online: true,
   timeZone: "UTC",
 };
+const belt = {
+  part_id: "7f0c5a52-3e0b-4c1f-8a53-2d9f1b6c4e10",
+  part_code: "PT-1",
+  name: "Belt",
+  stock_unit: "each",
+};
 const pm = { id: "pm-1", title: "Monthly belt check", meter: null };
 const pmEntry = {
   node: { pm },
@@ -78,16 +180,22 @@ const categories = [
   { key: "travel", name: "Travel", multiplier: "1", retired_at: null },
 ];
 const entry = {
-  id: "t-1",
+  timeId: "t-1",
+  costId: "0b6f7c1e-5d0a-4c57-9f0e-1a2b3c4d5e6f",
   categoryKey: "normal",
   categoryName: "Normal",
   multiplier: "1",
   personName: "Luis Ortega",
   ms: 3_600_000,
+  corrections: [],
 };
+const time = (correct: () => Promise<unknown>) => ({
+  read: async () => ({ status: "ready", entries: [entry] }),
+  correct,
+});
 const correction = {
   key: "k-1",
-  fix: { id: "c-1", costId: "c-1" },
+  fix: { id: "c-1", costId: "0b6f7c1e-5d0a-4c57-9f0e-1a2b3c4d5e6f" },
   draft: {
     description: "Crane hire",
     amount: "400",
@@ -95,6 +203,75 @@ const correction = {
     reason: "",
   },
 };
+const planning = {
+  api,
+  schedule: { people: [], crews: [], shifts: [] },
+  onSaved: nothing,
+};
+const planned = {
+  status: "planned",
+  lead_id: null,
+  crew_id: "cr-1",
+  day: null,
+  shift_id: null,
+  start_time: null,
+};
+/** Hum reviews the change, and never says whether it saved it. */
+const recoveryApi = {
+  review: async () => ({
+    kind: "ok",
+    value: {
+      rows: [
+        {
+          work_order: { id: "wo-1", number: "WO-7", title: "Oil", version: 1 },
+          before: planned,
+          after: { ...planned, crew_id: null },
+          problem: null,
+          after_window: false,
+          outside_baseline: false,
+          needs_reason: false,
+          unmet: [],
+        },
+      ],
+      loads: [],
+    },
+  }),
+  confirm: lost,
+};
+/** One work order still Approved, which Hum moves to Planned when asked. */
+const planFirstApi = () => {
+  let status = "approved";
+  const row = (kind: string) => ({
+    work_order: { id: "wo-1", number: "WO-7", title: "Oil", version: 1 },
+    before: { ...planned, status },
+    after: { ...planned, status: kind === "plan" ? "planned" : "scheduled" },
+    problem:
+      kind === "edit" && status === "approved" ? "Not Planned yet" : null,
+    after_window: false,
+    outside_baseline: false,
+    needs_reason: false,
+    unmet: [],
+  });
+  return {
+    review: async ({ change }: { change: { kind: string } }) => ({
+      kind: "ok",
+      value: { rows: [row(change.kind)], loads: [] },
+    }),
+    confirm: async () => {
+      status = "planned";
+      return { kind: "ok", value: { saved: 1 } };
+    },
+  };
+};
+const corrected = (amount: string) => ({
+  ...correction,
+  draft: {
+    ...correction.draft,
+    amount,
+    categoryKey: "hire",
+    reason: "Invoice",
+  },
+});
 const flag = {
   id: "f-1",
   name: "Unlabelled pump",
@@ -171,6 +348,30 @@ const documents = {
   owner: listed,
   workOrder: listed,
   pm: listed,
+  start: lost,
+};
+// Node has a File of its own, so the phone's stands in for it everywhere.
+Object.assign(globalThis, {
+  File: class {
+    exists = false;
+  },
+});
+/** The phone's own file picker, which always finds the same file. */
+const picker = {
+  DocumentPicker: {
+    getDocumentAsync: async () => ({
+      assets: [
+        {
+          uri: "file:///pump.jpg",
+          name: "pump.jpg",
+          size: 3,
+          mimeType: "image/jpeg",
+        },
+      ],
+    }),
+  },
+  readPart: async () => new Uint8Array(3),
+  prepareDocument: async () => ({ meta: { part_size: 3 }, hashes: [] }),
 };
 const documentAccess = {
   api: documents,
@@ -181,6 +382,49 @@ const documentAccess = {
     rolesAt: { DP02: ["Planner"] },
     companyRole: null,
   },
+};
+const manual = {
+  id: "d-1",
+  title: "Pump manual",
+  owner: { kind: "location", id: "l-1", name: "Packing hall" },
+  archived_at: null,
+  keep_on_phones: false,
+};
+const manualFile = {
+  id: "v-1",
+  number: 1,
+  file_name: "pump.pdf",
+  mime_type: "application/pdf",
+  byte_size: 3,
+  created_by_name: "Ana Ruiz",
+};
+/** A list with one document in it, and no answer to a note about it. */
+const manuals = {
+  ...documents,
+  owner: async () => ({
+    kind: "ok",
+    value: {
+      ...held,
+      count: 1,
+      groups: [
+        {
+          source: "location",
+          documents: [{ ...manual, newest: manualFile, open_notes: 0 }],
+        },
+      ],
+    },
+  }),
+  detail: async () => ({
+    kind: "ok",
+    value: {
+      ...manual,
+      versions: [manualFile],
+      notes: [],
+      powers,
+      max_file_bytes: 1_000_000,
+    },
+  }),
+  note: lost,
 };
 /** One object, as the page asks again when it changes. */
 const pictures = {
@@ -213,31 +457,43 @@ export const forms: Record<string, FormCase> = {
       );
     },
     body: NEW,
+    unanswered: {
+      props: { api: lostApi, onUnreachable: nothing },
+      send: async (screen) => {
+        await screen.type("Email", "grace@example.com");
+        await screen.tap(
+          `Planner, ${session.ROLE_SUMMARIES.Planner}`,
+          "Add person",
+        );
+      },
+      again: type("Email", "g.mensah@example.com"),
+      body: edits("Grace Mensah"),
+    },
   },
   "Change roles": {
-    file: "people/RolesSheet.tsx",
-    name: "RolesSheet",
-    props: (onClose) => ({
-      person: omar,
-      edit: session.openRoleEdit(omar, { scope: "site", site_id: "s-1" }),
+    file: "people/PersonScreen.tsx",
+    name: "PersonScreen",
+    props: () => ({
+      id: omar.id,
+      row: null,
+      site: { id: "s-1", time_zone: "UTC" },
+      server: SERVER,
+      organisation: "Northfield Foods",
+      api: { ...people, changeRoles: never },
       live: true,
-      busy: false,
-      onEdit: nothing,
-      onSave: nothing,
-      onClose,
+      memory: { people: new Map(), mail: null },
+      ...told,
     }),
-    change: (screen) =>
-      screen.with({
-        edit: {
-          scope: "site",
-          site_id: "s-1",
-          adding: false,
-          from: ["Planner"],
-          roles: ["Planner", "Technician"],
-        },
-      }),
-    send: (screen) => screen.with({ busy: true }),
+    start: tap("Dallas Plant 02, Planner"),
+    field: technician,
+    change: tap(technician),
     body: edits("Omar Haddad"),
+    send: tap("Save"),
+    unanswered: {
+      props: { api: { ...people, changeRoles: lost } },
+      send: tap("Save"),
+      again: tap(`Planner, ${session.ROLE_SUMMARIES.Planner}`),
+    },
   },
   "New asset type": {
     file: "asset-types/NewTypeSheet.tsx",
@@ -253,6 +509,12 @@ export const forms: Record<string, FormCase> = {
     change: (screen) => screen.type("Asset type name", "Bottle filler"),
     send: (screen) => screen.tap("Create"),
     body: NEW,
+    unanswered: {
+      props: { api: lostApi, onUnreachable: nothing },
+      send: tap("Create"),
+      again: type("Asset type name", "Bottle filling line"),
+      body: edits("Bottle filler"),
+    },
   },
   "Edit type": {
     file: "asset-types/NewTypeSheet.tsx",
@@ -268,6 +530,13 @@ export const forms: Record<string, FormCase> = {
     change: (screen) => screen.type("Asset type name", "Belt conveyor"),
     send: (screen) => screen.tap("Save"),
     body: edits("Conveyor"),
+    elsewhere: { editing: { ...conveyor, name: "Belt line", drawing: null } },
+    unanswered: {
+      props: { run: lost },
+      send: tap("Save"),
+      again: type("Asset type name", "Belt"),
+      body: edits("Conveyor"),
+    },
   },
   "Add field": {
     file: "asset-types/FieldSheet.tsx",
@@ -282,6 +551,12 @@ export const forms: Record<string, FormCase> = {
     change: (screen) => screen.type("Field name", "Belt length"),
     send: (screen) => screen.tap("Add"),
     body: NEW,
+    unanswered: {
+      props: { run: lost },
+      send: tap("Add"),
+      again: type("Field name", "Belt width"),
+      body: edits("Belt length"),
+    },
   },
   "Edit field": {
     file: "asset-types/FieldSheet.tsx",
@@ -297,6 +572,12 @@ export const forms: Record<string, FormCase> = {
     change: (screen) => screen.tap("Move choice 1 down"),
     send: (screen) => screen.tap("Save"),
     body: edits("Drive"),
+    unanswered: {
+      props: { run: lost },
+      send: tap("Save"),
+      again: type("Field name", "Motor"),
+      body: edits("Drive"),
+    },
   },
   "Default criticality": {
     file: "asset-types/CriticalitySheet.tsx",
@@ -311,6 +592,18 @@ export const forms: Record<string, FormCase> = {
     send: tap("Save"),
     change: tap("Safety, 1"),
     body: edits("Conveyor"),
+    elsewhere: {
+      type: {
+        ...conveyor,
+        defaults: { safety: 5, production: 5, quality: 5, lead_time: 5 },
+      },
+    },
+    unanswered: {
+      props: { run: lost },
+      send: tap("Save"),
+      again: tap("Safety, 5"),
+      body: edits("Conveyor"),
+    },
   },
   "Reject a proposal": {
     file: "agent-proposals/RejectSheet.tsx",
@@ -343,6 +636,7 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Name *", "Rinse pump"),
     body: NEW,
+    elsewhere: { locationId: "l1" },
   },
   "Edit asset": {
     file: "assets/AssetForm.tsx",
@@ -360,6 +654,10 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Model", "RP-1"),
     body: edits(tank.name),
+    elsewhere: {
+      asset: { ...tank, name: "Rinse tank", make: "Alfa Laval" },
+      locationId: "l1",
+    },
   },
   "Score criticality": {
     file: "assets/ScoreSheet.tsx",
@@ -373,6 +671,7 @@ export const forms: Record<string, FormCase> = {
     }),
     change: tap("Safety, 5"),
     body: edits(tank.name),
+    elsewhere: { asset: { ...tank, name: "Rinse tank", criticality: null } },
   },
   "Change state": {
     file: "assets/Lifecycle.tsx",
@@ -387,6 +686,7 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Reason (optional)", "Seal leaking"),
     body: NEW,
+    elsewhere: { asset: { ...tank, state: "standby" } },
   },
   Retire: {
     file: "assets/Lifecycle.tsx",
@@ -439,6 +739,7 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Name", "Packing"),
     body: edits("Packing hall"),
+    elsewhere: { location: { name: "Packing hall 2", code: "L-1" } },
   },
   "Edit code": {
     file: "labels/EditCode.tsx",
@@ -451,6 +752,9 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Code", "P-5"),
     body: edits("Rinse pump"),
+    elsewhere: {
+      record: { id: "a-1", kind: "asset", name: "Rinse pump", code: "P-9" },
+    },
   },
   "Meter rollover": {
     file: "meters/MeterSheets.tsx",
@@ -463,6 +767,19 @@ export const forms: Record<string, FormCase> = {
     }),
     change: tap("Replacement"),
     body: NEW,
+    send: async (screen) => {
+      await screen.type("Old meter’s final reading, h", "40");
+      await screen.type("New meter’s start reading, h", "0");
+      await screen.tap("Record");
+    },
+    unanswered: {
+      props: { context: { ...meters, api: lostApi } },
+      send: async (screen) => {
+        await screen.type("Old meter’s final reading, h", "40");
+        await screen.type("New meter’s start reading, h", "0");
+        await screen.tap("Record");
+      },
+    },
   },
   "Void a reading": {
     file: "meters/MeterSheets.tsx",
@@ -476,6 +793,10 @@ export const forms: Record<string, FormCase> = {
     send: tap("Void"),
     change: type("Reason", "Typed twice"),
     body: NEW,
+    unanswered: {
+      props: { context: { ...meters, api: lostApi } },
+      send: tap("Void"),
+    },
   },
   "Edit meter": {
     file: "meters/MeterSheets.tsx",
@@ -490,6 +811,10 @@ export const forms: Record<string, FormCase> = {
     send: tap("Save"),
     change: type("Name", "Hours"),
     body: edits("Run hours"),
+    unanswered: {
+      props: { context: { ...meters, api: lostApi } },
+      send: tap("Save"),
+    },
   },
   "Record readings": {
     file: "meters/RecordReadingsSheet.tsx",
@@ -510,12 +835,18 @@ export const forms: Record<string, FormCase> = {
     send: tap("Save view"),
     change: type("View name", "Late this week"),
     body: NEW,
+    unanswered: {
+      props: { views: { api: lostApi } },
+      send: tap("Save view"),
+      again: type("View name", "Late"),
+      body: edits("Late this week"),
+    },
   },
   "Recovery plan": {
     file: "pm-compliance/RecoveryPlanSheet.tsx",
     name: "RecoveryPlanSheet",
     props: (onClose) => ({
-      planning: { api, schedule: { people: [], crews: [], shifts: [] } },
+      planning,
       ids: ["wo-1"],
       timeZone: "UTC",
       online: true,
@@ -527,6 +858,43 @@ export const forms: Record<string, FormCase> = {
       await screen.tap("No crew");
     },
     body: NEW,
+    unanswered: {
+      props: { planning: { ...planning, api: recoveryApi } },
+      send: (screen) => screen.tap("Review changes", "Save 1 change", "Back"),
+      again: async (screen) => {
+        await screen.tap("Lead, Leave as it is");
+        await screen.tap("No lead");
+      },
+      body: edits("PM work needing attention"),
+    },
+  },
+  "Recovery plan, once its work is Planned": {
+    file: "pm-compliance/RecoveryPlanSheet.tsx",
+    name: "RecoveryPlanSheet",
+    props: (onClose) => ({
+      planning: {
+        ...planning,
+        api: planFirstApi(),
+        schedule: { ...planning.schedule, shifts: week.shifts },
+      },
+      ids: ["wo-1"],
+      timeZone: "UTC",
+      online: true,
+      onChanged: nothing,
+      onClose,
+    }),
+    change: async (screen) => {
+      await screen.tap("Day, Leave as it is");
+      chooseDay("2026-12-14");
+      await screen.with({});
+      await screen.tap(
+        "Shift, Pick a shift",
+        "Day shift, 06:00–18:00",
+        "Review changes",
+      );
+      await screen.tap("Move it to Planned first", "Save 1 change", "Back");
+    },
+    body: edits("PM work needing attention"),
   },
   "Name a backlog view": {
     file: "reports/ViewsSheet.tsx",
@@ -544,6 +912,17 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("View name", "Late this week"),
     body: NEW,
+    unanswered: {
+      props: {
+        api: {
+          list: async () => ({ kind: "ok", value: [] }),
+          save: lost,
+        },
+      },
+      send: tap("Save current Backlog view"),
+      again: type("View name", "Late"),
+      body: edits("Late this week"),
+    },
   },
   "Dismiss an interval change": {
     file: "pms/IntervalProposal.tsx",
@@ -561,6 +940,12 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Reason", "Too soon"),
     body: NEW,
+    unanswered: {
+      props: { data: { ...pms, api: lostApi } },
+      send: tap("Dismiss proposal"),
+      again: type("Reason", "Belt is new"),
+      body: edits("Reason"),
+    },
   },
   "Add a PM step": {
     file: "pms/PmContents.tsx",
@@ -588,17 +973,27 @@ export const forms: Record<string, FormCase> = {
     change: type("Section name", "Covers"),
     body: edits("Guards"),
   },
+  "Change a planned part": {
+    file: "pms/PmPlannedParts.tsx",
+    name: "PartsSetup",
+    props: () => ({
+      data: pms,
+      parts: [{ ...belt, quantity: "1" }],
+      refusal: null,
+      back: { label: "PM", onPress: nothing },
+      onChange: nothing,
+    }),
+    start: tap("Change"),
+    field: "Quantity · each",
+    change: type("Quantity, each", "2"),
+    body: NEW,
+  },
   "Choose a PM part": {
     file: "pms/PmPartChoice.tsx",
     name: "PmPartChoice",
     props: (onCancel) => ({
       data: pms,
-      initial: {
-        part_id: "pt-1",
-        part_code: "PT-1",
-        name: "Belt",
-        stock_unit: "each",
-      },
+      initial: belt,
       quantity: "1",
       onConfirm: nothing,
       onCancel,
@@ -620,6 +1015,12 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Reason (required)", "Line stopped"),
     body: NEW,
+    unanswered: {
+      props: { api: lostApi },
+      send: tap("Switch off"),
+      again: type("Reason (required)", "Line rebuilt"),
+      body: edits("Reason"),
+    },
   },
   "Skip a PM cycle": {
     file: "pms/parts.tsx",
@@ -641,19 +1042,52 @@ export const forms: Record<string, FormCase> = {
   },
   "Edit a drafted PM": {
     file: "pms/drafts/DraftReview.tsx",
-    name: "EditSheet",
-    props: (onClose) => ({
-      row: { key: "title", label: "Title" },
-      edit: { kind: "text", text: "Grease" },
-      error: null,
-      busy: false,
-      onChange: nothing,
-      onSave: nothing,
-      onClose,
+    name: "DraftReview",
+    props: () => ({
+      data: {
+        ...pms,
+        me: { id: "p-1", name: "Ana Ruiz" },
+        drafts: { decide: lost },
+        may: {},
+      },
+      initial: drafted,
+      form: {},
+      onClose: nothing,
+      onSaved: nothing,
+      onGone: nothing,
     }),
-    change: (screen) =>
-      screen.with({ edit: { kind: "text", text: "Grease bearings" } }),
+    start: tap("Edit Title"),
+    field: "Title",
+    change: type("Title", "Grease bearings"),
     body: edits("Title"),
+    unanswered: {
+      send: tap("Save"),
+      again: type("Title", "Grease the bearings"),
+    },
+  },
+  "Link a drafted PM's part": {
+    file: "pms/drafts/DraftPartChoice.tsx",
+    name: "DraftPartChoice",
+    props: () => ({
+      row: { key: "parts.1", label: "Part" },
+      view: {
+        ...drafted,
+        part_matches: { "parts.1": { ...belt, status: "matched" } },
+      },
+      data: pms,
+      busy: false,
+      may: true,
+      onConfirm: async () => "unreachable",
+    }),
+    start: tap("Confirm"),
+    field: "Quantity · each",
+    change: type("Quantity, each", "2"),
+    body: NEW,
+    unanswered: {
+      send: (screen) => screen.last("Confirm"),
+      again: type("Quantity, each", "3"),
+      body: edits("Belt"),
+    },
   },
   "Reject a drafted PM": {
     file: "pms/drafts/DraftReview.tsx",
@@ -695,6 +1129,24 @@ export const forms: Record<string, FormCase> = {
     change: type("Where is the whole kit now?", "Rack 2"),
     body: NEW,
   },
+  "Edit a drafted placement": {
+    file: "work-orders/DraftWeekSheet.tsx",
+    name: "DraftWeekSheet",
+    cancel: "Draft week",
+    props: (onClose) => ({
+      state: placement(null),
+      ctx: week,
+      people: [],
+      days: [{ day: "2026-12-07", label: "Mon 7", short: "7" }],
+      crews: [],
+      needsReason: false,
+      dispatch: ({ type }: { type: string }) => type === "edit" && onClose(),
+      onConfirm: nothing,
+    }),
+    change: type("Start time (optional)", "08:00"),
+    body: NEW,
+    elsewhere: { state: placement("07:00") },
+  },
   "Unlock a week": {
     file: "work-orders/WeekLockSheets.tsx",
     name: "UnlockWeekSheet",
@@ -709,6 +1161,14 @@ export const forms: Record<string, FormCase> = {
     }),
     change: type("Reason", "Line stopped"),
     body: NEW,
+    unanswered: {
+      send: async (screen) => {
+        await screen.tap("Unlock week");
+        await screen.with({ failed: true });
+      },
+      again: type("Reason", "Belt torn"),
+      body: edits("Reason"),
+    },
   },
   "Add another cost": {
     file: "work-orders/AddOtherCostSheet.tsx",
@@ -769,23 +1229,43 @@ export const forms: Record<string, FormCase> = {
         },
       }),
     body: NEW,
+    unanswered: {
+      props: {
+        api: { correctOther: async () => ({ kind: "offline" }) },
+        categories: [{ key: "hire", name: "Hire" }],
+      },
+      send: async (screen) => {
+        await screen.with({ correction: corrected("450.00") });
+        await screen.tap("Save correction");
+      },
+      again: (screen) => screen.with({ correction: corrected("475.00") }),
+      body: edits("Crane hire"),
+    },
   },
   "Correct time": {
     file: "cost/TimeEntries.tsx",
-    name: "CorrectTimeSheet",
-    props: (onClose) => ({
-      draft: { entry, category: "normal", reason: "" },
-      live: entry,
-      reading: false,
-      choices: categories,
+    name: "TimeEntries",
+    props: () => ({
+      api: time(never),
+      workOrderId: "wo-1",
+      refreshKey: "",
+      mayCorrect: true,
       online: true,
-      onDraft: nothing,
-      onSave: never,
-      onClose,
+      locked: false,
+      categories,
+      timeZone: "UTC",
+      onCorrected: nothing,
     }),
-    change: (screen) =>
-      screen.with({ draft: { entry, category: "travel", reason: "" } }),
+    start: tap("Correct category"),
+    field: "Reason",
+    change: type("Reason", "Drove to site"),
     body: NEW,
+    unanswered: {
+      props: { api: time(async () => ({ kind: "offline" })) },
+      send: tap("Travel", "Save correction"),
+      again: type("Reason", "Drove to the depot"),
+      body: edits("Luis Ortega · 1 h · Normal"),
+    },
   },
   "Flag equipment": {
     file: "flags/FlagsScreen.tsx",
@@ -817,6 +1297,12 @@ export const forms: Record<string, FormCase> = {
     field: "Note (optional)",
     change: type("Note (optional)", "By the door"),
     body: edits("Unlabelled pump"),
+    elsewhere: {
+      data: {
+        ...flags,
+        flags: [{ ...flag, name: "Old pump", location_id: "l2", note: "Wet" }],
+      },
+    },
   },
   "Dismiss a flag": {
     file: "flags/FlagsScreen.tsx",
@@ -833,6 +1319,12 @@ export const forms: Record<string, FormCase> = {
     field: "Reason",
     change: type("Reason", "Already listed"),
     body: NEW,
+    elsewhere: {
+      data: {
+        ...flags,
+        flags: [{ ...flag, name: "Old pump", location_id: "l2", note: "Wet" }],
+      },
+    },
   },
   "Add a flag as an asset": {
     file: "flags/FlagsScreen.tsx",
@@ -849,6 +1341,12 @@ export const forms: Record<string, FormCase> = {
     field: "Model",
     change: type("Model", "RP-1"),
     body: NEW,
+    elsewhere: {
+      data: {
+        ...flags,
+        flags: [{ ...flag, name: "Old pump", location_id: "l2", note: "Wet" }],
+      },
+    },
   },
   "A person's rate": {
     ...labour,
@@ -856,6 +1354,16 @@ export const forms: Record<string, FormCase> = {
     field: "Rate per hour",
     change: type("Rate per hour", "60"),
     body: edits("Luis Ortega"),
+    unanswered: {
+      send: async (screen) => {
+        answers(
+          labourRoutes({ "POST /api/sites/s-1/labour-rates": "unreachable" }),
+        );
+        await screen.tap("Save rate");
+      },
+      again: type("Rate per hour", "61"),
+      body: edits("Luis Ortega"),
+    },
   },
   "A time category": {
     ...labour,
@@ -863,6 +1371,14 @@ export const forms: Record<string, FormCase> = {
     field: "Multiplier",
     change: type("Multiplier", "2"),
     body: NEW,
+    unanswered: {
+      send: async (screen) => {
+        answers(labourRoutes({ "PUT /api/sites/s-1/labour": "unreachable" }));
+        await screen.tap("Save");
+      },
+      again: type("Multiplier", "3"),
+      body: edits("Overtime"),
+    },
   },
   "Days recordings are kept": {
     file: "ai/AiSettingsScreen.tsx",
@@ -872,6 +1388,12 @@ export const forms: Record<string, FormCase> = {
     cancel: "Back to Manage",
     change: type("Days kept", "30"),
     body: edits("AI settings"),
+    unanswered: {
+      send: async (screen) => {
+        answers(aiRoutes({ "PATCH /api/sites/s-1": "unreachable" }));
+        await screen.tap("Save");
+      },
+    },
   },
   "Edit a request": {
     file: "requests/MyRequests.tsx",
@@ -894,6 +1416,7 @@ export const forms: Record<string, FormCase> = {
     file: "assets/MainPhotoScreen.tsx",
     name: "MainPhotoScreen",
     names: {
+      ...picker,
       documentStyles,
       useDocumentsApi: () => documents,
       usePictureAccess: () => pictures,
@@ -916,11 +1439,16 @@ export const forms: Record<string, FormCase> = {
     field: "Title",
     change: type("Title", "Rinse pump, front"),
     body: NEW,
+    unanswered: {
+      send: tap("Choose photo", "Upload"),
+      again: tap("Change photo"),
+      body: NEW,
+    },
   },
   "Add a record's document": {
     file: "documents/DocumentsEntry.tsx",
     name: "RecordDocuments",
-    names: { RefreshControl: () => null, documentStyles },
+    names: { ...picker, RefreshControl: () => null, documentStyles },
     props: () => ({
       owner: { kind: "location", id: "l-1", name: "Packing hall" },
       access: documentAccess,
@@ -935,11 +1463,49 @@ export const forms: Record<string, FormCase> = {
     cancel: "Back to Technical documents",
     change: type("Title", "Pump manual"),
     body: NEW,
+    unanswered: {
+      send: tap("Choose file", "Upload"),
+      again: tap("Change file"),
+      body: NEW,
+    },
+  },
+  "Say a document needs updating": {
+    file: "documents/DocumentsEntry.tsx",
+    name: "RecordDocuments",
+    names: {
+      RefreshControl: () => null,
+      documentStyles,
+      DocumentViewer: () => null,
+      localFileFor: () => null,
+      useOfflineDocumentNotes: () => [],
+      queueOfflineDocumentNote: async () => null,
+    },
+    props: () => ({
+      owner: { kind: "location", id: "l-1", name: "Packing hall" },
+      access: { ...documentAccess, api: manuals },
+    }),
+    start: async (screen) => {
+      await screen.tap("Technical documents, 1 document");
+      await screen.tap(
+        "Pump manual, Location · Packing hall · PDF · v1 · 1\u00a0KB, Online only",
+      );
+      await screen.tap("Needs update");
+    },
+    field: "What needs to change?",
+    cancel: "Back to Pump manual",
+    change: type("What needs to change?", "Page 4 is wrong"),
+    body: NEW,
+    unanswered: {
+      send: tap("Send note"),
+      again: type("What needs to change?", "Pages 4 and 5 are wrong"),
+      body: NEW,
+    },
   },
   "Add a work order's document": {
     file: "documents/WorkOrderDocuments.tsx",
     name: "WorkOrderDocumentsEntry",
     names: {
+      ...picker,
       RefreshControl: () => null,
       documentStyles,
       useDocumentsAccess: () => documentAccess,
@@ -957,11 +1523,17 @@ export const forms: Record<string, FormCase> = {
     cancel: "Back to Instructions and documents",
     change: type("Title", "Pump manual"),
     body: NEW,
+    unanswered: {
+      send: tap("Choose file", "Upload"),
+      again: tap("Change file"),
+      body: NEW,
+    },
   },
   "Add a PM's instruction": {
     file: "pms/PmContents.tsx",
     name: "InstructionsSetup",
     names: {
+      ...picker,
       RefreshControl: () => null,
       documentStyles,
       useDocumentsAccess: () => documentAccess,
@@ -980,5 +1552,10 @@ export const forms: Record<string, FormCase> = {
     cancel: "Back to Work instructions",
     change: type("Title", "Lockout steps"),
     body: NEW,
+    unanswered: {
+      send: tap("Choose file", "Upload"),
+      again: tap("Change file"),
+      body: NEW,
+    },
   },
 };

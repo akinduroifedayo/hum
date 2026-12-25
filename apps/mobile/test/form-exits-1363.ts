@@ -14,6 +14,8 @@ export interface FormCase {
   name: string;
   /** Its props, with `closed` for the one that closes it. */
   props: (closed: () => void) => Record<string, unknown>;
+  /** Props it opens with in place of its own. */
+  given?: Record<string, unknown> | undefined;
   /** What Hum answers a page that asks as it opens. */
   before?: () => void;
   /** Opens the form from the page it is on. */
@@ -26,6 +28,18 @@ export interface FormCase {
   send?: (screen: Screen) => Promise<unknown>;
   /** What the question says is lost. */
   body: string;
+  /** Its props once someone else changed the record it opened with. */
+  elsewhere?: Record<string, unknown>;
+  /** A save Hum never answers, on top of `change`. */
+  unanswered?: {
+    /** Its props where Hum doesn't answer. */
+    props?: Record<string, unknown>;
+    send: (screen: Screen) => Promise<unknown>;
+    /** What a person changes after it, where the form still takes a change. */
+    again?: (screen: Screen) => Promise<unknown>;
+    /** What the question then says is lost. */
+    body?: string;
+  };
   /** Names its files import that nothing here answers. */
   names?: Record<string, unknown>;
   /** A button that closes it other than Cancel or Close. */
@@ -99,9 +113,12 @@ export async function openForm(form: FormCase, look: Look) {
     form.file,
     form.name,
     { ...look, more },
-    form.props(() => {
-      closes += 1;
-    }),
+    {
+      ...form.props(() => {
+        closes += 1;
+      }),
+      ...form.given,
+    },
     {
       ...names,
       Modal,

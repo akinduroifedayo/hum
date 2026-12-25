@@ -471,6 +471,20 @@ export const at = (
     },
   });
 
+/** The same value made again; a client, all calls, stays as it is. */
+const again = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(again);
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Object.getPrototypeOf(value) !== Object.prototype
+  )
+    return value;
+  const said = Object.entries(value);
+  if (said.every(([, one]) => typeof one === "function")) return value;
+  return Object.fromEntries(said.map(([name, one]) => [name, again(one)]));
+};
+
 export const settle = async () => {
   for (let turns = 0; turns < 8; turns += 1)
     await new Promise((done) => setImmediate(done));
@@ -573,6 +587,12 @@ export function opened(
     /** The parts around it say something else now, such as no signal. */
     with: async (now: Record<string, unknown>) => {
       props = { ...props, ...now };
+      await act(() => {});
+      return screen;
+    },
+    /** The page behind it draws again: its props equal, but new. */
+    redraw: async () => {
+      props = again(props) as typeof props;
       await act(() => {});
       return screen;
     },
