@@ -609,8 +609,9 @@ describe("Notifications that someone else changed", () => {
     now: { quiet: null, until: null, held: 0 },
   });
   const urgent = (tree: unknown) => {
-    const [found] = elements(tree).filter(
-      (element) => nameOf(element) === "AiSwitch",
+    const found = elements(tree).find(
+      (element) =>
+        nameOf(element) === "AiSwitch" && /any hour/.test(element.props.label),
     );
     assert.ok(found, "the settings are on the page");
     return found.props;

@@ -88,7 +88,10 @@ export function PurchaseApprovalSettingsPage({
           setView(undefined);
           setDraft(undefined);
         }
-        setProblem(denied ? "denied" : "error");
+        // After a clash only a read that works goes on, so its message stays.
+        setProblem((was) =>
+          denied ? "denied" : was === "stale" ? "stale" : "error",
+        );
       }
     });
     return () => request.abort();

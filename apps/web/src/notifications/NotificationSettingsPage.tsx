@@ -197,16 +197,20 @@ export function NotificationSettingsPage({
     setEditor(null);
     setReload((value) => value + 1);
   };
-  /** Puts back what Hum has. A page that changed elsewhere is read again. */
+  /**
+   * Puts back what Hum has. A page that changed elsewhere is read again, or
+   * keeps what it read last, and says so, until there is a connection.
+   */
   const discard = () => {
     if (!editor) return;
-    if (problem === "changed") reloadAll();
-    else
-      edit(
-        editor.mode === "mine"
-          ? { ...editor, draft: myNotificationDraft(editor.view) }
-          : { ...editor, draft: editor.view.events },
-      );
+    const changed = problem === "changed";
+    if (changed && online) return reloadAll();
+    setEditor(
+      editor.mode === "mine"
+        ? { ...editor, draft: myNotificationDraft(editor.view) }
+        : { ...editor, draft: editor.view.events },
+    );
+    if (!changed) setProblem(null);
   };
   const disabled = saving || problem === "changed" || problem === "noAccess";
   const quiet = editor?.mode === "mine" ? editor.draft.quiet : null;
@@ -696,13 +700,8 @@ export function NotificationSettingsPage({
         wide
         dirty={dirty && problem !== "noAccess"}
         saving={saving}
-        blocked={
-          problem === "changed"
-            ? words.changed
-            : online
-              ? undefined
-              : statesCopy.noConnection
-        }
+        blocked={online ? undefined : statesCopy.noConnection}
+        stale={problem === "changed" ? words.changed : undefined}
         wrong={invalidHours ? words.invalidHours : undefined}
         failed={
           problem === "save"
