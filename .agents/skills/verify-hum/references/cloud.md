@@ -56,7 +56,9 @@ bash $A tap Work                         # a label on screen; `labels` lists the
 bash $A stop
 ```
 
+- `build` and `boot` can outlast a 10-minute command limit. Run them in the background and wait in the same turn.
 - Run `build` before `boot`. Building beside the emulator and Metro ran a 16 GB container out of memory.
 - `build` makes a release app that may use this run's plain `http` server. Its JavaScript is inside it, so rebuild after a code change. The debug app took 8 minutes to show its first screen here, and Hum's requests timed out.
+- Maven Central throttles shared cloud addresses. If `build` can't download from it, add a Gradle init script in `~/.gradle/init.d` that uses Google's mirror, `https://maven-central.storage-download.googleapis.com/maven2/`. Ife's `hum` cloud environment already has one.
 - Hum says "No connection" when the emulator is too busy to answer in time, then recovers. Run `synced` to wait for that before `shot`.
-- Record the phone as `Android 15 emulator in software, release app` in the verdict.
+- Record the phone as `Android 15 emulator in software, release app` in the verdict. For the installed-JS receipt, save the SHA-256 of `app-release.apk` and of the installed copy, as [android.md](android.md#installed-js-receipt) does for the debug one. They must match.

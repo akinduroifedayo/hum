@@ -8,12 +8,32 @@ AVD=hum-cloud
 PORT=5582
 IMAGE='system-images;android-35;aosp_atd;x86_64'
 APK=$ROOT/checkout/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+LOG=$ROOT/evidence/logs/android-emulator.log
+PID_FILE=$ROOT/android-home/emulator.pid
 export ANDROID_AVD_HOME=$ROOT/android-home/avds ANDROID_USER_HOME=$ROOT/android-home/user
 mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME" "$OUT"
 
 ad() { timeout "${LIMIT:-60}" "$ANDROID_HOME/platform-tools/adb" -P 5684 -s "emulator-$PORT" "$@"; }
 prop() { ad shell getprop "$1" 2>/dev/null | tr -d '\r' || true; }
 say() { echo "[android-cloud] ${SECONDS}s $*"; }
+
+# wait_for <seconds> <what> <command...>: fails at the limit, or as soon as the emulator has died.
+wait_for() {
+  local end=$((SECONDS + $1)) what=$2
+  shift 2
+  until "$@" 2>/dev/null; do
+    if ! kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+      echo "The emulator stopped while waiting for: $what" >&2
+      tail -n 5 "$LOG" >&2
+      return 1
+    fi
+    if [ "$SECONDS" -ge "$end" ]; then
+      echo "Gave up waiting for: $what" >&2
+      return 1
+    fi
+    sleep 4
+  done
+}
 
 setup() {
   (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" emulator "$IMAGE" >/dev/null
@@ -35,21 +55,25 @@ build() {
     -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=1g' -x lintVitalRelease -x lintVitalAnalyzeRelease
 }
 
+is_root() { [ "$(ad shell id -u | tr -d '\r')" = 0 ]; }
+booted() { [ "$(prop sys.boot_completed)" = 1 ]; }
+
 boot() {
   # The emulator refuses to run without hardware help unless this is set.
   ANDROID_I_WANT_MY_TCG=yes nohup setsid "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -port "$PORT" \
     -accel off -gpu swiftshader_indirect -cores 1 -memory 3072 \
-    -no-window -no-audio -no-boot-anim -no-metrics -no-snapshot >"$ROOT/evidence/logs/android-emulator.log" 2>&1 &
-  until LIMIT=10 ad shell true 2>/dev/null; do sleep 3; done
+    -no-window -no-audio -no-boot-anim -no-metrics -no-snapshot >"$LOG" 2>&1 &
+  echo $! >"$PID_FILE"
+  LIMIT=10 wait_for 400 'adb' ad shell true
   say 'adb is up'
   # Without a longer limit Android closes Hum for starting slowly. A start reads it from local.prop after the first.
   if [ "$(prop ro.hw_timeout_multiplier)" != 20 ]; then
     ad root >/dev/null
-    until [ "$(LIMIT=10 ad shell id -u 2>/dev/null | tr -d '\r')" = 0 ]; do sleep 2; done
+    LIMIT=10 wait_for 120 'adb as root' is_root
     ad shell 'echo ro.hw_timeout_multiplier=20 >/data/local.prop; chmod 644 /data/local.prop
       setprop ro.hw_timeout_multiplier 20; stop; start'
   fi
-  until [ "$(LIMIT=30 prop sys.boot_completed)" = 1 ]; do sleep 4; done
+  LIMIT=30 wait_for 1200 'Android to start' booted
   say 'Android has started'
   # This test image draws nothing until drawing is switched on, and leaves Wi-Fi unjoined.
   LIMIT=180 ad shell 'setprop debug.hwui.drawing_enabled 1
@@ -65,11 +89,15 @@ launch() {
   ad shell pm grant com.hum.app android.permission.POST_NOTIFICATIONS
   LIMIT=180 ad shell am start -W -n com.hum.app/.MainActivity >/dev/null
   # The screen stays blank for up to a minute after the start.
-  until labels 2>/dev/null | grep -q .; do sleep 5; done
+  wait_for 300 "Hum's first screen" hum_shown
   say 'Hum is open'
 }
 
-dump() { ad shell uiautomator dump /sdcard/hum.xml >/dev/null && ad exec-out cat /sdcard/hum.xml; }
+# Removes the last dump first, because uiautomator can fail and still exit 0.
+dump() { ad shell 'rm -f /sdcard/hum.xml; uiautomator dump /sdcard/hum.xml >/dev/null; cat /sdcard/hum.xml'; }
+has() { local seen; seen=$(dump) && grep -qE "$1" <<<"$seen"; }
+hum_shown() { has '<node[^>]*text="[^"]+"[^>]*package="com.hum.app"'; }
+password_focused() { has '<node[^>]*focused="true"[^>]*password="true"'; }
 
 labels() {
   dump | python3 -I -c '
@@ -94,14 +122,18 @@ tap() {
 
 # shot <name>: saves the screen once two pictures in a row match, or after about 90 seconds.
 shot() {
-  local file=$OUT/$1.png last='' now
+  local file=$OUT/$1.png last='' now=''
   for _ in 1 2 3 4 5 6 7 8; do
-    ad exec-out screencap -p >"$file"
-    now=$(sha256sum <"$file")
-    [ "$now" != "$last" ] || { say "$file"; return; }
-    last=$now
+    ad exec-out screencap -p >"$file" || true
+    # A blank 1080x2400 screen is about 15 KB. The plainest Hum screen is over 60 KB.
+    if [ "$(stat -c %s "$file")" -gt 20000 ]; then
+      now=$(sha256sum <"$file")
+      [ "$now" != "$last" ] || { say "$file"; return; }
+      last=$now
+    fi
     sleep 8
   done
+  [ -n "$last" ] || { rm "$file"; echo 'the screen is blank' >&2; return 1; }
   say "$file (the screen was still changing)"
 }
 
@@ -115,25 +147,22 @@ signin() {
   ad shell input keyevent 66
   ad shell input text "$1"
   ad shell input keyevent 66
+  wait_for 120 'the password field' password_focused
   ad shell input text "'$password'"
   ad shell input keyevent 66
   say "signing in as $1"
   synced
 }
 
-# Hum reports no connection while the emulator is too busy to answer in time, then recovers by itself.
-synced() {
+# Hum shows a sync label until everything is in. It also says "No connection" while the emulator is
+# too busy to answer in time, then recovers by itself.
+is_synced() {
   local seen
-  for _ in {1..20}; do
-    seen=$(labels) || true
-    if grep -q $'\tHome\t' <<<"$seen" && ! grep -q 'Sync: No connection' <<<"$seen"; then
-      say 'Hum has synced'
-      return
-    fi
-    sleep 10
-  done
-  echo 'Hum has not synced after about ten minutes' >&2
-  return 1
+  seen=$(labels) && grep -q $'\tHome\t' <<<"$seen" && ! grep -q $'\tSync: ' <<<"$seen"
+}
+synced() {
+  wait_for 600 'Hum to sync' is_synced
+  say 'Hum has synced'
 }
 
 stop() { ad emu kill; }

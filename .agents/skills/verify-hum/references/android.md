@@ -28,7 +28,7 @@ The Expo template allows plain `http` only in the `debug` and `debugOptimized` v
 - **Debug JS**: the shell loads Metro's development bundle. Label evidence this way when that is enough.
 - **Release-mode JS on the Debug shell**: put `scripts/metro-release-proxy.mjs` between the phone and Metro. It rewrites the bundle request to `dev=false` and saves each bundle it serves, named by its SHA-256. Use this when the behavior under test differs between development and production JavaScript (for example, dev-only warnings). The proxy leaves Metro’s minify setting intact and asks Metro for plain JavaScript so the saved hash matches the app’s copy.
 
-A Release APK can't reach an `http` fixture; don't present one as tested against it.
+A Release APK can't reach an `http` fixture; don't present one as tested against it. The exception is the one [cloud.md](cloud.md#android-app) builds, whose manifest allows `http`.
 
 ## Build and serve
 
