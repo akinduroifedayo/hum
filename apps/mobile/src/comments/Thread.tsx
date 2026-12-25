@@ -48,6 +48,7 @@ import {
 } from "../shell/DetentSheet";
 import { sheetDrafts } from "../shell/detent-sheet.ts";
 import { HumText, useShell } from "../shell/ui";
+import { useSheetOver } from "../shell/window-leave.ts";
 import { Attachments, PhotoCamera } from "../work-orders/Attachments";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
@@ -689,6 +690,7 @@ function ComposerSheet({
   label: string;
 }) {
   const { colors, type } = useShell();
+  useSheetOver();
   const edit = active.comment;
   const draftKey = `${thread.ref.table} ${thread.ref.id} ${edit?.id ?? "new"}`;
   const [kept] = useState(() => commentDrafts.get(draftKey));

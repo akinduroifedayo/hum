@@ -1,4 +1,5 @@
 import { type RefObject, useImperativeHandle } from "react";
+import { PhoneCommentComposer } from "../src/comments/Thread";
 import { ScanScreen } from "../src/labels/ScanScreen";
 import { HumText } from "../src/shell/ui";
 import {
@@ -46,5 +47,31 @@ export function ScanOver({
     />
   ) : (
     <HumText type="body">the transfer</HumText>
+  );
+}
+
+/** A window that can be asked to leave, and a comment being written over it. */
+export function CommentOver({
+  ref,
+  open,
+  thread,
+}: {
+  ref: RefObject<WindowHandle | null>;
+  open: boolean;
+  thread: Parameters<typeof PhoneCommentComposer>[0]["thread"];
+}) {
+  const { leave } = useWindowLeave(() => {});
+  useImperativeHandle(ref, () => ({ dismiss: leave }));
+  return (
+    <PhoneCommentComposer
+      thread={thread}
+      label="PO-0005"
+      controls={{
+        editing: open ? { comment: null } : null,
+        start: () => {},
+        edit: () => {},
+        close: () => {},
+      }}
+    />
   );
 }

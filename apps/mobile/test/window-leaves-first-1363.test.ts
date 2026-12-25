@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import {
+  commentMentionQuery,
+  commentProblem,
   purchaseCopy,
   purchaseExceptionCopy,
   receivingCopy,
+  trimCommentDraft,
 } from "@hum/session";
 import { typePage } from "../src/asset-types/copy.ts";
 import { labelCopy } from "../src/labels/copy.ts";
+import { sheetDrafts } from "../src/shell/detent-sheet.ts";
 import type { WindowHandle } from "../src/shell/window-leave.ts";
 import { type Look, platforms, stage } from "./draw-part.ts";
 import { at } from "./phone-parts-1356-draw.ts";
@@ -381,6 +386,44 @@ describe("a window with a sheet open over it", () => {
       show({ ref: over, open: true });
       assert.equal(leaveFor(over, did), platform === "android", platform);
       show({ ref: over, open: false });
+      assert.equal(leaveFor(over, did), true);
+    }
+  });
+
+  it("a comment on a purchase order", () => {
+    for (const platform of platforms) {
+      const over = windowOf();
+      const did: string[] = [];
+      const show = stage(
+        "../test/window-leaves-first-probe.tsx",
+        "CommentOver",
+        {
+          platform,
+          more: ["comments/Thread.tsx"],
+          extra: {
+            t,
+            PrimaryButton: () => null,
+            DetentSheet: "View",
+            SheetScrollView: "View",
+            Field: () => null,
+            StepButton: () => null,
+            TextButton: () => null,
+            commentDrafts: sheetDrafts(),
+            commentMentionQuery,
+            commentProblem,
+            trimCommentDraft,
+          },
+        },
+      );
+      const thread = {
+        ref: { table: "purchase_order", id: "order-5" },
+        people: [],
+        mayWrite: true,
+        mayMessage: false,
+      };
+      show({ ref: over, thread, open: true });
+      assert.equal(leaveFor(over, did), platform === "android", platform);
+      show({ ref: over, thread, open: false });
       assert.equal(leaveFor(over, did), true);
     }
   });
