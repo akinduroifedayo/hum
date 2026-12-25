@@ -4,7 +4,7 @@ name: CI
 # shards: HUM_TEST_SHARD ("2/8") picks one, in each app's own test script.
 on:
   push:
-    branches: [main]
+    branches: [claude/project-thread-hfm44c-bench]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -106,3 +106,30 @@ jobs:
     steps:
       - run: exit 1
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+
+  full:
+    name: OLD full check
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    services: *postgres
+    env: *database
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm check
+  ab:
+    name: AB postgres ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        n: [1, 2]
+    services: *postgres
+    env: *database
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: alternate
+        run: |
+          pg() { docker exec ${{ job.services.postgres.id }} psql -qU hum -d hum_test -c "ALTER SYSTEM SET fsync = $1" -c "ALTER SYSTEM SET synchronous_commit = $1" -c "ALTER SYSTEM SET full_page_writes = $1" -c "SELECT pg_reload_conf()"; sleep 1; }
+          for v in on off on off; do pg $v; s=$(date +%s); HUM_TEST_SHARD=${{ matrix.n }}/8 pnpm --filter @hum/server run test > log.txt; echo "RESULT fsync=$v $(( $(date +%s) - s ))s"; done
