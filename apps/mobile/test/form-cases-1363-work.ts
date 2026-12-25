@@ -378,6 +378,7 @@ export const workForms: Record<string, FormCase> = {
       checklist: {
         known: true,
         state: {
+          total: 4,
           required_left: 1,
           sections: [
             { steps: [{ missing: true, number: 3, step: { id: "s-3" } }] },
