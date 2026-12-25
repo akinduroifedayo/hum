@@ -31,7 +31,7 @@ import {
   reportScene,
   type Scene,
 } from "./report-problem-scene.ts";
-import { frame } from "./yoga-style.ts";
+import { flat, frame } from "./yoga-style.ts";
 
 // An iPhone's keyboard covers a field in some sheets and pages (#1363). The
 // scene holds the native scroll view at its old height until its animation
@@ -180,7 +180,7 @@ const step = (kind: "note" | "reading") => ({
   hasInboxItem: () => false,
 });
 /** A route's checkpoint, down to the meter read there. */
-const checkpointPage = () => {
+const checkpointPage = (on: Open) => {
   const reading = {
     number: 1,
     meter_id: "m1",
@@ -225,6 +225,7 @@ const checkpointPage = () => {
       orders: [],
     },
     {
+      ...on,
       file: "work-orders/RouteRun.tsx",
       more: {
         ...route,
@@ -233,6 +234,11 @@ const checkpointPage = () => {
         noneConfirmed,
         checklistCopy,
         words: routeRunCopy,
+        StyleSheet: {
+          absoluteFill: { height: (on.phone ?? phones.ios).height },
+          hairlineWidth: 0.5,
+          flatten: flat,
+        },
         ScreenBar: space(118),
         SegmentBar: space(400),
         runBar: () => h("View", { style: { height: 80 } }),
@@ -259,60 +265,65 @@ const item = {
 const lateEntry = { late: { ...item, item: late(), reviewer: true } };
 const reason = session.spokenText(words.rejectReason("Marta Reyes"));
 
-describe("a field low on a page, with an iPhone's keyboard up", () => {
-  const cases: {
-    what: string;
-    at: () => Scene;
-    box: string;
-    button: string;
-    typed?: string;
-  }[] = [
-    {
-      what: "why a late entry is rejected",
-      at: () => {
-        const scene = open("InboxPage", lateEntry);
-        scene.press("Reject with reason");
-        return scene;
-      },
-      box: reason,
-      button: words.rejectEntry,
-      typed: "It was closed\nby mistake",
+const cases: {
+  what: string;
+  at: (on: Open) => Scene;
+  box: string;
+  button: string;
+  typed?: string;
+}[] = [
+  {
+    what: "why a late entry is rejected",
+    at: (on) => {
+      const scene = open("InboxPage", lateEntry, on);
+      scene.press("Reject with reason");
+      return scene;
     },
-    {
-      what: "a corrected value",
-      at: () => {
-        const scene = open("InboxPage", { clash: { ...item, item: clash() } });
-        scene.press("Neither is right? Enter corrected value");
-        return scene;
-      },
-      box: "Name",
-      button: words.saveCorrected,
+    box: reason,
+    button: words.rejectEntry,
+    typed: "It was closed\nby mistake",
+  },
+  {
+    what: "a corrected value",
+    at: (on) => {
+      const scene = open(
+        "InboxPage",
+        { clash: { ...item, item: clash() } },
+        on,
+      );
+      scene.press("Neither is right? Enter corrected value");
+      return scene;
     },
-    {
-      what: "a checklist note",
-      at: () => open("StepPage", { step: step("note"), above: 560 }),
-      box: noteBox,
-      button: checklistCopy.saveNote,
-      typed: "Seal is worn\non one side\nand dry",
-    },
-    {
-      what: "a checklist reading",
-      at: () => open("StepPage", { step: step("reading"), above: 560 }),
-      box: readingBox,
-      button: checklistCopy.saveReading,
-      // Past its limits, a warning comes between the box and its button.
-      typed: "14",
-    },
-    {
-      what: "a meter read on a route",
-      at: checkpointPage,
-      box: checklistCopy.readingLabel("Run hours", "hr"),
-      button: checklistCopy.saveReading,
-    },
-  ];
+    box: "Name",
+    button: words.saveCorrected,
+  },
+  {
+    what: "a checklist note",
+    at: (on) => open("StepPage", { step: step("note"), above: 560 }, on),
+    box: noteBox,
+    button: checklistCopy.saveNote,
+    typed: "Seal is worn\non one side\nand dry",
+  },
+  {
+    what: "a checklist reading",
+    at: (on) => open("StepPage", { step: step("reading"), above: 560 }, on),
+    box: readingBox,
+    button: checklistCopy.saveReading,
+    // Past its limits, a warning comes between the box and its button.
+    typed: "14",
+  },
+  {
+    what: "a meter read on a route",
+    at: checkpointPage,
+    box: checklistCopy.readingLabel("Run hours", "hr"),
+    button: checklistCopy.saveReading,
+  },
+];
+
+const standsOver = (on: Open) => {
   for (const { what, at, box, button, typed } of cases)
     it(`stands over it with its button: ${what}`, () => {
-      const scene = at();
+      const scene = at(on);
       // A page pulled about before the field is pressed is still brought up.
       scene.scrollTo(0);
       scene.focus(box);
@@ -320,6 +331,10 @@ describe("a field low on a page, with an iPhone's keyboard up", () => {
       if (typed) sees(scene, scene.type(typed), box, button);
       scene.unmount();
     });
+};
+
+describe("a field low on a page, with an iPhone's keyboard up", () => {
+  standsOver({});
 
   it("and so does one pressed while the keyboard is up", () => {
     const scene = open("StepPage", { step: step("note"), above: 560 });
@@ -481,37 +496,34 @@ describe("the last field of a long iPhone sheet", () => {
   });
 });
 
-describe("the same pages on Android", () => {
-  it("scroll as React Native's own scroll view does, and by nothing else", () => {
-    const places = (plain: boolean) => {
-      const scene = open(
-        "StepPage",
-        { step: step("note"), above: 560, plain },
-        { platform: "android" },
-      );
-      const at: number[] = [];
-      const note = (drawn: Drawn) => at.push(scrolled(drawn));
-      note(scene.focus(noteBox));
-      note(scene.keyboardUp());
-      note(scene.type("Seal is worn\non one side\nand dry"));
-      note(scene.scrollTo(12));
-      note(scene.type("Seal is worn"));
-      scene.blur();
-      note(scene.focus(noteBox));
-      clock(2000);
-      note(scene.show());
-      note(scene.keyboardDown());
-      assert.equal(scene.listeners("keyboardWillShow"), 0);
-      scene.unmount();
-      return at;
-    };
-    const before = places(true);
-    assert.deepEqual(places(false), before);
-    assert.ok(new Set(before).size > 2, "the page never moved");
+// Android draws the app to the screen's edges, so its window, and the page in
+// it, keep their height with the keyboard up.
+describe("a field low on a page, with Android's keyboard up", () => {
+  const on: Open = { platform: "android", phone: phones.android };
+  const pageOf = (drawn: Drawn) =>
+    frame(partOf(drawn, "page", (p) => p.props.testID === "scroll").node);
+  standsOver(on);
+
+  it("ends the page at the keyboard's top, and only while it is up", () => {
+    const scene = open("StepPage", { step: step("note"), above: 560 }, on);
+    const whole = pageOf(scene.focus(noteBox)).height;
+    const { y, height } = pageOf(scene.keyboardUp());
+    assert.equal(y + height, scene.keyboardTop());
+    scene.keyboardDown();
+    assert.equal(pageOf(scene.show()).height, whole);
+    scene.unmount();
+    assert.equal(scene.listeners("keyboardDidShow"), 0);
+  });
+
+  it("and is left alone for a field in a window over it", () => {
+    const scene = open("CoveredPage", {}, on);
+    const whole = pageOf(scene.focus("Find a part")).height;
+    assert.equal(pageOf(scene.keyboardUp()).height, whole);
+    scene.unmount();
   });
 });
 
-describe("every page that keeps itself clear of an iPhone's keyboard", () => {
+describe("every page that keeps itself clear of the keyboard", () => {
   it("asks for its field too", () => {
     for (const file of [
       "shell/PhoneShell.tsx",

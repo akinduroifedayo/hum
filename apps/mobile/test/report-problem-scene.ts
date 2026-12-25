@@ -557,6 +557,7 @@ export function reportScene({
     // iOS doesn't (assumed from the focus evidence: no UIKit reveal under
     // React Native's scroll view). `scrollEnabled: false` stops a drag only.
     ScrollView: function ScrollView(props: {
+      style?: unknown;
       contentContainerStyle: unknown;
       children: unknown;
       onScroll?: (e: unknown) => void;
@@ -743,7 +744,7 @@ export function reportScene({
         testID: "scroll",
         ref: host,
         onLayout: resized,
-        style: { flexGrow: 1, flexShrink: 1 },
+        style: [props.style, { flexGrow: 1, flexShrink: 1 }],
         children: h("View", {
           testID: "content",
           ref: content,
