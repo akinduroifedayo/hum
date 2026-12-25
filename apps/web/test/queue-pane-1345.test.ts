@@ -67,6 +67,22 @@ describe("The list beside the record", () => {
     assert.match(pane, /const counted = !first && !missing;/);
   });
 
+  it("gives no count it hasn't loaded in the full table either (#1363)", () => {
+    assert.match(
+      page,
+      /const counted =\s*list\.kind === "loaded" \|\| \(list\.kind === "failed" && list\.view !== null\);/,
+    );
+    assert.match(
+      page,
+      /aria-label=\{counted \? `\$\{label\} \$\{count\}` : label\}/,
+    );
+    assert.match(
+      page,
+      /\{counted \? <span className="register-count">\{count\}<\/span> : null\}/,
+    );
+    assert.match(page, /\{!counted\s*\? null\s*: filtered/);
+  });
+
   it("makes Tab stop on one row, and fills the record on screen", () => {
     assert.match(rows, /tabIndex=\{order\.id === tabRow \? 0 : -1\}/);
     assert.match(rows, /aria-current=\{current \? "true" : undefined\}/);
