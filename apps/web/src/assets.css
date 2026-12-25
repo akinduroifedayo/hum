@@ -668,6 +668,15 @@
 .loc-table .lbl-choice-cell .lbl-choice {
   vertical-align: middle;
 }
+@media (pointer: coarse) {
+  /* The 44px target reaches 13px into the side, so its box stands on the edge. */
+  .loc-table :is(th, td).lbl-choice-cell:first-child {
+    width: calc(var(--gutter) + 31px);
+  }
+  .loc-table .lbl-choice-cell:first-child .lbl-choice {
+    margin-inline-start: -13px;
+  }
+}
 .register-compact {
   display: flex;
   align-items: center;

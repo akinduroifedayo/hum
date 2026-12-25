@@ -318,6 +318,21 @@ describe("Purchasing", () => {
     assert.equal(footSays(tree()), null);
   });
 
+  it("still says it when the connection comes back and that read fails too", async () => {
+    const tree = await clash();
+    reads = [500];
+    await reload(tree);
+    connect(false);
+    tree();
+    reads = [500];
+    connect(true);
+    tree();
+    await land();
+    assert.match(footSays(tree())?.note?.title ?? "", /settings changed/);
+    assert.match(footSays(tree())?.note?.text ?? "", /couldn’t reload/);
+    button(foot(tree()).children, "Discard and reload");
+  });
+
   for (const status of [400, 500])
     it(`doesn't blame the connection for a save refused with ${status}`, async () => {
       const tree = await open();

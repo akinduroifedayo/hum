@@ -92,7 +92,11 @@ export function PurchaseApprovalSettingsPage({
           setDraft(undefined);
         }
         setProblem((was) =>
-          denied ? "denied" : was === "stale" ? "reloadFailed" : "unreached",
+          denied
+            ? "denied"
+            : was === "stale" || was === "reloadFailed"
+              ? "reloadFailed"
+              : "unreached",
         );
       }
     });
