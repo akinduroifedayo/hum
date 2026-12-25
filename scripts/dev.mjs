@@ -28,6 +28,8 @@ if (!fs.existsSync(path.join(repoRoot, "node_modules"))) {
 
 // postgres.mjs imports pg, which only exists after install.
 const { ensureAppLogin, ensureDevPostgres } = await import("./postgres.mjs");
+const { startDevWatchdog } = await import("./dev-watchdog.mjs");
+const watchdog = startDevWatchdog();
 
 const appLogin = "hum_app";
 const devAppPassword = "hum_app_dev_only";
@@ -44,15 +46,25 @@ async function shutdown(code) {
   shuttingDown = true;
   await Promise.all(children.map(({ child }) => stopChild(child)));
   stopPostgres();
+  watchdog({ done: true });
   console.log("[dev] stopped");
   process.exit(code);
 }
 
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
+// A launcher that sets this holds stdin open, so its death stops this too.
+if (process.env.HUM_DEV_STOP_WITH_STDIN === "1") {
+  process.stdout.on("error", () => {});
+  process.stderr.on("error", () => {});
+  process.stdin.on("end", () => shutdown(0)).resume();
+}
 
 try {
-  const postgres = await ensureDevPostgres();
+  const postgres = await ensureDevPostgres((cluster, stop) => {
+    stopPostgres = stop;
+    watchdog(cluster);
+  });
   stopPostgres = postgres.stop;
   console.log(`[dev] postgres (${postgres.source}) at ${postgres.databaseUrl}`);
 
@@ -141,6 +153,7 @@ function start(name, args, env) {
     shutdown(1);
   });
   children.push({ name, child });
+  if (child.pid) watchdog({ group: child.pid });
 }
 
 /** @param {import("node:child_process").ChildProcess} child */

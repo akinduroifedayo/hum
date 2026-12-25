@@ -3,7 +3,7 @@
 // doesn't wait for one job that drew all the slow files. An app with no times
 // there (web, whose files all take about as long) is split by file count.
 //
-//   node scripts/shard-files.mjs --record apps/server
+//   node scripts/with-test-postgres.mjs node scripts/shard-files.mjs --record apps/server
 //
 // runs that app's tests and writes their times. Old times only make the
 // shares less even: every file still runs, in exactly one share.
