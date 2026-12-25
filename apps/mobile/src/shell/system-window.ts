@@ -14,7 +14,7 @@ export const systemWindows = new Set<symbol>();
 /** Opens a window of the phone's own, known to be up until `open` settles. */
 export async function inSystemWindow<T>(open: () => Promise<T>): Promise<T> {
   if (Platform.OS !== "ios") return open();
-  const up = Symbol("system window");
+  const up = Symbol();
   systemWindows.add(up);
   try {
     return await open();
