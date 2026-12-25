@@ -23,6 +23,9 @@ type Editor =
       kind: "terms";
       vendor: VendorSummary | PartVendorSummary;
       draft: VendorTermsDraft;
+      openedAt: VendorTermsDraft;
+      /** What a save Hum never answered held. */
+      sent?: VendorTermsDraft;
       field?: string;
     }
   | {
@@ -30,6 +33,8 @@ type Editor =
       scope: VendorScope;
       vendorId: string | null;
       draft: VendorDraft;
+      openedAt: VendorDraft;
+      sent?: VendorDraft;
       field?: string;
     };
 
@@ -57,6 +62,17 @@ const initial: VendorState = {
   refused: false,
   error: null,
 };
+
+function sentOnce(editor: Editor | null): Editor | null {
+  switch (editor?.kind) {
+    case "terms":
+      return { ...editor, sent: editor.draft };
+    case "vendor":
+      return { ...editor, sent: editor.draft };
+    default:
+      return editor;
+  }
+}
 
 export function createPartVendorState(api: PartVendorApi) {
   let state = initial;
@@ -86,6 +102,9 @@ export function createPartVendorState(api: PartVendorApi) {
         break;
       case "role_refused":
         set({ refused: true, editor: null, error });
+        break;
+      case "unreachable":
+        set({ editor: sentOnce(state.editor), error });
         break;
       default:
         set({ error });
@@ -183,9 +202,9 @@ export function createPartVendorState(api: PartVendorApi) {
   }
 
   function editTerms(vendor: VendorSummary | PartVendorSummary) {
-    const offer = "vendor_id" in vendor ? vendor : undefined;
+    const draft = vendorTermsDraft("vendor_id" in vendor ? vendor : undefined);
     set({
-      editor: { kind: "terms", vendor, draft: vendorTermsDraft(offer) },
+      editor: { kind: "terms", vendor, draft, openedAt: draft },
       error: null,
     });
   }
@@ -250,8 +269,15 @@ export function createPartVendorState(api: PartVendorApi) {
       );
     },
     addVendor(scope: VendorScope) {
+      const draft = vendorDraft();
       set({
-        editor: { kind: "vendor", scope, vendorId: null, draft: vendorDraft() },
+        editor: {
+          kind: "vendor",
+          scope,
+          vendorId: null,
+          draft,
+          openedAt: draft,
+        },
         error: null,
       });
     },
@@ -259,12 +285,14 @@ export function createPartVendorState(api: PartVendorApi) {
       return run(
         () => api.vendor(id),
         (vendor) => {
+          const draft = vendorDraft(vendor);
           set({
             editor: {
               kind: "vendor",
               scope: vendor.scope,
               vendorId: vendor.id,
-              draft: vendorDraft(vendor),
+              draft,
+              openedAt: draft,
             },
           });
         },

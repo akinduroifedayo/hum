@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Section } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
+import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { PhoneReceiptSources } from "./PhonePurchaseReceiving.tsx";
 import {
   type PurchaseBarAction,
@@ -40,7 +41,7 @@ export function PhoneAllocatedReceiving({
   onSaved,
   onOpenRequest,
   onOpenJob,
-  onBack,
+  onChanged,
   onUnconfirmed,
 }: {
   api: PhonePurchases;
@@ -53,7 +54,7 @@ export function PhoneAllocatedReceiving({
   onSaved: () => void;
   onOpenRequest: (id: string) => void;
   onOpenJob?: ((id: string) => void) | undefined;
-  onBack: () => void;
+  onChanged: (changed: boolean) => void;
   onUnconfirmed: (unconfirmed: boolean) => void;
 }) {
   const [live, setLive] = useState<AllocatedOrderRecord | null>(order);
@@ -106,6 +107,8 @@ export function PhoneAllocatedReceiving({
         : null;
     return { id, due, delivery, quantities, draft, blank };
   });
+  const { changed } = useSentDraft(planned.map(({ draft }) => draft));
+  useFormChanged(live !== null && changed, onChanged);
   const current = lines[entry];
   const plan = planned[entry];
   const next = lines[entry + 1];
@@ -290,7 +293,7 @@ export function PhoneAllocatedReceiving({
         {
           id: "back",
           label: entry ? receivingCopy.previousItem : purchaseCopy.back,
-          onPress: () => (entry ? setEntry(entry - 1) : onBack()),
+          onPress: () => (entry ? setEntry(entry - 1) : leave.onPress()),
         },
         {
           id: "next",

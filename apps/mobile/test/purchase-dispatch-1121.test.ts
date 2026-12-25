@@ -56,6 +56,7 @@ function combined(extra: object) {
       online: true,
       revision: 0,
       message: null,
+      onChanged: () => {},
       onOpenRequest: () => {},
       onReceiptUnconfirmed: () => {},
     }),

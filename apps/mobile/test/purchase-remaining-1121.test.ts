@@ -57,6 +57,7 @@ function split(
         },
       ],
       online: true,
+      onChanged: () => {},
       onSaved: () => {},
       refresh: () => {},
       loading: false,
@@ -230,6 +231,7 @@ for (const combined of [false, true])
             }
           : { id: "order-1", part: "Seal", terms, receiving },
         online: true,
+        onChanged: () => {},
       });
     const total = () =>
       said(show()).filter((line) => line.startsWith("Total received"));
@@ -285,6 +287,7 @@ test("a line with no recorded pack count says Packs Unavailable on the phone", (
       online: true,
       revision: 0,
       message: null,
+      onChanged: () => {},
       onOpenRequest: () => {},
       onReceiptUnconfirmed: () => {},
     }),
