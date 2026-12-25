@@ -21,6 +21,7 @@ const pgEnv = { ...process.env, LC_ALL: "C", LANG: "C" };
  * @property {string} databaseUrl
  * @property {"env" | "local" | "docker" | "ephemeral"} source
  * @property {() => void} stop Stops Postgres only if this process started it.
+ * @property {{ binDir: string, dataDir: string }} [started] The repo-local cluster, if this process started it.
  */
 
 /** @returns {string | null} */
@@ -178,6 +179,7 @@ async function startLocalDevCluster(binDir, requestedPort) {
     databaseUrl: `postgres://hum@127.0.0.1:${port}/${devDatabase}`,
     source: "local",
     stop,
+    ...(!alreadyRunning && { started: { binDir, dataDir: devDataDir } }),
   };
 }
 
@@ -260,7 +262,7 @@ function startCluster(binDir, dataDir, port, logFile) {
  * @param {string} dataDir
  * @param {"fast" | "immediate"} mode
  */
-function stopCluster(binDir, dataDir, mode) {
+export function stopCluster(binDir, dataDir, mode) {
   try {
     execFileSync(
       path.join(binDir, "pg_ctl"),

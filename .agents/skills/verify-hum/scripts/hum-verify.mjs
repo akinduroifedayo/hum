@@ -178,10 +178,12 @@ async function start(evidence, options) {
     log.on("error", (err) => {
       receipt.error ??= `cannot write dev log: ${err.message}`;
     });
+    // dev.mjs stops when this launcher's end of its stdin closes, so killing
+    // the launcher leaves nothing running.
     dev = spawn(process.execPath, [DEV_SCRIPT], {
       cwd: CHECKOUT,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...env, HUM_DEV_STOP_WITH_STDIN: "1" },
+      stdio: ["pipe", "pipe", "pipe"],
       detached: true,
     });
     dev.on("error", (err) => {
@@ -290,6 +292,7 @@ HUM_VERIFY_READY ${receiptPath}`);
       receipt.error ??= "could not confirm clean dev teardown; see cleanup.txt";
     if (running(dev)) {
       dev.unref();
+      dev.stdin.destroy();
       dev.stdout.destroy();
       dev.stderr.destroy();
     }
