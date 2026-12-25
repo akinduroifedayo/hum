@@ -2,7 +2,7 @@ import { humMarkAt } from "@hum/session";
 
 /**
  * The real Hum mark (DESIGN.md "Hum mark: files and sizes"), filled in
- * currentColor: white on the violet tile, the neutral text colour as the
+ * currentColor: white on the blue tile, the neutral text colour as the
  * audit trail's `Hum` source. Decorative: the tile or label around it names it.
  */
 export function HumMark({ height }: { height: number }) {

@@ -22,7 +22,7 @@ export function BreakInPill() {
   );
 }
 
-/** The Proposal marker on AI actions; they never take Marigold. */
+/** The Proposal marker on AI actions; they are never filled. */
 export function ProposalMark() {
   return <span className="wk-proposal-mark">{words.proposal}</span>;
 }

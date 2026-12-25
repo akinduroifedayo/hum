@@ -7,7 +7,6 @@
 .shell {
   --register-key: var(--tab-current-fg);
   --register-tint: var(--tab-current-bg);
-  --wash-page: none;
   color: var(--text-primary);
 }
 @media (min-width: 1240px) and (min-height: 660px) {

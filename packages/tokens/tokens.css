@@ -5,19 +5,13 @@
   --hum-register-paper: #F4F6FA;
   --hum-register-line: #E3E7ED;
   --hum-register-blue: #304FD3;
+  --hum-register-blue-bright: #3658D6;
   --hum-register-night: #10151F;
   --hum-register-panel: #161D2A;
   --hum-register-steel: #2D3749;
   --hum-register-mist: #ADBBD2;
   --hum-register-ice: #EFF4FF;
   --hum-register-glow: #9CB6FF;
-  --hum-violet-950: #1A1033;
-  --hum-marigold-300: #F5BD54;
-  --hum-porcelain-50: #F7F3EC;
-  --hum-violet-700: #304FD3;
-  --hum-violet-600: #3658D6;
-  --hum-violet-300: #9CB6FF;
-  --hum-violet-25: #F4F6FA;
   --hum-white: #FFFFFF;
   --hum-graphite-50: #F3F4F8;
   --hum-graphite-900: #14161C;
@@ -173,7 +167,7 @@
 [data-theme="light"],
 .shell-dock .dock-tip:not([data-theme]) {
   --bg-ground: var(--hum-register-paper);
-  --bg-dock: var(--hum-violet-25);
+  --bg-dock: var(--hum-register-paper);
   --bg-tray: var(--hum-register-paper);
   --bg-sheet: var(--hum-white);
   --bg-elevated: #F8F9FC;
@@ -191,7 +185,7 @@
   --focus-ring: var(--hum-register-blue);
   --focus-ring-gap: var(--hum-white);
   --focus-ring-on-dock: var(--focus-ring);
-  --brand-violet: var(--hum-violet-700);
+  --brand-blue: var(--hum-register-blue);
   --signal-focus: var(--hum-register-blue);
   --signal-focus-bg: #EAEFFF;
   --signal-clear: var(--hum-clear-fill);
@@ -208,8 +202,6 @@
   --btn-primary-hover-overlay: rgba(16, 21, 31, 0.06);
   --btn-primary-press-overlay: rgba(16, 21, 31, 0.1);
   --nav-fg: var(--text-secondary);
-  --nav-current-bg: var(--brand-violet);
-  --nav-current-fg: var(--text-on-fill);
   --nav-hairline: rgba(48, 79, 211, 0.1);
   --nav-hover-bg: rgba(48, 79, 211, 0.06);
   --nav-press-bg: rgba(48, 79, 211, 0.1);
@@ -217,7 +209,7 @@
   --rail-count-bg: var(--hum-redline-fill);
   --rail-count-fg: var(--hum-white);
   --tab-current-bg: var(--signal-focus-bg);
-  --tab-current-fg: var(--hum-violet-700);
+  --tab-current-fg: var(--hum-register-blue);
   --hold-panel-bg: var(--hum-register-paper);
   --interlock-blocked-bg: var(--signal-amber-bg);
   --interlock-blocked-border: rgba(152, 87, 4, 0.35);
@@ -232,9 +224,6 @@
   --shadow-modal: 0 20px 48px rgba(20, 22, 28, 0.22);
   --scrim: rgba(20, 22, 28, 0.36);
   --shadow-sheet: none;
-  --wash-page: none;
-  --lift-bg: var(--bg-sheet);
-  --lift-shadow: 0 0 0 1px var(--border-hairline);
   color-scheme: light;
 }
 
@@ -260,7 +249,7 @@
     --focus-ring: var(--hum-register-glow);
     --focus-ring-gap: var(--bg-sheet);
     --focus-ring-on-dock: var(--focus-ring);
-    --brand-violet: var(--hum-violet-600);
+    --brand-blue: var(--hum-register-blue-bright);
     --signal-focus: var(--hum-register-glow);
     --signal-focus-bg: #20304F;
     --signal-clear: var(--hum-clear-text-dark);
@@ -277,8 +266,6 @@
     --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
     --btn-primary-press-overlay: rgba(255, 255, 255, 0.12);
     --nav-fg: var(--text-secondary);
-    --nav-current-bg: var(--brand-violet);
-    --nav-current-fg: var(--text-on-fill);
     --nav-hairline: rgba(156, 182, 255, 0.1);
     --nav-hover-bg: rgba(255, 255, 255, 0.08);
     --nav-press-bg: rgba(255, 255, 255, 0.12);
@@ -286,7 +273,7 @@
     --rail-count-bg: var(--hum-redline-fill);
     --rail-count-fg: var(--hum-white);
     --tab-current-bg: var(--signal-focus-bg);
-    --tab-current-fg: var(--hum-violet-300);
+    --tab-current-fg: var(--hum-register-glow);
     --hold-panel-bg: var(--hum-register-panel);
     --interlock-blocked-bg: var(--signal-amber-bg);
     --interlock-blocked-border: rgba(254, 182, 116, 0.42);
@@ -301,9 +288,6 @@
     --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);
     --scrim: rgba(0, 0, 0, 0.56);
     --shadow-sheet: none;
-    --wash-page: none;
-    --lift-bg: var(--bg-sheet);
-    --lift-shadow: 0 0 0 1px var(--border-hairline);
     color-scheme: dark;
   }
 }
@@ -329,7 +313,7 @@
   --focus-ring: var(--hum-register-glow);
   --focus-ring-gap: var(--bg-sheet);
   --focus-ring-on-dock: var(--focus-ring);
-  --brand-violet: var(--hum-violet-600);
+  --brand-blue: var(--hum-register-blue-bright);
   --signal-focus: var(--hum-register-glow);
   --signal-focus-bg: #20304F;
   --signal-clear: var(--hum-clear-text-dark);
@@ -346,8 +330,6 @@
   --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --btn-primary-press-overlay: rgba(255, 255, 255, 0.12);
   --nav-fg: var(--text-secondary);
-  --nav-current-bg: var(--brand-violet);
-  --nav-current-fg: var(--text-on-fill);
   --nav-hairline: rgba(156, 182, 255, 0.1);
   --nav-hover-bg: rgba(255, 255, 255, 0.08);
   --nav-press-bg: rgba(255, 255, 255, 0.12);
@@ -355,7 +337,7 @@
   --rail-count-bg: var(--hum-redline-fill);
   --rail-count-fg: var(--hum-white);
   --tab-current-bg: var(--signal-focus-bg);
-  --tab-current-fg: var(--hum-violet-300);
+  --tab-current-fg: var(--hum-register-glow);
   --hold-panel-bg: var(--hum-register-panel);
   --interlock-blocked-bg: var(--signal-amber-bg);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
@@ -370,9 +352,6 @@
   --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);
   --scrim: rgba(0, 0, 0, 0.56);
   --shadow-sheet: none;
-  --wash-page: none;
-  --lift-bg: var(--bg-sheet);
-  --lift-shadow: 0 0 0 1px var(--border-hairline);
   color-scheme: dark;
 }
 

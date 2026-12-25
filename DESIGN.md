@@ -1887,14 +1887,14 @@ Colours and their roles are in *Colours* and *Hum accents*.
 
 ### iOS
 
-- **Main tabs:** the title on the ground at the size of *Work list title* (*Phones*), the floating pill tab bar (selected tab blue), and a detached `56×56pt` circular `+` filled `--brand-violet` with a white plus. The `+` is round and outside the content, so it is not the screen's one filled button.
+- **Main tabs:** the title on the ground at the size of *Work list title* (*Phones*), the floating pill tab bar (selected tab blue), and a detached `56×56pt` circular `+` filled `--brand-blue` with a white plus. The `+` is round and outside the content, so it is not the screen's one filled button.
 - **Pushed records:** nav bar with a `‹ <Parent>` back link, the record title and the pinned bottom bar (*Phone pinned action bar*).
 
 ### Android
 
 - **Pushed records:** `64dp` top app bar: back arrow, sync pill (only when sync needs attention; *Sync status placement*), overflow `⋮`. System back and predictive back return to the list. No iOS-style back word.
 - **Bottom nav:** full width, solid, with a `1px` line on top, `80dp` tall plus the gesture inset; a `64×32dp` `--tab-current-bg` pill behind the current item's icon, labels always shown (`12sp`, `600` on the current item), `48dp` minimum targets. 3 to 5 items by permission (*Phone tabs by permission*); no bottom nav when only `Home` and `More` are permitted. Navigation Rail at `≥600dp` with the same items.
-- **FAB:** `56dp`, radius `16dp`, `--brand-violet` with a white icon, bottom right, `16dp` above the bottom nav. It is the add action, not the screen's one filled button. When `Request` is the person's only add action, it is the extended FAB `Request` (icon + label, collapses to icon on scroll). No add action, no FAB (*Phone tabs by permission › Add*). The asset-screen `Flag equipment` FAB (#97) takes the same blue fill.
+- **FAB:** `56dp`, radius `16dp`, `--brand-blue` with a white icon, bottom right, `16dp` above the bottom nav. It is the add action, not the screen's one filled button. When `Request` is the person's only add action, it is the extended FAB `Request` (icon + label, collapses to icon on scroll). No add action, no FAB (*Phone tabs by permission › Add*). The asset-screen `Flag equipment` FAB (#97) takes the same blue fill.
 - **Elevation is static.** In dark it is a lighter surface and a line, not a shadow.
 
 ### Title anatomy (#821, X1)
@@ -2162,8 +2162,6 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | --focus-ring-on-dock | dark | #9CB6FF | #0B0F18 | `9.63:1` |
 | --nav-fg on dock | light | #5A667B | #F4F6FA | `5.36:1` |
 | --nav-fg on dock | dark | #ADBBD2 | #0B0F18 | `9.87:1` |
-| --nav-current fg on bg | light | #FFFFFF | #304FD3 | `6.59:1` |
-| --nav-current fg on bg | dark | #FFFFFF | #3658D6 | `5.96:1` |
 | --tab-current fg on bg | light | #304FD3 | #EAEFFF | `5.74:1` |
 | --tab-current fg on bg | dark | #9CB6FF | #20304F | `6.60:1` |
 | --signal-focus on sheet | light | #304FD3 | #FFFFFF | `6.59:1` |
@@ -2201,16 +2199,13 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 ```css
 /* tokens.css — Layer 1 (Primitives) -> Layer 2 (Semantic) -> Layer 3 (Component) */
 :root {
-  /* Legacy colour references for printed material */
-  --hum-violet-950: #1A1033; --hum-marigold-300: #F5BD54; --hum-porcelain-50: #F7F3EC;
-  /* Blue navigation colours under legacy names */
-  --hum-violet-700: #304FD3; --hum-violet-600: #3658D6; --hum-violet-300: #9CB6FF; --hum-violet-25: #F4F6FA;
+  /* White */
   --hum-white: #FFFFFF;
   /* Hum Blue surfaces, actions and labels */
   --hum-register-ink: #192239; --hum-register-paper: #F4F6FA; --hum-register-line: #E3E7ED;
-  --hum-register-blue: #304FD3; --hum-register-night: #10151F; --hum-register-panel: #161D2A;
-  --hum-register-steel: #2D3749; --hum-register-mist: #ADBBD2; --hum-register-ice: #EFF4FF;
-  --hum-register-glow: #9CB6FF;
+  --hum-register-blue: #304FD3; --hum-register-blue-bright: #3658D6; --hum-register-night: #10151F;
+  --hum-register-panel: #161D2A; --hum-register-steel: #2D3749; --hum-register-mist: #ADBBD2;
+  --hum-register-ice: #EFF4FF; --hum-register-glow: #9CB6FF;
   /* Graphite neutrals (OKLCH hue 268) */
   --hum-graphite-50: #F3F4F8; --hum-graphite-900: #14161C; --hum-graphite-950: #090B0F;
   /* Brand ink */
@@ -2226,7 +2221,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA;
 
   /* Semantic (Light Daylight) */
-  --bg-ground: var(--hum-register-paper); --bg-dock: var(--hum-violet-25); --bg-tray: var(--hum-register-paper);
+  --bg-ground: var(--hum-register-paper); --bg-dock: var(--hum-register-paper); --bg-tray: var(--hum-register-paper);
   --bg-sheet: var(--hum-white); --bg-elevated: #F8F9FC; --bg-skeleton: var(--hum-register-line);
   --bg-inverse: var(--hum-graphite-900);
   --text-primary: var(--hum-register-ink); --text-secondary: #5A667B; --text-muted: var(--text-secondary);
@@ -2235,7 +2230,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --border-hairline: var(--hum-register-line); --border-strong: #C2C9D6; --border-control: #7C879E;
   --header-rule: #D0D6E0;
   --focus-ring: var(--hum-register-blue); --focus-ring-gap: var(--hum-white); --focus-ring-on-dock: var(--focus-ring);
-  --brand-violet: var(--hum-violet-700);
+  --brand-blue: var(--hum-register-blue);
   --signal-focus: var(--hum-register-blue); --signal-focus-bg: #EAEFFF;
   --signal-clear: var(--hum-clear-fill); --signal-clear-text: #057A4F; --signal-clear-bg: var(--hum-clear-tint);
   --signal-amber: var(--signal-amber-text); --signal-amber-text: #8F5000; --signal-amber-bg: var(--hum-amber-tint);
@@ -2247,20 +2242,16 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   /* Component */
   --btn-primary-bg: var(--hum-register-blue); --btn-primary-fg: var(--hum-white);
   --btn-primary-hover-overlay: rgba(16, 21, 31, 0.06); --btn-primary-press-overlay: rgba(16, 21, 31, 0.1);
-  --nav-fg: var(--text-secondary); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
-  --nav-hairline: rgba(48, 79, 211, 0.1); --nav-hover-bg: rgba(48, 79, 211, 0.06);
+  --nav-fg: var(--text-secondary); --nav-hairline: rgba(48, 79, 211, 0.1); --nav-hover-bg: rgba(48, 79, 211, 0.06);
   --nav-press-bg: rgba(48, 79, 211, 0.1);
   --rail-bg: var(--hum-register-ink); --rail-count-bg: var(--hum-redline-fill); --rail-count-fg: var(--hum-white);
-  --tab-current-bg: var(--signal-focus-bg); --tab-current-fg: var(--hum-violet-700);
+  --tab-current-bg: var(--signal-focus-bg); --tab-current-fg: var(--hum-register-blue);
   --hold-panel-bg: var(--hum-register-paper);
   --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(152, 87, 4, 0.35);
   --capacity-over-a: var(--hum-crimson-200); --capacity-over-b: var(--hum-crimson-100);
 
-  /* Flat panels: no wash, no resting shadow */
+  /* Flat panels: no resting shadow */
   --shadow-sheet: none;
-  --wash-page: none;
-  --lift-bg: var(--bg-sheet);
-  --lift-shadow: 0 0 0 1px var(--border-hairline);
 }
 
 [data-theme="dark"] {
@@ -2272,7 +2263,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --border-hairline: var(--hum-register-steel); --border-strong: #4A566C; --border-control: #6E7C98;
   --header-rule: #3B475C;
   --focus-ring: var(--hum-register-glow); --focus-ring-gap: var(--bg-sheet);
-  --brand-violet: var(--hum-violet-600);
+  --brand-blue: var(--hum-register-blue-bright);
   --signal-focus: var(--hum-register-glow); --signal-focus-bg: #20304F;
   --signal-clear: var(--hum-clear-text-dark); --signal-clear-text: var(--hum-clear-text-dark);
   --signal-clear-bg: var(--hum-clear-tint-dark);
@@ -2283,7 +2274,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --nav-hairline: rgba(156, 182, 255, 0.1); --nav-hover-bg: rgba(255, 255, 255, 0.08);
   --nav-press-bg: rgba(255, 255, 255, 0.12);
   --rail-bg: #0B0F18;
-  --tab-current-fg: var(--hum-violet-300);
+  --tab-current-fg: var(--hum-register-glow);
   --hold-panel-bg: var(--hum-register-panel);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
@@ -2329,10 +2320,10 @@ export const humTheme = {
 } as const;
 ```
 
-New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton`, `inverseBg` → `bg-inverse` and `dataSeries1` → `data-series-1`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandBlue` → `brand-blue`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton`, `inverseBg` → `bg-inverse` and `dataSeries1` → `data-series-1`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
 **The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. The blue of buttons, links and selected items never means state (*Hum accents*), and it is a different token from cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
-**The Blue Rule.** Blue marks what can be pressed, what is selected and the Hum mark (*Hum accents*). It never means a status. The token names `--brand-violet` and `--tab-current-*` are older names for these blues.
+**The Blue Rule.** Blue marks what can be pressed, what is selected and the Hum mark (*Hum accents*). It never means a status.
 **The One Primary Rule.** The filled blue button is the one primary action in a view. Nothing else takes its fill.
 **The Deutan Rule (R9 carry-over).** Under deuteranopia Redline and Amber converge to olive in both themes. The icon and the word always carry status: never drop the icon, never show an icon-only or colour-only status, and keep the four status icon shapes distinct (check = clear, triangle = amber, circle-bang = redline, dot = sync and progress).
 **The Night Parity Rule.** Dark is role-mapped, never an invert. Its layers step up in tone, ground to panel to header (*Colours*), with a `1px` line instead of a shadow.
@@ -2392,7 +2383,7 @@ Values are in the generated blocks above.
 - **Web Compact / Tablet (`768–1279px`):** a work order keeps its list beside it from `1024px`, and below that shows `Back to list`; its details go under the parts (*Work order page*). An asset's tree is a left slide-over drawer. The planner's Backlog is a drawer, and the crew column stays put while the working days scroll sideways when they don't fit (*Planner's week*).
 - **Narrow web (below `768px`):** The bottom navigation shows `Home`, `Work orders`, `PMs`, `Assets` and `More`, in 52px targets on a full-width sheet with a top hairline, padded for the safe area. `More` keeps the remaining destinations and account actions with their existing permissions. The fixed header carries the mark, current destination, site, `Search and commands` icon button (`44px`) and a single app-wide sync pill, shown only when sync needs attention (*Sync status placement*, #821). The pill opens Conflict Inbox when there is review work and the current role has access. At `320px` and below, or sooner when the title and the full pill don't both fit, the pill shortens to its dot, plus the review count when there is one, keeping the full accessible label (*One sync indicator per screen › Pill width*). Show a time only when the sync source supplies one. The footer shows from `768px` up.
 - **Pages that belong to no section (#753):** navigation selection follows the section a page belongs to, never the way the person got there. Every page under a section keeps that section selected however it was opened, from a link, a notification or search: the planner's week under `Work orders`, site settings and People & roles under `Manage`. Some pages belong to no section, such as the read-only request view (#706). On these, no rail item and no bottom tab is highlighted, `Manage` and `More` included, and no nav item carries `aria-current`. The narrow header's current destination is then the page's own title (`Request`), never a section name or `Manage`.
-- **Native iOS (`375–430pt` phone; split view on iPad):** `Home` is the first tab and opens on the person's own work (*Home*, *Now plate and Later today* and *Phone Today by role (#861)*). Navigation: a floating pill tab bar, solid, with a `1px` line and the floating shadow, holding the person's tabs (*Phone tabs by permission*), each an icon over a readable label, the selected tab blue per *Hum accents*; a Requester has no `Inbox` tab (#310). Beside it is a detached `56×56pt` circular `+` in `--brand-violet` with a white plus, which never competes with the screen's one filled button. Close-out and capture use `presentation: 'formSheet'`. Honor safe areas, collapsing large title, left-edge swipe-back, `44×44pt` minimum targets, `50pt` in-list floor buttons and a `56pt` pinned action bar (see *Phone pinned action bar*).
+- **Native iOS (`375–430pt` phone; split view on iPad):** `Home` is the first tab and opens on the person's own work (*Home*, *Now plate and Later today* and *Phone Today by role (#861)*). Navigation: a floating pill tab bar, solid, with a `1px` line and the floating shadow, holding the person's tabs (*Phone tabs by permission*), each an icon over a readable label, the selected tab blue per *Hum accents*; a Requester has no `Inbox` tab (#310). Beside it is a detached `56×56pt` circular `+` in `--brand-blue` with a white plus, which never competes with the screen's one filled button. Close-out and capture use `presentation: 'formSheet'`. Honor safe areas, collapsing large title, left-edge swipe-back, `44×44pt` minimum targets, `50pt` in-list floor buttons and a `56pt` pinned action bar (see *Phone pinned action bar*).
 - **Native Android (`360–430dp` phone; `≥600dp` tablet):** Material 3 edge-to-edge applying status, navigation, cutout, and IME insets; bottom Material Navigation Bar (3 to 5 destinations by permission, *Phone tabs by permission*) switching to a Navigation Rail at `≥600dp`; single blue Material FAB for `+` (extended `Request` for a Requester; none for Viewer and Guest); native predictive Back gesture preserved; Material switches, dialogs, bottom sheets, and actionable Snackbars; `48×48dp` min touch targets with `≥8dp` separation.
 - **Phone site & account sheet (#48):** The tabs and the `+` button stay as they are; the same rows also make up the bottom of the `More` tab. Tapping the site switcher chip (avatar + site code, top left of every tab) opens one sheet: account row (name, role, site), `Site` group (sites the person can open, current one checked), `Manage` group (`Sites & locations`, `People & roles` with count, `Audit trail`), then `Settings` and `Sign out`. iOS uses a `formSheet` with `Done`; Android uses a Material 3 modal bottom sheet (`28dp` top radius, drag handle, close icon, no row chevrons). Each role sees only the rows it may use at the current site; nothing is drawn as a disabled wall. Per the approved role table in `specs/hum-v1.md` ("What each role may do", approved 2026-12-02) and Foundation rule 7, only an `Admin` sees `Manage › Sites`: a company-level `Admin` can add sites there, a site's own `Admin` can only edit that site; the people, roles and audit rows are settled by the roles design. The `Site` group is the phone site switcher (see "Sites & Site Switcher").
 - **Role-aware `Manage` group (#51):** The sheet shows only what the person's roles at the **current site** may manage (roles combine, Foundation rule 10). It recomputes when the person switches site; it never shows a disabled row.
@@ -3169,7 +3160,7 @@ While the keyboard is open, the dock takes up layout space below the scrolling c
 
 IDs are plain mono codes, not chips (*Hum accents*). The equipment tile sits leading in rows and never beside a record title: an asset's page shows its picture instead (*Asset picture*). The Hum mark is always the real mark in white on the blue tile (web rail, phone nav bar on root screens), never a letter tile.
 
-**Hum mark: files and sizes.** Use the files in `brand/logo/` as they are. Never redraw the mark, use the old four-bar waveform icon (`Icon id="brand"`, mobile `waveform`) or add a wordmark in the app. The tile is `--brand-violet` (`#304FD3` light, `#3658D6` dark) and the mark is white in both themes. Use the pixel-snapped `hum-mark-16-*` file only when the mark is exactly `16px`; at every other size (including the `18pt/dp` root nav bar mark) use `hum-mark-*`. Keep the mark's own aspect ratio (it is taller than wide) and centre it in the tile. Accessible name: `Hum`; on a link to home, `Hum, home`.
+**Hum mark: files and sizes.** Use the files in `brand/logo/` as they are. Never redraw the mark, use the old four-bar waveform icon (`Icon id="brand"`, mobile `waveform`) or add a wordmark in the app. The tile is `--brand-blue` (`#304FD3` light, `#3658D6` dark) and the mark is white in both themes. Use the pixel-snapped `hum-mark-16-*` file only when the mark is exactly `16px`; at every other size (including the `18pt/dp` root nav bar mark) use `hum-mark-*`. Keep the mark's own aspect ratio (it is taller than wide) and centre it in the tile. Accessible name: `Hum`; on a link to home, `Hum, home`.
 
 | Where | Tile | Mark | File |
 | --- | --- | --- | --- |
@@ -3619,7 +3610,7 @@ Foundation rule 9 (`specs/hum-v1.md`). A person who cannot add assets flags equi
 
 - **Who sees what (approved role table):** `Flag equipment that is not in Hum` = every role except Requester and Viewer. `Add an asset from a flag, or dismiss a flag` = Planner, Storekeeper, Supervisor, Manager, Admin. Omit what a role can't do, never disable it.
 - **Where Technician and Team lead flag (they have no `+ New asset`, #52):**
-  - Phones: on asset and location screens the FAB comes back as a **flag** (`56pt/dp`, `--brand-violet` with a white Lucide-style flag icon, `aria-label` / content description `Flag equipment`). iOS keeps the icon-only FAB beside the floating tab bar; Android uses the Material 3 **extended FAB** `Flag equipment` (it shrinks to icon-only on scroll). It opens the flag form with the current location filled in. It is their only create action there, so it is the screen's one primary.
+  - Phones: on asset and location screens the FAB comes back as a **flag** (`56pt/dp`, `--brand-blue` with a white Lucide-style flag icon, `aria-label` / content description `Flag equipment`). iOS keeps the icon-only FAB beside the floating tab bar; Android uses the Material 3 **extended FAB** `Flag equipment` (it shrinks to icon-only on scroll). It opens the flag form with the current location filled in. It is their only create action there, so it is the screen's one primary.
   - **The flag owns the slot only while it is the person's main action.** Build the phone primary slot as a role-and-screen setting, never a hard-wired flag button. If a Technician's or Team lead's main action on these screens becomes something else (for example a new work order), the FAB becomes `+`, and `Flag equipment` moves to an item in the `+` menu, below the main item. The search no-results offer and the web row menu stay as they are.
   - Search with no results adds, under the #52 no-hits copy: `Can you see it, but it isn't in Hum? Flag it. Someone who adds assets will add it or dismiss it with a reason. You'll see which in Your flags.` + a secondary button `Flag "<query>"` (name filled from the query, location = the level being searched). Hum offers the flag only after a search finds nothing (rule 9, duplicates).
   - Web: header primary `Flag equipment` (flag icon; a secondary on an open asset, where `Report a problem` is the primary) next to secondary `Print QR labels`; a location row menu holds `Flag equipment here` above `Print QR labels`.

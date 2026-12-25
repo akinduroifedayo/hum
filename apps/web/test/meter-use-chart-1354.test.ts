@@ -270,7 +270,10 @@ describe("the look of Use per day (#1354)", () => {
   const of = (selector: string) =>
     Object.fromEntries(
       rules
-        .filter((rule) => rule.selectors.includes(selector))
+        .filter(
+          (rule) =>
+            rule.within.length === 0 && rule.selectors.includes(selector),
+        )
         .flatMap((rule) => rule.declarations),
     );
 
@@ -309,6 +312,36 @@ describe("the look of Use per day (#1354)", () => {
   it("underlines the chosen day in the link colour, not by its ground alone", () => {
     const day = of(".meter-day[data-chosen]");
     assert.equal(day["box-shadow"], "0 2px var(--link-fg)");
+  });
+
+  it("keeps what a fill or shadow draws when forced colours drop them (#1363)", () => {
+    const forced = (selector: string) =>
+      Object.fromEntries(
+        rules
+          .filter(
+            (rule) =>
+              rule.within.join() === "@media (forced-colors: active)" &&
+              rule.selectors.includes(selector),
+          )
+          .flatMap((rule) => rule.declarations),
+      );
+    for (const [drawn, colour] of [
+      [".meter-use:not([data-flagged])", "Highlight"],
+      [".meter-gridline", "GrayText"],
+      [".meter-gridline:first-child", "CanvasText"],
+      [".meter-average", "CanvasText"],
+      [".meter-break", "CanvasText"],
+    ] as const)
+      assert.equal(forced(drawn).background, colour, drawn);
+    assert.equal(
+      forced(".meter-average > span")["-webkit-text-stroke"],
+      "0",
+      "the average's words, not a blot of their own outline",
+    );
+    assert.equal(
+      forced(".meter-day[data-chosen]").outline,
+      "1px solid CanvasText",
+    );
   });
 
   it("draws the average as a quiet solid line, never as a limit", () => {

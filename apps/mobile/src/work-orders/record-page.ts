@@ -216,8 +216,8 @@ export interface BarInput {
 }
 
 /**
- * `Change status` and `Reopen…` are the standard secondary, never the
- * Marigold; the primary is the one Marigold.
+ * `Change status` and `Reopen…` are the standard secondary, never filled;
+ * the primary is the one filled button.
  */
 export function recordBarOf(lead: LeadState, input: BarInput): RecordBar {
   const status: BarSecondary | null = input.hasStatusMoves

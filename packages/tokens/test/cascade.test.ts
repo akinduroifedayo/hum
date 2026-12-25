@@ -249,7 +249,6 @@ describe("values in the cascade", () => {
       "--height-input": "36px",
       "--web-row-height": "40px",
       "--shadow-sheet": "none",
-      "--wash-page": "none",
     };
     for (const [name, value] of Object.entries(want))
       assert.equal(got.get(name), value, name);
