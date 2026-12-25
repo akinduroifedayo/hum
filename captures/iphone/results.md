@@ -28,6 +28,20 @@ Settings, Notifications. Points from the top of an 874 point screen. The keyboar
 ![](save-above-keyboard-first-field.png)
 ![](save-above-keyboard-other-pages.png)
 
+### The older freeze: which forms have it
+
+Same build (`6c446fe5`), one run each, a work order notification pressed. "Frozen" means the Inbox is drawn, nothing on it can be read by the accessibility tree, a tap on Home does nothing, and leaving the app and coming back does not help.
+
+| Open when the notification was pressed | Result |
+|---|---|
+| New work order, with its Asset list over it | Frozen |
+| Edit asset, with its Asset type list over it | Frozen |
+| Report a problem, with its camera page over it (this form has no list) | Frozen |
+| Edit asset alone, nothing over it | Job opens, taps work |
+| Stock movements list straight from a part page, no form under it | Job opens, taps work |
+
+These were not run on main, so this does not show when the freeze began.
+
 ## #1567 and #1568: recheck of the fixes, 25 December 2026, afternoon
 
 | | Commit |
