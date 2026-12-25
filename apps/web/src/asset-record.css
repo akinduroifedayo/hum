@@ -827,6 +827,10 @@
   border-block-end: 1px solid var(--border-hairline);
 }
 
+/* A table under a panel's head: the head already has the line. */
+.asset-page .loc-table {
+  border-block-start: 0;
+}
 /* Child assets: the table runs to the panel's edges. */
 .asset-children > .loc-table {
   width: calc(100% + 2 * var(--record-pad));

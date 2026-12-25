@@ -143,6 +143,17 @@ describe("a button while it is held", () => {
         for (const [name, value] of declarations)
           if (name === "font-weight")
             assert.equal(value, "500", `${file}: ${selectors}`);
+    // `Open` on a document's row is drawn as a button.
+    const open = elsewhere.filter(({ selectors }) =>
+      selectors.includes(".doc-trail-button"),
+    );
+    assert.ok(
+      open.some(({ declarations }) =>
+        declarations.some(
+          ([name, value]) => name === "font-weight" && value === "500",
+        ),
+      ),
+    );
   });
 });
 

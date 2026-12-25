@@ -17,8 +17,8 @@ import {
   useReducer,
   useState,
 } from "react";
-import { Field } from "../../auth/Field.tsx";
 import { firstName } from "../../device.ts";
+import { SitePicker } from "../../people/RolePicker.tsx";
 import { peopleCopy, personProblemMessage } from "../../people-copy.ts";
 import {
   type AddEvent,
@@ -31,7 +31,6 @@ import { Button } from "../../ui/button.tsx";
 import { Checkbox, CheckboxGroup } from "../../ui/checkbox.tsx";
 import { Input } from "../../ui/input.tsx";
 import { Radio, RadioGroup } from "../../ui/radio.tsx";
-import { Select } from "../../ui/select.tsx";
 import { Skeleton } from "../../ui/skeleton.tsx";
 import { Switch } from "../../ui/switch.tsx";
 import { Size } from "../frame.tsx";
@@ -40,8 +39,9 @@ import { Size } from "../frame.tsx";
  * `Add person` rebuilt on the copied parts (#881), beside today's form on the
  * proof page. Same words, same form model (`addFormReducer`), same layout:
  * the shipped `add-*` classes from `people/AddPerson.tsx` and `RolePicker`
- * (title and intro, the site tile, roles in two columns with dividers, the
- * aside on the roles' head line), with copied parts in the field places.
+ * (title and intro, two panels, roles in two columns with dividers, the aside
+ * on the roles' head line) and its `SitePicker`, with copied parts in the
+ * other field places.
  * The proof sends nothing: a valid form shows the busy button for two
  * seconds, then starts again.
  *
@@ -102,17 +102,23 @@ function AddPersonLoading() {
       <span className="proof-sr">{t("web-ui.rebuild.loading")}</span>
       <AddHead />
       <div className="add-fields">
-        <div className="add-pair">
+        <div className="form-panel add-pair">
           <FieldBars />
           <FieldBars />
         </div>
-        <div className="add-site">
-          <div className="add-site-picker-row">
-            <FieldBars />
+        <div className="form-panel add-places">
+          <div className="add-site">
+            <div className="add-site-picker-row">
+              <FieldBars />
+            </div>
+            {[0, 1, 2].map((i) => (
+              <Skeleton
+                key={i}
+                shape="text"
+                style={{ width: 160, height: 12 }}
+              />
+            ))}
           </div>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} shape="text" style={{ width: 160, height: 12 }} />
-          ))}
         </div>
       </div>
       <div className="add-foot">
@@ -264,7 +270,7 @@ function AddPersonForm({
     >
       <AddHead id={titleId} />
       <div className={`add-fields${busy ? " is-busy" : ""}`}>
-        <div className="add-pair">
+        <div className="form-panel add-pair">
           <Size as="field">
             <Input
               label={peopleCopy.fullName}
@@ -294,160 +300,144 @@ function AddPersonForm({
           </Size>
         </div>
 
-        {values.sites.map((row, index) => {
-          const offered = offeredAt(row.site_id);
-          const solo = offered.includes(REQUESTER);
-          const tile = sites.find((s) => s.id === row.site_id);
-          return (
-            <div key={row.site_id} className="add-site">
-              <div className="add-site-picker-row">
-                <Size as="field">
-                  <Field label={peopleCopy.site}>
-                    {(control) => (
-                      <div className="auth-input-wrap add-site-picker">
-                        <Select
-                          {...control}
-                          className="proof-site-value"
-                          value={row.site_id}
-                          onChange={(event) =>
-                            change({
-                              type: "site_picked",
-                              index,
-                              siteId: event.target.value,
-                            })
-                          }
-                        >
-                          {sites
-                            .filter(
-                              (s) =>
-                                s.id === row.site_id ||
-                                left.some((l) => l.id === s.id),
-                            )
-                            .map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                        </Select>
-                        <span className="site-tile is-strong" aria-hidden>
-                          {tile?.code}
-                        </span>
-                      </div>
-                    )}
-                  </Field>
-                </Size>
-              </div>
-              <RolesBlock
-                title={peopleCopy.rolesAt(siteName(row.site_id))}
-                aside={peopleCopy.siteRolesAside(offered)}
-                notice={noticeAt(index, row.site_id)}
-                group={(ids) => (
-                  <CheckboxGroup
-                    {...ids}
-                    value={[...row.roles]}
-                    onChange={(next) => {
-                      const role =
-                        next.find((r) => !row.roles.includes(r as Role)) ??
-                        row.roles.find((r) => !next.includes(r));
-                      if (role)
-                        change({
-                          type: "role_toggled",
-                          index,
-                          role: role as Role,
-                        });
-                    }}
-                    className={choiceClassName}
-                    isInvalid={Boolean(rolesError) && index === 0}
-                    errorMessage={index === 0 ? rolesError : undefined}
-                  >
-                    <div className="hum-choices is-pair">
-                      {solo ? (
-                        <div className="add-role is-wide">
-                          <Checkbox value={REQUESTER}>
-                            <RoleText role={REQUESTER} />
-                          </Checkbox>
-                        </div>
-                      ) : null}
-                      {offered
-                        .filter((role) => !solo || role !== REQUESTER)
-                        .map((role) => (
-                          <div key={role} className="add-role">
-                            <Checkbox value={role}>
-                              <RoleText role={role} />
+        <div className="form-panel add-places">
+          {values.sites.map((row, index) => {
+            const offered = offeredAt(row.site_id);
+            const solo = offered.includes(REQUESTER);
+            return (
+              <div key={row.site_id} className="add-site">
+                <div className="add-site-picker-row">
+                  <Size as="field">
+                    <SitePicker
+                      value={row.site_id}
+                      sites={sites.filter(
+                        (s) =>
+                          s.id === row.site_id ||
+                          left.some((l) => l.id === s.id),
+                      )}
+                      busy={busy}
+                      onPick={(siteId) =>
+                        change({ type: "site_picked", index, siteId })
+                      }
+                    />
+                  </Size>
+                </div>
+                <RolesBlock
+                  title={peopleCopy.rolesAt(siteName(row.site_id))}
+                  aside={peopleCopy.siteRolesAside(offered)}
+                  notice={noticeAt(index, row.site_id)}
+                  group={(ids) => (
+                    <CheckboxGroup
+                      {...ids}
+                      value={[...row.roles]}
+                      onChange={(next) => {
+                        const role =
+                          next.find((r) => !row.roles.includes(r as Role)) ??
+                          row.roles.find((r) => !next.includes(r));
+                        if (role)
+                          change({
+                            type: "role_toggled",
+                            index,
+                            role: role as Role,
+                          });
+                      }}
+                      className={choiceClassName}
+                      isInvalid={Boolean(rolesError) && index === 0}
+                      errorMessage={index === 0 ? rolesError : undefined}
+                    >
+                      <div className="hum-choices is-pair">
+                        {solo ? (
+                          <div className="add-role is-wide">
+                            <Checkbox value={REQUESTER}>
+                              <RoleText role={REQUESTER} />
                             </Checkbox>
                           </div>
-                        ))}
-                    </div>
-                  </CheckboxGroup>
-                )}
-              />
-              {index > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="small"
-                  onPress={() => change({ type: "site_removed", index })}
+                        ) : null}
+                        {offered
+                          .filter((role) => !solo || role !== REQUESTER)
+                          .map((role) => (
+                            <div key={role} className="add-role">
+                              <Checkbox value={role}>
+                                <RoleText role={role} />
+                              </Checkbox>
+                            </div>
+                          ))}
+                      </div>
+                    </CheckboxGroup>
+                  )}
+                />
+                {index > 0 ? (
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    onPress={() => change({ type: "site_removed", index })}
+                  >
+                    {peopleCopy.remove}
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
+
+          {values.companyRole !== undefined ? (
+            <RolesBlock
+              title={peopleCopy.companyRole}
+              aside={peopleCopy.appliesEverywhere}
+              group={(ids) => (
+                <RadioGroup
+                  {...ids}
+                  className={choiceClassName}
+                  value={values.companyRole}
+                  onChange={(role) =>
+                    change({ type: "company_picked", role: role as Role })
+                  }
                 >
-                  {peopleCopy.remove}
+                  <div className="hum-choices is-pair">
+                    {COMPANY_ROLES.map((role) => (
+                      <div key={role} className="add-role">
+                        <Radio value={role}>
+                          <RoleText role={role} />
+                        </Radio>
+                      </div>
+                    ))}
+                  </div>
+                </RadioGroup>
+              )}
+            />
+          ) : null}
+
+          {withSwitch ? (
+            <Switch defaultSelected>{t("web-ui.picks.emailCopy")}</Switch>
+          ) : null}
+
+          <div className="add-more">
+            {nextSite ? (
+              <Size as="secondary">
+                <Button
+                  variant="secondary"
+                  leadingIcon="plus"
+                  isDisabled={busy}
+                  onPress={() =>
+                    change({ type: "site_added", siteId: nextSite.id })
+                  }
+                >
+                  {peopleCopy.giveAnotherSite}
                 </Button>
-              ) : null}
-            </div>
-          );
-        })}
-
-        {values.companyRole !== undefined ? (
-          <RolesBlock
-            title={peopleCopy.companyRole}
-            aside={peopleCopy.appliesEverywhere}
-            group={(ids) => (
-              <RadioGroup
-                {...ids}
-                className={choiceClassName}
-                value={values.companyRole}
-                onChange={(role) =>
-                  change({ type: "company_picked", role: role as Role })
-                }
-              >
-                <div className="hum-choices is-pair">
-                  {COMPANY_ROLES.map((role) => (
-                    <div key={role} className="add-role">
-                      <Radio value={role}>
-                        <RoleText role={role} />
-                      </Radio>
-                    </div>
-                  ))}
-                </div>
-              </RadioGroup>
-            )}
-          />
-        ) : null}
-
-        {withSwitch ? (
-          <Switch defaultSelected>{t("web-ui.picks.emailCopy")}</Switch>
-        ) : null}
-
-        <div className="add-more proof-add-more">
-          {nextSite ? (
-            <Button
-              size="small"
-              variant="ghost"
-              leadingIcon="plus"
-              onPress={() =>
-                change({ type: "site_added", siteId: nextSite.id })
-              }
-            >
-              {peopleCopy.giveAnotherSite}
-            </Button>
-          ) : null}
-          {values.companyRole === undefined ? (
-            <Button
-              size="small"
-              variant="ghost"
-              leadingIcon="plus"
-              onPress={() => change({ type: "company_opened" })}
-            >
-              {peopleCopy.giveCompanyRole}
-            </Button>
-          ) : null}
+              </Size>
+            ) : null}
+            {values.companyRole === undefined ? (
+              <Size as="secondary">
+                <Button
+                  variant="secondary"
+                  leadingIcon="plus"
+                  isDisabled={busy}
+                  onPress={() => change({ type: "company_opened" })}
+                >
+                  {peopleCopy.giveCompanyRole}
+                </Button>
+              </Size>
+            ) : null}
+          </div>
         </div>
       </div>
 

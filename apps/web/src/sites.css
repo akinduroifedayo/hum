@@ -1001,14 +1001,10 @@
 .site-profile > .panel-rows + .panel-rows {
   margin-top: var(--space-lg);
 }
-.sites-sheet .ai-section {
-  margin: 0 var(--space-2xl) var(--space-lg);
-  padding: var(--space-lg);
-}
 /* Phones: 16px sides. */
 .shell.is-narrow
   .sites-sheet
-  :is(.ai-section, .sites-table, .sites-banner, .site-panel.is-inline) {
+  :is(.sites-table, .sites-banner, .site-panel.is-inline) {
   margin-inline: var(--space-lg);
 }
 .shell.is-narrow .sites-sheet .sites-table {

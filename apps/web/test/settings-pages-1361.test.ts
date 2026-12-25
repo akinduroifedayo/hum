@@ -72,6 +72,7 @@ const withFoot = {
   Notifications: "notifications/NotificationSettingsPage.tsx",
   Priority: "priority/PrioritySettingsPage.tsx",
   Purchasing: "PurchaseApprovalSettingsPage.tsx",
+  "Request links": "requests/RequestLinksPage.tsx",
 };
 
 describe("settings pages line up", () => {
@@ -158,7 +159,7 @@ describe("settings pages line up", () => {
     for (const [name, file] of Object.entries(withFoot))
       assert.match(
         read(file),
-        /<\/div>\s*(\{refused \? null : \(\s*)?<SettingsFoot[\s\S]*?(<\/SettingsFoot>|\s\/>)\s*(\)\}\s*)?<\/main>/,
+        /<\/div>\s*(\{[\w| ]+ \? null : \(\s*)?<SettingsFoot[\s\S]*?(<\/SettingsFoot>|\s\/>)\s*(\)\}\s*)?<\/main>/,
         `${name}: the foot is the last thing in the page, after what scrolls`,
       );
   });

@@ -135,6 +135,44 @@
   --gutter: clamp(16px, 2vw, 32px);
   font-family: var(--font-sans);
 }
+/* The sides of a register's words: the page's own where the table fills the
+   page, 16px where it fills a panel. A table too wide for the page scrolls in
+   the page's sheet, so its header keeps the top edge. */
+.loc-sheet {
+  --gutter: var(--space-page);
+}
+.pm-list-sheet {
+  --gutter: var(--space-lg);
+}
+@media (max-width: 767px) {
+  .loc-sheet {
+    --gutter: var(--space-lg);
+  }
+}
+@media (min-width: 768px) {
+  :is(
+      .register .wo-table,
+      .asset-register .asset-table,
+      .pm-list-sheet .pm-table
+    )
+    :is(th, td):first-child {
+    padding-inline-start: var(--gutter);
+  }
+  :is(
+      .register .wo-table,
+      .asset-register .asset-table,
+      .pm-list-sheet .pm-table
+    )
+    :is(th, td):last-child {
+    padding-inline-end: var(--gutter);
+  }
+  .pm-list-sheet .pm-table-wrap {
+    min-width: min-content;
+  }
+  .pm-list-sheet .pm-table button {
+    scroll-margin-block-start: 3rem;
+  }
+}
 .register-scopes {
   display: flex;
   align-items: center;
@@ -221,12 +259,6 @@
 .register .wo-table td,
 .register .wo-table th {
   padding-inline: 9px;
-}
-.register .wo-table :is(td, th):first-child {
-  padding-inline-start: var(--gutter);
-}
-.register .wo-table :is(td, th):last-child {
-  padding-inline-end: var(--gutter);
 }
 .register .wo-table td {
   font-size: 13px;
@@ -1053,13 +1085,14 @@ hr.list-divider {
 .pm-asset-head[aria-expanded="true"] > svg:first-child {
   transform: rotate(90deg);
 }
-.asset-register .loc-col-code:has(.quick-trigger) {
-  padding-inline: 5px;
+.asset-register .loc-col-code {
+  padding-inline: 7px 5px;
 }
 .asset-register .loc-col-code .quick-trigger {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   max-width: 100%;
+  margin-inline-start: -2px;
   padding: 0 2px;
   gap: 2px;
   color: var(--text-secondary);
