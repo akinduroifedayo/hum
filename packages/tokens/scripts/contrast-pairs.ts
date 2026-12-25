@@ -88,7 +88,6 @@ export const pairs: readonly Pair[] = [
   ),
   ...both("--focus-ring-on-dock", "focus-ring-on-dock", "bg-dock", "AA-UI"),
   ...both("--nav-fg on dock", "nav-fg", "bg-dock"),
-  ...both("--nav-current fg on bg", "nav-current-fg", "nav-current-bg"),
   ...both("--tab-current fg on bg", "tab-current-fg", "tab-current-bg"),
   ...both("--signal-focus on sheet", "signal-focus", "bg-sheet"),
   ...both("--signal-focus on focus tint", "signal-focus", "signal-focus-bg"),

@@ -18,7 +18,7 @@
   --rail-width: 260px;
   --sheet-head-height: 52px;
   --shell-chrome-bg: var(--bg-sheet);
-  --shell-brand-tile: var(--brand-violet);
+  --shell-brand-tile: var(--brand-blue);
   display: grid;
   grid-template-columns: var(--dock-width) var(--tray-width) minmax(
       var(--work-sheet-min),
@@ -797,8 +797,8 @@
 /* A flat panel with a hairline. Positioned so its shadow paints over the sheet's sticky heads. */
 .lift {
   position: relative;
-  background: var(--lift-bg);
-  box-shadow: var(--lift-shadow);
+  background: var(--bg-sheet);
+  box-shadow: 0 0 0 1px var(--border-hairline);
 }
 .shell-rail.lift {
   border-left-color: transparent;

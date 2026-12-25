@@ -207,7 +207,7 @@
 
 /* BoardUI's three button utilities in Hum's terms. Press: scale(0.97) on
    --duration-press on pointer-down, nothing from the keyboard; the token is 1
-   under reduced motion. Fills are flat: one Marigold, no gradient. */
+   under reduced motion. Fills are flat, with no gradient. */
 @utility bg-button-primary {
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);

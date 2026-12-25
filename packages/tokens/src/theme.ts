@@ -43,7 +43,7 @@ export const themeKeyToCssToken = {
   controlLine: "border-control",
   hairlineStrong: "border-strong",
   focusRing: "focus-ring",
-  brandViolet: "brand-violet",
+  brandBlue: "brand-blue",
   tabCurrentBg: "tab-current-bg",
   tabCurrentFg: "tab-current-fg",
   holdPanelBg: "hold-panel-bg",

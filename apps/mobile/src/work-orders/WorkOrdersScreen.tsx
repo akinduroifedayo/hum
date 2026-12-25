@@ -5230,7 +5230,6 @@ const styles = StyleSheet.create({
   },
   history: { gap: spacing.sm },
   historyBox: { padding: spacing.md },
-  // The lift draws its own ring (`--lift-shadow`), so no hairline.
   historyRow: {
     flexDirection: "row",
     flexWrap: "wrap",

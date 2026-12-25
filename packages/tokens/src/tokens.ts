@@ -9,20 +9,13 @@ export const primitives = {
   "register-paper": "#F4F6FA",
   "register-line": "#E3E7ED",
   "register-blue": "#304FD3",
+  "register-blue-bright": "#3658D6",
   "register-night": "#10151F",
   "register-panel": "#161D2A",
   "register-steel": "#2D3749",
   "register-mist": "#ADBBD2",
   "register-ice": "#EFF4FF",
   "register-glow": "#9CB6FF",
-  "violet-950": "#1A1033",
-  "marigold-300": "#F5BD54",
-  "porcelain-50": "#F7F3EC",
-  "violet-700": "#304FD3",
-  "violet-600": "#3658D6",
-  "violet-300": "#9CB6FF",
-  // The light web rail and footer (DESIGN.md "Web rail and footer")
-  "violet-25": "#F4F6FA",
   white: "#FFFFFF",
   // Graphite: the cool neutral that lines and inverse surfaces still use
   "graphite-50": "#F3F4F8",
@@ -68,7 +61,7 @@ const t = (token: string) => ({ token }) as const;
 const light = {
   // Semantic
   "bg-ground": p("register-paper"),
-  "bg-dock": p("violet-25"),
+  "bg-dock": p("register-paper"),
   "bg-tray": p("register-paper"),
   "bg-sheet": p("white"),
   "bg-elevated": "#F8F9FC",
@@ -87,7 +80,7 @@ const light = {
   "focus-ring": p("register-blue"),
   "focus-ring-gap": p("white"),
   "focus-ring-on-dock": t("focus-ring"),
-  "brand-violet": p("violet-700"),
+  "brand-blue": p("register-blue"),
   "signal-focus": p("register-blue"),
   "signal-focus-bg": "#EAEFFF",
   "signal-clear": p("clear-fill"),
@@ -105,8 +98,6 @@ const light = {
   "btn-primary-hover-overlay": "rgba(16, 21, 31, 0.06)",
   "btn-primary-press-overlay": "rgba(16, 21, 31, 0.1)",
   "nav-fg": t("text-secondary"),
-  "nav-current-bg": t("brand-violet"),
-  "nav-current-fg": t("text-on-fill"),
   "nav-hairline": "rgba(48, 79, 211, 0.1)",
   "nav-hover-bg": "rgba(48, 79, 211, 0.06)",
   "nav-press-bg": "rgba(48, 79, 211, 0.1)",
@@ -114,7 +105,7 @@ const light = {
   "rail-count-bg": p("redline-fill"),
   "rail-count-fg": p("white"),
   "tab-current-bg": t("signal-focus-bg"),
-  "tab-current-fg": p("violet-700"),
+  "tab-current-fg": p("register-blue"),
   "hold-panel-bg": p("register-paper"),
   "interlock-blocked-bg": t("signal-amber-bg"),
   "interlock-blocked-border": "rgba(152, 87, 4, 0.35)",
@@ -146,7 +137,7 @@ const darkOverrides = {
   "header-rule": "#3B475C",
   "focus-ring": p("register-glow"),
   "focus-ring-gap": t("bg-sheet"),
-  "brand-violet": p("violet-600"),
+  "brand-blue": p("register-blue-bright"),
   "signal-focus": p("register-glow"),
   "signal-focus-bg": "#20304F",
   "signal-clear": p("clear-text-dark"),
@@ -163,7 +154,7 @@ const darkOverrides = {
   "nav-hover-bg": "rgba(255, 255, 255, 0.08)",
   "nav-press-bg": "rgba(255, 255, 255, 0.12)",
   "rail-bg": "#0B0F18",
-  "tab-current-fg": p("violet-300"),
+  "tab-current-fg": p("register-glow"),
   "hold-panel-bg": p("register-panel"),
   "interlock-blocked-border": "rgba(254, 182, 116, 0.42)",
   "capacity-over-a": p("crimson-900"),
@@ -644,12 +635,9 @@ export const shadows = {
   scrim: "rgba(20, 22, 28, 0.36)",
 } as const;
 
-/** The web is flat: a panel is a hairline on the ground, and no page has a wash. */
+/** The web is flat: a panel is a hairline on the ground. */
 export const webFlat = {
   "shadow-sheet": "none",
-  "wash-page": "none",
-  "lift-bg": "var(--bg-sheet)",
-  "lift-shadow": "0 0 0 1px var(--border-hairline)",
 } as const;
 
 /** DESIGN.md tempo (from BRAND.md). Durations in ms. */
@@ -723,14 +711,12 @@ export const motion = {
   easeDrawer: "cubic-bezier(0.32, 0.72, 0, 1)",
   tempo,
   springs,
-  lift: { duration: 150, scale: 1.03, rotateDeg: -2 },
   drop: {
     colourBack: 200,
     placeholderCollapse: { duration: 200, toScale: 0.94 },
   },
   openRecord: {
     duration: tempo.open,
-    whiteToViolet: 160,
     contentFade: 160,
     contentDelay: 80,
     oldScreenOut: 120,

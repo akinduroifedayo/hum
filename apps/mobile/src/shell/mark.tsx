@@ -25,7 +25,7 @@ export function HumMark({ height, color }: { height: number; color: string }) {
   );
 }
 
-/** The white mark centred on the brand violet tile, light and dark. */
+/** The white mark centred on the brand blue tile, light and dark. */
 export function HumMarkTile({
   size,
   radius,
@@ -49,7 +49,7 @@ export function HumMarkTile({
         width: size,
         height: size,
         borderRadius: radius,
-        backgroundColor: colors.brandViolet,
+        backgroundColor: colors.brandBlue,
         alignItems: "center",
         justifyContent: "center",
       }}

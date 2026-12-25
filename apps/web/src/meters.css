@@ -276,6 +276,27 @@
 .meter-average > [data-spot$="Right"] {
   right: 0;
 }
+/* Forced colours drop fills and shadows, which is all these are drawn with. */
+@media (forced-colors: active) {
+  .meter-use:not([data-flagged]) {
+    background: Highlight;
+  }
+  .meter-gridline {
+    background: GrayText;
+  }
+  .meter-gridline:first-child,
+  .meter-average,
+  .meter-break {
+    background: CanvasText;
+  }
+  .meter-day[data-chosen] {
+    outline: 1px solid CanvasText;
+  }
+  /* The halo takes the colour of the words, and blots them out. */
+  .meter-average > span {
+    -webkit-text-stroke: 0;
+  }
+}
 .meter-axis,
 .meter-inspect,
 .meter-sample,

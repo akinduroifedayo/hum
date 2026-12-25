@@ -27,11 +27,7 @@ const target = fileURLToPath(new URL("../../../DESIGN.md", import.meta.url));
 
 /** Primitive families in DESIGN.md order, each under its comment. */
 const families: readonly [comment: string, test: RegExp][] = [
-  [
-    "Legacy colour references for printed material",
-    /^(violet-950|marigold-300|porcelain-50)$/,
-  ],
-  ["Blue navigation colours under legacy names", /^(violet-|white$)/],
+  ["White", /^white$/],
   ["Hum Blue surfaces, actions and labels", /^register-/],
   ["Graphite neutrals (OKLCH hue 268)", /^graphite-/],
   ["Brand ink", /^ink-900$/],
@@ -108,7 +104,7 @@ function cssBlock(): string {
   lines.push(...tokenLines(light.filter(([n]) => !component.test(n))));
   lines.push("", "  /* Component */");
   lines.push(...tokenLines(light.filter(([n]) => component.test(n))));
-  lines.push("", "  /* Flat panels: no wash, no resting shadow */");
+  lines.push("", "  /* Flat panels: no resting shadow */");
   lines.push(...depthLines().map((l) => `  ${l}`));
   lines.push("}", "", '[data-theme="dark"] {');
   lines.push(
@@ -190,8 +186,8 @@ const frontMatterColours: Readonly<
   "action-label": ["light", "btn-primary-fg"],
   "blue-action": ["light", "btn-primary-bg"],
   "blue-action-dark": ["dark", "btn-primary-bg"],
-  "hum-blue": ["light", "brand-violet"],
-  "hum-blue-dark": ["dark", "brand-violet"],
+  "hum-blue": ["light", "brand-blue"],
+  "hum-blue-dark": ["dark", "brand-blue"],
   "hum-blue-dark-label": ["dark", "tab-current-fg"],
   white: "white",
   "cobalt-signal": ["light", "signal-focus"],

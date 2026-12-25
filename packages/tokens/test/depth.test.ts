@@ -18,14 +18,8 @@ const hex = (rgb: readonly number[]) =>
 
 describe("web panels are flat", () => {
   for (const scheme of ["light", "dark"] as const)
-    it(`${scheme}: no wash and no resting shadow, only a hairline ring`, () => {
-      assert.equal(css[scheme].get("--wash-page"), "none");
+    it(`${scheme}: no resting shadow`, () => {
       assert.equal(css[scheme].get("--shadow-sheet"), "none");
-      assert.equal(css[scheme].get("--lift-bg"), "var(--bg-sheet)");
-      assert.equal(
-        css[scheme].get("--lift-shadow"),
-        "0 0 0 1px var(--border-hairline)",
-      );
     });
 });
 
@@ -37,13 +31,12 @@ describe("web rail and footer", () => {
     assert.equal(light["focus-ring-on-dock"], light["focus-ring"]);
   });
 
-  it("dark dock is the rail's navy with a violet-300 10% hairline and focus", () => {
+  it("dark dock is the rail's navy with a glow 10% hairline and focus", () => {
     const dark = resolvedColors("dark");
     assert.equal(dark["bg-dock"], "#0B0F18");
-    assert.equal(dark["focus-ring-on-dock"], primitives["violet-300"]);
-    assert.equal(dark["nav-current-bg"], "#3658D6");
+    assert.equal(dark["focus-ring-on-dock"], primitives["register-glow"]);
     const { rgb, alpha } = parseColor(dark["nav-hairline"]);
-    assert.equal(hex(rgb), primitives["violet-300"]);
+    assert.equal(hex(rgb), primitives["register-glow"]);
     assert.equal(alpha, 0.1);
   });
 });
