@@ -1270,7 +1270,7 @@ It opens to the right of its column, or to the left if there is no room, or else
 
 A short list of six setup steps the first Admin sees after first run. Rules: AI rule 15. Terms: GLOSSARY *First week list*. It is M6 work. Until it is built the app stays as it is. No new tokens. Boards: Paper Cloud file `Hum · M6 Move-in and integrations`, page `#1461 Your first week`, boards 1 to 4. Where a board and this text differ, the text wins. All names and numbers are invented.
 
-**Who sees it.** The first Admin of the organisation, on the organisation’s first site. Nobody else sees the list, its count or its row in a menu, other Admins included. It never sends a notification or an email, and it adds nothing to a badge.
+**Who sees it.** The first Admin of the organisation, for the organisation’s first site. Nobody else sees the list, its count or its row in a menu, other Admins included. At another site their Home has no list, and the row in the menu goes to the first site. If they stop being an Admin there, the list goes and passes to nobody. It never sends a notification or an email, and it adds nothing to a badge.
 
 **Where it is, on the web.** The first panel on *Home*, under the page head and any site warnings. It isn’t a widget: it has no place in `Customize` and can’t be moved. When it goes, Home closes up and is as it was.
 
@@ -1307,8 +1307,8 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 **The AI suggestion.** With AI on, one short text sits inside the next step, under its fact: the AI chip, the suggestion, then `From` with the records it used as links, and when it was written.
 
 - It reads what is in the data and proposes what to do first: `All 12 imported PMs are still switched off, and three are on critical assets: boiler BP-1, compressor K-2 and chiller CH-1. Start with those three.`, then `From PM-0107 PM-0112 PM-0118 and 9 more. Today, 07:58`.
-- It has no button of its own and changes nothing. The person acts with the step’s button. Nothing switches on, sends or prints from it.
-- Only the next step has one, and only when the data gives a reason. With nothing worth saying there is no text and no gap.
+- It has no button of its own and changes nothing. The person acts with the step’s button. Nothing switches on, sends or prints from it. There is nothing to confirm or reject, so the audit trail records what the person then does, as their own change.
+- It is about the next step in the fixed order. It never reorders the list, and only shows when the data gives a reason. With nothing worth saying there is no text and no gap.
 - It is written when the list opens and again when the step or its records change, never while someone reads. While Hum writes, two still skeleton bars hold its place. If nothing has come after three seconds they go.
 - `AI settings` lists it as one more feature, `First week suggestions`, with the data it sends: the site’s counts, and the codes, names and criticality of assets and PMs. An Admin can switch it off there like the others (AI rule 8).
 
@@ -1356,7 +1356,16 @@ A short list of six setup steps the first Admin sees after first run. Rules: AI 
 
 **Left out:** a tour, pop-ups that point at things, a percentage or a progress bar, a box to tick by hand, a time estimate per step, badges and rewards, a list for each site or each role, and a page of its own on the web.
 
-**Design lead’s calls.** Each step counts from its first real one. Labels need Hum to keep a record that a label file was made, which it doesn’t today; the build adds it. Only the first Admin sees the list. Finished and hidden lists stay reachable for good.
+**Design lead’s calls.** The spec doesn’t settle these. Each can change without touching the rest.
+
+- A step counts from its first real one, and stays done.
+- Labels count from the record Hum already keeps when a label file is made, on the web or a phone. Hum can’t know that a printer ran.
+- The order of the steps never changes. AI suggests what to do in the next step, not which step is next.
+- `First week suggestions` has a switch of its own, because AI rule 8 lets an Admin switch AI off per feature. It isn’t part of `Ask Hum`, which stays when it is off.
+- Finished and hidden lists stay reachable for good.
+- The list doesn’t pass to another Admin.
+
+**For the product lead.** A company that finished first run before this is built never sees the list. The spec says “after first run” and is silent on them, so this is the narrow reading.
 
 ### Done when
 
