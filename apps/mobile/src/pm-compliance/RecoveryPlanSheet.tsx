@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
   createPmRecoveryPlanner,
-  emptyPmRecoveryForm,
   liveCrews,
   type PmRecoveryChoice,
   type PmRecoveryNames,
@@ -42,7 +41,7 @@ import { DateField } from "../auth/DateField";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ReasonField } from "../work-orders/WeekLockSheets";
 
 export interface RecoveryPlanning {
@@ -69,6 +68,8 @@ export function RecoveryPlanSheet({
   onChanged: () => void;
   onClose: (saved: boolean) => void;
 }) {
+  // The move to Planned was saved, or a save got no answer.
+  const [maySaved, setMaySaved] = useState(false);
   const latest = useRef({ planning, onChanged, onClose });
   latest.current = { planning, onChanged, onClose };
   const [planner] = useState(() =>
@@ -79,6 +80,7 @@ export function RecoveryPlanSheet({
         const now = latest.current;
         now.onChanged();
         if (finished) now.onClose(true);
+        else setMaySaved(true);
         now.planning.onSaved(pmRecoverySavedText(saved));
       },
       onRefused: () => {
@@ -91,6 +93,14 @@ export function RecoveryPlanSheet({
   );
   const state = useSyncExternalStore(planner.subscribe, planner.read);
   const { notice, step, busy, review } = state;
+  const { changed, setSent } = useSentDraft(state.form);
+  const unanswered = notice === "save_unknown";
+  const sending = state.change?.kind === "edit" ? state.form : null;
+  useEffect(() => {
+    if (!unanswered) return;
+    setMaySaved(true);
+    if (sending) setSent(sending);
+  }, [unanswered, sending, setSent]);
   useEffect(() => {
     if (notice)
       AccessibilityInfo.announceForAccessibility(pmRecoveryNotices[notice]);
@@ -99,14 +109,11 @@ export function RecoveryPlanSheet({
   const form = step === "form";
   const close = () => {
     if (busy) return;
-    if (notice === "save_unknown") onChanged();
+    if (unanswered) onChanged();
     if (!form && online) void planner.back();
     else
-      leaveForm(
-        notice !== "save_unknown" &&
-          JSON.stringify(state.form) !== JSON.stringify(emptyPmRecoveryForm),
-        null,
-        () => onClose(false),
+      leaveForm(changed, maySaved ? t("mobile.pm-recovery.title") : null, () =>
+        onClose(false),
       );
   };
   const again = !form && review === null;

@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Field } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { DialogFailure, WeekDialog } from "./WeekParts";
 import { type LockPreview, unlockReason, weekCopy } from "./week-lock.ts";
 
@@ -88,6 +88,7 @@ export function UnlockWeekSheet({
 }) {
   const { colors, type } = useShell();
   const [text, setText] = useState("");
+  const { changed, sent, setSent } = useSentDraft(text);
   const [message, setMessage] = useState<string | null>(null);
   const submit = () => {
     const reason = unlockReason(text);
@@ -96,6 +97,7 @@ export function UnlockWeekSheet({
       return;
     }
     setMessage(null);
+    setSent(text);
     onUnlock(reason.reason);
   };
   return (
@@ -108,7 +110,9 @@ export function UnlockWeekSheet({
       }}
       secondary={weekCopy.keepLocked}
       busy={busy}
-      onClose={() => leaveForm(!busy && text !== "", null, onClose)}
+      onClose={() =>
+        leaveForm(!busy && changed, sent && weekCopy.reason, onClose)
+      }
     >
       <HumText type="body" text={type.fact} color={colors.textPrimary}>
         {body}

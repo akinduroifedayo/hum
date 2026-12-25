@@ -174,6 +174,10 @@ export function LabourSettingsScreen({
   const [setting, setSetting] = useState<SettingDraft | null>(null);
   /** The open form as it opened, to know what leaving it would drop. */
   const [formAtOpen, setFormAtOpen] = useState("");
+  /** The form as a save that Hum never answered sent it, and what it's about. */
+  const [sent, setSent] = useState<{ form: string; about: string } | null>(
+    null,
+  );
   const [settingError, setSettingError] = useState<string | null>(null);
   /** The field `settingError` is about; the rest stands above Save. */
   const [settingField, setSettingField] = useState<CategoryField | null>(null);
@@ -258,8 +262,9 @@ export function LabourSettingsScreen({
       !saving &&
         !settingSaving &&
         form !== null &&
-        JSON.stringify(form) !== formAtOpen,
-      draft?.name ?? null,
+        JSON.stringify(form) !== formAtOpen &&
+        JSON.stringify(form) !== sent?.form,
+      draft?.name ?? sent?.about ?? null,
       onLeave,
     );
   useBack(
@@ -292,6 +297,7 @@ export function LabourSettingsScreen({
           const next = { target, name, rate, from: today };
           setDraft(next);
           setFormAtOpen(JSON.stringify(next));
+          setSent(null);
         }
       : undefined;
 
@@ -323,8 +329,10 @@ export function LabourSettingsScreen({
       return;
     }
     // A refused save keeps the draft so nothing typed is lost.
-    if (answer.kind === "unreachable")
+    if (answer.kind === "unreachable") {
+      setSent({ form: JSON.stringify(draft), about: draft.name });
       return setDraftError(t("mobile.labour.offline"));
+    }
     const { error } = answer.error;
     if (error === "signed_out" || error === "session_ended")
       return lost.current(error);
@@ -346,6 +354,7 @@ export function LabourSettingsScreen({
           setStale(false);
           setSetting(next);
           setFormAtOpen(JSON.stringify(next));
+          setSent(null);
         }
       : undefined;
   const patchCategory = (fields: Partial<TimeCategoryInput>) => {
@@ -360,10 +369,21 @@ export function LabourSettingsScreen({
     );
   };
 
-  const settingRefused = (answer: Exclude<LabourAnswer, { kind: "ok" }>) => {
+  const settingRefused = (
+    answer: Exclude<LabourAnswer, { kind: "ok" }>,
+    sending: SettingDraft,
+  ) => {
     // A refused save keeps the edit on screen so nothing typed is lost.
-    if (answer.kind === "unreachable")
+    if (answer.kind === "unreachable") {
+      setSent({
+        form: JSON.stringify(sending),
+        about:
+          sending.kind === "visibility"
+            ? t("mobile.labour.open")
+            : sending.category.name,
+      });
       return setSettingError(t("mobile.labour.offline"));
+    }
     const { error } = answer.error;
     if (error === "signed_out" || error === "session_ended")
       return lost.current(error);
@@ -408,7 +428,7 @@ export function LabourSettingsScreen({
       const answer = await api.saveOther(site.id, body);
       if (!live.current) return;
       setSettingSaving(false);
-      if (answer.kind !== "ok") return settingRefused(answer);
+      if (answer.kind !== "ok") return settingRefused(answer, setting);
       setOther(answer.value);
       setOtherProblem(null);
       setSetting(null);
@@ -434,7 +454,7 @@ export function LabourSettingsScreen({
     const answer = await api.save(site.id, body);
     if (!live.current) return;
     setSettingSaving(false);
-    if (answer.kind !== "ok") return settingRefused(answer);
+    if (answer.kind !== "ok") return settingRefused(answer, setting);
     setLabour(answer.value);
     setSetting(null);
   };

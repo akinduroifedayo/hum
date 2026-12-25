@@ -21,7 +21,7 @@ import {
 import { useProblemFocus } from "../pms/problem-focus";
 import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { fieldForm, saveError } from "./copy.ts";
 import {
@@ -71,6 +71,7 @@ export function FieldSheet({
     field ? fieldDraftOf(field) : newFieldDraft(),
   );
   const [draft, setDraft] = useState(openedAt);
+  const { changed, sent, setSent } = useSentDraft(draft);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failed, setFailed] = useState<string | null>(null);
   // A failure from before the drop must not come back on reconnect.
@@ -114,8 +115,10 @@ export function FieldSheet({
     ).then((outcome) => {
       setSaving(false);
       if (outcome.kind === "ok") return onDone();
-      if (outcome.kind === "unreachable")
+      if (outcome.kind === "unreachable") {
+        setSent(draft);
         return setFailed(saveError.noConnection);
+      }
       const r = outcome.refusal;
       if (r.kind === "lost") return;
       if (r.kind === "field") {
@@ -131,8 +134,8 @@ export function FieldSheet({
 
   const close = () =>
     leaveForm(
-      !saving && fieldDraftChanged(draft, openedAt),
-      field?.name ?? null,
+      !saving && changed && fieldDraftChanged(draft, openedAt),
+      field?.name ?? sent?.name ?? null,
       onClose,
     );
 

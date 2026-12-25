@@ -45,11 +45,11 @@ import {
   ShellProvider,
   useShell,
 } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Banner, ScreenBar, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import {
-  addFormChanged,
+  addFormDraft,
   addRequest,
   newAddForm,
   offeredAtSite,
@@ -116,8 +116,8 @@ export function AddPersonSheet({
   const emailRef = useRef<TextInputInstance>(null);
   const { status, problem, grants } = state;
   const busy = status.kind === "saving" || status.kind === "restoring";
-  const close = () =>
-    leaveForm(!busy && addFormChanged(state, openedAt), null, onClose);
+  const { changed, sent, setSent } = useSentDraft(addFormDraft(state));
+  const close = () => leaveForm(!busy && changed, sent?.name ?? null, onClose);
   useBack(close);
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? "";
   const change = (event: Parameters<typeof reduceAddForm>[1]) => {
@@ -151,7 +151,15 @@ export function AddPersonSheet({
     );
 
   const callbacks = useRef({ onDone, onLost, onRefused, onUnreachable });
-  callbacks.current = { onDone, onLost, onRefused, onUnreachable };
+  callbacks.current = {
+    onDone,
+    onLost,
+    onRefused,
+    onUnreachable: () => {
+      setSent(addFormDraft(state));
+      onUnreachable();
+    },
+  };
 
   useEffect(() => {
     if (status.kind !== "saving" && status.kind !== "restoring") return;

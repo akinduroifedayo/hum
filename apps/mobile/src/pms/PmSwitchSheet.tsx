@@ -12,7 +12,7 @@ import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import type { PmDetail, PmsApi } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmEntry } from "./model.ts";
@@ -63,6 +63,7 @@ export function PmControlSheet({
   ready = true,
   footer = false,
   changed = false,
+  editing = null,
   busy,
   notice,
   offline,
@@ -80,6 +81,8 @@ export function PmControlSheet({
   footer?: boolean;
   /** Something was typed in `children`. */
   changed?: boolean;
+  /** What `changed` is an edit to, as in `leaveForm`. */
+  editing?: string | null;
   busy: boolean;
   notice: PmControlNotice | null;
   offline: string | null;
@@ -91,7 +94,7 @@ export function PmControlSheet({
   const { colors } = useShell();
   const order = notice?.order ?? null;
   const leave = (onLeave: () => void) =>
-    leaveForm(changed && !notice?.closeOnly, null, onLeave);
+    leaveForm(changed && !notice?.closeOnly, editing, onLeave);
   const close = () => leave(onClose);
   const confirm = notice?.closeOnly
     ? undefined
@@ -189,6 +192,7 @@ export function PmSwitchSheet({
   onClose: () => void;
 }) {
   const [reason, setReason] = useState("");
+  const { changed, sent, setSent } = useSentDraft(reason);
   const [problem, setProblem] = useState<ReasonProblem | null>(null);
   // The re-read changes the PM underneath; the question stays as asked.
   const [asked] = useState(() => switchConfirm(move, entry.view));
@@ -198,6 +202,7 @@ export function PmSwitchSheet({
     openOrderOf,
     (outcome) => {
       if (outcome.kind === "reason") setProblem(outcome.problem);
+      if (outcome.kind === "uncertain") setSent(reason);
       onOutcome(outcome);
     },
   );
@@ -220,7 +225,8 @@ export function PmSwitchSheet({
       named={pmNamed(pm)}
       body={asked.body}
       ready={move === "on" || reason.trim() !== ""}
-      changed={reason !== ""}
+      changed={changed}
+      editing={sent && pmCopy.reason}
       busy={busy}
       notice={notice}
       offline={online ? null : pmControlText.offline(move)}

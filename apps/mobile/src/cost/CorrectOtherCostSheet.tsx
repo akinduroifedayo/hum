@@ -8,7 +8,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { StepInput } from "../work-orders/step-blocks";
 import { Choice } from "../work-orders/WorkOrdersScreen";
@@ -89,10 +89,9 @@ export function CorrectOtherCostSheet({
     onDraft({ ...draft, ...patch });
   };
 
-  const [draftAtOpen] = useState(draft);
-  const changed = JSON.stringify(draft) !== JSON.stringify(draftAtOpen);
+  const { changed, sent, setSent } = useSentDraft(draft);
   const cancel = () =>
-    leaveForm(!busy && changed, null, () => {
+    leaveForm(!busy && changed, sent?.description ?? null, () => {
       live.current = false;
       onClose();
     });
@@ -119,6 +118,7 @@ export function CorrectOtherCostSheet({
         return;
       }
       if (result.kind === "offline") {
+        setSent(draft);
         setProblem(t("mobile.cost.correct.offline"));
         return;
       }

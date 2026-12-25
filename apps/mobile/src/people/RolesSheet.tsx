@@ -39,6 +39,7 @@ import { ActionRow } from "./ui";
 export function RolesSheet({
   person,
   edit,
+  sent = null,
   live,
   busy,
   onEdit,
@@ -47,6 +48,8 @@ export function RolesSheet({
 }: {
   person: PersonDetail;
   edit: RoleEdit;
+  /** The edit a save that Hum never answered sent. */
+  sent?: RoleEdit | null;
   live: boolean;
   busy: boolean;
   onEdit: (edit: RoleEdit) => void;
@@ -106,7 +109,12 @@ export function RolesSheet({
       : !sameRoles(edit.roles, edit.from);
   const ready =
     changed && !refused && (edit.scope === "company" || edit.roles.length > 0);
-  const close = () => leaveForm(!busy && changed, person.name, onClose);
+  const close = () =>
+    leaveForm(
+      !busy && changed && JSON.stringify(edit) !== JSON.stringify(sent),
+      person.name,
+      onClose,
+    );
   useBack(close);
   const save = (
     <BarButton

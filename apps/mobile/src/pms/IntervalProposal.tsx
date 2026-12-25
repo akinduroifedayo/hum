@@ -41,7 +41,7 @@ import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PmDetail, PmIntervalWaiting } from "./api.ts";
 import { pmCopy } from "./copy.ts";
@@ -389,6 +389,7 @@ function DecisionSheet({
   const dismissal = approving ? null : intervalDismissDialog(proposal);
   const cancel = pmControlText.cancel();
   const [reason, setReason] = useState("");
+  const { changed, sent, setSent } = useSentDraft(reason);
   const [problem, setProblem] = useState<ReasonProblem | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -397,7 +398,7 @@ function DecisionSheet({
     if (!online) setNote(null);
   }, [online]);
 
-  const close = () => leaveForm(reason !== "", null, onClose);
+  const close = () => leaveForm(changed, sent && pmCopy.reason, onClose);
   const confirm = () => {
     if (sending.current || !online) return;
     let decision: IntervalMove = { kind: "approve" };
@@ -418,7 +419,10 @@ function DecisionSheet({
       sending.current = false;
       setBusy(false);
       if (decided.kind === "reason") setProblem(decided.problem);
-      if (decided.kind === "note") setNote(decided.text);
+      if (decided.kind === "note") {
+        setNote(decided.text);
+        if (decided.text === pmCopy.uncertainUnread) setSent(reason);
+      }
       onDecided(decided);
     });
   };

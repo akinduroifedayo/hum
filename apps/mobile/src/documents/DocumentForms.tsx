@@ -84,7 +84,12 @@ export function UploadDocumentForm({
   const [submitted, setSubmitted] = useState(false);
   const [picking, setPicking] = useState(false);
   const [safety, setSafety] = useState(false);
-  useFormChanged(file !== null || title !== "" || safety, onChanged);
+  // Hum never answered this upload, so it may be saved already.
+  const [unanswered, setUnanswered] = useState(false);
+  useFormChanged(
+    !unanswered && (file !== null || title !== "" || safety),
+    onChanged,
+  );
   const instruction =
     target.kind === "new" &&
     (target.owner.kind === "work_order" || target.owner.kind === "pm");
@@ -127,6 +132,7 @@ export function UploadDocumentForm({
       selected.current = tuple;
       prepared.current = null;
       setFile(tuple);
+      setUnanswered(false);
       setTitle((value) => value || titleFromFileName(asset.name));
       setError(
         tuple.size
@@ -165,6 +171,7 @@ export function UploadDocumentForm({
         setProgress,
       );
       if (!live.current) return;
+      setUnanswered(result.kind === "unreachable");
       if (result.kind === "ok") {
         onSaved(result.value.document_id, result.value.version_id);
       } else if (
@@ -321,11 +328,14 @@ export function DocumentNoteForm({
   const pendingNote = useRef<{ id: string; stamp: DocumentNoteStamp } | null>(
     null,
   );
-  useFormChanged(note !== initialNote, onChanged);
+  // Hum never answered this note, so it may be saved already.
+  const [unanswered, setUnanswered] = useState(false);
+  useFormChanged(!unanswered && note !== initialNote, onChanged);
   const canQueueOffline = siteCode !== undefined;
 
   function changeNote(next: string) {
     pendingNote.current = null;
+    setUnanswered(false);
     setNote(next);
   }
 
@@ -401,6 +411,7 @@ export function DocumentNoteForm({
     }
     onBusy(false);
     setBusy(false);
+    setUnanswered(answer.kind === "unreachable");
     if (answer.kind === "refused") {
       pendingNote.current = null;
       setProblem(

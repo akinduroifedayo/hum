@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Keyboard } from "react-native";
 import { pmCopy } from "../pms/copy.ts";
 import { showDiscardSheet } from "./ask-discard";
@@ -23,6 +23,22 @@ export function leaveForm(
     editing === null ? pmCopy.discardNew : discard.body(editing),
     onLeave,
   );
+}
+
+/**
+ * What a form that saves online would lose. A save Hum never answered may have
+ * landed, so the form gives `setSent` what it sent, and leaving asks only about
+ * changes made since, as edits to what `sent` names.
+ */
+export function useSentDraft<T>(draft: T) {
+  const [openedAt] = useState(draft);
+  const [sent, setSent] = useState<T | null>(null);
+  const now = JSON.stringify(draft);
+  return {
+    changed: now !== JSON.stringify(openedAt) && now !== JSON.stringify(sent),
+    sent,
+    setSent,
+  };
 }
 
 /** Tells the page that holds a form's ways out whether the form has `changed`. */

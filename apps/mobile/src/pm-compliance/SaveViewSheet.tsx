@@ -8,7 +8,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Field, FieldGroup, Note } from "../auth/ui";
 import { readStatus } from "../pms/contents.ts";
 import { viewsCopy } from "../reports/overview-copy.ts";
-import { leaveForm } from "../sites/leave-form.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { complianceCopy } from "./copy.ts";
 import type { ComplianceViewsApi } from "./views-api.ts";
 
@@ -28,6 +28,7 @@ export function SaveViewSheet({
   onClose,
 }: SaveViewSheetProps) {
   const [name, setName] = useState("");
+  const { changed, sent, setSent } = useSentDraft(name);
   const [nameError, setNameError] = useState<string | undefined>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,10 +77,11 @@ export function SaveViewSheet({
       return;
     }
     if (answer.kind === "refused") id.current = null;
+    else setSent(name);
     setFailed(true);
   };
 
-  const close = () => leaveForm(!busy && name !== "", null, onClose);
+  const close = () => leaveForm(!busy && changed, sent, onClose);
 
   return (
     <FormSheet
