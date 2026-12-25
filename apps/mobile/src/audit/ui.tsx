@@ -20,7 +20,6 @@ import {
 } from "react";
 import {
   Alert,
-  Modal,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -44,6 +43,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, rowMark } from "../shell/layout.ts";
 import { HumMark } from "../shell/mark";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { Banner, ScreenBar } from "../sites/ui";
 import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { StepBones, StepButton } from "../work-orders/step-blocks";

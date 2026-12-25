@@ -16,7 +16,6 @@ import {
 import {
   Keyboard,
   type LayoutChangeEvent,
-  Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -76,6 +75,7 @@ import { landingOf } from "./gestures.ts";
 import { largeTextScale } from "./layout.ts";
 import { useKeyboardShown } from "./pinned-bar";
 import { useShell } from "./ui";
+import { Modal } from "./window";
 
 /** Closes the sheet the way Cancel does: it leaves, then `onClose` runs. */
 export interface DetentSheetHandle {

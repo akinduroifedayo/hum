@@ -20,7 +20,6 @@ import {
   Easing,
   Image,
   type ImageSourcePropType,
-  Modal,
   StyleSheet,
   View,
   type ViewStyle,
@@ -29,6 +28,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { rowMark } from "../shell/layout.ts";
 import { Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { keptPictureUri } from "./picture-shelf.ts";
 

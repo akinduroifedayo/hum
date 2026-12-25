@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import { type ReadingFilter, readingCounts, spokenParts } from "@hum/session";
 import { iconSize, spacing } from "@hum/tokens";
 import { useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   OptionSheet,
@@ -16,6 +16,7 @@ import { stateTag } from "../locations/view.ts";
 import { ActionButton } from "../shell/action-button";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { Banner, PageTitle, ScreenBar } from "../sites/ui";
 import { ListRow, Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";

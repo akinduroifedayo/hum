@@ -112,7 +112,6 @@ import {
   findNodeHandle,
   type HostInstance,
   Keyboard,
-  Modal,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -196,6 +195,7 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
+import { Modal } from "../shell/window";
 import {
   BarButton,
   ScreenBar,

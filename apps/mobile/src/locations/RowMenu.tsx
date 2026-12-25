@@ -1,17 +1,12 @@
 import { spokenText } from "@hum/session";
 import { phoneSizes, radius, shadows, spacing } from "@hum/tokens";
 import { Fragment } from "react";
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { locations } from "./copy.ts";
 import { LocationRow } from "./LocationRow";
 import type { ActionId, Row, RowAction } from "./view.ts";

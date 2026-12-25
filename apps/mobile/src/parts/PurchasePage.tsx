@@ -1,13 +1,7 @@
 import { transferWords } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import type { ReactNode, RefObject } from "react";
-import {
-  Modal,
-  type ModalProps,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-} from "react-native";
+import type { ComponentProps, ReactNode, RefObject } from "react";
+import { type ScrollViewInstance, StyleSheet, View } from "react-native";
 import { BusyForm, Note } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { SheetScrollView } from "../shell/DetentSheet";
@@ -16,6 +10,7 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { NoConnectionBanner, PageTitle, ScreenBar } from "../sites/ui";
 import { PurchaseWords } from "./PurchaseParts.tsx";
 
@@ -181,7 +176,10 @@ export function PurchaseWindow({
 }: {
   whole?: boolean;
   /** From `useWindowLeave`, for one that makes way for another. */
-  modal?: Pick<ModalProps, "visible" | "onDismiss">;
+  modal?: Pick<
+    ComponentProps<typeof Modal>,
+    "visible" | "onDismiss" | "window"
+  >;
   onBack: () => void;
   children: ReactNode;
 }) {

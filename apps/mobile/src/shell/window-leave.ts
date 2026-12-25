@@ -10,32 +10,24 @@ export interface WindowHandle {
   dismiss(then: () => void): boolean;
 }
 
-/** The sheets open now that can stand over a window. */
-const sheetsOver = new Set<object>();
+/** A window that is up, told from the others by identity. */
+export type OpenWindow = object;
 
 /**
- * Says a sheet is open over a window. An iPhone told to close that window
- * closes the sheet instead, and leaves the window up with nothing in it.
+ * An iPhone's windows that stand over another one, each with the one below
+ * it. `Modal` in shell/window.tsx keeps it; on Android it stays empty.
  */
-export function useSheetOver(open = true) {
-  const [sheet] = useState(() => ({}));
-  useEffect(() => {
-    if (!open) return;
-    sheetsOver.add(sheet);
-    return () => {
-      sheetsOver.delete(sheet);
-    };
-  }, [sheet, open]);
-}
+export const windowsOver = new Map<OpenWindow, OpenWindow>();
 
 /**
  * Lets a window leave before another one opens: an iPhone refuses a window
  * over one that is still leaving, and never asks again. `modal` goes on the
  * window's `Modal`. Android opens another at any time. `leave` answers as
- * `dismiss` does: an iPhone's window stays while a sheet is open over it.
+ * `dismiss` does: an iPhone's window stays while another stands over it.
  */
 export function useWindowLeave(onClose: () => void) {
   const ios = useShell().platform === "ios";
+  const [window] = useState<OpenWindow>(() => ({}));
   const [away, setAway] = useState(false);
   const opens = useRef<(() => void) | null>(null);
   const gone = () => {
@@ -44,9 +36,9 @@ export function useWindowLeave(onClose: () => void) {
     opens.current?.();
   };
   return {
-    modal: { visible: !away, onDismiss: gone },
+    modal: { visible: !away, onDismiss: gone, window },
     leave: (then: () => void) => {
-      if (ios && sheetsOver.size > 0) return false;
+      if ([...windowsOver.values()].includes(window)) return false;
       opens.current = then;
       if (ios) setAway(true);
       else gone();
@@ -57,7 +49,8 @@ export function useWindowLeave(onClose: () => void) {
 
 /**
  * A pressed notification, once the window over the shell has made way for it.
- * A window that has to stay keeps its place, and `onStays` drops the press.
+ * A window that has to stay keeps its place, and `onStays` drops the press. So
+ * does any window with another over it: an iPhone can't close both at once.
  */
 export function useTapInTheClear<Tap>(
   tap: Tap | null,
@@ -67,8 +60,8 @@ export function useTapInTheClear<Tap>(
   const [clear, setClear] = useState<Tap | null>(null);
   const [left, setLeft] = useState(0);
   useEffect(() => {
-    if (!tap || !over.current) setClear(tap);
-    else if (!over.current.dismiss(() => setLeft((n) => n + 1))) onStays();
+    if (!tap || (!over.current && windowsOver.size === 0)) setClear(tap);
+    else if (!over.current?.dismiss(() => setLeft((n) => n + 1))) onStays();
   }, [tap, left]);
   return clear;
 }

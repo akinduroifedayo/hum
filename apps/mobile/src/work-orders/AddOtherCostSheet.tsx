@@ -7,20 +7,14 @@ import {
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  Image,
-  Keyboard,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Image, Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { SheetHeader } from "../sites/ui";
 import { type PhoneMedia, PhotoCamera } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";

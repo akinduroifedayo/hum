@@ -34,7 +34,6 @@ import {
   Image,
   Keyboard,
   Linking,
-  Modal,
   ScrollView,
   StyleSheet,
   Switch,
@@ -78,6 +77,7 @@ import { screenMargin } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { BarIcon, PageTitle, ScreenBar } from "../sites/ui";
 import {
   CardCell,

@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { Modal, useWindowDimensions, View, type ViewProps } from "react-native";
+import { useWindowDimensions, View, type ViewProps } from "react-native";
 import {
   SafeAreaInsetsContext,
   SafeAreaProvider,
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { Modal } from "./window";
 
 /**
  * The one owner of the device's safe area (#234): nothing else imports

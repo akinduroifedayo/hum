@@ -1,6 +1,6 @@
 import { iconSize, spacing } from "@hum/tokens";
 import { useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { PickRow } from "../asset-types/ui";
 import { PrimaryButton, useBackground } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
@@ -8,6 +8,7 @@ import { Icon } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { Modal } from "../shell/window";
 import { BarIcon, ScreenBar, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { movePicker, refusalText } from "./copy.ts";
