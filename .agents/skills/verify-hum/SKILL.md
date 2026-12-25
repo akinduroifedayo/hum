@@ -38,7 +38,7 @@ git -C "$ROOT/checkout" checkout --detach "$REVISION"
 cd "$ROOT/checkout"
 ```
 
-Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. Phone steps run only when the brief asks for them ([Verdict](#verdict)). In a cloud container, follow [references/cloud.md](references/cloud.md) for this setup and the launch: it covers web and the server API, not phones.
+Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, PostgreSQL `initdb`/`pg_ctl` (found like `scripts/postgres.mjs` does, or `HUM_PG_BIN`), `git`, `ps` and `lsof`. Phone runs add the tooling in [references/ios.md](references/ios.md) or [references/android.md](references/android.md). Don't install unrelated packages or sign in to anything to get there; report what is missing. Phone steps run only when the brief asks for them ([Verdict](#verdict)). In a cloud container, follow [references/cloud.md](references/cloud.md) for this setup and the launch: it covers web, the server API and the Android app.
 
 ## 1. Launch
 
