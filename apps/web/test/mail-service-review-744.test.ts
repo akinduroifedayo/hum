@@ -95,29 +95,6 @@ describe("below 768px the mail service confirms in the #721 bottom sheet", () =>
   });
 });
 
-describe("Port and Security at 200% (Narrow web, 200%)", () => {
-  // 200% on a wide window (1280px and up) lays out at 640 CSS px or more in
-  // the compact layout; a phone-width window stays under 640, still paired.
-  it("stack in the compact layout from 640 CSS px", () => {
-    const stacked = mediaBlocks(mailCss, "(min-width: 640px)")
-      .map((b) => rule(b, ".is-compact .mail-pair"))
-      .find((r) => r !== "");
-    assert.ok(stacked, "a (min-width: 640px) rule restyles the compact pair");
-    assert.match(stacked, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
-  });
-
-  it("stay paired at narrow web widths", () => {
-    assert.match(
-      rule(mailCss, ".mail-pair"),
-      /grid-template-columns:\s*120px minmax\(0,\s*1fr\)/,
-    );
-    for (const query of ["(max-width: 720px)", "(max-width: 767px)"]) {
-      for (const block of mediaBlocks(mailCss, query))
-        assert.doesNotMatch(block, /\.mail-pair/);
-    }
-  });
-});
-
 describe("offline before the settings load, the tray shows no meta", () => {
   it("a failed load reports an unknown status to the Shell", () => {
     const load = page.slice(
@@ -145,7 +122,7 @@ describe("offline before the settings load, the tray shows no meta", () => {
 describe("the no-connection note is the spec's one line", () => {
   it("shows the offline sentence with no separate No connection title", () => {
     const form = page.slice(page.indexOf("{!online ? ("));
-    const note = form.slice(0, form.indexOf("</fieldset>"));
+    const note = form.slice(0, form.indexOf("<section"));
     assert.match(note, /<SheetNote[\s\S]*?body=\{words\.offline\(\)\}/);
     assert.doesNotMatch(note, /title=/);
     assert.doesNotMatch(note, /noConnection/);

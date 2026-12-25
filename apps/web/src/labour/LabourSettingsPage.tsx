@@ -13,19 +13,17 @@ import {
   type TimeCategoryInput,
 } from "@hum/session";
 import {
-  cloneElement,
   type FocusEventHandler,
-  type ReactElement,
   type ReactNode,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { Checkbox } from "@/checkbox.tsx";
-import { Modal } from "../asset-types/TypeDialogs.tsx";
+import { DateField } from "@/date-field.tsx";
+import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
   announcesLostAccess,
@@ -38,6 +36,8 @@ import {
   personRates,
   rateDates,
   rosterRole,
+  type WrongField,
+  wrongField,
 } from "../labour-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
@@ -107,22 +107,6 @@ function Button({
     >
       {children}
     </button>
-  );
-}
-
-function Field({
-  name,
-  children,
-}: {
-  name: string;
-  children: ReactElement<{ id?: string }>;
-}) {
-  const id = useId();
-  return (
-    <label className="labour-field" htmlFor={id}>
-      <span>{name}</span>
-      {cloneElement(children, { id })}
-    </label>
   );
 }
 
@@ -440,10 +424,7 @@ export function LabourSettingsPage({
           const role = rosterRole(person);
           const rate =
             currentRate === null && admin ? (
-              <span className="cost-no-rate">
-                <Icon id="alert" size={14} />
-                {t("web.labour.noRate")}
-              </span>
+              <span className="labour-secondary">{t("web.labour.noRate")}</span>
             ) : (
               <>
                 <span className="labour-figures">
@@ -546,9 +527,17 @@ export function LabourSettingsPage({
         ) : null}
       </header>
       <div className="labour-body">
-        <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
-          {title()}
-        </h1>
+        <div className="labour-title">
+          <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
+            {title()}
+          </h1>
+          <p className="labour-secondary">
+            {t("web.labour.siteCurrency", {
+              site: site.name,
+              currency: currencyLabel(data?.currency ?? site.currency, locale),
+            })}
+          </p>
+        </div>
         {strip ? (
           <TimeSheetExportStrip
             copy={strip}
@@ -562,17 +551,11 @@ export function LabourSettingsPage({
             }}
           />
         ) : null}
-        <p className="labour-secondary">
-          {t("web.labour.siteCurrency", {
-            site: site.name,
-            currency: currencyLabel(data?.currency ?? site.currency, locale),
-          })}
-        </p>
         {data && !online ? (
           <OfflineNote body={t("web.labour.offlineBody")} />
         ) : null}
         {data && loadIssue ? (
-          <p role="status">
+          <p className="labour-issue" role="status">
             {failed(loadIssue)}{" "}
             {online ? (
               <TryAgain onClick={() => void reload()} busy={loading} />
@@ -580,29 +563,34 @@ export function LabourSettingsPage({
           </p>
         ) : null}
         {firstView === "failed" ? (
-          <LoadFailed
-            title={t("web.labour.loadFailedTitle")}
-            body={
-              loadFailureBody(online) === "offline"
-                ? t("web.labour.offlineBody")
-                : failed(loadIssue ?? "")
-            }
-            offline={!online}
-            onRetry={online ? () => void reload() : undefined}
-            busy={loading}
-          />
+          <div className="form-panel">
+            <LoadFailed
+              title={t("web.labour.loadFailedTitle")}
+              body={
+                loadFailureBody(online) === "offline"
+                  ? t("web.labour.offlineBody")
+                  : failed(loadIssue ?? "")
+              }
+              offline={!online}
+              onRetry={online ? () => void reload() : undefined}
+              busy={loading}
+            />
+          </div>
         ) : firstView === "skeleton" ? (
-          <SkeletonLines label={t("web.labour.loadingLabel")} />
+          <section className="form-panel">
+            <h2>{t("web.labour.rates")}</h2>
+            <SkeletonLines label={t("web.labour.loadingLabel")} />
+          </section>
         ) : null}
         {data ? (
-          <div className="labour-columns">
-            <section>
-              <h2 className="hum-type-title-section">
-                {t("web.labour.rates")}{" "}
-                <small className="labour-secondary">
+          <div className="labour-columns settings-page is-wide">
+            <section className="form-panel">
+              <div className="form-panel-head">
+                <h2>{t("web.labour.rates")}</h2>
+                <p className="labour-figures">
                   {t("web.labour.peopleCount", { count: rateRows.length })}
-                </small>
-              </h2>
+                </p>
+              </div>
               {data.people.length > 0 && (
                 <input
                   className="hum-input labour-search"
@@ -614,9 +602,11 @@ export function LabourSettingsPage({
                 />
               )}
               {rateRows.length === 0 && data.people.length > 0 ? (
-                <p role="status">{t("web.labour.noMatch")}</p>
+                <p className="labour-none" role="status">
+                  {t("web.labour.noMatch")}
+                </p>
               ) : data.people.length === 0 ? (
-                <p>{t("web.labour.noPeople")}</p>
+                <p className="labour-none">{t("web.labour.noPeople")}</p>
               ) : narrow ? (
                 <ul
                   className="labour-rate-cards"
@@ -646,20 +636,16 @@ export function LabourSettingsPage({
                   </table>
                 </div>
               )}
-              <div className="labour-defaults">
-                {(["site_default", "guest_default"] as const).map((kind) => {
-                  const target = { kind };
-                  const { current, next } = rateDates(
-                    data.rates,
-                    target,
-                    today,
-                  );
-                  const name =
-                    kind === "site_default" ? defaultRate() : guestDefault();
-                  return (
-                    <div key={kind}>
-                      <h3>{name}</h3>
-                      <p className="labour-figures">
+              {(["site_default", "guest_default"] as const).map((kind) => {
+                const target = { kind };
+                const { current, next } = rateDates(data.rates, target, today);
+                const name =
+                  kind === "site_default" ? defaultRate() : guestDefault();
+                return (
+                  <div key={kind} className="ai-row">
+                    <div className="ai-row-text">
+                      <h3 className="ai-row-label">{name}</h3>
+                      <p className="ai-row-detail labour-figures">
                         {current?.rate != null
                           ? t("web.labour.scheduled", {
                               rate: money(current.rate),
@@ -668,13 +654,15 @@ export function LabourSettingsPage({
                           : t("web.labour.unset")}
                       </p>
                       {next ? (
-                        <p className="labour-secondary">
+                        <p className="ai-row-detail labour-figures">
                           {t("web.labour.defaultNext", {
                             change: scheduled(next),
                           })}
                         </p>
                       ) : null}
-                      {edit ? (
+                    </div>
+                    {edit ? (
+                      <div className="ai-lane">
                         <Button
                           label={t("web.labour.changeRate", { name })}
                           onClick={() =>
@@ -683,22 +671,20 @@ export function LabourSettingsPage({
                         >
                           {t("web.labour.edit")}
                         </Button>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </section>
             <div className="labour-settings">
-              <section>
-                <h2 className="hum-type-title-section">
-                  {t("web.labour.timeCategories")}
-                </h2>
+              <section className="form-panel">
+                <h2>{t("web.labour.timeCategories")}</h2>
                 <ul className="labour-list">
                   {data.setting.categories.map((row) => (
                     <li key={row.key}>
                       <Icon id="clock" size={16} />
-                      <span>
+                      <span className="labour-name">
                         {row.name}
                         {row.retired_at ? (
                           <small className="labour-secondary">
@@ -755,13 +741,13 @@ export function LabourSettingsPage({
                 ) : null}
               </section>
               {admin ? (
-                <section>
-                  <h2 className="hum-type-title-section">{otherTitle()}</h2>
+                <section className="form-panel">
+                  <h2>{otherTitle()}</h2>
                   {other ? (
                     <ul className="labour-list">
                       {other.categories.map((row) => (
                         <li key={row.key}>
-                          <span>
+                          <span className="labour-name">
                             {row.name}
                             {row.retired_at ? (
                               <small className="labour-secondary">
@@ -795,7 +781,7 @@ export function LabourSettingsPage({
                     />
                   ) : null}
                   {otherIssue ? (
-                    <p role="status">
+                    <p className="labour-text" role="status">
                       {failed(otherIssue)}{" "}
                       {online ? (
                         <TryAgain
@@ -820,9 +806,9 @@ export function LabourSettingsPage({
                 </section>
               ) : null}
               {admin ? (
-                <section>
-                  <h2 className="hum-type-title-section">{openTitle()}</h2>
-                  <p>
+                <section className="form-panel">
+                  <h2>{openTitle()}</h2>
+                  <p className="labour-text">
                     {t(
                       data.setting.labour_cost_open
                         ? "web.labour.visibilityOn"
@@ -949,6 +935,20 @@ function LabourDialog({
   const today = dayIn(data.time_zone, new Date());
   const stale =
     issue === "labour_changed" || issue === "other_cost_categories_changed";
+  const locked = busy || !online || !ready || stale;
+  const wrong = draft.kind === "visibility" ? null : wrongField(issue, draft);
+  /** The sentence for a field the last answer was about. */
+  const fault = (field: WrongField) =>
+    wrong !== field
+      ? null
+      : issue === "rate"
+        ? t("web.labour.rateInvalid")
+        : failed(issue);
+  /** A changed answer is no longer the one that was refused. */
+  const change = (next: typeof draft) => {
+    setDraft(next);
+    if (wrong) setIssue("");
+  };
   async function submit() {
     if (!online || !ready || !signal || pending.current || stale) return;
     setIssue("");
@@ -1040,28 +1040,37 @@ function LabourDialog({
       body = (
         <>
           <div className="labour-fields">
-            <Field name={t("web.labour.newRate", { currency: data.currency })}>
-              <input
-                className="hum-input"
-                inputMode="decimal"
-                value={draft.rate}
-                disabled={draft.clear}
-                onChange={(e) => setDraft({ ...draft, rate: e.target.value })}
-              />
-            </Field>
-            <Field name={t("web.labour.appliesFrom")}>
-              <input
-                className="hum-input"
-                type="date"
-                min={today}
-                value={draft.from}
-                onChange={(e) => setDraft({ ...draft, from: e.target.value })}
-              />
-            </Field>
+            <Row
+              label={t("web.labour.newRate", { currency: data.currency })}
+              error={fault("rate")}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input"
+                  inputMode="decimal"
+                  value={draft.rate}
+                  disabled={draft.clear}
+                  onChange={(e) => change({ ...draft, rate: e.target.value })}
+                />
+              )}
+            </Row>
+            <Row label={t("web.labour.appliesFrom")} error={fault("from")}>
+              {(control) => (
+                <DateField
+                  {...control}
+                  min={today}
+                  today={today}
+                  value={draft.from}
+                  disabled={locked}
+                  onChange={(e) => change({ ...draft, from: e.target.value })}
+                />
+              )}
+            </Row>
           </div>
           <Checkbox
             isSelected={draft.clear}
-            onChange={(on) => setDraft({ ...draft, clear: on })}
+            onChange={(on) => change({ ...draft, clear: on })}
           >
             {t(
               draft.target.kind === "person"
@@ -1089,34 +1098,43 @@ function LabourDialog({
         fields: Partial<Pick<TimeCategoryInput, "name" | "retired">>,
       ) => {
         if (draft.kind === "time") {
-          setDraft({ ...draft, category: { ...draft.category, ...fields } });
+          change({ ...draft, category: { ...draft.category, ...fields } });
         } else {
-          setDraft({ ...draft, category: { ...draft.category, ...fields } });
+          change({ ...draft, category: { ...draft.category, ...fields } });
         }
       };
       body = (
         <>
-          <Field name={t("web.labour.categoryName")}>
-            <input
-              className="hum-input"
-              value={category.name}
-              onChange={(e) => patch({ name: e.target.value })}
-            />
-          </Field>
-          {draft.kind === "time" ? (
-            <Field name={t("web.labour.multiplier")}>
+          <Row label={t("web.labour.categoryName")} error={fault("name")}>
+            {(control) => (
               <input
+                {...control}
                 className="hum-input"
-                inputMode="decimal"
-                value={draft.category.multiplier}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    category: { ...draft.category, multiplier: e.target.value },
-                  })
-                }
+                value={category.name}
+                onChange={(e) => patch({ name: e.target.value })}
               />
-            </Field>
+            )}
+          </Row>
+          {draft.kind === "time" ? (
+            <Row label={t("web.labour.multiplier")} error={fault("multiplier")}>
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input labour-number"
+                  inputMode="decimal"
+                  value={draft.category.multiplier}
+                  onChange={(e) =>
+                    change({
+                      ...draft,
+                      category: {
+                        ...draft.category,
+                        multiplier: e.target.value,
+                      },
+                    })
+                  }
+                />
+              )}
+            </Row>
           ) : null}
           {category.key &&
           (draft.kind === "other" || category.key !== NORMAL_CATEGORY) ? (
@@ -1141,7 +1159,7 @@ function LabourDialog({
           >
             {openLabel()}
           </Checkbox>
-          <p>
+          <p className="labour-text">
             {t(
               draft.open
                 ? "web.labour.visibilityOn"
@@ -1157,11 +1175,9 @@ function LabourDialog({
     ? offline()
     : stale
       ? t(reloadFailed ? "web.labour.reloadFailed" : "web.labour.stale")
-      : issue === "rate"
-        ? t("web.labour.rateInvalid")
-        : issue
-          ? failed(issue)
-          : "";
+      : issue && !wrong
+        ? failed(issue)
+        : "";
   const action = t(
     draft.kind === "rate" ? "web.labour.saveRate" : "web.labour.save",
   );
@@ -1177,10 +1193,7 @@ function LabourDialog({
         void submit();
       }}
       body={
-        <fieldset
-          className="labour-form"
-          disabled={busy || !online || !ready || stale}
-        >
+        <fieldset className="labour-form" disabled={locked}>
           {body}
         </fieldset>
       }
@@ -1211,9 +1224,17 @@ function LabourDialog({
             <button
               className="hum-btn hum-btn--primary"
               type="submit"
+              aria-busy={busy || undefined}
               disabled={busy || !online || !ready}
             >
-              {busy ? t("web.labour.working") : action}
+              {busy ? (
+                <>
+                  <span className="hum-spinner" aria-hidden="true" />
+                  {t("web.labour.working")}
+                </>
+              ) : (
+                action
+              )}
             </button>
           )}
         </>

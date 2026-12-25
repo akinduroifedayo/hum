@@ -101,13 +101,14 @@ function TodayExport() {
           {t("web-ui.sections.openToday")}
         </button>
       </div>
-      <ExportDialog
-        open={open}
-        {...exportProps}
-        run={run}
-        onExport={() => setRun({ kind: "sending" })}
-        onClose={() => setOpen(false)}
-      />
+      {open ? (
+        <ExportDialog
+          {...exportProps}
+          run={run}
+          onExport={() => setRun({ kind: "sending" })}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

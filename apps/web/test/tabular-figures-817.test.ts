@@ -55,8 +55,15 @@ describe("tabular figures on the shared web primitives (#817)", () => {
   });
 
   it("sets times and counts in Geist, and keeps mono for codes (#1352)", () => {
+    // The shift times sit in the shared time field (#1361), which sets its own.
+    assert.match(
+      readFileSync(
+        new URL("../src/ui/time-field.tsx", import.meta.url),
+        "utf8",
+      ),
+      /className=\{cx\("hum-input [^"]*tabular-nums"/,
+    );
     const figures: [string, string][] = [
-      ["schedule.css", ".sch-figures"],
       ["schedule.css", ".sch-range"],
       ["labour/labour-settings.css", ".labour-figures"],
       ["conflicts.css", ".agent-mark-time"],

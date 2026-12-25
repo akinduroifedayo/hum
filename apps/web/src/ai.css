@@ -14,10 +14,6 @@
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
-.ai-no-training {
-  color: var(--text-primary);
-  font-weight: 500;
-}
 .ai-section {
   max-width: 760px;
   container: ai-content / inline-size;
@@ -26,45 +22,21 @@
   border: 0;
   min-inline-size: 0;
 }
-.ai-section-title {
-  margin: 0 0 var(--space-sm);
-  padding: 0;
+.ai-section .ai-group {
+  color: var(--text-primary);
+  font: 600 14px / 20px var(--font-sans);
+  text-transform: none;
 }
 .ai-features {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.ai-overview {
-  max-width: none;
-}
-.ai-settings-grid > div {
-  min-width: 0;
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sheet);
-  padding: var(--space-lg) var(--space-lg) 0;
-}
-.ai-settings-grid .ai-switch-row {
-  min-height: var(--action-tile);
-  padding-block: var(--space-unit);
-}
-.ai-settings-grid .ai-row-label .shell-icon {
-  color: var(--text-secondary);
-  vertical-align: -2px;
-}
 @media (hover: hover) and (pointer: fine) {
   .ai-row-link:hover .ai-row-label,
   .ai-section-link:enabled:hover .ai-row-label {
     text-decoration: underline;
     text-underline-offset: 3px;
-  }
-}
-@container ai-content (width >= 48rem) {
-  .ai-settings-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: var(--space-3xl);
   }
 }
 .ai-group {
@@ -74,41 +46,6 @@
   font-size: var(--helper-size);
   font-weight: 500;
   text-transform: uppercase;
-}
-.ai-banner {
-  display: grid;
-  gap: var(--space-unit);
-  padding: var(--space-md);
-  margin-bottom: var(--space-lg);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
-  overflow-wrap: anywhere;
-}
-/* A provider in use is no signal: the neutral banner says it in words. */
-.ai-banner.is-ready {
-  border: 1px solid var(--border-hairline);
-}
-/* Off is the neutral note: tray fill, hairline, info icon in secondary ink. */
-.ai-banner.is-off {
-  grid-template-columns: 16px minmax(0, 1fr);
-  column-gap: var(--space-sm);
-  border: 1px solid var(--border-hairline);
-}
-/* The icon spans both lines, so the title and the line fill the second column. */
-.ai-banner.is-off > .shell-icon {
-  grid-row: span 2;
-  margin-top: 2px;
-  color: var(--text-secondary);
-}
-.ai-banner.is-unavailable {
-  border: 1px solid var(--interlock-blocked-border);
-  background: var(--signal-amber-bg);
-}
-.ai-banner.is-unavailable strong {
-  color: var(--signal-amber-text);
-}
-.ai-feature .ai-banner {
-  margin-top: var(--space-lg);
 }
 .ai-row {
   display: flex;
@@ -182,9 +119,6 @@
   outline-offset: calc(-1 * var(--focus-width));
   box-shadow: none;
 }
-.ai-retry {
-  margin-top: var(--space-md);
-}
 .ai-inline-error {
   display: flex;
   align-items: center;
@@ -192,14 +126,11 @@
   margin: 0 0 var(--space-sm);
   font-size: var(--helper-size);
 }
-.ai-muted {
-  color: var(--text-secondary);
-  font-size: var(--helper-size);
-}
 .ai-selected {
   color: var(--text-secondary);
   font-size: var(--helper-size);
   font-weight: 500;
+  line-height: 20px;
 }
 
 .hum-skeleton.is-switch {
@@ -207,28 +138,6 @@
   height: 20px;
 }
 
-.ai-failed {
-  padding-top: var(--space-lg);
-}
-
-.ai-modes .ai-mode:first-of-type {
-  border-top: 1px solid var(--border-hairline);
-}
-
-.ai-panel {
-  display: grid;
-  gap: var(--space-lg);
-  padding: 16px;
-  border-top: 1px solid var(--border-hairline);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-tray);
-}
-.ai-panel > * {
-  max-width: 480px;
-}
-.ai-mode.is-open > .ai-row {
-  border-bottom: 0;
-}
 .ai-empty {
   margin: 0;
   color: var(--text-secondary);
@@ -266,15 +175,9 @@
   border-radius: var(--radius-xs);
 }
 .ai-text-button:disabled {
-  opacity: var(--opacity-disabled);
+  color: var(--text-secondary);
+  text-decoration: none;
   cursor: not-allowed;
-}
-.ai-actions {
-  display: grid;
-  gap: var(--space-md);
-}
-.ai-data-note {
-  margin: 0;
 }
 .ai-setup-action {
   min-height: var(--action-tile);
@@ -290,96 +193,8 @@
     flex-wrap: wrap;
   }
 }
-.shell.is-compact .ai-panel > * {
-  max-width: none;
-}
-
-/* Recording retention and site language (#165, AI rule 9). */
-.ai-retention {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.ai-retention-legend {
-  display: grid;
-  width: 100%;
-  padding: var(--space-sm) 0;
-  border-bottom: 1px solid var(--border-hairline);
-}
-.ai-retention .ai-mode > .ai-row {
-  padding-left: var(--space-lg);
-}
-.ai-retention .ai-mode > p {
-  margin: 0;
-  padding: var(--space-sm) 0 var(--space-sm) var(--space-lg);
-  border-bottom: 1px solid var(--border-hairline);
-}
-.ai-days-input {
-  width: 6rem;
-  text-align: center;
-}
-.ai-recordings-save {
-  margin-top: var(--space-md);
-}
-
-.ai-section.ai-modes > legend,
-.ai-settings-grid .ai-group,
-.ai-overview > .ai-group:first-child {
-  align-content: center;
-  border-bottom: 1px solid var(--border-hairline);
-  box-sizing: border-box;
-  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
-  min-height: 48px;
-  padding: var(--space-sm) var(--space-lg);
-}
-.ai-section.ai-modes > legend {
-  width: calc(100% + 2 * var(--space-lg));
-}
-.ai-section .ai-group,
-.ai-modes > legend {
-  color: var(--text-primary);
-  font: 600 14px / 20px var(--font-sans);
-  text-transform: none;
-}
-.ai-overview > .ai-banner:not(.is-unavailable) {
-  background: var(--bg-sheet);
-}
 .shell.is-compact:not(.is-narrow) .ai-body .sites-title {
   padding-inline: var(--space-2xl);
-}
-.sites-sheet
-  .ai-section:is(.ai-actions, :has(> :is(.state-failed, .ai-settings-grid))) {
-  padding: 0;
-}
-.sites-sheet .ai-settings-grid {
-  align-items: start;
-  display: grid;
-  gap: var(--space-lg);
-}
-.ai-settings-grid .ai-features > li:last-child,
-.ai-settings-grid > div > .ai-row:last-child {
-  border-bottom: 0;
-}
-/* Inside a panel these are lines and words, not boxes of their own. */
-.sites-sheet .ai-modes .ai-panel {
-  background: transparent;
-  padding-inline: 0;
-}
-.ai-section:not(.ai-overview) .ai-banner:not(.is-unavailable) {
-  background: transparent;
-  border: 0;
-  padding: 0;
-}
-.ai-settings-grid .ai-row > .ai-row-text {
-  flex-basis: 160px;
-}
-/* A legend sits on its fieldset's border unless it floats. */
-.sites-sheet .ai-modes > legend {
-  float: left;
-}
-.sites-sheet .ai-modes > legend + * {
-  clear: both;
 }
 @media (min-width: 768px) {
   .ai-section .ai-row {

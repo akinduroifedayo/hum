@@ -20,6 +20,7 @@ import {
   type DeliveryEntry,
   type DeliveryFilters,
   type DeliveryLogApi,
+  type DeliveryOutcome,
   type DeliveryRecipient,
   type DeliveryRecordTarget,
   type DeliverySchedule,
@@ -44,6 +45,7 @@ import {
   monoSegments,
   type OutcomeView,
   outcomeChipLabel,
+  outcomeIcon,
   outcomeView,
   personChipLabel,
   pickReport,
@@ -272,17 +274,27 @@ export function DeliveryLogPage({
             <p className="audit-state-body">{words.emptyBody(siteName)}</p>
           </div>
         ) : view === "noMatches" ? (
-          <div className="audit-state">
-            <p className="audit-state-body">{words.noMatches()}</p>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              disabled={!online}
-              onClick={clear}
-            >
-              {words.clearFilters()}
-            </button>
-          </div>
+          <>
+            {narrow ? null : (
+              <table
+                className="audit-ledger dlog-ledger"
+                aria-label={words.ledgerLabel(siteName)}
+              >
+                <LedgerHead />
+              </table>
+            )}
+            <div className="audit-state">
+              <p className="audit-state-body">{words.noMatches()}</p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!online}
+                onClick={clear}
+              >
+                {words.clearFilters()}
+              </button>
+            </div>
+          </>
         ) : (
           <div
             ref={list}
@@ -322,7 +334,7 @@ export function DeliveryLogPage({
             <span className="dlog-foot-count">{foot.text}</span>
             {foot.kind === "end" ? null : state.more === "failed" ? (
               <span className="dlog-foot-failed" role="alert">
-                <span className="dlog-dot is-failed" aria-hidden="true" />
+                <OutcomeMark outcome="failed" />
                 {words.olderFailed()}
                 <button
                   type="button"
@@ -409,7 +421,7 @@ function Filters({
               key={o}
               id={o}
               label={words.outcome[o]()}
-              icon={<span className={`dlog-dot is-${o}`} aria-hidden="true" />}
+              icon={<OutcomeMark outcome={o} />}
               onPick={() =>
                 onSet({ outcomes: toggleOutcome(filters.outcomes, o) })
               }
@@ -526,10 +538,7 @@ function Filters({
   const folded = narrow && !expanded;
   const hidden = folded ? chips.filter((c) => !c.active).length : 0;
   return (
-    <fieldset
-      className={`audit-filters dlog-filters${online ? "" : " is-offline"}`}
-      disabled={!online}
-    >
+    <fieldset className="audit-filters" disabled={!online}>
       <legend className="sr-only">{words.filters()}</legend>
       {chips.filter((c) => !folded || c.active).map((c) => c.chip)}
       {narrow && (hidden > 0 || expanded) ? (
@@ -683,10 +692,18 @@ function PersonMenu({
   );
 }
 
+function OutcomeMark({ outcome }: { outcome: DeliveryOutcome }) {
+  return (
+    <span className={`dlog-mark is-${outcome}`}>
+      <Icon id={outcomeIcon[outcome]} size={iconSize.small} />
+    </span>
+  );
+}
+
 function OutcomeLine({ outcome }: { outcome: OutcomeView }) {
   return (
     <span className="dlog-outcome">
-      <span className={`dlog-dot is-${outcome.outcome}`} aria-hidden="true" />
+      <OutcomeMark outcome={outcome.outcome} />
       <span className="dlog-outcome-text">
         <span className="dlog-outcome-word">{outcome.word}</span>
         {outcome.detail ? (
@@ -707,7 +724,7 @@ function OutcomeLine({ outcome }: { outcome: OutcomeView }) {
           <span className="dlog-tried"> {outcome.tried}</span>
         ) : null}
         {outcome.sealed ? (
-          <span className="audit-mark dlog-sealed">{words.sealed()}</span>
+          <span className="dlog-sealed">{words.sealed()}</span>
         ) : null}
       </span>
     </span>
@@ -725,7 +742,12 @@ function RecordCell({
   const body = (
     <>
       <Icon id={record.icon} size={14} />
-      {record.code ? <span className="is-mono">{record.code}</span> : null}
+      {record.kind ? (
+        <span className="dlog-record-id">{record.kind}</span>
+      ) : null}
+      {record.code ? (
+        <span className="dlog-record-id is-mono">{record.code}</span>
+      ) : null}
       {record.title ? (
         <span className="dlog-record-title">{record.title}</span>
       ) : null}
@@ -756,7 +778,7 @@ function RecipientCell({ entry }: { entry: DeliveryEntry }) {
         {who.name}
       </span>
       {who.address ? (
-        <span className="dlog-address is-mono" title={who.address}>
+        <span className="dlog-address" title={who.address}>
           {who.address}
         </span>
       ) : null}
@@ -772,6 +794,43 @@ interface ListProps {
   onOpenRecord: ((target: DeliveryRecordTarget) => void) | undefined;
 }
 
+function LedgerHead() {
+  return (
+    <thead>
+      <tr>
+        <th scope="col" className="dlog-col-when">
+          {words.columns.when()}
+        </th>
+        <th scope="col" className="dlog-col-channel">
+          {words.columns.channel()}
+        </th>
+        <th scope="col" className="dlog-col-event">
+          {words.columns.event()}
+        </th>
+        <th scope="col" className="dlog-col-recipient">
+          {words.columns.recipient()}
+        </th>
+        <th scope="col" className="dlog-col-record">
+          {words.columns.record()}
+        </th>
+        <th scope="col">
+          <span className="dlog-outcome-head">
+            {words.columns.outcome()}
+            <span
+              className="dlog-info"
+              role="img"
+              aria-label={words.outcomeTip()}
+              title={words.outcomeTip()}
+            >
+              <Icon id="information" size={14} />
+            </span>
+          </span>
+        </th>
+      </tr>
+    </thead>
+  );
+}
+
 function Ledger({
   days,
   schedules,
@@ -785,38 +844,7 @@ function Ledger({
       className="audit-ledger dlog-ledger"
       aria-label={words.ledgerLabel(siteName)}
     >
-      <thead>
-        <tr>
-          <th scope="col" className="dlog-col-when">
-            {words.columns.when()}
-          </th>
-          <th scope="col" className="dlog-col-channel">
-            {words.columns.channel()}
-          </th>
-          <th scope="col" className="dlog-col-event">
-            {words.columns.event()}
-          </th>
-          <th scope="col" className="dlog-col-recipient">
-            {words.columns.recipient()}
-          </th>
-          <th scope="col" className="dlog-col-record">
-            {words.columns.record()}
-          </th>
-          <th scope="col">
-            <span className="dlog-outcome-head">
-              {words.columns.outcome()}
-              <span
-                className="dlog-info"
-                role="img"
-                aria-label={words.outcomeTip()}
-                title={words.outcomeTip()}
-              >
-                <Icon id="information" size={14} />
-              </span>
-            </span>
-          </th>
-        </tr>
-      </thead>
+      <LedgerHead />
       {days.map((day) => (
         <tbody key={day.key}>
           <tr className="audit-day">
@@ -939,6 +967,7 @@ function Skeleton({ narrow }: { narrow: boolean }) {
     </ol>
   ) : (
     <table className="audit-ledger dlog-ledger" aria-hidden="true">
+      <LedgerHead />
       <tbody>
         {rows.map((i) => (
           <tr key={i} className="dlog-row is-skeleton">
