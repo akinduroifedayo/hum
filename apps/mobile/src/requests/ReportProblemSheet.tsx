@@ -57,7 +57,7 @@ export function ReportProblemSheet({
   ) => Promise<ReportNotice | null>;
 }) {
   const { colors, fontScale, motion, scheme, type } = useShell();
-  const draftKey = `${siteName ?? ""} ${place?.code ?? ""}`;
+  const [draftKey] = useState(`${siteName ?? ""} ${place?.code ?? ""}`);
   const [description, setDescription] = useState(
     () => reportDrafts.get(draftKey) ?? "",
   );
@@ -91,14 +91,14 @@ export function ReportProblemSheet({
     );
     return () => clearTimeout(timer);
   }, [limit]);
-  // #824 G1: Cancel and Back let the sheet leave; what was typed is kept.
+  // #824 G1: Cancel and Back let the sheet leave; what was typed is kept. It
+  // is kept as it is typed, because a pressed notification closes it unasked.
   const sheet = useRef<DetentSheetHandle>(null);
   const close = () => sheet.current?.dismiss();
-  const keepDraft = () => {
+  useEffect(() => {
     if (description.trim()) reportDrafts.keep(draftKey, description);
     else reportDrafts.drop(draftKey);
-    onClose();
-  };
+  }, [draftKey, description]);
 
   const submit = async () => {
     if (busy.current || !valid || paused || limit) return;
@@ -369,7 +369,7 @@ export function ReportProblemSheet({
       kept={kept}
       firstField={!paused}
       mayClose={() => !busy.current}
-      onClose={keepDraft}
+      onClose={onClose}
     >
       <SheetInsets top={0}>
         {/* The DetentSheet keeps its content above the keyboard. */}

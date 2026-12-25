@@ -4,6 +4,7 @@ import { spacing } from "@hum/tokens";
 import * as model from "../src/shell/detent-sheet.ts";
 import {
   copy,
+  draftKey,
   draftsFor,
   fieldLabel,
   type Platform,
@@ -133,6 +134,19 @@ for (const platform of ["ios", "android"] as const)
       s.grabber();
       assert.equal(s.detent(), "half");
       assert.ok(clearOf(s) >= 12, `${clearOf(s)} clear`);
+    });
+
+    it("keeps what was typed when a pressed notification takes the sheet away", () => {
+      const drafts = draftsFor();
+      const first = reportScene({ platform, fontScale: 1, drafts });
+      first.show();
+      first.focus(fieldLabel);
+      first.type("Belt slipping");
+      first.show();
+      assert.equal(drafts.get(draftKey), "Belt slipping");
+      first.type("");
+      first.show();
+      assert.equal(drafts.get(draftKey), undefined);
     });
 
     it("isn't thrown off by the keyboard's bar or scrolled content", () => {

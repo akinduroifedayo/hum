@@ -736,15 +736,15 @@ function ComposerSheet({
     to_requester: message,
   };
   const valid = !commentProblem("comment", fields);
-  // #824 G1: Cancel and Back let the sheet leave; what was typed is kept.
+  // #824 G1: Cancel and Back let the sheet leave; what was typed is kept. It
+  // is kept as it is typed, because a pressed notification closes it unasked.
   const sheet = useRef<DetentSheetHandle>(null);
   const leave = () => sheet.current?.dismiss();
-  const keepDraft = () => {
+  useEffect(() => {
     if (!saved && body !== (edit?.body ?? ""))
       commentDrafts.keep(draftKey, { body, mentions });
     else commentDrafts.drop(draftKey);
-    close();
-  };
+  }, [draftKey, body, mentions, saved, edit?.body]);
   const sent = () => {
     commentDrafts.drop(draftKey);
     close();
@@ -821,7 +821,7 @@ function ComposerSheet({
     <DetentSheet
       ref={sheet}
       background={colors.surface}
-      onClose={keepDraft}
+      onClose={close}
       kept={Boolean(kept)}
       startInPlace={Boolean(kept)}
     >
