@@ -129,3 +129,13 @@ it("the Inbox's Back and the tab bar ask too, as its test page does", async () =
     ["onSelect={pressTab}"],
   );
 });
+
+it("a form that was sent leaves nothing for its page to ask about", async () => {
+  const form = workForms["Cancel a work order"];
+  assert.ok(form);
+  const { screen, exits } = await openForm(form, { platform: "android" });
+  await form.change(screen);
+  await screen.tap("Cancel work order");
+  exits()["Android Back"]?.();
+  assert.deepEqual(asked, []);
+});

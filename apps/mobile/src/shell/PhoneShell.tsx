@@ -3985,11 +3985,13 @@ function Frame({
           onOpen={setWorkOrderOpen}
           onClose={() => setWorkOrderOpen(null)}
           onMessage={(text) => setLater({ text })}
-          onSettle={(itemId) => {
-            setWorkOrderOpen(null);
-            setInboxDetail(itemId);
-            selectTab("inbox");
-          }}
+          onSettle={(itemId) =>
+            leaveInbox(() => {
+              setWorkOrderOpen(null);
+              setInboxDetail(itemId);
+              selectTab("inbox");
+            })
+          }
         />
       ) : null}
       <View
