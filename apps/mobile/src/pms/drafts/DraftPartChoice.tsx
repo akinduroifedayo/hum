@@ -27,11 +27,15 @@ export function DraftPartChoice({
   data: PhonePms;
   busy: boolean;
   may: boolean;
-  onConfirm: (value: LinkedPlannedPart) => Promise<boolean>;
+  onConfirm: (
+    value: LinkedPlannedPart,
+  ) => Promise<"ok" | "refused" | "unreachable">;
 }) {
   const { colors } = useShell();
   const part = pmDraftPartChoice(view, row.key);
   const [mode, setMode] = useState<"confirm" | "search" | null>(null);
+  /** What a save that Hum never answered sent. */
+  const [sent, setSent] = useState<LinkedPlannedPart | null>(null);
   const matched = part.linked ?? part.suggestion;
   const { original } = part;
 
@@ -87,10 +91,12 @@ export function DraftPartChoice({
           quantity={part.quantity}
           searchFirst={mode === "search"}
           busy={busy}
+          sent={sent}
           onCancel={() => setMode(null)}
           onConfirm={(value) => {
-            void onConfirm(value).then((taken) => {
-              if (taken) setMode(null);
+            void onConfirm(value).then((answer) => {
+              if (answer === "ok") setMode(null);
+              if (answer === "unreachable") setSent(value);
             });
           }}
         />

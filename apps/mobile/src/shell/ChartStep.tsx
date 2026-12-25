@@ -25,7 +25,7 @@ export function ChartStep({
         {
           minWidth: size,
           minHeight: size,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.controlLine,
           opacity: onStep ? 1 : 0.45,
         },
       ]}

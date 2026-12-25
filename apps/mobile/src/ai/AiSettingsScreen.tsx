@@ -48,6 +48,7 @@ import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { sitesApi } from "../sites/api.ts";
+import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { RETRY_MS, type Reach } from "../sites/list.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { aiAcceptanceApi, aiApi } from "./api.ts";
@@ -113,6 +114,7 @@ export function AiSettingsScreen({
     kind: "loading",
   });
   const [draft, setDraft] = useState<RecordingDraft | null>(null);
+  const { changed: sinceSent, setSent } = useSentDraft(draft);
   const [daysError, setDaysError] = useState<string | null>(null);
   const [recordingLine, setRecordingLine] = useState<Line | null>(null);
   const [saving, setSaving] = useState(false);
@@ -227,7 +229,6 @@ export function AiSettingsScreen({
     const timer = setInterval(retry, RETRY_MS);
     return () => clearInterval(timer);
   }, [connection, retry, reach]);
-  useBack(onClose);
 
   const say = (text: string, where: "top" | "recordings") => {
     (where === "top" ? setLine : setRecordingLine)({ text, tone: "info" });
@@ -303,6 +304,9 @@ export function AiSettingsScreen({
   const built = saved && draft ? recordingChanges(draft, saved) : null;
   const dirty =
     built !== null && (!built.ok || Object.keys(built.changes).length > 0);
+  const close = () =>
+    leaveForm(!saving && dirty && sinceSent, aiCopy.title, onClose);
+  useBack(close);
   const recordingsEditable = status.editable && saved !== null && !saving;
   const edit = (next: RecordingDraft) => {
     setDraft(next);
@@ -322,6 +326,7 @@ export function AiSettingsScreen({
     const answer = await sites.update(site.id, built.changes);
     if (!live.current) return;
     setSaving(false);
+    setSent(answer.kind === "unreachable" ? draft : null);
     if (answer.kind !== "ok" && lostOf(answer)) return failed(answer, "top");
     const result = recordingsSaved(answer);
     if (result.kind === "saved") {
@@ -353,7 +358,7 @@ export function AiSettingsScreen({
       <ScreenBar
         kind="screen"
         title={ios ? null : aiCopy.title}
-        back={{ label: aiCopy.manage, onPress: onClose }}
+        back={{ label: aiCopy.manage, onPress: close }}
       />
       {!ios && status.notice === "no-connection" ? (
         <NoConnectionBanner body={offlineBody} action={retryOffline} />

@@ -58,7 +58,7 @@ export function lockedButton(colors: HumColors) {
 
 /**
  * Colours, size and state treatment for a core button, all from tokens:
- * Primary `ctaPrimaryBg`, Secondary `surface` with a 1px strong border,
+ * Primary `ctaPrimaryBg`, Secondary `surface` with a 1px `controlLine` border,
  * Destructive `redline`, Danger a Secondary with red words. AI confirms use
  * Secondary. `50` tall in a list; the pinned action bar uses
  * `controlHeight.native.buttonPinned`.
@@ -84,7 +84,7 @@ export function buttonLook(
     color: ink,
     borderColor:
       variant === "secondary" || variant === "danger"
-        ? colors.hairlineStrong
+        ? colors.controlLine
         : fill,
     borderWidth: 1,
     borderRadius: radius.action,

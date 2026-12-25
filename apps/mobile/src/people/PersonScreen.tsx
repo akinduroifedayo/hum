@@ -11,13 +11,7 @@ import {
   siteClock,
   siteToday,
 } from "@hum/session";
-import {
-  iconSize,
-  nativeSheet,
-  peopleStyle,
-  shadows,
-  spacing,
-} from "@hum/tokens";
+import { iconSize, nativeSheet, shadows, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   Pressable,
@@ -147,6 +141,8 @@ export function PersonScreen({
   const [working, setWorking] = useState<Working>(null);
   const [restoreEndsOn, setRestoreEndsOn] = useState("");
   const [editing, setEditing] = useState<RoleEdit | null>(null);
+  /** The edit a save that Hum never answered sent. */
+  const [sentRoles, setSentRoles] = useState<RoleEdit | null>(null);
   const [shared, setShared] = useState(false);
   // A new link Hum is emailing (#413): its step shows over the page.
   const [emailed, setEmailed] = useState<PersonWithLink | null>(null);
@@ -314,7 +310,11 @@ export function PersonScreen({
     act(
       "roles",
       refusedAction.roles,
-      () => api.changeRoles(id, roleEditChange(edit)),
+      async () => {
+        const answer = await api.changeRoles(id, roleEditChange(edit));
+        if (answer.kind === "unreachable") setSentRoles(edit);
+        return answer;
+      },
       ({ person }) => {
         if (!person) return callbacks.current.onBack();
         keep(person);
@@ -323,7 +323,9 @@ export function PersonScreen({
     );
   };
   const openEdit = (target: Parameters<typeof openRoleEdit>[1]) => {
-    if (detail && live && !working) setEditing(openRoleEdit(detail, target));
+    if (!detail || !live || working) return;
+    setSentRoles(null);
+    setEditing(openRoleEdit(detail, target));
   };
   const shownEdit =
     editing && detail && live && mayMakeRoleEdit(detail, editing)
@@ -376,16 +378,7 @@ export function PersonScreen({
                   variant="detail"
                 />
                 <View style={[styles.who, large ? null : styles.fill]}>
-                  <LargeTitle
-                    text={shown.name}
-                    kind="record"
-                    margin={
-                      large
-                        ? undefined
-                        : screenMargin +
-                          (peopleStyle.native.avatar.detail + spacing.lg) / 2
-                    }
-                  />
+                  <LargeTitle text={shown.name} kind="record" />
                   {role ? (
                     <HumText
                       type="body-large"
@@ -466,6 +459,7 @@ export function PersonScreen({
         <RolesSheet
           person={detail}
           edit={shownEdit}
+          sent={sentRoles}
           live={live}
           busy={working === "roles"}
           onEdit={setEditing}

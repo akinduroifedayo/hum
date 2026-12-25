@@ -37,6 +37,7 @@ import { SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
+import { leaveForm } from "../sites/leave-form.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import {
@@ -171,6 +172,12 @@ export function LabourSettingsScreen({
     "loading" | "offline" | "failed" | null
   >(null);
   const [setting, setSetting] = useState<SettingDraft | null>(null);
+  /** The open form as it opened, to know what leaving it would drop. */
+  const [formAtOpen, setFormAtOpen] = useState("");
+  /** The form as a save that Hum never answered sent it, and what it's about. */
+  const [sent, setSent] = useState<{ form: string; about: string } | null>(
+    null,
+  );
   const [settingError, setSettingError] = useState<string | null>(null);
   /** The field `settingError` is about; the rest stands above Save. */
   const [settingField, setSettingField] = useState<CategoryField | null>(null);
@@ -249,11 +256,22 @@ export function LabourSettingsScreen({
     if (!offline && admin) void loadOther();
   }, [loadOther, offline, admin]);
 
+  const form = setting ?? draft;
+  const leave = (onLeave: () => void) =>
+    leaveForm(
+      !saving &&
+        !settingSaving &&
+        form !== null &&
+        JSON.stringify(form) !== formAtOpen &&
+        JSON.stringify(form) !== sent?.form,
+      draft?.name ?? sent?.about ?? null,
+      onLeave,
+    );
   useBack(
     setting
-      ? () => setSetting(null)
+      ? () => leave(() => setSetting(null))
       : draft
-        ? () => setDraft(null)
+        ? () => leave(() => setDraft(null))
         : scope
           ? closeExport
           : onClose,
@@ -276,7 +294,10 @@ export function LabourSettingsScreen({
     labour?.may_edit && today
       ? () => {
           setDraftError(null);
-          setDraft({ target, name, rate, from: today });
+          const next = { target, name, rate, from: today };
+          setDraft(next);
+          setFormAtOpen(JSON.stringify(next));
+          setSent(null);
         }
       : undefined;
 
@@ -308,8 +329,10 @@ export function LabourSettingsScreen({
       return;
     }
     // A refused save keeps the draft so nothing typed is lost.
-    if (answer.kind === "unreachable")
+    if (answer.kind === "unreachable") {
+      setSent({ form: JSON.stringify(draft), about: draft.name });
       return setDraftError(t("mobile.labour.offline"));
+    }
     const { error } = answer.error;
     if (error === "signed_out" || error === "session_ended")
       return lost.current(error);
@@ -330,6 +353,8 @@ export function LabourSettingsScreen({
           setSettingField(null);
           setStale(false);
           setSetting(next);
+          setFormAtOpen(JSON.stringify(next));
+          setSent(null);
         }
       : undefined;
   const patchCategory = (fields: Partial<TimeCategoryInput>) => {
@@ -344,10 +369,21 @@ export function LabourSettingsScreen({
     );
   };
 
-  const settingRefused = (answer: Exclude<LabourAnswer, { kind: "ok" }>) => {
+  const settingRefused = (
+    answer: Exclude<LabourAnswer, { kind: "ok" }>,
+    sending: SettingDraft,
+  ) => {
     // A refused save keeps the edit on screen so nothing typed is lost.
-    if (answer.kind === "unreachable")
+    if (answer.kind === "unreachable") {
+      setSent({
+        form: JSON.stringify(sending),
+        about:
+          sending.kind === "visibility"
+            ? t("mobile.labour.open")
+            : sending.category.name,
+      });
       return setSettingError(t("mobile.labour.offline"));
+    }
     const { error } = answer.error;
     if (error === "signed_out" || error === "session_ended")
       return lost.current(error);
@@ -392,7 +428,7 @@ export function LabourSettingsScreen({
       const answer = await api.saveOther(site.id, body);
       if (!live.current) return;
       setSettingSaving(false);
-      if (answer.kind !== "ok") return settingRefused(answer);
+      if (answer.kind !== "ok") return settingRefused(answer, setting);
       setOther(answer.value);
       setOtherProblem(null);
       setSetting(null);
@@ -418,7 +454,7 @@ export function LabourSettingsScreen({
     const answer = await api.save(site.id, body);
     if (!live.current) return;
     setSettingSaving(false);
-    if (answer.kind !== "ok") return settingRefused(answer);
+    if (answer.kind !== "ok") return settingRefused(answer, setting);
     setLabour(answer.value);
     setSetting(null);
   };
@@ -507,7 +543,7 @@ export function LabourSettingsScreen({
         disabled={offline}
         onPress={save}
       />
-      {cancel(() => setDraft(null))}
+      {cancel(() => leave(() => setDraft(null)))}
     </PinnedActionBar>
   ) : setting && !scope ? (
     <PinnedActionBar>
@@ -535,7 +571,7 @@ export function LabourSettingsScreen({
         disabled={offline || stale}
         onPress={saveSetting}
       />
-      {cancel(() => setSetting(null))}
+      {cancel(() => leave(() => setSetting(null)))}
     </PinnedActionBar>
   ) : scope && today ? (
     <PinnedActionBar>
@@ -574,10 +610,11 @@ export function LabourSettingsScreen({
       </PanelRow>
     ) : null;
 
-  const leaveScreen = () => {
-    closeExport();
-    onClose();
-  };
+  const leaveScreen = () =>
+    leave(() => {
+      closeExport();
+      onClose();
+    });
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>

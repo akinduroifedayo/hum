@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { humTheme } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import { endAccess } from "../src/people/copy.ts";
+import { guestAccount } from "../src/shell/copy.ts";
 import { largeTextScale } from "../src/shell/layout.ts";
 import { type Look, type Part, styleOf } from "./draw-part.ts";
 import { said } from "./phone-people-sites-1361-draw.ts";
@@ -120,11 +121,11 @@ const cardOf = (drawn: Drawn, part: Part, scheme: Theme) => {
 const linesIn = (drawn: Drawn, card: Part) =>
   drawn.parts.filter((p) => has(card, p) && styleOf(p).height === 1).length;
 const outlinedButton = (part: Part, scheme: Theme) => {
-  const { surface, hairlineStrong } = humTheme[scheme];
+  const { surface, controlLine } = humTheme[scheme];
   const { backgroundColor, borderColor, borderWidth } = styleOf(part);
   assert.deepEqual(
     [backgroundColor, borderColor, borderWidth],
-    [surface, hairlineStrong, 1],
+    [surface, controlLine, 1],
     `${labelOf(part)} is outlined`,
   );
 };
@@ -351,6 +352,18 @@ describe("More", () => {
     }
   });
 
+  /** Help under a card starts on the card's own edge. */
+  const helpsBelow = (drawn: Drawn, start: string, card: Part) => {
+    const help = texts(drawn).find((p) => saidBy(p).startsWith(start));
+    assert.ok(help);
+    const [foot, box] = [boxOf(drawn, help), boxOf(drawn, card)];
+    assert.equal(foot.x, box.x);
+    const { paddingHorizontal = 0, paddingLeft = paddingHorizontal } =
+      styleOf(help);
+    assert.equal(paddingLeft, 0, "the help starts further in than its card");
+    assert.ok(foot.y >= box.bottom);
+  };
+
   it("names a group above its card and helps below, from the card's own edge", async () => {
     for (const look of looks) {
       const drawn = await show("more: company Admin", look);
@@ -362,16 +375,7 @@ describe("More", () => {
         rowsOf(drawn, "People & roles")[0] as Part,
         look.scheme,
       );
-      const help = texts(drawn).find((p) =>
-        saidBy(p).startsWith("Company-level Manager and Admin"),
-      );
-      assert.ok(help);
-      const [foot, box] = [boxOf(drawn, help), boxOf(drawn, manage)];
-      assert.equal(foot.x, box.x);
-      const { paddingHorizontal = 0, paddingLeft = paddingHorizontal } =
-        styleOf(help);
-      assert.equal(paddingLeft, 0, "the help starts further in than its card");
-      assert.ok(foot.y >= box.bottom);
+      helpsBelow(drawn, "Company-level Manager and Admin", manage);
     }
   });
 
@@ -410,6 +414,7 @@ describe("More", () => {
         look.scheme,
       );
       assert.equal(linesIn(drawn, card), 2);
+      helpsBelow(drawn, guestAccount.boundary, card);
       outlinedButton(button(drawn, "Sign out"), look.scheme);
     }
   });
