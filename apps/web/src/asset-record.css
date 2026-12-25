@@ -1376,9 +1376,6 @@
   font-size: 13px;
   line-height: 20px;
 }
-.asset-page .meter-chart-head {
-  justify-content: space-between;
-}
 .asset-page .meter-empty {
   padding-block: 0;
   color: var(--text-secondary);
