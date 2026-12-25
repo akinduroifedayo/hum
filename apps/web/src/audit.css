@@ -179,9 +179,6 @@
   font: inherit;
   font-size: 13px;
 }
-.audit-search input::placeholder {
-  color: var(--text-muted);
-}
 .audit-search input::-webkit-search-cancel-button {
   display: none;
 }

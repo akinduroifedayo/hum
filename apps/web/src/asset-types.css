@@ -614,6 +614,7 @@ button.at-crumb {
   border-radius: var(--radius-lg);
 }
 .at-skeleton .at-nameplate-text {
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .hum-skeleton.at-skeleton-chip {

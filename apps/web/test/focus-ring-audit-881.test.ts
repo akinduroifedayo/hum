@@ -47,6 +47,8 @@ const AUDITED: Record<string, number> = {
   "locations.css": 2,
   // .pm-row-open: the whole row rings, as in locations.css.
   "pms.css": 1,
+  // .register-tabs button: the ring moves to ::after, inside the strip's edge.
+  "register.css": 1,
   // .req-photo-remove: the ring moves to ::before.
   "requests.css": 1,
   // Switcher search field: a 2px ring on its own edge so it never clips.
