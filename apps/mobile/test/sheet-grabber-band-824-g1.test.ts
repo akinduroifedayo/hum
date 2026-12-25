@@ -238,6 +238,10 @@ const closeOut = (platform: Platform, fontScale: number) =>
         },
         dot: { width: 5, height: 5 },
       },
+      // Its row is as wide as the page and clear of the grabber's band.
+      BarGap: function BarGap() {
+        return h("View", { style: { height: 44 } });
+      },
       CompleteBar: function CompleteBar() {
         return h("View", { style: { height: 56 } });
       },

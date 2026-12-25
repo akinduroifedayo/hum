@@ -1217,3 +1217,20 @@ function reviewOf(
     .sort((a, b) => a.at.localeCompare(b.at))
     .map(({ row }) => row);
 }
+
+/**
+ * Whether Home's own page already says it couldn't refresh, so what stands
+ * under it needn't. Today always says it. A role's Home says it once
+ * something has synced, and any other Home has no such note.
+ */
+export function refreshNotedOn(input: {
+  page: "today" | "role" | null;
+  offline: boolean;
+  syncError: boolean;
+  syncedAt: number | null;
+}): boolean {
+  if (!input.offline && !input.syncError) return false;
+  return (
+    input.page === "today" || (input.page === "role" && input.syncedAt !== null)
+  );
+}

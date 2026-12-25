@@ -104,6 +104,7 @@ export function HomeEditButton({
 
 export function HomeWidgets({
   home: { monitor, arrange },
+  refreshNoted = false,
   timeZone,
   onOpenBacklog,
   onOpenCompliance,
@@ -111,6 +112,8 @@ export function HomeWidgets({
   onAskChart,
 }: {
   home: Arranging;
+  /** Home already says it couldn’t refresh, with its own `Try again`. */
+  refreshNoted?: boolean;
   timeZone: string;
   onOpenBacklog: (view: BacklogView) => void;
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
@@ -142,7 +145,7 @@ export function HomeWidgets({
   const listed = shown.widgets.pins;
   if (shown.lost !== null || layout.status === "lost") return null;
   if (listed.value === null)
-    return listed.failure || listed.expired ? (
+    return (listed.failure || listed.expired) && !refreshNoted ? (
       <View style={styles.note}>
         <HumText type="body" color={colors.textSecondary}>
           {t("mobile.home.m5.widgets.listFailed")}

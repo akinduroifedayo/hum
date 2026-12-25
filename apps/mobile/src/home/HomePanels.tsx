@@ -64,6 +64,8 @@ export interface HomePanelsProps {
   personId: string;
   timeZone: string;
   online: boolean;
+  /** Home already says it couldn’t refresh, with its own `Try again`. */
+  refreshNoted?: boolean;
   /** `HomeInsight`, or null where a group above already places it. */
   insight: ReactNode;
   /** Under the #820 plate, so these cards start with the crew's blocked jobs. */
@@ -92,6 +94,7 @@ export function HomePanels({
   personId,
   timeZone,
   online,
+  refreshNoted = false,
   insight,
   plate,
   sections,
@@ -161,7 +164,12 @@ export function HomePanels({
         </>
       ) : null}
       {main === "admin" ? insight : null}
-      <HomeStart home={home} online={online} timeZone={timeZone} />
+      <HomeStart
+        home={home}
+        online={online}
+        refreshNoted={refreshNoted}
+        timeZone={timeZone}
+      />
       {start.board && !editing ? (
         <PublishedWidgets
           key={start.board.id}
@@ -174,6 +182,7 @@ export function HomePanels({
       {editing || showsOwnHome(start) ? (
         <HomeWidgets
           home={home}
+          refreshNoted={refreshNoted}
           timeZone={timeZone}
           onOpenBacklog={onOpenBacklog}
           onOpenCompliance={onOpenCompliance}
