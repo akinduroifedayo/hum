@@ -1164,7 +1164,7 @@ Import is one sheet from file to result (Ife, 2026-12-24, picked from the [#1424
 | Question | `424px` wide, radius `10px`, `--shadow-float`, `6px` under the column head |
 | List of what is left | `384px` wide, at most `600px` high, rows `36px` |
 
-**Start.** The page is titled `Import` and names the one site the records go to. A drop area takes every file at once, CSV or Excel, with a filled `Choose files`. Beside it are what is sent to the AI provider, with a link to the full list column by column, and past imports. Below 1024 these go under the drop area.
+**Start.** The page is titled `Import` and names the one site the records go to. A drop area takes every file at once, CSV or Excel, with a filled `Choose files`. Beside it are what is sent to the AI provider, with a link to the full list column by column, and past imports. Below 1024 these go under the drop area. `Add photos and documents` is outlined, under the drop area (*Photos and documents*, below).
 
 **Records, not rows.** Every count of what comes in is records, as in the spec. Several lines that describe one purchase order are one record. They stand together in the sheet and share one `On import`. The same row in two files is one record and shows once. If the rows differ, both are errors. Rows are counted in two places only: while Hum reads the files, because it can't tell the records yet, and under `Empty` and `Repeated` for the identifying column.
 
@@ -1198,6 +1198,16 @@ It opens to the right of its column, or to the left if there is no room, or else
 
 **Whole import.** The first tab is the preview, and later the report. A line in `24/32` 600 says where things stand: `12 decisions left, then 13,788 records come in.` Under it is a table with a row for each kind of record and `Total` last. Its columns are `What it is`, `Where it is`, `Records`, `Left for you`, `New`, `Refreshed`, `No change`, `Skipped`, `Left out`, `Errors` and `Not in this file`. All of them always show, zeros too. If they don't fit, the table scrolls sideways in its own box and `What it is` stays in place. Every count above zero opens that sheet with that filter on. New, refreshed, no change, skipped, left out and errors add up to the records in the files, and the page shows that sum in words. A record with a decision left is already in that sum, counted as it would come in once the decision is made. `Left for you` counts decisions, not records, and is not part of it. `Not in this file` stands apart after a `1px` line, because those records are only in Hum. `Not this?` changes what a file is taken for. White panels below say what else the Admin should know: people arrive `Not invited`, PMs arrive `Switched off`, new locations, people who may be the same person, columns and attachments left out, and what went to the AI provider.
 
+**Header row.** Each sheet of a workbook counts as a file of its own, named `plant.xlsx › Assets`. The file's line on `Whole import` says `Column names in row 4`, with `Change`. When Hum can't tell which row it is, that is the file's first question: `Which row holds the column names in plant.xlsx › Assets?` Its first ten rows are radios, each with its number and first cells. Nothing is chosen, and the button names the choice: `Confirm row 4`. The rows above it aren't records, aren't counted and say so on the line: `3 rows above it left alone`. Hum finds the row itself, without the AI, so this is the same with AI off.
+
+**One spreadsheet with several kinds.** When the rows of a file describe more than one kind, such as an asset with its location, that is a question on `Whole import` before any about its columns: `plant.xlsx › Assets holds 3 kinds of record`. Its table is `Kind`, `Columns` and `Records`, such as `Locations`, `Area, Line`, `14`.
+
+- `Confirm for 698 records` gives each kind its own tab and its own questions.
+- `Edit` puts a `Select` beside each column with the kind it goes to.
+- `Reject` takes the file as one kind, which the Admin chooses.
+- A location or an asset named on many rows is one record, and rows that differ are errors, both as in *Records, not rows*.
+- With AI off the Admin says what the file is, then `Add another kind`. Each column's `Select` then lists the fields under the name of their kind.
+
 **The identifying column.** Hum matches a later import by the old system's number. When a file has no clear one, Hum asks `Which column identifies each asset?`, as a question on that tab. It sits under `Old system number`, whose head says `Not in the file`.
 
 - The choices are radios, one row for each column that could work. Each shows the file's column name, two real values under it, and how many rows are `Empty` and `Repeated`. Hum counts those over every row. They don't come from the AI.
@@ -1206,13 +1216,59 @@ It opens to the right of its column, or to the left if there is no room, or else
 - If the chosen column has empty or repeated values, a line under it says how many records can't be matched next time.
 - `None of these` is last. Its line says `These files can't be imported a second time.` and why. The column then stays empty, and the import dialog says it again in a panel of its own, with the alert icon and the file's name. `Import` stays available.
 
-**Importing.** `Import` opens a dialog that lists what will come in, what will not, and what stays switched off or not invited, with `Not yet` and a filled `Import`. While it runs, the same table shows `In`, `Coming in now` or `Next` for each kind, and the page says it can be left. If anything fails, Hum puts everything back and the page says so.
+**Dates.** The table lists each way of writing a date that the column holds: a real value, its `Records`, and how Hum reads it, `3 Apr 2026`. A way that could be day first or month first is never guessed, not even when Hum is sure of the column. It has two radios with nothing chosen, each with the same value read its way: `03/04/2026 is 3 Apr 2026` and `03/04/2026 is 4 Mar 2026`. A line under them helps where it can: `212 other dates here can only be day first, such as 17/04/2026.` A date Hum still can't read is an error on its record.
+
+**Several values in a cell.** Where Hum's field takes several values, the question starts with `Split at`: `Semicolon`, `Comma`, `Slash`, `New line` or `Don't split`. Three real cells under it show the result. The choice is part of what Hum proposes, and with AI off nothing is chosen. After it, each value has its own row in the table, as usual. Where the field takes one value there is no `Split at`, and a cell with several is a value to place.
+
+**Asset types.** Hum proposes a rule, not a type for each asset. Each rule is one question under `Asset type`.
+
+- The title is the rule: `Name contains "pump" means Pump`. The table shows five assets it covers, with a link to all of them.
+- A line says `The AI saw 20 rows. Hum checks the rest itself, and they aren't sent.`
+- `Confirm for 46 assets`, `Edit` and `Reject` work as in any question. `Edit` opens the words and the type, and the count follows.
+- Assets that two rules cover are a question of their own, `6 assets fit both Pump and Motor`, with a `Select` for each and nothing chosen.
+- Assets no rule covers are another, `88 assets have no rule`. `Edit` adds a rule by hand. A `Select` places what is left, one asset or the ticked ones at a time, and its last two choices are `No type` and `Leave these records out`.
+- With AI off there are no rules to confirm. The Admin adds them the same way, or places the assets.
+
+**Hierarchy.** Where a file names no parent but the names suggest one, the question is `12 assets look like they sit under another`. Its table lists each parent with its children indented under it: `PMP-204`, then `PMP-204-MTR`. `Confirm for 12 assets` places them all. `Edit` gives each child the asset picker, with `No parent`. `Reject` leaves all of them without a parent. A parent the file does name always wins and is never in this question. If two assets have that name, the row is an error.
+
+**People.** The `People` tab lists everyone found in the people file and in other files' columns, such as `Assigned to`: name, email and the files they came from. Hum matches them by exact email or spelling, never by AI, so the tab is the same with AI off. It asks one thing: `Confirm for 38 people`. There is no `Reject`, because history needs its names.
+
+| Who | `On import` | Why, when it is wide |
+|---|---|---|
+| Someone new, with an email | `New` | `Comes in Not invited: no access, and no email is sent.` |
+| Someone new, no email | `New` | `Name only. An Admin has to add an email before inviting them.` |
+| Someone already in Hum | `No change` | `Already in Hum. History links to them, and nothing about them changes.` |
+
+- **Merging.** Near spellings stay two people. A line above the sheet says `3 pairs may be the same person`, with `Show them`, which puts each pair together. It is a notice and holds nothing up. Two ticked rows give `Merge`. Its dialog, `Merge 2 people into one?`, asks `Which name to keep` with radios, says `48 imported work orders will name them`, and has `Keep them apart` and a filled `Merge`. The footer then has `Undo`.
+- Two people with different emails can't be merged: `They have different emails, so Hum keeps them as two people.` Nor can someone who is already in Hum.
+- Labour rates show in the sheet to an Admin, and are never sent to the AI provider.
+
+**Photos and documents.** `Add photos and documents` takes a folder or a zip, any time before `Import`. The column that holds file names is matched like any other, to `Photos and documents`. A panel on `Whole import` counts what came of it, and each count opens its list. The report has the same panel. None of these stops the import.
+
+| Line in the panel | When |
+|---|---|
+| `1,204 matched to a record` | The name in the file and the name of the photo agree |
+| `31 named in a file, not supplied` | With `Add them` until the import runs |
+| `18 supplied, not named in any file` | They aren't kept |
+| `4 names used twice` | Two supplied files share a name, so Hum can't tell which one is meant. Neither is kept |
+| `57 links to the old system` | A web address isn't a file. The address stays in the report only |
+| `2 too large or of a kind Hum doesn't take` | Each says which, with the site's limit |
+
+**Importing.** `Import` opens a dialog that lists what will come in, what will not, and what stays switched off or not invited, with `Not yet` and a filled `Import`. At its foot, `Save these matches for next time` is ticked, with a name for each layout, such as `Work orders from the old system` (*Saved matches*). While it runs, the same table shows `In`, `Coming in now` or `Next` for each kind, and the page says it can be left. If anything fails, Hum puts everything back and the page says so.
 
 **Result and undo.** The same table is the report, without `Left for you`, with `Import 1 is done.` above it and a short summary marked as written by Hum. `What to do next` lists the PMs to switch on, the people to invite and the records to fix. `Undo Import 1` is outlined on the page. Its dialog says what goes, what goes back to its old values and what stays, with a count and the reason for each: refreshed records changed in Hum since, people since invited or signed in or that something else depends on, and Retired assets and Cancelled work orders with the records they link to, which are kept but hidden from everyday lists. `Keep it` comes first, then a red `Undo Import 1`.
 
 **When undo is blocked.** If something made since depends on the import, `Undo Import 1` opens a dialog titled `Import 1 can't be undone`. It has one line for each kind, with its count and what it depends on, such as `23 work orders` and `On 9 imported assets`. Each line opens that list. Under them it says that nothing has changed and how to fix a mistake instead. The only button is `Close`, outlined. If a later import has to be undone first, `Undo Import 1` is disabled and `Undo Import 2 first` stands beside it as a link to that import.
 
 **After a restore.** An import made before the export has no `Undo` at all, not a disabled one. In its place a line says `Hum was restored from an export since Import 1, so this import can't be undone.` Its report still opens.
+
+**Saved matches.** A saved set holds the columns, the values and the identifying column of one layout. It stays in the company and is sent nowhere. Hum recognises the layout itself, so this works with AI off.
+
+- A file with a saved layout says so on its line: `Uses "Work orders from the old system"`, with `Change`, which lists the other sets that fit and `None`.
+- If two sets fit, the line asks which one, with nothing chosen, before any other question about the file.
+- After changes, the import dialog offers `Update "Work orders from the old system"` or `Save as a new set`.
+- A name that is taken says `That name is used. Choose another, or update the saved set.`
+- *Start* lists them under past imports as `Saved matches, 3`, each with its kind, its date, `Rename` and `Delete`. Deleting one asks first, and says that nothing already imported changes.
 
 **Second import.** Saved matches are reused, and the page says how many. Only what is new is asked. Skipped records show Hum's value and the file's value side by side. Records missing from the newer file are under `Not in this file`, and nothing happens to them.
 
@@ -1233,13 +1289,26 @@ It opens to the right of its column, or to the left if there is no room, or else
 | 1280 and up | One bar. The question sits beside its column |
 | 1024 to 1279 | One bar with `16px` sides. Reasons are `380px`. Ask Hum covers part of the sheet |
 | 768 to 1023 | Two rows: actions `48px`, then tabs `44px`, which scroll sideways in their own row. The old system's number scrolls with the rest. The footer scrolls sideways in its own row |
-| Below 768 | No sheet. The page says `Make this window wider, or zoom out, to import.` and lists past imports |
+| Below 768, and 200% zoom on a laptop | No sheet. The whole import works in one column (*Narrow*) |
+
+**Narrow.** Below 768 there is no sheet, but nothing is missing. Someone who needs 200% zoom can finish an import. The page scrolls down, never sideways.
+
+- `Whole import` comes first. Each kind is a block with its name, where it is and its counts, one to a line. Zeros are folded under `No records: 4`.
+- The tabs become one `Select` with the same names and numbers. Under it is what the tab needs next.
+- A question is the page, not a panel: back, `1 of 12`, the title, the reason, then each value as a block with `In the file`, `Records` and a full-width `Select`. The three buttons sit in the foot, `Confirm` on top.
+- `Columns` lists every column with Hum's field, the file's name and what is left. A row opens its question.
+- The footer's filters are a second `Select` with counts. It opens the records as a list: the name, the old number and `On import`. A record opens to its fields, one under another, the file's value above Hum's.
+- `Import N records` is at the foot of `Whole import`, with the reason while it can't be pressed.
+- Focus goes to a question's title when it opens, and back to its row when it closes. Under 600 high the foot scrolls with the page.
 
 | State | What shows |
 |---|---|
 | Nothing imported yet | The drop area, and what is sent to the AI provider |
 | Reading | The sheet with raw values, and `Reading 10 files, 13,808 rows.` The page can be left |
 | A file won't open | Its line says why and that the other files are fine, with `Choose it again` and `Leave it out` |
+| An older Excel file | Its line says `Save it as .xlsx or CSV, then choose it again.` |
+| An empty sheet in a workbook | Its line says `Empty, so left alone.` It asks nothing |
+| A photo or document fails to upload | The panel says how many and has `Try again`. `Import` waits until they are in or left out |
 | A file Hum can't tell | `Import` has no number, and the page asks what the file is |
 | A file that can't come in again | Its line says why, with `Leave it out`. The other files carry on |
 | Many columns to leave out | They fold into one head, `31 more to leave out`, that opens them |
@@ -1261,7 +1330,9 @@ It opens to the right of its column, or to the left if there is no room, or else
 - A row may hold more than one amber `No match`, one for each value left to place.
 - `Confirm` is filled. In *Inbox* it stays outlined, because many proposals share that page. Here only one question is open.
 
-**Phones.** Import is web only. A phone says `Import is done on a computer`, shows how a running import is going, and lists past imports. Undo is on the web too.
+**Phones.** Import is web only. A phone says `Import is done on a computer`, shows how a running import is going, and lists past imports. Undo is on the web too. This is about the apps; a narrow browser follows *Narrow*.
+
+**Design lead's calls:** Hum finds the header row without the AI. Ten rows to choose from. People can be merged only with others in the same import, and never across two emails. `Save these matches` starts ticked. Unmatched photos aren't kept. These parts have no board; they use the question, the tables and the panels already drawn.
 
 **Left out:** a source and Hum split view, a page per step, colour fills for changed cells, a confidence percentage, and column resizing.
 
@@ -2088,6 +2159,8 @@ Before/after captures of web and both phones, light and dark, go to the design l
   | `Planner`, `Storekeeper`, `Supervisor` | `Locations` |
   | `Technician`, `Team lead`, `Viewer`, `Requester` | No `Manage` group (the sheet goes from `Site` straight to `Settings`) |
 
+  From M6 a `Planner`, a `Manager` and an `Admin` also get `Automation rules`, last in the group (*Automation rules (#412) › Phones*).
+
   Everyone gets `Your account` (name, email, roles by site, and a plain list of what they can and can't do). On web the sidebar's `Manage` gear and is hidden for roles with nothing to manage; the avatar opens `Your account`.
 - **People & roles (#51, Admin only; Foundation rule 10):** Only an `Admin` opens People & roles, with emails, access and role changes. Everyone else sees a person's name wherever a record shows it, and their own account. Web: People list in the work sheet (`People · N` | `Roles` segmented switch, filter, rows of avatar + name + email + roles by site + status), person detail in the right rail. Phones: a pushed `People & roles` screen from the sheet with the same switch, filter and a single `+`/Extended FAB `Add person`. `People · N` counts people in the list; there are **no seat, licence or price counts** anywhere on these screens.
   - **Person page:** `Company-level role` (at most one, optional; applies at every site) above `Roles by site` (one row per site, one or more role chips each). Roles combine: the person may do whatever any of their roles allows. The one exception is `Requester`, which stands alone at its site (#287 call 5): see *Requester in the role picker* below. A company-level role shows on each site row as an inherited dashed chip (`Manager · company`), never as an editable chip. `Give a role at another site` closes the list. `Sign-in and access` holds `Copy password reset link` and the destructive `End access`.
@@ -2134,6 +2207,13 @@ Before/after captures of web and both phones, light and dark, go to the design l
     - **When agents act for the person (#1008; Ife, 2026-12-13):** the text gains one last sentence, so the Admin knows before confirming. Count only agents that act for this person and have a working key (not revoked), and use each agent’s real name. One: `Lena’s assistant stops working too, until access is restored.` Two, both named: `Lena’s assistant and Lena’s scheduler stop working too, until access is restored.` Three or more, counted: `3 agents that act for Lena stop working too, until access is restored.` With none, the sentence is absent. What happens to the keys is in *Key off: the person’s access ended* under *Outside agents: proposals and agent settings (#229, #554)*.
   - **Restore access (Foundation rule 10):** an `Access ended` person page shows a neutral note `Access ended <date>` / `<Admin> ended it. <First name>'s work orders, readings and history stay in Hum.`, the roles they had as outlined muted chips (`Roles <first name> had` · `Restored with access`, note `You can change <first name>'s roles after restoring.`), and one pinned primary `Restore access` with helper `<First name> sets a new password from a reset link you copy next` while the selected site’s mail service is Off (with mail on, the helper in *Account emails, mail-on variant* above). Restoring leads to the reset-link step (`Copy password reset link`). No `End access` row on an ended person.
   - **Person statuses:** `Invited` (dashed avatar ring + neutral badge; `Invite link expired` in the meta line when it has), `Active` (neutral badge on the person page only), `Access ended` (muted row, `60%` avatar, status in the meta line), `Locked` (trailing neutral badge with a lock glyph on the list row, accessible label `Sign-in locked until HH:MM`; the meta line keeps the roles, because it truncates; `51-37`, `51-48`). Statuses are neutral, never red/green.
+  - **Not invited (from M6; Import rules 19 to 21; #1483, #1519):** a person an import brought in, with no access, role or invitation. The badge `Not invited` takes the form of `Invited`: the same dashed avatar ring and the same neutral badge. The two are told apart by the words alone. No boards; this is the drawn `Invited` row with other words.
+    - **List, web, iPhone and Android:** the meta line reads `No role · from Import 1`, or `No role · no email`. The status filter gains `Not invited` after `Invited`. They are counted apart, `38 not invited` beside the head count, and never as working users.
+    - **Never offered:** a Not invited person is absent from every picker of people, on the web and on phones: lead, other technicians, crew members, approver and backup, a rule's people, and mentions. Their name still shows on the history that came in.
+    - **Person page:** a neutral note, `Not invited yet`, `Came in with Import 1 on 24 Dec. <First name> can't sign in and isn't offered for work.` On the web an Admin has `Invite`, the page's one filled button. With no email it is `Add an email`, a field and `Save`; `Invite` follows. An email someone already has says `<Name> already uses this email.` and saves nothing.
+    - **Inviting many, web:** ticking rows gives `Invite 12`. Its dialog has `Site` and `Role`, the same role editor as *Add person*, once for everyone ticked. Anyone without an email is named first: `2 can't be invited until they have an email: T. Ruiz, S. Kim.` The rest go ahead. The button counts them: `Invite 10 people`.
+    - **After it:** with mail off, the dialog lists each person with `Copy invite link` and, above them, `Copy all 10 links`. With mail on it says `Hum is emailing 10 invites.` and the links are there too. If some fail, they stay ticked with the reason, and the others are done. Links work once, for 7 days, as today, and the badge changes to `Invited`.
+    - **Phones:** the badge, the filter and the note, no invite: the note ends `You can invite them on a computer.` With no signal the saved list shows them as before.
   - **Roles tab:** read-only matrix of what each role may do, rows straight from the approved table: groups `Records`, `Assets and locations` (including `Flag equipment that is not in Hum` and `Add an asset from a flag, or dismiss a flag`, Foundation rule 9), `Audit trail`, `Conflicts`, `People and sites`; one column per built-in role; check icon for may, dash for may not, `Own requests` text for Requester. Never colour alone. The nine built-in roles are shown read-only; copying a role and changing what it may do comes in a later milestone, so don't promise or rule it out in copy.
   - **Refused online (Foundation rule 10):** when a person's roles changed while a screen was open and the server refuses an action, reload the screen to what they may now do and show a plain message over it, not an error: `Your roles changed` / `Your roles at <Site> no longer let you <action>. Nothing was changed. This screen now shows what you can do.` + `OK` (Android Material 3 dialog, iOS alert, web inline banner at the top of the work sheet). Drawn on an asset page (51-36): the reloaded page has no state, edit or move controls. Offline, work order rule 21 applies (the refused change shows as `Needs review`).
   - **Offline / error:** people and roles change only with a connection. Offline shows the saved list with `Queued · N` and a neutral `No connection` note; `Add person`, role edits, `Unlock now`, `End access` and `Restore access` are hidden (not disabled); a `Sign-in locked` card keeps its status. A load error keeps the saved list with a `Showing what this phone saved` note and an actionable `Try again` (Snackbar on Android, inline banner on web/iOS).
@@ -5278,7 +5358,7 @@ Revised for product review. Uses Quiet Flow, [Conflict Inbox (#57)](https://gith
 | Request links | “Require sign-in” applies at the current site. Turning it off at a site with Requesters confirms first, with the count (*Request by QR & Requester Status (#146) › Turning off “Require sign-in”*). Show editable limits per code and per device per hour and photos per request, with initial values of 10, 5 and 5. The QR codes row shows the site’s real count and a way in (`124 active · 3 paused ›`) on web and phone; it never names a single code. Pause a single code by name from that list and show the consequence before confirming. |
 | File size | “Maximum file size” shows the unit and the site scope. The proposed initial value is 100 MB. |
 
-**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists seven feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `PM interval proposals`, `Week drafts` and `Purchase suggestions`. Boards 13–15 show the first four without `PM interval proposals`; the others use the same row. The two PM features also say how often their drafts are confirmed unchanged, and a Manager reads this list without switches (*AI PM drafts and suggestions (#525, #526) › How often drafts are kept*). The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
+**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists seven feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `PM interval proposals`, `Week drafts` and `Purchase suggestions`. From M6 `Rule drafts` joins them (*Automation rules (#412)*). Boards 13–15 show the first four without `PM interval proposals`; the others use the same row. The two PM features also say how often their drafts are confirmed unchanged, and a Manager reads this list without switches (*AI PM drafts and suggestions (#525, #526) › How often drafts are kept*). The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
 
 **Provider setup fields (#164; design lead's call, extends boards 16, 17 and 27; no separate field board).** The `AI provider setup` page keeps its layout: one row per mode, `Save provider mode` + `Cancel` under the `Data follows the provider` note. The mode list is a single choice, and the trailing lane says which row is chosen (`Selected`).
 - **Inline, not a dialog.** `Set up` chooses that mode and opens its fields directly under the row, in the same column: a `--bg-tray` panel with a hairline top, `16px` padding, fields `max-width 480px`. No coloured edge, no card border. Only one mode is open at a time; choosing another closes the first and keeps its typed values until `Cancel` or leaving the page. `On` and `Off` have no fields. Focus moves to the first field; `Escape` or `Cancel` closes the panel, restores the saved mode and returns focus to the row's `Set up`.
@@ -5572,6 +5652,217 @@ Spec: Notifications rule 11 (“Hum keeps a delivery log (sent, delivered, faile
 | Loading, error | Skeleton rows after `300ms`; `Couldn’t load the delivery log` + `Try again`; older-entries failure in the footer (frames 6–8). |
 | No connection | Loaded rows stay, note with the time, chips, `Refresh` and `Load older entries` at 45% (frame 9). |
 | Narrow, 200% | Stacked entries, outcome first, `More filters (N)`, nothing truncated at 200% (frames 10–11). |
+
+### Webhooks (#1459)
+
+A webhook tells another system when something happens at a site. This section covers the site’s list, setting one up, its secret, and the log of what was sent. Rules: *Webhook rules* 1 to 9, *Event rules*, and Import, export and restore rule 31. Terms: GLOSSARY *Webhook*, *Webhook delivery*, *Webhook delivery log*, *Service account*.
+
+It is M6 work. Until it is built the app stays as it is. No new tokens and no boards: it uses the settings page, the `440px` side sheet, the secret block from *Outside agents* and the ledger from *Delivery log (Notifications rule 11)*. All names and numbers are invented.
+
+**Where it is.** `Settings › Webhooks`, after `Mail service`, on the web, for the site’s Admins. Everyone else doesn’t see it. Phones have no entry.
+
+**The page.** The title is `Webhooks`, over `Tell another system when something happens at Dallas Plant 02.` `Webhook delivery log` is outlined beside a filled `Add webhook`. A row has the name and its state, then the address in JetBrains Mono, then a quiet line: `6 events · runs as Line Watch, Planner · last accepted 14:05`. `More` holds `Edit`, `Send test event`, `Pause` or `Resume`, `New signing secret`, `Show its deliveries` and `Remove`.
+
+| State | On the row | What an Admin can do |
+|---|---|---|
+| On | `On`, quiet | Everything in `More` |
+| On, with trouble | Under it in amber: `3 deliveries are being tried again. Last answer: 503 at 13:42.` | The line opens those deliveries |
+| Paused | `Paused by Priya Natarajan, 22 Dec`, and `14 events skipped`, which opens them | `Resume`, outlined on the row |
+| Switched off after failures | `Switched off`, amber with the alert icon: `Tried about 10 times over 3 days. Last answer: 503 on 24 Dec at 08:10.` | `Switch on`, outlined on the row |
+| After a restore | `Off since the restore on 24 Dec`, amber: `Its old signing secret no longer works.` | `Switch on and issue new secret`, outlined on the row. The secret block below follows |
+| Service account without access | Under the state, amber: `Line Watch has no role here any more, so nothing is sent.` | `Edit` |
+| Workspace read-only | One notice above the list: `This workspace is read-only, so webhooks send nothing. Skipped events are kept in the log for 30 days.` | Reading only |
+
+When Hum switches one off, the site’s Admins get it in the inbox, and by email where mail is set up: `Webhook “Line board” was switched off after 3 days of failed deliveries.` It opens that row. Switching it on again says `Line board is on.`, and `2 failed deliveries can still be sent again` opens them.
+
+**Adding and changing** is a side sheet over the list.
+
+- **`Name`**, such as `Line board`. It is what the list, the log and an automation rule call it.
+- **`Address`**, with `https://` as its example.
+- **`Runs as`**: a `Select` of the site’s service accounts, each with its role: `Line Watch · Planner`. The last choice is `A new one for this webhook`, which adds a `Role` select with nothing chosen. A new one takes the webhook’s name and has no key, so nothing can sign in with it. Help: `Hum sends only what this role may see. A change to the role applies from the next send.`
+- **`Events`**: tick boxes in groups by record, from the one event list, with a search and a count, `6 chosen`. Ticking a group’s name takes all of it. Where the role can’t see a record, the group says `Technician can’t see these, so nothing is sent for them.` with the real role. Under the list: `Imports and restores send nothing.`
+
+The foot has `Cancel` and a filled `Save webhook`. A new webhook starts on. `Send test event` is outlined above the foot once it is saved, and waits while there are unsaved changes: `Save first, then test.`
+
+**The signing secret.** After the first save the sheet opens on the block *Outside agents* uses for a key: `Copy Line board’s signing secret now. You won’t see it again.`, the secret, `Copy`, and `Done`. Help: `The system that listens uses it to check that a delivery came from Hum.` After `Done` it is gone for good.
+
+`New signing secret` asks first: `Issue a new signing secret for Line board?`, `The old one keeps working for 24 hours, until 14:05 tomorrow. Put the new one in the system that listens before then.`, with `Cancel` and `Issue new secret`. The block follows. For those 24 hours the row says `Old secret works until Fri 25 Dec, 14:05`, and `New signing secret` waits with that reason. After a restore there is no old secret to keep, so the new one is the only one.
+
+**A test event** answers in place, under its button, and is read out: `Accepted. Line board answered 200 at 14:05.`, `Not accepted. It answered 401 at 14:05.` or `No answer by 14:05.` It is in the log marked `Test`. It is sent once, isn’t tried again and doesn’t count toward switching off. It works while a webhook is switched off after failures, so a repair can be checked first. It waits while one is paused, read-only or off since a restore, and the button says which.
+
+**An address Hum refuses.** Checked on save, under the field, and again at every send, where the same sentence is the reason in the log.
+
+| Why | Words |
+|---|---|
+| Plain http | `Use an address that starts with https://.` |
+| Certificate | `This address’s certificate expired on 2 Dec 2026. Renew it there, then save again.` The first half names what is wrong |
+| Inside a private network, Hum Cloud | `This address is inside a private network. Hum Cloud can only reach public ones.` |
+| Inside a private network, self-host | `This address is inside your own network. You can allow that under Private addresses.`, which is a link |
+| Cloud-internal, everywhere | `Hum never sends here. This address belongs to the machine Hum runs on.` |
+| Not found | `Hum can’t find this address. Check the spelling.` |
+
+**Private addresses** is a second panel on the page, on self-host only. `Allow addresses inside your own network` is a switch, off by default: `For a system in the plant that isn’t on the internet. Addresses that belong to a cloud machine itself stay refused.` While it is on, a second switch sits under it, `Also allow plain http`: `Anyone on that network could read what is sent.` Turning either off while a webhook needs it asks first and names them: `Line board sends to an address inside your network. Its deliveries will fail.` The buttons are `Keep it on` and `Switch off`.
+
+**Webhook delivery log.** `Settings › Webhooks › Webhook delivery log`. It follows *Delivery log (Notifications rule 11)* for its rows by day, filters, paging, states and stacked entries on narrow screens. Neither log links to the other, or to the audit trail. What differs:
+
+- Title `Webhook delivery log`, over `Every event Hum sent, tried to send or skipped at Dallas Plant 02. Entries are removed after 30 days.`
+- Columns: a tick box, `When`, `Webhook`, `Event`, `Record`, `Result` and `Next try`. Filters: `Result` and `Webhook`. The empty state is `No webhook deliveries in the last 30 days`.
+- One row for each event and webhook. Tries never add rows.
+
+| Result | Detail | `Next try` |
+|---|---|---|
+| `Accepted`, emerald dot | `200`, and `Tried 3 times` when it took more than one | None |
+| `Trying again`, amber dot | `Answered 503. Tried 4 times.` | `Today 16:20` |
+| `Failed`, amber dot | The last answer, or the refusal’s own words, and `Tried 10 times` | None |
+| `Skipped`, filled `--mute` dot | `Webhook was paused`, `Workspace was read-only` or `Webhook was switched off` | None |
+
+`Webhook was switched off` is for an automation rule’s call, which leaves a row so the author can see it.
+
+- **One delivery.** A row opens a side sheet: the event, the record as a link, the delivery ID with `Copy`, and each try with its time and answer. An event made with no signal shows both times: `Happened 08:05. Reached Hum 09:20.` What was sent isn’t shown; `Send again` is there for that.
+- **Sending again.** `Send again` in the sheet, or `Send 14 again` for ticked rows, works on any row for 30 days. The row keeps its place and its ID and gains a try: `Sent again by Priya Natarajan, 14:10`. More than one asks first: `Send 14 deliveries again? They may arrive in any order.` While the webhook is paused, switched off or read-only it waits, with that reason.
+
+**Removing** asks in red: `Remove Line board?`, `Hum stops sending to it now. Its deliveries stay in the log until they are 30 days old.` If automation rules call it, they are named: `“Line 3 breakdowns” calls it and will send nothing.` The buttons are `Keep it` and `Remove webhook`. Adding, changing, pausing and removing are in the audit trail. Deliveries aren’t.
+
+| State | What shows |
+|---|---|
+| No webhooks yet | `No webhooks yet`, `Add one to tell another system when something happens here.` and `Add webhook`, the only filled button |
+| Loading | Still skeleton rows at the final height |
+| The list fails to load | `Couldn’t load the webhooks` with `Try again` |
+| Save fails | The sheet stays open with everything typed, and the message sits above its buttons |
+| The secret didn’t arrive | `Line board was saved, but its secret didn’t reach this page.` with `Issue new secret` |
+| Someone else changed it | `Priya Natarajan changed this webhook at 09:20.` with `Show their version`. Nothing is overwritten |
+| No connection | The list can be read. `No connection. Changing webhooks needs a connection; the web keeps nothing on this computer.` |
+| Permission taken away | The sheet closes with `Only an Admin at Dallas Plant 02 can change webhooks.` |
+| Long words | A name wraps. An address is cut in the middle on the row, so its host and end show, and is whole in the sheet |
+
+| Width | Webhooks |
+|---|---|
+| 1024 and up | The settings menu, then the page. The log takes the full page |
+| 768 to 1023 | The page, with today’s way back to the menu. The sheet keeps its width |
+| Below 768, and 200% zoom | One column. The row’s button goes under its words. The sheet fills the screen with its foot in view. The secret wraps anywhere. A log row is a stacked entry with its result first |
+
+**Keyboard and screen readers.** A row is a group named by the webhook and its state, `Line board, switched off after failures`. Tab goes through the row’s button, then `More`. In `Events` the arrow keys move and Space ticks, and a group says `Work orders, 3 of 8 chosen`. Focus goes to the secret block when it opens and to the row after `Done`. `Copied` and a test’s answer are read out. Dark uses the tokens as they are.
+
+**Left out:** sending payloads to the page, choosing the wording of a payload, a retry schedule to set, and webhooks for the whole company.
+
+**Design lead’s calls:** a webhook has a name. A service account can be made in the same sheet. A second new secret waits until the first 24 hours are over. The private address setting is per site. A test event counts for nothing. A try that is waiting when a webhook is paused becomes `Skipped`, and when it is switched off, `Failed`.
+
+**For the product lead:** events that happen while a webhook is switched off, not paused, aren’t kept. Webhook rule 8 names only paused and read-only, so the row says nothing about them. Should they be listed as skipped too?
+
+### Automation rules (#412)
+
+A rule fills gaps and tells people, by itself, at one site. This section covers the list, the page where a rule is built, the preview, what a rule leaves on a record, and phones. Rules: *Automation rules* 1 to 11, *Event rules*, AI rules 1, 6, 8, 11 and 16, and Import, export and restore rule 31. Terms: GLOSSARY *Automation rule*.
+
+It is M6 work. Until it is built the app stays as it is. No new tokens and no boards: it uses the settings page, the rule rows of *Work order approvals (#1460)*, the *Result panel* and *Phones*. All names and numbers are invented.
+
+**Where it is.** `Settings › Automation rules`, after `Approval rules`, for Planners, Managers and Admins. For a Planner it is there without the sections only an Admin has.
+
+**The list.** The title is `Automation rules`, over `Hum follows these by itself at Dallas Plant 02. They fill gaps and tell people. They never overwrite what a person set.` The panel is `Rules, run from the top`, with `Every rule that matches runs. If two fill the same field, the higher one does.` and a filled `Add rule`. With AI on, `Describe a rule` is outlined beside it, marked AI.
+
+A row has the same parts in the same order as an approval rule’s: number, name with its state, one sentence, a quiet line, move up, move down, `More` and the switch. The sentence says it all: `When a work order is created on Line 3 with work type Breakdown, fill in Crew B.` The quiet line is `By Priya Nair · ran 6 times this week, last today 08:05`. `More` holds `Edit`, `Show what it did` and `Remove`.
+
+| State | On the row | The control |
+|---|---|---|
+| On | Nothing extra | The switch, on. Turning it off pauses the rule |
+| Off, never switched on | `Off`, quiet | `Review and switch on` in the switch’s place. It opens the rule with its preview |
+| Paused by a person | `Paused by Grace Mensah, 22 Dec`, quiet | The switch, off. Turning it on resumes the rule |
+| Paused by Hum, safety valve | `Paused by Hum at 13:42`, amber: `It ran more than 100 times in an hour.` | `Review and resume`. It opens the rule |
+| Paused by Hum, author gone | `Paused by Hum on 23 Dec`, amber: `Lena Okafor can’t build rules here any more.` | `Review and resume`: `You become its author when it resumes.` |
+| After a restore | `Off since the restore on 24 Dec`, quiet | For an Admin, `Review and switch on`. Others read `An Admin can switch it on.` |
+| Its webhook can’t send | Under the sentence, amber: `Line board is paused, so this rule’s call sends nothing.` | The rest of the rule still runs |
+
+A resumed rule starts with the next event. What happened while it was paused isn’t gone through again, and the toast says so: `Line 3 breakdowns is on from now.`
+
+**After a restore** every rule is off. One notice stands above the list until the last is on or removed: `Every rule came back switched off after the restore on 24 Dec. Look through each one, then switch it on.` They are switched on one at a time, each after its preview. There is no button for all of them.
+
+**Overlap.** Two rules that are on and can fill the same field on the same work order put a warning on the lower one, in amber with the alert icon: `Fills Crew on the same work as rule 1. Rule 1 is higher, so its crew is used.` The editor says the same before saving, with `Move up`. It never blocks a save.
+
+**Building a rule** is a page, not a sheet, because the preview stays beside it. `Rule name` is first, then three groups.
+
+- **`When`**: one event from the event list, in a `Select` grouped by record. `A change made by a rule, an import or a restore doesn’t start a rule.`
+- **`If all of these match`**: a row for each condition, with `Add condition` and a remove button on each. Only conditions that fit the event are offered. None at all is allowed, and reads `Every work order at this site`. Under them: `For “or”, make a second rule.`
+- **`Then`**: a row for each action, with `Add action`.
+
+Conditions are work type and sub-type, priority, urgency, asset, asset type, location with anything under it, criticality, crew, shift, who raised it, words in the title, and a reading. A reading is one row: the meter or its kind, `goes over` or `goes under`, and a number with its unit in the field. It says `Only confirmed readings count.` and works on readings people enter.
+
+| Action | What the author sets | The line under it |
+|---|---|---|
+| `Tell people` | People, roles or a crew | `They are told as they have chosen in Notifications.` |
+| `Fill in the lead, crew or sub-type` | One value for each | `Only when it is blank, on work that is To plan or Planned. Never on on-the-spot work.` |
+| `Choose readiness checks` | Tick boxes | `It never marks one as met.` |
+| `Use a checklist` | A checklist template | `Only while no result has been recorded.` |
+| `Raise a work order` | Title, work type, urgency | `One open work order per asset. Priority comes from the priority table, and approval rules still apply.` |
+| `Suggest a purchase request` | Part and quantity | `A person approves it.` |
+| `Call a webhook` | One of the site’s webhooks, by name with its state | `An Admin sets these up.` With none: `No webhooks at this site yet.` |
+
+Nothing else is in the list. What a rule never does isn’t shown greyed out. Above the foot one sentence reads the whole rule back, in the words of the list. The foot has `Cancel` and `Save rule`. A new rule is saved off, and the page then has `Switch on` as its filled button. Changing a rule that is on keeps it on, and its author stays the same. A missing part is named under its field: `Choose an event.`, `Add at least one action.`, `Give the rule a name.`
+
+**The preview** is the *Result panel*, titled `The last 30 days`. It updates when a field is left.
+
+- The answer: `Would have matched 6 times`. Under it are up to five examples, each with its record, its time and what the rule would have done: `WO-1067 · Mon 21 Dec · Crew B`. `Show all 6` opens the rest. They are judged on the records as they were then, and the panel says so.
+- Only part of the 30 days: `Hum has kept events for 12 days, so this covers 12 days.`
+- Nothing matched: `Would not have matched anything. Check the conditions, or switch it on for what comes next.`
+- Too often: in amber, `Would have run 130 times in one hour on 12 Dec. Hum pauses a rule at 100.`
+- It counts what would have been raised, suggested or called, and does none of it: `Would have called Line board 6 times. Nothing was sent.`
+- If it can’t be worked out it says so, with `Try again`, and `Switch on` waits for it. `Save rule` doesn’t.
+
+**On the record.** What a rule did is an entry in Activity in the form *Integrations and four more writes (#1462)* gives an automatic source, with the words `Crew B assigned by rule “Line 3 breakdowns”`. Everyone who can open the record sees it. The rule’s name is a link for people who may build rules. A field a rule filled looks like any other field, anyone who may change it can, and the rule doesn’t put it back.
+
+- **Work it raised** says so where a request’s origin would stand: `Raised by rule “Hot bearing on Line 3”, by Priya Nair`. Under it is the reading that started it: `Bearing temperature 94 °C, limit 90 °C, today 08:05`. It is To plan like any other.
+- **Matched again.** While that work order is open, further matches raise nothing. They are a line under that one: `Matched again at 97 °C, today 11:20`, the newest first. After three, `Show all 9`. The count and the newest line are read out together.
+- **A suggested purchase request** carries the rule’s name where its reason stands, and waits for its approver as usual.
+- **A webhook that couldn’t be called:** `Line board wasn’t called: it is paused.`
+
+**Describing a rule.** `Describe a rule` opens the same page with one box on top: `Say what should happen, in your own words.` and `Draft it`. The draft fills the three groups. Every filled field has the *AI field* look, the preview runs at once, and nothing is saved. The foot then has `Confirm draft`, filled, and `Reject`. Changing a field first is the edit. A confirmed draft is saved off, like any new rule. The audit trail records it as accepted, edited or rejected. Once saved, the rule runs without AI, and nothing on it is marked AI.
+
+- What a rule can’t do is refused in a sentence, and the box keeps the words: `A rule can’t close work orders. It can tell someone, fill in blanks or raise a work order.`
+- What the draft couldn’t settle is left empty, with `Choose a crew.` under the field.
+- `Call a webhook` is never drafted. The line says `Add the webhook yourself, under Then.`
+- The AI provider down: `Hum couldn’t draft this. Build it below, or try again.` The page works by hand.
+- `Rule drafts` is its own switch in *AI settings*. It names what is sent: the words typed, and the names of this site’s work types, crews, places, assets and meters.
+- With AI off, `Describe a rule` is absent, and nothing else changes.
+
+**Removing** asks first: `Remove “Line 3 breakdowns”?`, `It stops now. What it already did stays on the records.` The buttons are `Keep it` and a red `Remove rule`. Building, changing, ordering, pausing, resuming and removing are in the audit trail.
+
+**Told.** When a rule passes 100 runs in an hour, its author and the site’s Admins get `Hum paused “Hot bearing on Line 3”. It ran more than 100 times in an hour.` When its author can no longer build rules here, the Admins get `Hum paused “Line 3 breakdowns”. Lena Okafor can’t build rules here any more.` Both open the rule.
+
+| State | What shows |
+|---|---|
+| No rules yet | `No automation rules yet`, `A rule does a small job by itself. For example, give every breakdown on Line 3 to Crew B.` and `Add the first rule`, the only filled button |
+| Loading | Still skeleton rows at the final height |
+| The list fails to load | `Couldn’t load the automation rules` with `Try again`, and no switches |
+| Save fails | The page keeps everything, and the message sits in the foot |
+| Someone else changed the rule | `Priya Natarajan changed this rule at 09:20.` with `Show their version`. Nothing is overwritten |
+| Something it names is gone | In amber on the row and the field: `Crew B was archived. Choose another crew.` That action does nothing until then |
+| No connection | The rules can be read. `No connection. Changing automation rules needs a connection; the web keeps nothing on this computer.` |
+| No permission | `Automation rules` is absent from Settings. A page that is open turns to plain values |
+| Long words | Names and sentences wrap, on the list and in the read-back |
+
+| Width | Automation rules |
+|---|---|
+| 1024 and up | The list as rows. The editor beside its preview |
+| 768 to 1023 | The same, with the preview under the fields when both don’t fit |
+| Below 768, and 200% zoom | One column. The sentence takes the full width, and the row’s buttons go under it. A condition’s parts stack. The preview comes after `Then`, before the foot |
+
+**Phones.** Planners, Managers and Admins get `Automation rules` in the `Manage` group. They can look, pause and resume. Building stays on a computer, and the list’s last line says so: `Build and change rules on a computer.`
+
+- **The list** is one grouped card in the order rules run. A row has the name, then its state in words, the same as on the web. The amber ones wrap to show the whole reason. With none: `No automation rules at this site.`
+- **A rule** opens on its own page: the state, the sentence, then `Author`, `Last ran` and `Ran this week` as fact rows. The bottom bar has one button, `Pause` or `Resume`. `Pause` acts at once with a toast. `Resume` asks when Hum paused it, and says why it did.
+- **A rule that is off**, new or after a restore, has no button: `Switch it on from a computer, where you can see what it would have done.`
+- **No signal:** the list says `As it was at 07:50`. `Pause` and `Resume` can’t be pressed, and the line above them says `Needs a connection.` Nothing is kept to send later, because a rule that looks paused must be paused.
+- Large text stacks the facts and keeps every word. A row is read as name, state and reason.
+
+**Keyboard and screen readers.** Tab goes through a row’s name, move up, move down, `More` and the switch. The switch is named `Line 3 breakdowns, on`. Moving a rule keeps focus on the button and says `Line 3 breakdowns is now 2 of 4`. A new condition takes focus on its first field; removing one returns it to `Add condition`. The preview is read out politely, its answer only. Dark uses the tokens as they are.
+
+**Left out:** dragging rows, “or” inside a rule, schedules, rules for the whole company, a run-it-now button, and switching on all rules at once.
+
+**Design lead’s calls:** the switch pauses a rule that has been on, and a rule that has never been on goes through its preview. The editor is a page. Changing a rule leaves its author. `Rule drafts` has its own switch, as AI rule 8 asks of each AI feature. A draft never picks a webhook, because it would send data out of Hum. A phone can’t switch on a rule that is off, because it has no preview.
+
+**For the product lead:**
+
+- *When a person resumes a rule whose author has gone, they become its author.* The spec says only that the rule pauses.
+- *The event list needs `A reading is confirmed`.* A condition on a reading has nothing to start from otherwise (Automation rule 2, Event rule 2). This section is written as if it is there.
+- *Only an Admin switches rules on after a restore,* as Import, export and restore rule 31 says. #1494 says anyone who may build rules.
 
 ### Comments, mentions and messages to the requester (#410)
 
