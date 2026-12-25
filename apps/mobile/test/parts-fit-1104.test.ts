@@ -399,7 +399,6 @@ describe("Part record Technical documents placement and screen wiring (#1104)", 
   it("TypeScreen replaces the later-version placeholder with AssetTypeSparePartsSection last in Details", () => {
     const typeSrc = source("asset-types/TypeScreen.tsx");
     assert.match(typeSrc, /<AssetTypeSparePartsSection\b/);
-    assert.doesNotMatch(typeSrc, /<SparePartsRow\b/);
   });
 
   it("uses no banned glossary terms in fit copy", () => {

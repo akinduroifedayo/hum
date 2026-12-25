@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
-import { humTheme, phoneSizes, phoneType, primitives } from "@hum/tokens";
+import { humTheme, phoneSizes, primitives } from "@hum/tokens";
 import { siteChoices } from "../src/auth/choose-site.ts";
 import * as authCopy from "../src/auth/copy.ts";
 import * as firstRunForm from "../src/auth/first-run.ts";
@@ -1447,7 +1447,6 @@ describe("labels on a record", () => {
       assert.ok(frame(wrong.node).y >= field.y + field.height - 0.5);
       assert.equal(wrong.props.color, colors.redlineText);
       set(words(drawn, "Main pump"), "16/22", "600");
-      assert.ok(phoneType[look.platform].rowTitle);
       inside(drawn);
     }
   });

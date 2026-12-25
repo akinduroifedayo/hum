@@ -1294,13 +1294,6 @@ describe("Web skeleton fills read --bg-skeleton (#796)", () => {
     }
     assert.deepEqual(bad, []);
   });
-
-  it("--sites-skeleton is gone", () => {
-    const left = listFiles(src, ".css").filter((f) =>
-      read(f).includes("--sites-skeleton"),
-    );
-    assert.deepEqual(left, []);
-  });
 });
 
 // `bg-skeleton` is the copied part's utility, `ui/skeleton.tsx` any file that

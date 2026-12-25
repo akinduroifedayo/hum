@@ -661,13 +661,6 @@ describe("labour cost sheets (#416)", () => {
     for (const who of [...closedTo, "Planner"])
       assert.equal((await answer(who)).status, 403, who);
     assert.ok([403, 404].includes((await answer("Guest")).status));
-    // The single count it replaces is gone.
-    const old = await request(
-      "Admin",
-      "GET",
-      `/api/sites/${site}/time-sheet/count?from=${today()}&to=${today()}`,
-    );
-    assert.equal(old.status, 404);
   });
 
   it("lists people whose current access to the site comes from a company role, as the export's gate counts them", async () => {

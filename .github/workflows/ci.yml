@@ -1,7 +1,8 @@
 name: CI
 
 # The parts of `pnpm check`, side by side. The slowest suites also run in
-# shards: HUM_TEST_SHARD ("2/8") picks one, in each app's own test script.
+# shards: HUM_TEST_SHARD ("2/8") picks one, split evenly by recorded test time
+# (scripts/shard-files.mjs).
 on:
   push:
     branches: [main]
@@ -70,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/2, 2/2]
+        shard: [1/3, 2/3, 3/3]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup

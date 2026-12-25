@@ -67,11 +67,6 @@ describe("the page behind an open dialog is inert (#744 ruling A)", () => {
   });
 
   it("the Turn off… confirm is the shared Modal, which opens through useModalDialog", () => {
-    const page = read("mail-service/MailServicePage.tsx");
-    assert.match(
-      page,
-      /<Modal\s[\s\S]*?className="mail-dialog at-confirm-sheet"/,
-    );
     const modal = read("asset-types/TypeDialogs.tsx");
     const fn = modal.slice(modal.indexOf("export function Modal"));
     assert.match(

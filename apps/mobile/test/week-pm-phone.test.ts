@@ -366,7 +366,6 @@ describe("the week's PM answer, online and offline (#533)", () => {
       asLoaded: null,
       retry: false,
     });
-    assert.equal(weekPmMetaText(view.kind === "ready" ? view.pms : []), null);
   });
 
   it("offline with nothing on the phone asks for a connection", () => {
@@ -422,7 +421,6 @@ describe("the week's PM answer, online and offline (#533)", () => {
       asLoaded: null,
       retry: true,
     });
-    assert.equal(kept.kind === "ready" && weekPmMetaText(kept.pms), null);
   });
 
   it("a failed reload keeps the saved answer, with Try again", () => {

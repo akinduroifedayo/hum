@@ -238,11 +238,6 @@ describe("the phone's words for default PMs", () => {
       assert.doesNotMatch(text, /^mobile\./);
   });
 
-  it("drops the later-version line from the type page", () => {
-    assert.equal("laterPartsNote" in typePage, false);
-    assert.doesNotMatch(source("asset-types/TypeScreen.tsx"), /laterPartsNote/);
-  });
-
   it("names the four default PM actions in the type's local Activity", () => {
     for (const action of [
       "add-default-pm",

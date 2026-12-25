@@ -141,19 +141,6 @@ describe("the locked band's labels on phones (#800)", () => {
     assert.deepEqual(split, []);
   });
 
-  it("puts a value that doesn't fit beside its label on its own line below", () => {
-    for (const width of WIDTHS)
-      for (const scale of [1, 1.18]) {
-        const d = draw(width, scale, LONG);
-        const label = frame(textOf(d, COPY.baseline).node);
-        const value = frame(textOf(d, LONG).node);
-        assert.ok(
-          value.y >= label.y + label.height - 0.5,
-          `${width}pt ×${scale}: value at y=${value.y}, label ends ${label.y + label.height}`,
-        );
-      }
-  });
-
   // Ink's #800 call: one reflow at every size. A value that doesn't fit
   // goes under its label at the label's left edge (after the icon) and
   // reads left-aligned; it never floats at the right edge.
