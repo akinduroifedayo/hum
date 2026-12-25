@@ -1,5 +1,7 @@
 name: CI
 
+# The parts of `pnpm check`, side by side. The slowest suites also run in
+# shards: HUM_TEST_SHARD ("2/8") picks one, in each app's own test script.
 on:
   push:
     branches: [main]
@@ -8,11 +10,30 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  check:
+  static:
+    name: Lint, types and build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+
+  server:
+    name: Server tests ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    services: &postgres
       postgres:
         image: postgres:16-alpine
         env:
@@ -26,14 +47,62 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
-    env:
+    env: &database
       DATABASE_URL: postgres://hum:hum@127.0.0.1:5432/hum_test
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @hum/server run test
+        env:
+          HUM_TEST_SHARD: ${{ matrix.shard }}
+
+  mobile:
+    name: Phone tests ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @hum/mobile run test
+        env:
+          HUM_TEST_SHARD: ${{ matrix.shard }}
+
+  web:
+    name: Web tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @hum/web run test
+
+  # Everything the jobs above don't name, so a new package is tested here.
+  rest:
+    name: Package, script and proof tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *postgres
+    env: *database
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: >-
+          pnpm --workspace-concurrency=1
+          --filter './apps/*' --filter './packages/*'
+          --filter '!@hum/server' --filter '!@hum/mobile' --filter '!@hum/web'
+          run test
+      - run: pnpm test:scripts
+      - run: pnpm test:proofs
+
+  check:
+    if: ${{ !cancelled() }}
+    needs: [static, server, mobile, web, rest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
