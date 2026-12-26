@@ -34,6 +34,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const EMPTIED = "emptied";
 const ENDED = "ended";
 const RETRY = "Try again";
+const UNCERTAIN =
+  "Hum couldn’t confirm whether the draft was rejected. Press Reject again.";
 const UNREAD = "Couldn’t load the automation rules";
 
 const AI = {
@@ -112,6 +114,15 @@ const unanswered: Way = async (send) => {
 const unreadable: Way = async (send) => {
   await send();
   return new Response("<html>", { status: 200 });
+};
+const mismatched: Way = async (send) => {
+  await send();
+  return Response.json({
+    decision: "accepted",
+    rule_id: randomUUID(),
+    edited: [],
+    rules: [],
+  });
 };
 const busy: Way = async () => new Response("<html>", { status: 503 });
 
@@ -226,7 +237,7 @@ describe("Reject on a draft nobody decided", () => {
     assert.deepEqual(await at.reject(one, at.planner, [unanswered]), {
       hum: "no_connection",
       list: null,
-      page: RETRY,
+      page: UNCERTAIN,
     });
     assert.deepEqual(await at.kept(), ["rejected"], "recorded all the same");
     assert.deepEqual(await at.reject(one), {
@@ -452,10 +463,11 @@ describe("Reject that didn't get through", () => {
   it("keeps the draft and can be pressed again, recorded or not", async () => {
     const at = await plant();
     for (const [way, hum, page, recorded] of [
-      [unsent, "no_connection", RETRY, false],
-      [unanswered, "no_connection", RETRY, true],
-      [busy, 503, RETRY, false],
-      [unreadable, 200, RETRY, true],
+      [unsent, "no_connection", UNCERTAIN, false],
+      [unanswered, "no_connection", UNCERTAIN, true],
+      [busy, 503, UNCERTAIN, false],
+      [unreadable, 200, UNCERTAIN, true],
+      [mismatched, 200, UNCERTAIN, true],
     ] as const) {
       const { one } = await at.draft();
       const before = (await at.kept()).length;
@@ -483,7 +495,7 @@ describe("Reject that didn't get through", () => {
       assert.deepEqual(await at.reject(one), {
         hum: 500,
         list: null,
-        page: RETRY,
+        page: UNCERTAIN,
       });
     } finally {
       await h.pool.query(

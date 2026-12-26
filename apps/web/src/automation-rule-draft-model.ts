@@ -553,8 +553,16 @@ export function afterReject(
       const rule = rules.find((r) => r.id === saved);
       return rule ? { kind: "made", rule } : { kind: "ended" };
     }
+    case "no_connection":
+      return keep(t("web.ruleDraft.rejectUncertain"));
+    case "server_error": {
+      // A malformed success or a server failure can follow a committed Reject.
+      const { status } = failure;
+      return (status >= 200 && status < 300) || (status >= 500 && status < 600)
+        ? keep(t("web.ruleDraft.rejectUncertain"))
+        : keep(t("web.states.tryAgain"));
+    }
     default:
-      // A missing or unreadable answer can follow a committed rejection.
       return keep(t("web.states.tryAgain"));
   }
 }
