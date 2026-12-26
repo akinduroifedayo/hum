@@ -585,6 +585,7 @@ export const web = {
   "web.ai-copy.aiCopy.onTitle": "AI is on",
   "web.ai-copy.aiCopy.offTitle": "AI is off for this site",
   "web.ai-copy.aiCopy.unavailableTitle": "AI provider couldn’t be reached",
+  "web.ai-copy.aiCopy.setUpAgainTitle": "AI provider must be set up again",
   "web.ai-copy.aiCopy.atSite": "AI at this site",
   "web.ai-copy.aiCopy.provider": "Provider in use",
   "web.ai-copy.aiCopy.providerGroup": "Provider",

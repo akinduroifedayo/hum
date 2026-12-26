@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type AiSettingsView, aiFeatures } from "@hum/session";
+import {
+  type AiSettingsView,
+  aiFeatures,
+  siteToggleRequest,
+} from "@hum/session";
 import {
   aiSetupDirty,
   aiSetupReducer,
+  awaitsSetup,
   initialAiSetup,
+  savedSecretLine,
+  setupBlocked,
   setupRequest,
 } from "../src/ai-model.ts";
 
@@ -121,11 +128,23 @@ describe("AI provider setup after a restore", () => {
 });
 
 describe("a local model a restore left on without its token", () => {
+  // What the server answers until an Admin sets it up again.
   const on = view({
     mode: "local",
-    status: { kind: "ready" } as AiSettingsView["status"],
-    saved: { mode: "local", profile: local.provider, secret: null },
+    status: {
+      kind: "unavailable",
+      reason: "unreachable",
+      provider: local.provider,
+    },
   });
+  const gone = { ...local, provider: { id: "gone", label: "Gone" } };
+  const type = (state: ReturnType<typeof initialAiSetup>) =>
+    aiSetupReducer(state, {
+      type: "edit",
+      mode: "local",
+      field: "secret",
+      value: "synthetic",
+    });
 
   it("opens with its server chosen, and no token", () => {
     const state = initialAiSetup(on, local);
@@ -137,22 +156,33 @@ describe("a local model a restore left on without its token", () => {
       replacing: false,
     });
     assert.equal(aiSetupDirty(on, state), false);
+    assert.equal(savedSecretLine(on, "local", state.drafts.local), null);
   });
 
   it("can be saved with or without a new token", () => {
     const state = initialAiSetup(on, local);
     const request = { version: 4, mode: "local", profile_id: "shed" };
+    assert.equal(setupBlocked(on, state, true), null);
     assert.deepEqual(setupRequest(on, state), { ok: true, request });
-    const typed = aiSetupReducer(state, {
-      type: "edit",
-      mode: "local",
-      field: "secret",
-      value: "synthetic",
-    });
-    assert.deepEqual(setupRequest(on, typed), {
+    assert.deepEqual(setupRequest(on, type(state)), {
       ok: true,
       request: { ...request, secret: "synthetic" },
     });
+  });
+
+  it("can be turned off, or cancelled and opened again", () => {
+    const state = initialAiSetup(on, local);
+    const off = aiSetupReducer(state, { type: "choose", mode: "off" });
+    assert.equal(setupBlocked(on, off, true), null);
+    assert.deepEqual(setupRequest(on, off), {
+      ok: true,
+      request: { version: 4, mode: "off" },
+    });
+    const cancelled = aiSetupReducer(state, { type: "cancel", view: on });
+    assert.equal(cancelled.open, null);
+    assert.equal(aiSetupDirty(on, cancelled), false);
+    const again = { type: "choose", mode: "local" } as const;
+    assert.equal(aiSetupReducer(cancelled, again).open, "local");
   });
 
   it("keeps a typed token when the answer comes late", () => {
@@ -160,19 +190,47 @@ describe("a local model a restore left on without its token", () => {
       type: "choose",
       mode: "local",
     });
-    const typed = aiSetupReducer(opened, {
-      type: "edit",
-      mode: "local",
-      field: "secret",
-      value: "synthetic",
-    });
+    const typed = type(opened);
     const late = { type: "kept", view: on, kept: local } as const;
     assert.equal(aiSetupReducer(typed, late), typed);
     assert.equal(aiSetupReducer(initialAiSetup(on), late).open, "local");
   });
 
-  it("leaves nothing open when that server is no longer offered", () => {
-    const gone = { ...local, provider: { id: "gone", label: "Gone" } };
-    assert.equal(initialAiSetup(on, gone).open, null);
+  it("chooses no server when the answer names none this install offers", () => {
+    for (const kept of [null, gone]) {
+      const state = initialAiSetup(on, kept);
+      assert.equal(state.drafts.local.profileId, "");
+      const open = aiSetupReducer(state, { type: "choose", mode: "local" });
+      const built = setupRequest(on, open);
+      assert.ok(!built.ok);
+      assert.ok(built.errors.profile_id);
+      const picked = aiSetupReducer(open, {
+        type: "edit",
+        mode: "local",
+        field: "profileId",
+        value: "shed",
+      });
+      assert.ok(setupRequest(on, picked).ok);
+    }
+  });
+
+  it("waits for setup until one is saved", () => {
+    const saved = { mode: "local", profile: local.provider, secret: null };
+    const done = view({
+      mode: "local",
+      status: { kind: "ready", provider: local.provider },
+      saved: saved as AiSettingsView["saved"],
+    });
+    assert.equal(awaitsSetup(on), true);
+    assert.equal(awaitsSetup(done), false);
+    assert.equal(awaitsSetup(view()), false);
+    // An answer from before that save fills nothing in.
+    assert.deepEqual(initialAiSetup(done, local), initialAiSetup(done));
+  });
+
+  it("is not switched back on without setup once AI is off", () => {
+    const off = view({ resume_mode: "local" });
+    assert.equal(siteToggleRequest(off, true), null);
+    assert.equal(initialAiSetup(off, local).drafts.local.profileId, "shed");
   });
 });

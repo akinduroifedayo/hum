@@ -125,6 +125,11 @@ function draftFor(view: AiSettingsView, mode: AiSetupMode): AiDraft {
   return { profileId: saved, secret: "", replacing: false };
 }
 
+/** Whether a local model's token is gone: Hum sends it nothing until it is set up (#1487). */
+export function awaitsSetup(view: AiSettingsView): boolean {
+  return view.mode === "local" && view.saved === null;
+}
+
 /**
  * What a restore left to set up again here: AI that is off, or a local model
  * that stays on without its token. Null once another setup is on.
@@ -133,8 +138,8 @@ export function leftToSetUp(
   view: AiSettingsView,
   kept: KeptAi | null,
 ): KeptAi | null {
-  const localOn = view.mode === "local" && kept?.mode === "local";
-  return view.mode === "off" || localOn ? kept : null;
+  if (awaitsSetup(view)) return kept?.mode === "local" ? kept : null;
+  return view.mode === "off" ? kept : null;
 }
 
 /** The same, while its provider can still be chosen here. */

@@ -40,6 +40,7 @@ import {
   aiModeRows,
   aiSetupDirty,
   aiSetupReducer,
+  awaitsSetup,
   initialAiSetup,
   leftToSetUp,
   savedSecretLine,
@@ -219,7 +220,7 @@ export function AiSettingsPage({
     setLanding(false);
   else if (landing && view && !restore?.checking) {
     setLanding(false);
-    if (leftToSetUp(view, kept)) {
+    if (awaitsSetup(view) || leftToSetUp(view, kept)) {
       returnTo.current = `${overviewId}-provider`;
       setSetup(true);
     }
@@ -619,8 +620,10 @@ function Overview({
   const summary = view ? aiSummary(view) : null;
   const current = view?.status.kind;
   const disabled = !online || pending !== null;
-  const title =
-    current === "unavailable"
+  const waits = view !== null && awaitsSetup(view);
+  const title = waits
+    ? aiCopy.setUpAgainTitle
+    : current === "unavailable"
       ? aiCopy.unavailableTitle
       : current === "off"
         ? aiCopy.offTitle
@@ -694,7 +697,7 @@ function Overview({
             <Icon id="chevron-right" size={14} />
           </button>
         ) : null}
-        {current === "unavailable" ? (
+        {current === "unavailable" && !waits ? (
           <div className="ai-row">
             <TryAgain disabled={disabled} onClick={onRetry} />
           </div>

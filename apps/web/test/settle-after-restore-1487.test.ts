@@ -679,13 +679,23 @@ describe("opening AI from the list after a restore", () => {
       local_servers: [local.provider],
     },
   };
+  // What the server answers until an Admin sets the local model up again.
+  const waiting = {
+    ...on,
+    saved: null,
+    status: {
+      kind: "unavailable",
+      reason: "unreachable",
+      provider: local.provider,
+    },
+  };
   const left = (ai: unknown, settled: (kind: string) => void = noop) => ({
     off: { ...LEFT, ai },
     checking: false,
     settled,
   });
   const api = (over: Props = {}) => ({
-    settings: async () => ({ ok: true, value: on }),
+    settings: async () => ({ ok: true, value: waiting }),
     ...over,
   });
 
@@ -694,42 +704,54 @@ describe("opening AI from the list after a restore", () => {
     assert.deepEqual(setup?.props.kept, local);
   });
 
+  it("opens it with nothing filled in when Hum can't say what was there", async () => {
+    const setup = await opened({ api: api(), restore: left(null) });
+    assert.equal(setup?.props.kept, null);
+  });
+
   it("opens the settings as they are where another provider is on by now", async () => {
-    assert.equal(await opened({ api: api(), restore: left(ai) }), undefined);
+    const done = api({ settings: async () => ({ ok: true, value: on }) });
+    for (const kept of [ai, local])
+      assert.equal(await opened({ api: done, restore: left(kept) }), undefined);
   });
 
   it("settles nothing when AI goes off or a feature changes, only when it is set up", async () => {
     const settled: string[] = [];
-    let mode = "off";
+    const sent: unknown[] = [];
     const shown = page({
       landing: false,
       restore: left(local, (kind) => settled.push(kind)),
       api: api({
-        setProvider: async () => ({
-          ok: true,
-          value: { ...on, mode, resume_mode: mode === "off" ? "local" : null },
-        }),
-        setFeature: async () => ({
-          ok: true,
-          value: { site_id: HERE.id, features: {} },
-        }),
+        setProvider: async (_: string, request: unknown) => {
+          sent.push(request);
+          const off = { ...waiting, version: 4, mode: "off" };
+          return { ok: true, value: { ...off, resume_mode: "local" } };
+        },
+        setFeature: async () => ({ ok: true, value: waiting }),
       }),
     });
     await inWindow(async () => {
       shown.tree();
       await settle();
-      const overview = () => {
+      const part = (prop: string) => {
         const drawn = elements(shown.tree());
-        const found = drawn.find((e) => e.props.onSiteToggle);
-        assert.ok(found, "the AI overview shows");
+        const found = drawn.find((e) => e.props[prop]);
+        assert.ok(found, `the page has ${prop}`);
         return found.props;
       };
-      overview().onSiteToggle(false, { id: "x" });
+      part("onSiteToggle").onToggle("ask_hum", true, "Ask Hum");
       await settle();
+      part("onSiteToggle").onSiteToggle(false, { id: "x" });
+      await settle();
+      assert.deepEqual(sent, [{ version: 3, mode: "off" }]);
+      // On again asks for setup, and sends nothing.
+      part("onSiteToggle").onSiteToggle(true, { id: "x" });
+      await settle();
+      assert.equal(sent.length, 1);
       assert.deepEqual(settled, []);
-      mode = "local";
-      overview().onSiteToggle(true, { id: "x" });
-      await settle();
+      const setup = part("onSaved");
+      assert.deepEqual(setup.kept, local);
+      setup.onSaved(on);
       assert.deepEqual(settled, ["ai"]);
     });
   });
