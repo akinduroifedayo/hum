@@ -114,7 +114,7 @@ describe("the count of approvals that wait", () => {
       api: createNotificationsApi(fetchImpl),
       siteId: "s1",
       enabled: true,
-      open: false,
+      open: null,
       online: true,
       onSignedOut() {},
     };
@@ -440,6 +440,40 @@ it("asks for the work order list by a timer as a timer, and for the person who c
   works.reload();
   await turn();
   assert.deepEqual(asked, [false, false]);
+});
+
+it("tells Hum the full list was opened, also straight from the open panel", async () => {
+  const asked: string[] = [];
+  const api = createNotificationsApi(async (input) => {
+    const url = new URL(String(input), "http://hum.test");
+    if (url.pathname.endsWith("/waiting")) return Response.json(waits(0));
+    asked.push(url.searchParams.get("opened") ?? "timer");
+    return Response.json({ notifications: [], next: null });
+  });
+  const props = {
+    api,
+    siteId: "s1",
+    enabled: true,
+    open: null as "panel" | "page" | null,
+    online: true,
+    onSignedOut() {},
+  };
+  const drawn = mount((given) => {
+    useNotifications(given as never);
+    return null;
+  }, props);
+  const show = async (open: typeof props.open) => {
+    for (let turn = 0; turn < 2; turn++) {
+      drawn.update({ ...props, open });
+      drawn.tree();
+      await settle();
+    }
+    return asked.splice(0).filter((opened) => opened === "1").length;
+  };
+  assert.equal(await show(null), 0);
+  assert.equal(await show("panel"), 1);
+  assert.equal(await show("page"), 1);
+  assert.equal(await show("page"), 0, "it still shows");
 });
 
 describe("the push switch of what came of an approval", () => {

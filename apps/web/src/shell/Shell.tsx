@@ -749,7 +749,8 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
   });
   const [panelOpen, setPanelOpen] = useState(false);
-  const notificationsShown = panelOpen || page === "notifications";
+  const notificationsShown =
+    page === "notifications" ? "page" : panelOpen ? "panel" : null;
   // A Requester has no notification inbox (Notifications rule 1).
   const notifications = useNotifications({
     api: notificationsProp?.api,

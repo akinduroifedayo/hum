@@ -72,8 +72,8 @@ export function useNotifications({
   siteId: string;
   /** Whether this person has an inbox, as far as the session tells. */
   enabled: boolean;
-  /** The panel or the page is showing the feed. */
-  open: boolean;
+  /** Where the feed shows: going from one to the other opens it again. */
+  open: "panel" | "page" | null;
   online: boolean;
   onSignedOut: () => void;
 }): Notifications {
