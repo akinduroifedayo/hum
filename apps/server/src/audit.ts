@@ -733,7 +733,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             -- confirmed them (issue 1473). Both stay stored.
             AND NOT (e.table_name = 'comment' AND e.action = 'create' AND EXISTS (
               SELECT 1 FROM audit_entry v WHERE v.table_name = 'comment_version' AND v.record_id = e.record_id
-                AND v.sync_txid = e.sync_txid AND v.organisation_id = e.organisation_id AND v.site_id = e.site_id
+                AND v.sync_txid = e.sync_txid AND hum_sync_era(v.sync_seq) = hum_sync_era(e.sync_seq)
+                AND v.organisation_id = e.organisation_id AND v.site_id = e.site_id
                 AND v.action = 'create' AND v.after_value ->> 'kind' = 'post')))
         -- A grant is that site's Admins' business only.
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')

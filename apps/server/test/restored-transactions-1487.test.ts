@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
-import type { Role } from "@hum/session";
+import { AGENT_WRITES_HEADER, agentWrites, type Role } from "@hum/session";
 import { emitEvent } from "../src/events.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
@@ -37,7 +37,10 @@ async function api(who: Who, method: string, path: string, body?: object) {
     `http://hum.test${path}`,
     {
       method,
-      headers: callHeaders(people.get(who)?.headers ?? {}),
+      headers: callHeaders({
+        ...people.get(who)?.headers,
+        [AGENT_WRITES_HEADER]: agentWrites.join(),
+      }),
       ...(body && { body: JSON.stringify(body) }),
     },
     { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
@@ -699,4 +702,175 @@ describe("a write whose transaction ID restored rows already carry (#1487)", () 
         /work_order_changed_since_hold/,
       );
     });
+
+  describe("a program's comments (#1473)", () => {
+    const comments = async (order: string, more = "") =>
+      (
+        await api(
+          "Admin",
+          "GET",
+          `/api/sites/${site}/audit?record=${order}&kind=Comments${more}`,
+        )
+      ).entries;
+    const field = (entry: Answer, name: string) =>
+      entry.fields.find((f: Answer) => f.name === name)?.after;
+    const says = (entry: Answer) => [
+      field(entry, "Comment"),
+      entry.underGrant?.join() ?? null,
+      field(entry, "Confirmed by") ??
+        field(entry, "Edited and confirmed by") ??
+        null,
+    ];
+    const grant = (on: boolean) =>
+      api("Admin", "PUT", `/api/agents/${agent}/grants`, {
+        site_id: site,
+        action: "commentOnWorkOrders",
+        on,
+      });
+    const send = (order: string, body: string) =>
+      api("Agent", "POST", `/api/work-orders/${order}/comments`, {
+        body,
+        reason: "Seen in the run log",
+      });
+    async function confirm(proposal: string, more: object = {}) {
+      const path = `/api/agent-proposals/${proposal}`;
+      const { proposal: seen } = await api("Technician", "GET", path);
+      await api("Technician", "POST", `${path}/confirm`, {
+        seen: seen.seen,
+        ...more,
+      });
+    }
+    async function save() {
+      clock += REVIEW_UNDO_GRACE_MS + 1;
+      assert.equal(await proposals.finalizeDue(), 1);
+    }
+    /** What a post, or a confirm of one, left behind that never changes. */
+    const kept = async (proposal: string) =>
+      (
+        await h.pool.query(
+          `SELECT p.decided_by, p.confirm_reached_at, v.kind, v.number, v.body, v.created_by
+           FROM agent_proposal p LEFT JOIN comment_version v ON v.id = p.id WHERE p.id = $1`,
+          [proposal],
+        )
+      ).rows;
+
+    it("each shows once, with its own grant or confirmer", async () => {
+      const order = await makeOrder();
+      await grant(true);
+      const granted = (await send(order, "Belt slips at speed")).written.comment
+        .id;
+      const first = await lastWrite(granted);
+      await grant(false);
+      await restore();
+      const asIs = (await send(order, "Belt slips again")).proposal.id;
+      await confirm(asIs);
+      await save();
+      const second = await lastWrite(asIs);
+      await restore();
+      const edited = (await send(order, "Belt slipped thrice")).proposal.id;
+      await confirm(edited, {
+        edits: { comment: "Belt slipped three times" },
+        mentions: [],
+      });
+      await save();
+      const third = await lastWrite(edited);
+      await restore();
+      await sameId(first, third);
+      await sameId(second, third);
+
+      const posts = [
+        ["Belt slipped three times", null, "Sample Technician"],
+        ["Belt slips again", null, "Sample Technician"],
+        ["Belt slips at speed", "Comment on work orders", null],
+      ];
+      const postsIn = (entries: Answer[]) =>
+        entries.filter((e) => e.action === "Comment posted").map(says);
+      assert.deepEqual(postsIn(await comments(order)), posts);
+      assert.deepEqual(
+        postsIn(await comments(order, `&actor=${agent}`)),
+        posts,
+      );
+      const { activity: last } = await api(
+        "Admin",
+        "GET",
+        `/api/agents/${agent}`,
+      );
+      assert.deepEqual(
+        last.recent
+          .filter((r: Answer) => r.work_order_id === order)
+          .map((r: Answer) => [r.kind, r.outcome?.by_name ?? null]),
+        [
+          ["proposed", "Sample Technician"],
+          ["proposed", "Sample Technician"],
+          ["wrote", null],
+        ],
+      );
+    });
+
+    it("hides a comment's own entry only for the version its own transaction wrote", async () => {
+      const order = await makeOrder();
+      await grant(true);
+      const { id: comment } = (await send(order, "One post")).written.comment;
+      await grant(false);
+      assert.equal((await comments(order)).length, 1);
+      await restore();
+      // The database never lets a comment stand without words, so this moves its entry.
+      const loader = await h.pool.connect();
+      try {
+        await loader.query("BEGIN");
+        await loader.query("SET LOCAL session_replication_role = replica");
+        await loader.query(
+          `UPDATE audit_entry SET sync_seq = nextval('hum_sync_seq')
+           WHERE record_id = $1 AND table_name = 'comment_version'`,
+          [comment],
+        );
+        await loader.query("COMMIT");
+      } finally {
+        loader.release();
+      }
+      assert.equal((await comments(order)).length, 2);
+    });
+
+    for (const what of ["a new comment", "an edit"] as const)
+      it(`saves ${what} confirmed before the restore once, still its author's and its confirmer's`, async () => {
+        const order = await makeOrder();
+        let proposal = "";
+        if (what === "an edit") {
+          await grant(true);
+          const own = (await send(order, "First words")).written.comment.id;
+          await grant(false);
+          const path = `/api/work-orders/${order}/comments/${own}`;
+          proposal = (
+            await api("Agent", "PATCH", path, {
+              body: "Better words",
+              reason: "The first ones named the wrong belt",
+            })
+          ).proposal.id;
+        } else proposal = (await send(order, "Better words")).proposal.id;
+        await confirm(proposal);
+        const [before] = await kept(proposal);
+        assert.equal(before.kind, null);
+        assert.equal(before.confirm_reached_at !== null, what === "an edit");
+        const confirmed = await lastWrite(proposal);
+        await restore();
+        await save();
+        await sameId(confirmed, await lastWrite(proposal));
+        assert.equal(await proposals.finalizeDue(), 0);
+        assert.deepEqual(await kept(proposal), [
+          {
+            ...before,
+            kind: what === "an edit" ? "edit" : "post",
+            number: what === "an edit" ? 2 : 1,
+            body: "Better words",
+            created_by: agent,
+          },
+        ]);
+        assert.deepEqual(
+          (await comments(order))
+            .map(says)
+            .filter(([text]) => text === "Better words"),
+          [["Better words", null, "Sample Technician"]],
+        );
+      });
+  });
 });
