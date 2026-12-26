@@ -1,0 +1,176 @@
+Full export (#1466, PR #1603): starts whose answer is lost, on a running Hum. 2026-12-26, headless Chromium, invented data.
+Launched with verify-hum. Old code 1225f35ab; merged code 2330a5bfb (f11220958 differs from it by two deleted test comments).
+Counts are full_export rows and full_export audit entries. A retry is pressed whenever the page offers one for the same start:
+an enabled start button beside the failure words, or on the panel from before the press. The browser's own 60 s limit is untouched.
+Lost answers, held starts and 503 reads are made by a Playwright route in front of the web page. Builds are held with a table lock.
+
+######## 1225f35ab: A
+   5.5s    ada sees: (another page) | 
+   6.3s    ada sees: Take everything as it is now | Make a full export
+   6.7s  == A lost answer, real 60 s, build ends first: before 0 rows, 0 audit
+   6.8s    ada presses "Make a full export"
+   6.9s    ada: browser sends POST {"site_id":"5fbf64b6-d4d3-466e-af2f-2a80609c08d4"}
+   6.9s    ada sees: Take everything as it is now | Starting… (off)
+   6.9s    Hum answered 202; the browser gets nothing
+   7.6s    build ended 0.9s after the press
+  66.9s    ada sees: Take everything as it is now | alert: Hum couldn’t start the export. Try again. | Make a full export
+  66.9s    ada presses "Make a full export"
+  67.0s    ada: browser sends POST {"site_id":"5fbf64b6-d4d3-466e-af2f-2a80609c08d4"}
+  67.0s    ada sees: Ready to download | Starting… (off)
+  67.2s    ada sees: Building the export | 
+  70.2s    ada sees: Ready to download | Make a new one | toast: ready
+  79.5s  == A lost answer, real 60 s, build ends first: after 2 rows, 2 audit -> +2 and +2 (expected 2) OK retries offered and pressed: 1; toasts: 1
+
+######## 2330a5bfb, first Hum: A, F
+   5.6s    ada sees: (another page) | 
+   6.4s    ada sees: Take everything as it is now | Make a full export
+   6.8s  == A lost answer, real 60 s, build ends first: before 0 rows, 0 audit
+   6.8s    ada presses "Make a full export"
+   6.9s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":null}
+   6.9s    Hum answered 202; the browser gets nothing
+   7.0s    ada sees: Take everything as it is now | Starting… (off)
+   7.7s    build ended 0.9s after the press
+  66.9s    ada sees: Ready to download | Make a new one | toast: ready
+  77.0s    ada sees: Ready to download | Make a new one
+  79.4s  == A lost answer, real 60 s, build ends first: after 1 rows, 1 audit -> +1 and +1 (expected 1) OK retries offered and pressed: 0; toasts: 1
+  79.4s  == F deliberate Make a new one: before 1 rows, 1 audit
+  83.4s    ada presses "Make a new one"
+  83.5s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"654c7629-006e-4323-a3ab-6264e2f45f04"}
+  83.5s    ada sees: Ready to download | Starting… (off)
+  83.6s    ada sees: Building the export | 
+  86.6s    ada sees: Ready to download | Make a new one | toast: ready
+  89.5s  == F deliberate Make a new one: after 2 rows, 2 audit -> +1 and +1 (expected 1) OK toasts: 1
+
+######## 2330a5bfb, second Hum: D, reload after
+   5.7s    ada sees: (another page) | 
+   6.5s    ada sees: Take everything as it is now | Make a full export
+   6.9s  == D A, plus 503 reads, leaving and coming back, reload after: before 0 rows, 0 audit
+   7.0s    ada presses "Make a full export"
+   7.0s    ada: browser sends POST {"site_id":"6ebd05d9-168f-492a-832f-37f4f60a92f6","after":null}
+   7.1s    ada sees: Take everything as it is now | Starting… (off)
+   7.1s    Hum answered 202; the browser gets nothing
+   7.9s    build ended 0.9s after the press
+   8.0s    ada sees: (another page) | 
+   9.5s    ada sees: What’s in it | 
+  67.2s    ada sees: Take everything as it is now | Starting… (off)
+  72.1s    65s after the press, the reads still fail
+  72.6s    ada sees: (another page) | 
+  73.7s    ada sees: Take everything as it is now | Starting… (off)
+  77.7s    page reads answered 503: 5
+  79.8s    ada sees: Ready to download | Make a new one | toast: ready
+  84.0s    the browser reloads
+  84.1s    ada sees: (another page) | 
+  87.8s    ada sees: Ready to download | Make a new one
+  93.3s  == D A, plus 503 reads, leaving and coming back, reload after: after 1 rows, 1 audit -> +1 and +1 (expected 1) OK starts offered again and pressed: 0; toasts: 1
+
+######## 2330a5bfb, second Hum: D, reload while still checking
+   4.2s    ada sees: (another page) | 
+   4.7s    ada sees: Ready to download | Make a new one
+   5.2s  == D A, plus 503 reads, leaving and coming back, reload while still checking: before 1 rows, 1 audit
+   5.2s    ada presses "Make a new one"
+   5.3s    ada: browser sends POST {"site_id":"6ebd05d9-168f-492a-832f-37f4f60a92f6","after":"8c2ecdd5-b782-42ec-93bb-8c6d365c6527"}
+   5.4s    Hum answered 202; the browser gets nothing
+   5.4s    ada sees: Ready to download | Starting… (off)
+   6.1s    build ended 0.9s after the press
+   6.2s    ada sees: (another page) | 
+   7.7s    ada sees: What’s in it | 
+  65.5s    ada sees: Ready to download | Starting… (off)
+  70.3s    65s after the press, the reads still fail
+  71.0s    ada sees: (another page) | 
+  72.1s    ada sees: Ready to download | Starting… (off)
+  76.0s    the browser reloads, the reads still fail
+  76.1s    ada sees: (another page) | 
+  80.8s    presses "Try again" under "Couldn’t load full exports"
+  80.9s    ada sees: Couldn’t load full exports | Try again
+  82.4s    page reads answered 503: 10
+  82.5s    ada sees: Ready to download | Make a new one
+  89.2s  == D A, plus 503 reads, leaving and coming back, reload while still checking: after 2 rows, 2 audit -> +1 and +1 (expected 1) OK starts offered again and pressed: 0; toasts: 0
+
+######## 2330a5bfb, first Hum: B, C, C (then stopped: the script looked up Mei's id wrongly, so E ran again below)
+   4.2s    ada sees: (another page) | 
+   4.8s    ada sees: Ready to download | Make a new one
+   5.2s  == B answer dropped at once, build held: before 2 rows, 2 audit
+   5.3s    ada presses "Make a new one"
+   5.3s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"4b9785e5-3dc4-41ce-be0c-1455de8a9fc4"}
+   5.3s    ada sees: Ready to download | Starting… (off)
+   5.4s    Hum answered 202; the browser gets nothing
+   5.5s    ada sees: Building the export | 
+  13.5s    the build is let go
+  14.5s    ada sees: Ready to download | Make a new one | toast: ready
+  22.1s  == B answer dropped at once, build held: after 3 rows, 3 audit -> +1 and +1 (expected 1) OK retries offered and pressed: 0; toasts: 1
+  22.1s  == C held POST let through while the retry builds: before 3 rows, 3 audit
+  22.1s    ada presses "Make a new one"
+  22.2s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"a0a046cc-bd50-4383-8495-548f541e1be7"}
+  22.2s    the POST is held before Hum; the browser's connection is cut
+  22.3s    ada sees: Ready to download | alert: Hum couldn’t start the export. Try again. | Make a new one | toast: ready
+  22.3s    after a read, the page says it failed; rows 3 (were 3)
+  22.3s    ada presses "Make a new one"
+  22.4s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"a0a046cc-bd50-4383-8495-548f541e1be7"}
+  22.4s    ada sees: Ready to download | Starting… (off) | toast: ready
+  22.6s    ada sees: Building the export |  | toast: ready
+  23.5s    newest is building; the held POST goes to Hum
+  23.5s    Hum answers the held POST 202; rows 4
+  24.6s    ada sees: Building the export | 
+  25.5s    ada sees: Ready to download | Make a new one | toast: ready
+  29.6s  == C held POST let through while the retry builds: after 4 rows, 4 audit -> +1 and +1 (expected 1) OK retry pressed once
+  29.6s  == C held POST let through after the retry's build ended: before 4 rows, 4 audit
+  29.6s    ada presses "Make a new one"
+  29.7s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"37b6e5ef-b237-4d28-b621-ed8d4020ebcb"}
+  29.7s    the POST is held before Hum; the browser's connection is cut
+  29.8s    ada sees: Ready to download | alert: Hum couldn’t start the export. Try again. | Make a new one | toast: ready
+  29.8s    after a read, the page says it failed; rows 4 (were 4)
+  29.8s    ada presses "Make a new one"
+  29.8s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"37b6e5ef-b237-4d28-b621-ed8d4020ebcb"}
+  29.9s    ada sees: Building the export |  | toast: ready
+  31.2s    newest is ready; the held POST goes to Hum
+  31.3s    Hum answers the held POST 202; rows 5
+  33.0s    ada sees: Ready to download | Make a new one | toast: ready
+  37.3s  == C held POST let through after the retry's build ended: after 5 rows, 5 audit -> +1 and +1 (expected 1) OK retry pressed once
+
+######## 2330a5bfb, first Hum: E, E
+   4.8s    ada sees: (another page) | 
+   5.4s    ada sees: Ready to download | Make a new one
+   5.9s    Ada gives Mei the company-level role Admin: 200
+   9.0s    mei sees: (another page) | 
+   9.5s    mei sees: Ready to download | Make a new one
+  10.2s  == E Mei presses from an old page, between two of her own reads: before 5 rows, 5 audit
+  12.4s    ada presses "Make a new one"
+  12.4s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"74a551b5-2c8d-436e-bce0-ccfc9ab951c7"}
+  12.5s    ada sees: Ready to download | Starting… (off)
+  12.6s    ada sees: Building the export | 
+  12.8s    mei presses "Make a new one"
+  12.8s    mei: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"74a551b5-2c8d-436e-bce0-ccfc9ab951c7"}
+  12.9s    mei sees: Ready to download | Starting… (off)
+  12.9s    Mei's page was old when she pressed
+  13.0s    mei sees: Ready to download | Make a new one
+  15.5s    ada sees: Ready to download | Make a new one | toast: ready
+  20.4s  == E Mei presses from an old page, between two of her own reads: after 6 rows, 6 audit -> +1 and +1 (expected 1) OK Mei's page was old; now "Ready to download"; Mei's toasts: 0
+  20.6s    Ada gives Mei the company-level role Admin: 200
+  23.4s    mei sees: (another page) | 
+  23.9s    mei sees: Ready to download | Make a new one
+  24.7s  == E Mei presses from an old page, her reads failing meanwhile: before 6 rows, 6 audit
+  24.7s    ada presses "Make a new one"
+  24.7s    ada: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"fa3c6f1f-5f30-49af-8a7d-4769082c9a9e"}
+  24.8s    ada sees: Building the export |  | toast: ready
+  25.6s    ada sees: Building the export | 
+  27.8s    ada sees: Ready to download | Make a new one | toast: ready
+  30.1s    mei presses "Make a new one"
+  30.1s    mei: browser sends POST {"site_id":"2b347701-0d32-476f-a37a-1997ec8373ba","after":"fa3c6f1f-5f30-49af-8a7d-4769082c9a9e"}
+  30.1s    mei sees: Ready to download | Starting… (off)
+  30.2s    Mei's page was old when she pressed
+  30.3s    mei sees: Ready to download | Make a new one
+  33.2s    page reads answered 503: 2
+  37.7s  == E Mei presses from an old page, her reads failing meanwhile: after 7 rows, 7 audit -> +1 and +1 (expected 1) OK Mei's page was old; now "Ready to download"; Mei's toasts: 0
+
+######## 2330a5bfb, second Hum: G, a CSV imported in the browser, then exported, downloaded and unzipped
+import done in the browser: [{"number":1,"kind":"location","file_name":"places.csv","digest":"23becae07e6c80bedaae9ddc7d3d8acf07c25ed01682fe443f91e5e1d5a9aa47"}]
+G full_export 2 -> 3, audit 2 -> 3
+file: hum-full-export-2026-12-26.zip 92977 bytes; files checked: 162 bad checksums: 0
+about.json counts: 1 3 names 0166: true
+batch: {"id":"c0c5cb8a-71b1-4ba5-9287-9da8ab76e688","file_name":"places.csv","headers":["ID","Name","Parent Location","Notes"],"columns":[null,"name","parent",null],"digest":"23becae07e6c80bedaae9ddc7d3d8acf07c25ed01682fe443f91e5e1d5a9aa47"}
+row: {"rows":[2],"source_id":"K1","name":"Kiln Hall, \"Süd\"","result":"new","reason":null,"cells":null}
+row: {"rows":[3],"source_id":"K2","name":"Coil Bay","result":"new","reason":null,"cells":null}
+row: {"rows":[4],"source_id":"K3","name":"Crane Bay","result":"error","reason":{"code":"unknown","field":"parent","value":"Nowhere"},"cells":[["K3","Crane Bay","Nowhere","Said \"stop\",\nthen left – Überholung 泵"]]}
+cells equal the file's own: true
+new rows in location.jsonl and csv/locations.csv: true,true
+audit entries from the import: import_batch,location,location
