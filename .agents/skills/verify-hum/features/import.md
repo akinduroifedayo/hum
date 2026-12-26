@@ -64,7 +64,7 @@ PM1,Check guards,Quench fan,7,17/12/2026,"  1. Isolate & lock
 PM2,Grease bearings,Quench fan,30,17/12/2026,"   ",
 ```
 
-1. As Ada, choose the file and answer PMs. Match ID to Old system number, Title to Title, Asset to Asset, Every to Interval in days and Last done to Last done on. Steps and Procedure have no answer filled in: no saved match, rule or AI proposal gives them one. Match each one yourself.
+1. As Ada, choose the file and answer PMs. Match ID to Old system number, Title to Title, Asset to Asset, Every to Interval (days) and Last done to Last done on. Match Steps and Procedure yourself: Hum proposes nothing for them. A saved set for the same headings fills them in as it does any column, since a person matched them then.
 2. Verify one new PM and one error. Open the error: it names Steps and shows the cell as it is. Download the error rows and check that the three spaces are still there. Verify the panel `PMs arrive Switched off`. Import and confirm.
 3. On the report open the PM from `What to do next`. It is Switched off. As Luis, choose Switch on and verify the refusal: every imported safety procedure must be approved first. Work orders has no new one.
 4. As a Supervisor, open each procedure under Instructions, compare it with the file character by character, spaces and line break included, and approve it. After the first, Switch on is still refused. After the last, the PM is still Switched off. Switch it on.
