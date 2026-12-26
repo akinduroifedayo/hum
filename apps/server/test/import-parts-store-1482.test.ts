@@ -548,7 +548,7 @@ describe("parts in the guided import (#1482)", () => {
     assert.deepEqual(seen.parts, {
       places: [{ ...BLANK, source: "parts.csv", records: 3, target: null }],
       bins: [{ id: bin, name: "A-01", storeroom: "Main store" }],
-      no_unit: 2,
+      no_unit: 3,
     });
     const withUnit = { files: [file("part", ATLAS, { unit: "each" })] };
     const half = await preview(withUnit);
@@ -795,6 +795,14 @@ describe("parts in the guided import (#1482)", () => {
       await removeRecord(tx, "storeroom_bin", bin);
       writing = confirm(send, digest);
       await queuedForStockLock(writing);
+      const written = await h.pool.query(
+        `SELECT w.relation::regclass::text AS name FROM pg_locks q
+         JOIN pg_locks w ON w.pid = q.pid AND w.mode = 'RowExclusiveLock'
+         WHERE q.locktype = 'advisory' AND NOT q.granted
+           AND w.relation IN ('part'::regclass, 'import_batch'::regclass)
+           AND w.database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      );
+      assert.deepEqual(written.rows, [], "wrote before it held the stock lock");
     });
     assert.ok(writing);
     const now = changed(await writing);

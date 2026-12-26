@@ -1146,26 +1146,30 @@ export function OpenImport({
           </button>
         ) : null}
         {extra.length > 0 ? (
-          <Select
-            aria-label={t("web.import.addKind")}
-            value=""
-            onChange={(event) => {
-              const added = extra.find((other) => other === event.target.value);
-              if (!added) return;
-              replace(d, { matches: addKind(d, added) });
-              selectSource(d, added);
-              setPeopleFile(added === "person");
-            }}
-          >
-            <option value="" disabled>
-              {t("web.import.addKind")}
-            </option>
-            {extra.map((other) => (
-              <option key={other} value={other}>
-                {t(`web.import.kind.${other}`)}
+          <div className="import-add-kind">
+            <Select
+              aria-label={t("web.import.addKind")}
+              value=""
+              onChange={(event) => {
+                const added = extra.find(
+                  (other) => other === event.target.value,
+                );
+                if (!added) return;
+                replace(d, { matches: addKind(d, added) });
+                selectSource(d, added);
+                setPeopleFile(added === "person");
+              }}
+            >
+              <option value="" disabled>
+                {t("web.import.addKind")}
               </option>
-            ))}
-          </Select>
+              {extra.map((other) => (
+                <option key={other} value={other}>
+                  {t(`web.import.kind.${other}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
         ) : null}
       </div>
     );

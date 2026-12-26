@@ -110,7 +110,9 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         ? t("web.import.reason.left_out")
         : t("web.import.reason.left_out_value", { value: reason.value });
     case "bin_unplaced":
-      return t("web.import.reason.bin_unplaced", binWords(reason));
+      return reason.storeroom || reason.bin
+        ? t("web.import.reason.bin_unplaced", binWords(reason))
+        : t("web.import.reason.bin_missing");
     case "unplaced":
     case "bad_date":
     case "invalid_quantity":
@@ -207,7 +209,10 @@ export const importCopy = {
   dialogHere: (count: number) => t("web.import.dialogHere", counted(count)),
   doneToast: (kind: ImportKind, count: number, site: string) =>
     t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
-  binWords: (words: BinWords) => t("web.import.binWords", binWords(words)),
+  binWords: (words: BinWords) =>
+    words.storeroom || words.bin
+      ? t("web.import.binWords", binWords(words))
+      : t("web.import.binWordsNone"),
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
   undoGoes: (kind: ImportKind, count: number) =>
     t(`web.import.undo.goes.${kind}`, counted(count)),
