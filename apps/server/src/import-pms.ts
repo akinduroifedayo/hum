@@ -13,6 +13,25 @@ import {
   siteToday,
 } from "@hum/session";
 
+/**
+ * The field of the first safety cell that holds something, but nothing a
+ * person could read: only white space, control or default-ignorable
+ * characters. Nobody could review it, so it can't come in (Import rule 25).
+ */
+export function unreadableCell(
+  safety: Pick<PmValues, "steps" | "checklist" | "procedure">,
+) {
+  for (const field of ["steps", "checklist", "procedure"] as const) {
+    const value = safety[field];
+    if (
+      value &&
+      !/[^\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(value)
+    )
+      return { field, code: "invalid", value } as const;
+  }
+  return null;
+}
+
 type Source = Pick<ImportOutcome, "source_id" | "rows" | "origins">;
 
 interface MeterValues {
@@ -106,6 +125,12 @@ export function mapPmRecord(
     } as const;
   }
 
+  const { steps, checklist, procedure } = values;
+  const safety = { steps, checklist, procedure };
+  // The cell goes back unchanged, for the person to correct.
+  const unreadable = unreadableCell(safety);
+  if (unreadable) return { ...source, kind: "error", ...unreadable } as const;
+
   const today = siteToday(at.now, at.timeZone);
   const draft = newPmDraft(today, asset_id);
   draft.title = values.title?.trim() ?? "";
@@ -161,13 +186,12 @@ export function mapPmRecord(
       meterProblems: check.meterProblems,
     } as const;
   // Preserve the original cells outside the structured checklist until review.
-  const { steps, checklist, procedure } = values;
   return {
     ...source,
     kind: "pm",
     name: values.name,
     draft,
-    safety: { steps, checklist, procedure },
+    safety,
     switched_off: true,
     switched_off_reason: "import",
     schedule: null,

@@ -222,7 +222,7 @@ test("only mapped safety cells survive verbatim, with every source coordinate", 
   const safety = {
     steps: "  Ω\r\n\t锁定  ",
     procedure: "\n  Réviser 🛠️\n",
-    checklist: " \t\n ",
+    checklist: "\ufeff\u00a0- Guard shut \t\r",
   };
   const input = {
     ...pm,
@@ -242,6 +242,30 @@ test("only mapped safety cells survive verbatim, with every source coordinate", 
   assert.deepEqual(result.rows, source.rows);
   assert.deepEqual(result.origins, source.origins);
   sweep(result);
+});
+
+test("a safety cell with nothing readable in it is an error that keeps the cell's own value", () => {
+  for (const field of ["steps", "checklist", "procedure"] as const)
+    for (const value of [
+      " ",
+      " \t\r\n ",
+      "\ufeff",
+      "\u00a0\u3000",
+      "\u200b\u2060",
+      "\u00ad\ufe0f",
+      "\0\u0085\u2028",
+    ])
+      assert.deepEqual(
+        map({ ...pm, steps: "Lock out", [field]: value }),
+        { ...source, kind: "error", field, code: "invalid", value },
+        JSON.stringify([field, value]),
+      );
+  // An empty or absent cell is no text, and one character is enough.
+  for (const steps of [undefined, "", "\u200b.\ufeff"]) {
+    const result = map({ ...pm, steps });
+    assert.equal(result.kind, "pm");
+    assert.equal(result.safety.steps, steps);
+  }
 });
 
 test("bad links and fields error only their record, retaining all coordinates", () => {

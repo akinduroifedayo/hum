@@ -7,7 +7,7 @@ import {
 } from "@hum/db";
 import { pmSaveBody } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { mapPmRecord } from "./import-pms.ts";
+import { type mapPmRecord, unreadableCell } from "./import-pms.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 
 /**
@@ -28,6 +28,8 @@ interface Refused {
   kind: "error";
   field: "asset" | "meter" | "last_done_reading" | Cell;
   code: "unknown" | "invalid" | "conflict" | "too_long";
+  /** The safety cell it is about, unchanged, when it holds nothing readable. */
+  value?: string;
 }
 const refused = (field: Refused["field"], code: Refused["code"]): Refused => ({
   kind: "error",
@@ -54,7 +56,7 @@ async function importingInto(tx: ActorTx, siteId: string): Promise<string> {
 async function assetState(tx: ActorTx, siteId: string, id: string) {
   const { rows } = await tx.client.query<{ state: string }>(
     `SELECT state FROM asset
-     WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL FOR SHARE`,
+     WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL AND undone_at IS NULL FOR SHARE`,
     [siteId, id],
   );
   return rows[0]?.state;
@@ -96,6 +98,8 @@ export async function writeImportedPm(
   id: string = randomUUID(),
 ): Promise<{ id: string } | Refused> {
   const organisationId = await importingInto(tx, siteId);
+  const unreadable = unreadableCell(safety);
+  if (unreadable) return { kind: "error", ...unreadable };
   const body = pmSaveBody(draft, { editTolerance: false });
   const cells = Object.entries(safety).flatMap(([field, text]) =>
     text ? [{ field: field as Cell, text, data: Buffer.from(text) }] : [],

@@ -454,7 +454,7 @@ it("a starting reading is one confirmed reading of the import, and a last servic
   assert.equal(row.meter_adjustment, -460);
 });
 
-it("another site's asset or meter, a removed or Retired asset and a meter on another asset are refused before anything is written", async () => {
+it("another site's asset or meter, a removed, hidden or Retired asset and a meter on another asset are refused before anything is written", async () => {
   const mine = await makeAsset("Coil pump");
   const second = await makeAsset("Coil pump two");
   const theirs = await makeAsset(
@@ -465,6 +465,11 @@ it("another site's asset or meter, a removed or Retired asset and a meter on ano
   const retired = await makeAsset("Old pump");
   await withActor(h.appPool, h.admin, (tx) =>
     updateRecord(tx, "asset", retired, { state: "retired" }),
+  );
+  // Kept by an undone import, out of everyday lists.
+  const hidden = await makeAsset("Hidden pump");
+  await withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "asset", hidden, { undone_at: clock }),
   );
   const { made: theirMeter } = await importing(
     async (tx) => {
@@ -485,6 +490,7 @@ it("another site's asset or meter, a removed or Retired asset and a meter on ano
     const before = await tx.client.query("SELECT count(*) FROM pm");
     await refused(calendar(theirs), "asset", "unknown");
     await refused(calendar(randomUUID()), "asset", "unknown");
+    await refused(calendar(hidden), "asset", "unknown");
     await refused(calendar(retired), "asset", "invalid");
     await refused(metered(mine, theirMeter, 0), "meter", "unknown");
     await refused(metered(mine, run, 5), "meter", "unknown");
@@ -524,7 +530,7 @@ it("safety cells come in byte for byte as unapproved safety procedures, which ke
   const safety = {
     steps: "  Ω\r\n\t锁定  ",
     procedure: "\ufeff\n  Réviser 🛠️\n",
-    checklist: " \t\n ",
+    checklist: "\u00a0- Guard shut\t\r",
   };
   const { batch, made } = await importing((tx) =>
     write(tx, calendar(asset, { last_done_on: "2026-10-29", ...safety })),
@@ -585,6 +591,34 @@ it("safety cells come in byte for byte as unapproved safety procedures, which ke
     { error: "pm_procedures_unapproved" },
   );
   assert.deepEqual(await undo(batch), { pms: [made], meters: [] });
+});
+
+it("a safety cell with nothing readable in it is refused with its value, before anything is written", async () => {
+  const asset = await makeAsset("Guard");
+  const pm = calendar(asset, { steps: "1. Lock out", procedure: "2. Try" });
+  await importing(async (tx) => {
+    const rows = async () =>
+      (
+        await tx.client.query(
+          `SELECT (SELECT count(*) FROM pm) AS pms, (SELECT count(*) FROM document) AS documents,
+             (SELECT count(*) FROM audit_entry) AS entries`,
+        )
+      ).rows;
+    const before = await rows();
+    for (const field of ["steps", "checklist", "procedure"] as const)
+      for (const value of [" \t\r\n ", "\ufeff", "\u00a0", "\u200b"])
+        assert.deepEqual(
+          await writeImportedPm(
+            tx,
+            site,
+            { ...pm, safety: { ...pm.safety, [field]: value } },
+            clock,
+          ),
+          { kind: "error", field, code: "invalid", value },
+        );
+    assert.deepEqual(await rows(), before);
+    await write(tx, pm);
+  });
 });
 
 it("undo takes back only the batch's own PMs, meters and procedures, in the caller's transaction", async () => {

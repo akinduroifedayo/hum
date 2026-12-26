@@ -240,7 +240,7 @@ const CELLS = {
   "markup literals": '<script>alert("x")</script>\n<b>Lock</b> &amp; tag',
   "a byte order mark and an emoji": "\ufeff\n  Réviser 🛠️\n",
   "old line ends": "1. Stop\r2. Lock\r3. Try",
-  "whitespace alone": " \t\n ",
+  "blank edges": "\u00a0\t\r\n1. Lock out\r \u200b",
   "long prose": "Check the guard, then the next one.  ".repeat(4000),
 };
 for (const [name, cell] of Object.entries(CELLS))
