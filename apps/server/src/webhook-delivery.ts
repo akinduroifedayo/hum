@@ -100,13 +100,7 @@ async function enqueue({ pool, now }: WebhookQueue) {
       WHERE s.event_id=$1 AND s.epoch=(SELECT id FROM sync_epoch) AND w.deleted_at IS NULL
         AND hum_webhook_hears(w.site_id,w.account_id,$3,$4,$5)
       ON CONFLICT (event_id,webhook_id) DO NOTHING`,
-      [
-        event.id,
-        now(),
-        event.site_id,
-        event.record_table,
-        event.record_id,
-      ],
+      [event.id, now(), event.site_id, event.record_table, event.record_id],
     );
   });
 }
