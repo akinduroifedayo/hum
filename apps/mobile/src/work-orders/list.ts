@@ -247,7 +247,7 @@ export function activeFilters(
   return on;
 }
 
-export type StateTone = "amber" | "strong" | "clear" | "quiet";
+export type StateTone = "amber" | "strong" | "focus" | "clear" | "quiet";
 export interface RowState {
   icon: IconName;
   label: string;
@@ -297,7 +297,7 @@ export function rowStateOf(order: Checked): RowState {
       status === "on_hold"
         ? "amber"
         : status === "in_progress"
-          ? "strong"
+          ? "focus"
           : status === "complete"
             ? "clear"
             : "quiet",

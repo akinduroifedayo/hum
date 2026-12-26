@@ -24,7 +24,6 @@ import {
   spokenText,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
-  workOrderStatusLabels,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
@@ -75,6 +74,7 @@ import { QuietLine } from "../shell/parts";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
+import { StatusChip } from "../work-orders/StatusChip";
 import {
   ChoiceCard,
   ChoiceRow,
@@ -1033,13 +1033,7 @@ function LateSheet({
           />
           {isWorkOrderStatus(item.now.state) ? (
             <PanelRow>
-              <HumText
-                type="body"
-                text={type.rowMeta}
-                color={colors.textSecondary}
-              >
-                {workOrderStatusLabels[item.now.state]}
-              </HumText>
+              <StatusChip status={item.now.state} />
             </PanelRow>
           ) : null}
           {item.now.assetRetired && entry.late_reason !== "retired" ? (
