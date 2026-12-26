@@ -3078,18 +3078,7 @@ function WorkOrderList({
                       <ReviewBadge table="work_order" id={w.id} />
                     </>
                   ),
-                  status: (
-                    <>
-                      <StatusPill
-                        status={w.status}
-                        className={
-                          w.status === "on_hold"
-                            ? "pill-start"
-                            : "pill-start wo-listed-status"
-                        }
-                      />
-                    </>
-                  ),
+                  status: <StatusPill status={w.status} />,
                   priority: (
                     <span className="wo-row-priority" data-level={w.priority}>
                       <span aria-hidden="true" className="priority-bars">
@@ -3129,11 +3118,7 @@ function WorkOrderList({
                       className={`wo-row-type${w.lead_id === null ? " wo-muted" : ""}`}
                     >
                       {w.lead_id && (
-                        <span
-                          className="register-initials"
-                          aria-hidden="true"
-                          data-tone={(cells.lead.codePointAt(0) ?? 0) % 4}
-                        >
+                        <span className="register-initials" aria-hidden="true">
                           {initials(cells.lead)}
                         </span>
                       )}

@@ -1326,8 +1326,7 @@ button.at-crumb {
 }
 
 .shell-sheet.at-sheet,
-.at-sheet .sheet-head,
-.at-sheet .state-long-wait {
+.at-sheet .sheet-head {
   background: var(--bg-ground);
 }
 .is-compact .at-sheet ~ .shell-rail {

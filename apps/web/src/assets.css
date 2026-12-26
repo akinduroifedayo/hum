@@ -471,8 +471,7 @@
     --asset-inset: var(--space-lg);
   }
 }
-.asset-record-sheet > .sheet-head,
-.asset-record-sheet .state-long-wait {
+.asset-record-sheet > .sheet-head {
   background: var(--bg-ground);
 }
 .asset-record-sheet > .sheet-head {

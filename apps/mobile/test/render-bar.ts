@@ -15,7 +15,7 @@ import {
 } from "../src/shell/sync.ts";
 import * as backStep from "../src/sites/back-step.ts";
 import { bar, discard } from "../src/sites/copy.ts";
-import { statusColor } from "../src/work-orders/status-color.ts";
+import { statusLook } from "../src/work-orders/status-color.ts";
 import * as stepModel from "../src/work-orders/step-model.ts";
 import { box, flat, frame, type Style, stylesOf, text } from "./yoga-style.ts";
 
@@ -315,7 +315,7 @@ function compiler(
     ...layout,
     ...primitives,
     ...stepModel,
-    statusColor,
+    statusLook,
     Children,
     isValidElement: (c: unknown) => typeof c === "object" && c !== null,
     Fragment: "Fragment",

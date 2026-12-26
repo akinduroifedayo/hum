@@ -566,7 +566,7 @@ function Row({
         guest || invited || lockedUntil ? (
           <View style={styles.states}>
             {guest ? <Tag label={guest} /> : null}
-            {invited ? <Tag label={invited} /> : null}
+            {invited ? <Tag icon="person-plus" label={invited} /> : null}
             {lockedUntil ? (
               <Tag icon="lock" label={personScreen.locked.badge} />
             ) : null}

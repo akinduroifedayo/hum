@@ -831,8 +831,7 @@
     white-space: normal;
   }
 }
-.parts-detail-pane,
-.parts-detail-pane .state-long-wait {
+.parts-detail-pane {
   background: var(--bg-ground);
 }
 /* Nothing matches, nothing yet: one quiet line and one action. */

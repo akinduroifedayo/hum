@@ -261,7 +261,7 @@
   color: var(--text-primary);
 }
 .register .wo-list-tools .audit-chip {
-  font-weight: 530;
+  font-weight: 500;
 }
 .register .wo-list-tools .is-active :is(.audit-chip, .audit-chip-clear),
 .register .wo-toggle[data-pressed] {
@@ -293,8 +293,7 @@
   align-items: center;
 }
 .register .wo-row-title {
-  font: 610 14.5px / 1.38 var(--font-sans);
-  letter-spacing: -0.018em;
+  font: 500 14px / 20px var(--font-sans);
 }
 .register .wo-row-meta {
   font-size: 12px;
@@ -311,24 +310,9 @@
   height: 25px;
   flex: none;
   border-radius: 50%;
-  font: 650 10px var(--font-sans);
-  background: var(--register-tint);
-  color: var(--register-key);
-}
-.register-initials[data-tone="1"] {
-  background: var(--signal-clear-bg);
-  color: var(--signal-clear-text);
-}
-.register-initials[data-tone="3"] {
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-}
-.register tr[data-state="scheduled"] .wo-listed-status svg {
-  color: var(--register-key);
-}
-.register tr[data-state="in_progress"] .wo-listed-status,
-.register tr[data-state="in_progress"] .wo-listed-status svg {
-  color: var(--signal-clear-text);
+  font: 600 10px var(--font-sans);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
 }
 .register .wo-row-priority {
   display: inline-flex;

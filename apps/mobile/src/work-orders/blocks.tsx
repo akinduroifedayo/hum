@@ -53,12 +53,15 @@ export function StatusLine({
   icon,
   label,
   color,
+  iconColor = color,
   note,
   size = "line",
 }: {
   icon: IconName;
   label: string;
   color: string;
+  /** Only where the icon's colour differs from the word's. */
+  iconColor?: string;
   /** Quiet words after the state, as its reason or since when. */
   note?: string;
   /** `line` under a record's title, `row` inside a list row. */
@@ -73,7 +76,7 @@ export function StatusLine({
         <Icon
           name={icon}
           size={line ? phoneSizes.statusIcon : iconSize.compact}
-          color={color}
+          color={iconColor}
           strokeWidth={1.75}
         />
       </View>

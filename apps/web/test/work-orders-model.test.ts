@@ -232,11 +232,11 @@ describe("the list and queue (144-13, 144-36)", () => {
 
   it("draws each status with the design's pill", () => {
     assert.equal(statusTone("scheduled"), "outline");
-    assert.equal(statusTone("in_progress"), "active");
+    assert.equal(statusTone("in_progress"), "focus");
     assert.equal(statusTone("on_hold"), "amber");
-    assert.equal(statusTone("complete"), "outline");
-    assert.equal(statusTone("cancelled"), "lock");
-    assert.equal(statusTone("closed"), "outline");
+    assert.equal(statusTone("complete"), "clear");
+    assert.equal(statusTone("cancelled"), "neutral");
+    assert.equal(statusTone("closed"), "neutral");
   });
 
   it("dates in the site's time zone, the way the page and stepper show them", () => {

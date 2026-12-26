@@ -118,7 +118,7 @@ export function StatusBar({
     >
       {layout === "wide" ? (
         <span className="status-site">
-          <Icon id="pin" size={16} />
+          <Icon id="site" size={16} />
           {siteName}
         </span>
       ) : null}

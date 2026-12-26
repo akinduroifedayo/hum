@@ -58,12 +58,7 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { liftToast } from "../shell/lift-toast.ts";
-import {
-  LoadFailed,
-  LongWaitLoader,
-  QuietLine,
-  TryAgain,
-} from "../shell/States.tsx";
+import { LoadFailed, QuietLine, TryAgain } from "../shell/States.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import type { Layout } from "../shell-model.ts";
 import type { TriageApi, TriageResult, TriageResultOf } from "../triage-api.ts";
@@ -896,7 +891,6 @@ function TriageLoading() {
     <div className="state-loading wo-page" role="status" aria-busy="true">
       <span className="sr-only">{words.loading}</span>
       {phase !== "frame" ? <RequestSkeleton /> : null}
-      {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
 }

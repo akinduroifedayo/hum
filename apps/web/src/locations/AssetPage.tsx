@@ -42,12 +42,7 @@ import { copyText } from "../people/CopyLink.tsx";
 import type { RecordLayout } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { QuickView } from "../shell/QuickView.tsx";
-import {
-  LongWaitLoader,
-  OfflineNote,
-  SectionLoadFailed,
-  TryAgain,
-} from "../shell/States.tsx";
+import { OfflineNote, SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -895,7 +890,6 @@ function AssetDetailSkeleton() {
         : [85, 110, 76, 92].map((width) => (
             <span key={width} className="hum-skeleton" style={{ width }} />
           ))}
-      {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
 }

@@ -638,7 +638,7 @@ function WorkRowHeading({ order: w }: { order: WorkOrderNode }) {
           </HumText>
         )}
         <View style={styles.fill} />
-        <StatusChip status={w.status} />
+        <StatusChip status={w.status} list />
       </View>
       <HumText
         type="body-large"

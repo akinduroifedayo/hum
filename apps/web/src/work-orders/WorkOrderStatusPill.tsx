@@ -1,15 +1,7 @@
 import { type WorkOrderStatus, workOrderStatusLabels } from "@hum/session";
 import { workOrderStatusIcon } from "@hum/tokens";
-import { Badge, type BadgeColor } from "@/badge.tsx";
-import { type StatusTone, statusTone } from "../work-orders-model.ts";
-
-/** Hum's status colour roles on the copied Badge: only On hold takes a signal. */
-const TONE_COLOR: Record<StatusTone, BadgeColor> = {
-  outline: "outline",
-  active: "outline",
-  amber: "amber",
-  lock: "neutral",
-};
+import { Badge } from "@/badge.tsx";
+import { statusTone } from "../work-orders-model.ts";
 
 /** `className` places the pill in a grid cell; the default starts it at the grid's start edge. */
 export function StatusPill({
@@ -21,7 +13,7 @@ export function StatusPill({
 }) {
   return (
     <Badge
-      color={TONE_COLOR[statusTone(status)]}
+      color={statusTone(status)}
       icon={workOrderStatusIcon[status]}
       className={className}
     >

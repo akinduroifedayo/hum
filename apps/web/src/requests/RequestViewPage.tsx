@@ -49,7 +49,7 @@ import {
 } from "../request-view-model.ts";
 import { requestsCopy } from "../requests-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, LongWaitLoader } from "../shell/States.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { type Layout, copy as shellCopy } from "../shell-model.ts";
 import type { TriageApi } from "../triage-api.ts";
@@ -371,7 +371,6 @@ function SheetSkeleton() {
     <div className="state-loading wo-page" role="status" aria-busy="true">
       <h1 className="sr-only">{words.loading}</h1>
       {phase !== "frame" ? <RequestSkeleton /> : null}
-      {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
 }

@@ -392,9 +392,9 @@ export function PersonScreen({
                     {shown.email}
                   </HumText>
                   {shown.access === "invited" ? (
-                    <Tag label={peopleScreen.invited} />
+                    <Tag icon="person-plus" label={peopleScreen.invited} />
                   ) : shown.access === "active" && !ios ? (
-                    <Tag label={personScreen.active} />
+                    <Tag icon="check" label={personScreen.active} />
                   ) : null}
                 </View>
               </View>

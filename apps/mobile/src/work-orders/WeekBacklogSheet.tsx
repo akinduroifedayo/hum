@@ -29,7 +29,7 @@ import { QuietLine } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Panel, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
-import { statusColor } from "./status-color.ts";
+import { statusLook } from "./status-color.ts";
 import { WeekSheetHead } from "./WeekParts";
 import { KindLine, NotReadyLine } from "./WeekPmParts";
 import { estimateText } from "./week-hours.ts";
@@ -174,7 +174,7 @@ function BacklogRow({
       <StatusLine
         icon={workOrderStatusIcon[order.status]}
         label={workOrderStatusLabels[order.status]}
-        color={statusColor(colors, order.status)}
+        {...statusLook(colors, order.status)}
         size="row"
       />
       {!card.ready ? <NotReadyLine labels={card.unmetLabels} /> : null}

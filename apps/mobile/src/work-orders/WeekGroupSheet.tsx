@@ -20,7 +20,7 @@ import { HumText, useShell } from "../shell/ui";
 import { useFormChanged } from "../sites/leave-form.ts";
 import { Panel, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
-import { statusColor } from "./status-color.ts";
+import { statusLook } from "./status-color.ts";
 import { WeekRow } from "./WeekAgendaRows";
 import { ReasonField } from "./WeekLockSheets";
 import { PmReading } from "./WeekPmParts";
@@ -268,7 +268,7 @@ export function WeekGroupSheet({
                         <StatusLine
                           icon={workOrderStatusIcon[wo.status]}
                           label={status}
-                          color={statusColor(colors, wo.status)}
+                          {...statusLook(colors, wo.status)}
                           size="row"
                         />
                         {lines?.due ? <Tag label={lines.due} /> : null}

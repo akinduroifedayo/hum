@@ -945,8 +945,7 @@ a.req-link {
   padding: 0;
 }
 .wo-sheet:has(> .triage-body),
-.wo-sheet:has(> .triage-body) .sheet-head,
-.wo-sheet:has(> .triage-body) .state-long-wait {
+.wo-sheet:has(> .triage-body) .sheet-head {
   background: var(--bg-ground);
 }
 .wo-sheet > .triage-body {

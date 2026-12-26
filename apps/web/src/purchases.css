@@ -21,8 +21,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.purchase,
-.purchase .state-long-wait {
+.purchase {
   background: var(--bg-ground);
 }
 :is(.purchase, .purchase-record) :is(h1, h2, h3, h4, p, dl, dd) {

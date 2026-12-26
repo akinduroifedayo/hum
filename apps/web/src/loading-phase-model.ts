@@ -1,14 +1,10 @@
 // The shared first-load timing (DESIGN.md › Empty, Loading, Error and
-// Offline › Loading): the frame at once, static skeleton bars from 300ms, the
-// long-wait loader over the still skeleton from 2s.
+// Offline › Loading): the frame at once, then static skeleton bars from 300ms
+// for as long as the wait lasts.
 import { SKELETON_DELAY_MS } from "./notifications-model.ts";
 
-export const LONG_WAIT_MS = 2000;
-
-export type LoadingPhase = "frame" | "skeleton" | "long-wait";
+export type LoadingPhase = "frame" | "skeleton";
 
 export function loadingPhase(elapsedMs: number): LoadingPhase {
-  if (elapsedMs >= LONG_WAIT_MS) return "long-wait";
-  if (elapsedMs >= SKELETON_DELAY_MS) return "skeleton";
-  return "frame";
+  return elapsedMs >= SKELETON_DELAY_MS ? "skeleton" : "frame";
 }

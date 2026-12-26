@@ -854,8 +854,7 @@
 }
 
 .notif-page,
-.notif-page .sheet-head,
-.notif-page .state-long-wait {
+.notif-page .sheet-head {
   background: var(--bg-ground);
 }
 .notif-page .notif-section {

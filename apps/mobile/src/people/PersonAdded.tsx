@@ -147,7 +147,7 @@ export function PersonAdded({
                 {placeLine(person)}
               </HumText>
               {person.access === "invited" && link.kind === "invite" ? (
-                <Tag label={linkStep.invited} />
+                <Tag icon="person-plus" label={linkStep.invited} />
               ) : null}
             </View>
             <View style={styles.section}>
