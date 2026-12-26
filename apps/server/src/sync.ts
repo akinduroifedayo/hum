@@ -295,6 +295,17 @@ interface Cursor {
 const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
 /**
+ * The sync_seq a page starts after. Once a first download is done, that is at
+ * least `baseSeq`: rows up to it were there when this install got its sync
+ * identity, and after a restore their transaction IDs mean nothing here.
+ */
+function pageAfter(cursor: Cursor, baseSeq: bigint): string | null {
+  if (cursor.txidFloor === START.txidFloor) return cursor.after;
+  const after = BigInt(cursor.after ?? 0);
+  return String(after > baseSeq ? after : baseSeq);
+}
+
+/**
  * Flag photos are up to about 1 MB of base64 each (#98), so one pull carries
  * at most six, about 8.4 MB, whatever its page size; the rest come on the
  * pulls after it.
@@ -3997,6 +4008,7 @@ export function createSyncService({
     epoch: string,
     siteId: string,
     cursor: Cursor,
+    baseSeq: bigint,
     xmin: bigint,
     personId: string,
   ): Promise<PullPage> {
@@ -4007,7 +4019,7 @@ export function createSyncService({
     }>(sql, [
       siteId,
       String(cursor.txidFloor),
-      cursor.after,
+      pageAfter(cursor, baseSeq),
       pageSize + 1,
       personId,
     ]);
@@ -4041,6 +4053,7 @@ export function createSyncService({
     epoch: string,
     siteId: string,
     cursor: Cursor,
+    baseSeq: bigint,
     xmin: bigint,
     viewer: {
       personId: string;
@@ -4058,7 +4071,7 @@ export function createSyncService({
     }>(pageSql, [
       siteId,
       String(cursor.txidFloor),
-      cursor.after,
+      pageAfter(cursor, baseSeq),
       pageSize + 1,
       ...(projectsConflicts || projectsFlags ? [viewer.personId] : []),
       ...(projectsConflicts
@@ -4178,11 +4191,14 @@ export function createSyncService({
       const client = await pool.connect();
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        const install = await client.query<{ id: string }>(
-          "SELECT id::text FROM sync_epoch",
+        const install = await client.query<{ id: string; base_seq: string }>(
+          "SELECT id::text, base_seq FROM sync_epoch",
         );
-        const epoch = install.rows[0]?.id;
-        if (!epoch) throw new Error("sync_epoch is empty; run the migrations");
+        const identity = install.rows[0];
+        if (!identity)
+          throw new Error("sync_epoch is empty; run the migrations");
+        const epoch = identity.id;
+        const baseSeq = BigInt(identity.base_seq);
         // A guest pulls only their site and their assigned work (#176).
         // Any change to which work orders are theirs changes the cursor
         // epoch, so the phone downloads the site again: work taken off
@@ -4219,6 +4235,7 @@ export function createSyncService({
                   guestEpoch,
                   site.site_id,
                   cursors.get(site.site_id)?.cursor ?? START,
+                  baseSeq,
                   xmin,
                   who.person_id,
                 ),
@@ -4313,6 +4330,7 @@ export function createSyncService({
                 siteEpoch(site),
                 site,
                 cursors.get(site)?.cursor ?? START,
+                baseSeq,
                 xmin,
                 who.person_id,
               ),
@@ -4324,6 +4342,7 @@ export function createSyncService({
             siteEpoch(site),
             site,
             cursors.get(site)?.cursor ?? START,
+            baseSeq,
             xmin,
             {
               personId: who.person_id,
