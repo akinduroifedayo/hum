@@ -35,6 +35,7 @@ import type { LocationNode } from "../locations/store.ts";
 import { ActionRow } from "../people/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
+import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, useShell } from "../shell/ui";
 import { useLeaveForm } from "../sites/leave-form.ts";
 import { AndroidMovePicker } from "./AndroidMovePicker";
@@ -89,7 +90,8 @@ export function StateSheet({
   const { problem, queue } = useQueue(send, onSaved);
   const reasonProblem = assetReasonProblem(reason, false);
   const leaveForm = useLeaveForm((to ?? from) !== from || reason !== "", null);
-  const close = () => leaveForm(onClose);
+  const motion = useSheetMotion();
+  const close = () => leaveForm(() => motion.leave(onClose));
   const android = platform === "android";
   const confirm = {
     label: words.save,
@@ -104,7 +106,7 @@ export function StateSheet({
     <FormSheet
       title={words.stateTitle}
       confirm={android ? undefined : confirm}
-      bottom={android}
+      bottom={motion}
       footer={android ? <ActionButton {...confirm} /> : undefined}
       onClose={close}
     >

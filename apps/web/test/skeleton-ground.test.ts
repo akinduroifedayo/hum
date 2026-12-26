@@ -475,6 +475,9 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "full-export/FullExportPage.tsx": [
+    settingsPanel("Full export", "full-export/FullExportPage.tsx"),
+  ],
   "hold-reasons/HoldReasonsPage.tsx": [
     settingsPanel("Hold reasons", "hold-reasons/HoldReasonsPage.tsx"),
   ],

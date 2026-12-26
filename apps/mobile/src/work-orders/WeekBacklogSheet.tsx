@@ -152,19 +152,7 @@ function BacklogRow({
       <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
         {order.title}
       </HumText>
-      <HumText
-        type="meta"
-        text={type.rowMeta}
-        mono
-        color={colors.textSecondary}
-      >
-        {lines?.dueAt
-          ? t("mobile.week-pm.memberDue", {
-              code: unbroken(codeOf(order)),
-              due: lines.dueAt,
-            })
-          : unbroken(codeOf(order))}
-      </HumText>
+      <CodeAndDue order={order} due={lines?.dueAt ?? null} />
       {lines ? (
         <Tag
           icon={lines.noForecast ? "no-forecast" : undefined}
@@ -203,6 +191,29 @@ function BacklogRow({
   );
 }
 
+function CodeAndDue({
+  order,
+  due,
+}: {
+  order: Parameters<typeof codeOf>[0];
+  due: string | null;
+}) {
+  const { colors, type } = useShell();
+  const quiet = {
+    type: "meta",
+    text: type.rowMeta,
+    color: colors.textSecondary,
+  } as const;
+  return (
+    <HumText {...quiet} tabular>
+      <HumText {...quiet} mono>
+        {unbroken(codeOf(order))}
+      </HumText>
+      {due ? ` · ${due}` : null}
+    </HumText>
+  );
+}
+
 /** PMs on one asset: the asset, a line per member, the shared window, and Choose shift for both. */
 function BacklogGroupRows({
   group,
@@ -230,7 +241,6 @@ function BacklogGroupRows({
       </HumText>
       {group.cards.map((card) => {
         const due = card.pm ? weekPmMemberDue(card.pm, at, weekPmFormat) : null;
-        const code = unbroken(codeOf(card.order));
         return (
           <View
             key={card.order.id}
@@ -240,14 +250,7 @@ function BacklogGroupRows({
               <HumText type="body" text={type.fact} color={colors.textPrimary}>
                 {card.order.title}
               </HumText>
-              <HumText
-                type="meta"
-                text={type.rowMeta}
-                mono
-                color={colors.textSecondary}
-              >
-                {due ? t("mobile.week-pm.memberDue", { code, due }) : code}
-              </HumText>
+              <CodeAndDue order={card.order} due={due} />
             </View>
             {/* A member's estimate stays whole: beside its title, under it at large text. */}
             <HumText

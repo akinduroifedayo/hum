@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
   type AgentProposalQueueRow,
   type AgentProposalRow,
@@ -16,6 +16,19 @@ import {
   returnedLine,
 } from "../src/agent-proposals-model.ts";
 import { acceptedText } from "../src/meters-copy.ts";
+import {
+  button,
+  type Drawn,
+  elements,
+  mount,
+  one,
+  unmountAll,
+} from "./drive-component.ts";
+import { mountPart, pressed } from "./drive-form.ts";
+
+const { ProposalBlock } = await import("../src/conflicts/ProposalBlock.tsx");
+const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
+afterEach(unmountAll);
 
 const METER = "00000000-0000-4000-8000-0000000000e1";
 const row = (
@@ -131,6 +144,42 @@ describe("a program's meter reading (#1472)", () => {
       ),
       null,
     );
+  });
+
+  it("warns about the value on screen when Save and confirm is pressed", () => {
+    const sent: unknown[] = [];
+    const block = mount(ProposalBlock as Drawn["type"], {
+      view: reading(1210),
+      online: true,
+      offlineSince: "",
+      timeZone: "UTC",
+      busy: false,
+      options: null,
+      onConfirm: async (pick: unknown) => sent.push(pick),
+      onReject: async () => true,
+      onOpenSource() {},
+    });
+    button(block.tree(), proposalsCopy.edit).props.onClick(pressed());
+    const table = mountPart(block, "ReadingTable", { redraw: true });
+    const input = () => one(table.tree(), "UnitInput").props;
+    const warning = () =>
+      elements(table.tree())
+        .filter((e) => e.props.className === "inbox-note is-amber")
+        .map((e) => one(e, "span").props.children);
+    const says = (value: string) => [readingFlagNote(reading(1210), value)];
+    assert.deepEqual(warning(), []);
+    // Each is read at once: a press can follow the last key with no wait.
+    for (const value of ["1100", "1254", "1190"]) {
+      input().onChange({ target: { value } });
+      assert.deepEqual(warning(), says(value));
+      input().onBlur();
+      assert.deepEqual(warning(), says(value));
+    }
+    input().onChange({ target: { value: "1211" } });
+    assert.deepEqual(warning(), []);
+    input().onChange({ target: { value: "1254" } });
+    button(block.tree(), proposalsCopy.saveAndConfirm).props.onClick(pressed());
+    assert.deepEqual(sent, [pick({ value: "1254" })]);
   });
 
   it("lets a person edit only the value, as a number", () => {

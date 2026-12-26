@@ -185,7 +185,7 @@ describe("a person", () => {
       const box = frame(circle.node);
       assert.deepEqual([box.width, box.height], [40, 40]);
       const style = styleOf(circle);
-      assert.equal(style.backgroundColor, colors.surface);
+      assert.equal(style.backgroundColor, colors.surfaceElevated);
       assert.equal(style.borderColor, colors.hairline);
       assert.equal(style.borderStyle, "solid");
       const initials = words(drawn, "MR");

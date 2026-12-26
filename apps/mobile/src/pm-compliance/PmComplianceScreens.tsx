@@ -31,7 +31,7 @@ import {
   siteToday,
   spokenText,
 } from "@hum/session";
-import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
   type ReactNode,
   useEffect,
@@ -62,6 +62,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import type { PmsOpen } from "../shell/pm-trail.ts";
+import { TickBox } from "../shell/SiteSheet";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
@@ -2119,11 +2120,7 @@ function RecoveryRow({
           onPress={() => onPick(!picked)}
           style={[styles.inline, styles.orderLink]}
         >
-          <View style={[styles.pick, { borderColor: colors.controlLine }]}>
-            {picked ? (
-              <Icon name="check" size={16} color={colors.textPrimary} />
-            ) : null}
-          </View>
+          <TickBox on={picked} />
           <HumText type="body" text={type.rowMeta} color={colors.textPrimary}>
             {pmRecoveryChooseText(order.number)}
           </HumText>
@@ -2173,14 +2170,6 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: spacing.lg,
     marginTop: -spacing.sm,
-  },
-  pick: {
-    width: 22,
-    height: 22,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
   },
   cycle: {
     flexDirection: "row",

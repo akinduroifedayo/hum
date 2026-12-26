@@ -279,6 +279,7 @@ export function PrioritySettingsPage({
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
+      onFullExport={navigate(nav.onFullExport)}
       onAi={navigate(nav.onAi)}
       onHoldReasons={navigate(nav.onHoldReasons)}
       onCloseOut={navigate(nav.onCloseOut)}
