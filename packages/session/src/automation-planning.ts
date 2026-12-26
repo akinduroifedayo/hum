@@ -1,4 +1,4 @@
-import type { AutomationRuleInput, RuleCondition } from "./automation-rules.ts";
+import type { AutomationRuleInput, RuleTest } from "./automation-rules.ts";
 import { isObject, isUuid } from "./parse.ts";
 import {
   isReadinessCheck,
@@ -117,8 +117,8 @@ function isWithin(
 
 /** A title holds many words, and a record is in a location and all above it. It has one of anything else. */
 function mayBothHold(
-  a: RuleCondition,
-  b: RuleCondition,
+  a: RuleTest,
+  b: RuleTest,
   parents: LocationParents,
 ): boolean {
   if (a.kind !== b.kind || a.kind === "title_words") return true;

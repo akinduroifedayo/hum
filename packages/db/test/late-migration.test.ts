@@ -10,11 +10,12 @@ import { freshDatabase } from "../src/testing.ts";
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE = "0163_full_export.sql";
-/** Automation rules (#1494) and their reader (#1504), which landed after 0195. */
+/** Automation rules (#1494), readings that start one (#1502) and their reader (#1504), which landed after 0195. */
 const AUTOMATION = [
   "0189_automation_rules.sql",
   "0190_automation_rule_runs.sql",
   "0193_automation_rule_state_seq.sql",
+  "0204_reading_confirmed.sql",
   "0205_automation_reader.sql",
 ];
 
@@ -77,4 +78,16 @@ it("applies the automation migrations after 0195, and the engine's reader with t
 
 it("applies the planning migrations to an install that has 0205 already", async (t) => {
   await landsLate(t, PLANNING);
+});
+
+it("applies 0204 to an install that already has 0205", async (t) => {
+  await landsLate(t, ["0204_reading_confirmed.sql"]);
+});
+
+it("applies 0203, 0204 and 0205 to an install that already has 0216", async (t) => {
+  await landsLate(t, [
+    "0203_rule_readiness.sql",
+    "0204_reading_confirmed.sql",
+    "0205_automation_reader.sql",
+  ]);
 });

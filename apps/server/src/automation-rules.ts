@@ -9,15 +9,16 @@ import {
 } from "@hum/db";
 import { t as sessionText } from "@hum/i18n/session";
 import {
-  type AutomationRule,
   type AutomationRuleChoices,
   type AutomationRuleInput,
   type AutomationRuleState,
   type AutomationRulesError,
   type AutomationRulesView,
   isPlanningAction,
+  type RuleNamedKind,
   type RulePreviewView,
   type RuleRef,
+  type RuleTest,
   readAutomationRuleInput,
   readNewAutomationRule,
   readRulePreview,
@@ -25,16 +26,19 @@ import {
   ruleRecipientRoles,
   ruleRefKinds,
   ruleRefs,
+  type SavedAutomationRule,
   type WorkType,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import type { HeldRoles } from "./access.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 import { previewFilled } from "./automation-planning-take.ts";
+import { withRaises } from "./automation-raise.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
 
 type Db = Pool | PoolClient;
-type Answer = AutomationRulesView | AutomationRulesError;
+type SavedRulesView = AutomationRulesView<SavedAutomationRule>;
+type Answer = SavedRulesView | AutomationRulesError;
 
 const NOT_FOUND = { error: "not_found" } as const;
 const ROLE_REFUSED = { error: "role_refused" } as const;
@@ -70,10 +74,14 @@ interface Stored {
   previewed: string | null;
 }
 type Row = Stored & AutomationRuleInput;
+/** `rule` is null when this Hum can't read what is stored, as one a newer Hum saved. */
+type StoredRow = Stored & { name: string; event: string } & {
+  rule: AutomationRuleInput | null;
+};
 
 /** The site's rules in the order they run. */
-async function rowsOf(db: Db, site: string): Promise<Row[]> {
-  const { rows } = await db.query<Stored>(
+async function storedAt(db: Db, site: string): Promise<StoredRow[]> {
+  const { rows } = await db.query<Stored & { name: string; event: string }>(
     `SELECT r.id, r.site_id, r.version, r.field_versions, r.position, r.name, r.event,
             r.conditions, r.actions, r.author_id, author.name AS author_name,
             author.deleted_at IS NULL AND author.access_ended_at IS NULL
@@ -92,13 +100,17 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
   );
   return rows.map((row) => {
     const read = readAutomationRuleInput(row);
-    if ("field" in read)
-      throw new Error(`automation_rule ${row.id} ${read.field} does not read`);
-    return { ...row, ...read.rule };
+    return { ...row, rule: "rule" in read ? read.rule : null };
   });
 }
 
-function stateOf(row: Row): AutomationRuleState {
+/** The ones that read: one that doesn't never keeps the others from being listed or changed. */
+const rowsOf = async (db: Db, site: string): Promise<Row[]> =>
+  (await storedAt(db, site)).flatMap(({ rule, ...row }) =>
+    rule ? [{ ...row, ...rule }] : [],
+  );
+
+function stateOf(row: Stored): AutomationRuleState {
   if (!row.set_here) return { kind: "restored" };
   const at = row.state_at?.toISOString() ?? "";
   const by = row.state_by_name ?? "";
@@ -144,9 +156,11 @@ const needsPreview = (row: Row) =>
   stateOf(row).kind !== "paused" ||
   row.previewed !== previewKey(row.site_id, row);
 
-interface Thing extends RuleRef {
+interface Thing extends RuleRef<RuleNamedKind> {
   work_type: WorkType | null;
   parent_id: string | null;
+  /** Of a meter; null for anything else. */
+  unit: string | null;
 }
 
 /**
@@ -173,25 +187,28 @@ async function thingsAt(
          ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)
      SELECT * FROM (
        SELECT 'person' AS kind, id, NULL AS code, name, gone OR NOT signs_in AS gone,
-              NULL AS work_type, NULL::uuid AS parent_id FROM people
-       UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL, NULL FROM people
-       UNION ALL SELECT 'lead', id, NULL, name, NOT hum_site_worker($1, id::text), NULL, NULL
+              NULL AS work_type, NULL::uuid AS parent_id, NULL AS unit FROM people
+       UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL, NULL, NULL FROM people
+       UNION ALL SELECT 'lead', id, NULL, name, NOT hum_site_worker($1, id::text), NULL, NULL, NULL
          FROM people
-       UNION ALL SELECT 'sub_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, t.work_type, NULL
+       UNION ALL SELECT 'sub_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, t.work_type, NULL, NULL
          FROM work_sub_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL, NULL
+       UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL, NULL, NULL
          FROM asset_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR state = 'retired', NULL, NULL
+       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR state = 'retired', NULL, NULL, NULL
          FROM asset WHERE site_id = $1
-       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL, NULL, l.parent_id
+       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL, NULL, l.parent_id, NULL
          FROM location l WHERE l.site_id = $1
-       UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL
+       UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL, NULL
          FROM site_crew WHERE site_id = $1
-       UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL
+       UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL, NULL
          FROM site_shift WHERE site_id = $1
        UNION ALL SELECT 'checklist_template', id, NULL, name,
-                        deleted_at IS NOT NULL OR retired_at IS NOT NULL, NULL, NULL
+                        deleted_at IS NOT NULL OR retired_at IS NOT NULL, NULL, NULL, NULL
          FROM checklist_template WHERE site_id = $1
+       UNION ALL SELECT 'meter', m.id, a.code, m.name,
+              m.deleted_at IS NOT NULL OR a.deleted_at IS NOT NULL OR a.state = 'retired', NULL, NULL, m.unit
+         FROM meter m JOIN asset a ON a.id = m.asset_id WHERE m.site_id = $1
      ) thing
      WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
      ORDER BY name, code, id`,
@@ -208,7 +225,7 @@ async function thingsAt(
 async function viewOf(
   db: Db,
   site: string,
-): Promise<{ rules: AutomationRule[] }> {
+): Promise<{ rules: SavedAutomationRule[] }> {
   const rows = await rowsOf(db, site);
   const things = await thingsAt(
     db,
@@ -244,19 +261,19 @@ async function viewOf(
 
 async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
   const usable = (await thingsAt(db, site, null)).filter((x) => !x.gone);
+  const of = (kind: RuleNamedKind) =>
+    usable
+      .filter((x) => x.kind === kind)
+      .map(({ id, code, name, work_type, parent_id, unit }) => ({
+        id,
+        code,
+        name,
+        work_type,
+        parent_id,
+        ...(kind === "meter" ? { unit } : {}),
+      }));
   return Object.fromEntries(
-    ruleRefKinds.map((kind) => [
-      kind,
-      usable
-        .filter((x) => x.kind === kind)
-        .map(({ id, code, name, work_type, parent_id }) => ({
-          id,
-          code,
-          name,
-          work_type,
-          parent_id,
-        })),
-    ]),
+    [...ruleRefKinds, "meter" as const].map((kind) => [kind, of(kind)]),
   ) as AutomationRuleChoices;
 }
 
@@ -281,6 +298,14 @@ async function refusedField(
     const usable = ({ kind, id }: (typeof named)[number]) =>
       things.some((x) => x.kind === kind && x.id === id && !x.gone);
     if (!named.every(usable)) return { error: "invalid", field };
+    const inItsUnit = (condition: RuleTest) =>
+      condition.kind !== "reading" ||
+      things.some(
+        (x) =>
+          x.id === condition.value.meter_id && x.unit === condition.value.unit,
+      );
+    if (field === "conditions" && !rule.conditions?.every(inItsUnit))
+      return { error: "invalid", field };
   }
   if (!changes.conditions && !changes.actions) return null;
   const workType = rule.conditions.find((c) => c.kind === "work_type")?.value;
@@ -365,13 +390,20 @@ const versionIn = (body: unknown): number | null => {
     : null;
 };
 
-export interface RunnableRule extends AutomationRuleInput {
+interface RuleOn {
   id: string;
   site_id: string;
   version: number;
   author_id: string;
   /** New at each switch-on. It runs only for an event that holds it in `rules_on`. */
   switch_id: string;
+}
+export interface RunnableRule extends RuleOn, AutomationRuleInput {}
+/** A rule that is on and that this Hum can't read, so it can do nothing. */
+export interface UnreadableRule extends RuleOn {
+  name: string;
+  event: string;
+  conditions: null;
 }
 
 /**
@@ -381,24 +413,17 @@ export interface RunnableRule extends AutomationRuleInput {
 export async function runnableRules(
   db: Db,
   site: string,
-): Promise<RunnableRule[]> {
-  return (await rowsOf(db, site)).flatMap((row) =>
-    stateOf(row).kind === "on" && row.switch_id
-      ? [
-          {
-            id: row.id,
-            site_id: row.site_id,
-            version: row.version,
-            name: row.name,
-            event: row.event,
-            conditions: row.conditions,
-            actions: row.actions,
-            author_id: row.author_id,
-            switch_id: row.switch_id,
-          },
-        ]
-      : [],
-  );
+): Promise<(RunnableRule | UnreadableRule)[]> {
+  return (await storedAt(db, site)).flatMap((row) => {
+    const { id, site_id, version, author_id, switch_id, name, event } = row;
+    if (stateOf(row).kind !== "on" || !switch_id) return [];
+    const on = { id, site_id, version, author_id, switch_id };
+    return [
+      row.rule
+        ? { ...on, ...row.rule }
+        : { ...on, name, event, conditions: null },
+    ];
+  });
 }
 
 /** The planning side of the rules that are on above `id`, or of all of them when it isn't in the list. */
@@ -407,11 +432,11 @@ async function rulesAbove(db: Db, site: string, id: string | null) {
   const at = id === null ? -1 : order.indexOf(id);
   return (await runnableRules(db, site))
     .filter((rule) => at < 0 || order.indexOf(rule.id) < at)
-    .map(({ event, conditions, actions }) => ({
-      event,
-      conditions,
-      actions: actions.filter(isPlanningAction),
-    }));
+    .flatMap((rule) =>
+      rule.conditions
+        ? [{ ...rule, actions: rule.actions.filter(isPlanningAction) }]
+        : [],
+    );
 }
 
 /**
@@ -476,9 +501,10 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     },
 
     /**
-     * What a rule would have matched, saved or not (rule 8), and what its
-     * planning actions would have filled after those of the rules on above
-     * it. `id` names a saved rule; any other is judged last in the list.
+     * What a rule would have matched, saved or not (rule 8): what its planning
+     * actions would have filled after those of the rules on above it, and what
+     * it would have raised. `id` names a saved rule, whose own open work
+     * counts; any other is judged last in the list.
      */
     async preview(
       actor: string,
@@ -501,9 +527,12 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
               await rulesAbove(pool, site, id),
               now,
             );
-      return "error" in preview
-        ? preview
-        : { ...preview, key: previewKey(site, rule) };
+      if ("error" in preview) return preview;
+      const raises = rule.actions.some((a) => a.kind === "raise_work_order");
+      return {
+        ...(raises ? await withRaises(pool, site, id, preview) : preview),
+        key: previewKey(site, rule),
+      };
     },
 
     /** Adds a rule last in the list, off, under the id the caller chose. */
@@ -525,11 +554,15 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
           );
           if (refused) return refused;
           const { seq } = await hereAndNow(tx.client);
+          const last = Math.max(
+            0,
+            ...(await storedAt(tx.client, site)).map((r) => r.position),
+          );
           await createRecord<RecordFields>(tx, "automation_rule", {
             ...jsonColumns(read.rule),
             id,
             site_id: site,
-            position: rules.length + 1,
+            position: last + 1,
             author_id: actor,
             state_seq: seq,
           });
@@ -661,9 +694,10 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         const now = rules.map((r) => r.id);
         if (same(now, to)) return undefined;
         if (!same(now, from)) return { error: "automation_order_changed" };
+        // The places these rules have between them, so one that doesn't read keeps its own.
         for (const rule of rules) {
-          const position = to.indexOf(rule.id) + 1;
-          if (position !== rule.position)
+          const position = rules[to.indexOf(rule.id)]?.position;
+          if (position !== undefined && position !== rule.position)
             await updateRecord(tx, "automation_rule", rule.id, { position });
         }
         return undefined;

@@ -1010,10 +1010,12 @@ export const EVENTS = {
     "The site's daily summary of work orders created from PMs.",
   home_default_changed:
     "A published Home layout was added, changed or withdrawn.",
-  meter_reading_recorded: "A meter reading was recorded.",
+  meter_reading_recorded:
+    "A meter reading was recorded. One held for review gives this once a supervisor accepts it, and nothing if they refuse it.",
   meter_reading_flagged:
     "A meter reading looks wrong and is waiting for a person.",
-  meter_reading_confirmed: "A meter reading was confirmed.",
+  meter_reading_confirmed:
+    "A meter reading counts: Hum didn't flag it when it was saved, or a person confirmed it or recorded a rollover or replacement for it. Each reading gives this once at most.",
   meter_reading_voided: "A meter reading was voided.",
   agent_added: "An agent was added.",
   agent_key_issued: "An agent was given a new key.",

@@ -25,11 +25,17 @@ import {
   type Priority,
   type Urgency,
 } from "./work-order-priority.ts";
-import { isWorkType, type WorkType } from "./work-orders.ts";
+import { isWorkType, titleProblem, type WorkType } from "./work-orders.ts";
 
 /**
  * A site's automation rules (#1494; Automation rules 1 to 8), as the server,
  * the web and the phone share them.
+ *
+ * The web's editor can't show a meter reading or raised work yet (#1502), and
+ * its label tables need an entry for every kind. So `RuleEventKind`,
+ * `RuleCondition`, `RuleRefKind` and `AutomationRule` hold what it can show,
+ * and `RuleStart`, `RuleTest`, `RuleNamedKind` and `SavedAutomationRule` hold
+ * everything a rule can have. When the web shows it all, each pair becomes one.
  */
 
 /** Who builds, switches on, pauses and orders a site's rules (rule 1). */
@@ -44,6 +50,7 @@ export const ruleRecipientRoles: readonly Role[] = roles.filter(
 
 const AUTOMATION_RULE_NAME_MAX = 100;
 const RULE_TITLE_WORDS_MAX = 200;
+const METER_UNIT_MAX = 32;
 /** The most conditions, actions, or people in one action. */
 const LIST_MAX = 100;
 
@@ -58,7 +65,7 @@ const WORK = [
 ] as const;
 const WORK_ORDER = [...WORK, "priority", "crew", "shift"] as const;
 
-/** The events a rule can start from, each with the conditions that fit it. */
+/** The events a rule in the web's editor can start from, each with the conditions that fit it. */
 export const ruleEventConditions = {
   work_order_created: WORK_ORDER,
   work_order_status_moved: WORK_ORDER,
@@ -75,8 +82,16 @@ export const AUTOMATION_ACTOR = "system:automation";
 export type RuleEventKind = keyof typeof ruleEventConditions;
 
 /** Whether a rule on the event may plan its work order: fill gaps, choose checks, use a checklist. */
-export const isWorkOrderEvent = (event: RuleEventKind): boolean =>
+export const isWorkOrderEvent = (event: RuleStart): boolean =>
   event === "work_order_created" || event === "work_order_status_moved";
+
+/** Every event a rule can start from, each with the conditions that fit it. */
+export const ruleStartConditions = {
+  ...ruleEventConditions,
+  /** Its `raised_by` is whoever took the reading, and its asset is the meter's. */
+  meter_reading_confirmed: [...ON_ASSET, "reading"],
+} satisfies Partial<Record<NotificationKind, readonly RuleTest["kind"][]>>;
+export type RuleStart = keyof typeof ruleStartConditions;
 
 /** A condition that names a record or a person, by id. */
 const ID_CONDITIONS = [
@@ -104,6 +119,23 @@ export type RuleCondition =
   | { kind: IdCondition; value: string };
 
 /**
+ * A confirmed reading past a limit (Automation rule 2). It names one meter, so
+ * a limit is never read against another meter or unit. A reading at the limit
+ * is neither over nor under it.
+ */
+export interface ReadingCondition {
+  kind: "reading";
+  value: {
+    meter_id: string;
+    is: "over" | "under";
+    limit: number;
+    /** The meter's unit as the author saw it. The limit means nothing in another. */
+    unit: string;
+  };
+}
+export type RuleTest = RuleCondition | ReadingCondition;
+
+/**
  * Tells everyone it names, once each, in their inbox and as they have chosen.
  * Being named gives nobody a record: whether each may read it is checked when
  * the notice is sent (Notifications rule 7), and nothing here says so before.
@@ -114,12 +146,24 @@ export interface NotifyAction {
   roles: Role[];
   crews: string[];
 }
-export type RuleAction = NotifyAction | PlanningAction;
+
+/**
+ * Raises a work order To plan on the asset the event is about, unless this
+ * rule already has one open there (Automation rule 3). The priority comes from
+ * the site's table (WO rule 6).
+ */
+export interface RaiseWorkOrderAction {
+  kind: "raise_work_order";
+  title: string;
+  work_type: WorkType;
+  urgency: Urgency;
+}
+export type RuleAction = NotifyAction | PlanningAction | RaiseWorkOrderAction;
 
 export interface AutomationRuleInput {
   name: string;
-  event: RuleEventKind;
-  conditions: RuleCondition[];
+  event: RuleStart;
+  conditions: RuleTest[];
   actions: RuleAction[];
 }
 export type AutomationRuleField = "id" | keyof AutomationRuleInput;
@@ -131,6 +175,7 @@ export const ruleRefKinds: readonly RuleRefKind[] = [
   ...ID_CONDITIONS,
   ...ACTION_REFS,
 ];
+export type RuleNamedKind = RuleRefKind | "meter";
 
 export interface RuleChoice {
   id: string;
@@ -141,12 +186,18 @@ export interface RuleChoice {
   /** The location a location is in; null at the top, and for anything else. */
   parent_id: string | null;
 }
+/** A meter to pick; `code` is its asset's. */
+export interface MeterChoice extends RuleChoice {
+  unit: string;
+}
 /** What someone who may build rules picks from. */
-export type AutomationRuleChoices = Record<RuleRefKind, RuleChoice[]>;
+export type AutomationRuleChoices = Record<RuleRefKind, RuleChoice[]> & {
+  meter?: MeterChoice[];
+};
 
 /** Something a rule names, as it is now. */
-export interface RuleRef {
-  kind: RuleRefKind;
+export interface RuleRef<Kind = RuleRefKind> {
+  kind: Kind;
   id: string;
   code: string | null;
   name: string;
@@ -168,22 +219,43 @@ export type AutomationRuleState =
   /** Off since a restore or a copy: only an Admin switches it on (Import rule 31). */
   | { kind: "restored" };
 
-export interface AutomationRule extends AutomationRuleInput {
+interface RuleRecord {
   id: string;
   version: number;
   author: { id: string; name: string };
   state: AutomationRuleState;
   /** Switching it on needs the key of a preview of its conditions and actions as they are. */
   needs_preview: boolean;
+}
+
+/** A rule as the server keeps and answers it. */
+export interface SavedAutomationRule extends RuleRecord, AutomationRuleInput {
+  refs: RuleRef<RuleNamedKind>[];
+}
+
+/** A rule the web's editor can show. */
+export interface AutomationRule extends RuleRecord {
+  name: string;
+  event: RuleEventKind;
+  conditions: RuleCondition[];
+  actions: (NotifyAction | PlanningAction)[];
   refs: RuleRef[];
 }
 
-export interface AutomationRulesView {
+export interface AutomationRulesView<Rule = AutomationRule> {
   /** In the order they run. */
-  rules: AutomationRule[];
+  rules: Rule[];
   /** With the list, for someone who may build rules. */
   choices?: AutomationRuleChoices;
 }
+
+/** What raising a work order did, or would have done. */
+export type RaiseOutcome =
+  | { did: "raised" | "matched_again" }
+  | {
+      did: "nothing";
+      why: "no_asset" | "asset_retired" | "reading_not_confirmed";
+    };
 
 /** An event the rule would have matched, with its record as it was then. */
 export interface RuleMatch {
@@ -200,6 +272,10 @@ export interface RuleMatch {
    * would have left the work order as it was.
    */
   planning: PlanningAction[];
+  /** With `RulePreview.raises`: what raising would have done here. */
+  raise?: RaiseOutcome;
+  /** The reading was voided after it matched. Work it raised would have stayed (PM rule 10). */
+  voided_since?: true;
 }
 
 export interface RulePreview {
@@ -211,6 +287,15 @@ export interface RulePreview {
   matches: RuleMatch[];
   /** Events whose recorded details can't settle a condition. They aren't matches. */
   unknown: number;
+  /** For a rule that raises work orders; absent for any other. */
+  raises?: {
+    /**
+     * The fewest work orders it would have raised. Nobody knows when work that
+     * was never raised would have ended, so it counts as open from then on.
+     * Work the rule did raise counts as open for as long as it was.
+     */
+    at_least: number;
+  };
 }
 
 export interface RulePreviewView extends RulePreview {
@@ -259,10 +344,20 @@ function readAll<T>(
 }
 
 const readId = (value: unknown) => (isUuid(value) ? value.toLowerCase() : null);
-const isRuleEvent = (value: unknown): value is RuleEventKind =>
-  typeof value === "string" && Object.hasOwn(ruleEventConditions, value);
+const isRuleStart = (value: unknown): value is RuleStart =>
+  typeof value === "string" && Object.hasOwn(ruleStartConditions, value);
 
-function readCondition(raw: unknown): RuleCondition | null {
+function readReading(raw: unknown): ReadingCondition | null {
+  if (!isObject(raw)) return null;
+  const { is, limit } = raw;
+  const meter_id = readId(raw.meter_id);
+  const unit = readText(raw.unit, METER_UNIT_MAX);
+  if (!meter_id || !unit || (is !== "over" && is !== "under")) return null;
+  if (typeof limit !== "number" || !Number.isFinite(limit)) return null;
+  return { kind: "reading", value: { meter_id, is, limit, unit } };
+}
+
+function readCondition(raw: unknown): RuleTest | null {
   if (!isObject(raw)) return null;
   const { kind, value } = raw;
   switch (kind) {
@@ -282,15 +377,34 @@ function readCondition(raw: unknown): RuleCondition | null {
         ? { kind, value: words }
         : null;
     }
+    case "reading":
+      return readReading(value);
   }
   const named = ID_CONDITIONS.find((k) => k === kind);
   const id = readId(value);
   return named && id ? { kind: named, value: id } : null;
 }
 
+/** The title limits are a work order's own. */
+function readRaise(raw: Record<string, unknown>): RaiseWorkOrderAction | null {
+  const { title, work_type, urgency } = raw;
+  if (typeof title !== "string" || titleProblem(title) !== null) return null;
+  // Neither can be stored as text.
+  if (/[\0\p{Cs}]/u.test(title)) return null;
+  if (!isWorkType(work_type) || !isUrgency(urgency)) return null;
+  return { kind: "raise_work_order", title: title.trim(), work_type, urgency };
+}
+
 function readAction(raw: unknown): RuleAction | null {
   if (!isObject(raw)) return null;
-  return raw.kind === "notify" ? readNotify(raw) : readPlanningAction(raw);
+  switch (raw.kind) {
+    case "notify":
+      return readNotify(raw);
+    case "raise_work_order":
+      return readRaise(raw);
+    default:
+      return readPlanningAction(raw);
+  }
 }
 
 function readNotify(raw: Record<string, unknown>): NotifyAction | null {
@@ -318,8 +432,8 @@ export function readRuleTrigger(
 ): { trigger: Trigger } | { field: "event" | "conditions" } {
   const raw = isObject(body) ? body : {};
   const { event } = raw;
-  if (!isRuleEvent(event)) return { field: "event" };
-  const fitting: readonly string[] = ruleEventConditions[event];
+  if (!isRuleStart(event)) return { field: "event" };
+  const fitting: readonly string[] = ruleStartConditions[event];
   const conditions = readAll(raw.conditions, readCondition);
   return conditions?.every(({ kind }) => fitting.includes(kind))
     ? { trigger: { event, conditions } }
@@ -332,7 +446,7 @@ export function readRuleTrigger(
  */
 export function readRuleActions(
   value: unknown,
-  event: RuleEventKind,
+  event: RuleStart,
 ): RuleAction[] | null {
   const actions = readAll(value, readAction);
   if (!actions) return null;
@@ -386,25 +500,21 @@ export function readNewAutomationRule(
   return "field" in read ? read : { id, ...read };
 }
 
-/** The ids a rule's conditions, or its actions, name. */
-export function ruleRefs(
-  rule: Partial<Pick<AutomationRuleInput, "conditions" | "actions">>,
-): Pick<RuleRef, "kind" | "id">[] {
-  return [
-    ...(rule.conditions ?? []).flatMap(({ kind, value }) => {
-      const named = ID_CONDITIONS.find((k) => k === kind);
-      return named ? [{ kind: named, id: String(value) }] : [];
-    }),
-    ...(rule.actions ?? []).flatMap(actionRefs),
-  ];
+type NamedRef = Pick<RuleRef<RuleNamedKind>, "kind" | "id">;
+
+function refsOfCondition(condition: RuleTest): NamedRef[] {
+  if (condition.kind === "reading")
+    return [{ kind: "meter", id: condition.value.meter_id }];
+  const named = ID_CONDITIONS.find((k) => k === condition.kind);
+  return named ? [{ kind: named, id: String(condition.value) }] : [];
 }
 
-function actionRefs(action: RuleAction): Pick<RuleRef, "kind" | "id">[] {
+function refsOfAction(action: RuleAction): NamedRef[] {
   switch (action.kind) {
     case "notify":
       return [
-        ...action.people.map((id) => ({ kind: "person" as const, id })),
-        ...action.crews.map((id) => ({ kind: "crew" as const, id })),
+        ...action.people.map((id): NamedRef => ({ kind: "person", id })),
+        ...action.crews.map((id): NamedRef => ({ kind: "crew", id })),
       ];
     case "fill_lead":
       return [{ kind: "lead", id: action.value }];
@@ -415,9 +525,18 @@ function actionRefs(action: RuleAction): Pick<RuleRef, "kind" | "id">[] {
     case "apply_checklist":
       return [{ kind: "checklist_template", id: action.value }];
     case "apply_readiness":
+    case "raise_work_order":
       return [];
   }
 }
+
+/** The ids a rule's conditions, or its actions, name. */
+export const ruleRefs = (
+  rule: Partial<Pick<AutomationRuleInput, "conditions" | "actions">>,
+): NamedRef[] => [
+  ...(rule.conditions ?? []).flatMap(refsOfCondition),
+  ...(rule.actions ?? []).flatMap(refsOfAction),
+];
 
 function parseState(value: unknown): AutomationRuleState {
   const state = object(value, "state");
@@ -457,9 +576,11 @@ function parseChoice(value: unknown): RuleChoice {
   };
 }
 
-function parseRef(value: unknown): RuleRef {
+const namedKinds: readonly RuleNamedKind[] = [...ruleRefKinds, "meter"];
+
+function parseRef(value: unknown): RuleRef<RuleNamedKind> {
   const ref = object(value, "ref");
-  const kind = ruleRefKinds.find((k) => k === ref.kind);
+  const kind = namedKinds.find((k) => k === ref.kind);
   if (!kind) throw new SessionViewError("ref.kind");
   return {
     kind,
@@ -470,7 +591,7 @@ function parseRef(value: unknown): RuleRef {
   };
 }
 
-function parseRule(value: unknown): AutomationRule {
+function parseSavedRule(value: unknown): SavedAutomationRule {
   const raw = object(value, "automation_rule");
   const read = readAutomationRuleInput(raw);
   if ("field" in read)
@@ -490,9 +611,42 @@ function parseRule(value: unknown): AutomationRule {
   };
 }
 
-export function parseAutomationRules(body: unknown): AutomationRulesView {
+const editable = {
+  event: (event: RuleStart): event is RuleEventKind =>
+    Object.hasOwn(ruleEventConditions, event),
+  condition: (test: RuleTest): test is RuleCondition => test.kind !== "reading",
+  action: (action: RuleAction): action is NotifyAction | PlanningAction =>
+    action.kind !== "raise_work_order",
+  ref: (ref: RuleRef<RuleNamedKind>): ref is RuleRef => ref.kind !== "meter",
+};
+
+/** A rule the web's editor can't show fails the list, as any it can't read does: it never shows part of one. */
+function parseRule(value: unknown): AutomationRule {
+  const { event, conditions, actions, refs, ...rule } = parseSavedRule(value);
+  if (!editable.event(event)) throw new SessionViewError("rule.event");
+  if (!conditions.every(editable.condition))
+    throw new SessionViewError("rule.conditions");
+  if (!actions.every(editable.action))
+    throw new SessionViewError("rule.actions");
+  if (!refs.every(editable.ref)) throw new SessionViewError("rule.refs");
+  return { ...rule, event, conditions, actions, refs };
+}
+
+/** The list for the web's editor. */
+export const parseAutomationRules = (body: unknown): AutomationRulesView =>
+  parseRules(body, parseRule);
+
+/** The list with everything a rule can have. */
+export const parseSavedAutomationRules = (
+  body: unknown,
+): AutomationRulesView<SavedAutomationRule> => parseRules(body, parseSavedRule);
+
+function parseRules<Rule>(
+  body: unknown,
+  parse: (value: unknown) => Rule,
+): AutomationRulesView<Rule> {
   const view = object(body, "automation_rules");
-  const rules = list(view.rules, "rules").map(parseRule);
+  const rules = list(view.rules, "rules").map(parse);
   if (view.choices === undefined) return { rules };
   const choices = object(view.choices, "choices");
   const of = (kind: RuleRefKind) => list(choices[kind], kind).map(parseChoice);
@@ -509,8 +663,29 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
       person: of("person"),
       lead: of("lead"),
       checklist_template: of("checklist_template"),
+      ...(choices.meter === undefined
+        ? {}
+        : {
+            meter: list(choices.meter, "meter").map((raw) => ({
+              ...parseChoice(raw),
+              unit: str(object(raw, "meter").unit, "meter.unit"),
+            })),
+          }),
     },
   };
+}
+
+function parseRaise(value: unknown): RaiseOutcome {
+  const { did, why } = object(value, "match.raise");
+  if (did === "raised" || did === "matched_again") return { did };
+  if (
+    did === "nothing" &&
+    (why === "no_asset" ||
+      why === "asset_retired" ||
+      why === "reading_not_confirmed")
+  )
+    return { did, why };
+  throw new SessionViewError("match.raise");
 }
 
 export function parseRulePreview(body: unknown): RulePreviewView {
@@ -520,6 +695,16 @@ export function parseRulePreview(body: unknown): RulePreviewView {
     from: str(view.from, "rule_preview.from"),
     days: amount(view.days, "rule_preview.days"),
     unknown: amount(view.unknown, "rule_preview.unknown"),
+    ...(view.raises === undefined
+      ? {}
+      : {
+          raises: {
+            at_least: amount(
+              object(view.raises, "raises").at_least,
+              "raises.at_least",
+            ),
+          },
+        }),
     matches: list(view.matches, "matches").map((raw) => {
       const match = object(raw, "match");
       return {
@@ -534,6 +719,10 @@ export function parseRulePreview(body: unknown): RulePreviewView {
           if (!action) throw new SessionViewError("match.planning");
           return action;
         }),
+        ...(match.raise === undefined
+          ? {}
+          : { raise: parseRaise(match.raise) }),
+        ...(match.voided_since === true ? { voided_since: true } : {}),
       };
     }),
   };

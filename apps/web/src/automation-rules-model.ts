@@ -14,6 +14,7 @@ import {
   NOTIFICATION_EVENTS,
   type PlanningAction,
   type PlanningOverlap,
+  type PlanningRule,
   planningOverlaps,
   type ReadinessCheckName,
   type Role,
@@ -761,7 +762,7 @@ export function overlapNotes(
   draft?: { id: string; rule: RulePreviewAsk; index: number },
 ): Map<string, OverlapNote[]> {
   const others = rules.filter((rule) => rule.id !== draft?.id);
-  const listed = others.map(
+  const listed: PlanningRule[] = others.map(
     ({ id, name, event, conditions, actions, state }) => ({
       id,
       name,
