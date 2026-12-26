@@ -4,7 +4,7 @@ import {
   type ImportReport,
   importTotal,
 } from "@hum/session";
-import { type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
@@ -20,20 +20,26 @@ import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
 /** What one import did: the preview's own counts and lists, as they went in. */
 export function ImportReportView({
   report,
+  siteName,
   when,
+  undo,
   compact,
   narrow,
   heading,
   onNext,
 }: {
   report: ImportReport;
-  when: string;
+  siteName: string;
+  when: (iso: string) => string;
+  /** `Undo Import 1`, or what stands in its place. */
+  undo: ReactNode;
   compact: boolean;
   narrow: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
   onNext: () => void;
 }) {
-  const { kind, counts, headers, outcomes } = report;
+  const { kind, counts, headers, outcomes, undone, kept } = report;
+  const stayed = new Set(kept.map(({ id }) => id));
   const [tab, setTab] = useState<"whole" | "sheet">("whole");
   const [filter, setFilter] = useState<Filter>("all");
   const lines = outcomes.filter(
@@ -74,7 +80,17 @@ export function ImportReportView({
       pinned: "wide",
     },
     text("name", 280, importFieldName("name", kind), (o) => o.name),
-    text("code", 168, t("web.import.code"), (o) => o.code, "is-file"),
+    text(
+      "code",
+      168,
+      t("web.import.code"),
+      // What the undo removed has no code in Hum any more.
+      (o) =>
+        undone && o.result === "new" && !stayed.has(o.record_id ?? "")
+          ? null
+          : o.code,
+      "is-file",
+    ),
     text("parent", 240, importFieldName("parent", kind), (o) => o.parent),
     ...(kind === "asset"
       ? [
@@ -107,10 +123,39 @@ export function ImportReportView({
   const whole = (
     <div className="import-whole">
       <h1 ref={heading} tabIndex={-1} className="import-state">
-        {t("web.import.done", { name: words.batch(report.number) })}
+        {t(undone ? "web.import.undo.done" : "web.import.done", {
+          name: words.batch(report.number),
+        })}
       </h1>
+      {undone ? (
+        <p className="import-by">
+          {t("web.import.undo.by", { who: undone.by, when: when(undone.at) })}
+        </p>
+      ) : null}
+      {undone && kept.length === 0 ? (
+        <p>{t("web.import.undo.gone", { site: siteName })}</p>
+      ) : null}
+      {kept.length > 0 ? (
+        <section className="form-panel">
+          <h2>{t("web.import.undo.kept", { site: siteName })}</h2>
+          <ul className="import-kept">
+            {kept.map(({ id, code, name, reason }) => (
+              <li key={id}>
+                <span className="import-file">{code}</span>
+                <span className="import-list-name">{name}</span>
+                <span className="import-by">
+                  {t(`web.import.undo.why.${reason}`)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <p className="import-by">
-        {t("web.import.by", { who: report.created_by, when })}
+        {t(undone ? "web.import.undo.importedBy" : "web.import.by", {
+          who: report.created_by,
+          when: when(report.created_at),
+        })}
       </p>
       <ImportCountsTable
         kind={kind}
@@ -121,7 +166,10 @@ export function ImportReportView({
         onOpen={open}
       />
       <p>{words.sum(counts, importTotal(counts))}</p>
-      <div className="import-actions">{download}</div>
+      <div className="import-actions">
+        {download}
+        {undo}
+      </div>
     </div>
   );
   if (narrow)

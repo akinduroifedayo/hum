@@ -2329,7 +2329,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         >(
           `SELECT a.state AS asset_state, a.location_id, s.time_zone, s.pm_tolerance_share
             FROM asset a JOIN site s ON s.id=a.site_id AND s.deleted_at IS NULL
-            WHERE a.id=$1 AND a.site_id=$2 AND a.deleted_at IS NULL FOR SHARE OF a`,
+            WHERE a.id=$1 AND a.site_id=$2 AND a.deleted_at IS NULL AND a.undone_at IS NULL FOR SHARE OF a`,
           [assetId, site],
         );
         const asset = found.rows[0];

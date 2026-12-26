@@ -304,7 +304,7 @@ const RECORD_NOW_SQL = {
         'make', a.make, 'model', a.model, 'serial_number', a.serial_number,
         'installed_on', a.installed_on::text, 'field_values', a.field_values
       ) AS values
-    FROM asset a WHERE a.id = $1 AND a.deleted_at IS NULL`,
+    FROM asset a WHERE a.id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL`,
   location: `SELECT l.id, l.site_id, l.code, NULL AS state, l.field_versions,
       jsonb_build_object('name', l.name, 'code', l.code, 'parent_id', l.parent_id) AS values,
       l.name_message_key AS key

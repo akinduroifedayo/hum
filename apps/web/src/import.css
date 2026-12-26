@@ -277,8 +277,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
 .import-actions:empty {
   display: none;
+}
+.import-kept {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-kept li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-md);
 }
 
 .import-notes {
@@ -591,6 +609,37 @@
   gap: var(--space-md);
   font-size: 13px;
   line-height: 18px;
+}
+.import-dependents {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-dependents > li {
+  border-block-end: 1px solid var(--border-hairline);
+}
+.import-dependents summary {
+  padding-block: var(--space-md);
+  cursor: pointer;
+}
+.import-dependents summary > span {
+  color: var(--text-secondary);
+}
+.import-dependents summary > strong {
+  margin-inline-end: var(--space-sm);
+}
+.import-dependents ul {
+  display: grid;
+  gap: 2px;
+  max-height: 200px;
+  margin: 0;
+  padding: 0 0 var(--space-md) var(--space-lg);
+  overflow-y: auto;
+  list-style: none;
+}
+.import-dependents .import-file {
+  margin-inline-end: var(--space-sm);
 }
 .at-dialog-body:has(> .import-dialog:empty) {
   display: none;
