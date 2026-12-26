@@ -45,7 +45,9 @@ import { ChoiceRow } from "../work-orders/step-blocks";
 import {
   approvalChange,
   approvalEnd,
-  approvalWho,
+  decisionText,
+  matchedText,
+  readinessText,
   reassignmentText,
 } from "./copy.ts";
 import { type Action, type ApprovalState, canAnswer } from "./store.ts";
@@ -271,7 +273,17 @@ function ConnectedScreen({
   );
 }
 
-function Facts({ item, zone }: { item: ApprovalItem; zone: string }) {
+function Facts({
+  item,
+  zone,
+  admin,
+}: {
+  item: ApprovalItem;
+  zone: string;
+  admin: boolean;
+}) {
+  const match = matchedText(item);
+  const who = item.waits_for;
   const { facts } = item;
   return (
     <>
@@ -325,7 +337,50 @@ function Facts({ item, zone }: { item: ApprovalItem; zone: string }) {
           ].join(" · ")}
         </Line>
       </Panel>
-      {/* Insert matched rule and readiness here when #1488 exposes them. */}
+      <Panel style={styles.card}>
+        <Line heading>
+          {admin && !item.waits_for_me
+            ? t("mobile.approvals.about")
+            : t("mobile.approvals.whyAsked")}
+        </Line>
+        <Line>{item.rule.name}</Line>
+        {match ? <Line>{match}</Line> : null}
+        <Line>
+          {asked(item)} · {timeText(item.asked_at, new Date(), zone)}
+        </Line>
+        {who?.kind === "nobody" ? (
+          <Line amber>{t("mobile.approvals.nobody")}</Line>
+        ) : who ? (
+          <InfoRow
+            plain
+            label={t("mobile.approvals.decider")}
+            detail={
+              who.kind === "person"
+                ? who.name
+                : t("mobile.approvals.role", { role: roleName(who.role) })
+            }
+          />
+        ) : null}
+        {item.backup ? (
+          <InfoRow
+            plain
+            label={t("mobile.approvals.alternate")}
+            detail={item.backup.name}
+          />
+        ) : null}
+      </Panel>
+      <Panel style={styles.card}>
+        <Line heading>{t("mobile.approvals.before")}</Line>
+        {item.readiness.length ? (
+          item.readiness.map((check) => (
+            <Line key={check.check}>{readinessText(check)}</Line>
+          ))
+        ) : (
+          <Line>
+            {t("mobile.work-orders.copy.workOrderCopy.readinessNone")}
+          </Line>
+        )}
+      </Panel>
     </>
   );
 }
@@ -541,7 +596,11 @@ function Detail({
                 </View>
               </Pair>
             ) : null}
-            <Facts item={item} zone={zone} />
+            <Facts
+              item={item}
+              zone={zone}
+              admin={!!queue?.may_see_everyone || !!item.reassign}
+            />
             {state.changed && item.state === "waiting" ? (
               <View accessibilityLiveRegion="polite">
                 {state.changes.length ? (
@@ -589,16 +648,7 @@ function Detail({
                   {item.you.own_request ? (
                     <Line>{t("mobile.approvals.self")}</Line>
                   ) : null}
-                  <Line>
-                    {item.started
-                      ? t("mobile.approvals.late")
-                      : item.facts.urgency === "emergency" &&
-                          item.asked_by.kind !== "agent"
-                        ? t("mobile.approvals.emergencyHold")
-                        : t("mobile.approvals.holdFor", {
-                            who: approvalWho(item, store.personId),
-                          })}
-                  </Line>
+                  <Line>{decisionText(item, store.personId).foot}</Line>
                   <Pair>
                     <View style={styles.grow}>
                       <ItemButton
@@ -751,13 +801,7 @@ function Confirm({
     >
       {reject ? (
         <>
-          <Line>
-            {item.started
-              ? t("mobile.approvals.rejectLate")
-              : t("mobile.approvals.rejectFor", {
-                  who: approvalWho(item, store.personId),
-                })}
-          </Line>
+          <Line>{decisionText(item, store.personId).reject}</Line>
           <Field
             label={t("mobile.approvals.reason")}
             help={t("mobile.approvals.help")}

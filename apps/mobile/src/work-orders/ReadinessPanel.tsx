@@ -23,6 +23,11 @@ import type { WorkTarget } from "./WorkIndex";
 
 /** Wide enough for each check button's words, so they share a width. */
 const buttonWidth = 108;
+interface RowAction {
+  label: string;
+  filled: boolean;
+  onPress: () => void;
+}
 
 /**
  * The readiness checks. `panel` leads while one isn't met, `row` is the
@@ -34,6 +39,7 @@ export function ReadinessPanel({
   kind,
   heading,
   approval,
+  approvalAction,
   checks,
   added,
   target,
@@ -47,6 +53,7 @@ export function ReadinessPanel({
   heading: string | null;
   /** First in the panel while it stops the start. Nobody marks it by hand. */
   approval: ApprovalCheck | null;
+  approvalAction?: RowAction | null;
   checks: readonly CheckLine[];
   /** Who chose the checks, and when. */
   added: readonly string[];
@@ -68,7 +75,11 @@ export function ReadinessPanel({
   const rows = shown.current.map((check) => (
     <CheckRow
       key={check.check}
-      check={check}
+      check={
+        approvalAction?.filled && check.button?.filled
+          ? { ...check, button: { ...check.button, filled: false } }
+          : check
+      }
       onAct={(does) => onAct(check.check, does)}
     >
       {extra(check)}
@@ -135,6 +146,7 @@ export function ReadinessPanel({
           {approval ? (
             <CheckRow
               key="approval"
+              action={approvalAction}
               check={{
                 ...approval,
                 icon: "approval",
@@ -243,16 +255,23 @@ function NoChecks({
 
 function CheckRow({
   check,
+  action,
   onAct,
   children,
 }: {
   check: Omit<CheckLine, "check">;
+  action?: RowAction | null;
   onAct?: (does: NonNullable<CheckLine["button"]>["does"]) => void;
   children?: ReactNode;
 }) {
   const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const { button } = check;
+  const control = action
+    ? { ...action, spoken: action.label }
+    : button
+      ? { ...button, onPress: () => onAct?.(button.does) }
+      : null;
   return (
     <View style={[styles.check, large && styles.checkTall]}>
       <View style={[styles.words, !large && styles.fill]}>
@@ -300,14 +319,14 @@ function CheckRow({
           {children}
         </View>
       </View>
-      {button ? (
+      {control ? (
         <ActionButton
-          label={button.label}
-          spoken={button.spoken}
-          tone={button.filled ? "primary" : "secondary"}
+          label={control.label}
+          spoken={control.spoken}
+          tone={control.filled ? "primary" : "secondary"}
           size="list"
           style={large ? styles.buttonTall : { width: buttonWidth * fontScale }}
-          onPress={() => onAct?.(button.does)}
+          onPress={control.onPress}
         />
       ) : null}
     </View>

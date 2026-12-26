@@ -769,18 +769,6 @@ export function SignedIn({
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
   });
-  const workApprovals = useApprovals({
-    server,
-    token,
-    personId,
-    held,
-    siteId: ready && mayReadRecords && !guest && !role ? siteId : null,
-    online: connection === "online" && !networkDown,
-    syncedAt: profile.syncedAt,
-  });
-  useLayoutEffect(() => {
-    resetApprovals.current = workApprovals?.store.refusedCursors;
-  }, [workApprovals?.store]);
   // Outside agents' proposals (#572), kept here for the Inbox row and badge on every tab.
   const agentProposals = useAgentProposals({
     server,
@@ -1063,6 +1051,19 @@ export function SignedIn({
         : null,
     [server, token, personId, siteId, mayReadRecords, guest],
   );
+  const workApprovals = useApprovals({
+    refreshOrders: approvals?.load,
+    server,
+    token,
+    personId,
+    held,
+    siteId: ready && mayReadRecords && !guest && !role ? siteId : null,
+    online: connection === "online" && !networkDown,
+    syncedAt: profile.syncedAt,
+  });
+  useLayoutEffect(() => {
+    resetApprovals.current = workApprovals?.store.refusedCursors;
+  }, [workApprovals?.store]);
   useEffect(() => () => approvals?.close(), [approvals]);
   // Approvals aren't in sync, so each finished sync reads them again.
   useEffect(() => {

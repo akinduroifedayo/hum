@@ -5,12 +5,19 @@ import {
   type ApprovalItem,
   dayLabel,
   estimatedCostText,
+  readinessCheckLabels,
   roleName,
   siteToday,
   whenParts,
+  workTypeLabels,
 } from "@hum/session";
 
-export function approvalWho(item: ApprovalItem, personId: string) {
+export function decisionText(item: ApprovalItem, personId: string) {
+  if (item.started)
+    return {
+      foot: t("mobile.approvals.late"),
+      reject: t("mobile.approvals.rejectLate"),
+    };
   const { waits_for: primary, backup, you } = item;
   let other: string | undefined;
   if (you.as === "backup") {
@@ -19,9 +26,12 @@ export function approvalWho(item: ApprovalItem, personId: string) {
     else if (primary?.kind === "person" && primary.id !== personId)
       other = primary.name;
   } else if (backup && backup.id !== personId) other = backup.name;
-  return other
-    ? t("mobile.approvals.youOr", { other })
-    : t("mobile.approvals.you");
+  return {
+    foot: other
+      ? t("mobile.approvals.decidePair", { other })
+      : t("mobile.approvals.decideAlone"),
+    reject: t("mobile.approvals.rejectNeutral"),
+  };
 }
 
 export function reassignmentText(item: ApprovalItem, site: string) {
@@ -130,4 +140,46 @@ export function approvalEnd(
         ? t("mobile.approvals.unneededBy", { name, when })
         : t("mobile.approvals.unneededAt", { when });
   }
+}
+
+export function matchedText({ matched, currency }: ApprovalItem) {
+  if (!matched) return null;
+  const { place, work_type, cost_over, work } = matched;
+  const lines: string[] = [];
+  if (work_type) lines.push(workTypeLabels[work_type]);
+  if (place) {
+    const source = place.kind === "asset" ? work.asset : work.location;
+    lines.push(
+      [
+        place.code,
+        place.name,
+        source && source.id !== place.id ? source.name : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+  }
+  if (cost_over !== null) {
+    const limit = estimatedCostText(currency, cost_over);
+    lines.push(
+      work.estimated_cost === null
+        ? t("mobile.approvals.over", { limit })
+        : t("mobile.approvals.matchedCost", {
+            amount: estimatedCostText(currency, work.estimated_cost),
+            limit,
+          }),
+    );
+  }
+  return lines.length ? lines.join(" · ") : t("mobile.approvals.allWork");
+}
+export function readinessText({
+  check,
+  met,
+}: ApprovalItem["readiness"][number]) {
+  return [
+    readinessCheckLabels[check],
+    met
+      ? t("mobile.work-orders.copy.workOrderCopy.met")
+      : t("mobile.work-orders.copy.workOrderCopy.notMet"),
+  ].join(" · ");
 }

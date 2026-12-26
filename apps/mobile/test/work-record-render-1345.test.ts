@@ -31,6 +31,7 @@ import {
   recordBarFit,
 } from "../src/work-orders/record-view.ts";
 import { statusLook } from "../src/work-orders/status-color.ts";
+import { styleOf } from "./draw-part.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -244,6 +245,44 @@ describe("the readiness panel", () => {
     }
   });
 
+  it("keeps Review above the outlined permit at double text size", () => {
+    for (const platform of platforms) {
+      let tapped = false;
+      const drawn = readiness({ platform, fontScale: 2, width: 328 })
+        .show(() =>
+          panel({
+            checks: [{ ...permit, button: { ...permit.button, filled: true } }],
+            approval: {
+              label: "Approval",
+              reason: "Waiting for Sky Reed.",
+              spoken: "Approval. Waiting for Sky Reed.",
+            },
+            approvalAction: {
+              label: "Review",
+              filled: true,
+              onPress: () => {
+                tapped = true;
+              },
+            },
+          }),
+        )
+        .at(-1);
+      assert.ok(drawn);
+      const review = pressing(drawn, "Review");
+      const mark = pressing(drawn, "Mark met, Permit or lockout");
+      assert.ok(at(review).bottom <= at(mark).y);
+      assert.ok(at(review).right <= at(drawn.parts.at(-1) as Part).right);
+      assert.equal(
+        styleOf(review).backgroundColor,
+        humTheme.light.ctaPrimaryBg,
+      );
+      assert.equal(styleOf(mark).backgroundColor, humTheme.light.surface);
+      const tap = review.props.onPress;
+      assert.ok(typeof tap === "function");
+      tap();
+      assert.ok(tapped);
+    }
+  });
   it("puts the approval first, with nothing to mark (#1521)", () => {
     const reason = "Waiting for Grace Mensah since Tue 22 Dec.";
     const drawn = readiness()

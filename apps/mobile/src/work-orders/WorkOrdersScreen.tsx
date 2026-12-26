@@ -564,6 +564,7 @@ export type WorkOrderOpen =
       fromPm?: string;
       returnLabel?: string;
       action?: "hold" | { checklistStep: string };
+      offset?: number;
       /** From the Agent proposals list: scrolled to the tapped proposal (#572). */
       proposalId?: string;
       /** From a kit or shortage on Home: scrolled to the Pick list once it loads. */
@@ -697,7 +698,12 @@ export function NoWorkOrders({
   );
 }
 
+export type OrderReview = {
+  action: (order: string, approval: string) => "review" | "reassign" | null;
+  open: (order: string, approval: string, code: string, offset: number) => void;
+};
 export function WorkOrderScreens({
+  review,
   data,
   open,
   ask,
@@ -711,6 +717,7 @@ export function WorkOrderScreens({
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
+  review?: OrderReview;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
   /** The shell's window over the order page, which draws it for the same reason. */
@@ -785,6 +792,8 @@ export function WorkOrderScreens({
       order={order}
       ask={ask}
       over={over}
+      review={review}
+      offset={open.offset}
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
@@ -853,6 +862,8 @@ export function useRecordArrival(orderId: string, step: { kind: string }) {
 }
 
 function WorkOrderPage({
+  review,
+  offset = 0,
   data,
   order,
   ask,
@@ -874,6 +885,8 @@ function WorkOrderPage({
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
+  review?: OrderReview;
+  offset?: number;
   ask: AskParts | null;
   over: ReactNode;
   fromToday?: true;
@@ -972,7 +985,7 @@ function WorkOrderPage({
   const stepY = useRef(new Map<string, number>());
   const view = useRef({ height: 0, offset: 0, clear: 0, codeBottom: Infinity });
   /** Where the record was read to, so Back from Activity returns there. */
-  const [pageOffset, setPageOffset] = useState(0);
+  const [pageOffset, setPageOffset] = useState(offset);
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
   const reveal = (y: number, height: number) => {
     const bottom =
@@ -2284,6 +2297,9 @@ function WorkOrderPage({
     startLocked: recordBar.primary === "startBlocked",
     parts: Boolean(reservations),
   });
+  const waitingId =
+    order.approval?.state === "waiting" ? order.approval.id : null;
+  const action = waitingId && review?.action(order.id, waitingId);
   const readinessPart = (kind: "panel" | "row" | "section") => (
     <ReadinessPanel
       kind={kind}
@@ -2293,6 +2309,19 @@ function WorkOrderPage({
         approvalStop !== null,
       )}
       approval={approvalCheckOf(order, approvalMoment)}
+      approvalAction={
+        action && waitingId && review
+          ? {
+              label:
+                action === "review"
+                  ? t("mobile.approvals.review")
+                  : t("mobile.approvals.reassignOrder"),
+              filled: action === "review",
+              onPress: () =>
+                review.open(order.id, waitingId, code, view.current.offset),
+            }
+          : null
+      }
       checks={checks}
       added={addedLinesOf(order, checkRows)}
       target={stops.readiness}

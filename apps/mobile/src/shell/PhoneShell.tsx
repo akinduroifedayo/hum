@@ -61,6 +61,11 @@ import {
 } from "../agent-proposals/phone.ts";
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { ApprovalScreen } from "../approvals/ApprovalScreen";
+import {
+  backFromReview,
+  type ReviewOrigin,
+  reviewFromOrder,
+} from "../approvals/review.ts";
 import type { PhoneApprovals } from "../approvals/useApprovals.ts";
 import {
   type AskHum,
@@ -1364,6 +1369,7 @@ function Frame({
     siteId: string;
     detailId?: string | null;
     list?: InboxList | null;
+    origin?: ReviewOrigin;
     fetching?: (RecordRef & { proposalId?: string }) | null;
   } | null>(null);
   const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
@@ -1928,10 +1934,16 @@ function Frame({
       inboxList === "agent_proposals" &&
       inbox.proposals?.queue.state.hidden === false &&
       proposalOfItem(inboxId) !== null);
+  const origin =
+    approvalPage &&
+    activeInboxNav?.origin?.id === inboxId &&
+    activeInboxNav.origin.store === inbox.approvals?.store
+      ? activeInboxNav?.origin
+      : undefined;
   const inboxBack = !inboxDetail
     ? notificationCopy.inbox
     : approvalPage
-      ? t("mobile.approvals.title")
+      ? (origin?.code ?? t("mobile.approvals.title"))
       : proposalOfItem(inboxId) !== null
         ? queueCopy.title
         : inbox.data.review.some((item) => item.id === inboxId)
@@ -1957,6 +1969,12 @@ function Frame({
   const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
     leaveInbox(() => {
+      if (origin)
+        return backFromReview(origin, (page, tab) => {
+          setInboxNav(null);
+          setTab(tab);
+          setWorkOrderOpen(page);
+        });
       if (inboxDetail) {
         if (approvalPage) inbox.approvals?.store.open(null);
         setInboxDetail(null);
@@ -3425,7 +3443,9 @@ function Frame({
                 leave={leaveInbox}
                 id={inboxId}
                 zone={site.time_zone}
-                onOpen={setInboxDetail}
+                onOpen={(detailId) =>
+                  setInboxNav({ siteId: site.id, list: "approvals", detailId })
+                }
                 onOrder={openInboxOrder}
                 onDone={(text) => {
                   showMessage(text);
@@ -4066,6 +4086,27 @@ function Frame({
           key={`work:${site.id}:${presses}`}
           data={workData}
           open={workOrderOpen}
+          review={
+            inboxShown && inbox.approvals && workOrderOpen.kind === "page"
+              ? reviewFromOrder(
+                  inbox.approvals.store,
+                  workOrderOpen,
+                  tab,
+                  leaveInbox,
+                  (detailId, origin) => {
+                    setWorkOrderOpen(null);
+                    if (approvalPage && detailId === inboxId) return;
+                    setInboxNav({
+                      siteId: site.id,
+                      list: "approvals",
+                      detailId,
+                      origin,
+                    });
+                    setTab("inbox");
+                  },
+                )
+              : undefined
+          }
           ask={askParts}
           over={purchaseWindow}
           renderPurchase={

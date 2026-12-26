@@ -14,17 +14,33 @@ export function useApprovals(options: {
   server: string;
   token: string;
   personId: string;
+  refreshOrders: (() => void) | undefined;
   siteId: string | null;
   held: readonly Role[];
   online: boolean;
   syncedAt: number | string | null;
 }) {
-  const { server, token, personId, siteId, held, online, syncedAt } = options;
+  const {
+    server,
+    token,
+    personId,
+    siteId,
+    held,
+    online,
+    syncedAt,
+    refreshOrders,
+  } = options;
   const enabled = held.some((r) => can(r, "decideWorkOrderApproval"));
   const roles = held.join();
   const store = useMemo(
-    () => approvalStore(approvalApi(server, token), siteId ?? "", personId),
-    [server, token, siteId, personId],
+    () =>
+      approvalStore(
+        approvalApi(server, token),
+        siteId ?? "",
+        personId,
+        refreshOrders,
+      ),
+    [server, token, siteId, personId, refreshOrders],
   );
   const queue = useSyncExternalStore(
     store.subscribe,

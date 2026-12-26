@@ -8,11 +8,17 @@ import {
 } from "@hum/session";
 import { approvalApi } from "../src/approvals/api.ts";
 import * as approvalWords from "../src/approvals/copy.ts";
+import {
+  backFromReview,
+  type ReviewOrigin,
+  reviewFromOrder,
+} from "../src/approvals/review.ts";
 import { approvalStore, canAnswer } from "../src/approvals/store.ts";
 import { inboxBadge, waitingRows } from "../src/inbox/notifications.ts";
 import { stage } from "./draw-part.ts";
 import { emptyInbox, NOW, ZONE } from "./inbox-1352.ts";
 import {
+  all,
   button,
   fieldNamed,
   inside,
@@ -53,6 +59,8 @@ function item(id = "a"): ApprovalItem {
     waits_for_me: true,
     version: 7,
     facts_version: `facts-${id}`,
+    matched: null,
+    readiness: [],
     state: "waiting",
     waits_for: { kind: "role", role: "Supervisor" },
     facts: {
@@ -106,7 +114,7 @@ const queue: ApprovalQueue = {
   })),
 };
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
-function setup(admin = false) {
+function setup(admin = false, refresh?: () => void) {
   const calls: { path: string; body: unknown }[] = [];
   const server = {
     get: (id: string): unknown => item(id),
@@ -130,7 +138,7 @@ function setup(admin = false) {
       return result instanceof Response ? result : Response.json(result);
     },
   });
-  const store = approvalStore(api, "site", "me");
+  const store = approvalStore(api, "site", "me", refresh);
   store.setRoles([admin ? "Admin" : "Supervisor"]);
   const close = store.activate();
   store.connect(true);
@@ -361,7 +369,7 @@ for (const platform of ["ios", "android"] as const)
       await tick();
       const page = show();
       words(page, "The seal drips.");
-      words(page, "Nobody can start this until you or Sky Reed approve it.");
+      words(page, "You or Sky Reed decide this one.");
       inside(page);
       for (const label of ["Approve", "Reject…", "Open work order"])
         isTarget(button(page, label), platform);
@@ -379,10 +387,7 @@ for (const platform of ["ios", "android"] as const)
       assert.ok(!pressable(show()).some((p) => p.props.label === "Approve"));
       await store.load();
       tap(button(show(), "Reject…"));
-      words(
-        show(),
-        "It goes back to the planners with your reason. It can’t start until someone changes it and you or Sky Reed approve it.",
-      );
+      words(show(), "It goes back to the planners with your reason.");
       tap(button(show(), "Reject"));
       words(show(), "Write a reason to reject.");
       const draft = `  ${"🧰".repeat(501)}\n`;
@@ -654,12 +659,15 @@ test("429 is a retryable read or an uncertain decision, never a revocation", asy
 
 test("the other approver and the next rule target depend on who is known", () => {
   const row = item();
-  const { approvalWho, reassignmentText } = approvalWords;
+  const { decisionText, reassignmentText } = approvalWords;
   assert.equal(
-    approvalWho({ ...row, you: { ...row.you, as: "backup" } }, "b"),
-    "you or any Supervisor",
+    decisionText({ ...row, you: { ...row.you, as: "backup" } }, "b").foot,
+    "You or any Supervisor decide this one.",
   );
-  assert.equal(approvalWho({ ...row, backup: null }, "me"), "you");
+  assert.equal(
+    decisionText({ ...row, backup: null }, "me").foot,
+    "You decide this one.",
+  );
   const group = reassignmentText(row, "Maple Works");
   assert.equal(group.keep, "Supervisors");
   assert.match(
@@ -730,4 +738,159 @@ test("changes show the refreshed amount and endings use site dates with or witho
     ),
     "The work order was cancelled on Wed 23 Dec, 14:40.",
   );
+});
+
+test("Review comes from this exact queue row, never a barred requester's role", async () => {
+  const { store } = setup();
+  await store.queue();
+  assert.equal(store.review("job-a", "a"), "review");
+  assert.equal(store.review("job-a", "b"), null);
+  for (const admin of [false, true]) {
+    const viewed = setup(admin);
+    viewed.server.list = () => ({
+      ...queue,
+      may_see_everyone: admin,
+      count: 0,
+      items: queue.items.map((row) => ({ ...row, waits_for_me: false })),
+    });
+    await viewed.store.queue();
+    assert.equal(viewed.store.review("job-a", "a"), admin ? "reassign" : null);
+  }
+});
+test("why and readiness are on the saved approval", async () => {
+  const { store, server } = setup();
+  server.get = () => ({
+    ...item(),
+    readiness: [{ check: "parts_kitted", met: false }],
+    matched: {
+      work_type: null,
+      place: null,
+      cost_over: 5000,
+      work: {
+        estimated_cost: 5200,
+        work_type: "corrective",
+        asset: null,
+        location: null,
+      },
+    },
+  });
+  store.open("a");
+  await tick();
+  store.connect(false);
+  const page = screen(store)();
+  words(page, "Why you’re asked");
+  words(page, "Before it can start");
+  words(page, "Parts kitted · Not met");
+  words(page, "$5,200 was over $5,000.");
+});
+
+test("a saved match describes only the rule and work at the time, even for emergency urgency", () => {
+  const row = item();
+  row.facts.urgency = "emergency";
+  assert.equal(
+    approvalWords.decisionText(row, "me").foot,
+    "You or Sky Reed decide this one.",
+  );
+  assert.equal(approvalWords.matchedText(row), null);
+  row.matched = {
+    cost_over: 5000,
+    place: null,
+    work_type: null,
+    work: {
+      estimated_cost: 5200,
+      asset: null,
+      location: null,
+      work_type: "corrective",
+    },
+  };
+  assert.equal(approvalWords.matchedText(row), "$5,200 was over $5,000.");
+});
+
+for (const platform of ["ios", "android"] as const)
+  test(
+    platform +
+      " Review, signal loss, guarded Back and return to the record offset",
+    async () => {
+      const { store, calls } = setup();
+      await store.queue();
+      const visits: ReviewOrigin[] = [];
+      const review = reviewFromOrder(
+        store,
+        { kind: "page", id: "job-a", toPickList: true },
+        "work",
+        (move) => move(),
+        (id, origin) => {
+          assert.equal(id, "a");
+          visits.push(origin);
+        },
+      );
+      review.open("job-a", "a", "WO-30", 294);
+      await tick();
+      const origin = visits[0];
+      assert.ok(origin);
+      const show = screen(store, platform);
+      const page = show();
+      const approve = button(page, "Approve");
+      store.connect(false);
+      tap(approve);
+      words(show(), "No signal");
+      assert.ok(!calls.some((c) => c.body));
+      store.connect(true);
+      await store.load();
+      tap(button(show(), "Reject…"));
+      write(fieldNamed(show(), "Reason"), "Wrong seal");
+      tap(button(show(), "Go back"));
+      const pending: (() => void)[] = [];
+      const returned: unknown[] = [];
+      const bar = stage("shell/PhoneShell.tsx", "InboxBar", {
+        platform,
+        fontScale: 2,
+      })({
+        back: origin.code,
+        title: "Approvals",
+        background: "white",
+        onBack: () =>
+          pending.push(() =>
+            backFromReview(origin, (page, tab) => returned.push(page, tab)),
+          ),
+      });
+      const back = all(bar, "BackControl")[0];
+      assert.ok(back);
+      tap(back);
+      assert.equal(store.state().reason, "Wrong seal");
+      assert.equal(returned.length, 0);
+      pending[0]?.();
+      assert.deepEqual(returned, [
+        { kind: "page", id: "job-a", offset: 294 },
+        "work",
+      ]);
+      assert.equal(store.state().id, null);
+      review.open("job-a", "a", "WO-30", 0);
+      await tick();
+      tap(button(show(), "Next approval"));
+      backFromReview(origin, () => assert.fail("moved to another item"));
+      assert.equal(store.state().id, "b");
+    },
+  );
+test("decisions, refusals and a changed item reread work order approvals", async () => {
+  for (const refusal of [false, true]) {
+    let reads = 0;
+    const { store, server } = setup(false, () => reads++);
+    store.open("a");
+    await tick();
+    const row = store.state().item;
+    assert.ok(row);
+    if (refusal)
+      server.post = async () =>
+        Response.json({ error: "approval_reassigned" }, { status: 409 });
+    await store.send(row, { kind: "reject", reason: "Check seal size" });
+    assert.ok(reads > 0);
+  }
+  let reads = 0;
+  const { store, server } = setup(false, () => reads++);
+  store.open("a");
+  await tick();
+  server.get = () => ({ ...item(), version: 8 });
+  await store.load();
+  assert.equal(reads, 1);
 });

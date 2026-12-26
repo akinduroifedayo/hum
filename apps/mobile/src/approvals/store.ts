@@ -56,6 +56,7 @@ export function approvalStore(
   api: ApprovalApi,
   site: string,
   personId: string,
+  refreshOrders: () => void = () => {},
 ) {
   let roles: string | null = null;
   let admin = false;
@@ -143,11 +144,13 @@ export function approvalStore(
       result.value.scope !== scope ||
       admin !== result.value.may_see_everyone
     ) {
+      if (!state.denied) refreshOrders();
       deny();
       return;
     }
     const rows = result.value;
     if (!rows.available) {
+      if (state.queue) refreshOrders();
       ++itemRead;
       cache.clear();
       set({
@@ -159,6 +162,24 @@ export function approvalStore(
       // An ended approval can still be read after the last rule is switched off.
       if (state.id && !state.item) void load();
       return;
+    }
+    const previous = state.queue;
+    if (previous && previous.scope === rows.scope) {
+      const byOrder = new Map(
+        rows.items.map((row) => [row.work_order.id, row]),
+      );
+      if (
+        previous.items.length !== rows.items.length ||
+        previous.items.some((row) => {
+          const current = byOrder.get(row.work_order.id);
+          return (
+            !current ||
+            current.approval_id !== row.approval_id ||
+            current.waits_for_me !== row.waits_for_me
+          );
+        })
+      )
+        refreshOrders();
     }
     const ids = new Set(rows.items.map((row) => row.approval_id));
     for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
@@ -191,6 +212,7 @@ export function approvalStore(
       return;
     }
     if (result.kind === "refused" || result.value.approval_id !== id) {
+      if (!state.denied) refreshOrders();
       deny();
       return;
     }
@@ -210,6 +232,8 @@ export function approvalStore(
         item.version !== next.version ||
         item.started !== next.started ||
         canAnswer(item) !== canAnswer(next));
+    if (changed || (next.state !== "waiting" && next.state !== item?.state))
+      refreshOrders();
     if (next.state === "waiting") cache.set(id, { ...next, reassign: null });
     else cache.delete(id);
     set({
@@ -316,6 +340,7 @@ export function approvalStore(
                   reason: action.reason.trim(),
                 },
           );
+    if (active && state.online) refreshOrders();
     if (read !== itemRead) {
       if (active && state.id !== id) void queue();
       return false;
@@ -383,6 +408,19 @@ export function approvalStore(
       };
     },
     personId,
+    review(orderId: string, id: string): "review" | "reassign" | null {
+      if (!active || !enabled || !state.queue?.available) return null;
+      const row = state.queue.items.find(
+        (row) => row.work_order.id === orderId,
+      );
+      if (row && row.approval_id !== id) return null;
+      if (row?.waits_for_me) return "review";
+      return admin &&
+        state.queue.may_see_everyone &&
+        (row || state.scope === "me")
+        ? "reassign"
+        : null;
+    },
     refusedCursors,
     setRoles,
     connect,

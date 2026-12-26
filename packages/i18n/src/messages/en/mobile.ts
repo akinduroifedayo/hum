@@ -11,12 +11,21 @@ export const mobile = {
     "Rejected. A planner has to submit it again.",
   "mobile.work-orders.approval.rejectedBy": "Rejected by {name}",
   "mobile.work-orders.approval.quoted": "“{reason}”",
-  "mobile.approvals.you": "you",
-  "mobile.approvals.youOr": "you or {other}",
   "mobile.approvals.any": "any {role}",
-  "mobile.approvals.holdFor": "Nobody can start this until {who} approve it.",
-  "mobile.approvals.rejectFor":
-    "It goes back to the planners with your reason. It can’t start until someone changes it and {who} approve it.",
+  "mobile.approvals.decidePair": "You or {other} decide this one.",
+  "mobile.approvals.decideAlone": "You decide this one.",
+  "mobile.approvals.rejectNeutral":
+    "It goes back to the planners with your reason.",
+  "mobile.approvals.whyAsked": "Why you’re asked",
+  "mobile.approvals.about": "About this approval",
+  "mobile.approvals.before": "Before it can start",
+  "mobile.approvals.allWork": "All work orders",
+  "mobile.approvals.over": "Estimated cost over {limit}",
+  "mobile.approvals.matchedCost": "{amount} was over {limit}.",
+  "mobile.approvals.decider": "Approver",
+  "mobile.approvals.alternate": "Backup",
+  "mobile.approvals.review": "Review",
+  "mobile.approvals.reassignOrder": "Reassign",
   "mobile.approvals.unsent":
     "What you typed wasn’t sent. You can copy it before you go on.",
   "mobile.approvals.costBy":
@@ -125,7 +134,6 @@ export const mobile = {
     "Approve and Reject come back when you reconnect.",
   "mobile.approvals.late":
     "Work has started and carries on. Your answer goes on the record.",
-  "mobile.approvals.emergencyHold": "Emergency work can start before approval.",
   "mobile.approvals.reject": "Reject…",
   "mobile.approvals.approve": "Approve",
   "mobile.approvals.barred": "You asked for this, so {name} decides.",
