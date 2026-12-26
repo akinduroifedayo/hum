@@ -59,6 +59,18 @@ test("semicolon and tab files are read, whatever stands inside quotes", () => {
   ]);
 });
 
+test("a quote inside a name is only a character when the separator is found", () => {
+  for (const [text, headers] of [
+    ['Size";Name\n5;Pump\n', ['Size"', "Name"]],
+    ['Bore 2"\tName\n5\tPump\n', ['Bore 2"', "Name"]],
+    ['"Bore 2"", x,y";Name\n5;Pump\n', ['Bore 2", x,y', "Name"]],
+  ] as const) {
+    const got = table(read(text));
+    assert.deepEqual(got.headers, headers);
+    assert.deepEqual(got.rows[0]?.cells, ["5", "Pump"]);
+  }
+});
+
 test("blank lines keep their place in the row numbers and are not records", () => {
   const got = table(read("\n , \nID,Name\n\n1,A\n,,\n2,B\n\n"));
   assert.equal(got.header_row, 3);

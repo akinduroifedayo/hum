@@ -34,6 +34,7 @@ import {
   moveCell,
   sheetLines,
   startMatching,
+  tabLineOf,
   toBase64,
   windowOf,
 } from "../src/import-model.ts";
@@ -204,6 +205,9 @@ describe("the sheet", () => {
     assert.deepEqual(windowOf(0, 400, 2000), { from: 0, to: 20 });
     assert.deepEqual(windowOf(40_000, 400, 2000), { from: 990, to: 1020 });
     assert.deepEqual(windowOf(40_000, 400, 3), { from: 3, to: 3 });
+    assert.equal(tabLineOf(3, 100, windowOf(100, 400, 2000)), 3);
+    assert.equal(tabLineOf(0, 40_010, windowOf(40_010, 400, 2000)), 1001);
+    assert.equal(tabLineOf(1999, 0, windowOf(0, 400, 2000)), 0);
     const at = { line: 0, column: 0 };
     assert.deepEqual(moveCell(at, "ArrowUp", 3, 3), at);
     assert.deepEqual(moveCell(at, "ArrowRight", 3, 3), { line: 0, column: 1 });

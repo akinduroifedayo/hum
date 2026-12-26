@@ -425,12 +425,15 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
     const own = servedRoutes(app).filter(({ path }) =>
       path.startsWith("/api/sites/:siteId/imports"),
     );
-    assert.deepEqual(own.map(({ method, path }) => `${method} ${path}`).sort(), [
-      "GET /api/sites/:siteId/imports",
-      "GET /api/sites/:siteId/imports/:id",
-      "POST /api/sites/:siteId/imports",
-      "POST /api/sites/:siteId/imports/preview",
-    ]);
+    assert.deepEqual(
+      own.map(({ method, path }) => `${method} ${path}`).sort(),
+      [
+        "GET /api/sites/:siteId/imports",
+        "GET /api/sites/:siteId/imports/:id",
+        "POST /api/sites/:siteId/imports",
+        "POST /api/sites/:siteId/imports/preview",
+      ],
+    );
     for (const { method, path } of own)
       for (const verb of method === "GET" ? ["GET", "HEAD"] : [method]) {
         const res = await app.request(`http://hum.test${concrete(path)}`, {

@@ -51,7 +51,10 @@ function decode(bytes: Uint8Array): string | null {
   }
 }
 
-/** The separator the header uses most, outside quotes. A tie is a comma. */
+/**
+ * The separator the header uses most, outside quotes. A tie is a comma. As in
+ * `split`, a quote opens only at the start of a cell.
+ */
 function separatorOf(text: string): string {
   const counts = new Map([
     [",", 0],
@@ -59,12 +62,27 @@ function separatorOf(text: string): string {
     ["\t", 0],
   ]);
   let quoted = false;
+  let start = true;
   let seen = false;
-  for (const char of text) {
-    if (char === '"') quoted = !quoted;
-    else if (quoted) continue;
-    else if ((char === "\n" || char === "\r") && seen) break;
-    else if (counts.has(char)) counts.set(char, (counts.get(char) ?? 0) + 1);
+  for (let at = 0; at < text.length; at++) {
+    const char = text.charAt(at);
+    if (quoted) {
+      if (char !== '"') continue;
+      if (text[at + 1] === '"') at++;
+      else quoted = false;
+      continue;
+    }
+    if (start && char === '"') {
+      quoted = true;
+      start = false;
+      seen = true;
+      continue;
+    }
+    const newline = char === "\n" || char === "\r";
+    if (newline && seen) break;
+    const count = counts.get(char);
+    if (count !== undefined) counts.set(char, count + 1);
+    start = newline || count !== undefined;
     if (char.trim() !== "") seen = true;
   }
   return [...counts].reduce((a, b) => (b[1] > a[1] ? b : a))[0];

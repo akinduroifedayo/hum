@@ -230,6 +230,17 @@ export function windowOf(
   return { from: Math.min(from, to), to };
 }
 
+/** The line Tab reaches: the active one, or the first in view once that isn't drawn. */
+export function tabLineOf(
+  active: number,
+  scrollTop: number,
+  drawn: { from: number; to: number },
+  rowHeight = 40,
+): number {
+  if (active >= drawn.from && active < drawn.to) return active;
+  return Math.min(Math.ceil(scrollTop / rowHeight), drawn.to - 1);
+}
+
 /** Where an arrow key goes from a cell; null when the key doesn't move. */
 export function moveCell(
   at: { line: number; column: number },

@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { moveCell, windowOf } from "../import-model.ts";
+import { moveCell, tabLineOf, windowOf } from "../import-model.ts";
 
 const ROW = 40;
 const HEAD = 64;
@@ -62,6 +62,8 @@ export function RecordGrid({
     line: Math.min(active.line, Math.max(0, lines - 1)),
     column: Math.min(active.column, columns.length - 1),
   };
+
+  const tabLine = tabLineOf(at.line, view.top, { from, to }, ROW);
 
   // The cell an arrow key moved to takes focus once it is drawn.
   useLayoutEffect(() => {
@@ -150,7 +152,7 @@ export function RecordGrid({
                 <td
                   key={column.key}
                   data-cell={`${line}:${i}`}
-                  tabIndex={line === at.line && i === at.column ? 0 : -1}
+                  tabIndex={line === tabLine && i === at.column ? 0 : -1}
                   className={nameOf(column)}
                   style={places[i]}
                   title={column.title?.(line)}
