@@ -2325,7 +2325,6 @@ export const session = {
     one: "Due today · {count} more due or overdue",
     other: "Due today · {count} more due or overdue",
   },
-  "session.notifications.what.estimatedCostChanged": "Estimated cost changed",
   "session.notifications.what.pmWorkOrderCreated": "PM work order created",
   "session.notifications.what.pmWorkOrdersCreated": {
     one: "{count} created today",

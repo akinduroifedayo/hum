@@ -1220,12 +1220,6 @@ export async function applyWorkOrderUpdate(
   if (reason) await setReason(tx, reason);
   const before = plans ? await readWorkPlan(tx.client, id) : null;
   await updateRecord(tx, "work_order", id, next);
-  if ("estimated_cost" in next)
-    await emitEvent(tx, {
-      kind: "estimated_cost_changed",
-      siteId: current.site_id,
-      recordId: id,
-    });
   if (before) await emitPlanChanges(tx, id, before);
   return { row: await readRow(tx.client, id) };
 }

@@ -85,7 +85,6 @@ const eventLabels: Record<NotificationKind, string> = {
   mentioned: t("session.notificationSettings.events.mentioned"),
   work_commented: t("session.notificationSettings.events.commented"),
   work_due: t("session.notificationSettings.events.due"),
-  estimated_cost_changed: t("session.notifications.what.estimatedCostChanged"),
   pm_work_order_created: t("session.notifications.what.pmWorkOrderCreated"),
   pm_work_orders_summary: t("session.notificationSettings.events.pmSummary"),
   home_default_changed: t("session.notifications.what.homeDefaultChanged"),

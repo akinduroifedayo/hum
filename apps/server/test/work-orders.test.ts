@@ -817,19 +817,6 @@ test("estimated cost uses the existing estimate permission and keeps zero, omiss
     null,
   );
 
-  const { rows: events } = await s.h.pool.query(
-    `SELECT changes #> '{0,fields,estimated_cost}' AS cost FROM hum_event
-     WHERE kind = 'estimated_cost_changed' AND record_id = $1 ORDER BY created_at`,
-    [order.id],
-  );
-  assert.deepEqual(
-    events.map((entry) => entry.cost),
-    [
-      { before: null, after: 0 },
-      { before: 0, after: 438.27 },
-      { before: 438.27, after: null },
-    ],
-  );
   const audit = await s.call(
     "Manager",
     "GET",
