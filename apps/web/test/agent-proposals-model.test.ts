@@ -27,6 +27,7 @@ import {
   makesRecord,
   mayReadProposals,
   mergeNote,
+  moveBlock,
   nextAfter,
   type ProposalPick,
   priorityChange,
@@ -1250,4 +1251,29 @@ it("limits status edits to the available moves and sends just the chosen move’
     confirmEnabled({ ...v, move: { ...move, blocked: null } }, true, base),
     true,
   );
+});
+
+it("clears the waiting note and enables Confirm after the permit is met during review (#1474)", () => {
+  const reason =
+    "A person must meet the permit or lockout check before work starts.";
+  const move: NonNullable<AgentProposalView["move"]> = {
+    targets: ["in_progress"],
+    reasons: [],
+    blocked_code: "work_order_permit_not_met",
+    blocked: reason,
+    returned: reason,
+  };
+  const pick = { choices: {}, drafts: null, urgency: null };
+  const proposal = view({ kind: "status_move", move, rows: [] });
+  assert.deepEqual(moveBlock(proposal.move), {
+    reason,
+    wait: "Waits for the permit or lockout check",
+  });
+  assert.equal(confirmEnabled(proposal, true, pick), false);
+  const resolved = {
+    ...proposal,
+    move: { ...move, blocked: null, blocked_code: undefined },
+  };
+  assert.equal(moveBlock(resolved.move), null);
+  assert.equal(confirmEnabled(resolved, true, pick), true);
 });

@@ -53,6 +53,7 @@ import {
   isEmptyValue,
   keyOffNote,
   mergeNote,
+  moveBlock,
   moveNeedsReason,
   type ProposalPick,
   priorityChange,
@@ -147,6 +148,7 @@ export function ProposalBlock({
   const pick: ProposalPick = { choices, drafts, urgency };
   const kind = tableKind(view);
   const deciding = mode.kind === "decide";
+  const block = moveBlock(view.move);
   const mayConfirm = deciding && !busy && confirmEnabled(view, online, pick);
   const decision = triageDecisionOf(view);
   const needsUrgency = proposalNeedsUrgency(view.kind, decision);
@@ -321,10 +323,10 @@ export function ProposalBlock({
           </span>
         </p>
       ) : null}
-      {view.move?.blocked || view.move?.returned ? (
+      {block ? (
         <p className="inbox-note is-amber">
           <Icon id="alert" size={16} />
-          <span>{view.move.blocked ?? view.move.returned}</span>
+          <span>{block.reason}</span>
         </p>
       ) : null}
       {deciding && stale ? (
@@ -639,7 +641,7 @@ export function ProposalBlock({
           )}
           <span className="ap-small ap-marker">
             <Icon id="information" size={14} />
-            {copy.nothingSaved}
+            {!drafts && block ? block.wait : copy.nothingSaved}
           </span>
         </footer>
       ) : mode.kind === "offline" ? (

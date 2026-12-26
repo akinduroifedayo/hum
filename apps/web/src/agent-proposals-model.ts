@@ -385,6 +385,46 @@ export function queueChange(row: AgentProposalQueueRow) {
     : whatChanges(row.fields, row.kind, row.meter_name);
 }
 
+export function moveBlock(move: AgentProposalView["move"]) {
+  if (!move?.blocked) return null;
+  return { reason: move.blocked, wait: moveWait(move.blocked_code) };
+}
+
+function moveWait(code?: string): string {
+  switch (code) {
+    case "work_order_permit_not_met":
+      return t("web.statusMove.permit");
+    case "checklist_not_signed":
+      return t("web.statusMove.signoff");
+    case "work_order_closeout_no_checklist":
+    case "work_order_closeout_incomplete":
+    case "work_order_closeout_unconfirmed":
+      return t("web.statusMove.closeout");
+    case "work_order_needs_schedule":
+    case "work_order_schedule_incomplete":
+      return t("web.statusMove.scheduleWait");
+    case "work_order_media_uploading":
+      return t("web.statusMove.media");
+    case "work_order_not_assigned":
+      return t("web.statusMove.assignment");
+    case "work_order_checkpoints_undecided":
+      return t("web.statusMove.checkpoints");
+    case "role_refused":
+      return t("web.statusMove.access");
+    case "work_order_move_invalid":
+    case "work_order_status_changed":
+    case "work_order_locked":
+      return t("web.statusMove.changed");
+    case "work_order_hold_changed":
+    case "work_order_hold_reason_invalid":
+      return t("web.statusMove.holdWait");
+    case "work_order_reason_required":
+      return t("web.statusMove.reasonWait");
+    default:
+      return t("web.statusMove.review");
+  }
+}
+
 export function moveNeedsReason(
   view: AgentProposalView,
   to: Typed | undefined,

@@ -1159,7 +1159,7 @@ async function moveView(
   );
   const message = (error: string) =>
     String(shapeKeyError(409, { error }).message);
-  let blocked: string | null = null;
+  let blockedCode: string | null = null;
   if (row.status === "waiting" && !row.pending && access.mayDecide) {
     const check = (tx: ActorTx) =>
       dryRun(tx, () =>
@@ -1176,7 +1176,7 @@ async function moveView(
       "release" in db
         ? await check({ client: db, actor: person })
         : await withActor(db, person, check);
-    if ("error" in tried) blocked = message(tried.error);
+    if ("error" in tried) blockedCode = tried.error;
   }
   return {
     targets,
@@ -1185,7 +1185,8 @@ async function moveView(
       name: r.name,
       active: !r.retired_at,
     })),
-    blocked,
+    blocked: blockedCode ? message(blockedCode) : null,
+    ...(blockedCode ? { blocked_code: blockedCode } : {}),
     returned: row.returned_as ? message(row.returned_as) : null,
   };
 }

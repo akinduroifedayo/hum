@@ -72,6 +72,8 @@ Send `POST /api/work-orders/:id/:move` with `X-Hum-Request-Id`. The MCP tool `pr
 
 For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,status_move`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
 
+On a status proposal, `move.blocked` gives the current reason Confirm is unavailable and `move.blocked_code` identifies the failed check. When that check passes, `blocked` is null and the code is absent. `move.returned` records why the last confirmation returned to the queue when Undo expired. It can remain after the check passes.
+
 ## Error codes
 
 | Code | Message |

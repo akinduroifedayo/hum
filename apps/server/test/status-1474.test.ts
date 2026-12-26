@@ -7,10 +7,10 @@ import {
   AGENT_WRITES_HEADER,
   type AgentKind,
   AUDIT_SOURCES_HEADER,
-  type AuditEntryView,
   agentWrites,
   auditSources,
   parseAgentDetail,
+  parseAgentProposalAnswer,
   parseAgentProposalDetail,
   parseAgentProposalQueue,
   parseAgentWithKey,
@@ -31,8 +31,21 @@ import {
 } from "./sync-harness.ts";
 
 type Headers = Record<string, string>;
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
+
+function record(value: unknown): Record<string, unknown> {
+  assert.ok(value && typeof value === "object" && !Array.isArray(value));
+  return value as Record<string, unknown>;
+}
+
+function rows(value: unknown) {
+  assert.ok(Array.isArray(value));
+  return value.map(record);
+}
+
+function textField(value: unknown) {
+  assert.ok(typeof value === "string");
+  return value;
+}
 
 const ENV = { incoming: { socket: { remoteAddress: "192.0.2.10" } } };
 const NEW_CLIENT = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
@@ -72,7 +85,7 @@ describe("work order status from a key (#1474)", () => {
     const text = await res.text();
     return {
       status: res.status,
-      body: (text ? JSON.parse(text) : null) as Answer,
+      body: text ? record(JSON.parse(text)) : null,
     };
   }
 
@@ -107,7 +120,6 @@ describe("work order status from a key (#1474)", () => {
       on,
     });
 
-  /** One JSON-RPC tool call over the MCP endpoint. */
   async function tool(name: string, args: object, headers: Headers) {
     const res = await app.request(
       "http://hum.test/api/mcp",
@@ -132,11 +144,12 @@ describe("work order status from a key (#1474)", () => {
       .split("\n")
       .find((line) => line.startsWith("data: {"));
     assert.ok(data, `no MCP answer, status ${res.status}`);
-    const { result } = JSON.parse(data.slice(6));
-    return {
-      isError: result.isError as boolean,
-      body: JSON.parse(result.content[0].text) as Answer,
-    };
+    const result = record(record(JSON.parse(data.slice(6))).result);
+    assert.ok(!result.isError, JSON.stringify(result.content));
+    const [content] = rows(result.content);
+    assert.ok(content);
+    assert.equal(content.type, "text");
+    return { body: JSON.parse(textField(content.text)) as unknown };
   }
 
   async function view(id: string, name = "Tess") {
@@ -232,7 +245,7 @@ describe("work order status from a key (#1474)", () => {
       },
     );
     assert.equal(made.status, 201, JSON.stringify(made.body));
-    return made.body.work_order.id as string;
+    return textField(record(made.body?.work_order).id);
   };
   const move = (
     id: string,
@@ -263,7 +276,7 @@ describe("work order status from a key (#1474)", () => {
       `/api/sites/${north}/audit?record=${id}&table=work_order`,
     );
     assert.equal(res.status, 200);
-    return (res.body.entries as AuditEntryView[]).filter(
+    return rows(res.body?.entries).filter(
       (e) => e.table === "work_order" && e.recordId === id,
     );
   };
@@ -273,7 +286,7 @@ describe("work order status from a key (#1474)", () => {
     await grant("Watch", "planWorkOrders");
     const sent = await move(id, "plan", "to_plan", "Watch");
     assert.equal(sent.status, 202, JSON.stringify(sent.body));
-    const p = sent.body.proposal.id;
+    const p = parseAgentProposalAnswer(sent.body).proposal.id;
     assert.equal((await view(p, "Tess")).may_decide, false);
     assert.equal((await confirm(p)).status, 403);
     assert.equal((await confirm(p, {}, "Priya")).status, 200);
@@ -314,7 +327,7 @@ describe("work order status from a key (#1474)", () => {
       404,
     );
     assert.equal(
-      (await move(id, "start", "to_plan")).body.error,
+      (await move(id, "start", "to_plan")).body?.error,
       "work_order_move_invalid",
     );
     assert.equal((await move(id, "plan", "approved")).status, 400);
@@ -336,7 +349,9 @@ describe("work order status from a key (#1474)", () => {
   });
   it("edits only to an eligible move and hides new proposals and grants from a readings-only client", async () => {
     const id = await order();
-    const p = (await move(id, "plan", "to_plan", "Watch")).body.proposal.id;
+    const p = parseAgentProposalAnswer(
+      (await move(id, "plan", "to_plan", "Watch")).body,
+    ).proposal.id;
     const old = { ...as("Priya"), [AGENT_WRITES_HEADER]: "meter_reading" };
     const path = `/api/sites/${north}/agent-proposals`;
     const queue = async (headers: Headers) =>
@@ -385,7 +400,9 @@ describe("work order status from a key (#1474)", () => {
   it("does not borrow the confirmer’s role when the program loses its own during Undo", async () => {
     await addProgram("Roster", ["Planner"]);
     const id = await order();
-    const p = (await move(id, "plan", "to_plan", "Roster")).body.proposal.id;
+    const p = parseAgentProposalAnswer(
+      (await move(id, "plan", "to_plan", "Roster")).body,
+    ).proposal.id;
     assert.equal((await confirm(p, {}, "Priya")).status, 200);
     const member = await h.pool.query(
       "SELECT id FROM site_member WHERE person_id=$1 AND site_id=$2",
@@ -403,7 +420,9 @@ describe("work order status from a key (#1474)", () => {
   });
   it("rechecks changes while waiting and returns the proposal with a reason", async () => {
     const id = await order();
-    const p = (await move(id, "plan", "to_plan", "Watch")).body.proposal.id;
+    const p = parseAgentProposalAnswer(
+      (await move(id, "plan", "to_plan", "Watch")).body,
+    ).proposal.id;
     assert.equal((await confirm(p, {}, "Priya")).status, 200);
     assert.equal(
       (
@@ -434,19 +453,20 @@ describe("work order status from a key (#1474)", () => {
     };
     const send = () => tool("propose_work_order_status", args, as("Logbook"));
     const answer = await send();
-    assert.ok(answer.body.proposal, JSON.stringify(answer));
     assert.deepEqual(await send(), answer);
-    const p = answer.body.proposal.id;
+    const p = parseAgentProposalAnswer(answer.body).proposal.id;
     const path = `/api/agents/${programs.get("Logbook")}`;
     const detail = await call(ada, "GET", path);
     await call(ada, "PUT", `${path}/read-only`, { on: true });
     assert.equal(
-      (await move(id, "plan", "to_plan", "Logbook")).body.error,
+      (await move(id, "plan", "to_plan", "Logbook")).body?.error,
       "agent_read_only",
     );
-    await call(ada, "POST", `${path}/keys/${detail.body.keys[0].id}/revoke`);
+    const [key] = parseAgentDetail(detail.body).keys;
+    assert.ok(key);
+    await call(ada, "POST", `${path}/keys/${key.id}/revoke`);
     assert.equal(
-      (await move(id, "plan", "to_plan", "Logbook")).body.error,
+      (await move(id, "plan", "to_plan", "Logbook")).body?.error,
       "key_refused",
     );
     assert.equal((await confirm(p, {}, "Priya")).status, 200);
@@ -495,7 +515,7 @@ describe("work order status from a key (#1474)", () => {
     assert.equal(entry?.source, "Integration");
     assert.deepEqual(entry?.underGrant, ["Move a work order’s status"]);
     assert.equal(
-      (await move(id, "schedule", "planned")).body.error,
+      (await move(id, "schedule", "planned")).body?.error,
       "work_order_needs_schedule",
     );
     await readyToSchedule(h.pool, h.admin, id);
@@ -508,7 +528,10 @@ describe("work order status from a key (#1474)", () => {
     };
     const mcp = () => tool("propose_work_order_status", args, as("Shift Log"));
     const result = await mcp();
-    assert.ok(result.body.written, JSON.stringify(result));
+    assert.equal(
+      parseAgentWrittenAnswer(result.body).written.work_order_id,
+      id,
+    );
     assert.deepEqual(await mcp(), result);
     assert.equal((await move(id, "start", "scheduled")).status, 200);
     assert.equal(
@@ -536,7 +559,7 @@ describe("work order status from a key (#1474)", () => {
     );
     assert.equal(await status(id), "in_progress");
     assert.equal(
-      (await move(id, "complete", "in_progress")).body.error,
+      (await move(id, "complete", "in_progress")).body?.error,
       "work_order_closeout_incomplete",
     );
     await noCloseOutRequired(h.pool, north);
@@ -566,15 +589,17 @@ describe("work order status from a key (#1474)", () => {
     if (!rules.rowCount) await noCloseOutRequired(h.pool, north);
     const path = `/api/work-orders/${id}`;
     const permit = `${path}/readiness/permit_or_lockout`;
-    const p = (await move(id, "start", "scheduled", "Crew")).body.proposal.id;
+    const p = parseAgentProposalAnswer(
+      (await move(id, "start", "scheduled", "Crew")).body,
+    ).proposal.id;
     assert.equal(
       (await call(as("Priya"), "PUT", permit, { applies: true })).status,
       200,
     );
     const refuse = await move(id, "start", "scheduled");
-    assert.equal(refuse.body.error, "work_order_permit_not_met");
-    assert.match(refuse.body.message, /permit/);
-    assert.equal((await confirm(p)).body.error, refuse.body.error);
+    assert.equal(refuse.body?.error, "work_order_permit_not_met");
+    assert.match(textField(refuse.body?.message), /permit/);
+    assert.equal((await confirm(p)).body?.error, refuse.body?.error);
     const mark = (by: string, met: boolean) =>
       call(as(by), "POST", `${permit}/mark`, { met, note: null });
     assert.equal((await mark("Shift Log", true)).status, 403);
@@ -583,8 +608,15 @@ describe("work order status from a key (#1474)", () => {
     assert.equal((await mark("Tess", false)).status, 200);
     await pastUndo();
     assert.equal(await status(id), "scheduled");
-    assert.match((await view(p)).move?.returned ?? "", /permit/);
+    const blocked = (await view(p)).move;
+    assert.equal(blocked?.blocked_code, "work_order_permit_not_met");
+    assert.match(blocked?.blocked ?? "", /permit/);
+    assert.equal(blocked?.returned, blocked?.blocked);
     await mark("Tess", true);
+    const resolved = (await view(p)).move;
+    assert.equal(resolved?.blocked, null);
+    assert.equal(resolved?.blocked_code, undefined);
+    assert.equal(resolved?.returned, blocked?.returned);
     assert.equal((await confirm(p)).status, 200);
     await pastUndo();
     assert.equal(await status(id), "in_progress");
@@ -593,7 +625,7 @@ describe("work order status from a key (#1474)", () => {
     });
     assert.equal(assign.status, 200, JSON.stringify(assign.body));
     assert.equal(
-      (await move(id, "complete", "in_progress", "Crew")).body.error,
+      (await move(id, "complete", "in_progress", "Crew")).body?.error,
       "work_order_not_assigned",
     );
     const step = await call(as("Priya"), "POST", `${path}/checklist/steps`, {
@@ -604,18 +636,20 @@ describe("work order status from a key (#1474)", () => {
     assert.equal(step.status, 201, JSON.stringify(step.body));
     const complete = () => move(id, "complete", "in_progress");
     assert.equal(
-      (await complete()).body.error,
+      (await complete()).body?.error,
       "work_order_closeout_incomplete",
     );
+    const [guard] = rows(step.body?.steps);
+    assert.ok(guard);
     await call(as("Tess"), "POST", `${path}/checklist/results`, {
       id: randomUUID(),
-      step_id: step.body.steps[0].id,
+      step_id: textField(guard.id),
       outcome: "pass",
     });
     await addProgram("Review", ["Supervisor"]);
     for (const by of ["Review", "Shift Log"])
       assert.equal(
-        (await move(id, "complete", "in_progress", by)).body.error,
+        (await move(id, "complete", "in_progress", by)).body?.error,
         "checklist_not_signed",
       );
     assert.equal(await status(id), "in_progress");

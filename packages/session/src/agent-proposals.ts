@@ -487,6 +487,7 @@ export interface AgentProposalView {
     targets: WorkOrderStatus[];
     reasons: { key: string; name: string; active: boolean }[];
     blocked: string | null;
+    blocked_code?: string;
     returned: string | null;
   };
   id: string;
@@ -1736,6 +1737,9 @@ function readMove(value: unknown, path: string) {
       };
     }),
     blocked: nullable(m.blocked, (v) => str(v, path)),
+    ...(m.blocked_code === undefined
+      ? {}
+      : { blocked_code: str(m.blocked_code, path) }),
     returned: nullable(m.returned, (v) => str(v, path)),
   };
 }

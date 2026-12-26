@@ -3,6 +3,18 @@ import type { Catalog } from "../../index.ts";
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
+  "web.statusMove.permit": "Waits for the permit or lockout check",
+  "web.statusMove.signoff": "Waits for checklist sign-off",
+  "web.statusMove.closeout": "Waits for close-out",
+  "web.statusMove.scheduleWait": "Needs a day and shift",
+  "web.statusMove.media": "Waits for uploads",
+  "web.statusMove.assignment": "Needs an assignment",
+  "web.statusMove.checkpoints": "Waits for checkpoint decisions",
+  "web.statusMove.access": "Needs permission",
+  "web.statusMove.changed": "Review the changed status",
+  "web.statusMove.holdWait": "Check the hold",
+  "web.statusMove.reasonWait": "Needs a reason",
+  "web.statusMove.review": "Review the work order",
   "web.statusMove.plan": "Plan it",
   "web.statusMove.schedule": "Schedule it",
   "web.statusMove.start": "Start it",
