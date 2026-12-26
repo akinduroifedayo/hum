@@ -2134,6 +2134,90 @@ test("a full export says which renamed ID column the Admin confirmed, and leaves
   assert.doesNotMatch(JSON.stringify(before), /confirmed_id_column/);
 });
 
+test("a full export says which source each file of a joint import was from, and leaves older imports as they were", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Kiln Yard", [])).id;
+  const docks = await importCsv(
+    h,
+    token,
+    site,
+    "location",
+    "docks.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+    ],
+    [["L1", "Dock"]],
+  );
+  const file = (
+    file_name: string,
+    rows: readonly string[],
+    continues: string | null,
+  ) => ({
+    file_name,
+    file: Buffer.from(rows.join("\n")).toString("base64"),
+    sources: [
+      {
+        sheet: null,
+        header_row: 1,
+        mappings: [{ kind: "location", columns: [null, "name"], identify: 0 }],
+        continues,
+      },
+    ],
+  });
+  const gates = await importFiles(h, token, site, {
+    files: [file("gates.csv", ["Key,Title", "L1,Gate"], null)],
+  });
+  const joint = await importFiles(h, token, site, {
+    files: [
+      file(
+        "gates.csv",
+        ["Key,Title", "L1,Gate II", "L2,Lodge"],
+        gates.report.id,
+      ),
+      file("docks.csv", ["ID,Name", "L1,Dock II", "L2,Yard"], docks.report.id),
+    ],
+  });
+  const page = await make(h, token);
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  const made = unpack(bytes);
+  t.after(made.remove);
+  const batches = new Map(
+    (await sameAsStored(h, made, "import_batch")).map((b) => [b.id, b]),
+  );
+  const firsts = (id: string) =>
+    batches
+      .get(id)
+      ?.sources?.map((s: Record<string, unknown>) => [s.name, s.first_import]);
+  assert.equal(firsts(docks.report.id), undefined);
+  assert.deepEqual(firsts(gates.report.id), [["gates.csv", null]]);
+  assert.deepEqual(firsts(joint.report.id), [
+    ["gates.csv", gates.report.id],
+    ["docks.csv", docks.report.id],
+  ]);
+  assert.deepEqual(batches.get(joint.report.id)?.sources, joint.report.sources);
+  assert.deepEqual(batches.get(joint.report.id)?.continues, {
+    location: [docks.report.id, gates.report.id].sort(),
+  });
+  const rows = (await sameAsStored(h, made, "import_batch_row")).filter(
+    (r) => r.batch_id === joint.report.id,
+  );
+  assert.deepEqual(
+    rows
+      .map((r) => [r.origins[0].source, r.source_id, r.result])
+      .sort((a, b) => (`${a}` < `${b}` ? -1 : 1)),
+    [
+      ["docks.csv", "L1", "refreshed"],
+      ["docks.csv", "L2", "new"],
+      ["gates.csv", "L1", "refreshed"],
+      ["gates.csv", "L2", "new"],
+    ],
+  );
+  assert.equal(new Set(rows.map((r) => r.record_id)).size, 4);
+});
+
 test("an export after an import is undone holds what it removed, what it kept and why", async (t) => {
   const h = await startSyncHarness();
   t.after(() => h.close());

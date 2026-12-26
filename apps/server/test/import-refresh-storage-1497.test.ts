@@ -1864,6 +1864,79 @@ describe("importing again (#1497)", () => {
         );
       }
 
+      /** Whether both plants' files of these kinds have an earlier import to name. */
+      known(kinds: readonly string[]) {
+        return ["Plant A", "Plant B"].every((source) =>
+          kinds.every((kind) => this.#last.get(`${source}:${kind}`)?.length),
+        );
+      }
+
+      /** Both plants' files in one import, which the model takes one after the other. */
+      async loadBoth(
+        sets: Record<"Plant A" | "Plant B", Set>,
+        turned: boolean,
+      ) {
+        const plants = ["Plant A", "Plant B"] as const;
+        const files = plants.flatMap((source) =>
+          this.#files(source, sets[source]).map((f) => ({
+            ...f,
+            file_name: `${source} ${f.file_name}`,
+          })),
+        );
+        if (turned) files.reverse();
+        const seen = await see(...files);
+        if (seen.body.error === "no_shared_ids") return null;
+        assert.equal(seen.status, 200, JSON.stringify(seen.body));
+        const shown = parseImportPreview(seen.body);
+        const said = plants.map((source) => {
+          const loaded = this.model.load(
+            source,
+            true,
+            this.#rows(sets[source]),
+            h.admin,
+          );
+          assert.ok(loaded.kind === "imported");
+          return { source, loaded };
+        });
+        const of = (source: string) =>
+          shown.outcomes.flatMap((o, at) =>
+            o.origins?.[0]?.source.startsWith(source) ? [{ ...o, at }] : [],
+          );
+        for (const { source, loaded } of said)
+          assert.deepEqual(
+            of(source).map((o) => o.result),
+            loaded.outcomes.map((o) => WORD[o.kind]),
+          );
+        assert.deepEqual(
+          shown.missing.map((m) => m.id).sort(),
+          said
+            .flatMap(({ source, loaded }) =>
+              loaded.missing.filter(
+                (id) => this.model.get(id).attributes.kind in sets[source],
+              ),
+            )
+            .map((id) => this.#hum(id).id)
+            .sort(),
+        );
+        const sent = await confirm(files, shown.digest);
+        if (sent.body.error === "nothing_new") {
+          for (const { loaded } of said.toReversed())
+            this.model.undo(loaded.batch, h.admin);
+          return null;
+        }
+        assert.equal(sent.status, 201, JSON.stringify(sent.body));
+        const report = parseImportReport(sent.body);
+        for (const { source, loaded } of said)
+          for (const [i, o] of loaded.outcomes.entries()) {
+            const row = report.outcomes[of(source)[i]?.at ?? -1];
+            if (o.kind !== "new") continue;
+            assert.ok(row?.record_id && row.kind);
+            this.ids.set(o.id, { kind: row.kind, id: row.record_id });
+          }
+        await this.same();
+        return { batches: said.map(({ loaded }) => loaded.batch), report };
+      }
+
       async load(set: Set, source = "Plant A") {
         const files = this.#files(source, set);
         const seen = await see(...files);
@@ -1884,19 +1957,11 @@ describe("importing again (#1497)", () => {
         );
         const loaded = this.model.load(source, true, this.#rows(set), h.admin);
         assert.ok(loaded.kind === "imported");
-        const word = {
-          new: "new",
-          refreshed: "refreshed",
-          matched: "no_change",
-          skipped: "skipped",
-          "left out": "left_out",
-          error: "error",
-        } as const;
         assert.deepEqual(
           shown.outcomes.map((o) => [o.source_id, o.result]),
           loaded.outcomes.map((o, i) => [
             [...(set.location ?? []), ...(set.asset ?? [])][i]?.id,
-            word[o.kind],
+            WORD[o.kind],
           ]),
         );
         const kinds = Object.keys(set);
@@ -1945,7 +2010,7 @@ describe("importing again (#1497)", () => {
           this.#last.set(key, [...(this.#last.get(key) ?? []), report.id]);
         }
         await this.same();
-        return { batch: loaded.batch, report };
+        return { batches: [loaded.batch], report };
       }
 
       async edit(
@@ -1983,20 +2048,25 @@ describe("importing again (#1497)", () => {
         await retire(this.#hum(id).id);
       }
 
-      async undo(done: { batch: number; report: ImportReport }) {
-        const said = this.model.undo(done.batch, h.admin);
+      async undo(done: { batches: number[]; report: ImportReport }) {
+        const kept: number[] = [];
+        for (const batch of done.batches.toReversed()) {
+          const said = this.model.undo(batch, h.admin);
+          assert.ok(said.kind === "undone");
+          kept.push(...said.kept);
+        }
         const path = `${imports()}/${done.report.id}/undo`;
         const plan = parseImportUndo(await ok(ada, "GET", path));
-        assert.ok(plan.state === "ready" && said.kind === "undone");
+        assert.ok(plan.state === "ready");
         const report = parseImportReport(
           await ok(ada, "POST", path, { digest: plan.digest }),
         );
         assert.deepEqual(
           report.kept.map((k) => k.id).sort(),
-          said.kept.map((id) => this.#hum(id).id).sort(),
+          kept.map((id) => this.#hum(id).id).sort(),
         );
         for (const [key, ids] of this.#last)
-          if (said.kept.length === 0)
+          if (kept.length === 0)
             this.#last.set(
               key,
               ids.filter((id) => id !== done.report.id),
@@ -2040,6 +2110,14 @@ describe("importing again (#1497)", () => {
       }
     }
 
+    const WORD = {
+      new: "new",
+      refreshed: "refreshed",
+      matched: "no_change",
+      skipped: "skipped",
+      "left out": "left_out",
+      error: "error",
+    } as const;
     const EDITOR = {
       person: "person",
       "accepted proposal": "proposal",
@@ -2134,6 +2212,29 @@ describe("importing again (#1497)", () => {
       await pair.load(file(" IV"), "Plant B");
     });
 
+    it("two sources in one import are each their own", async () => {
+      const pair = new Pair(true);
+      const file = (suffix: string, last: string) => ({
+        location: [L("L1", `Hall${suffix}`), L(last, "Annex", "L1")],
+        asset: [A("A1", `Press${suffix}`), A(last, "Pump", { place: last })],
+      });
+      await pair.load(file("", "N1"), "Plant A");
+      await pair.load(file("", "N1"), "Plant B");
+      await pair.edit(pair.find("Plant B", "A1"), "person", "Press by hand");
+      for (const [turned, last] of [
+        [false, "N2"],
+        [true, "N3"],
+      ] as const)
+        assert.ok(
+          await pair.loadBoth(
+            { "Plant A": file(` ${last}`, last), "Plant B": file(" II", last) },
+            turned,
+          ),
+        );
+      await pair.load(file(" IV", "N1"), "Plant A");
+      await pair.load(file(" IV", "N3"), "Plant B");
+    });
+
     it("what an undo kept is hidden, and the next import brings it back", async () => {
       const pair = new Pair(false);
       const file = (suffix: string) => ({
@@ -2216,8 +2317,16 @@ describe("importing again (#1497)", () => {
               seen.set("edit", (seen.get("edit") ?? 0) + 1);
               continue;
             }
-            const loaded = await pair.load(file(), pick(plants));
+            const joint =
+              named && random() < 0.4 && pair.known(["location", "asset"]);
+            const loaded = joint
+              ? await pair.loadBoth(
+                  { "Plant A": file(), "Plant B": file() },
+                  random() < 0.5,
+                )
+              : await pair.load(file(), pick(plants));
             if (!loaded) continue;
+            if (joint) seen.set("joint", (seen.get("joint") ?? 0) + 1);
             for (const o of loaded.report.outcomes)
               seen.set(o.result, (seen.get(o.result) ?? 0) + 1);
             if (loaded.report.counts.refreshed === 0 && random() < 0.4) {
@@ -2250,6 +2359,7 @@ describe("importing again (#1497)", () => {
         "error",
         "edit",
         "undo",
+        "joint",
       ])
         assert.ok((seen.get(what) ?? 0) > 3, `${what}: ${seen.get(what)}`);
     });

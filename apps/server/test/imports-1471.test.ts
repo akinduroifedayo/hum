@@ -1058,20 +1058,21 @@ describe("importing one CSV file by hand (#1471)", () => {
           request("asset", "ID,Name,Location Name\nQ1,Press,Coil Bay\n"),
         );
         const [press] = await atSite("asset");
-        const [hall] = await atSite("location");
+        const [hall, bay] = await atSite("location");
         const send = !multi
           ? request(
               "asset",
               "ID,Name,Location Name,Parent Asset\nQ2,Guard,Coil Bay,\nQ3,Ram,Coil Bay,Press\n",
             )
           : {
+              // Another source's records are found by their Hum codes alone.
               files: [
                 mixed({ source, row: 2 }, { continues: null }),
                 part(
                   "one.csv",
                   request(
                     "asset",
-                    "ID,Name,Location Name\nQ2,Guard,Coil Bay\n",
+                    `ID,Name,Location Name\nQ2,Guard,${bay.code}\n`,
                   ),
                   1,
                   { continues: null },
@@ -1080,7 +1081,7 @@ describe("importing one CSV file by hand (#1471)", () => {
                   "two.csv",
                   request(
                     "asset",
-                    "ID,Name,Location Name,Parent Asset\nQ3,Ram,Coil Bay,Press\n",
+                    `ID,Name,Location Name,Parent Asset\nQ3,Ram,${bay.code},${press.code}\n`,
                   ),
                   1,
                   { continues: null },

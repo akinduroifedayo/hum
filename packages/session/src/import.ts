@@ -43,7 +43,9 @@ interface SourceChoices {
    * Which source the file is from, when the Admin says so: the id of an
    * earlier import from the same one, or null for a source of its own. Left
    * out, Hum goes by the file's columns, and refuses one they don't tie to
-   * a single source once the kind has come in before.
+   * a single source once the kind has come in before. An import of several
+   * sources names the one whose columns the file has, and is refused as
+   * `source_unclear` where they don't tell.
    */
   continues?: string | null;
   /**
@@ -68,6 +70,12 @@ export interface ImportSourceInfo extends SourceChoices {
   header_row: number;
   headers: string[];
   mapping: ImportMapping | null;
+  /**
+   * The first import of the source Hum took this file to be from, null when it
+   * was this one. Not there in an import from before Hum kept it. Files of one
+   * import can be from several sources.
+   */
+  first_import?: string | null;
 }
 
 /** A workbook contributes one source name per sheet, repeated for each mapped kind. */
@@ -772,6 +780,14 @@ function parseBatch(value: unknown, path: string): ImportBatch {
                       source.continues === null
                         ? null
                         : recordId(source.continues, path),
+                  }),
+              ...(source.first_import === undefined
+                ? {}
+                : {
+                    first_import:
+                      source.first_import === null
+                        ? null
+                        : recordId(source.first_import, path),
                   }),
               ...(source.confirmed_id_column === undefined
                 ? {}

@@ -16,12 +16,12 @@ import {
   type ImportKept,
   type ImportKind,
   type ImportMissing,
-  type ImportOutcome,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
   type ImportUndo,
   importFileNames,
+  importKinds,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -34,11 +34,10 @@ import {
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
   editsSince,
-  type ImportRegister,
-  type ImportRegisters,
   lockImported,
   numbersAt,
-  registersOf,
+  type SourcedFile,
+  sourcesFor,
 } from "./import-history.ts";
 import {
   editMatches,
@@ -103,15 +102,19 @@ export interface ImportsService {
   ): Promise<ImportReport | ImportError>;
 }
 
-type Unnumbered<T> = Omit<T, "source_ids" | "unconfirmed" | "edited">;
+type Unnumbered<T> = Omit<T, "source_ids" | "source" | "batch" | "edited">;
 
 /** The site's locations and assets as an import of these kinds finds them, with what an undo hid. */
 async function siteRecords(
   db: Db,
   siteId: string,
-  sources: ImportRegisters,
+  files: readonly SourcedFile[],
+  numbers: Awaited<ReturnType<typeof numbersAt>>,
 ): Promise<SiteRecords> {
-  const { registers } = sources;
+  const sourcesOf = (kind: ImportKind) =>
+    new Set(
+      files.flatMap((f) => (f.mapping.kind === kind ? f.from.source : [])),
+    );
   const locations = await db.query<
     Unnumbered<SiteRecord> & { name_message_key: string | null }
   >(
@@ -119,29 +122,30 @@ async function siteRecords(
      FROM location WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code, id`,
     [siteId],
   );
-  const assets = registers.has("asset")
-    ? await db.query<Unnumbered<SiteAsset>>(
-        `SELECT id, code, name, parent_id, location_id, state = 'retired' AS retired,
+  const assets =
+    sourcesOf("asset").size > 0
+      ? await db.query<Unnumbered<SiteAsset>>(
+          `SELECT id, code, name, parent_id, location_id, state = 'retired' AS retired,
                 serial_number, make, model, installed_on::text AS installed_on,
                 undone_at IS NOT NULL AS undone
          FROM asset WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code, id`,
-        [siteId],
-      )
-    : { rows: [] };
-  const numbers = await numbersAt(db, siteId, sources);
+          [siteId],
+        )
+      : { rows: [] };
   const withEdits = async <T extends { id: string }>(
     kind: ImportKind,
     rows: readonly T[],
   ) => {
     const found = rows.map((row) => ({ ...row, ...numbers(row.id) }));
-    const edits = registers.has(kind)
-      ? await editsSince(
-          db,
-          kind,
-          found.flatMap((r) => (r.source_ids.length > 0 ? [r.id] : [])),
-        )
-      : null;
-    return found.map((r) => ({ ...r, edited: edits?.get(r.id) ?? null }));
+    const sources = sourcesOf(kind);
+    const edits = await editsSince(
+      db,
+      kind,
+      found.flatMap((r) =>
+        r.source !== undefined && sources.has(r.source) ? [r.id] : [],
+      ),
+    );
+    return found.map((r) => ({ ...r, edited: edits.get(r.id) ?? null }));
   };
   return {
     locations: await withEdits(
@@ -157,7 +161,7 @@ async function siteRecords(
 
 interface Planned {
   plan: ImportPlan;
-  registers: ReadonlyMap<ImportKind, ImportRegister>;
+  files: readonly SourcedFile[];
   preview: ImportPreview;
 }
 
@@ -215,61 +219,85 @@ function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
   return answers;
 }
 
+/** Why what the Admin said a file continues can't stand, by the old numbers in it. */
+function unprovenAnswer(
+  files: readonly SourcedFile[],
+  site: SiteRecords,
+  { outcomes }: ImportPlan,
+): ImportRefusal | null {
+  // By kind, then name, so the first refusal is the same in any order.
+  const said = files
+    .flatMap(({ answer, ...f }) => (answer ? [{ ...f, answer }] : []))
+    .sort(
+      (a, b) =>
+        importKinds.indexOf(a.mapping.kind) -
+          importKinds.indexOf(b.mapping.kind) || (a.name < b.name ? -1 : 1),
+    );
+  const numbersIn = (kind: ImportKind, names: ReadonlySet<string>) =>
+    outcomes.flatMap((o) =>
+      o.kind === kind &&
+      o.source_id !== null &&
+      o.origins?.some(({ source }) => names.has(source))
+        ? [{ number: o.source_id, leftOut: o.result === "left_out" }]
+        : [],
+    );
+  const checked = said.map(({ name, mapping, from, answer, ...f }) => {
+    const { kind } = mapping;
+    const given = new Set(
+      site[`${kind}s`].flatMap((r) =>
+        r.source === from.source ? r.source_ids : [],
+      ),
+    );
+    return {
+      ...answer,
+      where: { source: name, kind },
+      shares: numbersIn(kind, answer.files).some((n) => given.has(n.number)),
+      // A number its source didn't give, in a column it never named: a new
+      // record's, or a number of another sort beside a chance match. Only the
+      // Admin can say.
+      unknown:
+        f.confirmed_id_column === mapping.identify
+          ? undefined
+          : numbersIn(kind, new Set([name])).find(
+              (n) => !n.leftOut && !given.has(n.number),
+            )?.number,
+    };
+  });
+  for (const kind of importKinds) {
+    const its = checked.filter((c) => c.where.kind === kind);
+    for (const { batch, shares, where } of its)
+      if (!shares) return { error: "no_shared_ids", batch, ...where };
+    for (const { batch, unproven: heading, unknown: value, where } of its)
+      if (heading !== null && value !== undefined)
+        return {
+          error: "identifier_unconfirmed",
+          batch,
+          heading,
+          value,
+          ...where,
+        };
+  }
+  return null;
+}
+
 async function planFor(
   db: Db,
   siteId: string,
   file: ReadSet,
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
-  const from = await registersOf(db, siteId, file.files);
-  if ("error" in from) return from;
-  const { registers } = from;
-  const site = await siteRecords(db, siteId, from);
-  const initial = planImportSet(file.files, site);
+  const sourced = await sourcesFor(db, siteId, file.files);
+  if ("error" in sourced) return sourced;
+  const { files, history } = sourced;
+  const numbers = await numbersAt(db, siteId, history);
+  const site = await siteRecords(db, siteId, files, numbers);
+  const initial = planImportSet(files, site);
   const placements = resolvePlacements(file, site, initial);
   if (!placements) return { error: "bad_request" };
   const plan = placements.size
-    ? planImportSet(file.files, site, placements)
+    ? planImportSet(files, site, placements)
     : initial;
-  const isIn = (o: ImportOutcome, names: ReadonlySet<string>) =>
-    !!o.origins?.some(({ source }) => names.has(source));
-  for (const [kind, { answers }] of registers) {
-    for (const [{ name }, { batch, numbers, unproven }] of answers)
-      if (
-        !plan.outcomes.some(
-          (o) =>
-            o.kind === kind &&
-            o.source_id !== null &&
-            numbers.has(o.source_id) &&
-            (unproven === null || isIn(o, unproven.files)),
-        )
-      )
-        return { error: "no_shared_ids", batch, source: name, kind };
-    for (const [source, { batch, numbers, unproven }] of answers) {
-      const { name, mapping, confirmed_id_column } = source;
-      if (unproven === null || confirmed_id_column === mapping.identify)
-        continue;
-      // A number its source didn't give, in a column it never named: a new
-      // record's, or a number of another sort beside a chance match. Only the
-      // Admin can say.
-      const unknown = plan.outcomes.find(
-        (o) =>
-          o.kind === kind &&
-          o.source_id !== null &&
-          !numbers.has(o.source_id) &&
-          o.result !== "left_out" &&
-          isIn(o, new Set([name])),
-      );
-      if (unknown?.source_id)
-        return {
-          error: "identifier_unconfirmed",
-          batch,
-          heading: unproven.heading,
-          value: unknown.source_id,
-          source: name,
-          kind,
-        };
-    }
-  }
+  const unproven = unprovenAnswer(files, site, plan);
+  if (unproven) return unproven;
   for (const o of file.omitted.sort((a, b) =>
     (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
   )) {
@@ -289,7 +317,7 @@ async function planFor(
     .digest("hex");
   return {
     plan,
-    registers,
+    files,
     preview: {
       ...(plan.outcomes.some((o) => o.reason?.code === "location_missing")
         ? {
@@ -548,7 +576,7 @@ async function writeImport(
   site: { id: string; organisation_id: string },
   id: string,
   file: ReadSet,
-  { plan, registers, preview }: Planned,
+  { plan, files, preview }: Planned,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
   if (!role) throw new PlanRefused();
@@ -573,11 +601,35 @@ async function writeImport(
     kind,
     file_name: file.file_name,
     headers: JSON.stringify(first.table.headers),
-    sources: file.sources ? JSON.stringify(file.sources) : null,
+    sources: file.sources
+      ? JSON.stringify(
+          file.sources.map((source) => {
+            const from = files.find(
+              (f) =>
+                f.name === source.name &&
+                f.mapping.kind === source.mapping?.kind,
+            )?.from;
+            return from
+              ? { ...source, first_import: from.source || null }
+              : source;
+          }),
+        )
+      : null,
     columns: JSON.stringify(columns),
     identify,
     continues: JSON.stringify(
-      Object.fromEntries([...registers].map(([k, { first }]) => [k, first])),
+      Object.fromEntries(
+        files.map(({ mapping: { kind } }) => [
+          kind,
+          [
+            ...new Set(
+              files.flatMap((f) =>
+                f.mapping.kind === kind && f.from.source ? f.from.source : [],
+              ),
+            ),
+          ].sort(),
+        ]),
+      ),
     ),
     digest: preview.digest,
   });

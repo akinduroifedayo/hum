@@ -763,7 +763,7 @@ describe("confirming a renamed ID column (#1497)", () => {
               await refused(files, noneShared("b.csv", 2));
       });
 
-      it("beside a shared number and a new one, it is unknown until confirmed, then judged as before", async () => {
+      it("beside a shared number and a new one, it is unknown until confirmed, then new, as alone", async () => {
         const { x, y } = await sources();
         const rows = "L1,Kiln Hall\n1,Tank Farm II\n2,Gate\nN9,Annex\n";
         for (const files of orders(a, b(rows, x.id, {})))
@@ -773,14 +773,15 @@ describe("confirming a renamed ID column (#1497)", () => {
           assert.deepEqual(results(await preview(...files)), [
             ["L1", "no_change", null],
             ["L2", "no_change", null],
-            ["1", "error", "source_unconfirmed"],
-            ["2", "no_change", null],
+            ["1", "new", null],
+            ["2", "new", null],
             ["N9", "new", null],
           ]);
+        assert.equal((await preview(b(rows, x.id, yes))).counts.new, 3);
         const was = await total("location");
         const report = await run(...(sent[0] ?? []));
-        assert.equal(report.counts.new, 1);
-        assert.equal(await total("location"), was + 1);
+        assert.equal(report.counts.new, 3);
+        assert.equal(await total("location"), was + 3);
         assert.equal(await nameOf("location", idOf(y, "1")), "Tank Farm");
       });
 
@@ -789,8 +790,11 @@ describe("confirming a renamed ID column (#1497)", () => {
         const rows = "L1,Kiln Hall\n1,Tank Farm\n2,Gate\n";
         for (const files of orders(a, b(rows, x.id, {})))
           await refused(files, unconfirmed("b.csv", "location", "1"));
-        for (const files of orders(a, b(rows, x.id, yes)))
-          assert.equal((await preview(...files)).counts.no_change, 4);
+        for (const files of [
+          ...orders(a, b(rows, x.id, yes)),
+          [b(rows, x.id, yes)],
+        ])
+          assert.equal((await preview(...files)).counts.new, 2);
       });
     });
 

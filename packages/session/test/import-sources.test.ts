@@ -62,6 +62,16 @@ test("a source without a confirmed ID column reads as it did", () => {
     assert.deepEqual(read(sent), sent);
 });
 
+test("an import's source keeps the first import it was from", () => {
+  for (const first_import of [FIRST, null])
+    for (const choice of [{}, { continues: null }, { continues: FIRST }]) {
+      const sent = { ...source, ...choice, first_import };
+      assert.deepEqual(read(sent), sent);
+    }
+  for (const first_import of ["", "1", 7, true])
+    assert.throws(() => read({ ...source, first_import }));
+});
+
 test("a confirmed ID column that can't be one is refused", () => {
   for (const confirmed_id_column of [null, -1, 0.5, 2, "0", true])
     assert.throws(() =>
