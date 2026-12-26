@@ -48,6 +48,7 @@ import {
   toggleExpanded,
   wholeSiteScope,
 } from "../src/ask/ask-model.ts";
+import { asksNobody } from "./approval-asker.ts";
 import { compareWeight, cssRules, weight } from "./css-rules.ts";
 
 const src = new URL("../src/", import.meta.url);
@@ -1008,6 +1009,7 @@ describe("a draft in the create form", () => {
         setting: null,
         mayOverride: false,
         mayPlanLabour: false,
+        asker: asksNobody,
         mayBuildChecklists: false,
         timeZone: "America/Chicago",
         plan: { shifts: [], crews: [], people: [] },

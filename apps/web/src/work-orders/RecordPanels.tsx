@@ -35,6 +35,10 @@ import {
 import { firstToMark } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useUnsavedDraft } from "../unsaved-draft.ts";
+import {
+  approvalCheckLine,
+  approvalHolds,
+} from "../work-order-approval-model.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   activityNote,
@@ -43,6 +47,7 @@ import {
   type planBlock,
   priorityHeader,
 } from "../work-orders-model.ts";
+import { OrderApproval } from "./OrderApproval.tsx";
 import { finishMark, isLate } from "./queue-groups.ts";
 import { finishWords } from "./row-words.ts";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
@@ -72,6 +77,7 @@ export function RecordTitle({
       <p className="nq-record-meta">
         <span className="nq-code">{codeOf(order)}</span>
         <StatusPill status={order.status} />
+        <OrderApproval order={order} />
         <span className={order.priority === 1 ? "is-first" : undefined}>
           {header.chip}
         </span>
@@ -146,6 +152,8 @@ export interface StartHere {
   action: (describedBy: string | undefined) => ReactNode;
   /** Why it can't be pressed yet, in full, for a screen reader. */
   blockedReason: string | null;
+  /** An approval is the reason, which shows beside the button. */
+  waitsForApproval: boolean;
 }
 
 /** True once work started on the order while its record was on screen. */
@@ -168,6 +176,7 @@ export function ChecksPanel({
   order,
   startable,
   start,
+  note,
   filled,
   bookings,
   onOpenPurchaseOrder,
@@ -184,6 +193,8 @@ export function ChecksPanel({
   /** Starting is this person's next step. */
   startable: boolean;
   start: StartHere | null;
+  /** What emergency work says of its approval. */
+  note: string | null;
   /** The view has its one filled button elsewhere. */
   filled: boolean;
   bookings: WorkOrderDetail["service_bookings"];
@@ -200,7 +211,10 @@ export function ChecksPanel({
 }) {
   const rows = readinessRows(order, may, timeZone);
   const choose = mayChooseChecks(order, may);
-  const unmet = rows.filter((row) => !row.met).length;
+  // The approval is no readiness check: nobody marks it met, and it goes once decided.
+  const held = approvalHolds(order);
+  const total = rows.length + Number(held);
+  const unmet = rows.filter((row) => !row.met).length + Number(held);
   const [open, setOpen] = useState(false);
   const [last, setLast] = useState(unmet);
   const [folding, setFolding] = useState(false);
@@ -217,9 +231,9 @@ export function ChecksPanel({
   }, [folding]);
   const listId = useId();
   const reasonId = useId();
-  if (rows.length === 0 && !choose) return null;
-  const waiting = rows.length > 0 && unmet > 0;
-  const met = rows.length > 0 && unmet === 0;
+  if (total === 0 && !choose) return null;
+  const waiting = unmet > 0;
+  const met = total > 0 && unmet === 0;
   const counted =
     waiting && (order.status === "in_progress" || order.status === "on_hold");
   const headingId = `wo-readiness-${order.id}`;
@@ -248,7 +262,7 @@ export function ChecksPanel({
               <Icon id="check-circle" size={16} />
               {t("web.orderPage.ready")}
             </>
-          ) : waiting && readinessChoiceOpen(order.status) ? (
+          ) : waiting && (held || readinessChoiceOpen(order.status)) ? (
             t("web.orderPage.beforeStart")
           ) : counted ? (
             t("web.orderPage.checksNotMet", { count: unmet })
@@ -256,11 +270,14 @@ export function ChecksPanel({
             readinessCopy.heading
           )}
         </h2>
-        {rows.length > 0 ? (
-          <p className={counted ? "sr-only" : "nq-count"} aria-live="polite">
+        {total > 0 ? (
+          <p
+            className={counted && !held ? "sr-only" : "nq-count"}
+            aria-live="polite"
+          >
             {t("web.orderPage.checksMet", {
-              met: rows.length - unmet,
-              total: rows.length,
+              met: total - unmet,
+              total,
             })}
           </p>
         ) : null}
@@ -288,18 +305,33 @@ export function ChecksPanel({
               {readinessCopy.choose}
             </button>
           ) : null}
-          {start?.action(start.blockedReason ? reasonId : undefined)}
           {start?.blockedReason ? (
-            <p id={reasonId} className="sr-only">
+            <p
+              id={reasonId}
+              className={start.waitsForApproval ? "wo-held" : "sr-only"}
+            >
               {start.blockedReason}
             </p>
           ) : null}
+          {start?.action(start.blockedReason ? reasonId : undefined)}
         </div>
       </div>
-      {rows.length === 0 ? (
+      {note ? <p className="wo-approval-note">{note}</p> : null}
+      {total === 0 ? (
         <p className="nq-none">{t("web.orderPage.noneYet")}</p>
       ) : waiting || open ? (
         <ul id={listId} className="nq-check-list">
+          {held ? (
+            <li data-met="false">
+              <Icon id="approval" size={18} />
+              <strong>{t("web.workOrderApproval.check")}</strong>
+              <div className="nq-check-why">
+                <span className="nq-check-state">
+                  {approvalCheckLine(order, timeZone)}
+                </span>
+              </div>
+            </li>
+          ) : null}
           {rows.map((row, index) => {
             const marked = Boolean(order.readiness[index]?.marked_at);
             const permit = row.check === "permit_or_lockout";

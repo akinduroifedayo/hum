@@ -16,6 +16,7 @@ import {
   type WorkOrder,
 } from "@hum/session";
 import { readinessCopy as words } from "./readiness-copy.ts";
+import { approvalHeldReason } from "./work-order-approval-model.ts";
 
 /**
  * Readiness on the web work order page (#159): the line beside the status,
@@ -149,9 +150,12 @@ export type StartPrompt =
   | { kind: "held"; title: string; body: string };
 
 export function startPrompt(
-  order: Pick<WorkOrder, "readiness">,
+  order: Pick<WorkOrder, "readiness" | "status" | "approval">,
   code: string,
 ): StartPrompt {
+  const approval = approvalHeldReason(order);
+  if (approval)
+    return { kind: "held", title: words.startHeldTitle(code), body: approval };
   const start = startReadiness(order.readiness);
   if (start.kind === "ready") return start;
   if (start.kind === "warn")

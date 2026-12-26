@@ -648,6 +648,34 @@ button.reason-name:disabled {
 .approval-name > span {
   color: var(--text-secondary);
 }
+.approval-name > .is-waiting {
+  color: var(--signal-amber-text);
+}
+/* The work whose approvals a switch or a removal ends. */
+.approval-ends {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.approval-ends > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  padding-block: var(--space-sm);
+  font-size: 14px;
+  line-height: 20px;
+}
+.approval-ends > li + li {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.approval-ends-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.approval-ends-keeps {
+  margin: 0;
+}
 .approval-text .approval-warning {
   display: flex;
   gap: 6px;

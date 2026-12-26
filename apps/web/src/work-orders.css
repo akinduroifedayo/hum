@@ -195,6 +195,65 @@
   flex: none;
   margin-top: 1px;
 }
+/* An approval: the stamp and words, never a pill. Amber only while it stops the start. */
+.wo-approval {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  color: var(--text-secondary);
+}
+.wo-approval.is-waiting {
+  color: var(--signal-amber-text);
+}
+.wo-approval > .shell-icon {
+  flex: none;
+}
+.wo-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-sm);
+}
+.nq-approval {
+  justify-self: end;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.wo-approval-note {
+  margin: 0;
+  padding: 0 var(--nq-pad) 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.nq-checks > .wo-approval-note {
+  padding-inline: 0;
+}
+/* Whom a save will ask, above its button. */
+.wo-asks {
+  display: flex;
+  gap: var(--space-sm);
+  color: var(--text-primary);
+}
+.wo-asks > .shell-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+.wk-sheet-foot .wo-asks {
+  margin-block-end: var(--space-md);
+  font-size: 13px;
+  line-height: 18px;
+}
+/* Why the start is locked, beside its button. */
+.wo-held {
+  flex: 0 1 auto;
+  max-width: 44ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
 .wo-table-wrap {
   flex: none;
   scroll-margin-top: var(--space-sm);
@@ -954,6 +1013,13 @@
   color: var(--text-primary);
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+/* An approval's reason is a sentence, so it sits above the button. */
+.wo-bar-lead:has(.wo-permit-link.is-reason) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wo-permit-link.is-reason {
+  font-weight: 500;
 }
 .wo-permit-link svg {
   flex-shrink: 0;

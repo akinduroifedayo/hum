@@ -39,6 +39,11 @@ import {
   typedCost,
   type WorkOrderForm,
 } from "../work-orders-model.ts";
+import {
+  type ApprovalAsker,
+  ApprovalAskLine,
+  useApprovalAsk,
+} from "./ApprovalAsk.tsx";
 import { type Shared, useSend } from "./useSend.ts";
 
 export function LabourFields({
@@ -121,8 +126,12 @@ export function EstimateSheet({
   mayEdit,
   currency,
   readSuggestion,
+  asker,
+  started,
   ...shared
 }: Shared & {
+  asker: ApprovalAsker;
+  started: boolean;
   order: WorkOrder;
   /** Can turn false while the sheet is open: someone closed the work order, or the role went. */
   mayEdit: boolean;
@@ -156,6 +165,13 @@ export function EstimateSheet({
   const changes = draftChanges(form, initial);
   if (cost !== (initial.estimated_cost ?? null)) changes.estimated_cost = cost;
   const changed = Object.keys(changes).length > 0;
+  const asks = useApprovalAsk({
+    asker,
+    order: initial,
+    started,
+    work: { ...initial, estimated_cost: cost ?? null },
+    emergency: initial.urgency === "emergency",
+  });
   const { hours, headcount, labour_override } = formProblems(form, true);
   const problems = tried ? { hours, headcount, labour_override } : {};
 
@@ -211,22 +227,27 @@ export function EstimateSheet({
         if (!busy) shared.onClose();
       }}
       footer={
-        <div className="wk-row-actions">
-          <Secondary
-            busy={busy}
-            onClick={shared.onClose}
-            label={words.cancel}
-          />
-          <button
-            type="submit"
-            form={formId}
-            className="hum-btn hum-btn--primary"
-            disabled={busy || !mayEdit || !shared.online}
-            aria-busy={busy || undefined}
-          >
-            {busy ? words.saving : words.saveChanges}
-          </button>
-        </div>
+        <>
+          <div role="status">
+            {asks ? <ApprovalAskLine line={asks} /> : null}
+          </div>
+          <div className="wk-row-actions">
+            <Secondary
+              busy={busy}
+              onClick={shared.onClose}
+              label={words.cancel}
+            />
+            <button
+              type="submit"
+              form={formId}
+              className="hum-btn hum-btn--primary"
+              disabled={busy || !mayEdit || !shared.online}
+              aria-busy={busy || undefined}
+            >
+              {busy ? words.saving : words.saveChanges}
+            </button>
+          </div>
+        </>
       }
     >
       <form
