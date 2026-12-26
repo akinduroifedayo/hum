@@ -11,11 +11,7 @@ import {
   type Role,
 } from "@hum/session";
 import { createAgentsService } from "../src/agents.ts";
-import {
-  createAiGateway,
-  createAiService,
-  loadAiConfig,
-} from "../src/ai.ts";
+import { createAiGateway, createAiService, loadAiConfig } from "../src/ai.ts";
 import { createAiAcceptance } from "../src/ai-acceptance.ts";
 import { createApp } from "../src/app.ts";
 import { createAssetTypesService } from "../src/asset-types.ts";
@@ -169,7 +165,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     );
     const extra = name === "get_part_costs" ? ["asset_id"] : [];
     const query = new URLSearchParams(
-      [...required, ...extra].map((arg) => [
+      [...required, ...extra].map((arg): [string, string] => [
         name === "list_people" ? "site" : arg,
         value(arg),
       ]),
@@ -420,7 +416,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
           `${read.name} ${why}: person ${byHand.status}, key ${byKey.status} ${JSON.stringify(byKey.body).slice(0, 160)}`,
         );
       if (byHand.status === 404) absent.push(read.name);
-      else if (byHand.status !== 200) return say("needs a call a person can make");
+      else if (byHand.status !== 200)
+        return say("needs a call a person can make");
       if (byKey.status !== byHand.status) return say("refuses the key");
       if (byTool.status !== 200 || byTool.isError !== byKey.status >= 400)
         return say("answers its tool otherwise");
@@ -489,12 +486,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     };
 
     const quiet = await addAgent("Quiet Reader", sites);
-    await made(
-      ada,
-      `/api/agents/${quiet.id}/read-only`,
-      { on: true },
-      "PUT",
-    );
+    await made(ada, `/api/agents/${quiet.id}/read-only`, { on: true }, "PUT");
     assert.deepEqual(await answers(quiet.headers), new Set([200]));
 
     const helper = await addAgent("Omar's Helper", sites, sponsor);
