@@ -91,6 +91,12 @@ export async function seedQuiet(
       "INSERT INTO mail_delivery(id,site_id,event,recipient_address) VALUES(gen_random_uuid(),$1,'invite','mill@example.test')",
       [site],
     );
+    // One the mail server had not answered yet.
+    await db.query(
+      `INSERT INTO mail_delivery(id,site_id,event,recipient_address,outcome,attempt_count,last_attempt_at)
+       VALUES(gen_random_uuid(),$1,'invite','furnace@example.test','sent',1,now())`,
+      [site],
+    );
     await db.query(
       `INSERT INTO audit_export(site_id,person_id,filter,with_emails,entry_count,state,finished_at,expires_at)
        VALUES ($1,$2,'{}',false,0,'preparing',null,null),
@@ -172,7 +178,8 @@ export async function assertQuiet(pool: Pool, realGateway?: AiGateway) {
       : "SELECT FROM site_ai_setting WHERE mode<>'off'",
     "SELECT FROM site_mail_setting WHERE deleted_at IS NULL",
     "SELECT FROM audit_export WHERE state='preparing' OR expires_at>now()",
-    "SELECT FROM mail_delivery WHERE outcome IS DISTINCT FROM 'not_sent'",
+    "SELECT FROM mail_delivery WHERE attempt_count=0 AND outcome IS DISTINCT FROM 'not_sent'",
+    "SELECT FROM mail_delivery WHERE attempt_count>0 AND (outcome,failure_reason,may_have_left) IS DISTINCT FROM ('failed'::text,'interrupted'::text,true)",
     "SELECT FROM report_schedule WHERE next_run_at IS NOT NULL",
     "SELECT FROM hum_event WHERE dispatched_at IS NULL",
     "SELECT FROM login WHERE link_kind IS NOT NULL OR link_hash IS NOT NULL",

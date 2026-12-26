@@ -44,8 +44,8 @@ test("settlement only changes pending work and active credentials", async (t) =>
     hum_event: ["dispatched_at", [null], [past]],
     mail_delivery: [
       "outcome",
-      [null],
-      ["sent", "delivered", "failed", "not_sent"],
+      [null, "sent"],
+      ["delivered", "failed", "not_sent"],
     ],
     agent_proposal: ["pending", ["confirm", "reject"], [null]],
     report_schedule: [
@@ -110,6 +110,22 @@ test("settlement only changes pending work and active credentials", async (t) =>
     if (mismatch.rowCount) wrong.push(name);
   }
 
+  const mail = await c.query(
+    `SELECT original->>'outcome' AS was, jsonb_object_agg(now.key, now.value) AS became
+     FROM mail_delivery m, jsonb_each(to_jsonb(m)-'original') now
+     WHERE now.value IS DISTINCT FROM original->now.key GROUP BY 1 ORDER BY 1`,
+  );
+  assert.deepEqual(mail.rows, [
+    {
+      was: "sent",
+      became: {
+        outcome: "failed",
+        failure_reason: "interrupted",
+        may_have_left: true,
+      },
+    },
+    { was: null, became: { outcome: "not_sent" } },
+  ]);
   const updated = await c.query(
     `SELECT n FROM pm p LEFT JOIN pm_interval_look l ON p.id=l.pm_id LEFT JOIN look_before b ON p.id=b.pm_id WHERE to_jsonb(l) IS DISTINCT FROM to_jsonb(b) ORDER BY n`,
   );

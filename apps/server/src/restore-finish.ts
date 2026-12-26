@@ -151,6 +151,8 @@ export async function settle(
   await c.query(`
     UPDATE hum_event SET dispatched_at=now() WHERE dispatched_at IS NULL;
     UPDATE mail_delivery SET outcome='not_sent' WHERE outcome IS NULL;
+    -- 'sent' is a send that had no answer yet, as the dispatcher settles one.
+    UPDATE mail_delivery SET outcome='failed',failure_reason='interrupted',may_have_left=true WHERE outcome='sent';
     UPDATE audit_export SET state='ready',finished_at=coalesce(finished_at,now()),expires_at=least(expires_at,now())
       WHERE state='preparing' OR (state='ready' AND expires_at>now());
     UPDATE report_export SET state='cancelled',finished_at=now() WHERE state='preparing';
