@@ -509,8 +509,8 @@ async function applyEntry(
   else await actAs(tx, held, action, { siteId: site, madeAt });
   const before =
     kind === "edit"
-      ? await tx.client.query<{ mentions: CommentMention[] }>(
-          "SELECT mentions FROM comment_version WHERE comment_id = $1 ORDER BY number DESC LIMIT 1",
+      ? await tx.client.query<{ id: string; mentions: CommentMention[] }>(
+          "SELECT id, mentions FROM comment_version WHERE comment_id = $1 ORDER BY number DESC LIMIT 1",
           [commentKey],
         )
       : null;
@@ -535,12 +535,18 @@ async function applyEntry(
       offline,
     ],
   );
+  const replaces = before?.rows[0]?.id;
+  const changed = [
+    { table: "comment", id: commentKey },
+    { table: "comment_version", id, ...(replaces && { replaces }) },
+  ];
   if (ref.table === "request" && toRequester && kind !== "withdraw") {
     await emitEvent(tx, {
       kind: "requester_message",
       siteId: site,
       recordId: ref.id,
       payload: { version_id: id },
+      changed,
     });
   }
   // Comments rule 3 and Notifications rule 3: a mention tells who it names,
@@ -566,6 +572,7 @@ async function applyEntry(
           person_ids: personIds,
           crew_ids: crewIds,
         },
+        changed,
       });
     }
     if (kind === "post" && ref.table === "work_order") {
@@ -581,6 +588,7 @@ async function applyEntry(
           comment_id: commentKey,
           skip_person_ids: [...new Set(skip)],
         },
+        changed,
       });
     }
   }

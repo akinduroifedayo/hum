@@ -512,6 +512,7 @@ export function createOpeningBalancesService({
                   bin_id: binRow.id,
                   batch_id: batchId,
                 },
+                changed: [{ table: "part_opening_balance", id: entry.id }],
               });
 
               postedCount += 1;

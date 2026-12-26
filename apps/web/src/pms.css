@@ -1255,7 +1255,9 @@
 .pm-contents-toggle {
   flex-shrink: 0;
   color: var(--tab-current-fg);
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
 }
 .pm-contents-panel {
   display: grid;

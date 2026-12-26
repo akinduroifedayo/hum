@@ -845,7 +845,9 @@ export const UUID_TEXT =
 /**
  * Turns ready events into notifications and marks them dispatched in the
  * same transaction, so a retry after a crash tells nobody twice. Several
- * servers share the work (`SKIP LOCKED`). Returns new notifications that may
+ * servers share the work (`SKIP LOCKED`). The claim is `NO KEY`, so another
+ * reader's row that refers to an event (`./event-readers.ts`) never makes the
+ * dispatcher skip it. Returns new notifications that may
  * push; with a `mailer`, new notifications that may email are queued in the
  * same transaction.
  */
@@ -878,7 +880,7 @@ export async function dispatchEvents(
               actor_person_id, payload, created_at::text AS created_at
        FROM hum_event WHERE dispatched_at IS NULL AND dispatch_after <= now()
        ORDER BY dispatch_after, hum_event.created_at, id LIMIT $1
-       FOR UPDATE SKIP LOCKED`,
+       FOR NO KEY UPDATE SKIP LOCKED`,
       [batch],
     );
     const candidates: PushCandidate[] = [];

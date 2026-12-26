@@ -315,8 +315,12 @@ const base = {
     alert: (title: string, body: string, choices: Choice[]) =>
       asked.push({ title, body, choices }),
   },
-  askRevoke: (name: string, onRevoke: () => void) => {
-    const words = agentsModel.revokeConfirm(name);
+  askRevoke: (
+    name: string,
+    waiting: number | undefined,
+    onRevoke: () => void,
+  ) => {
+    const words = agentsModel.revokeConfirm(name, waiting);
     asked.push({
       title: words.title,
       body: words.body,

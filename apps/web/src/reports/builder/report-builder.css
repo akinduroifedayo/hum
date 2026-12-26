@@ -40,7 +40,9 @@
   background: none;
   color: var(--tab-current-fg);
   font: inherit;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
   text-align: start;
   cursor: pointer;
   transition: transform var(--duration-press) var(--ease-out);
@@ -72,7 +74,7 @@
   background: none;
   color: var(--text-secondary);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
@@ -80,6 +82,7 @@
 .rb-tab[aria-current="page"] {
   background: var(--tab-current-bg);
   color: var(--tab-current-fg);
+  font-weight: 600;
 }
 :is(.rb-text-btn, .rb-icon-btn):disabled {
   color: var(--text-muted);
@@ -593,6 +596,10 @@
   border-bottom: 1px solid var(--border-hairline);
   font-size: 12px;
   text-align: start;
+}
+/* A row that opens keeps the look of the row names around it. */
+.rb-pivot th > .rb-text-btn {
+  font: inherit;
 }
 .rb-pivot td > span {
   display: block;
