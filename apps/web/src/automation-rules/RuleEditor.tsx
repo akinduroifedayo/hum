@@ -375,6 +375,7 @@ export function RuleEditor({
         const made = madeBy(drafted, draft, latest.rules);
         if (!made) {
           setDrafted({ ...drafted, dead: true });
+          setSaid(null);
           stopped(
             failure.error === "draft_decided"
               ? t("web.ruleDraft.decided")

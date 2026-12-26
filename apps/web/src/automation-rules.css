@@ -238,6 +238,13 @@
   flex: none;
   margin-block-start: 2px;
 }
+/* Two buttons beside the title leave it no room on a phone, so they go under it. */
+.automation-head:has(.automation-starts > :nth-child(2)) {
+  flex-wrap: wrap;
+}
+.automation-head:has(.automation-starts > :nth-child(2)) > :first-child {
+  flex: 1 1 200px;
+}
 .automation-starts {
   display: flex;
   flex-wrap: wrap;
