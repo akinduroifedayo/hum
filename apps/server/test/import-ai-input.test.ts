@@ -291,6 +291,18 @@ test("the 21st sheet of a file and every later one send no sample rows", () => {
   ]);
 });
 
+test("a sheet that isn't sent keeps its place and leaves its rows to the others", () => {
+  const long = numbered(30);
+  const input = projectFiles(
+    { sources: [null, long, null, long, null] },
+    { sources: [null] },
+    { sources: [long] },
+  );
+  assert.deepEqual(input.sheets, ["f1s2", "f1s4", "f3s1"]);
+  assert.deepEqual(input.columns, ["f1s2c1", "f1s4c1", "f3s1c1"]);
+  assert.deepEqual(samplesOf(input), [10, 10, 20].map(firstRows));
+});
+
 test("file and sheet names are never read, and repeated ones stay distinct", () => {
   const unread = {
     get(): never {
@@ -503,7 +515,7 @@ test("rows shorter or longer than the headings are read by position", () => {
 test("a malformed table refuses the whole input", () => {
   const good = table(["Status"], ["Open"]);
   for (const bad of [
-    null,
+    undefined,
     [],
     "Status",
     {},

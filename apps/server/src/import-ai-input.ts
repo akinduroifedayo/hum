@@ -84,10 +84,19 @@ const LABEL =
 const ACTION =
   /^\W*(?:(?:first|then|next|finally)\W+)?(?:always|apply|attach|check|clean|close|confirm|connect|disconnect|do not|drain|ensure|fit|inspect|install|isolate|lock|loosen|lubricate|measure|never|notify|open|press|put|record|release|remove|replace|restart|shut|start|stop|switch|tag|test|tighten|turn|vent|verify|wait|wear)\s+\p{L}/u;
 
-/** One file: a workbook's sheets in order, or a CSV's one table. */
+/**
+ * One file: a workbook's sheets in order, or a CSV's one table. A sheet that
+ * isn't sent is null, so the sheets after it keep their ids.
+ */
 export interface ImportAiFile {
-  sources: readonly ImportTable[];
+  sources: readonly (ImportTable | null)[];
 }
+
+/** Ids count from 1, by place: the first file's second sheet is `f1s2`. */
+export const sheetId = (file: number, sheet: number) =>
+  `f${file + 1}s${sheet + 1}`;
+export const columnId = (sheet: string, column: number) =>
+  `${sheet}c${column + 1}`;
 
 /** The fields of each kind of record an import fills, as `importFields` lists them. */
 export type ImportAiVocabulary = Readonly<Record<string, readonly string[]>>;
@@ -263,15 +272,15 @@ function isFile(value: unknown): value is ImportAiFile {
   return (
     isObject(value) &&
     Array.isArray(value.sources) &&
-    value.sources.every(isTable)
+    value.sources.every((source) => source === null || isTable(source))
   );
 }
 
 /** Each sheet's sample rows. The sheets take turns, so a long one can't use up the file's share. */
-function sampleRows(sheets: readonly ImportTable[]): ImportTable["rows"][] {
+function sampleRows(sheets: ImportAiFile["sources"]): ImportTable["rows"][] {
   const turns = sheets
-    .flatMap(({ rows }, sheet) =>
-      rows
+    .flatMap((table, sheet) =>
+      (table?.rows ?? [])
         .filter(({ cells }) => cells.some((cell) => cell.trim() !== ""))
         .slice(0, SAMPLE_ROWS)
         .map((row, turn) => ({ row, sheet, turn })),
@@ -301,11 +310,13 @@ export function importAiInput(
   const packet: string[] = [];
   for (const [fileAt, { sources }] of files.entries()) {
     const samples = sampleRows(sources);
-    for (const [sheetAt, { headers, rows }] of sources.entries()) {
-      const sheet = `f${fileAt + 1}s${sheetAt + 1}`;
+    for (const [sheetAt, table] of sources.entries()) {
+      if (!table) continue;
+      const { headers, rows } = table;
+      const sheet = sheetId(fileAt, sheetAt);
       const before = columns.length;
       for (const [at, source] of headers.entries()) {
-        const id = `${sheet}c${at + 1}`;
+        const id = columnId(sheet, at);
         const header = safeWords(source);
         const cells = rows.map((row) => row.cells[at] ?? "");
         const known =
@@ -362,7 +373,7 @@ export function fitsConfirmedKinds(
   confirmed: ConfirmedKinds,
 ): boolean {
   const sheets = files.flatMap(({ sources }, file) =>
-    sources.map((_, sheet) => `f${file + 1}s${sheet + 1}`),
+    sources.map((_, sheet) => sheetId(file, sheet)),
   );
   return Object.entries(confirmed).every(
     ([sheet, kinds]) =>
