@@ -334,6 +334,7 @@ for (const platform of ["ios", "android"] as const) {
         day: null,
         time: null,
         facts: [],
+        status: null,
         waits: [],
         label: `WO-${id}, Job ${id}`,
       });

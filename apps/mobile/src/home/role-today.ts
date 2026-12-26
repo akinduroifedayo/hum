@@ -33,6 +33,7 @@ import { complianceCopy, rangeText } from "../pm-compliance/copy.ts";
 import { look, PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
 import type { IconName } from "../shell/icons";
+import { type RowState, statusState } from "../work-orders/list.ts";
 import {
   codeOf,
   type PhoneSchedule,
@@ -129,8 +130,10 @@ export interface WorkRow {
   /** Null where another part already says the day. */
   day: string | null;
   time: string | null;
-  /** Its status or place. */
+  /** Its place, where the list holds more than one. */
   facts: string[];
+  /** Said where the list holds work at any stage. */
+  status: RowState | null;
   /** Why it can't start: late, on hold, or the checks still open. */
   waits: string[];
   label: string;
@@ -951,7 +954,7 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       rows: on.sort(byTime).map((o) =>
         workRow(o, {
           time: o.scheduled_start_time,
-          facts: [workOrderStatusLabels[o.status]],
+          status: statusState(o.status),
           waits: [reason(o)],
         }),
       ),
@@ -1016,11 +1019,13 @@ function workRow(
     day = null,
     time = null,
     facts = [],
+    status = null,
     waits = [],
   }: {
     day?: string | null;
     time?: string | null;
     facts?: (string | null)[];
+    status?: RowState | null;
     waits?: (string | null)[];
   },
 ): WorkRow {
@@ -1032,11 +1037,20 @@ function workRow(
     day,
     time,
     facts: facts.filter(said),
+    status,
     waits: waits.filter(said),
   };
   return {
     ...row,
-    label: [row.code, row.title, day, time, ...row.facts, ...row.waits]
+    label: [
+      row.code,
+      row.title,
+      day,
+      time,
+      ...row.facts,
+      status?.label,
+      ...row.waits,
+    ]
       .filter(Boolean)
       .join(", "),
   };

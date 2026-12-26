@@ -256,6 +256,10 @@
     padding-inline: 0;
   }
 }
+.asset-children-table .asset-col-state {
+  /* 12px lead + the 105px "Out of service" with its icon + a gap */
+  width: 132px;
+}
 /* The current crumb keeps its full name; earlier crumbs give way, then the actions wrap. */
 @media (min-width: 641px) {
   .sheet-head.asset-head {

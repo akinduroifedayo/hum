@@ -1725,11 +1725,14 @@ function WorkOrderPage({
         />
       ) : null}
       {source ? (
-        <TextButton
-          align="start"
-          label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
-          onPress={() => onOpen({ kind: "page", id: source.id })}
-        />
+        <View>
+          <TextButton
+            align="start"
+            label={words.followUpOf(codeOf(source), source.title)}
+            onPress={() => onOpen({ kind: "page", id: source.id })}
+          />
+          <StatusChip status={source.status} />
+        </View>
       ) : null}
     </>
   );
@@ -2047,9 +2050,10 @@ function WorkOrderPage({
             <View key={other.id} style={styles.linkRow}>
               <TextButton
                 align="start"
-                label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
+                label={`${codeOf(other)} · ${other.title}`}
                 onPress={() => onOpen({ kind: "page", id: other.id })}
               />
+              <StatusChip status={other.status} />
             </View>
           ))
         ) : (

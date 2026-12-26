@@ -3,7 +3,6 @@ import {
   type AssetRow,
   type AssetType,
   assetFieldsOf,
-  assetStateLabels,
   type CriticalityAnswers,
   formatAssetValue,
   type LabelRef,
@@ -336,11 +335,7 @@ export function AssetRowView({
         {type?.name ?? (row.asset_type_id ? "—" : words.noType)}
       </td>
       <td className="asset-col-state">
-        {path ? (
-          <AssetStatePill state={row.state} />
-        ) : (
-          assetStateLabels[row.state]
-        )}
+        <AssetStatePill state={row.state} />
         {row.has_reading_to_check ? (
           <span className="register-alert">
             <Icon id="warning" size={13} />

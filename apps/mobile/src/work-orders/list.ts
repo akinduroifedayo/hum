@@ -287,9 +287,12 @@ const saysItsStatus = (status: WorkOrderStatus) =>
   status === "on_hold" || status === "in_progress" || status === "complete";
 
 export function rowStateOf(order: Checked): RowState {
-  const { status } = order;
-  const unmet = saysItsStatus(status) ? null : unmetState(order);
-  if (unmet) return unmet;
+  const unmet = saysItsStatus(order.status) ? null : unmetState(order);
+  return unmet ?? statusState(order.status);
+}
+
+/** The status itself, icon and word in one colour. */
+export function statusState(status: WorkOrderStatus): RowState {
   return {
     icon: workOrderStatusIcon[status],
     label: workOrderStatusLabels[status],
@@ -305,7 +308,15 @@ export function rowStateOf(order: Checked): RowState {
 }
 
 export interface ThirdItem {
-  key: "sync" | "hold" | "check" | "stopped" | "plan" | "breakIn" | "unplanned";
+  key:
+    | "sync"
+    | "status"
+    | "hold"
+    | "check"
+    | "stopped"
+    | "plan"
+    | "breakIn"
+    | "unplanned";
   icon?: IconName;
   label: string;
   tone: StateTone | Pill["tone"];

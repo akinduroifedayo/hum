@@ -805,18 +805,19 @@ function WorkOrderRow({
       title={row.title}
       aside={[dated ? row.day : null, row.time].filter(Boolean).join(" · ")}
       where={[unbroken(row.code), ...row.facts].filter(Boolean).join(" · ")}
-      third={
-        row.waits.length > 0
+      third={[
+        ...(row.status ? [{ key: "status" as const, ...row.status }] : []),
+        ...(row.waits.length > 0
           ? [
               {
-                key: "check",
-                icon: "warning",
+                key: "check" as const,
+                icon: "warning" as const,
                 label: row.waits.join(" · "),
-                tone: "amber",
+                tone: "amber" as const,
               },
             ]
-          : []
-      }
+          : []),
+      ]}
       onPress={() => onOpen(row.id)}
     />
   );
