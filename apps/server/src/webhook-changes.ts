@@ -1,4 +1,4 @@
-import { isWorkOrderStatus, workOrderStatuses } from "@hum/session";
+import { isRole, isWorkOrderStatus, workOrderStatuses } from "@hum/session";
 import { SYNC_REGISTRY } from "@hum/sync";
 import type { Pool } from "pg";
 import { commentRecord, readThread } from "./comments.ts";
@@ -53,6 +53,8 @@ export interface ChangeReader {
   site: string;
   /** Reads the site's records; else the account is a Requester there. */
   staff: boolean;
+  /** A guest now, or when the delivery began: they read a job, but not its approval. */
+  guest: boolean;
   event: ReadEvent;
   /** What the event's own record, as the account was just answered it, shows. */
   answer: Rows;
@@ -71,8 +73,17 @@ export interface ChangeReader {
  *   belongs to, shows it.
  * - `purchase`: the account can read the purchase the row belongs to, or each
  *   request in it when an order combines several.
+ * - `approval`: the event is one of a work order's approval, and the account
+ *   reads the site, isn't a guest and has just been answered that work order.
  */
-type Rule = "answer" | "thread" | "agent" | "sync" | "list" | "purchase";
+type Rule =
+  | "answer"
+  | "thread"
+  | "agent"
+  | "sync"
+  | "list"
+  | "purchase"
+  | "approval";
 
 interface Policy {
   rule: Rule;
@@ -128,6 +139,31 @@ export const CHANGE_POLICIES = {
       "decision_reason",
       "closed_as",
       "decided_at",
+    ],
+  },
+  // #1488. What the rule matched, the work it was decided on and whether it was
+  // their own request stay out: they show costs, and who sent a request.
+  work_order_approval: {
+    rule: "approval",
+    columns: [
+      "work_order_id",
+      "rule_id",
+      "rule_name",
+      "state",
+      "end_cause",
+      "approver_person_id",
+      "approver_role",
+      "backup_person_id",
+    ],
+  },
+  work_order_approval_decision: {
+    rule: "approval",
+    columns: [
+      "approval_id",
+      "work_order_id",
+      "decision",
+      "reason",
+      "estimated_cost",
     ],
   },
   site_member: { rule: "agent", columns: ["person_id", "roles", "deleted_at"] },
@@ -696,13 +732,120 @@ async function agentRows(
   return rows.map(({ id }) => id);
 }
 
+/** The events an approval's rows may go with (#1488), and no other. */
+const APPROVAL_KINDS: readonly string[] = [
+  "approval_waiting",
+  "approval_approved",
+  "approval_rejected",
+  "approval_reassigned",
+];
+
+type Check = (value: unknown) => boolean;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isId: Check = (value) => typeof value === "string" && UUID.test(value);
+const isText: Check = (value) => typeof value === "string";
+const isCost: Check = (value) => Number.isFinite(value);
+const oneOf =
+  (...words: string[]): Check =>
+  (value) =>
+    words.some((word) => word === value);
+const orNull =
+  (is: Check): Check =>
+  (value) =>
+    value === null || is(value);
+
+/** What each approval column may hold. Anything else is dropped. */
+const APPROVAL_VALUES: Readonly<
+  Record<
+    (typeof CHANGE_POLICIES)[TableBy<"approval">]["columns"][number],
+    Check
+  >
+> = {
+  work_order_id: isId,
+  rule_id: isId,
+  rule_name: isText,
+  state: oneOf("waiting", "approved", "rejected", "ended"),
+  end_cause: orNull(
+    oneOf(
+      "cancelled",
+      "rule_off",
+      "rule_removed",
+      "site_off",
+      "replaced",
+      "no_longer_needed",
+    ),
+  ),
+  approver_person_id: orNull(isId),
+  approver_role: orNull((value) => typeof value === "string" && isRole(value)),
+  backup_person_id: isId,
+  approval_id: isId,
+  decision: oneOf("approved", "rejected"),
+  reason: orNull(isText),
+  estimated_cost: orNull(isCost),
+};
+
+/**
+ * The approval rows of an approval event. A decision's reason and cost go only
+ * when the work order just answered shows that same decision with them. No
+ * key's answer shows one today.
+ */
+function approvalRows(
+  { event, site, staff, guest, answer }: ChangeReader,
+  table: TableBy<"approval">,
+  ids: readonly string[],
+): Allowed {
+  const order = answer.work_order?.[0];
+  if (
+    !staff ||
+    guest ||
+    event.record_table !== "work_order" ||
+    !APPROVAL_KINDS.includes(event.kind) ||
+    inside(order, "id") !== event.record_id
+  )
+    return new Map();
+  const { columns }: { columns: readonly string[] } = CHANGE_POLICIES[table];
+  const decided = inside(inside(order, "approval"), "decided");
+  return new Map(
+    ids.flatMap((id) => {
+      const [row, ...more] = (event.changes ?? []).filter(
+        (change) => change.table === table && change.record_id === id,
+      );
+      if (!row || more.length > 0 || row.site_id !== site) return [];
+      const { work_order_id, site_id, approval_id } = row.fields;
+      const names = (value: EventChange["fields"][string], own: string) =>
+        value.after === own && (value.before === null || value.before === own);
+      // A decision always names its work order. A later change of an approval
+      // names only what changed.
+      if (!work_order_id && table === "work_order_approval_decision") return [];
+      if (work_order_id && !names(work_order_id, event.record_id)) return [];
+      if (site_id && !names(site_id, site)) return [];
+      const isShown = (field: string) =>
+        isObject(decided) &&
+        isId(decided.approval_id) &&
+        decided.approval_id === approval_id?.after &&
+        (decided[field] ?? null) !== null;
+      const goes: Goes = (field, value) => {
+        if (!columns.includes(field) || !isObject(value)) return false;
+        const is = APPROVAL_VALUES[field as keyof typeof APPROVAL_VALUES];
+        return (
+          is(value.after) &&
+          (value.before === null || is(value.before)) &&
+          ((field !== "reason" && field !== "estimated_cost") || isShown(field))
+        );
+      };
+      return [[id, goes]];
+    }),
+  );
+}
+
 const isUnder = <R extends Rule>(
   table: ChangedTable,
   rule: R,
 ): table is TableBy<R> => CHANGE_POLICIES[table].rule === rule;
 
+type Goes = (field: string, value: unknown) => boolean;
 /** Which columns of each row the account may be told, by row. A row that isn't here is left out. */
-type Allowed = ReadonlyMap<unknown, (field: string) => boolean>;
+type Allowed = ReadonlyMap<unknown, Goes>;
 
 async function allowedIn(
   reader: ChangeReader,
@@ -712,6 +855,7 @@ async function allowedIn(
   bought: ReturnType<typeof purchaseReader>,
 ): Promise<Allowed> {
   const { columns }: Policy = CHANGE_POLICIES[table];
+  if (isUnder(table, "approval")) return approvalRows(reader, table, ids);
   if (isUnder(table, "answer") || isUnder(table, "thread")) {
     const from = isUnder(table, "thread") ? comments : reader.answer;
     // A Requester's answer blanks what they may not see, so a null there says nothing.
@@ -773,7 +917,7 @@ export async function changesFor(
     const goes = allowed.get(table)?.get(record_id);
     if (!goes) return [];
     const kept = Object.entries(fields)
-      .filter(([field]) => goes(field))
+      .filter(([field, value]) => goes(field, value))
       .map(([field, { before, after }]) => [
         field,
         WORK_ORDER_STATUS_FIELDS[table] === field

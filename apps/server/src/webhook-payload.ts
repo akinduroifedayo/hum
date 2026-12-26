@@ -757,6 +757,7 @@ export async function webhookPayload(
     account: accountId,
     site: siteId,
     staff,
+    guest: held.some((roles) => roles.guest === true),
     event,
     answer: shown,
   });
