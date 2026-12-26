@@ -34,8 +34,18 @@ export interface SessionSite {
   roles: Role[];
 }
 
+export const SYNC_IDENTITY_HEADER = "x-hum-sync-identity";
+
+export function isSyncIdentity(value: unknown): value is string {
+  return (
+    typeof value === "string" && /^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(value)
+  );
+}
+
 /** What `GET /api/session` and a successful sign-in answer. */
 export interface SessionView {
+  /** Opaque, person-specific version of the phone's server copy (#1487). */
+  sync_identity?: string;
   person: { id: string; name: string; email: string };
   organisation: { id: string; name: string; units: Units };
   company_role: Role | null;
@@ -95,7 +105,7 @@ export type AuthError =
   | { error: "wrong_details" }
   | { error: "paused" }
   | { error: "signed_out" }
-  | { error: "session_ended" }
+  | { error: "session_ended"; restored?: true }
   /** 401: a guest's access ended, and why (#176). Carries no record content. */
   | { error: "guest_access_ended"; reason: GuestEndReason }
   | { error: "already_set_up" }
@@ -190,11 +200,14 @@ function units(value: unknown, path: string): Units {
 export function parseSessionView(body: unknown): SessionView {
   if (!isObject(body)) throw new SessionViewError("session is not an object");
   const { person, organisation, sites } = body;
+  if (body.sync_identity !== undefined && !isSyncIdentity(body.sync_identity))
+    throw new SessionViewError("sync_identity");
   if (!isObject(person)) throw new SessionViewError("person is missing");
   if (!isObject(organisation))
     throw new SessionViewError("organisation is missing");
   if (!Array.isArray(sites)) throw new SessionViewError("sites is not a list");
   return {
+    ...(body.sync_identity ? { sync_identity: body.sync_identity } : {}),
     person: {
       id: str(person.id, "person.id"),
       name: str(person.name, "person.name"),
@@ -244,8 +257,10 @@ export function parseAuthError(body: unknown): AuthError | null {
     case "wrong_details":
     case "paused":
     case "signed_out":
-    case "session_ended":
     case "already_set_up":
+      return { error: body.error };
+    case "session_ended":
+      if (body.restored === true) return { error: body.error, restored: true };
       return { error: body.error };
     case "guest_access_ended":
       return isGuestEndReason(body.reason)

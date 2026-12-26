@@ -371,7 +371,7 @@ export function SignedIn({
   token: string;
   via: "boot" | "sign-in" | "setup";
   onProfile: (change: (profile: Profile) => Profile) => void;
-  onLost: (error: SessionLoss) => void;
+  onLost: (error: SessionLoss | "restored") => void;
   onSignOut: () => void;
   onDesignTokens: () => void;
 }) {
@@ -461,6 +461,7 @@ export function SignedIn({
     if (wasOffline.current && !networkDown) askAgain.current();
     wasOffline.current = networkDown;
   }, [networkDown]);
+  const syncIdentity = profile.view.sync_identity;
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
 
@@ -504,6 +505,7 @@ export function SignedIn({
     });
     refreshKeptDocuments.current = keptDocuments.refresh;
     const transport = httpTransport({
+      syncIdentity,
       baseUrl: server,
       token: () => token,
       fetch: credentialFetch(server, devBuild),
@@ -517,6 +519,7 @@ export function SignedIn({
     );
     reportSends.current = reports;
     const started = syncLane({
+      syncIdentity: syncIdentity ?? null,
       store: opened,
       transport,
       readPart,
@@ -555,7 +558,7 @@ export function SignedIn({
     function ask() {
       const request = ++sessionRequest;
       return authApi(server)
-        .session(token)
+        .session(token, syncIdentity)
         .then((answer) => {
           if (!live || request < latestSessionAnswer) return;
           latestSessionAnswer = request;
@@ -568,7 +571,11 @@ export function SignedIn({
               answer.error.error === "signed_out")
           ) {
             started.retire();
-            lost(answer.error.error);
+            lost(
+              answer.error.error === "session_ended" && answer.error.restored
+                ? "restored"
+                : answer.error.error,
+            );
           } else if (
             answer.kind === "refused" &&
             answer.error.error === "guest_access_ended"
@@ -625,7 +632,7 @@ export function SignedIn({
       stopHearing();
       opened.close();
     };
-  }, [server, personId, token, via]);
+  }, [server, personId, token, via, syncIdentity]);
 
   const confirmSignOut = () => {
     const leave = () => {

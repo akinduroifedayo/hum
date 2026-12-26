@@ -80,6 +80,7 @@ export class SyncEngine {
    */
   async uploadMedia(signal?: AbortSignal): Promise<boolean> {
     if (!this.media || signal?.aborted) return !signal?.aborted;
+    if (this.store.restorePending()) return false;
     const sent = await uploadMedia(
       this.store,
       this.media.transport,
@@ -98,6 +99,8 @@ export class SyncEngine {
    * push, so nothing steps back to Saved on device (#263).
    */
   async push(signal?: AbortSignal, answering = true): Promise<boolean> {
+    if (signal?.aborted) return false;
+    if (this.store.restorePending() && !(await this.pull(signal))) return false;
     if (signal?.aborted) return false;
     let shown: ("saved_on_device" | "queued")[] = answering ? ["queued"] : [];
     for (;;) {
@@ -167,6 +170,13 @@ export class SyncEngine {
         continue;
       }
       if (signal?.aborted) return false;
+      if (
+        this.store.restorePending() &&
+        !response.sites.every((site) =>
+          response.pages.some((page) => page.site_id === site),
+        )
+      )
+        return false;
       this.store.applyPull(response);
       if (!response.pages.some((p) => p.more)) return true;
     }

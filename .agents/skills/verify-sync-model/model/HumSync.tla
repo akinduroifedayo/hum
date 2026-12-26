@@ -20,6 +20,7 @@ CONSTANTS
 
 \* e1 and k1 are on phone d1, e2 and k2 on phone d2. An e is a record edit; a k is a choice on one clash.
 Changes == CASE Instance = "phones" -> {"e1", "e2"}  \* two phones through faults and restarts
+             [] Instance = "restore" -> {"e1"}      \* one phone returning to an export
              [] Instance = "document_note" -> {"e1"}  \* a queued Needs update note on one phone
              [] Instance = "access" -> {"e1", "k1"}  \* access ends and is restored, roles change
              [] Instance = "clash"  -> {"k1", "k2"}  \* two phones choose on one clash
@@ -39,6 +40,7 @@ Drawn == Instance = "chart"
 Range(s) == {s[i] : i \in 1..Len(s)}
 
 VARIABLES
+  downloading, \* the restored copy still needs a complete initial pull
   gen,        \* person.access_generation
   ended,      \* person.access_ended_at is set
   session,    \* each phone's auth_session: "live" or "ended"
@@ -75,9 +77,10 @@ hum == <<gen, ended, session, role, resolvedBy, queuedAtEnd, gi>>
 rec == <<stored, storedBy, applied, appliedAs, review, storedWhileEnded, discarded>>
 net == <<reqs, pushes>>
 phone == <<signedIn, meta, outbox, st, rcpt, stamp, sending, answering, heard, phase, waitReq, pulled>>
-vars == <<hum, rec, net, phone>>
+vars == <<downloading, hum, rec, net, phone>>
 
 Init ==
+  /\ downloading = (Instance = "restore")
   /\ gen = 0 /\ ended = FALSE /\ session = [d \in Devices |-> "live"]
   /\ role = "edit" /\ resolvedBy = "none" /\ queuedAtEnd = {}
   /\ stored = [c \in Changes |-> "none"] /\ storedBy = [c \in Changes |-> "none"]
@@ -85,8 +88,9 @@ Init ==
   /\ review = [c \in Changes |-> "none"] /\ storedWhileEnded = FALSE
   /\ discarded = [c \in Changes |-> FALSE]
   /\ reqs = <<>> /\ pushes = 0
-  /\ signedIn = [d \in Devices |-> TRUE] /\ meta = [d \in Devices |-> 0]
-  /\ outbox = [d \in Devices |-> <<>>] /\ st = [c \in Changes |-> "none"]
+  /\ signedIn = [d \in Devices |-> Instance # "restore"] /\ meta = [d \in Devices |-> 0]
+  /\ outbox = [d \in Devices |-> IF downloading THEN <<"e1">> ELSE <<>>]
+  /\ st = [c \in Changes |-> IF downloading THEN "queued" ELSE "none"]
   /\ rcpt = [c \in Changes |-> "none"] /\ stamp = [c \in Changes |-> 0]
   /\ sending = [d \in Devices |-> {}] /\ answering = [d \in Devices |-> TRUE]
   /\ heard = [d \in Devices |-> FALSE] /\ phase = [d \in Devices |-> "idle"]
@@ -329,7 +333,7 @@ LaneStarts == \E d \in Devices :
   /\ Drawn => \/ Len(Unsent(d)) > 0 /\ pushes < MaxPushes
               \/ meta[d] # gen
               \/ \E c \in Changes : rcpt[c] = "applied" /\ ~pulled[c]
-  /\ phase' = [phase EXCEPT ![d] = "push"]
+  /\ phase' = [phase EXCEPT ![d] = IF downloading /\ Mutant # "push_first" THEN "pull" ELSE "push"]
   /\ heard' = [heard EXCEPT ![d] = FALSE]
   /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, st, rcpt, stamp, sending, answering, waitReq, pulled>>
 
@@ -415,7 +419,7 @@ PullGetsNoAnswer == \E d \in Devices :
 AppRestarts == \E d \in Devices :
   /\ ~Drawn
   /\ signedIn[d]
-  /\ phase[d] = "wait" \/ \E c \in Changes : Owner(c) = d /\ st[c] = "uploading"
+  /\ phase[d] = "wait" \/ (downloading /\ phase[d] = "pull") \/ \E c \in Changes : Owner(c) = d /\ st[c] = "uploading"
   /\ Reopen(d)
   /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, rcpt, stamp, answering, pulled>>
 
@@ -428,10 +432,10 @@ YouSignIn == \E d \in Devices :
   /\ stamp' = IF Mutant = "restamp_note" THEN [c \in Changes |-> gen] ELSE stamp
   /\ UNCHANGED <<gen, ended, role, resolvedBy, queuedAtEnd, gi, rec, net, meta, outbox, rcpt, answering, pulled>>
 
-Next ==
+NormalStep ==
   \/ YouSave \/ SavedTimerFires \/ LaneStarts \/ LaneSendsBatch \/ LaneEndsPush
   \/ PushAnswered \/ PushSignedOut \/ PushGetsNoAnswer
-  \/ LanePulls \/ PullSignedOut \/ PullGetsNoAnswer \/ AppRestarts \/ YouSignIn
+  \/ PullSignedOut \/ PullGetsNoAnswer \/ AppRestarts \/ YouSignIn
   \/ HumSignsOutPush \/ HumReplaysReceipt \/ HumRollsBackDuplicate \/ HumAppliesEdit \/ HumRefusesEdit
   \/ HumQueuesLateEntry \/ HumSettlesClash \/ HumRefusesSettledFirst \/ HumAnswersPush
   \/ \E c \in Changes : HumDiscardsRefusal(c)
@@ -439,6 +443,15 @@ Next ==
   \/ HumFinalizesAccept \/ HumReopensEntry \/ HumFinalizesReject
   \/ AdminEndsAccess \/ AdminRestoresAccess \/ AdminChangesRole
   \/ HumKeepsForReview \/ PhoneKeepsReviewReceipt
+
+\* The complete download commits before the next push. A timeout or
+\* restart leaves the durable marker alone. Collapse page boundaries.
+Next ==
+  \/ NormalStep /\ UNCHANGED downloading
+  \/ LanePulls /\ downloading' = FALSE
+
+DownloadBeforePush == downloading => pushes = 0
+NeverResentAfterDownload == ~(Instance = "restore" /\ ~downloading /\ rcpt["e1"] = "applied")
 
 Spec == Init /\ [][Next]_vars
 

@@ -78,15 +78,16 @@ Close calls left out, so a change there needs no run:
 Needs Java 11 or later (`JAVA` to pick one). The script downloads TLC 1.7.4 once into `<repo>/.hum/tools/` and checks its SHA-256.
 
 ```sh
-node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on fourteen slices, about 15 minutes, 40 on a busy Mac
+node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on fifteen slices, about 15 minutes, 40 on a busy Mac
 node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each broken variant must break its rule, about 3 minutes
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, about 2 minutes
 ```
 
-Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the summaries on the PR. To rerun one model, pass each of its slices to `--instance`: `phones`, `document_note`, `access`, `clash` and `guest` for `HumSync`, `media` for `HumMedia`, and the eight `pm` slices for `HumPm`. `--mutants` and `--witnesses` always run for all three models. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
+Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the summaries on the PR. To rerun one model, pass each of its slices separately to `--instance`: `restore`, `phones`, `document_note`, `access`, `clash` and `guest` for `HumSync`, `media` for `HumMedia`, and the eight `pm` slices for `HumPm`. `--mutants` and `--witnesses` always run for all three models. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
 
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
+| `restore` | one queued edit after an export restore | sign in again, pull before push, interrupted pull, restart and retry | 2 pushes |
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
 | `document_note` | one offline Needs update note | end and restore access, sign in with the original stamp, retry after a lost response, supervisor review and finalization | 2 pushes |
 | `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize, the author discards a refused edit | 3 pushes |
@@ -106,6 +107,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 
 | Rule (in `HumSync.tla`) | In plain words | Mutant that breaks it |
 | --- | --- | --- |
+| `DownloadBeforePush` | After an export restore no batch leaves until a complete pull. `NeverResentAfterDownload` witnesses an answered retry. Pages, identity comparisons, field conflicts and file selection are tested in code. | `push_first` |
 | `AppliedOnce` | Hum writes each change into its record at most once. | `no_dedupe` |
 | `AppliedThroughReceiptOrReview` | A change is written only on arrival or by an accepted late entry. | `late_applied` |
 | `AppliedUnderAuthor` | Every write of a change is made as its author. | `accept_as_reviewer` |
@@ -195,6 +197,7 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were l
 | --- | --- |
 | `YouSave` | `DeviceStore.enqueue` and `access()` in `packages/sync/src/device/store.ts` (saved_on_device, stamped `Change.access`) |
 | `SavedTimerFires` | `queueSavedSoon` in `apps/mobile/src/sync/lane.ts`, `DeviceStore.queueSaved` |
+| `Init` (restore), `LaneStarts`, `LanePulls` | `syncLane` opens a session with `DeviceStore.beginSession`. After a change of install, `SyncEngine.push` waits for `pull`. Only the last `applyPull` clears `sync_meta.restore_pending`. The model treats all pages as one completed pull and a restart or timeout before the last page as an interrupted pull. |
 | `LaneStarts`, `LaneEndsPush` | `run` in `lane.ts`, `SyncEngine.push` in `packages/sync/src/device/engine.ts` |
 | `LaneSendsBatch` | `SyncEngine.push` (`shown`), `DeviceStore.oldestQueuedPerRecord`, `markUploading` |
 | `PushAnswered` | `DeviceStore.applyReceipts`, then `markQueued` |
@@ -284,7 +287,7 @@ TLC checks the model, not the TypeScript. A passing run says nothing about code 
 
 The document note slice (#1104) treats a stable note ID as edit e1. The mobile document store (`offline-notes.ts`, `document-shelf.ts`, `api.ts`) persists and sends the original generation. A new session must not stamp the draft again. In `apps/server/src/documents.ts` the note ID and the review receipt stand for one stored outcome. The normal sync review decision and Undo window govern publication. `NeverRestoredNoteAccepted` exercises publication after approval. HTTP bodies, origin-site resolution, legacy unstamped clients and file persistence are checked in code tests, not modelled.
 
-Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
+Known behavior the rules allow: a change saved after a restore of access, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 
 The ended guest intake (#177) is modelled for record edits only. A file's create through it keeps the file's metadata as a late entry; no part is taken from an ended session (`EndedUploadsNoPart` in `HumMedia.tla` is unchanged), and an accepted file's bytes go up only after a restore gives the guest a session. Device time past the end (refused) and a stamp the phone never pulled (refused) are endpoint tests (`apps/server/test/late-work-order-entries.test.ts`), as are the database's `hum.review_accept` scoping of accepted entries and the Retired, Complete-unseen and Cancelled-file late reasons.
 

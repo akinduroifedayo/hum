@@ -10,6 +10,7 @@ import type {
   PushResponse,
   Receipt,
 } from "@hum/sync";
+import { SyncEngine } from "@hum/sync/device";
 import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
 import {
   PASSWORD,
@@ -322,5 +323,181 @@ describe("phones after a restore into a new cluster (#1487)", () => {
     await h.pool.query("UPDATE sync_epoch SET id = id");
     const { rows } = await download("Planner", cursors);
     assert.ok(names(rows).includes("Packer waiting"));
+  });
+});
+
+describe("a phone returning to an export (#1487)", () => {
+  async function version(token: string) {
+    const answer = await h.app.request("/api/session", {
+      headers: h.bearer(token),
+    });
+    assert.equal(answer.status, 200);
+    const { sync_identity } = (await answer.json()) as {
+      sync_identity: string;
+    };
+    assert.ok(sync_identity);
+    return sync_identity;
+  }
+
+  it("rejects stale sync before a write, even without a session row, and distinguishes successive restores", async () => {
+    const phone = await h.signIn(h.admin);
+    const first = await version(phone.token);
+    assert.equal(await version((await h.signIn(h.admin)).token), first);
+    assert.notEqual(await version(tokens.Guest), first);
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM sync_epoch",
+    );
+    assert.equal(first.includes(rows[0]?.id ?? ""), false);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const second = await version(phone.token);
+    assert.notEqual(second, first);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const third = await version(phone.token);
+    assert.notEqual(third, first);
+    assert.notEqual(third, second);
+    for (const token of [phone.token, "x".repeat(43)]) {
+      for (const identity of [first, second]) {
+        const answer = await h.app.request("/api/sync/push", {
+          method: "POST",
+          headers: {
+            ...h.bearer(token),
+            "content-type": "application/json",
+            "x-hum-sync-identity": identity,
+          },
+          body: JSON.stringify({ changes: [] }),
+        });
+        assert.equal(answer.status, 401);
+        assert.deepEqual(await answer.json(), {
+          error: "session_ended",
+          restored: true,
+        });
+      }
+    }
+  });
+
+  it("pulls all sites before retrying unanswered edits, including an existing receipt and matching or newer bases", async () => {
+    const other = await h.createSite("Orchard", []);
+    const d = await h.device(h.admin, "returning");
+    d.store.beginSession(await version(d.token));
+    await d.engine.syncUntilDrained();
+    const first = d.store.create("location", site, { name: "North Dock" });
+    const second = d.store.create("location", other.id, { name: "East Dock" });
+    await d.engine.syncUntilDrained();
+    const confirmed = d.store.create("location", site, { name: "Later" });
+    // Its confirmation came after the export. Only the phone has it.
+    d.store.applyReceipts([
+      {
+        change_id: confirmed.change_id,
+        outcome: "applied",
+        record_version: 1,
+        field_versions: { name: 1 },
+        conflicts: [],
+      },
+    ]);
+    const unanswered = d.store.create("location", site, { name: "Waiting" });
+    const lost = await d.transport.push({
+      changes: d.store.unansweredChanges(1),
+    });
+    assert.equal(lost.receipts[0]?.outcome, "applied");
+    const offline = d.store.create("location", site, { name: "Offline bay" });
+    const equal = d.store.update("location", first.record_id, {
+      name: "Changed north",
+    });
+    // Only this phone saw a later version on the old server.
+    d.store.applyPull({
+      sites: Object.keys(d.store.cursors()),
+      pages: [
+        {
+          site_id: other.id,
+          cursor: "old",
+          more: false,
+          rows: [
+            {
+              table: "location",
+              row: {
+                id: second.record_id,
+                site_id: other.id,
+                version: 9,
+                field_versions: { name: 9 },
+                name: "Later east",
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const newer = d.store.update("location", second.record_id, {
+      name: "Changed east",
+    });
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const next = await h.auth.signIn({
+      email: "ada@example.test",
+      password: PASSWORD,
+      client: "phone",
+      device_id: d.id,
+    });
+    assert.ok(next.ok);
+    assert.equal(next.view.sync_identity, await version(next.token));
+    assert.ok(next.view.sync_identity);
+    d.store.beginSession(next.view.sync_identity);
+    assert.deepEqual(d.store.cursors(), {});
+    assert.equal(d.store.record("location", confirmed.record_id), undefined);
+    d.restart();
+    const http = h.httpTransport(next.token);
+    let complete = false;
+    const engine = new SyncEngine(d.store, {
+      async pull(request) {
+        const answer = await http.pull(request);
+        complete = answer.pages.every((p) => !p.more);
+        return answer;
+      },
+      async push(request) {
+        assert.ok(complete);
+        assert.ok(d.store.cursors()[other.id]);
+        assert.ok(d.store.cursors()[site]);
+        assert.ok(
+          !request.changes.some((c) => c.change_id === confirmed.change_id),
+        );
+        const [answer, retry] = await Promise.all([
+          http.push(request),
+          http.push(request),
+        ]);
+        for (const id of [equal, newer, offline.change_id]) {
+          const replies = [answer, retry].map((r) =>
+            r.receipts.find((c) => c.change_id === id),
+          );
+          assert.equal(replies.filter((r) => r?.replayed).length, 1);
+        }
+        return answer;
+      },
+    });
+    assert.equal(await engine.push(), true);
+    const receipt = (id: string) =>
+      d.store.outbox().find((e) => e.change.change_id === id)?.receipt;
+    assert.equal(receipt(unanswered.change_id)?.replayed, true);
+    assert.equal(receipt(offline.change_id)?.outcome, "applied");
+    for (const id of [equal, newer])
+      assert.equal(receipt(id)?.outcome, "conflict");
+    const result = await h.pool.query(
+      `SELECT (SELECT count(*)::int FROM sync_change WHERE change_id = ANY($1)) AS receipts,
+      (SELECT count(*)::int FROM sync_conflict WHERE change_id = ANY($1)) AS conflicts`,
+      [[equal, newer, unanswered.change_id, offline.change_id]],
+    );
+    assert.deepEqual(result.rows, [{ receipts: 4, conflicts: 2 }]);
+    assert.ok(await engine.pull());
+    assert.equal(d.store.restorePending(), false);
+    assert.equal(d.store.record("location", confirmed.record_id), undefined);
+    assert.equal(
+      d.store.record("location", offline.record_id)?.data.name,
+      "Offline bay",
+    );
+    assert.equal(
+      d.store.record("location", first.record_id)?.data.name,
+      "North Dock",
+    );
+    assert.equal(
+      d.store.record("location", second.record_id)?.data.name,
+      "East Dock",
+    );
   });
 });

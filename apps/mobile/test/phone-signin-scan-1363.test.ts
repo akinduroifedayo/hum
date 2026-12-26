@@ -581,7 +581,7 @@ const reads: Record<string, string[]> = {
     "Sets starter asset type units (in, psi, °F or mm, bar, °C). You can change any field’s unit later.",
     "[Continue]",
     "[Back]",
-    "Joining a company that already uses Hum? Ask your admin for an invite link.",
+    "Joining a company that already uses Hum? Ask your admin for an invite link.\nBringing back an export? Open this server’s address in a browser on a computer.",
   ],
   "first run 2": [
     "Step 2 of 3",

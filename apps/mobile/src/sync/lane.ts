@@ -80,6 +80,7 @@ export function pendingOf(store: DeviceStore): number {
 }
 
 export function syncLane(options: {
+  syncIdentity?: string | null;
   store: DeviceStore;
 
   transport: Transport & MediaTransport;
@@ -94,6 +95,8 @@ export function syncLane(options: {
   onLost: (error: TokenLoss) => void;
 }): SyncLane {
   const { store } = options;
+  if (options.syncIdentity !== undefined)
+    store.beginSession(options.syncIdentity);
   let { linkUp, active } = options;
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -168,6 +171,13 @@ export function syncLane(options: {
     retire();
     options.onLost(error);
   };
+  const check = options.transport.checkSession;
+  const beforeSend =
+    check &&
+    watchCall(
+      guard((_: undefined, requestSignal) => check(requestSignal)),
+      lostSession,
+    );
   const guarded = watchSession(
     {
       push: guard((r, requestSignal) =>
@@ -298,6 +308,8 @@ export function syncLane(options: {
     lastError = undefined;
     let outcome: Outcome;
     try {
+      if (beforeSend && !store.restorePending() && pendingOf(store) > 0)
+        await beforeSend(undefined);
       const pulled =
         (await engine.push(signal, answered === "online")) &&
         (await engine.uploadMedia(signal)) &&

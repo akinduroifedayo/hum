@@ -386,13 +386,14 @@ function epochOf(view: string): string {
 }
 
 function changedSinceSeenAndDiffers(
-  seenVersion: number,
+  seenVersion: number | undefined,
   serverVersion: number,
   serverValue: Json | undefined,
   clientValue: Json,
 ): boolean {
   return (
-    serverVersion > seenVersion && !isDeepStrictEqual(serverValue, clientValue)
+    (seenVersion === undefined || serverVersion > seenVersion) &&
+    !isDeepStrictEqual(serverValue, clientValue)
   );
 }
 
@@ -758,7 +759,14 @@ export function createSyncService({
     for (const [field, value] of Object.entries(change.fields)) {
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
-      if (changedSinceSeenAndDiffers(base, server, row[field], value))
+      if (
+        changedSinceSeenAndDiffers(
+          change.before_restore ? undefined : base,
+          server,
+          row[field],
+          value,
+        )
+      )
         clashes.push({ field, base, server });
       else write[field] = value;
     }

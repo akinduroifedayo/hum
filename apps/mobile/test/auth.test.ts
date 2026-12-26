@@ -300,6 +300,41 @@ describe("choose a site", () => {
 });
 
 describe("leaving a session", () => {
+  it("keeps the restore reason across restart with the waiting-changes note (#1487)", async () => {
+    const identity = `${"a".repeat(64)}.${"b".repeat(64)}`;
+    const api = authApi(HUM_CLOUD, {
+      fetch: async (_url, init) => {
+        assert.equal(
+          new Headers(init.headers).get("x-hum-sync-identity"),
+          identity,
+        );
+        return Response.json(
+          { error: "session_ended", restored: true },
+          { status: 401 },
+        );
+      },
+    });
+    assert.deepEqual(await api.session("old", identity), {
+      kind: "refused",
+      error: { error: "session_ended", restored: true },
+    });
+    const ended = run([{ type: "session-lost", error: "restored" }], signedIn);
+    assert.ok(ended.kind === "session-ended");
+    assert.equal(ended.profile.ended, "restored");
+    assert.deepEqual(
+      boot({
+        profile: parseProfile(JSON.stringify(ended.profile)),
+        token: null,
+      }),
+      ended,
+    );
+    assert.equal(
+      sessionEnded.restored("Orchard"),
+      "Hum was restored from an export. Sign in to Orchard again to carry on.",
+    );
+    assert.match(firstRun.steps[0].footer, /Bringing back an export/);
+  });
+
   it("shows the session-ended screen when the server says session_ended", () => {
     assert.deepEqual(
       run([{ type: "session-lost", error: "session_ended" }], signedIn),

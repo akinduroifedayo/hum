@@ -191,7 +191,9 @@ export function SignInScreen({
   const help = guest
     ? guestEnded.reason[guest]
     : ended
-      ? sessionEnded.body(organisation ?? "")
+      ? profile?.ended === "restored"
+        ? sessionEnded.restored(organisation ?? "")
+        : sessionEnded.body(organisation ?? "")
       : state.notice === "signed-out"
         ? signIn.signedOut
         : state.notice === "already-set-up"

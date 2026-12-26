@@ -31,6 +31,7 @@ const TLC_URL = `https://github.com/tlaplus/tlaplus/releases/download/v${TLC_VER
 
 // Each slice, its spec and bounds. Every rule of a spec is checked in each of its slices.
 const INSTANCES = {
+  restore: { spec: "HumSync", maxPushes: 2, maxGen: 0 },
   phones: { spec: "HumSync", maxPushes: 3, maxGen: 0 },
   document_note: { spec: "HumSync", maxPushes: 2, maxGen: 1 },
   access: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
@@ -122,6 +123,7 @@ const INSTANCES = {
   full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
 const DEFAULT_INSTANCES = [
+  "restore",
   "phones",
   "document_note",
   "access",
@@ -163,6 +165,7 @@ const MUTANTS = {
     instance: "access",
     breaks: ["DiscardWritesNothing", "AppliedThroughReceiptOrReview"],
   },
+  push_first: { instance: "restore", breaks: ["DownloadBeforePush"] },
   forget_unanswered: { instance: "phones", breaks: ["PhoneKeepsUntilStored"] },
   uploading_before_answer: {
     instance: "phones",
@@ -520,6 +523,7 @@ const MUTANTS = {
 const WITNESSES = {
   NeverSynced: "phones",
   NeverRetriedAfterAnswerLost: "phones",
+  NeverResentAfterDownload: "restore",
   NeverRestoredNoteAccepted: "document_note",
   NeverQueuedAtEnd: "access",
   NeverLateEntryAccepted: "access",

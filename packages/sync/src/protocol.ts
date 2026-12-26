@@ -31,6 +31,8 @@ export interface OnTheSpotStart {
 }
 
 export interface Change {
+  /** Queued before an export restore. Field versions no longer share a history. */
+  before_restore?: true;
   on_the_spot?: OnTheSpotStart;
   /** Made on the device; the server applies a change_id once. */
   change_id: string;
@@ -323,6 +325,7 @@ function parseChange(value: unknown, path: string): Change {
   )
     fail(`${path}.seen_status`, "must be a whole number, 0 or more");
   return {
+    ...(value.before_restore === true ? { before_restore: true as const } : {}),
     change_id: text(value.change_id, `${path}.change_id`),
     table,
     record_id: uuid(value.record_id, `${path}.record_id`),

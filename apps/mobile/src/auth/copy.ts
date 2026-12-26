@@ -64,6 +64,8 @@ export const forgotPassword = {
 };
 
 export const sessionEnded = {
+  restored: (organisation: string) =>
+    t("mobile.auth.copy.sessionEnded.restored", { organisation }),
   title: t("mobile.auth.copy.sessionEnded.title"),
   body: (organisation: string) =>
     t("mobile.auth.copy.sessionEnded.body", { organisation }),
@@ -125,7 +127,10 @@ export const firstRun = {
       title: t("mobile.auth.copy.firstRun.steps.title"),
       intro: (_organisation: string) =>
         t("mobile.auth.copy.firstRun.steps.intro"),
-      footer: t("mobile.auth.copy.firstRun.steps.footer"),
+      footer: [
+        t("mobile.auth.copy.firstRun.steps.footer"),
+        t("mobile.auth.copy.firstRun.restore"),
+      ].join("\n"),
     },
     {
       title: t("mobile.auth.copy.firstRun.steps.title.2"),

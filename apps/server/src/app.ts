@@ -122,6 +122,7 @@ import {
   type SiteInput,
   type SiteMediaSettings,
   type SiteRequestSettings,
+  SYNC_IDENTITY_HEADER,
   siteMediaChangesOf,
   siteRequestChangesOf,
   TRIAGE_REFUSALS,
@@ -1404,14 +1405,20 @@ export function createApp({
     const fromHeader = bearer(c);
     const token = fromHeader ?? getCookie(c, SESSION_COOKIE);
     if (!token) return { ok: false, error: { error: "signed_out" } };
-    const found = await auth.authenticate(token, activity);
+    const found = await auth.authenticate(
+      token,
+      activity,
+      fromHeader ? c.req.header(SYNC_IDENTITY_HEADER) : undefined,
+    );
     if (!found.ok)
       return {
         ok: false,
         error:
           found.error === "guest_access_ended"
             ? { error: found.error, reason: found.reason }
-            : { error: found.error },
+            : found.restored
+              ? { error: "session_ended", restored: true }
+              : { error: found.error },
       };
     if (!fromHeader && activity === "active") setSessionCookie(c, token);
     return found;
@@ -1626,7 +1633,7 @@ export function createApp({
   app.get("/api/session", async (c) => {
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
-    return c.json(await auth.view(who.identity.person_id));
+    return c.json(await auth.view(who.identity.person_id, who.identity.client));
   });
 
   app.get(SESSION_STATUS_PATH, async (c) => {
@@ -1634,7 +1641,7 @@ export function createApp({
     const who = await identify(c, "passive");
     if (!who.ok) return deny(c, who.error, 401);
     return c.req.query("view") === "1"
-      ? c.json(await auth.view(who.identity.person_id))
+      ? c.json(await auth.view(who.identity.person_id, who.identity.client))
       : c.body(null, 204);
   });
 

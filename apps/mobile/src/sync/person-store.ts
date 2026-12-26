@@ -54,7 +54,11 @@ export function notificationsFolderName(
  * How a 401 ended the token: the session ended, a guest's access ended
  * (#176; the app asks Hum why), or any other 401, signed out.
  */
-export type TokenLoss = "signed_out" | "session_ended" | "guest_access_ended";
+export type TokenLoss =
+  | "restored"
+  | "signed_out"
+  | "session_ended"
+  | "guest_access_ended";
 
 /**
  * Tells the app when the server refuses the token. A dropped connection is
@@ -83,7 +87,9 @@ export function watchCall<A, R>(
     } catch (err) {
       if (err instanceof TransportError && err.status === 401)
         onLost(
-          err.error === "session_ended" || err.error === "guest_access_ended"
+          err.error === "restored" ||
+            err.error === "session_ended" ||
+            err.error === "guest_access_ended"
             ? err.error
             : "signed_out",
         );
