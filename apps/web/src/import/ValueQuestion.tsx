@@ -1,0 +1,222 @@
+import { t } from "@hum/i18n/web";
+import {
+  type ColumnRule,
+  columnExamples,
+  type DateOrder,
+  type ImportTable,
+  importDate,
+} from "@hum/session";
+import { useEffect, useId, useRef, useState } from "react";
+import { Radio, RadioGroup } from "@/radio.tsx";
+import { Select } from "@/select.tsx";
+import { importCopy as words } from "../import-copy.ts";
+import type { Matching } from "../import-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+
+const format = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const display = (iso: string) => format.format(new Date(iso));
+
+export function ValueQuestion({
+  table,
+  matching,
+  column,
+  onClose,
+  onConfirm,
+}: {
+  table: ImportTable;
+  matching: Matching;
+  column: number;
+  onClose: () => void;
+  onConfirm: (rule: ColumnRule) => void;
+}) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  useEffect(() => title.current?.focus(), []);
+  const dates = matching.columns[column] === "installed_on";
+  const rule = matching.rules?.find((r) => r.column === column);
+  const [order, setOrder] = useState<DateOrder | null>(
+    rule && "order" in rule ? rule.order : null,
+  );
+  const [targets, setTargets] = useState(
+    () =>
+      new Map(
+        rule && "matches" in rule
+          ? rule.matches.map(({ from, to }) => [from, to])
+          : [],
+      ),
+  );
+  const [examples] = useState(
+    () =>
+      columnExamples(
+        table,
+        column,
+        matching.identify,
+        { multiple: false },
+        dates,
+      ) ?? [],
+  );
+  const ambiguous =
+    dates && examples.some(({ value }) => importDate(value).day);
+  const ready = dates
+    ? !ambiguous || order !== null
+    : examples.every(
+        ({ value }) => targets.has(value) && targets.get(value)?.trim() !== "",
+      );
+  const assign = (value: string, to: string | null) =>
+    setTargets(new Map(targets).set(value, to));
+  return (
+    <form
+      className="import-question"
+      aria-labelledby={id}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready)
+          onConfirm(
+            dates
+              ? { column, order }
+              : {
+                  column,
+                  matches: Array.from(targets, ([from, to]) => ({
+                    from,
+                    to: to?.trim() ?? null,
+                  })),
+                },
+          );
+      }}
+    >
+      <header>
+        <h2 id={id} ref={title} tabIndex={-1}>
+          {words.columnName(table.headers, column)} ·{" "}
+          {t(dates ? "web.import.dates" : "web.import.values")}
+        </h2>
+        <button
+          type="button"
+          className="site-form-close"
+          aria-label={t("web.import.close")}
+          onClick={onClose}
+        >
+          <Icon id="close" size={16} />
+        </button>
+      </header>
+      <div className="import-question-body">
+        <table className="import-table import-values">
+          <thead>
+            <tr>
+              <th>{t("web.import.inFile")}</th>
+              <th>{t("web.import.records")}</th>
+              <th>{t("web.import.target")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {examples.map(({ value, count }) => {
+              const { day, month, iso } = importDate(value, order);
+              const target = targets.get(value);
+              const choice =
+                target === undefined
+                  ? ""
+                  : target === null
+                    ? "omit"
+                    : target === value
+                      ? "keep"
+                      : "replace";
+              return (
+                <tr key={value}>
+                  <td className="import-file">{value}</td>
+                  <td className="is-count">{words.number(count)}</td>
+                  <td>
+                    {dates ? (
+                      day && month ? (
+                        <RadioGroup
+                          aria-label={value}
+                          value={order}
+                          onChange={(v) =>
+                            setOrder(v === "day" ? "day" : "month")
+                          }
+                        >
+                          <Radio value="day">
+                            {t("web.import.readDate", {
+                              value,
+                              date: display(day),
+                            })}
+                          </Radio>
+                          <Radio value="month">
+                            {t("web.import.readDate", {
+                              value,
+                              date: display(month),
+                            })}
+                          </Radio>
+                        </RadioGroup>
+                      ) : iso ? (
+                        display(iso)
+                      ) : (
+                        t("web.import.noMatch")
+                      )
+                    ) : (
+                      <>
+                        <Select
+                          aria-label={value}
+                          value={choice}
+                          onChange={(event) =>
+                            assign(
+                              value,
+                              event.target.value === "keep"
+                                ? value
+                                : event.target.value === "omit"
+                                  ? null
+                                  : "",
+                            )
+                          }
+                        >
+                          <option value="" disabled>
+                            {t("web.import.noMatch")}
+                          </option>
+                          <option value="keep">
+                            {t("web.import.keepValue")}
+                          </option>
+                          <option value="replace">
+                            {t("web.import.replaceValue")}
+                          </option>
+                          <option value="omit">{t("web.import.omit")}</option>
+                        </Select>
+                        {choice === "replace" ? (
+                          <input
+                            className="hum-input"
+                            aria-label={value}
+                            value={target ?? ""}
+                            onChange={(event) =>
+                              assign(value, event.target.value)
+                            }
+                          />
+                        ) : null}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <footer>
+        <button
+          type="submit"
+          className="hum-btn hum-btn--primary"
+          disabled={!ready}
+        >
+          {t("web.import.confirmKind")}
+        </button>
+      </footer>
+    </form>
+  );
+}

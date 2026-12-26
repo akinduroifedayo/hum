@@ -69,6 +69,8 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return t("web.import.reason.parent_error", {
         parent: refText(reason.parent),
       });
+    case "left_out":
+    case "unplaced":
     case "bad_date":
     case "parent_loop":
     case "parent_retired":

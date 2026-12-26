@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ColumnRule,
   type ImportField,
   type ImportKind,
   type ImportMapping,
@@ -7,7 +8,9 @@ import {
   type ImportResult,
   type ImportTable,
   importColumnFacts,
+  importDate,
   importFields,
+  type SavedMatches,
 } from "@hum/session";
 import { importReason } from "./import-copy.ts";
 import { overviewCsv } from "./reports/overview/overview-file.ts";
@@ -17,6 +20,7 @@ export type ColumnChoice = ImportField | "source_id" | "left_out" | "";
 
 /** The Admin's answers about one file. Nothing is answered for them. */
 export interface Matching {
+  rules?: ColumnRule[];
   kind: ImportKind;
   columns: readonly (ImportField | "left_out" | "")[];
   /** The column that identifies each record, null for "None of these", undefined until answered. */
@@ -52,6 +56,9 @@ export function chooseColumn(
   const was = choiceOf(matching, index);
   return {
     ...matching,
+    ...(matching.rules && {
+      rules: matching.rules.filter((rule) => rule.column !== index),
+    }),
     columns,
     identify: was === "source_id" ? undefined : matching.identify,
   };
@@ -108,6 +115,7 @@ export function mappingOf(matching: Matching): ImportMapping | null {
   return {
     kind,
     identify,
+    ...(matching.rules?.length && { rules: matching.rules }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
@@ -160,10 +168,19 @@ export function cellText(
   const file = (line.cells[column] ?? "").trim();
   const field = matching.columns[column];
   const { outcome } = line;
+  const rule = matching.rules?.find((r) => r.column === column);
+  const mapped =
+    rule && "matches" in rule
+      ? rule.matches.find((m) => m.from === file)?.to
+      : field === "installed_on"
+        ? importDate(file, rule && "order" in rule ? rule.order : null).iso
+        : null;
   const hum =
     outcome?.result === "new" && (field === "parent" || field === "location")
       ? outcome[field]
-      : null;
+      : outcome?.result === "new"
+        ? (mapped ?? null)
+        : null;
   return { file, hum: hum !== file ? hum : null };
 }
 
@@ -244,5 +261,20 @@ export function moveCell(
   return {
     line: Math.max(0, Math.min(lines - 1, at.line + by[0])),
     column: Math.max(0, Math.min(columns - 1, at.column + by[1])),
+  };
+}
+
+export function matchingLayouts(sets: SavedMatches[], table: ImportTable) {
+  return sets.filter(
+    ({ headers }) =>
+      headers.length === table.headers.length &&
+      headers.every((name, i) => name === table.headers[i]),
+  );
+}
+
+export function reuseMapping(mapping: ImportMapping): Matching {
+  return {
+    ...mapping,
+    columns: mapping.columns.map((field) => field ?? "left_out"),
   };
 }

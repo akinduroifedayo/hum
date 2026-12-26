@@ -1,4 +1,5 @@
 import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
+import type { ColumnRule } from "./import-values.ts";
 import {
   amount,
   isObject,
@@ -36,6 +37,7 @@ export interface ImportMapping {
   columns: (ImportField | null)[];
   /** The column that identifies each record, or null for "None of these". */
   identify: number | null;
+  rules?: ColumnRule[];
 }
 
 /** A record as a reason names it: its old number, its Hum code, or its row when it has neither. */
@@ -61,6 +63,7 @@ export type ImportReason =
   | { code: "extra_cells" }
   | { code: "name_missing" }
   | { code: "too_long"; field: ImportField | "source_id" }
+  | { code: "left_out" | "unplaced"; value: string }
   | { code: "bad_date"; value: string }
   | { code: "location_missing" }
   | { code: "unknown"; field: ImportLink; value: string }
@@ -77,7 +80,13 @@ export type ImportReason =
   /** Already in Hum with other values, which stay. */
   | { code: "differs"; differences: ImportDifference[] };
 
-export const importResults = ["new", "no_change", "skipped", "error"] as const;
+export const importResults = [
+  "new",
+  "no_change",
+  "skipped",
+  "left_out",
+  "error",
+] as const;
 export type ImportResult = (typeof importResults)[number];
 
 /** One record of the file and what an import does with it. */
@@ -122,6 +131,7 @@ export type ImportError =
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
   /** The batch id already names another import. */
+  | { error: "matches_taken" }
   | { error: "id_taken" };
 
 /** One line of the site's past imports. */
@@ -154,6 +164,7 @@ export interface ImportRequest {
 
 /** `POST /api/sites/:siteId/imports`: runs the import the preview named. */
 export interface RunImportRequest extends ImportRequest {
+  save?: { name: string; update?: string };
   /** Made on the client, so an import sent twice runs once. */
   id: string;
   digest: string;
@@ -171,6 +182,7 @@ export const noImportCounts = (): ImportCounts => ({
   new: 0,
   no_change: 0,
   skipped: 0,
+  left_out: 0,
   error: 0,
 });
 
@@ -209,7 +221,43 @@ export function readImportMapping(
       return null;
     used.add(field);
   }
-  return used.has("name") ? { kind, columns: [...columns], identify } : null;
+  if (!used.has("name")) return null;
+  const mapping: ImportMapping = { kind, columns: [...columns], identify };
+  if (value.rules === undefined) return mapping;
+  if (!Array.isArray(value.rules)) return null;
+  const rules: ColumnRule[] = [];
+  const seen = new Set<number>();
+  for (const rule of value.rules) {
+    if (!isObject(rule)) return null;
+    const { column, order, matches } = rule;
+    if (
+      !isPosition(column) ||
+      !columns[column] ||
+      seen.has(column) ||
+      Object.keys(rule).length !== 2
+    )
+      return null;
+    seen.add(column);
+    if (columns[column] === "installed_on") {
+      if (order !== null && order !== "day" && order !== "month") return null;
+      rules.push({ column, order });
+    } else {
+      if (!Array.isArray(matches)) return null;
+      const targets = new Map<string, string | null>();
+      for (const match of matches) {
+        if (!isObject(match)) return null;
+        const { from, to } = match;
+        if (!token(from) || targets.has(from) || (to !== null && !token(to)))
+          return null;
+        targets.set(from, to);
+      }
+      rules.push({
+        column,
+        matches: Array.from(targets, ([from, to]) => ({ from, to })),
+      });
+    }
+  }
+  return { ...mapping, rules };
 }
 
 /** How often a column is empty or repeats a value, over every row, with two of its values. */
@@ -242,6 +290,7 @@ function parseCounts(value: unknown, path: string): ImportCounts {
   return {
     new: amount(counts.new, `${path}.new`),
     no_change: amount(counts.no_change, `${path}.no_change`),
+    left_out: counts.left_out === undefined ? 0 : amount(counts.left_out, path),
     skipped: amount(counts.skipped, `${path}.skipped`),
     error: amount(counts.error, `${path}.error`),
   };
@@ -311,6 +360,8 @@ function parseReason(value: unknown, path: string): ImportReason | null {
         value: text(),
         parent: parseRef(reason.parent, `${path}.parent`),
       };
+    case "unplaced":
+    case "left_out":
     case "bad_date":
     case "parent_loop":
     case "parent_retired":
@@ -402,4 +453,37 @@ export function parseImportReport(body: unknown): ImportReport {
       };
     }),
   };
+}
+
+function token(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value !== "" &&
+    value.trim() === value &&
+    !value.includes("\0")
+  );
+}
+
+export interface SavedMatches {
+  id: string;
+  name: string;
+  updated_at: string;
+  headers: string[];
+  mapping: ImportMapping;
+}
+
+export function parseSavedMatches(body: unknown): SavedMatches[] {
+  return list(body, "matches").map((entry) => {
+    const set = object(entry, "matches");
+    const headers = texts(set.headers, "headers");
+    const mapping = readImportMapping(set.mapping, headers.length);
+    if (!mapping || !isUuid(set.id)) return unreadable("matches");
+    return {
+      id: set.id,
+      name: str(set.name, "name"),
+      updated_at: str(set.updated_at, "updated_at"),
+      headers,
+      mapping,
+    };
+  });
 }

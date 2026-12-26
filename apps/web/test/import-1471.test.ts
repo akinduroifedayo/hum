@@ -24,7 +24,9 @@ import {
   leaveOutRest,
   leftOutColumns,
   mappingOf,
+  matchingLayouts,
   moveCell,
+  reuseMapping,
   sheetLines,
   startMatching,
   toBase64,
@@ -235,7 +237,7 @@ describe("what is sent", () => {
   it("reads a changed preview and a file's problem out of a refusal", async () => {
     const preview = {
       outcomes: [],
-      counts: { new: 0, no_change: 0, skipped: 0, error: 0 },
+      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 0 },
       digest: "d",
     };
     const answer = (body: unknown) =>
@@ -276,4 +278,64 @@ it("the page's words name the same limits Hum holds a file to", () => {
     said("file\\.too_large"),
     new RegExp(`${MAX_IMPORT_BYTES / 1024 / 1024} MB`),
   );
+});
+
+it("reuses only the ordered layout, including blanks, and clears decisions on a reassigned column", () => {
+  const mapping = {
+    kind: "location" as const,
+    columns: [null, "name" as const, null, null, "parent" as const],
+    identify: 0,
+    rules: [{ column: 4, matches: [{ from: "Hall", to: "North" }] }],
+  };
+  const set = {
+    name: "Areas",
+    headers: FILE.headers,
+    mapping,
+    id: "1",
+    updated_at: "",
+  };
+  assert.deepEqual(
+    matchingLayouts(
+      [
+        set,
+        { ...set, headers: ["ID", "Name", "", "Name", "Parent"] },
+        { ...set, headers: ["ID"] },
+      ],
+      FILE,
+    ),
+    [set],
+  );
+  const matching = reuseMapping(mapping);
+  assert.deepEqual(mappingOf(matching), mapping);
+  assert.deepEqual(chooseColumn(matching, 4, "left_out").rules, []);
+  assert.equal(choiceOf(matching, 0), "source_id");
+  const lines = sheetLines(
+    FILE,
+    [
+      outcome([3, 4], "left_out", {
+        reason: { code: "left_out", value: "Hall" },
+      }),
+    ],
+    "left_out",
+  );
+  assert.deepEqual(
+    lines.map((line) => line.first),
+    [true, false],
+  );
+});
+
+it("the sheet shows the same calendar day as the preview", () => {
+  const table = tableOf("Name,Date\nBelt,03/04/2026");
+  const matching = reuseMapping({
+    kind: "asset",
+    columns: ["name", "installed_on"],
+    identify: null,
+    rules: [{ column: 1, order: "day" }],
+  });
+  const [line] = sheetLines(table, [outcome([2], "new")], "all");
+  assert.ok(line);
+  assert.deepEqual(cellText(line, matching, 1), {
+    file: "03/04/2026",
+    hum: "2026-04-03",
+  });
 });

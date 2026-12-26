@@ -708,3 +708,27 @@
 .import-narrow .hum-btn {
   min-height: 44px;
 }
+
+.import-values {
+  table-layout: fixed;
+}
+.import-values :is(th, td) {
+  padding: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.import-values :nth-child(2):is(th, td) {
+  width: 64px;
+}
+.import-values :last-child:is(th, td) {
+  width: 48%;
+}
+.import-values .hum-input {
+  width: 100%;
+}
+.import-grid .import-value-button {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+}

@@ -23,3 +23,20 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 ## Gotchas
 
 The column heads sit in a sheet that scrolls sideways, and an open field list closes on scroll: bring the column into view first. The preview runs by itself once every column has a choice. If someone changes the site after the preview, confirming saves nothing and shows new counts. The error file starts a cell with `'` when a spreadsheet would read it as a formula.
+
+## Value review and saved matches (#1480)
+
+After importing the locations above, choose this invented CSV as Assets. Match the first four columns to Old system number, Name, Location and Installed on. Leave out the last column.
+
+```csv
+ID,Name,Area,Date,Area
+X1,Fan,Coil,03/04/2026,
+X2,Belt,Coil,31/02/2026,
+X3,Pump,Out,2026-05-03,
+X3,Pump,Out,2026-05-03,
+```
+
+1. Check that neither reading of 03/04/2026 is selected. Pick 3 Apr and confirm. Under Area, open Match values. Check that Coil has two records and Out has one. Use another value for Coil, enter Coil Bay and leave the Out records out.
+2. Verify one new, one left out and one error. The error download keeps 31/02/2026. Confirm with Save these matches for next time ticked and name the set Coil equipment.
+3. Open another file with those same headers and a single row `X4,Valve,Coil,04/05/2026,`. Check that Coil equipment is offered, the first column identifies the asset and the values read Coil Bay and 4 May. Switch to None and check that the old answers clear.
+4. Back on Import, rename the set, then delete it after confirming. The batch and its records stay.

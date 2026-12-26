@@ -120,6 +120,163 @@ describe("importing one CSV file by hand (#1471)", () => {
   const locationFile = () =>
     request("location", fixture("atlas-location.csv"), "ID", "atlas.csv");
   const assetFile = () => request("asset", fixture("atlas-asset.csv"));
+  it("saves only confirmed matches, counts records and audits the Admin's exact choices (#1480)", async () => {
+    const path = `/api/sites/${site}/import-matches`;
+    const file = request(
+      "location",
+      "ID,,Area,Area\n1,North,,\n2,East,,Yard\n3,West,,Gone\n3,West,,Gone\n4,South,,New",
+    );
+    const mapping = {
+      kind: "location",
+      identify: 0,
+      columns: [null, "name", null, "parent"],
+      rules: [
+        {
+          column: 3,
+          matches: [
+            { from: "Yard", to: "North" },
+            { from: "Gone", to: null },
+          ],
+        },
+      ],
+    };
+    const send = { ...file, mapping };
+    const seen = await preview(send);
+    assert.deepEqual(seen.counts, {
+      new: 2,
+      left_out: 1,
+      error: 1,
+      no_change: 0,
+      skipped: 0,
+    });
+    assert.equal(seen.outcomes[3]?.reason?.code, "unplaced");
+    const changed = { ...file, mapping: { ...mapping, rules: [] } };
+    assert.equal(
+      (await confirm(changed, seen.digest)).body.error,
+      "preview_changed",
+    );
+    const name = "Yard layout";
+    const made = await confirm({ ...send, save: { name } }, seen.digest);
+    assert.equal(made.status, 201);
+    assert.deepEqual(parseImportReport(made.body).counts, seen.counts);
+    const saved = (await call(ada, "GET", path)).body.find(
+      (s: { name: string }) => s.name === name,
+    );
+    assert.deepEqual(saved.mapping, mapping);
+    assert.deepEqual(saved.headers, ["ID", "", "Area", "Area"]);
+    const audit = (
+      await h.pool.query(
+        "SELECT created_by,after_value FROM audit_entry WHERE table_name='import_batch' AND record_id=$1",
+        [made.body.id],
+      )
+    ).rows[0];
+    assert.equal(audit.created_by, h.admin);
+    for (const [key, value] of Object.entries(mapping))
+      assert.deepEqual(audit.after_value[key], value);
+    const next = {
+      ...request("location", "ID,,Area,Area\n5,Door,,Yard"),
+      mapping: saved.mapping,
+    };
+    const later = await preview(next);
+    assert.equal(later.outcomes[0]?.parent, "North");
+    assert.equal(
+      (await confirm({ ...next, save: { name } }, later.digest)).body.error,
+      "matches_taken",
+    );
+    assert.equal((await atSite("location")).length, 2);
+    assert.equal(
+      (
+        await confirm(
+          { ...next, save: { name, update: saved.id } },
+          later.digest,
+        )
+      ).status,
+      201,
+    );
+    assert.equal(
+      (await call(ada, "POST", path, { id: saved.id, name: "North layout" }))
+        .status,
+      200,
+    );
+    assert.equal(
+      (await call(ada, "POST", path, { id: saved.id, name: null })).status,
+      200,
+    );
+    assert.equal((await atSite("location")).length, 3);
+  });
+
+  it("keeps company matches private, including rename, delete and update on import", async () => {
+    const id = randomUUID();
+    const foreign = await withActor(h.pool, h.admin, async (tx) => {
+      await createRecord(tx, "organisation", { id, name: "Copper Orchard" });
+      return createRecord(tx, "import_matches", {
+        organisation_id: id,
+        headers: '["ID","Name"]',
+        name: "Foreign",
+        mapping: JSON.stringify({
+          kind: "location",
+          columns: [null, "name"],
+          identify: 0,
+        }),
+      });
+    });
+    const path = `/api/sites/${site}/import-matches`;
+    assert.ok(
+      !(await call(ada, "GET", path)).body.some(
+        (s: { id: string }) => s.id === foreign.id,
+      ),
+    );
+    for (const name of ["Other", null])
+      assert.equal(
+        (await call(ada, "POST", path, { id: foreign.id, name })).status,
+        404,
+      );
+    const send = request("location", "ID,Name\n1,Stone");
+    const result = await confirm(
+      { ...send, save: { name: "Other", update: foreign.id } },
+      (await preview(send)).digest,
+    );
+    assert.equal(result.status, 409);
+    assert.deepEqual(await atSite("location"), []);
+  });
+
+  it("applies the date decision to all matching assets and leaves impossible dates in the error cells", async () => {
+    await run(locationFile());
+    const file = request(
+      "asset",
+      "ID,Name,Location Name,Date\n1,Fan,Bay,03/04/2026\n2,Belt,Bay,31/02/2026\n3,Gear,Bay,03/04/2026\n4,Pump,Bay,",
+    );
+    const send = (order: string | null) => ({
+      ...file,
+      mapping: {
+        kind: "asset",
+        identify: 0,
+        columns: [null, "name", "location", "installed_on"],
+        rules: [
+          { column: 2, matches: [{ from: "Bay", to: "Coil Bay" }] },
+          { column: 3, order },
+        ],
+      },
+    });
+    assert.equal((await preview(send(null))).counts.error, 3);
+    const day = await preview(send("day"));
+    assert.equal(
+      (await confirm(send("month"), day.digest)).body.error,
+      "preview_changed",
+    );
+    const report = await run(send("day"));
+    assert.equal(report.counts.new, 3);
+    assert.equal(report.outcomes[1]?.cells?.[0]?.[3], "31/02/2026");
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          "SELECT installed_on::text FROM asset WHERE site_id=$1 ORDER BY name",
+          [site],
+        )
+      ).rows.map((r) => r.installed_on),
+      ["2026-04-03", "2026-04-03", null],
+    );
+  });
 
   it("brings in the location file, then the asset file, as their answer keys say", async () => {
     const first = await run(locationFile());
@@ -128,6 +285,7 @@ describe("importing one CSV file by hand (#1471)", () => {
       new: 2,
       no_change: 0,
       skipped: 0,
+      left_out: 0,
       error: 0,
     });
     const [hall, bay] = await atSite("location");
@@ -320,6 +478,12 @@ describe("importing one CSV file by hand (#1471)", () => {
       const body = { ...send, id: randomUUID(), digest };
       for (const [method, path, sent] of [
         ["GET", imports(at), undefined],
+        ["GET", `/api/sites/${at}/import-matches`, undefined],
+        [
+          "POST",
+          `/api/sites/${at}/import-matches`,
+          { id: randomUUID(), name: null },
+        ],
         ["GET", `${imports(at)}/${made.id}`, undefined],
         ["POST", `${imports(at)}/preview`, send],
         ["POST", imports(at), body],
@@ -384,6 +548,7 @@ describe("importing one CSV file by hand (#1471)", () => {
       new: 0,
       no_change: 2,
       skipped: 0,
+      left_out: 0,
       error: 0,
     });
     assert.equal((await atSite("location")).length, 2);

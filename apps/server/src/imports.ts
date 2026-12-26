@@ -32,6 +32,12 @@ import {
 } from "./access.ts";
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
+  editMatches,
+  nameTaken,
+  savedMatches,
+  saveMatches,
+} from "./import-matches.ts";
+import {
   type ImportPlan,
   type PlannedRecord,
   planImport,
@@ -50,6 +56,12 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export interface ImportsService {
+  matches(site: string): ReturnType<typeof savedMatches>;
+  editMatches(
+    actor: string,
+    site: string,
+    body: unknown,
+  ): ReturnType<typeof editMatches>;
   /** What importing the file would do. Saves nothing. */
   preview(siteId: string, body: unknown): Promise<ImportPreview | ImportError>;
   /** Imports the file exactly as the preview its digest names, or saves nothing. */
@@ -331,6 +343,7 @@ async function writeImport(
     headers: JSON.stringify(file.table.headers),
     columns: JSON.stringify(columns),
     identify,
+    rules: JSON.stringify(file.mapping.rules ?? []),
     digest: preview.digest,
   });
   const ids = [...plan.existing];
@@ -381,6 +394,8 @@ async function writeImport(
 
 export function createImportsService({ pool }: { pool: Pool }): ImportsService {
   return {
+    matches: (site) => savedMatches(pool, site),
+    editMatches: (actor, site, body) => editMatches(pool, actor, site, body),
     async preview(siteId, body) {
       const file = readRequest(body, ["file", "file_name", "mapping"]);
       if ("error" in file) return file;
@@ -395,9 +410,10 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         "mapping",
         "id",
         "digest",
+        "save",
       ]);
       if ("error" in file) return file;
-      const { id, digest } = body as Record<string, unknown>;
+      const { id, digest, save } = body as Record<string, unknown>;
       if (
         typeof id !== "string" ||
         !UUID.test(id) ||
@@ -447,12 +463,26 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return { error: "preview_changed", preview: planned.preview };
           if (planned.plan.records.length === 0)
             return { error: "nothing_new" };
+          if (save !== undefined) {
+            const role = actingRole(held, "importRecords");
+            if (!role) return { error: "role_refused" };
+            await setAuditContext(tx, { role });
+            const error = await saveMatches(
+              tx,
+              site.organisation_id,
+              save,
+              file.table.headers,
+              file.mapping,
+            );
+            if (error) return error;
+          }
           await writeImport(tx, held, site, batchId, file, planned);
           const report = await readReport(tx.client, siteId, batchId);
           if (!report) throw new Error(`import ${batchId} is gone`);
           return report;
         });
       } catch (err) {
+        if (nameTaken(err)) return { error: "matches_taken" };
         if (
           !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
         )
@@ -472,6 +502,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
            SELECT count(*) FILTER (WHERE r.result = 'new')::int AS new,
                   count(*) FILTER (WHERE r.result = 'no_change')::int AS no_change,
                   count(*) FILTER (WHERE r.result = 'skipped')::int AS skipped,
+                  count(*) FILTER (WHERE r.result = 'left_out')::int AS left_out,
                   count(*) FILTER (WHERE r.result = 'error')::int AS error
            FROM import_batch_row r WHERE r.batch_id = b.id
          ) n
@@ -484,6 +515,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             new: row.new,
             no_change: row.no_change,
             skipped: row.skipped,
+            left_out: row.left_out,
             error: row.error,
           }),
         ),

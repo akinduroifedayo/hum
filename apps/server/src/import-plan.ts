@@ -8,9 +8,11 @@ import {
   type ImportReason,
   type ImportRef,
   type ImportTable,
+  importDate,
   importFields,
   locationNameProblem,
   MAX_NAMEPLATE_LENGTH,
+  mapCell,
   type Nameplate,
   nameplateFields,
   nameplateProblem,
@@ -74,20 +76,42 @@ const isAsset = (record: SiteRecord): record is SiteAsset =>
 /** The file's records as mapped: identical rows of one old number are one record, others stay apart. */
 function recordsOf(table: ImportTable, mapping: ImportMapping): FileRecord[] {
   const records: FileRecord[] = [];
+  const rules = new Map(
+    mapping.rules?.map((rule) => [
+      rule.column,
+      "matches" in rule
+        ? new Map(rule.matches.map(({ from, to }) => [from, to]))
+        : rule.order,
+    ]),
+  );
   const identified = new Map<string, { record: FileRecord; key: string }>();
   for (const { row, cells } of table.rows) {
     const cell = (index: number) => (cells[index] ?? "").trim();
     const values: Values = {};
-    mapping.columns.forEach((field, index) => {
-      if (field && cell(index) !== "") values[field] = cell(index);
-    });
+    let problem: ImportReason | null = null;
+    for (const [index, field] of mapping.columns.entries()) {
+      const raw = cell(index);
+      if (!field || !raw) continue;
+      const rule = rules.get(index);
+      values[field] = raw;
+      if (field === "installed_on") {
+        const { iso } = importDate(raw, rule instanceof Map ? null : rule);
+        if (iso) values[field] = iso;
+        else problem ??= { code: "bad_date", value: raw };
+      } else if (rule instanceof Map) {
+        const mapped = mapCell(raw, { multiple: false }, rule);
+        if (mapped.leftOut) problem = { code: "left_out", value: raw };
+        else if (mapped.error) problem ??= { code: "unplaced", value: raw };
+        else values[field] = mapped.values?.[0] ?? raw;
+      }
+    }
     const source_id =
       mapping.identify === null ? null : cell(mapping.identify) || null;
     const extra = cells
       .slice(table.headers.length)
       .some((c) => c.trim() !== "");
-    const own = ownProblem(mapping, source_id, values, extra);
-    const key = JSON.stringify([values, extra]);
+    const own = problem ?? ownProblem(mapping, source_id, values, extra);
+    const key = JSON.stringify([values, extra, problem]);
     const earlier = source_id === null ? undefined : identified.get(source_id);
     if (earlier) {
       earlier.record.rows.push(row);
@@ -189,6 +213,7 @@ export function planImport(
   // A file's own names stand in the same list as the site's, so a name that
   // two records share is never settled by which of them came first.
   records.forEach((record, index) => {
+    if (record.own?.code === "left_out") return;
     const matches = record.source_id
       ? (bySource.get(record.source_id) ?? [])
       : [];
@@ -306,15 +331,18 @@ export function planImport(
           })
         : [];
     if (differences.length > 0) reason = { code: "differs", differences };
-    const result = existing
-      ? !reason
-        ? "no_change"
-        : reason.code === "differs"
-          ? "skipped"
-          : "error"
-      : reason
-        ? "error"
-        : "new";
+    const result =
+      reason?.code === "left_out"
+        ? "left_out"
+        : existing
+          ? !reason
+            ? "no_change"
+            : reason.code === "differs"
+              ? "skipped"
+              : "error"
+          : reason
+            ? "error"
+            : "new";
     const record: PlannedRecord | null =
       result === "new"
         ? {

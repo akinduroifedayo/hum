@@ -8,7 +8,9 @@ import {
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
+  parseSavedMatches,
   type RunImportRequest,
+  type SavedMatches,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -22,6 +24,7 @@ function parseError(body: unknown): ImportCallError | null {
     return null;
   const { batch, column, problem, row } = body as Record<string, unknown>;
   switch (body.error) {
+    case "matches_taken":
     case "bad_request":
     case "not_found":
     case "role_refused":
@@ -55,6 +58,10 @@ function parseError(body: unknown): ImportCallError | null {
 export type ImportResultOf<T> = api.Result<T, ImportCallError>;
 
 export interface ImportApi {
+  matches(
+    siteId: string,
+    edit?: { id: string; name: string | null },
+  ): Promise<ImportResultOf<SavedMatches[]>>;
   list(siteId: string): Promise<ImportResultOf<ImportBatch[]>>;
   report(siteId: string, id: string): Promise<ImportResultOf<ImportReport>>;
   preview(
@@ -75,6 +82,12 @@ export function createImportApi(
   const at = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/imports`;
   return {
+    matches: (siteId, edit) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/import-matches`,
+        edit ? { method: "POST", body: edit } : { method: "GET" },
+        parseSavedMatches,
+      ),
     list: (siteId) => call(at(siteId), { method: "GET" }, parseImportBatches),
     report: (siteId, id) =>
       call(

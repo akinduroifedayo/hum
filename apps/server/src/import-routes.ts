@@ -14,6 +14,7 @@ const STATUS = {
   identified_by_other_column: 409,
   preview_changed: 409,
   nothing_new: 409,
+  matches_taken: 409,
   id_taken: 409,
 } as const satisfies Record<ImportError["error"], number>;
 
@@ -36,6 +37,21 @@ async function readBody(c: Context): Promise<{ body: unknown } | Response> {
 }
 
 export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
+  gate.get("/api/sites/:siteId/import-matches", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await imports.matches(auth.siteId));
+  });
+  gate.post("/api/sites/:siteId/import-matches", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.editMatches(
+      auth.actor,
+      auth.siteId,
+      read.body,
+    );
+    return "error" in result ? refusal(c, result) : c.json(result);
+  });
   gate.get("/api/sites/:siteId/imports", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     return c.json(await imports.list(auth.siteId));

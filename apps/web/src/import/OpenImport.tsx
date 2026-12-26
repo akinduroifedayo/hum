@@ -4,7 +4,9 @@ import {
   type ImportRefusal,
   type ImportReport,
   type ImportTable,
+  importDate,
   importTotal,
+  type SavedMatches,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -13,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
@@ -31,6 +34,7 @@ import {
   leftOutColumns,
   type Matching,
   mappingOf,
+  reuseMapping,
   sheetLines,
   startMatching,
   undecidedColumns,
@@ -52,6 +56,7 @@ import {
   SheetFoot,
 } from "./ImportSheet.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
+import { ValueQuestion } from "./ValueQuestion.tsx";
 
 export interface OpenFile {
   name: string;
@@ -84,6 +89,7 @@ const isRefusal = (error: { error: string }): error is ImportRefusal =>
 
 /** One CSV file from its columns to its import. Nothing is saved before `Import`. */
 export function OpenImport({
+  sets,
   siteId,
   siteName,
   open,
@@ -96,6 +102,7 @@ export function OpenImport({
   onAnother,
   onLost,
 }: {
+  sets: SavedMatches[];
   siteId: string;
   siteName: string;
   open: OpenFile;
@@ -110,11 +117,21 @@ export function OpenImport({
   onLost: (error: string) => void;
 }) {
   const { table } = open;
-  const [matching, setMatching] = useState<Matching | null>(null);
+  const [selected, setSelected] = useState(sets[0]);
+  const [matching, setMatching] = useState<Matching | null>(() =>
+    selected ? reuseMapping(selected.mapping) : null,
+  );
+  const [save, setSave] = useState(true);
+  const [update, setUpdate] = useState(true);
+  const [name, setName] = useState(open.name);
+  const [taken, setTaken] = useState(false);
+  const saveName = update && selected ? selected.name : name.trim();
   const [tab, setTab] = useState<"whole" | "sheet">("sheet");
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
-  const [panel, setPanel] = useState<"identify" | "decide" | null>(null);
+  const [panel, setPanel] = useState<"identify" | "decide" | number | null>(
+    null,
+  );
   const [check, setCheck] = useState<Check | null>(null);
   const [again, setAgain] = useState(0);
   const [changed, setChanged] = useState(false);
@@ -172,6 +189,29 @@ export function OpenImport({
     <OfflineNote body={t("web.import.offline")} />
   ) : null;
 
+  const layouts = sets.length ? (
+    <Select
+      aria-label={t("web.import.matches")}
+      value={selected?.id ?? "none"}
+      onChange={(e) => {
+        const next = sets.find((set) => set.id === e.target.value);
+        setSelected(next);
+        setMatching(next ? reuseMapping(next.mapping) : null);
+        setPanel(null);
+        setFilter("all");
+        setOnlyToDecide(false);
+        setUpdate(true);
+        setTaken(false);
+      }}
+    >
+      <option value="none">{t("web.import.noMatches")}</option>
+      {sets.map((set) => (
+        <option key={set.id} value={set.id}>
+          {t("web.import.uses", { name: set.name })}
+        </option>
+      ))}
+    </Select>
+  ) : null;
   if (!matching)
     return (
       <div className="sites-body">
@@ -180,6 +220,7 @@ export function OpenImport({
         </h1>
         <div className="settings-page import-ask">
           {fileProblem}
+          {layouts}
           <KindQuestion
             file={open.name}
             table={table}
@@ -200,7 +241,16 @@ export function OpenImport({
     );
 
   const { kind } = matching;
-  const left = decisionsLeft(matching);
+  const dateColumn = matching.columns.indexOf("installed_on");
+  const needsOrder =
+    dateColumn >= 0 &&
+    !matching.rules?.some(
+      (rule) => rule.column === dateColumn && "order" in rule && rule.order,
+    ) &&
+    table.rows.some(
+      ({ cells }) => importDate(cells[dateColumn]?.trim() ?? "").day,
+    );
+  const left = decisionsLeft(matching) + Number(needsOrder);
   const undecided = undecidedColumns(matching);
   const leftOut = leftOutColumns(matching);
   const counts = preview?.counts ?? null;
@@ -212,14 +262,24 @@ export function OpenImport({
   };
   const decide = (target: number | "identify") => {
     setTab("sheet");
-    setPanel(target === "identify" ? "identify" : null);
+    setPanel(
+      target === "identify"
+        ? "identify"
+        : needsOrder && target === dateColumn
+          ? target
+          : null,
+    );
     if (target !== "identify") focusNext.current = target;
   };
   const decideFirst = () =>
-    decide(matching.identify === undefined ? "identify" : (undecided[0] ?? 0));
+    decide(
+      matching.identify === undefined
+        ? "identify"
+        : (undecided[0] ?? dateColumn),
+    );
   const closeQuestion = () => {
     setPanel(null);
-    focusNext.current = "identify";
+    focusNext.current = typeof panel === "number" ? panel : "identify";
   };
   const showFilter = (next: Filter) => {
     setFilter(next);
@@ -240,6 +300,12 @@ export function OpenImport({
       file_name: open.name,
       file: open.file,
       mapping,
+      ...(save && {
+        save: {
+          name: saveName,
+          ...(update && selected && { update: selected.id }),
+        },
+      }),
     });
     setSending(false);
     if (result.ok) return onDone(result.value);
@@ -249,6 +315,10 @@ export function OpenImport({
       return;
     }
     setUnheard(null);
+    if (error.error === "matches_taken") {
+      setTaken(true);
+      return;
+    }
     setAsking(false);
     if (error.error === "preview_changed") {
       setCheck({ key, state: "done", preview: error.preview });
@@ -270,7 +340,7 @@ export function OpenImport({
         : counts?.new === 0
           ? t("web.import.nothingNew")
           : null;
-  const ready = counts !== null && counts.new > 0;
+  const ready = left === 0 && counts !== null && counts.new > 0;
   const another = (primary: boolean) => (
     <button
       type="button"
@@ -339,11 +409,11 @@ export function OpenImport({
       <Select
         aria-label={t("web.import.columnLabel", { column: columnName(index) })}
         value={choice}
-        onChange={(event) =>
-          change(
-            chooseColumn(matching, index, event.target.value as ColumnChoice),
-          )
-        }
+        onChange={(event) => {
+          const next = event.target.value as ColumnChoice;
+          change(chooseColumn(matching, index, next));
+          setPanel(next === "installed_on" ? index : null);
+        }}
       >
         <option value="" disabled>
           {t("web.import.chooseField")}
@@ -358,6 +428,38 @@ export function OpenImport({
         ))}
         <option value="left_out">{t("web.import.leaveOut")}</option>
       </Select>
+    );
+  };
+  const review = (index: number) => {
+    const field = matching.columns[index];
+    if (
+      !field ||
+      field === "left_out" ||
+      !table.rows.some((row) => row.cells[index]?.trim())
+    )
+      return (
+        <span className="import-file" title={columnName(index)}>
+          {columnName(index)}
+        </span>
+      );
+    return (
+      <button
+        type="button"
+        className="ai-text-button import-value-button"
+        aria-expanded={panel === index}
+        onClick={() => setPanel(panel === index ? null : index)}
+      >
+        <span className="import-file" title={columnName(index)}>
+          {columnName(index)}
+        </span>
+        <span
+          className={
+            needsOrder && dateColumn === index ? "import-left" : undefined
+          }
+        >
+          {t("web.import.values")}
+        </span>
+      </button>
     );
   };
   const identified =
@@ -385,20 +487,39 @@ export function OpenImport({
       </button>
     </div>
   );
-  const question = (
-    <IdentifyQuestion
-      kind={kind}
-      table={table}
-      chosen={matching.identify}
-      onClose={closeQuestion}
-      onConfirm={(column) => {
-        const next = chooseIdentifier(matching, column);
-        change(next);
-        setPanel(null);
-        focusNext.current = undecidedColumns(next)[0] ?? "identify";
-      }}
-    />
-  );
+  const question =
+    typeof panel === "number" ? (
+      <ValueQuestion
+        key={panel}
+        table={table}
+        matching={matching}
+        column={panel}
+        onClose={closeQuestion}
+        onConfirm={(rule) => {
+          change({
+            ...matching,
+            rules: [
+              ...(matching.rules ?? []).filter((r) => r.column !== panel),
+              rule,
+            ],
+          });
+          closeQuestion();
+        }}
+      />
+    ) : (
+      <IdentifyQuestion
+        kind={kind}
+        table={table}
+        chosen={matching.identify}
+        onClose={closeQuestion}
+        onConfirm={(column) => {
+          const next = chooseIdentifier(matching, column);
+          change(next);
+          setPanel(null);
+          focusNext.current = undecidedColumns(next)[0] ?? "identify";
+        }}
+      />
+    );
 
   const errors = (preview?.outcomes ?? []).filter(
     ({ result }) => result === "error",
@@ -423,6 +544,7 @@ export function OpenImport({
   const notes = (
     <>
       {fileProblem}
+      {layouts}
       {changed ? (
         <ImportNote title={t("web.import.changed", { site: siteName })}>
           {t("web.import.changedBody")}
@@ -482,6 +604,7 @@ export function OpenImport({
         narrow={narrow}
         onOpen={showFilter}
         onChangeKind={() => {
+          setSelected(undefined);
           setMatching(null);
           setPanel(null);
         }}
@@ -534,6 +657,55 @@ export function OpenImport({
               {t("web.import.identifyNoneBody")}
             </ImportNote>
           ) : null}
+          {preview.counts.left_out > 0 ? (
+            <p>
+              {words.filter("left_out")} ·{" "}
+              {words.number(preview.counts.left_out)}
+            </p>
+          ) : null}
+          <Checkbox
+            isSelected={save}
+            isDisabled={sending}
+            onChange={(on) => {
+              setSave(on);
+              setTaken(false);
+            }}
+          >
+            {t("web.import.saveSet")}
+          </Checkbox>
+          {save && selected ? (
+            <Select
+              aria-label={t("web.import.matches")}
+              disabled={sending}
+              value={update ? "update" : "new"}
+              onChange={(event) => {
+                setUpdate(event.target.value === "update");
+                setTaken(false);
+              }}
+            >
+              <option value="update">
+                {t("web.import.updateSet", { name: selected.name })}
+              </option>
+              <option value="new">{t("web.import.newSet")}</option>
+            </Select>
+          ) : null}
+          {save && (!selected || !update) ? (
+            <label>
+              {t("web.import.setName")}
+              <input
+                className="hum-input"
+                required
+                maxLength={200}
+                readOnly={sending}
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setTaken(false);
+                }}
+              />
+            </label>
+          ) : null}
+          {taken ? <p role="alert">{t("web.import.nameTaken")}</p> : null}
           {unheard && !sending ? (
             <p className="hum-field-error" role="alert">
               {t("web.import.lost")}
@@ -559,6 +731,7 @@ export function OpenImport({
             {t("web.import.notYet")}
           </button>
           <Primary
+            disabled={save && (!saveName || taken)}
             busy={sending}
             online={online}
             label={t("web.import.confirm")}
@@ -575,7 +748,7 @@ export function OpenImport({
         <h1 ref={heading} tabIndex={-1} className="sr-only">
           {open.name}
         </h1>
-        {panel === "identify" ? (
+        {panel === "identify" || typeof panel === "number" ? (
           question
         ) : (
           <>
@@ -605,7 +778,7 @@ export function OpenImport({
                     {table.headers.map((_, index) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: a column is known by its place
                       <li key={index} data-column={index}>
-                        <span className="import-file">{columnName(index)}</span>
+                        {review(index)}
                         {columnSelect(index)}
                       </li>
                     ))}
@@ -679,13 +852,15 @@ export function OpenImport({
         key: String(index),
         width: widthOf(table, index),
         className:
-          choiceOf(matching, index) === "left_out" ? "is-left-out" : undefined,
+          panel === index
+            ? "is-open"
+            : choiceOf(matching, index) === "left_out"
+              ? "is-left-out"
+              : undefined,
         head: (
           <div data-column={index}>
             {columnSelect(index)}
-            <span className="import-file" title={columnName(index)}>
-              {columnName(index)}
-            </span>
+            {review(index)}
           </div>
         ),
         cell: (at) => {
@@ -754,6 +929,9 @@ export function OpenImport({
                       },
                     ]
                   : []),
+                ...(needsOrder
+                  ? [{ target: dateColumn, name: columnName(dateColumn) }]
+                  : []),
                 ...undecided.map((index) => ({
                   target: index,
                   name: columnName(index),
@@ -783,7 +961,9 @@ export function OpenImport({
               lines={lines.length}
               empty={t(`web.import.none.${filter}`)}
             />
-            {panel === "identify" ? question : null}
+            {panel === "identify" || typeof panel === "number"
+              ? question
+              : null}
           </div>
           <SheetFoot
             counts={counts}

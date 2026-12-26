@@ -5,6 +5,7 @@ import {
   type ImportReport,
   MAX_IMPORT_BYTES,
   readImportCsv,
+  type SavedMatches,
   type Session,
 } from "@hum/session";
 import {
@@ -19,7 +20,7 @@ import {
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
-import { importFileName, toBase64 } from "../import-model.ts";
+import { importFileName, matchingLayouts, toBase64 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
@@ -31,6 +32,7 @@ import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
 import { type OpenFile, OpenImport } from "./OpenImport.tsx";
+import { SavedList } from "./SavedList.tsx";
 
 type View =
   | { kind: "start" }
@@ -77,6 +79,7 @@ export function ImportPage({
 }) {
   const site = currentSite(session);
   const [view, setView] = useState<View>({ kind: "start" });
+  const [sets, setSets] = useState<SavedMatches[]>([]);
   const [past, setPast] = useState<Past>({ kind: "loading" });
   const [reading, setReading] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ file: string; text: string } | null>(
@@ -100,13 +103,21 @@ export function ImportPage({
   );
 
   const readPast = useCallback(() => {
-    void api.list(site.id).then((result) => {
-      if (result.ok) setPast({ kind: "loaded", batches: result.value });
-      else {
-        refuse(result.error.error);
-        setPast((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
-      }
-    });
+    void Promise.all([api.list(site.id), api.matches(site.id)]).then(
+      ([result, matches]) => {
+        if (!matches.ok) {
+          refuse(matches.error.error);
+          setPast({ kind: "failed" });
+          return;
+        }
+        setSets(matches.value);
+        if (result.ok) setPast({ kind: "loaded", batches: result.value });
+        else {
+          refuse(result.error.error);
+          setPast((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
+        }
+      },
+    );
   }, [api, site.id, refuse]);
   useEffect(readPast, [readPast]);
 
@@ -285,6 +296,18 @@ export function ImportPage({
           </div>
         ) : view.kind === "start" ? (
           <ImportStart
+            saved={
+              <SavedList
+                sets={sets}
+                when={when}
+                edit={async (id, name) => {
+                  const result = await api.matches(site.id, { id, name });
+                  if (result.ok) setSets(result.value);
+                  else refuse(result.error.error);
+                  return result.ok ? null : result.error.error;
+                }}
+              />
+            }
             siteName={site.name}
             problem={problem}
             reading={reading}
@@ -301,6 +324,7 @@ export function ImportPage({
           />
         ) : view.kind === "file" ? (
           <OpenImport
+            sets={matchingLayouts(sets, view.open.table)}
             siteId={site.id}
             siteName={site.name}
             open={view.open}

@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/web";
 import { type ImportBatch, importTotal } from "@hum/session";
-import { type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { importCopy as words } from "../import-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
@@ -14,6 +14,7 @@ export type Past =
 
 /** Where an import starts: the file, what is sent to anyone, and the imports before it. */
 export function ImportStart({
+  saved,
   siteName,
   problem,
   reading,
@@ -25,6 +26,7 @@ export function ImportStart({
   onOpen,
   onRetry,
 }: {
+  saved: ReactNode;
   siteName: string;
   /** Why the last file couldn't be opened. */
   problem: { file: string; text: string } | null;
@@ -159,6 +161,7 @@ export function ImportStart({
               </ul>
             )}
           </section>
+          {saved}
         </div>
       </div>
     </div>
