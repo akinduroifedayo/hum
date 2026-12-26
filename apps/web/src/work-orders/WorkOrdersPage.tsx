@@ -165,6 +165,7 @@ import {
 } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
+import { similarScopeOf } from "../similar-fixes-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
@@ -291,6 +292,7 @@ import {
   useJustStarted,
 } from "./RecordPanels.tsx";
 import { RecordSkeleton, TitleSkeleton } from "./RecordSkeleton.tsx";
+import { SimilarFixes } from "./SimilarFixes.tsx";
 import { useArrowFollow } from "./useArrowFollow.ts";
 import { VoiceNote } from "./VoiceNote.tsx";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
@@ -328,7 +330,7 @@ export interface WorkOrdersPageProps {
   /** Triage (#168): shown only to a person who triages requests here. */
   triage?: TriageApi;
   assets: readonly WorkAsset[];
-  assetTypes: ReadonlyMap<string, { drawing: string | null }>;
+  assetTypes: ReadonlyMap<string, { name: string; drawing: string | null }>;
   places: readonly WorkPlace[];
   online: boolean;
   layout: Layout;
@@ -340,6 +342,8 @@ export interface WorkOrdersPageProps {
   onOpened: () => void;
   /** The work order on screen, for Going back (#768). */
   onSelected?: (id: string | null) => void;
+  /** A link from one work order to another was followed (#1470). */
+  onFollow: (source: string, destination: string) => void;
   /** The board on screen, for what Ask Hum is about (M5). */
   onBoard?: (board: Board) => void;
   /** The person's choices, kept across the mounts a Back or Forward counts (#768). */
@@ -406,6 +410,7 @@ export function WorkOrdersPage({
   opening,
   onOpened,
   onSelected,
+  onFollow,
   onBoard,
   kept,
   requestsOpening = false,
@@ -2243,6 +2248,32 @@ export function WorkOrdersPage({
                       notify={notify}
                     />
                   }
+                  similar={
+                    <SimilarFixes
+                      key={[
+                        order.id,
+                        order.asset_id ?? order.location_id,
+                        asset?.asset_type_id,
+                        order.work_type,
+                      ].join("/")}
+                      api={api}
+                      workOrderId={order.id}
+                      siteId={site.id}
+                      scope={similarScopeOf(
+                        order,
+                        assetTypes.get(asset?.asset_type_id ?? "")?.name,
+                      )}
+                      timeZone={site.time_zone}
+                      online={online}
+                      onOpen={(id) =>
+                        leaveRecord(() => {
+                          onFollow(order.id, id);
+                          setOpenedFrom("elsewhere");
+                          setSelected(id);
+                        })
+                      }
+                    />
+                  }
                   documents={
                     documents ? (
                       <WorkOrderDocuments
@@ -3269,6 +3300,7 @@ function WorkOrderSheet({
   cost,
   rail,
   checklist,
+  similar,
   documents,
   proposals,
   source,
@@ -3328,6 +3360,7 @@ function WorkOrderSheet({
   closing: boolean;
   closeOut: ReactNode;
   checklist: ReactNode;
+  similar: ReactNode;
   documents: ReactNode;
   /** Waiting agent proposals, under the header and status block. */
   proposals?: ReactNode;
@@ -3735,6 +3768,7 @@ function WorkOrderSheet({
         {assetPlate}
       </MachinePanel>
     ) : null,
+    similar,
     checklist,
     parts: partsSection,
     details: two ? null : rail,

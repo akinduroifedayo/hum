@@ -69,6 +69,7 @@ import {
   readinessOf,
   readinessStored,
   readPlanChanges,
+  type SimilarFix,
   type TimeEntryInput,
   type Urgency,
   unscheduled,
@@ -149,6 +150,7 @@ import {
   type ScheduleService,
   shiftsOf,
 } from "./schedule.ts";
+import { readSimilarFixes } from "./similar-fixes.ts";
 import {
   breakInWorkOrderIds,
   createWeekLockService,
@@ -183,6 +185,10 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  similarFixes(
+    personId: string,
+    id: string,
+  ): Promise<{ fixes: SimilarFix[] } | WorkOrderError>;
   estimatedCostSuggestion(
     personId: string,
     id: string,
@@ -1433,6 +1439,18 @@ export function createWorkOrdersService({
           return { error: "priority_setting_changed" };
         throw err;
       }
+    },
+
+    async similarFixes(personId, id) {
+      const visible = await visibleOrder(personId, id);
+      if (!visible) return { error: "not_found" };
+      const guest = visible.held.guest === true;
+      return {
+        fixes: await readSimilarFixes(pool, personId, id, {
+          guest,
+          now: now(),
+        }),
+      };
     },
 
     async estimatedCostSuggestion(personId, id) {

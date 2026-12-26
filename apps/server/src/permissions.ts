@@ -554,6 +554,7 @@ export const ROUTE_RULES = {
     why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, issue 170)",
   },
   "GET /api/work-orders/:id": readAssigned,
+  "GET /api/work-orders/:id/similar-fixes": readAssigned,
   "GET /api/work-orders/:id/estimated-cost-suggestion": read,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
