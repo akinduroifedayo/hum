@@ -454,7 +454,9 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
   "web.agent-proposals-copy.proposalsCopy.introV2":
     "What agents and integrations want to change at {site}. Nothing is saved until a person confirms.",
-  "web.agent-proposals-copy.proposalsCopy.allAgents": "All agents",
+  "web.agent-proposals-copy.proposalsCopy.from": "Show proposals from",
+  "web.agent-proposals-copy.proposalsCopy.fromEveryone": "From: everyone",
+  "web.agent-proposals-copy.proposalsCopy.fromProgram": "From: {agent}",
   "web.agent-proposals-copy.proposalsCopy.newChip": "New",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrder": "New work order",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrderAt":
@@ -551,6 +553,27 @@ export const web = {
     "{name}: {agent}’s proposal isn’t here any more, so nothing was saved.",
   "web.agent-proposals-copy.proposalsCopy.lateUnsure":
     "{name}: The connection dropped, so Hum can’t tell if your choice on {agent}’s proposal was saved. Check the proposal.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedReading":
+    "Confirmed the reading for {meter} on {code}",
+  "web.agent-proposals-copy.proposalsCopy.meter": "Meter",
+  "web.agent-proposals-copy.proposalsCopy.lastReading": "Last reading",
+  "web.agent-proposals-copy.proposalsCopy.newReading": "New reading",
+  "web.agent-proposals-copy.proposalsCopy.ifFlagged":
+    "{flag}. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.ifFlaggedReader":
+    "{flag}. If it’s confirmed, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.returned.role":
+    "This was confirmed but not saved: whoever confirmed it can’t make this change here any more. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.flag":
+    "This was confirmed but not saved: something else changed on the meter first, and Hum now checks this reading differently. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.notSaved":
+    "This was confirmed but Hum couldn’t save it. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.role":
+    "{name}: {agent}’s proposal wasn’t saved. Your role can’t make this change here any more, so it’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.flag":
+    "{name}: {agent}’s reading wasn’t saved. Something else changed on the meter first, so it’s waiting again. Check it once more.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.notSaved":
+    "{name}: Hum couldn’t save {agent}’s proposal, so it’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.undoRefused":
     "{name}: Hum couldn’t undo your choice on {agent}’s proposal. It has changed since, or isn’t here any more.",
   "web.agent-proposals-copy.proposalsCopy.undoTooLate":
@@ -5818,6 +5841,7 @@ export const web = {
   "web.meters.scanned": "Scanned",
   "web.meters.route": "Route checkpoint",
   "web.meters.sensor": "Sensor",
+  "web.meters.api": "API",
   "web.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
   "web.meters.voidBy": "Void · {name}: {reason}",
   "web.meters.voidReading": "Void reading…",
@@ -5853,6 +5877,8 @@ export const web = {
   "web.meters.cancel": "Cancel",
   "web.meters.close": "Close",
   "web.meters.dismissCheck": "Not now",
+  "web.meters.acceptedBy": "Accepted by {name}",
+  "web.meters.editedBy": "Edited and confirmed by {name}",
   "web.meters.numberError": "Use numbers only, like 14,298.",
   "web.meters.recordFailed":
     "Couldn’t save. Nothing was saved, and what you typed is still here. Try Save again.",
@@ -10137,6 +10163,125 @@ export const web = {
   "web.import.reason.differs": "Hum’s stays: {differences}.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.undo.action": "Undo {name}",
+  "web.import.undo.first": "Undo {name} first",
+  "web.import.undo.title": "Undo {name}?",
+  "web.import.undo.checking": "Checking",
+  "web.import.undo.undoing": "Undoing",
+  "web.import.undo.keep": "Keep it",
+  "web.import.undo.close": "Close",
+  "web.import.undo.note":
+    "Hum is undoing it. If anything fails, it all stays in.",
+  "web.import.undo.goes.location": {
+    one: "{n} location goes, with any change made to it since.",
+    other: "{n} locations go, with any changes made to them since.",
+  },
+  "web.import.undo.goes.asset": {
+    one: "{n} asset goes, with any change made to it since.",
+    other: "{n} assets go, with any changes made to them since.",
+  },
+  "web.import.undo.retired": {
+    one: "{n} Retired asset stays, so its history isn’t lost.",
+    other: "{n} Retired assets stay, so their history isn’t lost.",
+  },
+  "web.import.undo.linked": {
+    one: "{n} asset stays, because a Retired asset sits under it.",
+    other: "{n} assets stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.hidden": "What stays is hidden from everyday lists.",
+  "web.import.undo.changedBody": "Here is what undoing it does now.",
+  "web.import.undo.lost":
+    "Hum didn’t answer, so it may or may not be undone. Try again: it can’t be undone twice.",
+  "web.import.undo.checkFailed":
+    "Hum couldn’t check what depends on {name}. Nothing has changed.",
+  "web.import.undo.blocked": "{name} can’t be undone",
+  "web.import.undo.blockedIntro": "These were made since and depend on it.",
+  "web.import.undo.on.location": {
+    one: "On {n} imported location",
+    other: "On {n} imported locations",
+  },
+  "web.import.undo.on.asset": {
+    one: "On {n} imported asset",
+    other: "On {n} imported assets",
+  },
+  "web.import.undo.made.work_order": {
+    one: "{n} work order",
+    other: "{n} work orders",
+  },
+  "web.import.undo.made.pm": {
+    one: "{n} PM",
+    other: "{n} PMs",
+  },
+  "web.import.undo.made.asset": {
+    one: "{n} asset",
+    other: "{n} assets",
+  },
+  "web.import.undo.made.location": {
+    one: "{n} location",
+    other: "{n} locations",
+  },
+  "web.import.undo.made.request": {
+    one: "{n} request",
+    other: "{n} requests",
+  },
+  "web.import.undo.made.equipment_flag": {
+    one: "{n} equipment flag",
+    other: "{n} equipment flags",
+  },
+  "web.import.undo.made.document": {
+    one: "{n} document",
+    other: "{n} documents",
+  },
+  "web.import.undo.made.meter": {
+    one: "{n} meter",
+    other: "{n} meters",
+  },
+  "web.import.undo.made.asset_downtime": {
+    one: "{n} downtime record",
+    other: "{n} downtime records",
+  },
+  "web.import.undo.made.comment": {
+    one: "{n} comment",
+    other: "{n} comments",
+  },
+  "web.import.undo.made.asset_part": {
+    one: "{n} spare part listed",
+    other: "{n} spare parts listed",
+  },
+  "web.import.undo.made.part_movement": {
+    one: "{n} part movement",
+    other: "{n} part movements",
+  },
+  "web.import.undo.made.pm_ai_draft": {
+    one: "{n} PM draft",
+    other: "{n} PM drafts",
+  },
+  "web.import.undo.made.agent_proposal": {
+    one: "{n} agent proposal waiting",
+    other: "{n} agent proposals waiting",
+  },
+  "web.import.undo.made.approval_rule": {
+    one: "{n} approval rule",
+    other: "{n} approval rules",
+  },
+  "web.import.undo.more": {
+    one: "And {n} more",
+    other: "And {n} more",
+  },
+  "web.import.undo.fix.location":
+    "Nothing has changed. To fix a mistake, open the location and change it there.",
+  "web.import.undo.fix.asset":
+    "Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.",
+  "web.import.undo.done": "{name} is undone.",
+  "web.import.undo.toast": "{name} is undone",
+  "web.import.undo.by": "Undone by {who} · {when}",
+  "web.import.undo.importedBy": "Imported by {who} · {when}",
+  "web.import.undo.gone": "Everything it brought in is gone from {site}.",
+  "web.import.undo.kept": "Still in {site}, hidden from everyday lists",
+  "web.import.undo.why.retired": "Retired",
+  "web.import.undo.why.linked": "A Retired asset sits under it",
+  "web.import.reason.kept_undone":
+    "Hum kept {value} when its import was undone, so it can’t come in again.",
   "web.import.blank": "blank",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",

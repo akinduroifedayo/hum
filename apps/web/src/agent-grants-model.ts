@@ -72,16 +72,6 @@ export function pickedGrantSite(
   return sites.find((s) => s.site_id === picked) ?? sites[0] ?? null;
 }
 
-/** With one site the control is hidden and the title names the site. */
-export function grantsTitle(
-  sites: readonly GrantSite[],
-  site: GrantSite | null,
-): string {
-  return sites.length === 1 && site
-    ? agentGrantCopy.titleAt(site.name)
-    : agentGrantCopy.title;
-}
-
 /** Whether the agent holds any role, so `noSite` means the reader is no Admin of them. */
 export function holdsAnyRole(
   agent: Pick<AgentDetail, "company_role" | "sites">,

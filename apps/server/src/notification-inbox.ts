@@ -2,10 +2,12 @@ import { recordText, t } from "@hum/i18n/session";
 import {
   type InboxKind,
   isNotificationKind,
+  type LaterWrite,
   MENTION_KINDS,
   NOTIFICATION_EVENTS,
   type NotificationFilter,
   type NotificationWhatParams,
+  readsProposalKind,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -114,6 +116,8 @@ export interface NotificationsService {
   waiting(
     personId: string,
     site?: InboxSite,
+    /** The later kinds of proposal the client can read; others aren't counted (#1472). */
+    writes?: readonly LaterWrite[],
   ): Promise<WaitingCounts | NotificationsError>;
   markRead(
     personId: string,
@@ -588,7 +592,7 @@ export function createNotificationsService({
       );
     },
 
-    async waiting(personId, site = null) {
+    async waiting(personId, site = null, writes = []) {
       const person = await inboxOwner(pool, personId);
       if (!person) return { error: "no_inbox" };
       if (site !== null && !UUID_TEXT.test(site))
@@ -679,6 +683,9 @@ export function createNotificationsService({
         override: confirms("overridePriority"),
         assets: confirms("editAssetsAndLocations"),
         triage: confirms("triageRequests"),
+        readings: readsProposalKind(writes, "meter_reading")
+          ? confirms("recordMeterReading")
+          : [],
       });
       return {
         requests,
