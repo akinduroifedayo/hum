@@ -97,6 +97,8 @@ const refusals = {
   pm_already_switched_off: "already_off",
   pm_not_switched_off: "already_on",
   pm_asset_retired: "retired",
+  pm_procedures_unapproved: "procedures_unapproved",
+  pm_procedures_missing: "procedures_missing",
 } as const;
 
 export type PmControlRefusal = (typeof refusals)[keyof typeof refusals];

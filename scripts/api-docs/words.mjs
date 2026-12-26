@@ -434,6 +434,10 @@ export const AREAS = {
       is: "An asset's spare parts list.",
     },
     "GET /api/sites/:siteId/meters/:id": { is: "One meter and its readings." },
+    "POST /api/sites/:siteId/meters/:id/readings": {
+      is: "Record a meter reading.",
+      more: "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. Any other field, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
+    },
     "GET /api/sites/:siteId/nameplate-reads/availability": {
       is: "Whether the site can read an asset's nameplate from a photo now.",
     },

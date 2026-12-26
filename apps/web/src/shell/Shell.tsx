@@ -4411,6 +4411,7 @@ export function Shell({
                         () => {
                           assets.reload();
                           assets.reloadDetail();
+                          meters.list.reload();
                         },
                       )
                   : undefined

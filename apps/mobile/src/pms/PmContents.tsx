@@ -7,8 +7,8 @@ import {
   checklistStepKindLabels,
   checklistStepKinds,
   type DocumentDetail,
-  documentViewOf,
   editPmStep,
+  fileViewOf,
   insertPmTemplate,
   MAX_TEMPLATE_STEPS,
   movePmSection,
@@ -710,7 +710,7 @@ function InstructionPage({
     online &&
     mayApprove &&
     row.waiting &&
-    documentViewOf(row.newest.mime_type) !== "download";
+    fileViewOf(row.newest) !== "download";
   const approve = async () => {
     if (!rendered || busy) return;
     onBusy(true);

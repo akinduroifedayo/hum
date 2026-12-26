@@ -7,7 +7,7 @@ import {
   type DocumentSource,
   documentFileLine,
   documentProvenance,
-  documentViewOf,
+  fileViewOf,
   type InstructionRow,
   type VersionRef,
   type WaitingVersion,
@@ -332,7 +332,7 @@ export function approvesOnScreen(row: ReadingRow, viewing: string): boolean {
  * The actions a row's screen offers. Each needs a connection and Hum's own
  * answer, so offline or from the saved copy there are none (hidden, never
  * greyed). Approve shows only on the waiting version itself, only when Hum
- * can preview it (PDF or image; `previewable`), and only once its file has
+ * can preview it (PDF, image or a PM's imported text; `previewable`), and only once its file has
  * rendered (`shown`, the copy and its digest). Hum checks that
  * digest against the stored version. A waiting version Hum can't preview asks for a PDF or image
  * instead. `keepAllowed` is the person's Keep on phones power for the
@@ -403,7 +403,7 @@ export type WaitingEntry =
 
 /**
  * The way in to a row's waiting version, online. A waiting version that
- * isn't a PDF or image can't be approved, so its approver gets the line
+ * isn't a PDF, an image or a PM's imported text can't be approved, so its approver gets the line
  * asking for one and nothing to review. Otherwise `Review vN` shows only
  * when the waiting version isn't the one already open (`viewing`; on the
  * list, the version the row opens), with the waiting file's own icon. Hum's
@@ -417,18 +417,20 @@ export function waitingEntry(
 ): WaitingEntry {
   const waiting = row.waiting;
   if (!waiting || !online) return null;
-  const type =
-    waiting.mime_type ??
-    (waiting.version_id === row.open.id ? row.open.mime_type : null);
-  if (type !== null && documentViewOf(type) === "download")
-    return { kind: "needs_pdf" };
+  const file =
+    waiting.mime_type !== undefined
+      ? { ...waiting, mime_type: waiting.mime_type }
+      : waiting.version_id === row.open.id
+        ? row.open
+        : null;
+  const view = file && fileViewOf(file);
+  if (view === "download") return { kind: "needs_pdf" };
   return !waiting.approve || waiting.version_id === viewing
     ? null
     : {
         kind: "review",
         version: { version_id: waiting.version_id, number: waiting.number },
-        icon:
-          type !== null && documentViewOf(type) === "image" ? "image" : "file",
+        icon: view === "image" ? "image" : "file",
       };
 }
 

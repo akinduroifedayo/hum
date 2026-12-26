@@ -199,6 +199,15 @@ describe("sending a change", () => {
     assert.deepEqual(await r.run("off"), { kind: "done", detail: value });
     assert.deepEqual(r.calls, ["send"]);
   });
+  it("says an imported PM's procedures wait for approval, and never sends twice", async () => {
+    const off = pmDetail({ switched_off: true });
+    const r = runner(no("pm_procedures_unapproved"), { ok: true, value: off });
+    assert.deepEqual(await r.run("on"), {
+      kind: "refused",
+      refusal: "procedures_unapproved",
+      now: off,
+    });
+  });
   it("reads the PM again after a refusal, with its open order", async () => {
     const now = pmDetail({}, openOrder);
     const r = runner(no("pm_work_order_open"), { ok: true, value: now });

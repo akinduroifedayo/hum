@@ -55,6 +55,7 @@ Close calls left out, so a change there needs no run:
 | `apps/server/src/agents.ts`, `sites.ts` | Add agents, their keys and members. Ending a Requester's access is `endRequesterRoles` in `people.ts`. |
 | `apps/server/src/audit.ts` | Reads what the covered files wrote. |
 | `apps/server/src/default-pm-copies.ts` | Makes PMs that are switched off and have no schedule yet. The schedule starts in `pms.ts`. |
+| `apps/server/src/import-pms.ts`, `import-pm-writes.ts` | Add PMs that are switched off with no schedule yet, and meters with one confirmed reading (#1484), which the model takes as its start. `pms.ts` starts the schedule and switches the PM on. Undo is refused once a PM has a work order, and removes the rest. |
 | `apps/server/src/week-draft.ts`, `pm-ai-draft.ts` | Drafts. They write through `work-orders.ts` and `pms.ts`. |
 | `apps/server/src/pm-recovery-plan.ts` | A Planner's manual recovery (#1264), online only. It writes through `work-orders.ts`, as any edit on the web does. |
 | `apps/server/src/pm-recovery-suggestion.ts` | A Planner's confirm of the suggested on-time plan (#1265), online only. It writes through `week-draft.ts` and so `work-orders.ts`, as any edit on the web does. |
@@ -244,6 +245,7 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were l
 | every stop decided before Complete | `pmDecidedStops` in `pm-schedule.ts` (`checkpoint_undecided`). Every Complete asks it through `applyWorkOrderCommand` and `endPmWorkOrder`: `complete` when the order ends its cycle, or directly when it ends none (a reopened order, or one whose cycle is not the PM's open one); the throw takes the status write back, and `refusal` in `work-orders.ts` words it for the API and phone sync |
 | one checkpoint per stop, none changed after the cycle ended, a stop's day never later than now | `work_order_checkpoint_asset_once`, `hum_work_order_checkpoint_rules`, `hum_checkpoint_result_rules` (`0090`) |
 | `SwitchOff`, `SwitchOn` | `switchOff`, `switchOn`, `resume` |
+| `SwitchOff` by Hum, when an imported PM lost a safety procedure (#1484) | `lockPm`, with `hum_pm_import_procedures`: it settles to the stored reading on the stored day, then `switchOff`, before the step it was locked for takes a newer reading or day. A switch-on that `procedureRefusal`, `hum_pm_procedures_approved` or `hum_work_order_pm_procedures` refuses is no step |
 | `Reading` | `settleMeterPms` after a reading is confirmed or voided: `settlePmMeter`, `advanceTo` with the last confirmed reading. `readMeterHistory` (`apps/server/src/meter-history.ts`) and `foldMeterHistory` (`packages/session/src/meters.ts`) work out which readings are confirmed and which is last; `meterCheck` there flags a reading, which then waits for a person |
 | `Correct` | `settlePmMeter` when the reading at the last completion changed: `completionReadingConfirmed`, `completionStart`. The reading at the completion is `pmReadingAt`, from `comparisonPoint` (`packages/session/src/meter-forecast.ts`) |
 | `Rollover` | `settlePmMeter` when the meter's adjustment changed (`rollover_adjustment` from `foldMeterHistory`): `meterShift` |
