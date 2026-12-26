@@ -5,8 +5,11 @@ import {
   applyAssetCommands,
   assetEventLine,
   assetReasonProblem,
+  buildAssetTree,
   eventActor,
   movedOutOf,
+  movedOutRows,
+  namedArrival,
   parseAssetCommand,
   parseAssetEvent,
   recentArrival,
@@ -298,6 +301,67 @@ describe("both places show a move", () => {
     );
     assert.equal(recentArrival([moved], M, new Date(at + week - 1))?.id, "e");
     assert.equal(recentArrival([moved], M, new Date(at + week)), null);
+  });
+
+  describe("when an undone import took a place or the asset away", () => {
+    const now = new Date(moved.created_at);
+    const line = (id: string, code: string) => ({
+      id,
+      parent_id: null,
+      name: nameOf(id),
+      code,
+    });
+    const line3 = { kind: "location", id: L3 } as const;
+    const seen = (locations: string[], assets: TreeAsset[]) =>
+      buildAssetTree(
+        locations.map((id, i) => line(id, `LOC-${i}`)),
+        assets,
+      );
+
+    it("names both ends while both are there", () => {
+      const all = seen(
+        [L3, L4],
+        tree([
+          [C, L3, null],
+          [M, L4, null],
+        ]),
+      );
+      assert.equal(namedArrival(all, [moved], M, now)?.from, C);
+      assert.deepEqual(
+        movedOutRows(all, [moved], line3, now).map((r) => [r.asset?.id, r.to]),
+        [[M, "Line 4"]],
+      );
+    });
+
+    it("leaves out where it came from, not where it went", () => {
+      const parentGone = seen([L3, L4], tree([[M, L4, null]]));
+      assert.equal(namedArrival(parentGone, [moved], M, now), null);
+      const direct = event({ from_parent_id: null });
+      const lineGone = seen([L4], tree([[M, L4, null]]));
+      assert.equal(namedArrival(lineGone, [direct], M, now), null);
+      assert.equal(namedArrival(parentGone, [direct], M, now)?.from, "Line 3");
+    });
+
+    it("still lists a move to a place since taken away, without a name", () => {
+      const onward = event({
+        id: "f",
+        from_location_id: L4,
+        to_location_id: "yard",
+      });
+      const lineGone = seen([L3, "yard"], tree([[M, "yard", null]]));
+      assert.deepEqual(
+        movedOutRows(lineGone, [onward, moved], line3, now).map((r) => [
+          r.event.id,
+          r.to,
+        ]),
+        [["e", null]],
+      );
+    });
+
+    it("lists no move of an asset that is gone itself", () => {
+      const assetGone = seen([L3, L4], []);
+      assert.deepEqual(movedOutRows(assetGone, [moved], line3, now), []);
+    });
   });
 
   it("says what happened from the asset, the old place and the new place", () => {
