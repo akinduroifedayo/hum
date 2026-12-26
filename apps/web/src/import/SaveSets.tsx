@@ -39,7 +39,12 @@ export function SaveSets({
             const { name = "", update } = saves[at] ?? {};
             return (
               // biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own box
-              <div key={files} role="group" aria-label={files}>
+              <div
+                key={files}
+                className="import-save"
+                role="group"
+                aria-label={files}
+              >
                 {offers.length > 1 ? (
                   <p className="import-file">{files}</p>
                 ) : null}

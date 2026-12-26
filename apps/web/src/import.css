@@ -811,7 +811,7 @@
   position: static;
 }
 .import-table.import-values th:nth-child(2) {
-  width: 56px;
+  width: 6em;
 }
 .import-table.import-values th:last-child {
   width: 44%;
@@ -822,6 +822,16 @@
 }
 .import-value-target .hum-input {
   width: 100%;
+  margin-block-start: var(--space-unit);
+}
+.import-save,
+.import-save label {
+  display: grid;
+  gap: var(--space-sm);
+}
+.import-columns .import-value-button {
+  justify-self: start;
+  text-align: start;
 }
 .import-grid .import-value-button {
   display: flex;

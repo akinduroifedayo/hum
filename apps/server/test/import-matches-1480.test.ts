@@ -254,6 +254,8 @@ describe("confirmed values and saved matches (#1480)", () => {
         ["error", "parent_error", null],
       ],
     );
+    const last = seen.outcomes[3]?.reason;
+    assert.equal(last?.code === "parent_error" && last.left_out, "Lathe");
   });
 
   it("names the location left out by value when an asset in another file needs it", async () => {
@@ -269,7 +271,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       code: "parent_error",
       parent: { by: "source", value: "L81" },
       value: "L81",
-      left_out_location: "Pine Yard",
+      left_out: "Pine Yard",
     });
   });
 

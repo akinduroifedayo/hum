@@ -475,7 +475,14 @@ function planKind(
         // One already in Hum still holds what goes under it.
         (above?.outcome.result === "left_out" && !("id" in parent))
       )
-        reason = { code: "parent_error", value, parent: refOf(parent) };
+        reason = {
+          code: "parent_error",
+          value,
+          parent: refOf(parent),
+          ...(above.outcome.result === "left_out" && {
+            left_out: above.outcome.name,
+          }),
+        };
       else if ("id" in parent) {
         const inHum = here.get(parent.id);
         names.parent = inHum?.name ?? null;
@@ -506,7 +513,7 @@ function planKind(
           value: values.location ?? "",
           parent: refOf({ id: location }),
           ...(placeOutcome.result === "left_out" && {
-            left_out_location: placeOutcome.name,
+            left_out: placeOutcome.name,
           }),
         };
       if (!existing) {

@@ -118,7 +118,8 @@ export type ImportReason =
       code: "parent_error";
       value: string;
       parent: ImportRef;
-      left_out_location?: string;
+      /** The parent's name, when it isn't coming in because the Admin left it out. */
+      left_out?: string;
     }
   | { code: "parent_loop"; value: string }
   | { code: "parent_retired"; value: string }
@@ -505,14 +506,9 @@ function parseReason(value: unknown, path: string): ImportReason | null {
         code: reason.code,
         value: text(),
         parent: parseRef(reason.parent, `${path}.parent`),
-        ...(reason.left_out_location === undefined
-          ? {}
-          : {
-              left_out_location: str(
-                reason.left_out_location,
-                `${path}.left_out_location`,
-              ),
-            }),
+        ...(reason.left_out !== undefined && {
+          left_out: str(reason.left_out, `${path}.left_out`),
+        }),
       };
     case "unplaced":
     case "bad_date":

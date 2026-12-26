@@ -10014,8 +10014,8 @@ export const web = {
   "web.import.reason.unknownLocation":
     "Location “{value}” isn’t in Hum. Import locations first.",
   "web.import.reason.ambiguous": "{field} “{value}” could be {matches}.",
-  "web.import.reason.locationLeftOut":
-    "It goes under “{name}”, a location you left out.",
+  "web.import.reason.parentLeftOut":
+    "It goes under “{name}”, which you left out.",
   "web.import.reason.parent_error":
     "It goes under {parent}, which has an error.",
   "web.import.reason.parent_loop":

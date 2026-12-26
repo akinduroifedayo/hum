@@ -80,9 +80,9 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         matches: orList(reason.matches.map(refText)),
       });
     case "parent_error":
-      if (reason.left_out_location !== undefined)
-        return t("web.import.reason.locationLeftOut", {
-          name: reason.left_out_location || refText(reason.parent),
+      if (reason.left_out !== undefined)
+        return t("web.import.reason.parentLeftOut", {
+          name: reason.left_out || refText(reason.parent),
         });
       return t("web.import.reason.parent_error", {
         parent: refText(reason.parent),

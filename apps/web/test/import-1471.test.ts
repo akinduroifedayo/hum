@@ -296,18 +296,18 @@ describe("the error rows to download", () => {
     );
   });
 
-  it("distinguishes an omitted location from one with an error", () => {
+  it("distinguishes a parent the Admin left out from one with an error", () => {
     assert.equal(
       importReason(
         {
           code: "parent_error",
           parent: { by: "source", value: "L81" },
           value: "L81",
-          left_out_location: "Pine Yard",
+          left_out: "Pine Yard",
         },
         "asset",
       ),
-      "It goes under “Pine Yard”, a location you left out.",
+      "It goes under “Pine Yard”, which you left out.",
     );
   });
 
