@@ -261,7 +261,11 @@ test "$tables" = 0
 restore exec -T postgres sh -ec \
   'exec pg_restore --exit-on-error -U postgres -d "$HUM_DB_NAME"' < "$archive"
 
-# Give the restored copy a new sync identity before any client connects.
+# Bring an older archive up to this version first: the next step needs it.
+restore run --rm --pull never migrate
+
+# Give the restored copy a new sync identity before Hum starts. Phones then
+# download it once and don't download the same records again on every sync.
 restore exec -T postgres sh -ec \
   'exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME"' <<'SQL'
 DO $body$
@@ -273,7 +277,6 @@ BEGIN
 END;
 $body$;
 SQL
-restore run --rm --pull never migrate
 restore up -d --wait --no-build --pull never
 ```
 
