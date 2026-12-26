@@ -1,6 +1,9 @@
 import {
   type ApprovalRulesView,
+  type ApprovalSubmitError,
+  type ApprovalSubmitOutcome,
   type AssetWorkView,
+  approvalPaths,
   type ChecklistResultInput,
   type ChecklistStepFields,
   type ChecklistTemplate,
@@ -24,6 +27,7 @@ import {
   type Priority,
   type PrioritySetting,
   parseApprovalRules,
+  parseApprovalSubmitOutcome,
   parseAssetWorkView,
   parseCloseOutSetting,
   parseHoldReasons,
@@ -47,6 +51,7 @@ import {
   type WorkType,
 } from "@hum/session";
 import * as api from "./api-call.ts";
+import type { PersonOnly } from "./approvals-api.ts";
 import {
   type ChecklistRecord,
   parseChecklistRecord,
@@ -136,6 +141,8 @@ export interface WorkOrdersApi {
   ): Promise<WorkOrdersResult<EstimatedCostSuggestion>>;
   /** Read by a form to say whom its save will ask (#1481). */
   approvalRules(siteId: string): Promise<WorkOrdersResult<ApprovalRulesView>>;
+  /** Asks for a new decision on a rejected work order (#1488). */
+  submitApproval(id: string, approvalId: string): Promise<SubmitApprovalResult>;
   create(
     siteId: string,
     input: CreateWorkOrder,
@@ -350,6 +357,34 @@ function parseDeleteError(
   return error === "not_found" || error === "not_allowed" ? { error } : null;
 }
 
+type SubmitError = ApprovalSubmitError | PersonOnly;
+export type SubmitApprovalFailure = api.Failure<SubmitError>;
+export type SubmitApprovalResult = api.Result<
+  { outcome: ApprovalSubmitOutcome; detail: WorkOrderDetail },
+  SubmitError
+>;
+
+const SUBMIT_ERRORS = new Set([
+  "not_found",
+  "role_refused",
+  "bad_request",
+  "person_only",
+  "approval_needs_person",
+  "approval_not_rejected",
+  "approval_ended",
+  "work_order_started",
+  "approval_nothing_changed",
+]);
+
+function parseSubmitError(body: unknown): SubmitError | null {
+  if (typeof body !== "object" || body === null || !("error" in body))
+    return null;
+  const { error } = body;
+  return typeof error === "string" && SUBMIT_ERRORS.has(error)
+    ? ({ error } as SubmitError)
+    : null;
+}
+
 const SIMPLE = new Set([
   "not_found",
   "role_refused",
@@ -515,6 +550,7 @@ export function createWorkOrdersApi(
     fetchImpl,
     parseCloseOutSettingError,
   );
+  const callSubmit = api.createCaller(fetchImpl, parseSubmitError);
   const callMedia = api.createCaller(fetchImpl, parseDeleteError);
   const callMark = api.createCaller(fetchImpl, parseMarkError);
   const orderPath = (id: string) =>
@@ -548,6 +584,15 @@ export function createWorkOrdersApi(
         `/api/sites/${encodeURIComponent(siteId)}/approval-rules`,
         { method: "GET" },
         parsed(parseApprovalRules),
+      ),
+    submitApproval: (id, approval_id) =>
+      callSubmit(
+        approvalPaths.submitAgain(encodeURIComponent(id)),
+        { method: "POST", body: { approval_id } },
+        (body) => ({
+          outcome: parseApprovalSubmitOutcome(body),
+          detail: detail((body as { detail?: unknown }).detail),
+        }),
       ),
     estimatedCostSuggestion: (id) =>
       call(
