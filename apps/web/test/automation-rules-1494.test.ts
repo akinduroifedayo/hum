@@ -19,6 +19,7 @@ import {
   footAction,
   goneTexts,
   isDirty,
+  latestView,
   misfits,
   movedTo,
   parseAutomationRulesError,
@@ -223,6 +224,18 @@ describe("a rule's state and its control", () => {
     assert.deepEqual(foot({ state: { kind: "on", by: "Grace", at } }), {
       kind: "none",
     });
+  });
+});
+
+describe("the list after a change", () => {
+  it("keeps what can be chosen, which only a read of the list brings", () => {
+    const choices = CHOICES;
+    const read = { rules: [], choices };
+    const changed = { rules: [rule()] };
+    assert.deepEqual(latestView(read, changed), { rules: [rule()], choices });
+    const again = { rules: [], choices: { ...CHOICES } };
+    assert.equal(latestView(read, again).choices, again.choices);
+    assert.equal(latestView(null, changed).choices, undefined);
   });
 });
 

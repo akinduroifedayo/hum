@@ -5,6 +5,7 @@ import {
   type AutomationRuleField,
   type AutomationRuleInput,
   type AutomationRulesError,
+  type AutomationRulesView,
   intervalDay,
   isWorkType,
   NOTIFICATION_EVENTS,
@@ -504,6 +505,14 @@ export function exampleText(
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** A change answers without the choices, so the ones last read stay. */
+export function latestView(
+  was: AutomationRulesView | null,
+  now: AutomationRulesView,
+): AutomationRulesView {
+  return { ...now, choices: now.choices ?? was?.choices };
 }
 
 export function movedTo(

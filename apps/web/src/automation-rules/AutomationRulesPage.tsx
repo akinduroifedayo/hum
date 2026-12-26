@@ -29,6 +29,7 @@ import {
   draftOfRule,
   failureText,
   goneTexts,
+  latestView,
   movedTo,
   ruleSentence,
   stateText,
@@ -114,7 +115,7 @@ export function AutomationRulesPage({
         return { refused: error };
       }
       if (mine === asked.current) {
-        setView(answer.value);
+        setView((was) => latestView(was, answer.value));
         setFailed(false);
       }
       return { view: answer.value };
