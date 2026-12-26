@@ -63,15 +63,19 @@ after(async () => {
   await h?.close();
 });
 
-async function member(name: string, at: string, role: Role) {
-  const person = await h.person(name);
-  await withActor(h.pool, h.admin, (tx) =>
+async function join(person: string, at: string, ...roles: Role[]) {
+  const { id } = await withActor(h.pool, h.admin, (tx) =>
     createRecord(tx, "site_member", {
       site_id: at,
       person_id: person,
-      roles: [role],
+      roles,
     }),
   );
+  return id;
+}
+async function member(name: string, at: string, ...roles: Role[]) {
+  const person = await h.person(name);
+  await join(person, at, ...roles);
   return person;
 }
 const onPhone = async (person: string) =>
@@ -399,17 +403,128 @@ test("after a restore only an Admin switches a rule on", async () => {
     version: (await rule(id)).version,
     preview_key: await previewKey(phone, breakdown()),
   };
-  const { rows } = await h.pool.query("SELECT id FROM sync_epoch");
   await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
-  try {
-    for (const who of [browser, phone, manager])
-      await refused(call(who, "POST", `/${id}/switch-on`, on), 403, {
-        error: "admin_only",
-      });
-    await view(call(siteAdmin, "POST", `/${id}/switch-on`, on));
-    assert.equal((await rule(id)).state.kind, "on");
-  } finally {
-    await h.pool.query("UPDATE sync_epoch SET id = $1", [rows[0].id]);
+  for (const who of [browser, phone, manager])
+    await refused(call(who, "POST", `/${id}/switch-on`, on), 403, {
+      error: "admin_only",
+    });
+  await view(call(siteAdmin, "POST", `/${id}/switch-on`, on));
+  assert.equal((await rule(id)).state.kind, "on");
+});
+
+test("one role that builds rules here is enough, and each change keeps the role that allowed it", async () => {
+  /** The role on the entry of what `who` just did, and whether it is a company one. */
+  const actedAs = async (who: Headers) => {
+    const id = await add({}, site, who);
+    await view(
+      call(who, "PUT", `/${id}`, { version: 1, ...breakdown({ name: "B" }) }),
+    );
+    const { rows } = await h.pool.query(
+      `SELECT DISTINCT actor_role AS role, actor_company_role AS company
+       FROM audit_entry WHERE table_name = 'automation_rule' AND record_id = $1`,
+      [id],
+    );
+    assert.equal(rows.length, 1);
+    return [rows[0].role, rows[0].company];
+  };
+  let made = 0;
+  const holding = async (roles: Role[], company: Role | null = null) => {
+    const person = await h.person(`Sample Holder ${++made}`, company);
+    if (roles.length > 0) await join(person, site, ...roles);
+    return onPhone(person);
+  };
+  for (const role of ["Planner", "Manager", "Admin"] as const) {
+    assert.deepEqual(await actedAs(await holding([role])), [role, false]);
+    for (const other of ["Technician", "Supervisor", "Viewer"] as const)
+      for (const both of [
+        [role, other],
+        [other, role],
+      ])
+        assert.deepEqual(
+          await actedAs(await holding(both)),
+          [role, false],
+          both.join(),
+        );
+  }
+  assert.deepEqual(await actedAs(await holding([], "Admin")), ["Admin", true]);
+  assert.deepEqual(await actedAs(await holding(["Technician"], "Manager")), [
+    "Manager",
+    true,
+  ]);
+
+  const away = await h.person("Sample Visitor");
+  await join(away, site, "Technician");
+  await join(away, elsewhere, "Admin");
+  await refused(call(await onPhone(away), "GET"), 403, {
+    error: "role_refused",
+  });
+});
+
+test("a role taken away while the page is open ends every call", async () => {
+  const id = await add();
+  const person = await h.person("Sample Leaver");
+  const membership = await join(person, site, "Planner", "Technician");
+  const who = await onPhone(person);
+  await view(call(who, "GET"));
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", membership, { roles: ["Technician"] }),
+  );
+  const before = await stored();
+  for (const [method, path, body] of [["GET", "", undefined], ...changes(id)])
+    await refused(
+      call(who, method as string, path as string, body),
+      403,
+      { error: "role_refused" },
+      `${method} ${path}`,
+    );
+  assert.deepEqual(await stored(), before);
+});
+
+test("no answer or event holds what Hum keeps to itself about a rule", async () => {
+  const id = await add({ conditions: [], event: "location_created" });
+  await view(
+    call(phone, "POST", `/${id}/switch-on`, {
+      version: 1,
+      preview_key: await previewKey(
+        phone,
+        breakdown({ conditions: [], event: "location_created" }),
+      ),
+    }),
+  );
+  const { id: hall } = await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Hall 9" }),
+  );
+  const { rows } = await h.pool.query(
+    `SELECT r.switch_id, r.previewed, r.state_seq, e.rules_on, e.changes, e.payload
+     FROM automation_rule r JOIN hum_event e ON e.record_id = $2 WHERE r.id = $1`,
+    [id, hall],
+  );
+  const [kept] = rows;
+  assert.deepEqual(kept.rules_on, [kept.switch_id]);
+  const admin = await onPhone(h.admin);
+  const answers = [
+    JSON.stringify([kept.changes, kept.payload]),
+    ...(await Promise.all(
+      [
+        [phone, root()],
+        [admin, `/api/sites/${site}/audit`],
+        [admin, `/api/sites/${site}/audit?table=location&record=${hall}`],
+        [admin, `/api/locations/${hall}/activity`],
+        [admin, `/api/sites/${site}/delivery-log`],
+        [phone, "/api/notifications"],
+      ].map(async ([who, path]) => {
+        const answer = await send(who as Headers, "GET", path as string);
+        assert.equal(answer.status, 200, `${path}`);
+        return JSON.stringify(answer.body);
+      }),
+    )),
+  ];
+  for (const text of answers) {
+    assert.doesNotMatch(
+      text,
+      /"(state_seq|switch_id|previewed|rules_on|facts)"/,
+    );
+    assert.ok(!text.includes(kept.switch_id) && !text.includes(kept.previewed));
   }
 });
 

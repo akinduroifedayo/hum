@@ -393,6 +393,34 @@ describe("answers that refuse", () => {
     assert.equal(say("Grace"), "Grace changed this rule at 09:20.");
     assert.equal(say(null), "Hum changed this rule at 09:20.");
   });
+  it("tells the person what each refusal of a switch-on means", async () => {
+    const at = "2026-12-24T15:20:00Z";
+    for (const [status, body, words] of [
+      [
+        409,
+        { error: "automation_rule_changed", by: "Grace", at },
+        "Grace changed this rule at 09:20.",
+      ],
+      [
+        409,
+        { error: "preview_needed" },
+        "This rule changed since you looked. Look at the preview again, then switch it on.",
+      ],
+      [403, { error: "admin_only" }, "An Admin can switch it on."],
+      [
+        404,
+        { error: "not_found" },
+        "This rule isn’t here any more. This is the list now.",
+      ],
+    ] as const) {
+      const api = createAutomationRulesApi(async () =>
+        Response.json(body, { status }),
+      );
+      const answer = await api.switchOn("P02", rule(), null);
+      assert.ok(!answer.ok);
+      assert.equal(failureText(answer.error, ZONE), words);
+    }
+  });
   it("finds a rule whose add was saved but never answered", () => {
     const refused = { error: "invalid", field: "id" } as const;
     const added = addedByLostSave(refused, [rule()], RULE);

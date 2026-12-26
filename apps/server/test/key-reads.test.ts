@@ -86,6 +86,7 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_report_numbers: ["combined.*.as_of"],
   get_agent: ["keys.*.last_used_at"],
   list_people: ["people.*.you"],
+  list_automation_rules: ["choices"],
   get_mail_service: ["recipient"],
   get_proposal: ["proposal.may_decide"],
   list_work_order_proposals: ["proposals.*.may_decide"],
@@ -639,6 +640,21 @@ describe("every read a key is offered is open to it (#1467)", () => {
     for (const name of [rule.name, "to_plan"])
       await made(ada, `${root}/approval-rules`, { ...rule, name });
     await made(ada, `${root}/approval-rules`, { on: true }, "PATCH");
+    for (const name of ["to_plan", "approved"])
+      await made(ada, `${root}/automation-rules`, {
+        id: randomUUID(),
+        name,
+        event: "work_order_created",
+        conditions: [{ kind: "asset", value: records.asset.id }],
+        actions: [
+          {
+            kind: "notify",
+            people: [colleague],
+            roles: ["Manager"],
+            crews: [],
+          },
+        ],
+      });
 
     const { single, combined: many } = await heldPurchases(data);
     const makeAs =
@@ -909,6 +925,77 @@ describe("every read a key is offered is open to it (#1467)", () => {
       [elsewhere.isError, elsewhere.body.error],
       [true, "not_found"],
     );
+  });
+
+  it("shows a key a site's automation rules in order where its agent may build them, and takes no change from it", async () => {
+    const url = `/api/sites/${data.site.id}/automation-rules`;
+    const input = { site_id: data.site.id };
+    const byHand = await call(planner.person, "GET", url);
+    assert.ok(byHand.body.choices);
+    const [first] = byHand.body.rules;
+    assert.deepEqual(Object.keys(first).sort(), [
+      "actions",
+      "author",
+      "conditions",
+      "event",
+      "id",
+      "name",
+      "needs_preview",
+      "refs",
+      "state",
+      "version",
+    ]);
+    const { name, event, conditions, actions, version } = first;
+    const rule = { name, event, conditions, actions };
+    const ids = byHand.body.rules.map((each: Answer) => each.id);
+    for (const who of [key, planner.key]) {
+      const read = await tool(who, "list_automation_rules", input);
+      assert.deepEqual(
+        [read.status, read.isError, read.body],
+        [200, false, { rules: byHand.body.rules, next_cursor: null }],
+      );
+      assert.deepEqual(
+        read.body.rules.map((each: Answer) => [
+          each.name,
+          each.refs.find((ref: Answer) => ref.kind === "asset").name,
+        ]),
+        [
+          ["to_plan", "approved"],
+          ["approved", "approved"],
+        ],
+      );
+      for (const [method, path, body] of [
+        ["POST", "", { id: randomUUID(), ...rule }],
+        ["POST", "/preview", rule],
+        ["PUT", "/order", { from: ids, to: [...ids].reverse() }],
+        ["PUT", `/${first.id}`, { version, ...rule, name: "Taken over" }],
+        ["POST", `/${first.id}/pause`, { version }],
+        ["POST", `/${first.id}/switch-on`, { version }],
+      ] as const) {
+        const { status, body: answer } = await call(
+          who,
+          method,
+          url + path,
+          body,
+        );
+        assert.deepEqual(
+          [status, answer.error],
+          [403, "not_yet_for_agents"],
+          `${method} ${path}`,
+        );
+      }
+    }
+    assert.deepEqual(
+      (await call(planner.person, "GET", url)).body,
+      byHand.body,
+    );
+    for (const [who, site, error] of [
+      [technician.key, data.site.id, "role_refused"],
+      [planner.key, data.other.id, "not_found"],
+    ] as const) {
+      const read = await tool(who, "list_automation_rules", { site_id: site });
+      assert.deepEqual([read.isError, read.body.error], [true, error]);
+    }
   });
 
   it("shows a key the similar past fixes on a work order, over MCP too", async () => {
