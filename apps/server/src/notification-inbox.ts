@@ -12,7 +12,6 @@ import {
   programInText,
   readsProposalKind,
   statusActions,
-  type UpgradeOrdersPage,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -140,7 +139,7 @@ export interface NotificationsService {
     notification: string,
     site: string,
     after: string | null,
-  ): Promise<UpgradeOrdersPage | null | NotificationsError>;
+  ): Promise<Awaited<ReturnType<typeof upgradeOrders>> | NotificationsError>;
   list(
     personId: string,
     filter: NotificationFilter,

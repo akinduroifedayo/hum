@@ -764,6 +764,7 @@ export function Shell({
   const notifications = useNotifications({
     personId: assetTypes.identity.personId,
     api: notificationsProp?.api,
+    roles: `${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`,
     siteId: site.id,
     enabled: hasInbox(session),
     open: notificationsShown,

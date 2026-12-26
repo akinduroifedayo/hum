@@ -242,18 +242,22 @@ export async function upgradeOrders(
   notification: string,
   site: string,
   after: string | null,
-): Promise<UpgradeOrdersPage | null> {
+): Promise<{ page: UpgradeOrdersPage; version: string } | null> {
+  // Version the entire readable projection in the same snapshot as this page.
+  // A reassignment can replace a link without changing the total.
   const { rows } = await db.query<{
     count: number;
+    version: string;
     orders: UpgradeOrdersPage["orders"] | null;
   }>(
-    `${mine}, page AS (
-       SELECT id FROM orders WHERE $6::uuid IS NULL OR id > $6 ORDER BY id LIMIT $7
+    `${mine}, links AS (
+       SELECT w.id, w.code, w.title FROM orders JOIN work_order w USING(id)
+     ), page AS (
+       SELECT * FROM links WHERE $6::uuid IS NULL OR id > $6 ORDER BY id LIMIT $7
      )
-     SELECT (SELECT count(*)::int FROM orders) AS count,
-       (SELECT json_agg(link ORDER BY link.id) FROM (
-         SELECT w.id, w.code, w.title FROM page JOIN work_order w USING(id)
-       ) link) AS orders
+     SELECT (SELECT count(*)::int FROM links) AS count,
+       (SELECT md5(string_agg(links::text, ',' ORDER BY id)) FROM links) AS version,
+       (SELECT json_agg(page ORDER BY id) FROM page) AS orders
      WHERE EXISTS (SELECT 1 FROM summary WHERE site_id = $5)`,
     [
       notification,
@@ -271,9 +275,12 @@ export async function upgradeOrders(
   const more = orders.length > UPGRADE_PAGE_SIZE;
   if (more) orders.pop();
   return {
-    count: row.count,
-    orders,
-    next: more ? (orders.at(-1)?.id ?? null) : null,
+    version: row.version,
+    page: {
+      count: row.count,
+      orders,
+      next: more ? (orders.at(-1)?.id ?? null) : null,
+    },
   };
 }
 

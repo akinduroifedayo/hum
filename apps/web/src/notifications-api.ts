@@ -30,6 +30,8 @@ type NotificationsError = {
 
 type NotificationsResult<T> = api.Result<T, NotificationsError>;
 
+export type OrdersPage = UpgradeOrdersPage & { version?: string };
+
 export interface NotificationsApi {
   /**
    * Every call names the open site: the feed, the counts and mark-all keep to
@@ -38,31 +40,53 @@ export interface NotificationsApi {
   transport: InboxTransport;
   /** The same reads as a timer asks for them, which aren't the person's activity. */
   automatic: InboxReads;
-  /** One notification, as its row in the list: an email's Open in Hum button names it. */
   upgradeOrders(
     id: string,
     site: string,
     after: string | null,
-  ): Promise<NotificationsResult<UpgradeOrdersPage>>;
+    automatic?: boolean,
+  ): Promise<NotificationsResult<OrdersPage>>;
+  /** One notification, as its row in the list: an email's Open in Hum button names it. */
   get(id: string): Promise<NotificationsResult<NotificationView>>;
 }
 
-function parseError(body: unknown): NotificationsError | null {
+function parseError(body: unknown, status: number): NotificationsError | null {
+  if (status >= 500) return null;
+  if (status === 401) return { error: "signed_out" };
+  if (status === 403) return { error: "no_inbox" };
   if (typeof body !== "object" || body === null) return null;
   const { error } = body as { error?: unknown };
   return error === "no_inbox" ||
     error === "bad_request" ||
-    error === "not_found" ||
+    (status === 404 && error === "not_found") ||
     error === "signed_out" ||
     error === "session_ended"
     ? { error }
     : null;
 }
 
+// Keep each response's status and projection version local to that request.
+function notificationsCaller(
+  net: api.Fetch,
+  version?: (value: string) => void,
+) {
+  let status = 0;
+  return api.createCaller(
+    async (input, init) => {
+      const response = await net(input, init);
+      status = response.status;
+      const tag = response.headers.get("X-Hum-Orders-Version");
+      if (tag) version?.(tag);
+      return response;
+    },
+    (body) => parseError(body, status),
+  );
+}
+
 const askerWith =
-  (call: ReturnType<typeof api.createCaller<NotificationsError>>) =>
+  (net: api.Fetch) =>
   async (path: string, init: api.Request): Promise<InboxAnswer> => {
-    const result = await call(path, init, (body) => body);
+    const result = await notificationsCaller(net)(path, init, (body) => body);
     if (result.ok) return { kind: "ok", body: result.value };
     return result.error.error === "no_connection"
       ? { kind: "unreachable" }
@@ -87,11 +111,10 @@ export function createNotificationsApi(
   net: api.Fetch = api.humFetch,
 ): NotificationsApi {
   const fetchImpl = api.readingAgentWrites(net);
-  const call = api.createCaller(fetchImpl, parseError);
-  const callAgain = api.createCaller(api.automaticReads(fetchImpl), parseError);
-  const ask = askerWith(call);
+  const automatic = api.automaticReads(fetchImpl);
+  const ask = askerWith(fetchImpl);
   return {
-    automatic: readsWith(askerWith(callAgain)),
+    automatic: readsWith(askerWith(automatic)),
     transport: {
       ...readsWith(ask),
       markRead: (site, which) =>
@@ -100,14 +123,25 @@ export function createNotificationsApi(
           body: which === "all" ? { all: true, site } : { ids: which },
         }),
     },
-    upgradeOrders: (id, site, after) =>
-      call(
+    upgradeOrders: (id, site, after, background) => {
+      let version: string | undefined;
+      const call = notificationsCaller(
+        background ? automatic : fetchImpl,
+        (tag) => {
+          version = tag;
+        },
+      );
+      return call(
         upgradeOrdersPath(id, site, after),
         { method: "GET" },
-        parseUpgradeOrdersPage,
-      ),
+        (body) => ({
+          ...parseUpgradeOrdersPage(body),
+          ...(version && { version }),
+        }),
+      );
+    },
     get: (id) =>
-      call(
+      notificationsCaller(fetchImpl)(
         `/api/notifications/${encodeURIComponent(id)}`,
         { method: "GET" },
         parseNotification,

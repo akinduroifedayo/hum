@@ -5172,7 +5172,9 @@ export function createApp({
         after,
       );
       if (!result) return c.json({ error: "not_found" }, 404);
-      return "error" in result ? answer(c, result) : c.json(result);
+      if ("error" in result) return answer(c, result);
+      c.header("X-Hum-Orders-Version", result.version);
+      return c.json(result.page);
     });
 
     app.post("/api/notifications/read", async (c) => {

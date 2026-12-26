@@ -30,6 +30,9 @@ export interface Notifications {
   unread: { count: number; more: boolean };
   waiting: WaitingCounts | null;
   feed: FeedState;
+  ordersCheck: string;
+  roles: string;
+  refreshAutomatically: () => void;
   upgradeOrders: NotificationsApi["upgradeOrders"] | undefined;
   /** The first load has taken longer than 300ms: show the skeleton. */
   skeleton: boolean;
@@ -63,6 +66,7 @@ const noSnapshot = () => null;
 export function useNotifications({
   api,
   personId,
+  roles = "",
   siteId,
   enabled,
   open,
@@ -71,6 +75,7 @@ export function useNotifications({
 }: {
   api: NotificationsApi | undefined;
   personId: string;
+  roles?: string;
   /** The open site; a switch starts the counts and the feed again. */
   siteId: string;
   /** Whether this person has an inbox, as far as the session tells. */
@@ -158,7 +163,7 @@ export function useNotifications({
     return () => clearTimeout(timer);
   }, [waitingForFirst, online]);
 
-  const rows = view?.shown;
+  const rows = live ? view?.shown : undefined;
   const next = view?.next ?? null;
   const more = view?.more ?? "idle";
   const feed = useMemo<FeedState>(
@@ -176,6 +181,10 @@ export function useNotifications({
     void inbox.refresh("feed");
     void inbox.refresh("counts");
   }, [inbox, live]);
+  // A detail read found the notice gone. No opened=1 or rejection receipt.
+  const refreshAutomatically = useCallback(() => {
+    if (live) void inbox.refresh(undefined, api?.automatic);
+  }, [live, inbox, api]);
   const loadMore = useCallback(() => {
     void inbox?.loadMore();
   }, [inbox]);
@@ -222,6 +231,9 @@ export function useNotifications({
     unread: view?.unread ?? noUnread,
     waiting: view?.waiting ?? null,
     feed,
+    roles,
+    ordersCheck: `${view?.savedAt}:${view?.failures}`,
+    refreshAutomatically,
     upgradeOrders: api?.upgradeOrders,
     skeleton,
     online,

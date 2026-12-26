@@ -654,7 +654,19 @@ it("pages only my readable upgrade work, even across a decision at the boundary"
     orders: expected.slice(0, 25),
     next,
   });
+  const version = async (suffix = "") => {
+    const response = await h.app.request(path + suffix, {
+      headers: as("Manager"),
+    });
+    assert.equal(response.status, 200);
+    const tag = response.headers.get("x-hum-orders-version");
+    assert.ok(tag);
+    return tag;
+  };
+  const original = await version();
+  assert.equal(await version(`&after=${next}`), original);
   await good(approve("Supervisor", next));
+  assert.notEqual(await version(`&after=${next}`), original);
   assert.deepEqual(
     (await good(ask("Manager", "GET", `${path}&after=${next}`))).body,
     { count: 26, orders: expected.slice(25), next: null },
@@ -666,6 +678,11 @@ it("pages only my readable upgrade work, even across a decision at the boundary"
     orders: expected.filter(({ id }) => id !== next && id !== expected[0].id),
     next: null,
   });
+  const beforeSwap = await version();
+  await good(reassign("Admin", expected[1].id, id("Planner")));
+  await good(reassign("Admin", expected[0].id, id("Manager")));
+  assert.deepEqual(await rows("Manager"), [25]);
+  assert.notEqual(await version(), beforeSwap);
   await setRoles(id("Manager"), "Viewer");
   assert.equal((await ask("Manager", "GET", path)).status, 404);
   await setRoles(id("Manager"), "Manager");
