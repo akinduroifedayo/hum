@@ -497,6 +497,59 @@ describe("an entry on a work order whose asset is Retired (#177, #153)", () => {
 });
 
 describe("an entry made before the device saw someone else's Complete (#177)", () => {
+  it("replays held details, registers missing details and refuses a missing parent after restore (#1487)", async () => {
+    const site = await plant("East Assembly");
+    const wo = await workOrder(site);
+    await started(wo);
+    const file = fileOf(randomBytes(PART + 10));
+    const photo = changeOf(photoOf(site, wo, file));
+    assert.equal((await push(as("Dana"), photo)).outcome, "applied");
+    const first = file.parts[0];
+    assert.ok(first);
+    assert.equal(
+      (
+        await call(
+          as("Dana"),
+          "PUT",
+          `/api/media/${photo.record_id}/parts/0`,
+          first,
+          {
+            "x-hum-part-sha256": createHash("sha256")
+              .update(first)
+              .digest("hex"),
+          },
+        )
+      ).status,
+      200,
+    );
+    await h.pool.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+    const replay = await push(as("Dana"), { ...photo, before_restore: true });
+    assert.equal(replay.replayed, true);
+    assert.ok(
+      (await upload(as("Dana"), photo.record_id, file))?.body.verified_at,
+    );
+    const newPhoto = await push(as("Dana"), {
+      ...photoOf(site, wo, file),
+      before_restore: true,
+    });
+    assert.equal(newPhoto.outcome, "applied");
+    const orphan = await push(as("Dana"), {
+      ...photoOf(site, randomUUID(), file),
+      before_restore: true,
+    });
+    assert.equal(orphan.outcome, "refused");
+    const complete = await push(as("Supervisor"), {
+      table: "work_order",
+      record_id: wo,
+      site_id: site.id,
+      op: "command",
+      fields: { kind: "complete", from: "in_progress" },
+      before_restore: true,
+    });
+    assert.equal(complete.outcome, "refused");
+    assert.equal((await order(wo)).status, "in_progress");
+  });
+
   it("holds entries with a future access generation or status version for review (#1487)", async () => {
     const site = await plant("Return Plant");
     const wo = await workOrder(site);
