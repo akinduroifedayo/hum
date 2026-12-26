@@ -1,0 +1,4 @@
+posted {"digest":"e5b4d2a9298716e61fe16f0c1fc3b799dfe534dc1e26c47f9b711714a3997fb9"} stored e5b4d2a9298716e61fe16f0c1fc3b799dfe534dc1e26c47f9b711714a3997fb9
+approved true {"ok":true,"n":"Mei Tanaka","r":"Manager"}
+audit [{"action":"create","source":"import","actor_name":"Ada Admin","actor_role":"Admin","r":null},{"action":"update","source":"import","actor_name":"Ada Admin","actor_role":"Admin","r":null},{"action":"update","source":"person","actor_name":"Mei Tanaka","actor_role":"Manager","r":"Manager"}]
+after reload exact true approve 0

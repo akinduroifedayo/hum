@@ -1,0 +1,10 @@
+BYTES altered text 0 approve 0 Couldn’t open this file. / Try again
+  retry approve 1
+BYTES cut text 0 approve 0 Couldn’t open this file. / Try again
+  retry approve 1
+BYTES 500 text 0 approve 0 Couldn’t open this file. / Try again
+  retry approve 1
+BYTES offline text 0 approve 0 Couldn’t open this file. / Try again
+  retry approve 1
+  loading approve 0 skeleton 1
+  download exact true

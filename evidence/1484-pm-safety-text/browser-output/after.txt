@@ -1,0 +1,14 @@
+AFTER desktop Drive chain service exact true {"w":true,"page":true,"h":171.97740173339844,"kids":"","tr":"no"} approve 1 spoken copy 0
+AFTER desktop Guard walkdown exact true {"w":true,"page":true,"h":2432,"kids":"","tr":"no"} approve 1 spoken copy 0
+  keyboard end true approve in view true
+  zoom font 21px no sideways true
+AFTER desktop Old line ends exact true {"w":true,"page":true,"h":91.96693420410156,"kids":"BR,BR","tr":"no"} approve 1 spoken copy 0
+AFTER desktop Unbroken run exact true {"w":true,"page":true,"h":271.5386657714844,"kids":"","tr":"no"} approve 1 spoken copy 0
+title untouched true errors 0
+AFTER 390 Drive chain service exact true {"w":true,"page":true,"h":189.84793090820312,"kids":"","tr":"no"} approve 1 spoken copy 0
+AFTER 390 Guard walkdown exact true {"w":true,"page":true,"h":3591.25830078125,"kids":"","tr":"no"} approve 1 spoken copy 0
+  keyboard end true approve in view true
+  zoom font 21px no sideways true
+AFTER 390 Old line ends exact true {"w":true,"page":true,"h":91.69731140136719,"kids":"BR,BR","tr":"no"} approve 1 spoken copy 0
+AFTER 390 Unbroken run exact true {"w":true,"page":true,"h":508.85430908203125,"kids":"","tr":"no"} approve 1 spoken copy 0
+title untouched true errors 0

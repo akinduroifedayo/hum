@@ -1,0 +1,6 @@
+priya.nair rows 1
+  Drive chain service / TXT · v1 · 1 KB / TXT, v1, 1 KB / · / , , / Newest / Download / Version history / Mark Needs update / Upload new version / Fit / − / 100% / + / LOCKOUT	 PZ-1 / 1.  Stop the palletizer → press E-STOP. / 2.  Turn isolator Q4 to OFF. / - Fit your own lock & tag. / 3.  Try to start it. <b>It must not move.</b> / <script>document.title='run'</script> [link](http://example.test) &amp;  end / Drive chain service / procedure.txt / Ada Admin · Dec 26, 2026 / Ada Admin, Dec 26, 2026 / Archive document
+  approve 0
+  api content/approve [200,403,"{\"error\":\"not_allowed\"}"] approved false
+dana.reyes no way in: TimeoutError: locator.click: Timeout 6000ms exceeded.
+  api content/approve [404,403,"{\"error\":\"not_allowed\"}"] approved false

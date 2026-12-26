@@ -1,0 +1,13 @@
+both offered 1 1
+damaged rows 1
+desktop approve answered 409 {"error":"document_digest_mismatch"}
+desktop says Guard walkdown / TXT · v1 · 7 KB / TXT, v1, 7 KB / · / , , / Newest / Download / Version history / Mark Needs update / Upload new version / Fit / − / 100% / + / <the text> / Guard walkdown / procedure.txt / Ada Admin · Dec 26, 2026 / Ada Admin, Dec 26, 2026 / What’s on screen doesn’t match Hum’s file. Open it again, then approve. / Archive document | approve 0 | text 1
+desktop reopened Couldn’t open this file.
+
+Try again | approve 0 | text 0
+390 approve answered 409 {"error":"document_digest_mismatch"}
+390 says Guard walkdown / TXT · v1 · 7 KB / TXT, v1, 7 KB / · / , , / Newest / Download / Fit / − / 100% / + / <the text> / What’s on screen doesn’t match Hum’s file. Open it again, then approve. | approve 0 | text 1
+390 reopened Couldn’t open this file.
+
+Try again | approve 0 | text 0
+approved in db false approvals in audit 0
