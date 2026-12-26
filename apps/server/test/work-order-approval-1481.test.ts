@@ -679,7 +679,8 @@ it("leaves what phones hold as it was", async () => {
   const held = phone.store.record("work_order", order);
   assert.equal(held?.version, 1);
   assert.ok(held && !("approval" in held.data));
-  assert.ok(!SYNC_REGISTRY.some((t) => t.table === "work_order_approval"));
+  const synced: string[] = SYNC_REGISTRY.map((t) => t.table);
+  assert.ok(!synced.includes("work_order_approval"));
 });
 
 it("asks for work a PM raises", async () => {
