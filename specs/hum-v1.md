@@ -218,7 +218,7 @@ Decided with Ife on 2026-12-06. Where this section and the table above disagree,
 
 Decided with Ife on 2026-12-02 (map ticket "Work order lifecycle and planning rules"). Terms are defined in `GLOSSARY.md`.
 
-1. **Status and readiness are separate.** Statuses: Requested, To plan, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change keeps its own date. Readiness sits beside status. (Ife, 2026-12-24: the status first named Approved is renamed To plan, because with approval rules a work order could read Approved while it still waits for approval. Approval sits beside status, as readiness does; see "Approval rules". Phones show Approved until #1514 makes the change there. API keys and the MCP server read this status as `to_plan`.) A planner or supervisor can cancel a work order that is not yet Complete, with a required reason. A Cancelled work order is locked and kept, never deleted, and no longer counts as open. Cancelling a Preventive work order skips its PM cycle with the same reason (PM rule 8). (Second review fix: Cancelled added. Third review fix, Ife's pick.)
+1. **Status and readiness are separate.** Statuses: Requested, To plan, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change keeps its own date. Readiness sits beside status. (Ife, 2026-12-24: the status first named Approved is renamed To plan, because with approval rules a work order could read Approved while it still waits for approval. Approval sits beside status, as readiness does; see "Approval rules". API keys and the MCP server read this status as `to_plan`.) A planner or supervisor can cancel a work order that is not yet Complete, with a required reason. A Cancelled work order is locked and kept, never deleted, and no longer counts as open. Cancelling a Preventive work order skips its PM cycle with the same reason (PM rule 8). (Second review fix: Cancelled added. Third review fix, Ife's pick.)
 2. **Readiness checks:** parts kitted, machine available, permit or lockout, tools or contractor booked. Each applies only to work orders that need it. Ready means every applicable check is met. Non-stock items bought for the work order count under parts kitted; bought services count under tools or contractor booked. Readiness is checked again whenever stock, reservations or orders change, so a Ready work order can go back to Not ready. (Review fix.)
 3. **Requests** are their own records. A planner approves a request into a new work order, merges it into an existing one, or rejects it with a reason the requester sees. The requester does not give an urgency; the planner picks it at triage. After approval or merge, the requester sees the request's state and the work order's status. (Ife's pick, Q9, 2026-12-03.)
 4. **On-the-spot work orders:** a technician can create and start a Breakdown or Safety work order in one move. It starts on the phone at once, with or without signal, and is flagged unplanned. The technician who creates it is its lead (product lead, 2026-12-07). The planner sees it within 5 seconds of the phone syncing. (Review fix.)
@@ -541,6 +541,8 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Build, change and switch PMs and routes on or off; approve an AI-drafted PM | no | no | no | no | yes | no | yes | yes | yes |
 | Skip a PM cycle, with a reason | no | no | no | yes | yes | no | yes | no | no |
 | Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only | no | no | no | no | no | no | no | no | yes |
+| Import records and undo an import batch | no | no | no | no | no | no | no | no | yes |
+| Set up approval rules and reassign a waiting approval | no | no | no | no | no | no | no | no | yes |
 
 A PM's checklist steps follow the PM build row. Build checklists and save checklist templates stays Planner only.
 
@@ -548,10 +550,8 @@ The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; c
 **Rows to add with their tickets (Atlas gaps, product lead's calls of 2026-12-07; Ife can overturn any of them).** Each row joins the table above in the same PR as the code that adds its action, as the table is checked against the code. Roles are listed by who gets "yes"; everyone else gets "no".
 - Build, switch on and pause automation rules (Automation rule 5): Planner, Manager, Admin.
 - Set, change and clear the site's metric targets (Metric target rule 9; added 2026-12-11): Admin.
-- Import records and undo an import batch (Import, export and restore rule 10; added 2026-12-24 with the next four): Admin.
-- Make and download a full export (Import, export and restore rule 30): Admin.
+- Make and download a full export (Import, export and restore rule 30; added 2026-12-24 with the next three): Admin.
 - Set up webhooks (Webhook rule 1): Admin.
-- Set up approval rules and reassign a waiting approval (Approval rules 1 and 2): Admin.
 - Decide a work order approval a rule names you for (Approval rule 2): Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin.
 
 ## Documents and work instructions rules

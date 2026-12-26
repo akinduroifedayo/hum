@@ -714,6 +714,21 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     assert.deepEqual(await auditMark(), mark);
   });
 
+  it("keeps the status tool on the move routes (#1474)", async () => {
+    const bot = as("Plant Copilot");
+    for (const move of ["priority", "undo-hold", "readiness", null]) {
+      const reply = await tool(bot, "propose_work_order_status", {
+        work_order_id: orders.get(north),
+        move,
+        ...why,
+      });
+      assert.deepEqual(
+        [reply.isError, reply.body.error],
+        [true, "bad_request"],
+      );
+    }
+  });
+
   it("refuses a tool call outside the agent's role, as the API does", async () => {
     const tech = as("Round Bot");
     const wo = orders.get(north) as string;
@@ -735,6 +750,35 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       work_order_id: orders.get(south),
     });
     assert.deepEqual([away.isError, away.body.error], [true, "not_found"]);
+  });
+
+  it("returns a typed estimated cost on a permitted key read without granting edits", async () => {
+    const bot = as("Plant Copilot");
+    const wo = orders.get(north) as string;
+    const path = `/api/work-orders/${wo}`;
+    await startMinute((agents.get("Plant Copilot") as { keyId: string }).keyId);
+    const saved = await api(as("Priya"), "PATCH", path, { estimated_cost: 0 });
+    assert.equal(saved.status, 200);
+    const read = await tool(bot, "get_work_order", { work_order_id: wo });
+    assert.equal(read.isError, false);
+    assert.equal(read.body.work_order.estimated_cost, 0);
+    // The suggestion helps a person type; a key hears so, on GET and HEAD.
+    const offered = await api(bot, "GET", `${path}/estimated-cost-suggestion`);
+    assert.deepEqual(
+      [offered.status, offered.body.error],
+      [403, "person_only"],
+    );
+    const head = await api(bot, "HEAD", `${path}/estimated-cost-suggestion`);
+    assert.equal(head.status, 403);
+    const refused = await api(bot, "PATCH", path, {
+      estimated_cost: 10,
+      ...why,
+    });
+    assert.equal(refused.status, 403);
+    const cleared = await api(as("Priya"), "PATCH", path, {
+      estimated_cost: null,
+    });
+    assert.equal(cleared.status, 200);
   });
 
   it("shows labour money where the site opens it and hides it where it doesn't", async () => {

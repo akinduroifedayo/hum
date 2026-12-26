@@ -2535,8 +2535,8 @@ export const mobile = {
     "Pick an urgency to approve.",
   "mobile.requests.copy.requestsCopy.priorityLine":
     "Priority {p} · Crit {level} with {urgency} urgency.",
-  "mobile.requests.copy.requestsCopy.startsApproved":
-    "The new work order starts Approved.",
+  "mobile.requests.copy.requestsCopy.startsToPlan":
+    "The new work order starts as To plan.",
   "mobile.requests.copy.requestsCopy.approveAndCreate":
     "Approve and create work order",
   "mobile.requests.copy.requestsCopy.pickTarget":
@@ -3098,8 +3098,8 @@ export const mobile = {
     "Code given when it uploads",
   "mobile.work-orders.copy.workOrderCopy.noCodeYet": "No code yet",
   "mobile.work-orders.copy.workOrderCopy.noOpenTitle": "All caught up",
-  "mobile.work-orders.copy.workOrderCopy.noOpenBody":
-    "No open work orders at {site}. New work shows up here as Approved.",
+  "mobile.work-orders.copy.workOrderCopy.noOpenBodyToPlan":
+    "No open work orders at {site}. New work shows up here as To plan.",
   "mobile.work-orders.copy.workOrderCopy.noClosedTitle":
     "Nothing closed or cancelled yet",
   "mobile.work-orders.copy.workOrderCopy.noClosedBody":
@@ -3120,8 +3120,8 @@ export const mobile = {
     "Follow-up of {code} {title}",
   "mobile.work-orders.copy.workOrderCopy.followUpAsset":
     "Same asset as {code}. You can change it.",
-  "mobile.work-orders.copy.workOrderCopy.followUpLinks":
-    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
+  "mobile.work-orders.copy.workOrderCopy.followUpLinksToPlan":
+    "Linked both ways. The new work order lands in the planner’s queue as To plan.",
   "mobile.work-orders.copy.workOrderCopy.status": "Status",
   "mobile.work-orders.copy.workOrderCopy.since": "since {when}",
   "mobile.work-orders.copy.workOrderCopy.locked": "locked",
@@ -3377,8 +3377,8 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.alreadyPast": "That’s already past.",
   "mobile.work-orders.copy.workOrderCopy.priorityToast":
     "{code} is Priority {n}.",
-  "mobile.work-orders.copy.workOrderCopy.formFooter":
-    "Starts as Approved, open in the planner’s queue. Saved on this phone first, then synced.",
+  "mobile.work-orders.copy.workOrderCopy.formFooterToPlan":
+    "Starts as To plan, open in the planner’s queue. Saved on this phone first, then synced.",
   "mobile.work-orders.copy.workOrderCopy.editFooter":
     "Saved on this phone first, then synced. Changes go in Activity.",
   "mobile.work-orders.copy.workOrderCopy.createdToast":
@@ -4527,6 +4527,24 @@ export const mobile = {
   "mobile.home.m5.start.offline": "Connect to Hum to change how Home opens.",
   "mobile.pms.previewAfterOpenOrder":
     "Applies after the open work order, due {date}",
+  "mobile.estimate.none": "None",
+  "mobile.estimate.parts": "Reserved parts, {amount}",
+  "mobile.estimate.hours": "Labour hours {hours}, not in this amount",
+  "mobile.estimate.noParts": "No parts reserved yet",
+  "mobile.estimate.unpriced": {
+    one: "{count} reserved part has no price, so it isn’t counted.",
+    other: "{count} reserved parts have no price, so they aren’t counted.",
+  },
+  "mobile.estimate.use": "Use it",
+  "mobile.estimate.offline": "No signal since {time}",
+  "mobile.estimate.wait": "What you save here goes when you’re back.",
+  "mobile.estimate.asOf": "As of {time}, before the signal went.",
+  "mobile.estimate.save": "Save on this phone",
+  "mobile.estimate.invalid":
+    "Enter an amount from 0 to 9,999,999,999.99 with up to two decimal places.",
+  "mobile.estimate.changed":
+    "The estimated cost changed. Close and reopen to see it.",
+  "mobile.estimate.unavailable": "The reserved parts total is unavailable.",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
   "mobile.work-orders.otherCost.close": "Close",

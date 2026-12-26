@@ -8,7 +8,6 @@ import type {
 } from "@hum/session";
 import type { ProposalFailure } from "../src/agent-proposals-api.ts";
 import {
-  agentChips,
   barredView,
   blockMode,
   confirmBody,
@@ -33,9 +32,11 @@ import {
   priorityChange,
   priorityFor,
   proposalKey,
+  proposers,
   provenanceLine,
   provenanceOf,
   refusalOf,
+  returnedLine,
   rowTitle,
   staleNote,
   stillHidden,
@@ -700,15 +701,12 @@ describe("the Agent proposals tray", () => {
     row("b", copilot, "2026-12-09T08:00:00.000Z"),
   ];
 
-  it("has All agents, then a chip per agent with its count", () => {
-    assert.deepEqual(
-      agentChips(rows).map((c) => [c.name, c.count]),
-      [
-        ["All agents", 3],
-        ["Plant Copilot", 2],
-        ["ERP bridge (old)", 1],
-      ],
-    );
+  it("names each program with a waiting proposal once, by name", () => {
+    assert.deepEqual(proposers(rows), [
+      { id: BRIDGE, name: "ERP bridge (old)" },
+      { id: COPILOT, name: "Plant Copilot" },
+    ]);
+    assert.deepEqual(proposers([]), []);
   });
 
   it("lists rows oldest first, filtered by agent, without those just decided", () => {
@@ -1265,6 +1263,7 @@ it("clears the waiting note and enables Confirm after the permit is met during r
   };
   const pick = { choices: {}, drafts: null, urgency: null };
   const proposal = view({ kind: "status_move", move, rows: [] });
+  assert.equal(returnedLine(proposal), reason);
   assert.deepEqual(moveBlock(proposal.move), {
     reason,
     wait: "Waits for the permit or lockout check",

@@ -39,6 +39,7 @@ import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
 import { createHomeReportPinsService } from "./home-report-pins.ts";
 import { createHomeWidgetsService } from "./home-widgets.ts";
+import { createImportsService } from "./imports.ts";
 import { API_PAGE_MAX, API_PAGE_SIZE } from "./key-pages.ts";
 import { pruneKeyCalls } from "./key-requests.ts";
 import { createLabelsService } from "./labels.ts";
@@ -100,6 +101,7 @@ import { createReportVersionsService } from "./report-versions.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { createSimilarFixSummaries } from "./similar-fixes-summary.ts";
 import { createSitePerformanceService } from "./site-performance.ts";
 import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
@@ -198,6 +200,10 @@ const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
 const closeOutDrafts = createCloseOutDrafts({
   pool,
   gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+});
+const workOrders = createWorkOrdersService({
+  pool,
+  drafting: closeOutDrafts.drafting,
 });
 const purchasing = createPurchasingService({
   pool,
@@ -335,6 +341,7 @@ const services = databaseUrl
       pms: createPmsService(pool),
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
+      imports: createImportsService({ pool }),
       parts: createPartsService({ pool }),
       partMovements: createPartMovementsService(pool),
       serialSpareInspection: createSerialSpareInspectionService(pool),
@@ -349,9 +356,11 @@ const services = databaseUrl
       }),
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
-      workOrders: createWorkOrdersService({
+      workOrders,
+      similarFixSummaries: createSimilarFixSummaries({
         pool,
-        drafting: closeOutDrafts.drafting,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+        similarFixes: workOrders.similarFixes,
       }),
       media,
       documents: createDocumentsService({ pool }),

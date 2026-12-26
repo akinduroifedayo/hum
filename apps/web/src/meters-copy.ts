@@ -8,8 +8,10 @@ import {
   type NoForecast,
   type MeterPoint as Point,
   type MeterReading as Reading,
+  type ReadingProgram,
   type ReadingSource,
 } from "@hum/session";
+import { proposalsCopy } from "./agent-proposals-copy.ts";
 import type { IconId } from "./shell-model.ts";
 
 export function numberText(value: number) {
@@ -98,6 +100,16 @@ const sources = {
 export const sourceText = (source: ReadingSource) => t(sources[source][0]);
 export const sourceIcon = (source: ReadingSource): IconId => sources[source][1];
 
+/** Who let a program's reading in (#1472); null when it wrote it under a grant. */
+export function acceptedText(program: ReadingProgram): string | null {
+  const { accepted } = program;
+  if (!accepted) return null;
+  const name = accepted.by_name ?? proposalsCopy.someone;
+  return accepted.edited
+    ? t("web.meters.editedBy", { name })
+    : t("web.meters.acceptedBy", { name });
+}
+
 // i18n-ignore: catalog keys looked up by the server's reason code
 const lateReasons = {
   retired: "web.meters.lateRetired",
@@ -116,8 +128,8 @@ export const lateText = (reason: LateReason) =>
 
 export function flagText(
   flag: Flag,
-  meter: Meter,
-  last: Point | null | undefined,
+  meter: Pick<Meter, "unit" | "flag_multiple">,
+  last: Pick<Point, "value" | "at"> | null | undefined,
   average: number | null,
   value: number,
   at: string,
@@ -138,7 +150,11 @@ export function flagText(
     days:
       days < 0.1
         ? t("web.meters.lessThanDay")
-        : t("web.meters.days", { count: days, value: rateText(days) }),
+        : t("web.meters.days", {
+            // As written, so 1.01 days reads `1 day`.
+            count: Number(days.toFixed(1)),
+            value: rateText(days),
+          }),
   };
   return flag === "high_use" && average !== null
     ? t("web.meters.highUse", {

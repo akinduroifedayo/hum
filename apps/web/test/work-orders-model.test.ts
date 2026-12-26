@@ -32,6 +32,7 @@ import {
   createInput,
   defaultOrderDisplay,
   detailAfter,
+  estimatedCostFact,
   finishLine,
   formProblems,
   humPriority,
@@ -839,6 +840,10 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       planBlock({ ...planned, scheduled_start_time: "07:30" }, view).shiftLine,
       "06:00–14:00 · starts 07:30",
     );
+    const costs = [undefined, null, 0, 4850, 438.27].map((estimated_cost) =>
+      estimatedCostFact(order({ estimated_cost }), "USD"),
+    );
+    assert.deepEqual(costs, ["None", "None", "$0", "$4,850", "$438.27"]);
     assert.deepEqual(planBlock(order({ estimated_hours: null }), view), {
       dayAndShift: "Not scheduled",
       needsDayAndShift: false,

@@ -228,7 +228,7 @@ describe("work order status from a key (#1474)", () => {
     await addProgram("Look", ["Viewer"]);
   });
   after(() => h?.close());
-  const order = async (site = north) => {
+  const order = async (site = north, urgency = "normal") => {
     const made = await call(
       as("Priya"),
       "POST",
@@ -241,7 +241,7 @@ describe("work order status from a key (#1474)", () => {
         sub_type_id: null,
         description: null,
         estimated_hours: 2,
-        urgency: "normal",
+        urgency,
       },
     );
     assert.equal(made.status, 201, JSON.stringify(made.body));
@@ -266,6 +266,15 @@ describe("work order status from a key (#1474)", () => {
     (
       await h.pool.query(
         "SELECT source,actor_name,grant_actions FROM audit_entry WHERE table_name='work_order' AND record_id=$1 AND before_value->>'status' IS DISTINCT FROM after_value->>'status' AND before_value IS NOT NULL ORDER BY id",
+        [id],
+      )
+    ).rows;
+  const statusEvents = async (id: string) =>
+    (
+      await h.pool.query(
+        `SELECT actor, source, actor_role, changes->0->'fields'->'status' AS status
+       FROM hum_event WHERE record_id=$1 AND kind='work_order_status_moved'
+       ORDER BY (changes->0->>'audit_entry_id')::bigint`,
         [id],
       )
     ).rows;
@@ -307,6 +316,7 @@ describe("work order status from a key (#1474)", () => {
     clock += 9999;
     await proposals.finalizeDue();
     assert.equal((await audit(id)).length, 0);
+    assert.deepEqual(await statusEvents(id), []);
     clock += 2000;
     await Promise.all([proposals.finalizeDue(), proposals.finalizeDue()]);
     assert.equal(await status(id), "planned");
@@ -314,6 +324,14 @@ describe("work order status from a key (#1474)", () => {
       (await audit(id)).map((r) => r.actor_name),
       ["Priya Sample"],
     );
+    assert.deepEqual(await statusEvents(id), [
+      {
+        actor: people.get("Priya"),
+        source: "person",
+        actor_role: "Planner",
+        status: { before: "approved", after: "planned" },
+      },
+    ]);
     const entry = (await activity(id)).find((e) => e.proposedBy === "Watch");
     assert.equal(entry?.actorId, people.get("Priya"));
     assert.equal(entry?.underGrant, undefined);
@@ -533,6 +551,15 @@ describe("work order status from a key (#1474)", () => {
       id,
     );
     assert.deepEqual(await mcp(), result);
+    assert.deepEqual(
+      await statusEvents(id),
+      ["approved", "planned"].map((before, i) => ({
+        actor: programs.get("Shift Log"),
+        source: "integration",
+        actor_role: "Planner",
+        status: { before, after: i === 0 ? "planned" : "scheduled" },
+      })),
+    );
     assert.equal((await move(id, "start", "scheduled")).status, 200);
     assert.equal(
       (
@@ -574,6 +601,67 @@ describe("work order status from a key (#1474)", () => {
       assert.equal(saved.status, 200, JSON.stringify(saved.body));
     }
     assert.equal((await audit(id)).length, 10);
+    assert.equal((await statusEvents(id)).length, 10);
+  });
+
+  it("starts a person’s emergency once under a grant, only after the permit is met", async () => {
+    const id = await order(north, "emergency");
+    await addProgram("Night watch", ["Planner"]);
+    const by = "Night watch";
+    assert.equal((await grant(by, grantMove)).status, 200);
+    assert.equal((await move(id, "plan", "to_plan", by)).status, 200);
+    await readyToSchedule(h.pool, h.admin, id);
+    assert.equal((await move(id, "schedule", "planned", by)).status, 200);
+    const path = `/api/work-orders/${id}`;
+    const permit = `${path}/readiness/permit_or_lockout`;
+    assert.equal(
+      (await call(as("Priya"), "PUT", permit, { applies: true })).status,
+      200,
+    );
+    assert.equal(
+      (await move(id, "start", "scheduled", by)).body?.error,
+      "work_order_permit_not_met",
+    );
+    assert.equal(
+      (await call(as(by), "POST", `${permit}/mark`, { met: true, note: null }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(as("Tess"), "POST", `${permit}/mark`, {
+          met: true,
+          note: null,
+        })
+      ).status,
+      200,
+    );
+    for (const extra of [
+      { urgency: "emergency" },
+      { attestation: true },
+      { safety_steps: ["Isolate"] },
+    ])
+      assert.equal(
+        (await move(id, "start", "scheduled", by, extra)).status,
+        400,
+      );
+    assert.equal((await statusEvents(id)).length, 2);
+    const headers = { ...as(by), "x-hum-request-id": randomUUID() };
+    const start = () =>
+      call(headers, "POST", `${path}/start`, { from: "scheduled", ...why });
+    const [first, again] = await Promise.all([start(), start()]);
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.deepEqual(again, first);
+    assert.equal((await grant(by, grantMove, false)).status, 200);
+    assert.equal((await start()).body?.error, "grant_ended");
+    const events = await statusEvents(id);
+    assert.equal(events.length, 3);
+    assert.deepEqual(events[2], {
+      actor: programs.get(by),
+      source: "agent",
+      actor_role: "Planner",
+      status: { before: "scheduled", after: "in_progress" },
+    });
   });
 
   it("rechecks a permit throughout Undo and never supplies a checklist signature", async () => {
@@ -608,6 +696,7 @@ describe("work order status from a key (#1474)", () => {
     assert.equal((await mark("Tess", false)).status, 200);
     await pastUndo();
     assert.equal(await status(id), "scheduled");
+    assert.equal((await statusEvents(id)).length, 2);
     const blocked = (await view(p)).move;
     assert.equal(blocked?.blocked_code, "work_order_permit_not_met");
     assert.match(blocked?.blocked ?? "", /permit/);
@@ -620,6 +709,15 @@ describe("work order status from a key (#1474)", () => {
     assert.equal((await confirm(p)).status, 200);
     await pastUndo();
     assert.equal(await status(id), "in_progress");
+    await proposals.finalizeDue();
+    const events = await statusEvents(id);
+    assert.equal(events.length, 3);
+    assert.deepEqual(events[2], {
+      actor: people.get("Tess"),
+      source: "person",
+      actor_role: "Technician",
+      status: { before: "scheduled", after: "in_progress" },
+    });
     const assign = await call(as("Priya"), "PATCH", path, {
       lead_id: people.get("Tess"),
     });

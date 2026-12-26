@@ -435,7 +435,7 @@ Corrective
 0.3 h
 Repair the case sealer door
 WO‑2604
-Approved
+To plan
 Not ready · Parts kitted
 [Plan work order]
 [Open work order]
@@ -471,7 +471,7 @@ Corrective
 0.3 h
 Repair the case sealer door
 WO‑2604
-Approved
+To plan
 Not ready · Parts kitted
 [Open work order]
 Corrective

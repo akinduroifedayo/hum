@@ -40,9 +40,11 @@ export const PM_ADAPTERS = {
     pull: {
       // A phone from before #1472 drops a reading whose source it doesn't
       // know, so it gets the nearest one it does; a later one reads
-      // `stored_source` first.
+      // `stored_source` first. The program's name comes with it: a phone
+      // doesn't get an agent's or integration's membership.
       more: () =>
-        ` || CASE WHEN x.source = 'api' THEN '{"source": "sensor", "stored_source": "api"}'::jsonb ELSE '{}'::jsonb END`,
+        ` || CASE WHEN x.source = 'api' THEN jsonb_build_object('source', 'sensor', 'stored_source', 'api',
+          'program_name', (SELECT p.name FROM person p WHERE p.id::text = x.created_by)) ELSE '{}'::jsonb END`,
       guest: {
         where: `x.site_id=$1 AND x.created_by=$5::text AND x.work_order_id IN ${GUEST_ASSIGNED}`,
       },

@@ -674,8 +674,8 @@ export type AgentProposalError =
   | AssetError
   | LocationError
   | TriageError
-  /** The value isn't one a meter takes (#1472). */
   | { error: "checklist_not_signed" }
+  /** The value isn't one a meter takes (#1472). */
   | { error: "meter_input_invalid" }
   | {
       error: "already_decided";
@@ -908,7 +908,7 @@ export function whatChanges(
   kind?: AgentProposalKind,
   meterName?: string,
 ): string {
-  if (kind === "meter_reading")
+  if (kind === "meter_reading" || fields.includes("value"))
     return meterName === undefined
       ? FIELD_LABELS.value
       : t("session.agentProposals.newReadingOf", { meter: meterName });

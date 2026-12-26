@@ -1,4 +1,5 @@
 import { createRecord, updateRecord, withActor } from "@hum/db";
+import { t } from "@hum/i18n/server";
 import {
   compareReportCalculation,
   firstReportPage,
@@ -42,6 +43,7 @@ import {
   reportPartsResult,
   reportPartsResultBefore,
   reportPeriodGap,
+  reportRecordFilters,
   reportReliabilityResult,
   reportReliabilityResultBefore,
   resolveReportDefinition,
@@ -64,7 +66,7 @@ import { emitEvent } from "./events.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
 import { openReport } from "./report-access.ts";
-import { brokenConstraint, planHere, reportToRun } from "./report-builder.ts";
+import { brokenConstraint, reportToRun } from "./report-builder.ts";
 import {
   createMaintenanceCostReader,
   type MaintenanceCostReader,
@@ -79,10 +81,15 @@ import {
   readBacklogChart,
 } from "./report-period-backlog.ts";
 import {
+  createReportRelationshipsService,
+  type ReportRelationshipsService,
+} from "./report-relationships.ts";
+import {
   createReliabilityService,
   type ReliabilityService,
 } from "./report-reliability.ts";
 import { reportVersionToRun } from "./report-versions.ts";
+import { recordsHere } from "./site-records.ts";
 import { readReliabilityTargets } from "./site-targets.ts";
 
 const { readablePmSite } = pmShared;
@@ -119,7 +126,7 @@ const refusedChart = (
     : null;
 
 const REPORTS_ACTOR = "system:reports";
-const NOT_FOUND: ReportRefusal = { error: "not_found" };
+const NOT_FOUND = { error: "not_found" } as const satisfies ReportRefusal;
 const RUN_ACTIVE: ReportRefusal = { error: "run_active" };
 
 export type ReportRunsService = ReturnType<typeof createReportRuns>;
@@ -170,6 +177,7 @@ export function createReportRuns({
   }),
   maintenanceCost = createMaintenanceCostReader({ pool, now }),
   partUsage = createPartUsageReportService({ pool, now }),
+  relationships = createReportRelationshipsService({ pool, now }),
   schedule = (job) => setImmediate(job),
   step,
 }: {
@@ -179,6 +187,7 @@ export function createReportRuns({
   reliability?: Pick<ReliabilityService, "read">;
   maintenanceCost?: Pick<MaintenanceCostReader, "read">;
   partUsage?: Pick<PartUsageReportService, "read">;
+  relationships?: Pick<ReportRelationshipsService, "answer">;
   /** Above this many records the owner is told when the run finishes. */
   backgroundAbove?: number;
   staleAfterMs?: number;
@@ -595,15 +604,21 @@ export function createReportRuns({
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
       const report = await openReport(pool, person, site, id);
       if (!report) return NOT_FOUND;
-      const plan = await planHere(pool, site, {
-        report_id: id,
-        name: report.name,
-        published: true,
-        definition: resolveReportDefinition(report.definition),
-      });
-      if ("error" in plan) return plan;
-      const results = await this.live(person, site, plan.definition);
+      const definition = resolveReportDefinition(report.definition);
+      // One stale filter must not hide the report's other cards.
+      const charts: ReportChart[] = [];
+      for (const chart of definition.charts)
+        if (await recordsHere(pool, site, reportRecordFilters(chart)))
+          charts.push(chart);
+      const results = await this.live(person, site, { ...definition, charts });
       if (!results) return NOT_FOUND;
+      const combined = [];
+      for (const asked of report.definition.combined ?? []) {
+        const answer = await relationships.answer(person, site, asked);
+        if ("error" in answer && answer.error === "not_found") return NOT_FOUND;
+        // One that can't be answered says why, as its card on the page does.
+        combined.push({ id: asked.id, ...answer });
+      }
       const current = await openReport(pool, person, site, id);
       if (
         current?.revision !== report.revision ||
@@ -612,21 +627,33 @@ export function createReportRuns({
         return NOT_FOUND;
       const visible = await reportResultsNow(pool, person, site, results);
       if (!visible) return NOT_FOUND;
+      const shown = new Map(
+        visible.results.map((result) => [result.chart.id, result]),
+      );
       const figures = (result: ReportResult) => ({
         ...projectReportChart(result),
         details: reportChartDetails(result),
       });
       return {
         labour: visible.labour,
-        results: visible.results.map((result) => {
+        results: definition.charts.map(({ id, measure }) => {
+          const result = shown.get(id);
+          if (!result)
+            return {
+              id,
+              measure,
+              error: "record_not_here" as const,
+              message: t("server.report-numbers.recordNotHere"),
+            };
           const previous = previousReportResult(result);
           return {
-            id: result.chart.id,
-            measure: result.chart.measure,
+            id,
+            measure,
             figures: figures(result),
             ...(previous && { previous: figures(previous) }),
           };
         }),
+        combined,
       };
     },
 

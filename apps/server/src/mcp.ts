@@ -21,7 +21,7 @@ import {
   type jsonSchemaValidator,
   McpServer,
 } from "@modelcontextprotocol/server";
-import { API_VERSION } from "./key-errors.ts";
+import { API_VERSION, keyError } from "./key-errors.ts";
 import { REQUEST_ID } from "./key-requests.ts";
 import { keyWorkOrderStatuses } from "./key-status.ts";
 import { MCP_READS, type ReadTool } from "./mcp-reads.ts";
@@ -246,6 +246,8 @@ function readTool({
     },
   };
 }
+
+const statusMoves: string[] = [...workOrderMoveKinds, "hold", "resume"];
 
 // i18n-ignore: protocol text for a program, not words for a person
 const TOOLS: readonly Tool[] = [
@@ -530,7 +532,7 @@ const TOOLS: readonly Tool[] = [
         work_order_id: workOrderId,
         move: {
           type: "string",
-          enum: [...workOrderMoveKinds, "hold", "resume"],
+          enum: statusMoves,
         },
         from: { type: "string", enum: keyWorkOrderStatuses },
         reason_key: { type: "string" },
@@ -652,6 +654,16 @@ function server(callApi: CallApi) {
       },
       async (args) => {
         const sent = argsOf(args);
+        if (
+          tool.name === "propose_work_order_status" &&
+          (typeof sent.move !== "string" || !statusMoves.includes(sent.move))
+        )
+          return {
+            content: [
+              { type: "text", text: JSON.stringify(keyError("bad_request")) },
+            ],
+            isError: true,
+          };
         const call = tool.call(sent);
         const res = await callApi(
           tool.read
