@@ -9,12 +9,9 @@ export type OffKind = "agent" | "invitation" | "password" | "mail" | "ai";
 export type Row = Record<string, unknown>;
 
 /**
- * SQL: the row `r` of `site_ai_setting` had a key or token, which no package
- * holds. A local server's is optional, and its date is kept only with one.
+ * The AI setting had a key or token, which no package holds. A local server's
+ * is optional, and its date is kept only with one.
  */
-export const HAD_AI_KEY =
-  // i18n-ignore: SQL condition
-  "(r.slot_mode IN ('own_key', 'own_agent') OR r.secret_replaced_at IS NOT NULL)";
 const hadAiKey = (row: Row) =>
   row.slot_mode !== "local" || row.secret_replaced_at !== null;
 

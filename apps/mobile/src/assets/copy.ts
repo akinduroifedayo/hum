@@ -103,6 +103,8 @@ export function assetRefusal(refusal: Refusal | null): string {
   if (refusal.reason === "not_allowed") return assetEditProblem.not_allowed;
   if (refusal.reason === "not_a_member")
     return t("mobile.assets.copy.assetRefusal.2");
+  if (refusal.reason === "unknown_record")
+    return t("mobile.assets.copy.assetRefusal.gone");
   switch (refusal.detail) {
     case "asset_retired":
     case "asset_parent_retired":
@@ -249,8 +251,19 @@ export const lifecycleCopy = {
   movedFrom: (from: string, when: string) =>
     t("mobile.assets.copy.lifecycleCopy.movedFrom", { from, when }),
   movedOut: t("mobile.assets.copy.lifecycleCopy.movedOut"),
-  movedOutRow: (to: string, when: string, who: string, until: string) =>
-    t("mobile.assets.copy.lifecycleCopy.movedOutRow", { to, when, who, until }),
+  movedOutRow: (to: string | null, when: string, who: string, until: string) =>
+    to
+      ? t("mobile.assets.copy.lifecycleCopy.movedOutRow", {
+          to,
+          when,
+          who,
+          until,
+        })
+      : t("mobile.assets.copy.lifecycleCopy.movedOutRow.2", {
+          when,
+          who,
+          until,
+        }),
   movedOutNote: t("mobile.assets.copy.lifecycleCopy.movedOutNote"),
   details: t("mobile.assets.copy.lifecycleCopy.details"),
   activity: t("mobile.assets.copy.lifecycleCopy.activity"),

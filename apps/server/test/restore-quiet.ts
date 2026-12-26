@@ -4,12 +4,14 @@ import { LINK_TOKEN_BYTES, linkTokenFromBytes } from "@hum/session";
 import type { Pool } from "pg";
 import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
+import type { AiGateway } from "../src/ai.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService, hashToken, sweepGuests } from "../src/auth.ts";
 import { createBacklogService } from "../src/backlog.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { sweepDueWork } from "../src/due-work.ts";
 import { createFullExports } from "../src/full-exports.ts";
+import { pruneKeyCalls } from "../src/key-requests.ts";
 import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMediaService } from "../src/media.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
@@ -23,6 +25,7 @@ import { createPushService } from "../src/push.ts";
 import { createReportExports } from "../src/report-exports.ts";
 import { createReportRuns } from "../src/report-runs.ts";
 import { createReportSchedules } from "../src/report-schedules.ts";
+import { createReportSummariser } from "../src/report-summary.ts";
 import { requestTokenOf } from "../src/requests.ts";
 import { sweepStockAlerts } from "../src/stock-replenishment.ts";
 import { createSyncService } from "../src/sync.ts";
@@ -150,7 +153,7 @@ export async function seedQuiet(
     "ok",
   );
 }
-export async function assertQuiet(pool: Pool) {
+export async function assertQuiet(pool: Pool, realGateway?: AiGateway) {
   const people = createPeopleService({
     pool,
     auth: createAuthService({ pool }),
@@ -164,7 +167,9 @@ export async function assertQuiet(pool: Pool) {
   for (const sql of [
     "SELECT FROM agent WHERE read_only_at IS NULL",
     "SELECT FROM agent_key WHERE revoked_at IS NULL",
-    "SELECT FROM site_ai_setting WHERE mode<>'off'",
+    realGateway
+      ? "SELECT FROM site_ai_setting WHERE mode IN ('own_key','own_agent')"
+      : "SELECT FROM site_ai_setting WHERE mode<>'off'",
     "SELECT FROM site_mail_setting WHERE deleted_at IS NULL",
     "SELECT FROM audit_export WHERE state='preparing' OR expires_at>now()",
     "SELECT FROM mail_delivery WHERE outcome IS DISTINCT FROM 'not_sent'",
@@ -204,7 +209,8 @@ export async function assertQuiet(pool: Pool) {
     throw new Error("unexpected send");
   };
   const now = new Date();
-  const gateway = { ready: async () => true, send: never };
+  await pruneKeyCalls(pool);
+  const gateway = realGateway ?? { ready: async () => true, send: never };
   await createAuditService({ pool }).expireFiles();
   await createTimeSheetExports({ pool }).sweep();
   await createFullExports({ pool }).sweep();
@@ -224,7 +230,12 @@ export async function assertQuiet(pool: Pool) {
   await sweepStockAlerts(pool);
   await sweepPmSummaries(pool, now);
   await sweepIntervalProposals(pool, gateway, now);
-  await createReportSchedules({ pool, live: never, mail: null }).sweep();
+  await createReportSchedules({
+    pool,
+    live: never,
+    mail: null,
+    summarise: createReportSummariser(gateway),
+  }).sweep();
   assert.deepEqual(await dispatchEvents(pool), []);
   await createMailDispatcher({
     pool,

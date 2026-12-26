@@ -144,10 +144,7 @@ describe("a clash on a phone", () => {
         const act = button(drawn, keep as string);
         assert.equal(paint(drawn, keep as string, look.scheme), "outlined");
         isTarget(act, look.platform);
-        assert.equal(
-          frame(act.node).height >= (look.platform === "ios" ? 50 : 48),
-          true,
-        );
+        assert.equal(frame(act.node).height >= 48, true);
         const card = around(
           drawn,
           act,

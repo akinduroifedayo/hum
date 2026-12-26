@@ -1053,8 +1053,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
   notice: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
+    borderTopWidth: 1,
     paddingTop: spacing.md,
   },
   noticeLine: {

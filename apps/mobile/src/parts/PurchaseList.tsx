@@ -8,13 +8,13 @@ import {
   vendorMoney,
   purchaseCopy as w,
 } from "@hum/session";
-import { iconSize, radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { Section, Segments } from "../asset-types/ui";
 import { ActionButton } from "../shell/action-button";
-import { Icon } from "../shell/icons";
-import { Press, useShell } from "../shell/ui";
+import { TickBox } from "../shell/SiteSheet";
+import { Press } from "../shell/ui";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { type PurchaseLeave, PurchasePage } from "./PurchasePage.tsx";
 import {
@@ -272,7 +272,6 @@ function PurchasePick({
   chosen: boolean;
   onPress: () => void;
 }) {
-  const { colors } = useShell();
   return (
     <Press
       label={part}
@@ -281,16 +280,7 @@ function PurchasePick({
       onPress={onPress}
       style={styles.pick}
     >
-      <View
-        style={[
-          styles.tick,
-          { borderColor: chosen ? colors.link : colors.controlLine },
-        ]}
-      >
-        {chosen ? (
-          <Icon name="check" size={iconSize.compact} color={colors.link} />
-        ) : null}
-      </View>
+      <TickBox on={chosen} />
     </Press>
   );
 }
@@ -302,13 +292,5 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     margin: -spacing.unit,
-  },
-  tick: {
-    width: 24,
-    height: 24,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

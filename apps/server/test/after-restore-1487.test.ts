@@ -713,10 +713,11 @@ describe("after a restore (#1487)", () => {
     assert.equal((await down.list())?.remaining.ai, 1);
   });
 
-  it("switches off AI on a local server that had a token, until it is saved again", async (t) => {
+  it("leaves AI on a local server that had a token on, and listed until it is saved again", async (t) => {
     const r = await restored(t);
-    const off = ok(await r.ai.view(from.admin, from.shed));
-    assert.equal(off.mode, "off");
+    const before = ok(await r.ai.view(from.admin, from.shed));
+    assert.equal(before.mode, "local");
+    assert.equal(before.saved?.secret, null);
     assert.deepEqual((await r.off(from.shed)).ai, {
       mode: "local",
       provider: { id: "shed", label: "Sample shed" },
@@ -724,10 +725,10 @@ describe("after a restore (#1487)", () => {
     ok(
       await r.ai.setProvider(from.admin, from.shed, true, {
         ...shedAi,
-        version: off.version,
+        version: before.version,
       }),
     );
-    assert.equal(ok(await r.ai.view(from.admin, from.shed)).mode, "local");
+    assert.ok(ok(await r.ai.view(from.admin, from.shed)).saved?.secret);
     assert.equal((await r.off(from.shed)).ai, null);
     assert.equal((await r.list())?.remaining.ai, 1);
   });

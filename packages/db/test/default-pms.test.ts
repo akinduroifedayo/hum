@@ -335,7 +335,11 @@ describe("default PMs on asset types (#527): the database", () => {
       const custom = types.find((t) => t.id === made.custom.id);
       assert.deepEqual(custom?.default_pms, []);
       assert.equal(custom?.version, made.custom.version);
-      assert.deepEqual(await snapshot("asset", made.asset.id), asset);
+      // 0169 adds the one column; the asset is as it was.
+      assert.deepEqual(await snapshot("asset", made.asset.id), {
+        ...asset,
+        undone_at: null,
+      });
       const after = await snapshot("pm", made.pm.id);
       assert.equal(after.version, pm.version);
       assert.equal(after.copied_from_type_id, null);

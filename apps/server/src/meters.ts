@@ -395,7 +395,7 @@ export function createMetersService(pool: Pool, now = Date.now) {
   ) {
     const { rowCount } = await tx.client.query(
       `SELECT 1 FROM asset a JOIN site s ON s.id=a.site_id JOIN person p ON p.organisation_id=s.organisation_id
-       WHERE a.site_id=$1 AND a.id=$2 AND p.id=$3 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
+       WHERE a.site_id=$1 AND a.id=$2 AND p.id=$3 AND a.deleted_at IS NULL AND a.undone_at IS NULL AND s.deleted_at IS NULL`,
       [site, asset, tx.actor],
     );
     if (!rowCount) return missing;

@@ -19,7 +19,11 @@ import pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
 import { createApp } from "../src/app.ts";
 import { databaseLoginProblem } from "../src/database-login.ts";
-import { LEFT_OUT } from "../src/full-export-records.ts";
+import {
+  CSV_COPIES,
+  EXPORT_RECORDS,
+  LEFT_OUT,
+} from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
@@ -32,6 +36,7 @@ import type { About } from "./full-export-package.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   limits,
@@ -48,6 +53,7 @@ type Role = (typeof roles)[number];
 type Db = Awaited<ReturnType<typeof restoreDatabase>>;
 const pageSize = PHOTO_PAGE_LIMIT + 4;
 const main = join(dir, "main");
+const undoZip = join(dir, "undo.zip");
 const mainZip = join(dir, "main.zip");
 const old = join(dir, "old");
 const current = join(dir, "current.zip");
@@ -250,31 +256,50 @@ before(async () => {
   dump(source, join(dir, "early.dump"));
   await mkdir(main);
   for (const name of server.migrations.filter(
-    (n) => !/^0(179|180|200)_/.test(n),
+    (n) => !/^0(169|179|180|200)_/.test(n),
   ))
     await copyFile(join(migrationsDir, name), join(main, name));
   await migrate(source.owner, main);
   await standInRestoreOff(source.owner);
-  // Main at 3ac3ebf99 has the same writer, without the receipt exclusion.
+  // Match each release's registry while using the same writer and real SQL.
+  const columns = CSV_COPIES.find((c) => c.table === "asset")?.columns;
+  assert.ok(columns);
   const receipt = Object.getOwnPropertyDescriptor(
     LEFT_OUT,
     "restore_completion",
   );
-  assert.ok(receipt);
+  const kept = Object.getOwnPropertyDescriptor(
+    EXPORT_RECORDS,
+    "import_batch_kept",
+  );
+  const undone = Object.getOwnPropertyDescriptor(columns, "undone_at");
+  assert.ok(receipt && kept && undone);
   Reflect.deleteProperty(LEFT_OUT, "restore_completion");
   try {
-    const check = await exported(source.app, admin, mainZip);
-    assert.ok(
-      check.older &&
-        check.manifest.hum.migrations.includes("0185_sync_era.sql"),
-    );
-    assert.ok(!check.manifest.left_out.restore_completion);
-    await copyFile(
-      await editArchive(await readArchive(mainZip), dir, (m, files) =>
-        omitEmpty(m, files, "restore_off"),
-      ),
-      mainZip,
-    );
+    Reflect.deleteProperty(EXPORT_RECORDS, "import_batch_kept");
+    Reflect.deleteProperty(columns, "undone_at");
+    try {
+      const check = await exported(source.app, admin, mainZip);
+      assert.ok(!check.manifest.records.import_batch_kept);
+      assert.ok(
+        check.manifest.hum.migrations.includes(
+          "0195_checks_survive_restore.sql",
+        ),
+      );
+    } finally {
+      Object.defineProperty(EXPORT_RECORDS, "import_batch_kept", kept);
+      Object.defineProperty(columns, "undone_at", undone);
+    }
+    const undo = "0169_import_undo.sql";
+    await copyFile(join(migrationsDir, undo), join(main, undo));
+    assert.deepEqual(await migrate(source.owner, main), [undo]);
+    const check = await exported(source.app, admin, undoZip);
+    assert.ok(check.older && !check.manifest.left_out.restore_completion);
+    for (const zip of [mainZip, undoZip])
+      await copyFile(
+        await editArchive(await readArchive(zip), dir, before0200),
+        zip,
+      );
   } finally {
     Object.defineProperty(LEFT_OUT, "restore_completion", receipt);
   }
@@ -310,11 +335,16 @@ before(async () => {
     for (const table of [
       "import_batch",
       "import_batch_row",
+      "import_batch_kept",
       "sync_era",
       "restore_off",
       "approval_rule",
     ])
       omitEmpty(m, files, table);
+    const csv = "csv/assets.csv";
+    const heading = Buffer.from(files.get(csv) ?? []).toString();
+    assert.ok(heading.endsWith(',"undone_at"\r\n'));
+    replace(m, files, csv, heading.replace(',"undone_at"', ""));
     const path = "records/site.jsonl";
     const siteRows = new TextDecoder().decode(files.get(path));
     const oldRows = siteRows.replace(
@@ -550,6 +580,7 @@ async function roundTrip(
 for (const kind of [
   "current",
   "main",
+  "undo",
   "0178",
   "earlier",
   "dump",
@@ -562,13 +593,15 @@ for (const kind of [
     t.after(() => h.close());
     const upload = await sendExport(
       h.app,
-      kind === "main"
-        ? mainZip
-        : kind === "earlier"
-          ? earlier
-          : kind === "0178"
-            ? epochPackage
-            : current,
+      kind === "undo"
+        ? undoZip
+        : kind === "main"
+          ? mainZip
+          : kind === "earlier"
+            ? earlier
+            : kind === "0178"
+              ? epochPackage
+              : current,
     );
     const claimId = await upload.claim();
     const check = await checkRestore(
@@ -579,8 +612,17 @@ for (const kind of [
     assert.ok(check.ok);
     assert.equal(
       check.older,
-      kind === "main" || kind === "earlier" || kind === "0178",
+      kind === "undo" ||
+        kind === "main" ||
+        kind === "earlier" ||
+        kind === "0178",
     );
+    if (kind === "main")
+      assert.deepEqual(check.missingTables, [
+        "restore_off",
+        "import_batch_kept",
+      ]);
+    if (kind === "undo") assert.deepEqual(check.missingTables, ["restore_off"]);
     const client = await h.owner.connect();
     try {
       const result = await loadRestore({

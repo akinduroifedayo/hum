@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MIGRATE_LOCK } from "@hum/db";
+import { MIGRATE_LOCK, setAuditContext } from "@hum/db";
 import pg from "pg";
 import { loadContent } from "./restore-content.ts";
 import { resetSequences, settle, validateLoaded } from "./restore-finish.ts";
@@ -127,9 +127,23 @@ export async function loadRestore({
     await settle(c, person, admin.passwordHash);
     await resetSequences(c);
     await progress("finish");
+    // Neither the owner's session nor a migration speaks for the Admin.
     await c.query(
-      "SELECT set_config('hum.actor',$1,true),set_config('hum.actor_role','Admin',true),set_config('hum.actor_company_role','true',true)",
+      `SELECT set_config('hum.actor',$1,true),set_config('hum.grant_actions','',true),
+        set_config('hum.reason','',true),set_config('hum.review_accept','',true),
+        set_config('hum.closeout_draft_pending','',true),set_config('hum.edited_starter_names','',true),
+        set_config('hum.late_reopen','',true),set_config('hum.time_category','',true),
+        set_config('hum.pm_apply','',true),set_config('hum.pm_cancel','',true),set_config('hum.pm_due_move','',true)`,
       [person],
+    );
+    await setAuditContext(
+      { client: c, actor: person },
+      {
+        role: { role: "Admin", company: true },
+        source: "person",
+        device: { id: "", changeId: "", madeAt: null },
+        quiet: true,
+      },
     );
     // The marker closes the exported era. A local xid can already occur in
     // it, including on forward migration writes. Postgres never issues xid 0.

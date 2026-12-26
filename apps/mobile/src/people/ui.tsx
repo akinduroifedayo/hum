@@ -73,7 +73,7 @@ export function Avatar({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: invited ? "transparent" : colors.surface,
+          backgroundColor: invited ? "transparent" : colors.surfaceElevated,
           borderColor: invited ? colors.hairlineStrong : colors.hairline,
           borderStyle: invited ? "dashed" : "solid",
           opacity: access === "ended" ? peopleStyle.endedOpacity : 1,

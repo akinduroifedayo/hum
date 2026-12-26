@@ -14,6 +14,7 @@ import { Segments } from "../asset-types/ui";
 import { Field, Note } from "../auth/ui";
 import { ItemButton } from "../inbox/ItemButton";
 import { Icon } from "../shell/icons";
+import { ChosenMark } from "../shell/SiteSheet";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { useLeaveForm } from "../sites/leave-form.ts";
 import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
@@ -126,7 +127,6 @@ export function ProposalBlock({
     null,
   );
   const source = shownRows(view);
-  const [before, after] = splitOnce(header.meta, header.time);
   const sources = sourcesLine(view.sources);
   const priority = urgent ? priorityRow(view, urgency, seen, timeZone) : null;
   const suggests = urgent ? suggestsLine(view) : null;
@@ -146,16 +146,7 @@ export function ProposalBlock({
       <View style={styles.head}>
         <AgentName kind={view.agent.kind} name={header.agent} />
         <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
-          {before}
-          <HumText
-            type="body"
-            text={type.rowMeta}
-            mono
-            color={colors.textSecondary}
-          >
-            {header.time}
-          </HumText>
-          {after}
+          {header.meta}
         </HumText>
       </View>
       {header.revoked ? (
@@ -204,14 +195,12 @@ export function ProposalBlock({
             />
           );
         })}
-        {priority && !triage ? (
-          <PriorityLine priority={priority} picked={urgency !== null} />
-        ) : null}
+        {priority && !triage ? <PriorityLine priority={priority} /> : null}
       </Panel>
       {triage ? urgencyPart : null}
       {priority && triage ? (
         <Panel>
-          <PriorityLine priority={priority} picked={urgency !== null} />
+          <PriorityLine priority={priority} />
         </Panel>
       ) : null}
       {note ? (
@@ -390,13 +379,7 @@ export function ProposalBlock({
 }
 
 /** The level that follows from the urgency a person picks; nobody types it. */
-function PriorityLine({
-  priority,
-  picked,
-}: {
-  priority: PriorityRow;
-  picked: boolean;
-}) {
+function PriorityLine({ priority }: { priority: PriorityRow }) {
   const { colors, type } = useShell();
   return (
     <PanelRow style={styles.fieldRow}>
@@ -406,7 +389,7 @@ function PriorityLine({
       <HumText
         type="body-large"
         text={type.rowTitle}
-        mono={picked}
+        tabular
         color={colors.textPrimary}
       >
         {priority.value}
@@ -426,13 +409,6 @@ function PriorityLine({
       ) : null}
     </PanelRow>
   );
-}
-
-function splitOnce(text: string, part: string): [string, string] {
-  const at = part ? text.indexOf(part) : -1;
-  return at < 0
-    ? [text, ""]
-    : [text.slice(0, at), text.slice(at + part.length)];
 }
 
 function Changed() {
@@ -490,7 +466,7 @@ function FieldRow({
             <HumText
               type="body-large"
               text={type.fact}
-              mono={row.mono}
+              tabular
               color={colors.textSecondary}
             >
               {row.base}
@@ -503,7 +479,7 @@ function FieldRow({
             <HumText
               type="body-large"
               text={type.fact}
-              mono={row.mono}
+              tabular
               color={colors.textSecondary}
               style={styles.struck}
             >
@@ -517,7 +493,7 @@ function FieldRow({
             <HumText
               type="body-large"
               text={type.rowTitle}
-              mono={row.mono}
+              tabular
               color={colors.textPrimary}
             >
               {row.proposed}
@@ -655,13 +631,7 @@ function PeopleTicks({
               >
                 {name}
               </HumText>
-              {on ? (
-                <Icon
-                  name="check"
-                  size={iconSize.standard}
-                  color={colors.textPrimary}
-                />
-              ) : null}
+              <ChosenMark chosen={on} many />
             </Press>
           );
         })}

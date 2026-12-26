@@ -5,7 +5,6 @@ import type { PackageFile } from "./full-export-build.ts";
 import { EXPORT_RECORDS, LEFT_OUT } from "./full-export-records.ts";
 import { tokenFor } from "./requests.ts";
 import { parseObject, uuid } from "./restore-manifest.ts";
-import { HAD_AI_KEY } from "./restore-off.ts";
 import type { RestoreCheck } from "./restore-reader.ts";
 import { ident, insist, LoadRefusal } from "./restore-stage.ts";
 
@@ -44,18 +43,17 @@ export const replacements: Record<string, Record<string, string>> = {
     deleted_at:
       "CASE WHEN r.username IS NULL THEN r.deleted_at ELSE coalesce(r.deleted_at,now()) END",
   },
-  // AI that used the lost key is off. AI on another one stays as it was.
   site_ai_setting: {
-    // i18n-ignore: SQL enum expression
-    mode: `CASE WHEN ${HAD_AI_KEY} AND r.mode=r.slot_mode THEN 'off' ELSE r.mode END`,
-    // i18n-ignore: SQL condition
-    resume_mode: `CASE WHEN NOT (${HAD_AI_KEY} AND r.resume_mode IS NOT DISTINCT FROM r.slot_mode) THEN r.resume_mode END`,
+    // An unused credential can share a row with Hum's AI or an off site.
+    mode: "CASE WHEN r.mode IN ('own_key','own_agent') THEN 'off' ELSE r.mode END",
+    resume_mode:
+      "CASE WHEN r.mode IN ('own_key','own_agent') THEN r.mode ELSE r.resume_mode END",
     ...Object.fromEntries(
       ["slot_mode", "profile_id", "profile_label", "secret_replaced_at"].map(
-        // i18n-ignore: SQL condition
         (name) => [
           name,
-          `CASE WHEN NOT ${HAD_AI_KEY} THEN r.${ident(name)} END`,
+          // i18n-ignore: SQL enum expression
+          `CASE WHEN r.slot_mode IN ('own_key','own_agent') THEN NULL ELSE r.${ident(name)} END`,
         ],
       ),
     ),
