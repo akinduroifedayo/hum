@@ -354,8 +354,9 @@ export interface KindChip {
 /** `All 86` first, then every kind for the record type, `0` included. */
 export function kindChips(
   table: RecordTable,
-  counts: Record<string, number>,
+  counts: Record<string, number> | null,
   all: number | null,
+  comments?: number,
 ): KindChip[] {
   const kinds = activityKinds(table);
   return [
@@ -363,7 +364,10 @@ export function kindChips(
     ...kinds.map((k) => ({
       value: k,
       label: auditActivityName(k),
-      count: counts[k] ?? (all === null ? null : 0),
+      count:
+        k === "Comments" && comments !== undefined
+          ? comments
+          : counts && (counts[k] ?? 0),
     })),
   ];
 }

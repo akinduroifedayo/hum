@@ -855,6 +855,8 @@ export interface RecordActivity extends Pages {
   kind: string | null;
   /** `All` and the tab's count: every entry on the record, once Hum has said. */
   all: number | null;
+  /** How many of each kind, from what Hum last said about the record. */
+  counts: Record<string, number> | null;
   local: LocalEdit[];
   setKind: (kind: string | null) => void;
 }
@@ -912,6 +914,7 @@ export function useRecordActivity(
     recordId,
     kind,
     all,
+    counts: (pages.trail ?? cachedAll)?.activityCounts ?? null,
     local,
     setKind: (next) => setKind(validKind(table, next)),
   };
@@ -965,11 +968,9 @@ export function ActivityPanel({
   );
   const chips = kindChips(
     activity.table,
-    {
-      ...(t?.activityCounts ?? {}),
-      ...(thread ? { Comments: thread.views.length } : {}),
-    },
+    activity.counts,
     activity.all,
+    thread?.views.length,
   );
   const stale = t !== null && (load === "unreachable" || load === "failed");
   const footer =
@@ -1071,7 +1072,7 @@ export function ActivityPanel({
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
       ) : null}
-      {kind !== "Comments" && t === null && access ? (
+      {kind !== "Comments" && t === null && access?.maySee ? (
         load === "asking" ? (
           showSkeleton && !thread ? (
             <StepBones label={trail.loadingOlder} rows={3} />
@@ -1079,7 +1080,11 @@ export function ActivityPanel({
         ) : (
           <View style={[styles.note, styles.flush]}>
             <HumText type="body" color={colors.textSecondary}>
-              {load === "failed" ? trail.errorBody : activityCopy.noCache}
+              {load === "failed"
+                ? trail.errorBody
+                : activity.all === null
+                  ? activityCopy.noCache
+                  : trail.offlineNothing}
             </HumText>
             {load === "failed" && online ? (
               <TextButton

@@ -349,10 +349,7 @@ describe("audit entries", () => {
 
   it("gives a kind no count until the history loads", () => {
     assert.deepEqual(
-      kindChips("work_order", { Comments: 2 }, null).map((c) => [
-        c.label,
-        c.count,
-      ]),
+      kindChips("work_order", null, null, 2).map((c) => [c.label, c.count]),
       [
         ["All", null],
         ["Comments", 2],
