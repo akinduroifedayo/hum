@@ -49468,6 +49468,10 @@
       "description": "Hum's check before the first attempt stopped it, not the mail service being off.",
       "type": "boolean"
      },
+     "restored": {
+      "description": "A restore from a full export brought it back, so Hum never sends it again.",
+      "type": "boolean"
+     },
      "schedule_id": {
       "description": "One of the page's `schedules`; null when the reader can't open its report.",
       "type": [
@@ -49540,6 +49544,7 @@
      "event",
      "recipient",
      "stopped",
+     "restored",
      "schedule_id",
      "failure",
      "id",

@@ -69,6 +69,8 @@ export interface EmailDeliveryEntry extends DeliverySend {
   recipient: { id: string | null; name: string | null; address: string | null };
   /** Hum's check before the first attempt stopped it, not the mail service being off. */
   stopped: boolean;
+  /** A restore from a full export brought it back, so Hum never sends it again. */
+  restored: boolean;
   /** One of the page's `schedules`; null when the reader can't open its report. */
   schedule_id: string | null;
   failure: {
@@ -130,6 +132,7 @@ interface EmailRow extends SendRow {
   failure_host: string | null;
   failure_port: number | null;
   stopped: boolean;
+  restored: boolean;
   schedule_id: string | null;
 }
 
@@ -322,6 +325,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
               outcome: row.outcome,
               failure: mailFailure(row),
               stopped: row.stopped,
+              restored: row.restored,
               schedule_id: row.schedule_id,
             };
           }
