@@ -7,6 +7,7 @@ export function RejectionProbe({
   top,
   approval,
   ios,
+  layered,
   seen,
   capture,
 }: {
@@ -14,6 +15,7 @@ export function RejectionProbe({
   top: boolean;
   approval: string | undefined;
   ios: boolean;
+  layered: boolean;
   seen: () => void;
   capture: (sight: ReturnType<typeof useRejectionSight>) => void;
 }) {
@@ -24,7 +26,7 @@ export function RejectionProbe({
     approval,
     false,
     seen,
-    false,
+    layered,
     ios,
   );
   capture(sight);

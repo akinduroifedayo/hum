@@ -29,22 +29,38 @@ export function useRejectionSight(
     firstLine: 0,
   });
   const check = useRef(() => {});
-  // Android blurs the activity for the record's own Dialog. Only an
-  // opening with this exact rejection, a gesture or uncovering the page
-  // authorizes one measurement. Never carry a gesture into a later read.
-  const opening = useRef(approval);
+  // Android blurs the activity for the record's own Dialog. An opening
+  // or uncovering allows exactly one complete measurement of this rejection.
+  const pending = useRef(approval);
+  const gesture = useRef<"drag" | "released" | "fling" | null>(null);
+  const revision = useRef<symbol | null>(null);
+  const cancel = useCallback(() => {
+    revision.current = null;
+    pending.current = undefined;
+    gesture.current = null;
+  }, []);
   const previousTop = useRef(topPage);
   const action = useCallback(() => check.current(), []);
-  const automatic = useCallback(() => {
-    if (ios) action();
+  const layout = useCallback(() => {
+    if (ios || pending.current) action();
   }, [ios, action]);
+  const uncover = useRef(() => {});
   useLayoutEffect(() => {
-    if (!approval || !seen || !topPage || started) return;
-
-    let revision = 0;
+    if (!approval || !seen || !topPage || started) {
+      cancel();
+      return;
+    }
+    if (pending.current !== approval) cancel();
+    if (AppState.currentState !== "active") cancel();
+    uncover.current = () => {
+      if (AppState.currentState !== "active") return;
+      pending.current = approval;
+      action();
+    };
     let finished = false;
     const measure = () => {
-      const ticket = ++revision;
+      const ticket = Symbol();
+      revision.current = ticket;
       if (
         finished ||
         !view.current.shown ||
@@ -53,13 +69,19 @@ export function useRejectionSight(
       )
         return;
       requestAnimationFrame(() => {
-        if (ticket !== revision) return;
+        if (ticket !== revision.current) return;
         scroll.current?.measureInWindow((_, viewportTop, width, height) => {
-          if (ticket !== revision || !width) return;
+          if (ticket !== revision.current || !width || !height) return;
           heading.current?.measureInWindow((_, headingTop, w, h) => {
-            if (ticket !== revision || !w || !h) return;
+            if (ticket !== revision.current || !w || !h) return;
             reason.current?.measureInWindow((_, reasonTop, rw, rh) => {
-              if (ticket !== revision || !rw || !rh) return;
+              if (ticket !== revision.current || !rw || !rh) return;
+              if (
+                view.current.clearance === null ||
+                view.current.firstLine <= 0
+              )
+                return;
+              pending.current = undefined;
               if (
                 rejectionVisible({
                   ...view.current,
@@ -87,38 +109,88 @@ export function useRejectionSight(
     };
     const events = [
       AppState.addEventListener("change", () => {
-        ++revision;
-        automatic();
+        if (AppState.currentState !== "active") cancel();
+        else if (ios) action();
       }),
-      Keyboard.addListener("keyboardDidHide", automatic),
+      Keyboard.addListener("keyboardDidHide", layout),
     ];
-    windowChanges.add(automatic);
+    windowChanges.add(layout);
     check.current = measure;
     return () => {
-      ++revision;
+      revision.current = null;
+      gesture.current = null;
       check.current = () => {};
-      windowChanges.delete(automatic);
+      uncover.current = () => {};
+      windowChanges.delete(layout);
       for (const event of events) event.remove();
     };
-  }, [scroll, topPage, order, approval, started, seen, automatic]);
+  }, [
+    scroll,
+    topPage,
+    order,
+    approval,
+    started,
+    seen,
+    action,
+    cancel,
+    ios,
+    layout,
+  ]);
   const show = useCallback(() => {
     view.current.shown = true;
-    if (ios || (approval && opening.current === approval)) action();
-    opening.current = undefined;
-  }, [ios, approval, action]);
+    layout();
+  }, [layout]);
   const cover = useCallback(
     (up: boolean) => {
       const was = view.current.covered;
       view.current.covered = up;
-      if (was && !up) action();
+      if (up) cancel();
+      else if (was) uncover.current();
     },
-    [action],
+    [cancel],
   );
   useLayoutEffect(() => {
-    if (layered && opening.current) show();
-    else if (!previousTop.current && topPage) action();
-    else automatic();
+    if (!previousTop.current && topPage) uncover.current();
+    else layout();
     previousTop.current = topPage;
   });
-  return { show, cover, heading, reason, view, check: automatic, action };
+  // Android emits momentum begin immediately after end drag. A later
+  // scrollTo emits its own momentum events without that pair.
+  function drag() {
+    gesture.current =
+      approval &&
+      topPage &&
+      !view.current.covered &&
+      AppState.currentState === "active"
+        ? "drag"
+        : null;
+  }
+  function release() {
+    if (gesture.current !== "drag") return;
+    gesture.current = "released";
+    action();
+    requestAnimationFrame(() => {
+      if (gesture.current === "released") gesture.current = null;
+    });
+  }
+  function momentum() {
+    gesture.current = gesture.current === "released" ? "fling" : null;
+  }
+  function rested() {
+    if (gesture.current === "fling") action();
+    gesture.current = null;
+  }
+  return {
+    show,
+    cover,
+    heading,
+    reason,
+    view,
+    check: layout,
+    action,
+    drag,
+    release,
+    momentum,
+    rested,
+  };
 }

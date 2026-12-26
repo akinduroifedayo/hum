@@ -56,7 +56,20 @@ it("scrolling, closing a sheet or returning to the foreground can expose a mount
   );
 });
 
-for (const mode of ["open", "sync", "sheet", "ios"] as const)
+for (const mode of [
+  "open",
+  "sync",
+  "sheet",
+  "ios",
+  "late Modal",
+  "late layer",
+  "late uncover",
+  "offscreen",
+  "fling",
+  "background",
+  "replacement",
+  "covered",
+] as const)
   it(`a visible rejection on ${mode}`, () => {
     const events = new Map<string, () => void>();
     const frames: (() => void)[] = [];
@@ -104,6 +117,10 @@ for (const mode of ["open", "sync", "sheet", "ios"] as const)
       heading: { current: Box };
       reason: { current: Box };
       action: () => void;
+      drag: () => void;
+      release: () => void;
+      momentum: () => void;
+      rested: () => void;
       show: () => void;
       check: () => void;
       cover: (up: boolean) => void;
@@ -118,6 +135,7 @@ for (const mode of ["open", "sync", "sheet", "ios"] as const)
         top,
         approval,
         ios: mode === "ios",
+        layered: mode === "late layer",
         seen,
         capture: (value: typeof sight) => {
           sight = value;
@@ -125,7 +143,63 @@ for (const mode of ["open", "sync", "sheet", "ios"] as const)
       }));
       for (const frame of drawn) frame.root.freeRecursive();
     }
-    show(true, mode === "open" ? "rejection" : undefined);
+    const arriving = mode === "sync" || mode === "sheet" || mode === "ios";
+    show(true, arriving ? undefined : "rejection");
+    if (mode !== "open" && !arriving) {
+      if (mode !== "late layer") sight.show();
+      draw(); // refs still missing
+      if (mode === "late uncover") {
+        sight.cover(true);
+        sight.cover(false);
+        draw();
+      }
+      if (mode === "background") {
+        app.currentState = "background";
+        events.get("change")?.();
+        app.currentState = "active";
+        events.get("change")?.();
+      }
+      if (mode === "replacement") {
+        show(true, "other");
+        show(true, "rejection");
+      }
+      if (mode === "covered") sight.cover(true);
+      sight.heading.current = at(100);
+      sight.reason.current = at(
+        mode === "offscreen" || mode === "fling" ? 750 : 540,
+      );
+      sight.check();
+      draw();
+      sight.view.current.firstLine = 30;
+      sight.check();
+      draw();
+      assert.equal(calls, 0);
+      sight.view.current.clearance = 110;
+      sight.check();
+      draw();
+      if (mode === "fling" || mode === "offscreen") {
+        assert.equal(calls, 0);
+        if (mode === "fling") {
+          sight.drag();
+          sight.release();
+          sight.momentum();
+          draw();
+          assert.equal(calls, 0);
+        }
+        sight.reason.current = at(540);
+        sight.check();
+        draw();
+        assert.equal(calls, 0);
+        if (mode === "offscreen") sight.momentum();
+        sight.rested();
+        draw();
+      }
+      sight.check();
+      draw();
+      assert.equal(calls, mode.startsWith("late") || mode === "fling" ? 1 : 0);
+      record.unmount();
+      return;
+    }
     sight.view.current.clearance = 110;
     sight.view.current.firstLine = 30;
     sight.heading.current = at(100);

@@ -2775,7 +2775,7 @@ function WorkOrderPage({
           />
         )}
         {ask?.strip}
-        <PinnedBarScope bar={bar}>
+        <PinnedBarScope bar={bar} onBarHeight={sight.check}>
           {(clearance) => {
             view.current.clear = clearance ?? 0;
             sight.view.current.clearance = !bar
@@ -2812,7 +2812,10 @@ function WorkOrderPage({
                   !showingActivity ? { minIndexForVisible: 0 } : undefined
                 }
                 onTouchStart={pickList.stop}
-                onScrollEndDrag={sight.action}
+                onScrollBeginDrag={sight.drag}
+                onScrollEndDrag={sight.release}
+                onMomentumScrollBegin={sight.momentum}
+                onMomentumScrollEnd={sight.rested}
                 onContentSizeChange={() => {
                   pickList.follow();
                   sight.check();
@@ -2822,7 +2825,7 @@ function WorkOrderPage({
                   view.current.height = e.nativeEvent.layout.height;
                 }}
                 onScroll={(e) => {
-                  sight.check();
+                  if (ios) sight.check();
                   view.current.offset = e.nativeEvent.contentOffset.y;
                   return;
                 }}
