@@ -434,6 +434,23 @@ describe("checking it", () => {
     assert.equal(hum.step().at, "checked");
   });
 
+  it("says it is checking again once the server can be reached, however long that takes", async () => {
+    const hum = start();
+    hum.next("check", () => ({
+      ok: false,
+      error: { error: "server_error", status: 504 },
+    }));
+    hum.next("check", () => new Promise(() => {}));
+    hum.flow.choose(bytes("abcdefghij"));
+    await settle();
+    hum.next("upload", () => lost);
+    await hum.tick();
+    assert.deepEqual(hum.step(), { at: "checking", trouble: "waiting" });
+    await hum.tick();
+    assert.equal(hum.calls.filter((c) => c === "check").length, 2);
+    assert.deepEqual(hum.step(), { at: "checking", trouble: null });
+  });
+
   it("checks a whole file again after the page was opened again", async () => {
     const hum = start();
     hum.holds("abcdefghij");

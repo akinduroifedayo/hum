@@ -304,8 +304,15 @@ export function createRestoreFlow({
 
   async function check(mine: number) {
     go({ at: "checking", trouble: null });
-    const answer = await reach(mine, api.check);
-    if (!answer) return;
+    let answer = await api.check();
+    while (mine === run && !answer.ok && lost(answer.error)) {
+      trouble("waiting");
+      await pause();
+      // A check can take minutes to answer, so a short ask says the server is there.
+      if (mine !== run || !(await reach(mine, api.upload))) return;
+      answer = await api.check();
+    }
+    if (mine !== run) return;
     if (!answer.ok) return refuse(answer.error);
     const { admins } = answer.value;
     const kept = admins.some(({ id }) => id === state.personId);
