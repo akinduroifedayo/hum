@@ -149,6 +149,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     "chart Insights, with a person's dismissals",
   ],
   [
+    /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
+    "helps a person type an estimate; a key reads the stored estimated cost",
+  ],
+  [
     /\/(?:content|main-photo\/:photoId)$|^\/api\/flag-photos\/|\/audit\/exports\/:id$|\/time-sheet(?:\/exports\/:pressId)?$/,
     FILE,
   ],
@@ -178,7 +182,6 @@ describe("every server action has an explicit permission rule (#67)", () => {
     );
     const why = (path: string) =>
       NOT_FOR_KEYS.filter(([route]) => route.test(path)).map(([, why]) => why);
-    // Its own tool, because it names the record by table and id.
     const offered = [...MCP_READS.map((tool) => tool.path), "/api/comments"];
     assert.deepEqual(
       reads.filter((path) => why(path).length === 0).sort(),
@@ -187,7 +190,6 @@ describe("every server action has an explicit permission rule (#67)", () => {
     );
     for (const path of offered)
       assert.equal(agentCall("GET", path), "read", path);
-    // What is said here is what a key's call meets: a file opens, the rest are a person's.
     for (const [route, reason] of NOT_FOR_KEYS) {
       const paths = reads.filter((path) => route.test(path));
       assert.ok(paths.length > 0, `${route} is stale`);

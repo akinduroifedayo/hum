@@ -10,6 +10,7 @@ import {
   parseAgentWithKey,
   type Role,
 } from "@hum/session";
+import { mediaDigest, sha256 } from "@hum/sync";
 import { createAgentsService } from "../src/agents.ts";
 import { createAiGateway, createAiService, loadAiConfig } from "../src/ai.ts";
 import { createAiAcceptance } from "../src/ai-acceptance.ts";
@@ -47,13 +48,51 @@ const STAFF: Role[] = [
 ];
 
 /**
+ * Where a work order's stored status `approved` reads `to_plan` for a key
+ * (#1453), written out here rather than taken from the code under test. The
+ * rest of an answer must match the person's exactly. `*` is each list item.
+ */
+const TO_PLAN_AT: Readonly<Record<string, readonly string[]>> = {
+  list_work_orders: ["work_orders.*.status"],
+  get_work_order: ["work_order.status", "events.*.to_status"],
+  list_asset_work_orders: ["work_orders.*.status"],
+  get_backlog: ["orders.*.status"],
+  get_backlog_change: ["after.orders.*.status"],
+  get_report_numbers: ["results.*.figures.groups.*.key"],
+};
+
+/** What is about the caller or the moment of the call, so two callers differ. */
+const PER_CALL: Readonly<Record<string, readonly string[]>> = {
+  get_backlog: ["as_of"],
+  get_performance: ["as_of"],
+  get_performance_measure: ["as_of"],
+  get_stock_target_suggestion: ["observed_at"],
+  get_agent: ["keys.*.last_used_at"],
+  list_people: ["people.*.you"],
+  get_mail_service: ["recipient"],
+};
+
+const OWN_PROPOSALS = "/api/agent-proposals/mine";
+
+/** Reads for company Admins, which a site's roles don't open. */
+const COMPANY_READS = new Set(["get_push_mode", "list_push_log"]);
+
+/** The optional arguments a read needs here, beside its required ones. */
+const ALSO_ASKED: Readonly<Record<string, readonly string[]>> = {
+  get_part_costs: ["asset_id"],
+  // Without a filter a person's page is shorter than a key's.
+  list_audit_entries: ["record"],
+};
+
+const ESTIMATE = 1250.5;
+
+/**
  * Reads whose record this fixture doesn't make. The person must be told
  * `not_found` too, so an entry here can't hide a refusal of the key alone.
  */
 const NO_RECORD = new Set([
   "get_allocated_held_amendment",
   "get_allocated_order",
-  "get_bin_count_assignment",
   "get_held_amendment",
   "get_home_default",
   "get_media_peaks",
@@ -61,21 +100,69 @@ const NO_RECORD = new Set([
   "get_part_transfer",
   "get_pm_draft",
   "get_proposal",
-  "get_serial_repair",
   "get_serial_spare_cycle",
   "get_stock_alert",
   "list_media_parts",
 ]);
+
+/** Replaces the values at one path; answers what they were. */
+function changeAt(
+  value: Answer,
+  [step = "", ...rest]: string[],
+  change: (was: unknown) => unknown,
+): unknown[] {
+  if (value === null || typeof value !== "object") return [];
+  const steps = step === "*" ? Object.keys(value) : [step];
+  return steps.flatMap((at) => {
+    if (rest.length > 0) return changeAt(value[at], rest, change);
+    const was = value[at];
+    value[at] = change(was);
+    return [was];
+  });
+}
+
+/** An answer without what differs between any two calls. */
+function lasting(tool: string, answer: Answer): Answer {
+  const copy = structuredClone(answer);
+  for (const path of PER_CALL[tool] ?? [])
+    assert.ok(
+      changeAt(copy, path.split("."), () => "differs by call").length > 0,
+      `${tool} has nothing at ${path}`,
+    );
+  return copy;
+}
+
+/** An answer without its page mark, once that says nothing was left off. */
+function wholeAnswer(answer: Answer): Answer {
+  if (answer === null) return null;
+  const { next_cursor, ...rest } = answer;
+  assert.equal(next_cursor ?? null, null);
+  return rest;
+}
+
+/** A person's answer as a key with the same roles must read it. */
+function asKeyReads(tool: string, answer: Answer): Answer {
+  const expected = structuredClone(answer);
+  for (const path of TO_PLAN_AT[tool] ?? [])
+    changeAt(expected, path.split("."), (status) =>
+      status === "approved" ? "to_plan" : status,
+    );
+  return expected;
+}
 
 describe("every read a key is offered is open to it (#1467)", () => {
   let data: Awaited<ReturnType<typeof purchasePhoneData>>;
   let app: ReturnType<typeof createApp>;
   let person: Headers;
   let key: Headers;
+  let companyKey: Headers;
+  let technician: { person: Headers; key: Headers };
   let ada: Headers;
+  /** A work order whose own words are the two status names. */
+  let literal: { id: string };
   let args: Record<string, string>;
-  /** Arguments for the tools whose `request_id` or `order_id` is another record's. */
-  let own: Record<string, Record<string, string>>;
+  /** Values that replace `args` for one tool, by tool name. */
+  let argsByTool: Record<string, Record<string, string>>;
 
   async function call(
     who: Headers,
@@ -131,13 +218,14 @@ describe("every read a key is offered is open to it (#1467)", () => {
     name: string,
     sites: AddAgentRequest["sites"],
     actsFor: string | null = null,
+    companyRole: Role | null = null,
   ) {
     const added = parseAgentWithKey(
       await made(ada, "/api/agents", {
         name,
         acts_for_id: actsFor,
         sites,
-        company_role: null,
+        company_role: companyRole,
       }),
     );
     return {
@@ -147,11 +235,16 @@ describe("every read a key is offered is open to it (#1467)", () => {
     };
   }
 
-  /** A tool's arguments and the same call's path, both from its route. */
-  function callOf({ name, path, id, required = [] }: (typeof MCP_READS)[0]) {
+  /** One read as an MCP call's arguments and as the API address it stands for. */
+  function toolInputAndUrl({
+    name,
+    path,
+    id,
+    required = [],
+  }: (typeof MCP_READS)[0]) {
     const input: Record<string, string> = {};
     const value = (arg: string) => {
-      const known = own[name]?.[arg] ?? args[arg];
+      const known = argsByTool[name]?.[arg] ?? args[arg];
       assert.ok(known, `${name} needs a value for ${arg}`);
       input[arg] = known;
       return known;
@@ -163,9 +256,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
           : param.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`),
       ),
     );
-    const extra = name === "get_part_costs" ? ["asset_id"] : [];
     const query = new URLSearchParams();
-    for (const arg of [...required, ...extra])
+    for (const arg of [...required, ...(ALSO_ASKED[name] ?? [])])
       query.set(name === "list_people" ? "site" : arg, value(arg));
     return { input, url: query.size ? `${route}?${query}` : route };
   }
@@ -238,6 +330,32 @@ describe("every read a key is offered is open to it (#1467)", () => {
       { site_id: site.id, roles: STAFF },
     ]);
     key = agent.headers;
+    companyKey = (await addAgent("Company Reader", [], null, "Admin")).headers;
+    const colleague = await h.person("Noor Vale");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: colleague,
+        roles: STAFF,
+      }),
+    );
+    const fitter = await h.person("Tess Marsh");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: fitter,
+        roles: ["Technician"],
+      }),
+    );
+    technician = {
+      person: h.bearer((await h.signIn(fitter)).token),
+      key: (
+        await addAgent("Technician Reader", [
+          { site_id: site.id, roles: ["Technician"] },
+        ])
+      ).headers,
+    };
+    const author = h.bearer((await h.signIn(colleague)).token);
 
     const root = `/api/sites/${site.id}`;
     const today = dayIn("UTC", new Date());
@@ -262,17 +380,55 @@ describe("every read a key is offered is open to it (#1467)", () => {
       );
       return { type, location, asset, vendor: offer.rows[0]?.vendor_id };
     });
+    literal = await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "work_order", {
+        site_id: site.id,
+        asset_id: records.asset.id,
+        title: "approved",
+        description: "to_plan",
+        work_type: "corrective",
+        urgency: "normal",
+        priority: 3,
+        target_from: "2028-02-28T12:00:00Z",
+        finish_by: "2028-03-06T12:00:00Z",
+        estimated_cost: ESTIMATE,
+      }),
+    );
+    for (const body of ["approved", "to_plan"])
+      await made(person, "/api/comments", {
+        id: randomUUID(),
+        table: "work_order",
+        record: literal.id,
+        body,
+        mentions: [],
+        photos: [],
+      });
     const bytes = Buffer.from("%PDF-1.7 press guide");
     const document = await made(person, "/api/documents", {
       owner: { kind: "asset", id: records.asset.id },
       title: "Press guide",
       file: {
-        mime_type: "application/pdf",
-        size: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        version_id: randomUUID(),
         file_name: "press-guide.pdf",
+        mime_type: "application/pdf",
+        byte_size: bytes.length,
+        part_size: 64 * 1024,
+        part_count: 1,
+        digest: mediaDigest([sha256(bytes)]),
       },
     });
+    const uploaded = await app.request(
+      `http://hum.test/api/document-versions/${document.version_id}/parts/0`,
+      {
+        method: "PUT",
+        headers: {
+          ...callHeaders(person),
+          "x-hum-part-sha256": createHash("sha256").update(bytes).digest("hex"),
+        },
+        body: bytes,
+      },
+    );
+    assert.equal(uploaded.status, 200, await uploaded.text());
     const meter = await made(
       person,
       `${root}/assets/${records.asset.id}/meters`,
@@ -293,25 +449,33 @@ describe("every read a key is offered is open to it (#1467)", () => {
       start_on: today,
       lead_days: 2,
     });
-    const sent = await made(person, "/api/requester/requests", {
-      id: randomUUID(),
+    const request = randomUUID();
+    await made(person, "/api/requester/requests", {
+      id: request,
       label: labelToken({ kind: "asset", id: records.asset.id }),
       description: "Press leaks at the seal",
       photos: [],
     });
     const report = randomUUID();
     await made(
-      person,
+      author,
       `${root}/reports/${report}`,
       {
         revision: 0,
         name: "Press backlog",
-        definition: { charts: [newReportChart(randomUUID(), "backlog_count")] },
+        definition: {
+          charts: [
+            {
+              ...newReportChart(randomUUID(), "backlog_count"),
+              group: "status",
+            },
+          ],
+        },
       },
       "PUT",
     );
     await made(
-      person,
+      author,
       `${root}/reports/${report}/audiences`,
       { audience: { kind: "site" }, access: "viewer" },
       "PUT",
@@ -349,17 +513,17 @@ describe("every read a key is offered is open to it (#1467)", () => {
       asset_id: records.asset.id,
       asset_type_id: records.type.id,
       location_id: records.location.id,
-      request_id: sent.request?.id ?? sent.id,
+      request_id: request,
       meter_id: meter.meter.id,
       pm_id: pm.pm.id,
       number: "1",
-      route_id: route.route.id,
+      route_id: route.pm.id,
       from: today,
       to: today,
       until: today,
       measure: "backlog",
       report_id: report,
-      person_id: reader,
+      person_id: colleague,
       agent_id: agent.id,
       week_start: "2026-12-21",
       part_id: fixture.part.id,
@@ -378,12 +542,18 @@ describe("every read a key is offered is open to it (#1467)", () => {
       line_id: none,
       transfer_id: none,
       default_id: none,
+      record: literal.id,
     };
     const purchase = {
       request_id: submitted.request.id,
       order_id: ordered.request.order.id,
     };
-    own = {
+    const instant = (days: number) =>
+      new Date(Date.now() + days * 86_400_000).toISOString();
+    argsByTool = {
+      get_backlog_change: { from: instant(-2), to: instant(0) },
+      get_part_usage: { from: instant(-7), until: instant(0) },
+      get_work_order: { work_order_id: literal.id },
       get_purchase_request: purchase,
       get_purchase_order: purchase,
       get_allocated_order: purchase,
@@ -393,44 +563,144 @@ describe("every read a key is offered is open to it (#1467)", () => {
   });
   after(() => data?.h.close());
 
-  it("answers the key and its tool as it answers a person with the same roles", async () => {
+  /**
+   * Makes each read as a person, as a key with the same roles and as its MCP
+   * tool. Answers what differs, and the status the person got from each read.
+   */
+  async function compareReads(
+    pairFor: (tool: string) => { person: Headers; key: Headers },
+  ) {
     const wrong: string[] = [];
-    const absent: string[] = [];
-    /** What the API names differently for a key (#1453), and its page field. */
-    const asPerson = (body: Answer) => {
-      const { next_cursor: _, ...rest } = body;
-      return JSON.parse(
-        JSON.stringify(rest).replaceAll('"to_plan"', '"approved"'),
-      );
-    };
-    const check = async (read: (typeof MCP_READS)[0]) => {
-      const { input, url } = callOf(read);
-      const byHand = await call(person, "GET", url);
-      const byKey = await call(key, "GET", url);
-      const byTool = await tool(key, read.name, input);
-      const say = (why: string) =>
-        wrong.push(
-          `${read.name} ${why}: person ${byHand.status}, key ${byKey.status} ${JSON.stringify(byKey.body).slice(0, 160)}`,
-        );
-      if (byHand.status === 404) absent.push(read.name);
-      else if (byHand.status !== 200)
-        return say("needs a call a person can make");
-      if (byKey.status !== byHand.status) return say("refuses the key");
-      if (byTool.status !== 200 || byTool.isError !== byKey.status >= 400)
-        return say("answers its tool otherwise");
+    const statuses = new Map<string, number>();
+    const compare = async (read: (typeof MCP_READS)[0]) => {
+      const { name } = read;
+      const { input, url } = toolInputAndUrl(read);
+      const pair = pairFor(name);
+      const byHand = await call(pair.person, "GET", url);
+      const byKey = await call(pair.key, "GET", url);
+      const byTool = await tool(pair.key, name, input);
+      statuses.set(name, byHand.status);
       try {
-        assert.deepEqual(byTool.body, byKey.body);
-        if (byHand.status === 200)
-          assert.deepEqual(asPerson(byKey.body), byHand.body);
-        else assert.equal(byKey.body.error, byHand.body.error);
+        assert.equal(byKey.status, byHand.status);
+        assert.deepEqual(
+          [byTool.status, byTool.isError],
+          [200, byKey.status !== 200],
+        );
+        if (byHand.status !== 200) {
+          assert.equal(byKey.body.error, byHand.body.error);
+          assert.deepEqual(byTool.body, byKey.body);
+          return;
+        }
+        const keyAnswer = lasting(name, byKey.body);
+        assert.deepEqual(lasting(name, byTool.body), keyAnswer);
+        assert.deepEqual(
+          wholeAnswer(keyAnswer),
+          asKeyReads(name, wholeAnswer(lasting(name, byHand.body))),
+        );
       } catch (error) {
-        say(`differs: ${(error as Error).message.slice(0, 400)}`);
+        wrong.push(
+          `${name}: person ${byHand.status}, key ${byKey.status}: ${(error as Error).message.slice(0, 600)}`,
+        );
       }
     };
-    for (let i = 0; i < MCP_READS.length; i += 4)
-      await Promise.all(MCP_READS.slice(i, i + 4).map(check));
+    const reads = MCP_READS.filter((read) => read.path !== OWN_PROPOSALS);
+    for (let i = 0; i < reads.length; i += 4)
+      await Promise.all(reads.slice(i, i + 4).map(compare));
+    const got = (status: number) =>
+      [...statuses].flatMap(([name, was]) => (was === status ? [name] : []));
+    return { wrong, got };
+  }
+
+  it("answers the key and its tool as it answers a person with every role", async () => {
+    const { wrong, got } = await compareReads((name) =>
+      COMPANY_READS.has(name)
+        ? { person: ada, key: companyKey }
+        : { person, key },
+    );
     assert.deepEqual(wrong, []);
-    assert.deepEqual(absent.sort(), [...NO_RECORD].sort());
+    assert.deepEqual(got(404).sort(), [...NO_RECORD].sort());
+    assert.equal(
+      got(200).length + got(404).length,
+      MCP_READS.length - 1,
+      "each read needs a call a person can make",
+    );
+  });
+
+  it("holds back from a Technician's key what it holds back from a Technician", async () => {
+    const { wrong, got } = await compareReads(() => technician);
+    assert.deepEqual(wrong, []);
+    assert.ok(got(200).includes("list_assets"));
+    assert.ok(got(403).includes("get_mail_service"));
+  });
+
+  it("meets a To plan work order at each place a key's answer renames one", async () => {
+    for (const [name, paths] of Object.entries(TO_PLAN_AT)) {
+      const read = MCP_READS.find((tool) => tool.name === name);
+      assert.ok(read, name);
+      const { body } = await call(person, "GET", toolInputAndUrl(read).url);
+      for (const path of paths)
+        assert.ok(
+          changeAt(body, path.split("."), (was) => was).includes("approved"),
+          `${name} ${path}`,
+        );
+    }
+  });
+
+  it("gives an agent its own proposals, which a person has none of", async () => {
+    assert.equal((await call(person, "GET", OWN_PROPOSALS)).status, 403);
+    const { status, body } = await call(key, "GET", OWN_PROPOSALS);
+    assert.deepEqual([status, body.proposals], [200, []]);
+  });
+
+  it("gives a key a stored estimate and leaves words that look like a status alone", async () => {
+    const url = `/api/work-orders/${literal.id}`;
+    const byHand = (await call(person, "GET", url)).body.work_order;
+    const byKey = (await call(key, "GET", url)).body.work_order;
+    const words = (order: Answer) => [
+      order.title,
+      order.description,
+      order.status,
+      order.estimated_cost,
+    ];
+    assert.deepEqual(words(byHand), [
+      "approved",
+      "to_plan",
+      "approved",
+      ESTIMATE,
+    ]);
+    assert.deepEqual(words(byKey), [
+      "approved",
+      "to_plan",
+      "to_plan",
+      ESTIMATE,
+    ]);
+    const suggestion = await call(
+      key,
+      "GET",
+      `${url}/estimated-cost-suggestion`,
+    );
+    assert.deepEqual(
+      [suggestion.status, suggestion.body.error],
+      [403, "person_only"],
+    );
+  });
+
+  it("lists a record's comments for a key and its tool word for word", async () => {
+    const url = `/api/comments?table=work_order&record=${literal.id}`;
+    const byHand = await call(person, "GET", url);
+    const byKey = await call(key, "GET", url);
+    const byTool = await tool(key, "list_comments", {
+      record_type: "work_order",
+      record_id: literal.id,
+    });
+    assert.equal(byHand.status, 200);
+    assert.deepEqual(
+      byHand.body.versions.map((version: Answer) => version.body).sort(),
+      ["approved", "to_plan"],
+    );
+    assert.equal(byKey.status, 200);
+    assert.deepEqual(wholeAnswer(byKey.body), byHand.body);
+    assert.deepEqual(byTool.body, byKey.body);
   });
 
   it("refuses the key every purchasing and transfer write, and changes nothing", async () => {
