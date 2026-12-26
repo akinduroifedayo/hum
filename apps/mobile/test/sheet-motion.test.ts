@@ -92,7 +92,7 @@ function rowMenu(reduceMotion: boolean) {
       press: scrim.props.onPress as () => void,
     };
   };
-  return { runs, show, closed: () => closed };
+  return { runs, show, closed: () => closed, unmount: screen.unmount };
 }
 
 describe("a bottom sheet comes and goes (DESIGN.md › Motion)", () => {
@@ -118,6 +118,16 @@ describe("a bottom sheet comes and goes (DESIGN.md › Motion)", () => {
     assert.equal(menu.closed(), 0, "the window waits for the sheet");
     for (const run of menu.runs) run.done?.({ finished: true });
     assert.equal(menu.closed(), 1);
+  });
+
+  it("starts the next opening below the edge", () => {
+    const menu = rowMenu(false);
+    menu.show();
+    const [slide] = menu.runs;
+    assert.ok(slide);
+    slide.value.now = 0;
+    menu.unmount();
+    assert.equal(slide.value.now, 1);
   });
 
   it("moves nothing under Reduce Motion, and closes at once", () => {

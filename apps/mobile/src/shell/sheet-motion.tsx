@@ -1,5 +1,5 @@
 import { motion, shadows } from "@hum/tokens";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -26,12 +26,20 @@ const easing = Easing.bezier(0.32, 0.72, 0, 1);
 export function useSheetMotion() {
   const { motion: moves, reduceMotion } = useShell();
   const window = useWindowDimensions();
-  const [{ away, height, dim }] = useState(() => ({
-    away: new Animated.Value(reduceMotion ? 0 : 1),
-    height: new Animated.Value(window.height),
-    dim: new Animated.Value(1),
-  }));
   const card = useRef<"none" | "shown" | "leaving">("none");
+  const [{ away, height, dim, reset }] = useState(() => {
+    const away = new Animated.Value(1);
+    return {
+      away,
+      height: new Animated.Value(window.height),
+      dim: new Animated.Value(1),
+      /** The next sheet in this window waits below the edge for its height. */
+      reset: () => {
+        card.current = "none";
+        away.setValue(1);
+      },
+    };
+  });
   const [left, setLeft] = useState(false);
   const { enter, exit } = moves.settle.drawer;
   const slide = (toValue: number, duration: number) =>
@@ -42,7 +50,10 @@ export function useSheetMotion() {
       animationType: left ? ("none" as const) : ("fade" as const),
     },
     dim,
-    offset: Animated.multiply(away, height),
+    offset: reduceMotion ? 0 : Animated.multiply(away, height),
+    /** A sheet that grows while it is up still clears the edge as it leaves. */
+    resize: (tall: number) => height.setValue(tall),
+    reset,
     /** The sheet has its height: it starts just below the screen's edge. */
     enter: (tall: number) => {
       if (reduceMotion) return;
@@ -102,9 +113,9 @@ export function SheetScrim({
         <Press label={label} onPress={onPress} style={styles.fill}>
           <View />
         </Press>
-      ) : (
+      ) : onPress ? (
         <Pressable accessible={false} style={styles.fill} onPress={onPress} />
-      )}
+      ) : null}
     </Animated.View>
   );
 }
@@ -125,14 +136,16 @@ export function SheetCard({
   children: ReactNode;
 }) {
   const entered = useRef(false);
+  useEffect(() => motion.reset, [motion.reset]);
   return (
     <Animated.View
       accessibilityViewIsModal
       onAccessibilityEscape={onAccessibilityEscape}
       onLayout={({ nativeEvent }) => {
-        if (entered.current) return;
+        const tall = nativeEvent.layout.height + below;
+        if (entered.current) return motion.resize(tall);
         entered.current = true;
-        motion.enter(nativeEvent.layout.height + below);
+        motion.enter(tall);
       }}
       style={[style, { transform: [{ translateY: motion.offset }] }]}
     >

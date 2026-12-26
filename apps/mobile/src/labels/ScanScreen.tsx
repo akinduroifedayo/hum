@@ -406,7 +406,7 @@ function ScannerBar({
           {siteName}
         </BarText>
       </Pressable>
-      {sync ? <BarPill fit={bar.pill} pill={sync} /> : null}
+      {sync ? <BarPill fit={bar.pill} pill={sync} onDark /> : null}
     </View>
   );
 }

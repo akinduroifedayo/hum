@@ -290,6 +290,9 @@ const Children = {
     Array.isArray(c) ? c.flatMap(Children.toArray) : c ? [c] : [],
 };
 
+/** Whether a sheet has slid away and is closing: too late to ask anything. */
+export const sheetLeaving = { now: false };
+
 /**
  * A sheet is up as soon as it is drawn, and gone as soon as it is closed:
  * `sheet-motion.test.ts` has the slide itself.
@@ -297,12 +300,18 @@ const Children = {
 const stillSheet = {
   useSheetMotion: () => ({
     modal: { animationType: "fade" },
-    leave: (then: () => void) => then(),
+    leave: (then: () => void) => {
+      sheetLeaving.now = true;
+      then();
+      sheetLeaving.now = false;
+    },
   }),
   SheetScrim: ({ label, onPress }: { label?: string; onPress?: unknown }) =>
     label
       ? h("Press", { label, onPress })
-      : h("Pressable", { accessible: false, onPress }),
+      : onPress
+        ? h("Pressable", { accessible: false, onPress })
+        : null,
   SheetCard: ({ motion: _, below: __, ...card }: Record<string, unknown>) =>
     h("View", { accessibilityViewIsModal: true, ...card }),
 };

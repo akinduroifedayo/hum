@@ -481,6 +481,7 @@ export function WeekDialog({
   primary,
   secondary,
   busy,
+  ask = (leave) => leave(),
   onClose,
   children,
 }: {
@@ -488,12 +489,14 @@ export function WeekDialog({
   primary: { label: string; busyLabel: string; onPress: () => void };
   secondary: string;
   busy: boolean;
+  /** From `useLeaveForm`: asks before the sheet starts to leave. */
+  ask?: (leave: () => void) => void;
   onClose: () => void;
   children: ReactNode;
 }) {
   const { colors } = useShell();
   const motion = useSheetMotion();
-  const close = () => motion.leave(onClose);
+  const close = () => ask(() => motion.leave(onClose));
   const bottomInset = useBottomInset();
   const topInset = useTopInset();
   // The keyboard takes the sheet to the large detent, with the actions

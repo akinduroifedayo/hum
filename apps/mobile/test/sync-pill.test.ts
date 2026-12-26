@@ -50,6 +50,17 @@ describe("the sync pill at every text size (#263)", () => {
     assert.equal(saved.word, saved.label);
   });
 
+  it("takes the dark theme's colours on the scan bar, which is always dark", () => {
+    assert.match(
+      source("../src/labels/ScanScreen.tsx"),
+      /<BarPill fit=\{bar\.pill\} pill=\{sync\} onDark \/>/,
+    );
+    assert.match(
+      source("../src/shell/parts.tsx"),
+      /toneLook\(onDark \? humTheme\.dark : colors, p\.tone\)/,
+    );
+  });
+
   it("always reads the full label to VoiceOver and TalkBack", () => {
     assert.equal(
       syncPill({ kind: "uploading", done: 0, total: 2 }).spokenLabel,

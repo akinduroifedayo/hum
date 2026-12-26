@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { brandIllustrations, spokenText } from "@hum/session";
-import { phoneSizes, spacing } from "@hum/tokens";
+import { humTheme, phoneSizes, spacing } from "@hum/tokens";
 import { useState } from "react";
 import {
   Pressable,
@@ -69,16 +69,19 @@ export function BarText({
 export function BarPill({
   fit,
   pill: p,
+  onDark = false,
   onReview,
 }: {
   fit: PillFit;
+  /** On the scan bar, which is dark in both themes. */
+  onDark?: boolean;
   onReview?: () => void;
   /** The shell's pill, or a screen's own state in its place, such as `Fetching · WO-1042` (#409 rule 9). */
   pill: SyncPill;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
-  const { icon, color } = toneLook(colors, p.tone);
+  const { icon, color } = toneLook(onDark ? humTheme.dark : colors, p.tone);
   const scale = barScale(platform, "pill", fontScale);
   return (
     <Pressable
