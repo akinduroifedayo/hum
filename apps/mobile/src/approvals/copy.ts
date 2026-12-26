@@ -18,50 +18,64 @@ export function decisionText(item: ApprovalItem, personId: string) {
       foot: t("mobile.approvals.late"),
       reject: t("mobile.approvals.rejectLate"),
     };
-  const { waits_for: primary, backup, you } = item;
+  // Someone else is named only while they can decide it.
+  const { approver, backup } = item.asked;
   let other: string | undefined;
-  if (you.as === "backup") {
-    if (primary?.kind === "role")
-      other = t("mobile.approvals.any", { role: roleName(primary.role) });
-    else if (primary?.kind === "person" && primary.id !== personId)
-      other = primary.name;
-  } else if (backup && backup.id !== personId) other = backup.name;
+  if (item.you.as === "backup") {
+    if (approver.can_decide)
+      other =
+        approver.kind === "role"
+          ? t("mobile.approvals.any", { role: roleName(approver.role) })
+          : approver.name;
+  } else if (backup.can_decide && backup.id !== personId) other = backup.name;
+  const decide = other
+    ? t("mobile.approvals.decidePair", { other })
+    : t("mobile.approvals.decideAlone");
+  const held = other
+    ? t("mobile.approvals.heldPair", { other })
+    : t("mobile.approvals.heldAlone");
   return {
-    foot: other
-      ? t("mobile.approvals.decidePair", { other })
-      : t("mobile.approvals.decideAlone"),
-    reject: t("mobile.approvals.rejectNeutral"),
+    foot:
+      item.emergency && item.state === "waiting"
+        ? `${t("mobile.approvals.emergencyWaits")} ${decide}`
+        : held,
+    // A rejection before the start holds emergency work too.
+    reject: other
+      ? t("mobile.approvals.rejectPair", { other })
+      : t("mobile.approvals.rejectAlone"),
   };
 }
 
 export function reassignmentText(item: ApprovalItem, site: string) {
-  const { waits_for: who, backup } = item;
-  const rule = item.rule.name;
-  // With no separate backup, waits_for may itself be the backup.
-  const role = who?.kind === "role" ? roleName(who.role) : null;
-  const person =
-    who?.kind === "person" &&
-    (backup || (item.you.as === "approver" && item.you.may_decide))
-      ? who.name
-      : null;
-  const group = role ? t("mobile.approvals.roleGroup", { role }) : null;
-  const target = role ? t("mobile.approvals.any", { role }) : person;
+  const { approver, backup } = item.asked;
+  const rule = item.reassign?.rule;
+  const keep =
+    approver.kind === "role"
+      ? t("mobile.approvals.roleGroup", { role: roleName(approver.role) })
+      : approver.name;
   return {
-    keep: group ?? person,
-    notice: group
-      ? t("mobile.approvals.replaceRole", { group, site })
-      : person
-        ? t("mobile.approvals.replacePerson", { name: person })
-        : t("mobile.approvals.replaceUnknown"),
-    next: !target
-      ? t("mobile.approvals.unchanged", { name: rule })
-      : backup
-        ? t("mobile.approvals.nextBackup", {
-            backup: backup.name,
-            rule,
-            who: target,
-          })
-        : t("mobile.approvals.nextRule", { rule, who: target }),
+    keep,
+    notice:
+      approver.kind === "role"
+        ? t("mobile.approvals.replaceRole", { group: keep, site })
+        : t("mobile.approvals.replacePerson", { name: keep }),
+    next: [
+      backup.can_decide &&
+        t("mobile.approvals.staysBackup", { backup: backup.name }),
+      // The rule as it is now, not the name it had when it asked.
+      rule &&
+        t("mobile.approvals.nextRule", {
+          rule: rule.name,
+          who:
+            rule.approver.kind === "role"
+              ? t("mobile.approvals.any", {
+                  role: roleName(rule.approver.role),
+                })
+              : rule.approver.name,
+        }),
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 }
 

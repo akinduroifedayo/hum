@@ -236,7 +236,7 @@ export function TimeStrip({
           </HumText>
         </PanelRow>
       ))}
-      {myTimer.canLog || myTimer.canStop ? (
+      {myTimer.canLog ? (
         <View
           style={[
             styles.block,
@@ -262,13 +262,11 @@ export function TimeStrip({
               style={styles.action}
             />
           ) : null}
-          {myTimer.canLog ? (
-            <StepButton
-              label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.3")}
-              onPress={onAddTime}
-              style={styles.action}
-            />
-          ) : null}
+          <StepButton
+            label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.3")}
+            onPress={onAddTime}
+            style={styles.action}
+          />
         </View>
       ) : null}
     </Panel>

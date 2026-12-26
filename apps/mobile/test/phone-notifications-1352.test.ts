@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { parseApprovalQueue } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import * as notifications from "../src/inbox/notifications.ts";
 import * as swipe from "../src/inbox/swipe-read.ts";
@@ -191,18 +192,14 @@ describe("the Inbox tab on a phone", () => {
       const { calls, show } = open(
         {},
         {
-          approvals: {
+          approvals: parseApprovalQueue({
             available: true,
             scope: "me",
             may_see_everyone: false,
             count: 1,
-            items: [
-              {
-                waits_for_me: true,
-                asked_at: new Date(NOW - 60000).toISOString(),
-              },
-            ],
-          },
+            oldest_asked_at: new Date(NOW - 60000).toISOString(),
+            items: [],
+          }),
         },
         { platform },
       );

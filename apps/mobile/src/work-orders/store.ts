@@ -933,12 +933,7 @@ export function logTime(
   entry: PhoneTimeEntry,
   approval: WorkOrder["approval"] = null,
 ): TimeResult {
-  if (
-    (entry.kind === "start" ||
-      (entry.kind === "manual" &&
-        (approval?.state === "rejected" || approval?.state === "held"))) &&
-    approvalStopsStart(approval)
-  )
+  if (entry.kind === "start" && approvalStopsStart(approval))
     return { ok: false, problem: "approval" };
   const fields: Record<string, Json> =
     entry.kind === "manual"

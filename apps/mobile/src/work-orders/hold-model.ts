@@ -239,13 +239,7 @@ export function phoneTimeStripOf(
     timersStopped: isHeld && rows.length > 0,
     people: rows,
     myTimer: {
-      canLog:
-        canLog &&
-        !(
-          (order.approval?.state === "held" ||
-            order.approval?.state === "rejected") &&
-          approvalStopsStart(order.approval)
-        ),
+      canLog,
       running,
       canStart:
         canLog && !isHeld && !running && !approvalStopsStart(order.approval),
