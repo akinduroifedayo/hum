@@ -330,14 +330,34 @@
     grid-area: auto;
   }
 }
-@container (width >= 672px) {
-  .automation-editor {
-    grid-template-columns: minmax(0, 1fr) 272px;
+/* Keep the focus ring clear when the foot gains a line. */
+.sites-body:has(> .automation-page) {
+  scroll-padding-block: var(--space-sm);
+}
+/* On short screens the two fixed rows can consume the entire sheet. */
+@media (height < 400px) {
+  .shell-sheet:has(> .sites-body > .automation-page) {
+    overflow: auto;
+    scroll-padding-block: var(--space-sm);
   }
-  .automation-preview {
-    position: sticky;
-    inset-block-start: 0;
-    align-self: start;
+  .shell-sheet:has(> .sites-body > .automation-page) > .sheet-head {
+    position: static;
+  }
+  .sites-body:has(> .automation-page) {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+}
+@media (width >= 768px) {
+  @container (width >= 672px) {
+    .automation-editor {
+      grid-template-columns: minmax(0, 1fr) 272px;
+    }
+    .automation-preview {
+      position: sticky;
+      inset-block-start: 0;
+      align-self: start;
+    }
   }
 }
 @media (max-width: 767px) {
@@ -362,6 +382,10 @@
     content: "";
     pointer-events: auto;
   }
+}
+/* Switch ink and fill together when the primary starts or stops waiting. */
+.automation-foot .hum-btn--primary {
+  transition-property: transform, box-shadow;
 }
 /* A draft's buttons wait without `disabled`, so focus and their reason stay in reach. */
 :is(.automation-describe, .automation-foot)

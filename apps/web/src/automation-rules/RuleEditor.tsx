@@ -27,6 +27,7 @@ import {
   afterReject,
   confirmBody,
   type Drafted,
+  decisionDescriptions,
   draftButtons,
   draftedFrom,
   draftMarks,
@@ -607,6 +608,15 @@ export function RuleEditor({
                 : action.kind === "resume" && authorGone
                   ? t("web.automationRules.becomeAuthor")
                   : null;
+  const footId = alert || note ? `${id}-foot` : undefined;
+  const reasons = decisionDescriptions(id, can, deciding, footId);
+  // As in SettingsFoot, a new reason can take space from the focused field.
+  useLayoutEffect(() => {
+    const field = document.activeElement;
+    if (field && form.current?.contains(field))
+      field.scrollIntoView({ block: "nearest" });
+  }, [alert, note]);
+
   const primaryLabel = {
     save: [t("web.automationRules.save"), t("web.automationRules.saving")],
     "switch-on": [
@@ -631,6 +641,10 @@ export function RuleEditor({
               id={`${id}-form`}
               ref={form}
               className="automation-form"
+              onFocusCapture={(event) => {
+                if (event.target.matches(":focus-visible"))
+                  event.target.scrollIntoView({ block: "nearest" });
+              }}
               noValidate
               onSubmit={submitInPlace(submit)}
             >
@@ -855,7 +869,7 @@ export function RuleEditor({
         <div className="settings-foot-row automation-foot">
           {alert || note ? (
             <div
-              id={`${id}-foot`}
+              id={footId}
               className={`settings-foot-note${alert ? " is-error" : ""}`}
               role={alert ? "alert" : "status"}
             >
@@ -879,10 +893,11 @@ export function RuleEditor({
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
+                  id={`${id}-reject`}
                   aria-busy={deciding === "reject" || undefined}
                   // It waits without losing focus, beside its reason.
                   aria-disabled={!can.reject || undefined}
-                  aria-describedby={can.reject ? undefined : `${id}-foot`}
+                  aria-describedby={reasons.reject}
                   onClick={() => void reject()}
                 >
                   {deciding === "reject"
@@ -893,9 +908,10 @@ export function RuleEditor({
                   ref={primary}
                   type="button"
                   className="hum-btn hum-btn--primary"
+                  id={`${id}-confirm`}
                   aria-busy={deciding === "confirm" || undefined}
                   aria-disabled={!can.confirm || undefined}
-                  aria-describedby={can.confirm ? undefined : `${id}-foot`}
+                  aria-describedby={reasons.confirm}
                   onClick={() => void confirm()}
                 >
                   {deciding === "confirm"

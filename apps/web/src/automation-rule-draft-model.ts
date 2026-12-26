@@ -525,6 +525,24 @@ export function lostRuleAccess(failure: DraftRefused): boolean {
   );
 }
 
+/** The busy button names the decision in progress for the other button.
+ * Otherwise a waiting button points only to a reason present in the foot. */
+export function decisionDescriptions(
+  id: string,
+  can: Pick<ReturnType<typeof draftButtons>, "confirm" | "reject">,
+  deciding: "confirm" | "reject" | null,
+  footId: string | undefined,
+) {
+  if (deciding === "confirm")
+    return { confirm: undefined, reject: `${id}-confirm` };
+  if (deciding === "reject")
+    return { confirm: `${id}-reject`, reject: undefined };
+  return {
+    confirm: can.confirm ? undefined : footId,
+    reject: can.reject ? undefined : footId,
+  };
+}
+
 /**
  * An empty list alone cannot settle a Reject. A different server may still
  * accept a Confirm. Only a verified expiry or decision permits recovery.
