@@ -732,3 +732,8 @@
   min-width: 0;
   text-align: start;
 }
+
+/* The Select portal can still cover the next answer while it closes. */
+body:has(.import-question) [data-trigger="Select"][data-exiting] {
+  pointer-events: none;
+}
