@@ -295,6 +295,7 @@ import {
   routeRunOf,
   skipCheckpoint,
 } from "./work-orders/route-run.ts";
+import { completionDates, similarReader } from "./work-orders/similar-fixes.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -756,6 +757,7 @@ export function SignedIn({
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
   }, []);
+  const similar = useMemo(() => similarReader(server, token), [server, token]);
   // Money is read live per session and kept in memory only (#416); a new
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
@@ -2145,6 +2147,10 @@ export function SignedIn({
               }
             : null,
           orders: workOrderData.orders,
+          similar: {
+            reader: similar,
+            completions: () => completionDates(opened, workOrderData.pending),
+          },
           partIssueAccess: siteId
             ? { siteId, api: partsApi, revision }
             : undefined,

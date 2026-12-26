@@ -1,0 +1,344 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { t } from "@hum/i18n/mobile";
+import { type SimilarFix, timeSheet, type WorkOrder } from "@hum/session";
+import { codeOf } from "../src/work-orders/model.ts";
+import * as model from "../src/work-orders/similar-fixes.ts";
+import type { WorkOrderNode } from "../src/work-orders/store.ts";
+import { order } from "./phone-week-1359-samples.ts";
+import { type Drawn, h, mount } from "./render-bar.ts";
+
+const at = "2026-08-12T23:00:00Z";
+function job(n: number, extra: Partial<WorkOrder> = {}): WorkOrderNode {
+  return {
+    ...order(`40000000-0000-4000-8000-${String(n).padStart(12, "0")}`, {
+      status: "closed",
+      status_since: at,
+      code: `WO-${n}`,
+      assignee_ids: ["reader"],
+      ...extra,
+    }),
+    sync: "synced",
+    refusal: null,
+    media: null,
+  };
+}
+const current = job(7, { status: "scheduled" });
+const prior = [job(1), job(2), job(3), job(4)];
+function fix(w: WorkOrder): SimilarFix {
+  return {
+    id: w.id,
+    code: codeOf(w),
+    problem: "Belt slipping",
+    cause: "Worn roller",
+    remedy: "Replaced roller",
+    parts: [{ quantity: 2, name: "Bearing" }],
+    worked_ms: 12000000,
+    completed_at: at,
+    other_asset: null,
+  };
+}
+function source(orders = [current, ...prior]) {
+  return {
+    orders,
+    personId: "reader",
+    roles: ["Viewer"],
+    may: () => true,
+    guest: false,
+    assets: [{ id: current.asset_id, asset_type_id: "belt", code: "C-14" }],
+    assetTypes: [{ id: "belt", name: "Conveyor" }],
+    places: [],
+    timeZone: "UTC",
+    timeSheetOf: () => ({ ...timeSheet([], [], at), worked_ms: 5000 }),
+  };
+}
+it("uses the authenticated lookup and keeps its order, up to three reachable records", async () => {
+  const fixes = [3, 1, 4, 2].map((n) => fix(job(n)));
+  const read = model.similarReader("https://hum.example.test", "test-token", {
+    fetch: async (url, init) => {
+      assert.equal(
+        url,
+        `https://hum.example.test/api/work-orders/${current.id}/similar-fixes`,
+      );
+      assert.equal(init.method, "GET");
+      assert.equal(
+        new Headers(init.headers).get("authorization"),
+        "Bearer test-token",
+      );
+      return Response.json({
+        fixes: fixes.map((f) => ({ ...f, labour_cost: 42 })),
+      });
+    },
+  });
+  const answer = await read(current.id, new AbortController().signal);
+  assert.equal(answer.kind, "ok");
+  assert.deepEqual(
+    model.liveFixes(source(), current, answer.value),
+    fixes.slice(0, 3),
+  );
+  const limited = source([
+    current,
+    job(1, { site_id: "elsewhere" }),
+    job(2, { assignee_ids: [] }),
+    job(3),
+  ]);
+  limited.guest = true;
+  assert.deepEqual(model.liveFixes(limited, current, answer.value), [fixes[0]]);
+  assert.deepEqual(
+    model.liveFixes({ ...limited, orders: [] }, current, answer.value),
+    [],
+  );
+});
+it("offline ranks only earlier finished work here, by work type, completion and id", () => {
+  const w = job(7);
+  const data = source([
+    w,
+    ...prior,
+    job(5, { work_type: "safety" }),
+    job(6, { status: "cancelled" }),
+    job(8),
+    job(9, { site_id: "elsewhere" }),
+    job(10, { asset_id: "other" }),
+    job(11, { version: 0 }),
+  ]);
+  const held = model.heldFixes(
+    {
+      ...data,
+      similar: {
+        reader: model.similarReader("https://hum.example.test", "test"),
+        completions: () =>
+          model.latestCompletions([
+            {
+              id: "first",
+              work_order_id: job(2).id,
+              kind: "moved",
+              to_status: "complete",
+              made_at: "2026-08-11T11:00:00Z",
+              created_at: at,
+            },
+          ]),
+      },
+    },
+    w,
+    at,
+  );
+  assert.deepEqual(
+    held.map((f) => f.code),
+    ["WO-4", "WO-3", "WO-1"],
+  );
+  assert.equal(held[0]?.problem, job(4).title);
+  assert.equal(held[0]?.worked_ms, 5000);
+  assert.deepEqual(model.heldFixes({ ...data, may: () => false }, w, at), []);
+});
+it("offline location work excludes assets, other locations and unassigned guest jobs", () => {
+  const w = job(7, { asset_id: null, status: "complete" });
+  const data = source([
+    w,
+    job(1),
+    job(2, { asset_id: null }),
+    job(3, { asset_id: null, location_id: "other" }),
+    job(4, { asset_id: null, assignee_ids: [] }),
+  ]);
+  const fixes = model.heldFixes({ ...data, guest: true }, w, at);
+  assert.deepEqual(
+    fixes.map((f) => [f.code, f.worked_ms]),
+    [["WO-2", 0]],
+  );
+  assert.deepEqual(
+    model.heldFixes({ ...data, guest: true, personId: "other" }, w, at),
+    [],
+  );
+});
+const file = "work-orders/SimilarFixes.tsx";
+const world = {
+  platform: "ios",
+  fontScale: 1,
+  width: 320,
+  sync: { kind: "synced", ago: "just-now" },
+} as const;
+function tap(d: Drawn, label: string) {
+  const part = d.parts.find(
+    (p) => p.props.label === label || p.props.spoken === label,
+  );
+  assert.ok(part, label);
+  (part.props.onPress as () => void)();
+}
+const words = (d: Drawn) =>
+  d.parts
+    .filter((p) => p.type === "HumText")
+    .flatMap((p) => p.props.children)
+    .join(" ");
+function screen() {
+  const view = mount(
+    world,
+    file,
+    "SimilarFixes",
+    {
+      ...model,
+      codeOf,
+      t,
+      AbortController,
+      FactBox: "Press",
+      Lane: "Icon",
+      FullScreenTask: "View",
+      Screen: "View",
+      SheetScrollView: "View",
+      SheetHeader: "View",
+      StepButton: "Press",
+      StepBones: "View",
+      useBottomInset: () => 0,
+    },
+    [file],
+  );
+  return (props: object) =>
+    view
+      .show(() => ({ data: source(), order: current, online: true, ...props }))
+      .at(-1) as Drawn;
+}
+it("drops stale answers across viewers, roles, sites, offline and retry, and returns to the same list", async () => {
+  const draw = screen();
+  const requests: {
+    resolve: (result: unknown) => void;
+    signal: AbortSignal;
+  }[] = [];
+  const reader = (_: string, signal: AbortSignal) =>
+    new Promise((resolve) => requests.push({ resolve, signal }));
+  const data = source();
+  const props = {
+    reader,
+    data,
+    order: current,
+    online: true,
+    record: (id: string, close: () => void) =>
+      h("Press", { label: id, onPress: close }),
+  };
+  tap(draw(props), "Similar past fixes, Looking for similar work");
+  for (const change of [
+    { personId: "second" },
+    { roles: ["Technician"] },
+    { orders: [job(7, { site_id: "second" }), job(1, { site_id: "second" })] },
+  ]) {
+    const old = requests.at(-1);
+    Object.assign(data, change);
+    props.order = data.orders[0] ?? current;
+    draw(props);
+    assert.ok(old?.signal.aborted);
+    old.resolve({ kind: "ok", value: [fix(job(1))] });
+    await Promise.resolve();
+    assert.doesNotMatch(words(draw(props)), /Belt slipping/);
+  }
+  requests.at(-1)?.resolve({ kind: "unreachable" });
+  await Promise.resolve();
+  const failed = draw(props);
+  assert.match(words(failed), /Couldn’t look/);
+  tap(failed, "Try again");
+  draw(props);
+  const f = fix(job(1));
+  requests.at(-1)?.resolve({ kind: "ok", value: [f] });
+  await Promise.resolve();
+  const shown = draw(props);
+  assert.match(words(shown), /For WO-7, conveyor C-14/);
+  tap(shown, model.fixText(f, "This conveyor", "UTC").label);
+  tap(draw(props), f.id);
+  assert.match(words(draw(props)), /Belt slipping/);
+  props.data = { ...data, orders: [props.order] };
+  assert.doesNotMatch(words(draw(props)), /Belt slipping/);
+  props.online = false;
+  const offline = words(draw(props));
+  assert.match(offline, /No earlier work on this conveyor is on this phone/);
+  assert.doesNotMatch(offline, /No similar work finished yet/);
+});
+it("wraps every value and grows at large text on both phones", () => {
+  const f = { ...fix(job(1)), other_asset: { name: "Sorter", code: "C-09" } };
+  for (const platform of ["ios", "android"] as const) {
+    const heights = [1, 2.5].map((fontScale) => {
+      const row = mount({ ...world, platform, fontScale }, file, "FixRow", {
+        fixText: model.fixText,
+      }).show(() => ({ fix: f, here: "This conveyor", zone: "Asia/Tokyo" }))[0];
+      assert.ok(row);
+      assert.equal(row.parts.filter((p) => p.type === "Press").length, 1);
+      const spoken = row.parts.find((p) => p.type === "Press")?.props.label;
+      assert.equal(
+        spoken,
+        "Belt slipping. WO-1. C-09, same type. 13 Aug 2026. Cause Worn roller. Remedy Replaced roller. Parts 2 × Bearing. Time 3 h 20 min",
+      );
+      assert.ok(row.parts.every((p) => !p.props.lines));
+      return row.root.getComputedHeight();
+    });
+    assert.ok(Number(heights[1]) > Number(heights[0]));
+  }
+});
+
+it("distinguishes the online empty state on a typed asset, untyped asset and location", async () => {
+  for (const kind of ["type", "asset", "location"]) {
+    const draw = screen();
+    const w = kind === "location" ? job(7, { asset_id: null }) : current;
+    const data = {
+      ...source([w]),
+      assetTypes: kind === "type" ? source().assetTypes : [],
+      places: [{ id: w.location_id, name: "Bay 2" }],
+    };
+    const props = {
+      data,
+      order: w,
+      reader: async () => ({ kind: "ok", value: [] }),
+    };
+    draw(props);
+    await Promise.resolve();
+    tap(draw(props), "Similar past fixes, None yet");
+    const text = words(draw(props));
+    assert.match(text, /No similar work finished yet/);
+    assert.match(
+      text,
+      kind === "type"
+        ? /Nothing complete or closed on this conveyor, or on another of its type at this site\./
+        : /Nothing complete or closed here yet\./,
+    );
+    if (kind === "location") assert.match(text, /For WO-7, Bay 2/);
+  }
+});
+
+it("switches to held notes during a pending request, without fetching again until reconnect", async () => {
+  const draw = screen();
+  let calls = 0;
+  let finish: (value: unknown) => void = () => assert.fail();
+  const reader = () => {
+    calls++;
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  };
+  const data = {
+    ...source([current, job(1), job(2), job(3, { asset_id: "other" })]),
+    closeOut: {
+      shown: (id: string) =>
+        id === job(1).id
+          ? {
+              problem: { text: "Loose guard" },
+              cause: null,
+              remedy: { text: "Tightened screws" },
+              parts_used: [{ quantity: 2, name: "Screw", cost: 30 }],
+            }
+          : null,
+    },
+  };
+  const props = { data, reader, online: true };
+  tap(draw(props), "Similar past fixes, Looking for similar work");
+  props.online = false;
+  draw(props);
+  finish({ kind: "ok", value: [fix(job(3))] });
+  await Promise.resolve();
+  const held = draw(props);
+  const text = words(held);
+  assert.ok(held.parts.some((p) => p.props.spoken === "Similar past fixes, 2"));
+  assert.match(text, /No signal/);
+  assert.match(text, /Closed without notes/);
+  assert.match(text, /Loose guard/);
+  assert.match(text, /Tightened screws/);
+  assert.match(text, /2 × Screw/);
+  assert.doesNotMatch(text, /Belt slipping|Cause|30/);
+  assert.equal(calls, 1);
+  props.online = true;
+  assert.doesNotMatch(words(draw(props)), /Loose guard|Belt slipping/);
+  assert.equal(calls, 2);
+});
