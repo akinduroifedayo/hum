@@ -32,6 +32,8 @@ export interface FormCase {
   send?: (screen: Screen) => Promise<unknown>;
   /** What the question says is lost. */
   body: string;
+  /** What the page it is on asks a pressed notification, whatever was typed. */
+  page?: string;
   /** Its props once someone else changed the record it opened with. */
   elsewhere?: Record<string, unknown>;
   /** A save Hum never answers, on top of `change`. */

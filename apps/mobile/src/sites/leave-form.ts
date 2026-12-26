@@ -28,20 +28,13 @@ function askToLeave(
 
 /**
  * Every way out of a form: Cancel, a swipe down, a tap outside and Android
- * Back. With something `changed`, what this answers asks before `onLeave`
- * drops it, and so does a pressed notification (`leaveOpenForms`). `editing`
- * is the name of what an edit changes, or null for something new.
+ * Back. With something `lost`, what this answers asks before `onLeave` drops
+ * it, and so does a pressed notification (`leaveOpenForms`).
  */
-export function useLeaveForm(
-  changed: boolean,
-  editing: string | null,
+export function useLeaveAsking(
+  lost: string | null,
   keep?: () => void,
 ): (onLeave: () => void) => void {
-  const lost = !changed
-    ? null
-    : editing === null
-      ? pmCopy.discardNew
-      : discard.body(editing);
   const form = useRef<OpenForm>({ lost, keep });
   useEffect(() => {
     form.current = { lost, keep };
@@ -55,13 +48,31 @@ export function useLeaveForm(
   return (onLeave) => askToLeave(lost, onLeave);
 }
 
+/**
+ * `useLeaveAsking` in the usual words, for a form with something `changed`.
+ * `editing` is the name of what an edit changes, or null for something new.
+ */
+export function useLeaveForm(
+  changed: boolean,
+  editing: string | null,
+  keep?: () => void,
+): (onLeave: () => void) => void {
+  const lost = editing === null ? pmCopy.discardNew : discard.body(editing);
+  return useLeaveAsking(changed ? lost : null, keep);
+}
+
+/** What leaving the open forms would drop, null when nothing would be. */
+export function lostInForms(): string | null {
+  const form = [...openForms].findLast((form) => form.current.lost !== null);
+  return form?.current.lost ?? null;
+}
+
 /** Leaves whatever forms are open for another page, or stays in them. */
 export function leaveOpenForms(onLeave: () => void, onStay: () => void): void {
-  const forms = [...openForms];
   askToLeave(
-    forms.findLast((form) => form.current.lost !== null)?.current.lost ?? null,
+    lostInForms(),
     () => {
-      for (const form of forms) form.current.keep?.();
+      for (const form of openForms) form.current.keep?.();
       onLeave();
     },
     onStay,

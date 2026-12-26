@@ -58,7 +58,6 @@ import { barShowsTitle } from "../../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../../shell/states";
 import { HumText, LargeTitle, useShell } from "../../shell/ui";
-import { showDiscardSheet } from "../../sites/ask-discard";
 import { useLeaveForm } from "../../sites/leave-form.ts";
 import { ScreenBar } from "../../sites/ui";
 import type { PmDetail } from "../api.ts";
@@ -168,12 +167,10 @@ export function DraftReview({
     AccessibilityInfo.sendAccessibilityEvent(target, "focus");
   }, [focus]);
 
-  const leave = useCallback(() => {
-    if (busy) return;
-    if (!open) return onClose();
-    Keyboard.dismiss();
-    showDiscardSheet(pmCopy.discardNew, onClose);
-  }, [busy, open, onClose]);
+  const leaveReview = useLeaveForm(!busy && open, null);
+  const leave = () => {
+    if (!busy) leaveReview(onClose);
+  };
   useBack(leave);
 
   const refuse = async (refusal: ReviewRefusal, key: PmDraftKey | null) => {

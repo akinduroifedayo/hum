@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { describe, it, mock } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
 import { forms } from "./form-cases-1363.ts";
@@ -59,6 +59,12 @@ const closesAtOnce = (closed: () => boolean, exit: string) => {
   assert.ok(closed(), `${exit} left it open`);
 };
 
+/** With nothing typed, only a page that always asks does. */
+const leaves = (form: FormCase, closed: () => boolean, exit: string) =>
+  form.page && exit === "a pressed notification"
+    ? asks(form.page, closed, exit)
+    : closesAtOnce(closed, exit);
+
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
     for (const [name, form] of Object.entries({ ...forms, ...workForms })) {
@@ -74,7 +80,7 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
           await screen.redraw();
           leave();
-          closesAtOnce(closed, exit);
+          leaves(form, closed, exit);
         }));
       if (undo)
         it(`${name}, ${platform}, changed back`, () =>
@@ -125,7 +131,7 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
           await unanswered.send(screen);
           await screen.redraw();
           leave();
-          closesAtOnce(closed, exit);
+          leaves(form, closed, exit);
         }));
       const { again, body = form.body } = unanswered;
       if (!again) continue;
@@ -158,6 +164,38 @@ it("the Inbox's Back and the tab bar ask too, as its test page does", async () =
     [...new Set(frame.match(/onSelect=\{\w+\}/g))],
     ["onSelect={pressTab}"],
   );
+});
+
+it("a pressed notification asks once, then opens its record with no form in the way", async () => {
+  const shell = await readFile(
+    new URL("../src/shell/PhoneShell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(shell, /openTarget\(plan\.open, \(open\) => open\(\)\)/);
+  assert.match(shell, /openInboxRecord\(record, leave\)/);
+  assert.match(shell, /setInboxNav\(null\);\s+setPmTrailIn\(null\);/);
+});
+
+it("no form asks behind a pressed notification's back", async () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = (await readdir(src, { recursive: true })).filter((file) =>
+    /\.tsx?$/.test(file),
+  );
+  const text = await Promise.all(
+    files.map((file) => readFile(new URL(file, src), "utf8")),
+  );
+  const holding = (words: RegExp) =>
+    files.filter((_, i) => words.test(text[i] ?? "")).sort();
+  assert.deepEqual(holding(/from "[./]*(sites\/)?ask-discard"/), [
+    "sites/leave-form.ts",
+  ]);
+  // These ask in their own words when closed by hand.
+  for (const file of [
+    "inbox/NotificationSettingsScreen.tsx",
+    "parts/PurchaseApprovalSettingsScreen.tsx",
+    "work-orders/DraftWeekSheet.tsx",
+  ])
+    assert.ok(holding(/^ {2}useLeaveForm\(/m).includes(file), file);
 });
 
 it("a form that was sent leaves nothing for its page to ask about", async () => {

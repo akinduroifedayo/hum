@@ -122,6 +122,8 @@ export function DraftWeekSheet({
     ]);
   }, [state.askDiscard, dispatch]);
 
+  // Cancel asks in its own words; a pressed notification asks here.
+  useLeaveForm(state.edited && !state.confirming, null);
   const [changed, setChanged] = useState(false);
   const leaveForm = useLeaveForm(changed, null);
   const closeEdit = () => leaveForm(() => dispatch({ type: "edit", id: null }));

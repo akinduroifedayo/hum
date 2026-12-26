@@ -33,7 +33,7 @@ import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { showDiscardSheet } from "../sites/ask-discard";
+import { useLeaveAsking } from "../sites/leave-form.ts";
 import { defaultPmsCopy, saveError } from "./copy.ts";
 import type { DefaultPmBlock } from "./default-pms.ts";
 import { useFailedSave } from "./failed-save.ts";
@@ -244,10 +244,16 @@ function EditSheet({
     });
   };
 
+  const leaveForm = useLeaveAsking(
+    !saving && defaultPmFormDirty(form, pm ?? null)
+      ? pm
+        ? pmCopy.discardBody
+        : pmCopy.discardNew
+      : null,
+  );
   const close = () => {
     if (steps) return setSteps(false);
-    if (!defaultPmFormDirty(form, pm ?? null)) return onClose();
-    showDiscardSheet(pm ? pmCopy.discardBody : pmCopy.discardNew, onClose);
+    leaveForm(onClose);
   };
 
   const formTitle = pm

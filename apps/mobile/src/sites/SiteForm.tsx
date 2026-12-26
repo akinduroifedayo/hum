@@ -40,7 +40,6 @@ import { KeyboardRoom } from "../shell/keyboard-room";
 import { screenMargin } from "../shell/layout.ts";
 import { useShell } from "../shell/ui";
 import type { SitesApi } from "./api.ts";
-import { showDiscardSheet } from "./ask-discard";
 import { discard, refused, siteForm } from "./copy.ts";
 import {
   closeAction,
@@ -48,6 +47,7 @@ import {
   type SiteFormState,
   saveRequest,
 } from "./form.ts";
+import { useLeaveAsking } from "./leave-form.ts";
 import { BarButton, NoConnectionBanner, ScreenBar } from "./ui";
 
 export function SiteForm({
@@ -151,12 +151,13 @@ export function SiteForm({
   const settingsDirty = siteTolerance.dirty || siteLimits.dirty;
   const partlySaved =
     settingsSaved && !saving && (action === "ask" || settingsDirty);
-  const close = useCallback(() => {
-    if (action === "wait" || saving) return;
-    if (action === "close" && !settingsDirty) return onClose();
-    Keyboard.dismiss();
-    showDiscardSheet(discardMessage, onClose);
-  }, [action, saving, settingsDirty, discardMessage, onClose]);
+  const waits = action === "wait" || saving;
+  const leaveForm = useLeaveAsking(
+    !waits && (action === "ask" || settingsDirty) ? discardMessage : null,
+  );
+  const close = () => {
+    if (!waits) leaveForm(onClose);
+  };
   useBack(close);
   const save = async () => {
     if (saving) return;

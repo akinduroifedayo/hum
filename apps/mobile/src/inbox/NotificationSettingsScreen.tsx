@@ -45,6 +45,7 @@ import { barShowsTitle, screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { ListRow, PanelRow, StatusLine } from "../work-orders/blocks";
 
@@ -159,6 +160,8 @@ export function NotificationSettingsScreen({
   const [saving, setSaving] = useState(false);
   const active = useRef(false);
   const savePending = useRef(false);
+  // Its own Cancel asks in its own words; a pressed notification asks here.
+  useLeaveForm(!saving && dirty, words.settings);
   const close = () => {
     if (savePending.current) return;
     if (!dirty) onClose();

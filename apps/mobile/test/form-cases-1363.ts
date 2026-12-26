@@ -1,5 +1,7 @@
 import type { PersonDetail } from "@hum/session";
 import * as session from "@hum/session";
+import { discard } from "../src/sites/copy.ts";
+import { editSiteForm, newSiteForm } from "../src/sites/form.ts";
 import type { FormCase, Screen } from "./form-exits-1363.ts";
 import * as parts from "./phone-parts-1363-samples.ts";
 import * as buying from "./phone-purchases-1357-samples.ts";
@@ -180,6 +182,15 @@ const belt = {
   stock_unit: "each",
 };
 const pm = { id: "pm-1", title: "Monthly belt check", meter: null };
+const site = {
+  api: {},
+  connected: true,
+  siteName: "Dallas Plant 02",
+  onUnreachable: nothing,
+  onDone: nothing,
+  onRefused: nothing,
+  onLost: nothing,
+};
 const pmEntry = {
   node: { pm },
   view: { pm, open: null, pausedBy: null },
@@ -1050,7 +1061,75 @@ export const forms: Record<string, FormCase> = {
     change: type("Reason", "Line stopped"),
     body: NEW,
   },
+  "New site": {
+    file: "sites/SiteForm.tsx",
+    name: "SiteForm",
+    props: (onClose) => ({
+      start: newSiteForm({ timeZone: "America/Chicago", currency: "USD" }),
+      ...site,
+      onClose,
+    }),
+    change: type("Name", "Dallas Plant 03"),
+    body: discard.body(null),
+  },
+  "Edit a site": {
+    file: "sites/SiteForm.tsx",
+    name: "SiteForm",
+    props: (onClose) => ({
+      start: editSiteForm({
+        id: "s-1",
+        name: "Dallas Plant 02",
+        code: "D02",
+        time_zone: "America/Chicago",
+        currency: "USD",
+      }),
+      ...site,
+      onClose,
+    }),
+    change: type("Name", "Dallas Plant"),
+    body: edits("Dallas Plant 02"),
+  },
+  "New PM": {
+    file: "pms/PmForm.tsx",
+    name: "PmForm",
+    props: (onClose) => ({
+      data: {
+        ...pms,
+        drafts: { list: never },
+        today: "2026-12-15",
+        facts: { siteShare: 0.1, assets: [] },
+        meters: { of: () => [], failed: false, retry: nothing, add: nothing },
+        may: { build: true, skip: true, apply: true, editTolerance: false },
+        reads: { get: () => null },
+        subTypes: [],
+        crews: [],
+        onLost: nothing,
+      },
+      entry: null,
+      onSaved: nothing,
+      onGone: nothing,
+      onClose,
+    }),
+    change: type("Title", "Oil the chain"),
+    body: NEW,
+  },
+  "New default PM": {
+    file: "asset-types/DefaultPmSheet.tsx",
+    name: "EditSheet",
+    props: (onClose) => ({
+      type: conveyor,
+      block: {},
+      organisation: "Example Bottling",
+      run: never,
+      online: true,
+      onDone: nothing,
+      onClose,
+    }),
+    change: type("PM title", "Oil the chain"),
+    body: NEW,
+  },
   "Edit a drafted PM": {
+    page: NEW,
     file: "pms/drafts/DraftReview.tsx",
     name: "DraftReview",
     props: () => ({

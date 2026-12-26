@@ -1950,7 +1950,8 @@ function Frame({
   };
   useBack(inboxPop, inboxPushed);
 
-  const openInboxRecord = (record: RecordRef) => {
+  /** `leave` closes the form it is opened from: a pressed notification has. */
+  const openInboxRecord = (record: RecordRef, leave = leaveInbox) => {
     if (
       record.table === "purchase_order" ||
       record.table === "purchase_request" ||
@@ -1989,7 +1990,7 @@ function Frame({
       setWorkOrderOpen({ kind: "page", id: record.id, fromInbox: true });
       return;
     }
-    leaveInbox(() => {
+    leave(() => {
       if (record.table === "asset") assets.openAsset(record.id);
       else assets.open(record.id);
       selectTab("assets");
@@ -2067,10 +2068,10 @@ function Frame({
       });
     },
   };
-  const openTarget = (target: RowTarget) => {
+  const openTarget = (target: RowTarget, leave = leaveInbox) => {
     if (target.kind === "none") return;
     const { kind: _kind, ...record } = target;
-    if (target.kind === "open") openInboxRecord(record);
+    if (target.kind === "open") openInboxRecord(record, leave);
     else {
       setFetching(record);
       feed?.fetchRecord();
@@ -2118,8 +2119,10 @@ function Frame({
     setWorkOrderOpen(null);
     setFlagsOpen(null);
     setInboxNav(null);
+    setPmTrailIn(null);
+    setMyRequestsSite(null);
     setTab(plan.tab);
-    if (plan.open) openTarget(plan.open);
+    if (plan.open) openTarget(plan.open, (open) => open());
     else {
       if (plan.scrollToTop) setScrollTopAsked((n) => n + 1);
       if (feed?.online) feed.refresh();

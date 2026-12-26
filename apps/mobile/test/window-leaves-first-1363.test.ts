@@ -567,7 +567,18 @@ describe("a notification pressed with windows open over the shell", () => {
 });
 
 describe("a notification pressed with a form open", () => {
-  const underPress = (over: WindowHandle | null = null) => {
+  const underPress = (
+    over: WindowHandle | null = null,
+    currentState = "active",
+  ) => {
+    let changed = (_: string) => {};
+    const AppState = {
+      currentState,
+      addEventListener: (_: string, listener: typeof changed) => {
+        changed = listener;
+        return { remove: () => {} };
+      },
+    };
     const asked: { lost: string; discard: () => void; keep: () => void }[] = [];
     const stays: string[] = [];
     const window = { current: over };
@@ -576,6 +587,7 @@ describe("a notification pressed with a form open", () => {
       "PressedOverForm",
       {
         extra: {
+          AppState,
           showDiscardSheet: (
             lost: string,
             discard: () => void,
@@ -588,7 +600,11 @@ describe("a notification pressed with a form open", () => {
       heard(
         show({ form, tap, over: window, onStays: () => stays.push("dropped") }),
       ).join();
-    return { asked, opens, stays, window };
+    const front = () => {
+      AppState.currentState = "active";
+      changed("active");
+    };
+    return { asked, front, opens, stays, window };
   };
   const typed = { changed: true, editing: null };
 
@@ -627,6 +643,46 @@ describe("a notification pressed with a form open", () => {
     assert.equal(opens(edit, null), "nothing");
     assert.equal(opens(edit, { opens: "a job" }), "nothing");
     assert.equal(asked.length, 2);
+  });
+
+  it("asks once, though the form outlives the window that leaves", () => {
+    let then = () => {};
+    const { asked, opens, window } = underPress({
+      dismiss(next) {
+        then = next;
+        return true;
+      },
+    });
+    opens(typed, null);
+    opens(typed, part);
+    asked[0]?.discard();
+    window.current = null;
+    then();
+    assert.equal(opens(typed, part), "a part");
+    assert.equal(asked.length, 1);
+    // The next press asks for itself.
+    opens(typed, null);
+    assert.equal(opens(typed, { opens: "a job" }), "nothing");
+    assert.equal(asked.length, 2);
+  });
+
+  it("waits to ask until Hum is at the front", () => {
+    const { asked, opens, front } = underPress(null, "background");
+    opens(typed, null);
+    opens(typed, part);
+    assert.deepEqual(asked, []);
+    front();
+    opens(typed, part);
+    assert.equal(asked.length, 1);
+  });
+
+  it("opens again after a question the phone lost, once the form has closed", () => {
+    const { asked, opens } = underPress();
+    opens(typed, null);
+    opens(typed, part);
+    assert.equal(asked.length, 1);
+    opens(null, part);
+    assert.equal(opens(null, { opens: "a job" }), "a job");
   });
 
   it("asks before the window the form is in leaves", () => {
