@@ -140,11 +140,25 @@ it("holds $5,200, $6,000 and $7,000 at every door that puts work In progress, an
           refusalIn(await leaves(order, () => door(by, order, START))),
           WAITING,
         );
-    // A program has no phone to say a start was made offline from.
+    // A program has no phone, so it can't say a start was made with no signal.
     const claimed = await leaves(order, () =>
-      ask(trusted.key, "POST", "/api/sync/push", { changes: [] }),
+      ask(trusted.key, "POST", "/api/sync/push", {
+        changes: [
+          {
+            change_id: randomUUID(),
+            table: "work_order",
+            site_id: site,
+            record_id: order,
+            op: "command",
+            fields: START,
+            base: {},
+            made_at: new Date().toISOString(),
+            made_offline: true,
+          },
+        ],
+      }),
     );
-    assert.ok(claimed.status >= 400, claimed.what);
+    assert.equal(claimed.status, 403, claimed.what);
 
     const guest = await guestOn(order);
     const { status, body } = await leaves(order, () =>
