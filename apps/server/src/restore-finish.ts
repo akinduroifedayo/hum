@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { lockedUntil } from "./auth.ts";
 import { intervalCandidates } from "./pm-interval-look.ts";
-import { ident, insist } from "./restore-stage.ts";
+import { ident, insist, LoadRefusal } from "./restore-stage.ts";
 
 export async function validateLoaded(
   c: PoolClient,
@@ -79,6 +79,22 @@ export async function validateLoaded(
     LIMIT 1`)
     ).rowCount,
   );
+  const brokenCopy = await c.query(`SELECT FROM document_version v
+      JOIN document d ON d.id=v.document_id
+      JOIN document_version original ON original.id=v.copied_from_id
+      JOIN document src ON src.id=original.document_id
+      LEFT JOIN work_order w ON w.id=d.work_order_id
+      LEFT JOIN pm p ON p.id=w.pm_id
+      WHERE p.id IS NULL OR p.site_id<>w.site_id OR w.site_id IS DISTINCT FROM d.site_id
+        OR (src.site_id,src.organisation_id,src.safety) IS DISTINCT FROM (d.site_id,d.organisation_id,d.safety)
+        -- A later unlink leaves both the historical link and the issued copy.
+        OR (src.pm_id IS DISTINCT FROM p.id AND NOT EXISTS (
+          SELECT FROM pm_procedure link WHERE link.pm_id=p.id AND link.document_id=src.id AND link.site_id=p.site_id))
+        OR (src.safety AND original.approved_at IS NULL)
+        OR (v.approved_at,v.approved_by,v.approved_by_name,v.approved_role) IS DISTINCT FROM
+           (original.approved_at,original.approved_by,original.approved_by_name,original.approved_role)
+      LIMIT 1`);
+  if (brokenCopy.rowCount) throw new LoadRefusal({ kind: "invalid" });
 }
 
 // These are restore-time substitutions, not new user edits. Preserve stamps,
