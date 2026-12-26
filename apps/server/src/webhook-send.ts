@@ -93,18 +93,39 @@ const resolveHost: ResolveHost = async (hostname) =>
   (await lookup(hostname, { all: true })).map(({ address }) => address);
 
 /**
- * Sends one webhook delivery: a signed POST to an address checked at that
- * moment (Webhook rules 3, 4 and 7, #1490). It connects only to the IP address
- * the check returned and never follows a redirect. It rejects only for a
- * delivery Hum itself built wrong.
+ * POSTs a body that is already signed to an address checked at that moment
+ * (Webhook rules 3 and 7, #1490). It connects only to the IP address the check
+ * returned and never follows a redirect.
  */
-export function createWebhookSender({
+export function createWebhookPoster({
   resolve = resolveHost,
   connect = net.connect,
   deadlineMs = DEADLINE_MS,
-}: WebhookConnectionOptions = {}): (
-  delivery: WebhookDelivery,
-) => Promise<WebhookSendResult> {
+}: WebhookConnectionOptions = {}): (request: {
+  address: string;
+  policy: WebhookAddressPolicy;
+  body: Buffer;
+  headers: ReturnType<typeof signWebhook>;
+}) => Promise<WebhookSendResult> {
+  return async ({ address, policy, body, headers }) => {
+    if (body.length > MAX_BODY_BYTES)
+      return { outcome: "refused", reason: "too_large" };
+
+    const deadline = AbortSignal.timeout(deadlineMs);
+    const target = await lookUp(address, policy, resolve, deadline);
+    if ("outcome" in target) return target;
+    return post(target, headers, body, connect, deadline);
+  };
+}
+
+/**
+ * Signs one webhook delivery and sends it (Webhook rule 4). It rejects only
+ * for a delivery Hum itself built wrong.
+ */
+export function createWebhookSender(
+  options: WebhookConnectionOptions = {},
+): (delivery: WebhookDelivery) => Promise<WebhookSendResult> {
+  const send = createWebhookPoster(options);
   return async ({ address, policy, secrets, id, event }) => {
     const body = Buffer.from(
       JSON.stringify({
@@ -114,15 +135,8 @@ export function createWebhookSender({
         data: event.data,
       }),
     );
-    if (body.length > MAX_BODY_BYTES)
-      return { outcome: "refused", reason: "too_large" };
-
-    const deadline = AbortSignal.timeout(deadlineMs);
-    const target = await lookUp(address, policy, resolve, deadline);
-    if ("outcome" in target) return target;
-
     const headers = signWebhook(secrets, id, new Date(), body);
-    return post(target, headers, body, connect, deadline);
+    return send({ address, policy, body, headers });
   };
 }
 
@@ -235,7 +249,7 @@ function certificateRefused(
 
 function post(
   target: WebhookTarget,
-  headers: Record<string, string>,
+  headers: ReturnType<typeof signWebhook>,
   body: Buffer,
   connect: Connect,
   signal: AbortSignal,

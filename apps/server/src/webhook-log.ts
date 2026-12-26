@@ -8,6 +8,16 @@ import type {
 import type { Pool } from "pg";
 import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
 
+/**
+ * Every delivery the log has, with its `result`: 30 days, made by this install.
+ * What a webhook's row counts comes from here too, so it fits the list it opens.
+ */
+export const loggedDeliveries = (now: string) => `
+ SELECT d.*,CASE WHEN d.state='waiting' THEN 'retry' ELSE d.state END AS result
+ FROM webhook_delivery d LEFT JOIN webhook_event s ON s.event_id=d.event_id
+ WHERE d.created_at > ${now}::timestamptz - interval '720 hours'
+   AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)`;
+
 // Only the record reference and event times cross the log boundary.
 export async function webhookLog(
   pool: Pool,
@@ -25,20 +35,18 @@ export async function webhookLog(
   }>(
     `
  WITH available AS (
- SELECT d.*,w.name,w.deleted_at IS NOT NULL AS removed,
-        CASE WHEN d.state='waiting' THEN 'retry' ELSE d.state END AS result
- FROM webhook_delivery d JOIN webhook w ON w.id=d.webhook_id
- LEFT JOIN webhook_event s ON s.event_id=d.event_id
- WHERE w.site_id=$1 AND d.created_at > $2::timestamptz - interval '720 hours'
-   AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+ SELECT d.*,w.name,w.deleted_at IS NOT NULL AS removed
+ FROM (${loggedDeliveries("$2")}) d JOIN webhook w ON w.id=d.webhook_id
+ WHERE w.site_id=$1
    AND ($3::uuid IS NULL OR w.id=$3)
    AND ($4::uuid IS NULL OR d.id=$4)
+   AND ($9::timestamptz IS NULL OR d.created_at>=$9)
  ), page AS (
- SELECT * FROM available WHERE ($5::text IS NULL OR result=$5)
+ SELECT * FROM available WHERE ($5::text[] IS NULL OR result=ANY($5))
  AND ($6::timestamptz IS NULL OR (created_at,id)<($6,$7::uuid))
  ORDER BY created_at DESC,id DESC LIMIT $8
  ), totals AS (
- SELECT count(*) FILTER (WHERE $5::text IS NULL OR result=$5)::int total,
+ SELECT count(*) FILTER (WHERE $5::text[] IS NULL OR result=ANY($5))::int total,
  count(*) FILTER (WHERE result='skipped')::int skipped_count FROM available
  )
  SELECT totals.*, CASE WHEN p.id IS NOT NULL THEN jsonb_build_object(
@@ -60,6 +68,7 @@ export async function webhookLog(
       cursor?.at,
       cursor?.id,
       limit + 1,
+      query.since,
     ],
   );
   const deliveries = rows.flatMap((r) => (r.delivery ? [r.delivery] : []));

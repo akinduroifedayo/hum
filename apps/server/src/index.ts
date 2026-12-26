@@ -111,8 +111,10 @@ import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createVendorsService } from "./vendors.ts";
 import { loadWebApp, WebAppConfigError } from "./web-app.ts";
-import { createWebhookSaveCheck } from "./webhook-send.ts";
+import { webhookPayload, workspaceMaySend } from "./webhook-seams.ts";
+import { createWebhookPoster, createWebhookSaveCheck } from "./webhook-send.ts";
 import { createWebhookSetup } from "./webhook-setup.ts";
+import { startWebhookWorker } from "./webhook-worker.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
@@ -524,6 +526,11 @@ const services = databaseUrl
         install: aiConfig.install,
         secretKey: webhookSecretKey,
         check: createWebhookSaveCheck(),
+        delivery: {
+          maySend: workspaceMaySend,
+          send: createWebhookPoster(),
+          webhookPayload,
+        },
       }),
       push,
       agents: createAgentsService({
@@ -827,6 +834,8 @@ const sendMail = async () => {
 };
 const mailDispatch = mail ? setInterval(sendMail, 5000).unref() : undefined;
 
+const webhookWorker = services && startWebhookWorker(services.webhookSetup);
+
 let webApp: ReturnType<typeof loadWebApp>["webApp"];
 try {
   webApp = loadWebApp().webApp;
@@ -883,7 +892,9 @@ function shutdown() {
   clearInterval(pushDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);
-  server.close(() => {
+  const webhooksStopped = webhookWorker?.stop();
+  server.close(async () => {
+    await webhooksStopped;
     pool.end().finally(() => process.exit(0));
   });
 }

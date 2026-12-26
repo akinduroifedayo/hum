@@ -51,13 +51,26 @@ export interface WebhookView {
   id: string;
   version: number;
   name: string;
-  address: string;
+  /** Null only after a restore, which can't bring it back. */
+  address: string | null;
   events: NotificationKind[];
   /** `dedicated`: made for this webhook, and its role is changed here. */
   account: WebhookAccount & { dedicated: boolean };
-  off: { reason: "restore" | "paused" | "failures"; since: string } | null;
+  off: {
+    reason: "restore" | "paused" | "failures";
+    since: string;
+    /** Who paused it. */
+    by_name?: string | null;
+    /** The delivery that switched it off, while the log still has it. */
+    failed?: { tries: number; first_at: string; last: WebhookAnswer };
+  } | null;
   last_accepted_at?: string | null;
+  /** Deliveries the log has as `retry`, once one of them has had an answer. */
+  retrying?: { count: number; last: WebhookAnswer };
+  /** Skipped since it went off: the log's `skipped` from `off.since`. */
   skipped_count?: number;
+  /** The log's `failed` and `skipped`, which can be sent by hand while it is on. */
+  resendable_count: number;
   secret_issued_at: string | null;
   /** The secret it replaced, while that still works. A new one waits until then. */
   old_secret_works_until: string | null;
@@ -175,7 +188,10 @@ export interface WebhookTestAnswer {
 export type WebhookResult = "accepted" | "retry" | "failed" | "skipped";
 export interface WebhookLogQuery {
   webhook_id?: string;
-  result?: WebhookResult;
+  /** Any of these. Sent as `result=failed,skipped`. */
+  result?: readonly WebhookResult[];
+  /** Only deliveries made then or later. */
+  since?: string;
   before?: string;
   limit?: number;
 }
@@ -206,6 +222,11 @@ export interface WebhookTry {
   manual: boolean;
   by_name: string | null;
 }
+/** How a try ended, and when it was sent. */
+export type WebhookAnswer = Pick<
+  WebhookTry,
+  "at" | "outcome" | "status" | "refusal"
+>;
 export interface WebhookLog {
   deliveries: WebhookLogRow[];
   total: number;

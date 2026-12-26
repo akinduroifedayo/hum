@@ -20,6 +20,7 @@ import {
   sameRoles,
   type WebhookAccount,
   type WebhookAccounts,
+  type WebhookAnswer,
   type WebhookCreate,
   type WebhookDetail,
   type WebhookEdit,
@@ -37,7 +38,7 @@ import {
   type WebhookVersionIntent,
   type WebhookView,
 } from "@hum/session";
-import type { DatabaseError, Pool, PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
@@ -63,10 +64,16 @@ import type {
 } from "./webhook-address.ts";
 import {
   drainWebhooks,
+  errorKind,
+  startWebhooks,
   testWebhook,
   type WebhookQueue,
 } from "./webhook-delivery.ts";
-import { webhookLog, webhookLogDetail } from "./webhook-log.ts";
+import {
+  loggedDeliveries,
+  webhookLog,
+  webhookLogDetail,
+} from "./webhook-log.ts";
 import type {
   createWebhookSaveCheck,
   WebhookSaveCheckResult,
@@ -102,12 +109,16 @@ const SECRET_PREFIX = "whsec_";
 const SECRET_BYTES = 32;
 const OLD_SECRET_WORKS_MS = 24 * 60 * 60_000;
 
+/** One try `t` as `WebhookAnswer`. */
+const ANSWER = `jsonb_build_object('at', t.tried_at, 'outcome', t.outcome,
+  'status', t.status, 'refusal', t.refusal)`;
+
 type Db = Pool | PoolClient;
 
 interface WebhookRow extends RecordFields {
   site_id: string;
   name: string;
-  address: string;
+  address: string | null;
   address_needs: WebhookAddressNeeds;
   events: string[];
   account_id: string;
@@ -118,6 +129,13 @@ interface WebhookRow extends RecordFields {
 interface WebhookFound extends WebhookRow {
   last_accepted_at: Date | null;
   skipped_count: number;
+  resendable_count: number;
+  retrying_count: number;
+  retrying_last: WebhookAnswer | null;
+  failed_tries: number | null;
+  failed_first_at: Date | null;
+  failed_last: WebhookAnswer | null;
+  paused_by_name: string | null;
   dedicated: boolean;
   account_name: string;
   updated_by_name: string | null;
@@ -153,11 +171,7 @@ function refuse(refused: WebhookSetupError): never {
   throw new Refusal(refused);
 }
 
-/**
- * Turns a refusal into its answer. PostgreSQL puts a row's values in some
- * errors and a URL parser its input, so of any other error only its kind goes
- * on.
- */
+/** Turns a refusal into its answer. Of any other error only its kind goes on. */
 async function answered<T>(
   run: () => Promise<T>,
 ): Promise<T | WebhookSetupError> {
@@ -165,9 +179,7 @@ async function answered<T>(
     return await run();
   } catch (error) {
     if (error instanceof Refusal) return error.refused;
-    const { name, code, constraint } = Object(error) as Partial<DatabaseError>;
-    const kind = [name, code, constraint].filter(Boolean).join(", ");
-    throw new Error(`Webhook request failed (${kind})`);
+    throw new Error(`Webhook request failed (${errorKind(error)})`);
   }
 }
 
@@ -263,6 +275,30 @@ async function readSetting(db: Db, siteId: string) {
   return rows[0];
 }
 
+const answerOf = (last: WebhookAnswer): WebhookAnswer => ({
+  ...last,
+  at: new Date(last.at).toISOString(),
+});
+
+function offOf(row: WebhookFound): WebhookView["off"] {
+  const { off_reason: reason, off_since, failed_tries: tries } = row;
+  if (!reason || !off_since) return null;
+  return {
+    reason,
+    since: off_since.toISOString(),
+    ...(reason === "paused" && { by_name: row.paused_by_name }),
+    ...(tries &&
+      row.failed_first_at &&
+      row.failed_last && {
+        failed: {
+          tries,
+          first_at: row.failed_first_at.toISOString(),
+          last: answerOf(row.failed_last),
+        },
+      }),
+  };
+}
+
 export function createWebhookSetup({
   pool,
   install,
@@ -278,7 +314,12 @@ export function createWebhookSetup({
   secretKey: Buffer | null;
   check: ReturnType<typeof createWebhookSaveCheck>;
   mailer?: WebhookQueue["mailer"];
-  delivery?: Omit<WebhookQueue, "mailer" | "pool" | "now" | "setup">;
+  delivery?: Omit<
+    WebhookQueue,
+    "mailer" | "pool" | "now" | "setup" | "webhookPayload"
+  > &
+    // Without it only a test is sent, which carries no record.
+    Partial<Pick<WebhookQueue, "webhookPayload">>;
   now?: () => Date;
 }) {
   /** Hum Cloud allows none, whatever a stored or restored row says. */
@@ -304,8 +345,12 @@ export function createWebhookSetup({
     siteId: string,
     webhookId?: string,
   ): Promise<WebhookFound[]> {
+    const logged = loggedDeliveries("$2");
     const { rows } = await db.query<WebhookFound>(
-      `SELECT w.*, stats.last_accepted_at,stats.skipped_count,a.kind = 'webhook' AS dedicated, p.name AS account_name,
+      `SELECT w.*, stats.*, retrying.last AS retrying_last,
+              failed.tries AS failed_tries, failed.first_at AS failed_first_at,
+              failed.last AS failed_last, a.kind = 'webhook' AS dedicated,
+              p.name AS account_name, pauser.name AS paused_by_name,
               editor.name AS updated_by_name, current.id AS secret_id,
               current.created_at AS secret_issued_at,
               (SELECT max(old.works_until) FROM webhook_secret old
@@ -313,14 +358,34 @@ export function createWebhookSetup({
                  AND old.works_until > $2) AS old_secret_works_until
        FROM webhook w
        CROSS JOIN LATERAL (
-         SELECT max((SELECT max(t.tried_at) FROM webhook_try t WHERE t.delivery_id=d.id AND t.outcome='accepted')) AS last_accepted_at,
-           count(*) FILTER (WHERE d.state='skipped' AND (w.off_since IS NULL OR d.created_at>=w.off_since))::int AS skipped_count
-         FROM webhook_delivery d LEFT JOIN webhook_event e ON e.event_id=d.event_id
-         WHERE d.webhook_id=w.id AND d.created_at>$2::timestamptz-interval '720 hours'
-           AND coalesce(e.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+         SELECT max((SELECT max(t.tried_at) FROM webhook_try t
+                     WHERE t.delivery_id = d.id AND t.outcome = 'accepted')) AS last_accepted_at,
+                -- off.since is sent to the millisecond, and the log starts there.
+                count(*) FILTER (WHERE d.result = 'skipped' AND (w.off_since IS NULL
+                  OR d.created_at >= date_trunc('milliseconds', w.off_since)))::int AS skipped_count,
+                count(*) FILTER (WHERE d.result IN ('failed', 'skipped'))::int AS resendable_count,
+                count(*) FILTER (WHERE d.result = 'retry')::int AS retrying_count
+         FROM (${logged}) d WHERE d.webhook_id = w.id
        ) stats
+       LEFT JOIN LATERAL (
+         SELECT ${ANSWER} AS last
+         FROM (${logged}) d JOIN webhook_try t ON t.delivery_id = d.id
+         WHERE d.webhook_id = w.id AND d.result = 'retry'
+         ORDER BY t.tried_at DESC, t.attempt DESC LIMIT 1
+       ) retrying ON true
+       LEFT JOIN LATERAL (
+         -- Its tries ran out. Those the switch-off stopped say so in stopped_by.
+         SELECT count(*)::int AS tries, min(t.tried_at) AS first_at,
+                (array_agg(${ANSWER} ORDER BY t.attempt DESC))[1] AS last
+         FROM (${logged}) d JOIN webhook_try t ON t.delivery_id = d.id
+         WHERE w.off_reason = 'failures' AND d.webhook_id = w.id AND d.result = 'failed'
+           AND d.event_id IS NOT NULL AND d.stopped_by IS NULL
+         GROUP BY d.id HAVING bool_or(NOT t.manual)
+         ORDER BY max(t.tried_at) FILTER (WHERE NOT t.manual) DESC LIMIT 1
+       ) failed ON true
        JOIN agent a ON a.id = w.account_id
        JOIN person p ON p.id = w.account_id
+       LEFT JOIN person pauser ON pauser.id = w.paused_by
        LEFT JOIN person editor ON editor.id::text = w.updated_by
        LEFT JOIN webhook_secret current ON current.webhook_id = w.id
          AND current.deleted_at IS NULL AND current.works_until IS NULL
@@ -363,13 +428,18 @@ export function createWebhookSetup({
         ...(row.last_accepted_at && {
           last_accepted_at: row.last_accepted_at.toISOString(),
         }),
+        ...(!row.off_reason &&
+          row.retrying_last && {
+            retrying: {
+              count: row.retrying_count,
+              last: answerOf(row.retrying_last),
+            },
+          }),
         ...(row.off_reason || row.skipped_count
           ? { skipped_count: row.skipped_count }
           : {}),
-        off:
-          row.off_reason && row.off_since
-            ? { reason: row.off_reason, since: row.off_since.toISOString() }
-            : null,
+        resendable_count: row.resendable_count,
+        off: offOf(row),
         secret_issued_at: row.secret_issued_at?.toISOString() ?? null,
         old_secret_works_until:
           row.old_secret_works_until?.toISOString() ?? null,
@@ -750,6 +820,8 @@ export function createWebhookSetup({
       });
     if (row.off_reason && !(testing && row.off_reason === "failures"))
       return { notSent: "off" };
+    // Only a restored webhook has none, and it is off.
+    if (row.address === null) return { notSent: "off" };
     const siteId = row.site_id;
     const held = await rolesAt(pool, row.account_id, siteId);
     if (heldList(held).length === 0) return { notSent: "no_access" };
@@ -776,9 +848,16 @@ export function createWebhookSetup({
       held,
     };
   }
-  function queue(): WebhookQueue {
+
+  function sender() {
     if (!delivery) refuse({ error: "delivery_unavailable" });
     return { ...delivery, mailer, pool, now, setup: { deliveryTarget } };
+  }
+
+  function queue(): WebhookQueue {
+    const { webhookPayload, ...rest } = sender();
+    if (!webhookPayload) refuse({ error: "delivery_unavailable" });
+    return { ...rest, webhookPayload };
   }
 
   // Serialize intent reservation with #1490 mutations. No database connection
@@ -873,6 +952,7 @@ export function createWebhookSetup({
           const updated = await updateRecord(tx, "webhook", hook, {
             off_reason: action === "pause" ? "paused" : null,
             off_since: action === "pause" ? now() : null,
+            paused_by: action === "pause" ? actor : null,
             last_intent: intent,
           });
           await remember(db, intent, { version: updated.version });
@@ -884,7 +964,10 @@ export function createWebhookSetup({
 
   return {
     deliveryTarget: (id: string) => deliveryTarget(id),
-    drain: () => drainWebhooks(queue()),
+    /** Whether events can be sent, or wait unread for a payload to be built. */
+    delivers: () => delivery?.webhookPayload !== undefined,
+    drain: async () => drainWebhooks(queue()),
+    startDue: async () => startWebhooks(queue()),
     changeState,
     deliveries(actor: string, site: string, query: WebhookLogQuery) {
       return answered(async () => {
@@ -909,7 +992,7 @@ export function createWebhookSetup({
           hook = uuidOf(id),
           intent = uuidOf(by.intent, "bad_request");
         await access(pool, actor, siteId);
-        const q = queue();
+        const q = sender();
         const writable = await q.maySend(siteId);
         const prior = await write(actor, siteId, intent, async (tx) => {
           const replay = await reserve<WebhookTestAnswer>(
@@ -1170,6 +1253,8 @@ export function createWebhookSetup({
             const row = await unchanged(db, siteId, webhookId, checked);
             if (!row.off_reason) refuse({ error: "webhook_on" });
             if (row.off_reason !== "restore") refuse({ error: "webhook_off" });
+            if (row.address === null)
+              refuse({ error: "invalid", field: "address", problem: "blank" });
             keyHere();
             checked = row.version;
             return row.address;

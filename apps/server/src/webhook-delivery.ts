@@ -1,7 +1,8 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, updateRecord, withActor } from "@hum/db";
 import type { WebhookTestAnswer } from "@hum/session";
-import type { Pool } from "pg";
+import type { DatabaseError, Pool } from "pg";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
 import { type NotificationMailer, peopleWhoMay } from "./notifications.ts";
 import type { WebhookSendResult } from "./webhook-send.ts";
@@ -39,6 +40,8 @@ export interface WebhookQueue {
 // Ten increasing gaps, totalling 72 hours.
 const retryMinutes = [1, 4, 10, 15, 30, 60, 120, 480, 1440, 2160];
 const actor = "system:webhooks";
+/** How long a resend waits for a send already under way: that one's deadline, and a little. */
+const TURN_MS = 20_000;
 interface Job {
   id: string;
   webhook_id: string;
@@ -54,6 +57,15 @@ interface Resend {
   deliveryId: string;
   personId?: string;
   authorized?: () => Promise<boolean>;
+}
+
+/**
+ * PostgreSQL puts a row's values in some errors, and a URL parser its input,
+ * so only this much of one is ever said.
+ */
+export function errorKind(error: unknown): string {
+  const { name, code, constraint } = Object(error) as Partial<DatabaseError>;
+  return [name, code, constraint].filter(Boolean).join(", ");
 }
 
 async function enqueue({ pool, now }: WebhookQueue) {
@@ -84,7 +96,8 @@ async function enqueue({ pool, now }: WebhookQueue) {
 }
 
 // One per webhook per pass. A crash may repeat a POST with the same ID.
-// The lease outlasts the sender's 15s deadline. Only its owner can finish.
+// The lease outlasts the sender's 15s deadline. Only its owner can decide what
+// comes next.
 async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
   const at = now();
   await pool.query(
@@ -178,10 +191,11 @@ async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
     return { skip: "changed" };
   if (resend?.authorized && !(await resend.authorized()))
     return { skip: "no_access" };
+  // Claimed afresh, or a slow projection leaves too little of the lease to send in.
   const current = await q.pool.query(
-    `SELECT FROM webhook_delivery d LEFT JOIN webhook_event s ON s.event_id=d.event_id
+    `UPDATE webhook_delivery d SET claimed_until=$3::timestamptz+interval '1 minute'
      WHERE d.id=$1 AND d.claim=$2 AND d.claimed_until > $3
-       AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+       AND coalesce((SELECT s.epoch FROM webhook_event s WHERE s.event_id=d.event_id),d.test_epoch)=(SELECT id FROM sync_epoch)
        AND EXISTS(SELECT FROM webhook w WHERE w.id=d.webhook_id AND w.off_reason IS NULL AND w.deleted_at IS NULL)
        AND (d.due_at IS NOT NULL OR $4)`,
     [id, job.claim, q.now(), !!resend],
@@ -201,7 +215,7 @@ function testPayload(id: string, at: Date) {
 }
 
 async function send(
-  q: WebhookQueue,
+  q: Pick<WebhookQueue, "now" | "send">,
   id: string,
   { address, policy, secrets }: WebhookDeliveryTarget,
   payload: object,
@@ -225,7 +239,7 @@ function refusal(result: WebhookSendResult) {
 }
 
 export async function testWebhook(
-  q: WebhookQueue,
+  q: Pick<WebhookQueue, "pool" | "now" | "send">,
   id: string,
   webhookId: string,
   target: WebhookDeliveryTarget,
@@ -279,11 +293,11 @@ async function finish(
       "UPDATE webhook_delivery SET claim=NULL,claimed_until=NULL WHERE id=$1 AND claim=$2 RETURNING state IN ('skipped','failed') AS stopped",
       [id, claim],
     );
-    if (!owned.rowCount) return;
+    const owner = owned.rowCount === 1;
     const stopped = !manual && owned.rows[0]?.stopped;
     if (!answer) return;
     if ("skip" in answer) {
-      if (!manual && !stopped)
+      if (owner && !manual && !stopped)
         await db.query(
           "UPDATE webhook_delivery SET state='skipped',skipped=$2,due_at=NULL WHERE id=$1",
           [id, answer.skip],
@@ -298,10 +312,9 @@ async function finish(
       gap && !stop ? new Date(q.now().getTime() + gap * 60_000) : null;
     await db.query(
       `INSERT INTO webhook_try(delivery_id,attempt,tried_at,manual,outcome,status,person_id,refusal)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      SELECT id,attempts+1,$2,$3,$4,$5,$6,$7 FROM webhook_delivery WHERE id=$1`,
       [
         id,
-        job.attempts + 1,
         at,
         manual,
         result.outcome,
@@ -312,7 +325,8 @@ async function finish(
     );
     // A failed resend adds history only when automatic work was pending.
     // Keep the live schedule or the stop trigger's decision, even after resume.
-    if (!accepted && (stopped || (manual && job.scheduled))) {
+    // So does a send that outlived its lease: another may be deciding by now.
+    if (!accepted && (!owner || stopped || (manual && job.scheduled))) {
       await db.query(
         "UPDATE webhook_delivery SET attempts=attempts+1 WHERE id=$1",
         [id],
@@ -388,17 +402,47 @@ async function finish(
   });
 }
 
-/** Internal worker entry. The Admin service authorizes a one-shot resend. */
-export async function drainWebhooks(q: WebhookQueue, resend?: Resend) {
-  if (!resend) {
-    await q.pool.query("SELECT hum_prune_webhook_deliveries()");
-    await enqueue(q);
-  }
-  const jobs = await claim(q, resend);
-  const results = await Promise.all(
-    jobs.map(async (job) =>
-      finish(q, job, resend, await attempt(q, job, resend)),
-    ),
+/** Whether a delivery that couldn't be claimed only waits for its receiver's turn. */
+async function waits({ pool }: WebhookQueue, { deliveryId }: Resend) {
+  const { rowCount } = await pool.query(
+    `SELECT FROM webhook_delivery d JOIN webhook w ON w.id=d.webhook_id
+     WHERE d.id=$1 AND d.claim IS NULL AND w.off_reason IS NULL AND w.deleted_at IS NULL`,
+    [deliveryId],
   );
-  return resend ? results.filter(Boolean).length : jobs.length;
+  return rowCount === 1;
+}
+
+/** Starts one due delivery for each webhook, for the worker. */
+export async function startWebhooks(q: WebhookQueue) {
+  await q.pool.query("SELECT hum_prune_webhook_deliveries()");
+  await enqueue(q);
+  return (await claim(q)).map(async (job) =>
+    finish(q, job, undefined, await attempt(q, job)),
+  );
+}
+
+/**
+ * Sends one delivery again for an Admin the caller has authorized. True once
+ * it was sent, whatever the answer.
+ */
+async function resendWebhook(
+  q: WebhookQueue,
+  resend: Resend,
+): Promise<boolean> {
+  const until = Date.now() + TURN_MS;
+  let [job] = await claim(q, resend);
+  while (!job && Date.now() < until && (await waits(q, resend))) {
+    await delay(100);
+    [job] = await claim(q, resend);
+  }
+  if (!job) return false;
+  return (await finish(q, job, resend, await attempt(q, job, resend))) === true;
+}
+
+/** One pass, or one resend, to its end. Returns how many it claimed or sent. */
+export async function drainWebhooks(q: WebhookQueue, resend?: Resend) {
+  if (resend) return Number(await resendWebhook(q, resend));
+  const started = await startWebhooks(q);
+  await Promise.all(started);
+  return started.length;
 }

@@ -13,6 +13,7 @@ import type {
   WebhookRemoved,
   WebhookResend,
   WebhookResent,
+  WebhookResult,
   WebhookSaved,
   WebhookSettings,
   WebhookSetupError,
@@ -84,6 +85,15 @@ const text = (value: unknown): value is string =>
   typeof value === "string" && !/[\0\p{Surrogate}]/u.test(value);
 const version = (value: unknown): value is number =>
   Number.isSafeInteger(value) && Number(value) >= 0;
+/** A time as Hum writes one itself. */
+const instant = (value: string) =>
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
+  Number.isFinite(Date.parse(value));
+const isResult = (value: unknown): value is WebhookResult =>
+  value === "retry" ||
+  value === "failed" ||
+  value === "accepted" ||
+  value === "skipped";
 const listOf =
   <T>(is: Is<T>): Is<T[]> =>
   (value): value is T[] =>
@@ -165,28 +175,28 @@ export function mountWebhookRoutes(routes: RouteGate, webhooks: WebhookSetup) {
   gate.get(
     "/api/sites/:siteId/webhooks/deliveries",
     async (c, { actor, siteId }) => {
-      const { webhook_id, result, before, limit } = c.req.query();
+      const { webhook_id, result, since, before, limit } = c.req.query();
+      const results = result?.split(",");
       if (
         Object.entries(c.req.queries()).some(
           ([key, values]) =>
-            !["webhook_id", "result", "before", "limit"].includes(key) ||
-            values.length !== 1,
+            !["webhook_id", "result", "since", "before", "limit"].includes(
+              key,
+            ) || values.length !== 1,
         ) ||
         (webhook_id !== undefined && !uuid(webhook_id)) ||
         (before !== undefined && !decodeCursor(before)) ||
         (limit !== undefined && !/^(?:[1-9][0-9]?|100)$/.test(limit)) ||
-        (result !== undefined &&
-          result !== "retry" &&
-          result !== "failed" &&
-          result !== "accepted" &&
-          result !== "skipped")
+        (since !== undefined && !instant(since)) ||
+        (results !== undefined && !listOf(isResult)(results))
       )
         return answer(c, { error: "bad_request" });
       return answer(
         c,
         await webhooks.deliveries(actor, siteId, {
           webhook_id,
-          result,
+          result: results,
+          since,
           before,
           limit: limit ? Number(limit) : undefined,
         }),
