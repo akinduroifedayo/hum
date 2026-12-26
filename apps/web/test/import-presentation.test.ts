@@ -558,11 +558,14 @@ describe("counts below 768", () => {
 });
 
 it("a tab's focus ring stays inside the row that would cut it", () => {
-  // The page's own `:focus-visible` rule is outside every layer, so only an
-  // important utility holds the ring in.
-  const source = readFileSync(
-    new URL("../src/ui/tabs.tsx", import.meta.url),
+  // The page's own `:focus-visible` rule is outside every layer, so the
+  // shared part's inset utility loses to it. Import says it again in its own bar.
+  const css = readFileSync(
+    new URL("../src/import.css", import.meta.url),
     "utf8",
   );
-  assert.match(source, /ui-focus:ui-focus-ring-inset!/);
+  assert.match(
+    css,
+    /\.import-bar \[role="tab"\]:focus-visible \{\s*outline-offset: calc\(-1 \* var\(--focus-width\)\);/,
+  );
 });

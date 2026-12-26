@@ -172,6 +172,10 @@
   background: var(--bg-sheet);
   border-block-end: 1px solid var(--border-hairline);
 }
+/* The row scrolls sideways, so it would cut a ring outside the tab. */
+.import-bar [role="tab"]:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
 .import-bar-actions {
   display: flex;
   align-items: center;
