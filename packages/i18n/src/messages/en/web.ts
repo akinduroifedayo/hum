@@ -6060,8 +6060,6 @@ export const web = {
   "web.webhookLog.refusal.too_large": "This event was too large to send.",
   "web.webhookLog.refusal.other": "Hum can’t send to this address.",
   "web.webhookLog.filter.allResults": "All results",
-  "web.webhookLog.filter.anyTime": "Any time",
-  "web.webhookLog.filter.since": "Since {time}",
   "web.webhookLog.filter.allWebhooks": "All webhooks",
   "web.webhookLog.emptyTitle": "No webhook deliveries in the last 30 days",
   "web.webhookLog.emptyBody":

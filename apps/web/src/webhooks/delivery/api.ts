@@ -24,7 +24,6 @@ export interface WebhookLogFilters {
   results: readonly WebhookResult[];
   webhookId: string | null;
   /** From the count this was opened from, such as `14 events skipped`. */
-  since: string | null;
 }
 
 /** What this page needs of a webhook. Its address is never kept here. */
@@ -201,11 +200,10 @@ export function createWebhookLogApi(
   const base = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/webhooks`;
   return {
-    list: (siteId, { results, webhookId, since }, before, signal) => {
+    list: (siteId, { results, webhookId }, before, signal) => {
       const query = new URLSearchParams();
       if (webhookId) query.set("webhook_id", webhookId);
       if (results.length > 0) query.set("result", results.join(","));
-      if (since) query.set("since", since);
       if (before) query.set("before", before);
       return call(
         `${base(siteId)}/deliveries${query.size ? `?${query}` : ""}`,

@@ -171,12 +171,10 @@ test("versioned pause and resume keep skipped totals across pages and replay one
   const ids = [...first.deliveries, ...next.deliveries].map((row) => row.id);
   assert.equal(new Set(ids).size, 2);
   assert.equal(first.deliveries[0]?.skipped, "paused");
-  const since = paused.webhook.off?.since;
   for (const [query, total] of [
     ["result=failed,skipped", 2],
     ["result=failed,retry", 0],
-    [`result=skipped&since=${since}`, 2],
-    ["since=2999-01-01T00:00:00.000Z", 0],
+    ["result=skipped", 2],
   ] as const)
     assert.equal((await log(`?${query}`)).total, total, query);
   const batch = { intent: randomUUID(), ids };
@@ -306,7 +304,7 @@ test("a role change during projection blocks resend and a revoked Admin cannot r
   await call("/deliveries?payload=1", undefined, 400);
   await call("/deliveries?result=wrong", undefined, 400);
   await call("/deliveries?result=failed,wrong", undefined, 400);
-  await call("/deliveries?since=yesterday", undefined, 400);
+  await call("/deliveries?since=2026-12-24T07:00:00.000Z", undefined, 400);
   await call("/deliveries?limit=1&limit=2", undefined, 400);
   await call("/deliveries/resend", { ...request, ids: [row.id, row.id] }, 400);
 });

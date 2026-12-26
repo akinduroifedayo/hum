@@ -31,7 +31,6 @@ import {
   NO_WEBHOOK_FILTERS,
   recordOf,
   resultView,
-  sinceLabel,
   toggleResult,
   waitReason,
   webhookChoices,
@@ -210,7 +209,6 @@ function LogPage({
           <Filters
             filters={state.filters}
             webhooks={webhookChoices(state)}
-            timeZone={timeZone}
             online={online}
             narrow={narrow}
             matches={
@@ -430,7 +428,6 @@ function SendChosen({
 function Filters({
   filters,
   webhooks,
-  timeZone,
   online,
   narrow,
   matches,
@@ -439,7 +436,6 @@ function Filters({
 }: {
   filters: WebhookLogFilters;
   webhooks: readonly { id: string; name: string }[];
-  timeZone: string;
   online: boolean;
   narrow: boolean;
   matches: string | null;
@@ -447,8 +443,7 @@ function Filters({
   onClear: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const { results, webhookId, since } = filters;
-  const sinceText = since && sinceLabel(since, timeZone, new Date());
+  const { results, webhookId } = filters;
   const chips = [
     {
       active: results.length > 0,
@@ -530,36 +525,6 @@ function Filters({
         </ChipMenu>
       ),
     },
-    ...(since && sinceText
-      ? [
-          {
-            active: true,
-            chip: (
-              <ChipMenu
-                key="since"
-                label={sinceText}
-                name={log.columns.when()}
-                active
-                onClear={() => onSet({ since: null })}
-                choice="single"
-              >
-                <ChipMenuRows selected={[since]}>
-                  <MenuOption
-                    id={ANY}
-                    label={words.anyTime()}
-                    onPick={() => onSet({ since: null })}
-                  />
-                  <MenuOption
-                    id={since}
-                    label={sinceText}
-                    onPick={() => onSet({ since })}
-                  />
-                </ChipMenuRows>
-              </ChipMenu>
-            ),
-          },
-        ]
-      : []),
   ];
   const folded = narrow && !expanded;
   const hidden = folded ? chips.filter(({ active }) => !active).length : 0;

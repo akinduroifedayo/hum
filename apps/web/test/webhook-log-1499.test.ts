@@ -12,7 +12,6 @@ import {
   recordOf,
   resendNotice,
   resultView,
-  sinceLabel,
   toggleResult,
   waitReason,
   webhookChoices,
@@ -52,7 +51,7 @@ const answers = (body: unknown, status = 200) => {
 };
 
 describe("webhook delivery log API", () => {
-  it("asks for the results, one webhook, from when, and the next page", async () => {
+  it("asks for the results, one webhook and the next page", async () => {
     const page = { deliveries: [row()], total: 9, skipped_count: 2, next: "c" };
     const { api, asked } = answers(page);
     const result = await api.list(
@@ -60,14 +59,13 @@ describe("webhook delivery log API", () => {
       {
         results: ["failed", "skipped"],
         webhookId: "w1",
-        since: "2026-12-24T14:10:00.123Z",
       },
       "a+b",
     );
     assert.deepEqual(result, { ok: true, value: page });
     await api.list("s", NO_WEBHOOK_FILTERS, null);
     assert.deepEqual(asked, [
-      "GET /api/sites/s%201/webhooks/deliveries?webhook_id=w1&result=failed%2Cskipped&since=2026-12-24T14%3A10%3A00.123Z&before=a%2Bb",
+      "GET /api/sites/s%201/webhooks/deliveries?webhook_id=w1&result=failed%2Cskipped&before=a%2Bb",
       "GET /api/sites/s/webhooks/deliveries",
     ]);
   });
@@ -367,23 +365,10 @@ describe("webhook delivery log state", () => {
     );
   });
 
-  it("says from when, with the day only when it isn't today", () => {
-    const now = new Date("2026-12-24T20:05:00.000Z");
-    assert.equal(
-      sinceLabel("2026-12-24T14:10:00.000Z", zone, now),
-      "Since 08:10",
-    );
-    assert.equal(
-      sinceLabel("2026-12-22T14:10:00.000Z", zone, now),
-      "Since 22 Dec 08:10",
-    );
-  });
-
-  it("asks again when only the start or one of the results changes", () => {
+  it("asks again when only the webhook or one of the results changes", () => {
     const first = initialWebhookLog({
       results: ["failed", "skipped"],
       webhookId: "w1",
-      since: null,
     });
     const to = (filters: Partial<typeof first.filters>) =>
       webhookLogReducer(first, {
@@ -391,7 +376,7 @@ describe("webhook delivery log state", () => {
         filters: { ...first.filters, ...filters },
       });
     assert.equal(to({}), first);
-    assert.equal(to({ since: "2026-12-24T14:10:00.000Z" }).seq, 1);
+    assert.equal(to({ webhookId: "w2" }).seq, 1);
     assert.equal(to({ results: ["skipped"] }).seq, 1);
   });
 

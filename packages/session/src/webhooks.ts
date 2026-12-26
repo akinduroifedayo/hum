@@ -67,7 +67,7 @@ export interface WebhookView {
   last_accepted_at?: string | null;
   /** Deliveries the log has as `retry`, once one of them has had an answer. */
   retrying?: { count: number; last: WebhookAnswer };
-  /** Skipped since it went off: the log's `skipped` from `off.since`. */
+  /** Skipped since it went off. The log's `skipped` can hold earlier ones too. */
   skipped_count?: number;
   /** The log's `failed` and `skipped`, which can be sent by hand while it is on. */
   resendable_count: number;
@@ -195,8 +195,6 @@ export interface WebhookLogQuery {
   webhook_id?: string;
   /** Any of these. Sent as `result=failed,skipped`. */
   result?: readonly WebhookResult[];
-  /** Only deliveries made then or later. */
-  since?: string;
   before?: string;
   limit?: number;
 }

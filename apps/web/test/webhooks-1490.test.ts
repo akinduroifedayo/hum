@@ -1062,7 +1062,7 @@ describe("the row", () => {
       {
         text: "14 events skipped",
         amber: false,
-        opens: { webhookId: webhook().id, results: ["skipped"], since },
+        opens: { webhookId: webhook().id, results: ["skipped"] },
       },
     ]);
   });
@@ -1092,7 +1092,7 @@ describe("the row", () => {
     assert.deepEqual(row(3, {}), {
       text: "3 deliveries are being tried again. Last answer: 503 at 13:42.",
       amber: true,
-      opens: { webhookId: webhook().id, results: ["retry"], since: null },
+      opens: { webhookId: webhook().id, results: ["retry"] },
     });
     assert.equal(
       row(1, { outcome: "no_answer", status: null })?.text,
@@ -1171,7 +1171,6 @@ describe("the row", () => {
       opens: {
         webhookId: webhook().id,
         results: ["failed", "skipped"],
-        since: null,
       },
     });
     assert.equal(resendableLink(webhook()), null);

@@ -34,11 +34,8 @@ async function fixture() {
       [webhook, at, state, epoch],
     );
   };
-  const listed = async (
-    webhook_id: string,
-    result: WebhookResult[],
-    since?: string,
-  ) => (await f.log({ webhook_id, result, since })).total;
+  const listed = async (webhook_id: string, result: WebhookResult[]) =>
+    (await f.log({ webhook_id, result })).total;
   const ago = (ms: number) => new Date(f.now().getTime() - ms);
   return { ...f, past, listed, ago };
 }
@@ -105,15 +102,15 @@ test("a pause keeps who made it through a later edit, and counts what it skipped
   assert.equal(edited.updated_by_name, "Ada Admin");
   assert.deepEqual(edited.off, paused);
   assert.equal(edited.skipped_count, 2);
-  assert.equal(await listed(id, ["skipped"], paused.since), 2);
+  // The log has no date filter, so it also shows the two from before the pause.
   assert.equal(await listed(id, ["skipped"]), 4);
 
   advance(30 * DAY - 1000);
   assert.equal((await view(id)).skipped_count, 2);
-  assert.equal(await listed(id, ["skipped"], paused.since), 2);
+  assert.equal(await listed(id, ["skipped"]), 3);
   advance(1000);
   assert.equal((await view(id)).skipped_count, 0);
-  assert.equal(await listed(id, ["skipped"], paused.since), 0);
+  assert.equal(await listed(id, ["skipped"]), 0);
 });
 
 test("one switched off after failures says how often it tried and the last answer", async () => {

@@ -228,7 +228,7 @@ export function resendableLink({
     ? null
     : {
         text: t("web.webhooks.resendable", { count }),
-        opens: { webhookId: id, results: ["failed", "skipped"], since: null },
+        opens: { webhookId: id, results: ["failed", "skipped"] },
       };
 }
 
@@ -302,7 +302,6 @@ export function webhookRow(
               opens: {
                 webhookId: id,
                 results: ["retry"],
-                since: null,
               } satisfies WebhookLogFilters,
             },
           ]
@@ -336,7 +335,6 @@ export function webhookRow(
               opens: {
                 webhookId: id,
                 results: ["skipped"],
-                since: off.since,
               } satisfies WebhookLogFilters,
             },
           ]

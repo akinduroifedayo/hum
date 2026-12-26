@@ -40,7 +40,6 @@ export async function webhookLog(
  WHERE w.site_id=$1
    AND ($3::uuid IS NULL OR w.id=$3)
    AND ($4::uuid IS NULL OR d.id=$4)
-   AND ($9::timestamptz IS NULL OR d.created_at>=$9)
  ), page AS (
  SELECT * FROM available WHERE ($5::text[] IS NULL OR result=ANY($5))
  AND ($6::timestamptz IS NULL OR (created_at,id)<($6,$7::uuid))
@@ -68,7 +67,6 @@ export async function webhookLog(
       cursor?.at,
       cursor?.id,
       limit + 1,
-      query.since,
     ],
   );
   const deliveries = rows.flatMap((r) => (r.delivery ? [r.delivery] : []));

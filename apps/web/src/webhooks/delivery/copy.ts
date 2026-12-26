@@ -97,8 +97,6 @@ export const webhookLogCopy = {
       ? privateAddressWords[install]()
       : (refusals[why ?? ""]?.() ?? t("web.webhookLog.refusal.other")),
   allResults: () => t("web.webhookLog.filter.allResults"),
-  since: (time: string) => t("web.webhookLog.filter.since", { time }),
-  anyTime: () => t("web.webhookLog.filter.anyTime"),
   allWebhooks: () => t("web.webhookLog.filter.allWebhooks"),
   emptyTitle: () => t("web.webhookLog.emptyTitle"),
   emptyBody: (site: string) => t("web.webhookLog.emptyBody", { site }),
