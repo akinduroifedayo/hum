@@ -397,6 +397,12 @@ test("a record every site shares goes to each site's webhooks, and never to anot
     [other],
   );
   assert.equal(rowCount, 0);
+  // A kind of record nobody has placed yet is told to none.
+  const { rows: unplaced } = await h.pool.query(
+    "SELECT hum_webhook_hears($1,$2,NULL,'work_order',$3) AS hears",
+    [here, hooks[0]?.account, randomUUID()],
+  );
+  assert.ok(!unplaced[0].hears);
 });
 
 test("the first event may be one that names no site, and an off webhook only logs it", async () => {
