@@ -177,6 +177,25 @@ test("a send that outlived its claim is still in the log and in the answer", asy
   assert.equal(detail.delivery.attempts, 1);
 });
 
+test("a send that outlived its claim changes nothing the next one decided", async () => {
+  const { setup, delivery, add, emit, log, advance } = await fixture();
+  await add();
+  await emit();
+  const { send } = delivery;
+  delivery.send = async () => {
+    delivery.send = send;
+    advance(2 * MINUTE);
+    await setup.drain(); // Another worker sends it, and it is accepted.
+    return { outcome: "not_accepted", status: 503 };
+  };
+  await setup.drain();
+  const [row] = (await log()).deliveries;
+  assert.deepEqual(
+    [row?.result, row?.attempts, row?.next_try],
+    ["accepted", 2, null],
+  );
+});
+
 test("a resend waits its turn behind another delivery to the same receiver", async () => {
   const { setup, site, delivery, add, emit, sent, log } = await fixture();
   await add();

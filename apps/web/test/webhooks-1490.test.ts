@@ -291,6 +291,10 @@ describe("the entry", () => {
       /\(\(page === "webhooks" \|\| page === "webhook-log"\) &&\s*!mayWebhooks\) \|\|/,
     );
     assert.match(shell, /<WebhooksPage\s+key=\{site\.id\}/);
+    assert.match(
+      shell,
+      /const lostWebhooks =\s*\(page === "webhooks" \|\| page === "webhook-log"\) && !mayWebhooks;/,
+    );
     // The log is opened from the page alone, and hears of a lost role.
     assert.match(
       shell,
