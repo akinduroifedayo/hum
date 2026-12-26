@@ -54,3 +54,7 @@ Earlier code head 0ed9e9c7249d9d95d31df48e414eca576575d850 moves an unchanged bu
 - lost-reply — the server returned 201 but the browser connection was reset before delivery.
 - retry — all three attempts used the same ID. The second 201 returned the saved batch. Only one batch existed.
 - named-preview — the server identified west.csv in a two-file set, with the identifying column from Import 1.
+
+## Staged with undo
+
+[Fresh import and undo checks on 82b78ce12](staged/README.md)
