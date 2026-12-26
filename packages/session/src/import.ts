@@ -26,7 +26,7 @@ export interface ImportOrigin {
   row: number;
   /** Only for a person that a row of another kind names. */
   field?: (typeof personLinks)[number];
-  /** Their place in a cell that names several, from 0. */
+  /** Their place in a cell that names several, from 0, which is left out. */
   index?: number;
 }
 export interface ImportUpload {

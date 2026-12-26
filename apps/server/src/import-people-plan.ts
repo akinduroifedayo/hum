@@ -59,7 +59,7 @@ export function refOf({
     source,
     row,
     ...(field !== "person" && { field }),
-    ...(index !== undefined && { index }),
+    ...(index && { index }),
   };
 }
 

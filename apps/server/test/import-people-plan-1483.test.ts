@@ -225,7 +225,7 @@ describe("people in an import plan (#1483)", () => {
       name,
       email: null,
     });
-    read.mentions.push(names("Moss"), names("Reed", 1), names("Ash", 2));
+    read.mentions.push(names("Moss", 0), names("Reed", 1), names("Ash", 2));
     const result = plan(files, NOBODY, [], read);
     assert.deepEqual(told(result), [
       ["Moss", "new", [2, 7]],
@@ -237,6 +237,11 @@ describe("people in an import plan (#1483)", () => {
     assert.equal(plannedPerson(result.people, job).outcome, 0);
     assert.equal(plannedPerson(result.people, { ...job, index: 1 }).outcome, 2);
     assert.deepEqual(result.outcomes[2]?.origins, [{ ...job, index: 1 }]);
+    // The first name of a cell has one spelling, which the browser reads back.
+    assert.deepEqual(result.outcomes[0]?.origins, [
+      { source: "crew.csv", row: 2 },
+      job,
+    ]);
     assert.throws(
       () => plannedPerson(result.people, { ...job, index: 9 }),
       /no person/,
