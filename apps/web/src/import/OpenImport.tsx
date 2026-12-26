@@ -8,6 +8,7 @@ import {
   type ImportTable,
   importKinds,
   importTotal,
+  needsRowSplit,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -216,9 +217,7 @@ export function OpenImport({
   if (!matching || !draft || !table) {
     if (!draft) return null;
     const source = draft.source;
-    const unsupported = table?.headers.some(
-      (h) => h.toLowerCase() === "record kind",
-    );
+    const unsupported = table && needsRowSplit(table);
     return (
       <div className="sites-body">
         <h1 ref={heading} tabIndex={-1} className="sr-only">

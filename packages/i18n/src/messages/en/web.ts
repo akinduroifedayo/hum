@@ -9622,6 +9622,10 @@ export const web = {
   "web.import.dependencies":
     "An asset can use a location in these files or one already in Hum. Excel error cells and formulas without a saved result appear blank.",
   "web.import.filesOffline": "Connect to read your files and check the import.",
+  "web.import.file.no_header":
+    "Move the column names into the first ten rows and try again.",
+  "web.import.file.workbook_limit":
+    "Hum ran out of time or memory reading this workbook. Save the data sheets as CSV and try again.",
   "web.import.file.xls": "Save this file as .xlsx or CSV and choose it again.",
   "web.import.file.workbook":
     "Hum couldn’t read this workbook. A chart on its own sheet can cause this. Save the data sheets as CSV and try again.",

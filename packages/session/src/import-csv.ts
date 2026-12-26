@@ -19,6 +19,7 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
  */
 export const MAX_IMPORT_ROWS = 2000;
 export const MAX_IMPORT_COLUMNS = 200;
+export const IMPORT_HEADER_ROWS = 10;
 
 export type ImportFileProblem =
   | {
@@ -28,6 +29,8 @@ export type ImportFileProblem =
         | "excel"
         | "xls"
         | "workbook"
+        | "workbook_limit"
+        | "no_header"
         | "mixed_rows"
         | "duplicate_file"
         | "not_text"
@@ -55,7 +58,7 @@ function decode(bytes: Uint8Array): string | null {
 }
 
 /** The separator the header uses most, outside quotes. A tie is a comma. */
-function separatorOf(text: string): string {
+function separatorOf(text: string, titles: boolean): string {
   const counts = new Map([
     [",", 0],
     [";", 0],
@@ -66,8 +69,9 @@ function separatorOf(text: string): string {
   for (const char of text) {
     if (char === '"') quoted = !quoted;
     else if (quoted) continue;
-    else if ((char === "\n" || char === "\r") && seen) break;
-    else if (counts.has(char)) counts.set(char, (counts.get(char) ?? 0) + 1);
+    else if ((char === "\n" || char === "\r") && seen) {
+      if (!titles || [...counts.values()].some(Boolean)) break;
+    } else if (counts.has(char)) counts.set(char, (counts.get(char) ?? 0) + 1);
     if (char.trim() !== "") seen = true;
   }
   return [...counts].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
@@ -122,7 +126,8 @@ function split(
       cells.push("");
     }
     if (cells.some((c) => c.trim() !== "")) {
-      if (++filled > MAX_IMPORT_ROWS + 10) return { problem: "too_many_rows" };
+      if (++filled > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
+        return { problem: "too_many_rows" };
       if (cells.length > MAX_IMPORT_COLUMNS) {
         while (cells.at(-1)?.trim() === "") cells.pop();
         if (cells.length > MAX_IMPORT_COLUMNS)
@@ -140,6 +145,7 @@ function split(
 /** Reads a CSV file's bytes. Keep the original numbers of all nonempty rows. */
 export function readImportRows(
   bytes: Uint8Array,
+  titles = true,
 ): ImportFileRow[] | ImportFileProblem {
   if (bytes.length > MAX_IMPORT_BYTES) return { problem: "too_large" };
   if (
@@ -149,13 +155,13 @@ export function readImportRows(
     return { problem: "excel" };
   const text = decode(bytes);
   if (text === null) return { problem: "not_text" };
-  return split(text, separatorOf(text));
+  return split(text, separatorOf(text, titles));
 }
 
 export function readImportCsv(
   bytes: Uint8Array,
 ): ImportTable | ImportFileProblem {
-  const rows = readImportRows(bytes);
+  const rows = readImportRows(bytes, false);
   if ("problem" in rows) return rows;
   return importTable(rows, rows[0]?.row ?? 1);
 }
@@ -187,7 +193,7 @@ export function suggestedHeader(rows: ImportFileRow[]): number | null {
   if (
     !first ||
     !next ||
-    first.row > 10 ||
+    first.row > IMPORT_HEADER_ROWS ||
     first.cells.length < 2 ||
     next.cells.length !== first.cells.length
   )
@@ -197,4 +203,20 @@ export function suggestedHeader(rows: ImportFileRow[]): number | null {
     new Set(labels).size === labels.length
     ? first.row
     : null;
+}
+
+/** A sheet with a row-kind marker needs a value split before mapping by column. */
+export function needsRowSplit(table: ImportTable) {
+  const column = table.headers.findIndex(
+    (h) => h.toLowerCase() === "record kind",
+  );
+  if (column < 0) return false;
+  const kinds = new Set(
+    table.rows
+      .map((r) => r.cells[column]?.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  return (
+    kinds.size > 1 || [...kinds].some((k) => k !== "location" && k !== "asset")
+  );
 }

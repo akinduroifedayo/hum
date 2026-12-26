@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  IMPORT_HEADER_ROWS,
   type ImportCounts,
   type ImportKind,
   type ImportOutcome,
@@ -246,7 +247,9 @@ export function HeaderQuestion({
       <h2>{title}</h2>
       <RadioGroup aria-label={title} value={selected} onChange={setSelected}>
         {Array.from(
-          { length: Math.min(10, source.rows.at(-1)?.row ?? 0) },
+          {
+            length: Math.min(IMPORT_HEADER_ROWS, source.rows.at(-1)?.row ?? 0),
+          },
           (_, i) => i + 1,
         ).map((row) => {
           const cells = source.rows.find((r) => r.row === row)?.cells;

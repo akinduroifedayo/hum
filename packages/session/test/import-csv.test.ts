@@ -129,3 +129,15 @@ test("a sure header needs distinct text labels and a second row of the same widt
     { row: 4, cells: ["1", "Mill"] },
   ]);
 });
+
+test("a title above a semicolon file leaves its columns intact", async () => {
+  const { readImportRows } = await import("../src/import-csv.ts");
+  assert.deepEqual(
+    readImportRows(Buffer.from("Dock export\nID;Name\n1;Press")),
+    [
+      { row: 1, cells: ["Dock export"] },
+      { row: 2, cells: ["ID", "Name"] },
+      { row: 3, cells: ["1", "Press"] },
+    ],
+  );
+});

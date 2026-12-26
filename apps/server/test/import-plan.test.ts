@@ -453,3 +453,47 @@ test("an import set has one plan across file orders and resolves dependencies ac
         plan,
       );
 });
+
+test("a loop across sources errors the dependent asset with a source-qualified reference", async () => {
+  const { planImportSet } = await import("../src/import-plan.ts");
+  const place = (name: string, child: string, parent: string) => ({
+    name,
+    table: {
+      header_row: 1,
+      headers: ["Name", "Parent"],
+      rows: [{ row: 2, cells: [child, parent] }],
+    },
+    mapping: {
+      kind: "location",
+      columns: ["name", "parent"],
+      identify: null,
+    } satisfies ImportMapping,
+  });
+  const asset = {
+    name: "press.csv",
+    table: {
+      header_row: 2,
+      headers: ["Name", "Place"],
+      rows: [{ row: 3, cells: ["Punch", "Dock"] }],
+    },
+    mapping: {
+      kind: "asset",
+      identify: null,
+      columns: ["name", "location"],
+    } satisfies ImportMapping,
+  };
+  const plan = planImportSet(
+    [asset, place("a.csv", "Dock", "Hall"), place("b.csv", "Hall", "Dock")],
+    { locations: [], assets: [] },
+  );
+  assert.deepEqual(plan.records, []);
+  assert.deepEqual(
+    plan.outcomes.map((o) => o.reason?.code),
+    ["parent_loop", "parent_loop", "parent_error"],
+  );
+  assert.deepEqual(plan.outcomes[2]?.reason, {
+    code: "parent_error",
+    value: "Dock",
+    parent: { by: "row", source: "a.csv", value: 2 },
+  });
+});

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  IMPORT_HEADER_ROWS,
   type ImportError,
   type ImportSource,
   type ImportSourceInfo,
@@ -9,6 +10,7 @@ import {
   MAX_IMPORT_COLUMNS,
   MAX_IMPORT_FILE_NAME,
   MAX_IMPORT_ROWS,
+  needsRowSplit,
   readImportMapping,
   readImportRows,
 } from "@hum/session";
@@ -28,6 +30,7 @@ export function excelText(value: XlsxSheet["rows"][number][number]): string {
 async function readFile(
   body: unknown,
   remaining: number,
+  legacy = false,
 ): Promise<
   { sources: ImportSource[]; bytes: Buffer; name: string } | ImportError
 > {
@@ -50,7 +53,7 @@ async function readFile(
   )
     return { ...refused, problem: "xls" };
   if (!/\.xlsx$/i.test(name)) {
-    const rows = readImportRows(bytes);
+    const rows = readImportRows(bytes, !legacy);
     if ("problem" in rows) return { ...refused, ...rows };
     return { bytes, name, sources: [{ name, sheet: null, rows }] };
   }
@@ -67,11 +70,13 @@ async function readFile(
         result.problem === "xls"
           ? "xls"
           : result.problem === "limit"
-            ? "too_large"
+            ? "workbook_limit"
             : "workbook",
     };
   const sources: ImportSource[] = [];
   for (const sheet of result.sheets) {
+    if (!sheet.name || /\p{Cc}/u.test(sheet.name))
+      return { ...refused, problem: "workbook" };
     const source = `${name} › ${sheet.name}`;
     if (sheet.rows.some((row) => row.length > MAX_IMPORT_COLUMNS))
       return { ...refused, source, problem: "too_many_columns" };
@@ -88,6 +93,8 @@ async function readFile(
     const rows = sheet.rows
       .map((cells, i) => ({ row: i + 1, cells: cells.map(excelText) }))
       .filter((r) => r.cells.some((c) => c.trim()));
+    if (rows.length > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
+      return { ...refused, source, problem: "too_many_rows" };
     sources.push({ name: source, sheet: sheet.name, rows });
   }
   return { sources, bytes, name };
@@ -124,7 +131,7 @@ export async function readRequest(
     rows = 0,
     file_name = "";
   for (const upload of uploads) {
-    const read = await readFile(upload, remaining);
+    const read = await readFile(upload, remaining, legacy);
     if ("error" in read) {
       if (legacy && read.error === "file") {
         const { source, ...error } = read;
@@ -151,7 +158,8 @@ export async function readRequest(
         !Array.isArray(choice.mappings) ||
         !choice.mappings.length ||
         choice.mappings.length > importKinds.length ||
-        typeof choice.header_row !== "number"
+        typeof choice.header_row !== "number" ||
+        (!legacy && choice.header_row > IMPORT_HEADER_ROWS)
       )
         return bad;
       const source = read.sources.find((s) => s.sheet === choice.sheet);
@@ -168,8 +176,7 @@ export async function readRequest(
       rows += table.rows.length;
       if (rows > MAX_IMPORT_ROWS)
         return { error: "file", problem: "too_many_rows" };
-      if (table.headers.some((h) => h.toLowerCase() === "record kind"))
-        return { ...refused, problem: "mixed_rows" };
+      if (needsRowSplit(table)) return { ...refused, problem: "mixed_rows" };
       const kinds = new Set();
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);

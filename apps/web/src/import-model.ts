@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  IMPORT_HEADER_ROWS,
   type ImportField,
   type ImportKind,
   type ImportMapping,
@@ -12,6 +13,7 @@ import {
   importColumnFacts,
   importFields,
   importTable,
+  MAX_IMPORT_ROWS,
   suggestedHeader,
 } from "@hum/session";
 import { importReason } from "./import-copy.ts";
@@ -277,6 +279,23 @@ export function moveCell(
 export interface OpenFiles {
   items: { source: ImportSource; upload: ImportUpload }[];
   issues: { file: string; text: string }[];
+}
+
+export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
+  if (items.some((i) => i.source.name === source.name)) return "duplicate_file";
+  const { rows } = source;
+  const first = rows[0];
+  if (!first) return "empty";
+  if (rows.length === 1) return "no_rows";
+  if (first.row > IMPORT_HEADER_ROWS) return "no_header";
+  if (
+    !rows.some(
+      (r, i) =>
+        r.row <= IMPORT_HEADER_ROWS && rows.length - i - 1 <= MAX_IMPORT_ROWS,
+    )
+  )
+    return "too_many_rows";
+  return null;
 }
 
 export interface Draft {

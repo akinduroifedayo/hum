@@ -20,7 +20,7 @@ import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
 import type { OpenFiles } from "../import-model.ts";
-import { importFileName, toBase64 } from "../import-model.ts";
+import { importFileName, sourceProblem, toBase64 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
@@ -178,15 +178,7 @@ export function ImportPage({
       }
       const before = open.items.length;
       for (const source of result.value) {
-        const problem = open.items.some(
-          (item) => item.source.name === source.name,
-        )
-          ? "duplicate_file"
-          : !source.rows.length
-            ? "empty"
-            : source.rows.length === 1
-              ? "no_rows"
-              : null;
+        const problem = sourceProblem(source, open.items);
         if (problem)
           open.issues.push({
             file: source.name,

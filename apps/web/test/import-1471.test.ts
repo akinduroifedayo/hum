@@ -374,3 +374,22 @@ it("an error download labels each source and each layout", () => {
   assert.match(csv, /"Name","ID"\r\n"b.xlsx › Bay"/);
   assert.match(csv, /a.csv · 2 and b.xlsx › Bay · 4/);
 });
+
+it("an empty sheet or a header beyond the first ten is refused separately", async () => {
+  const { sourceProblem } = await import("../src/import-model.ts");
+  const blank = { name: "plant.xlsx › Blank", sheet: "Blank", rows: [] };
+  assert.equal(sourceProblem(blank, []), "empty");
+  assert.equal(
+    sourceProblem(
+      {
+        ...blank,
+        rows: [
+          { row: 11, cells: ["Name"] },
+          { row: 12, cells: ["Press"] },
+        ],
+      },
+      [],
+    ),
+    "no_header",
+  );
+});
