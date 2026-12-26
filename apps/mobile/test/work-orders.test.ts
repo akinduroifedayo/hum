@@ -1407,6 +1407,37 @@ describe("estimated cost on phones (#1515)", () => {
     assert.ok(!sameEstimateEditor(opened, "another", source));
   });
 
+  it("refreshes the total and time, keeps both without signal and clears them on refusal", async (t) => {
+    let now = 1000;
+    t.mock.method(Date, "now", () => now);
+    const first = { amount: 14.01, reserved_parts: 2, unpriced_parts: 0 };
+    const second = { ...first, amount: 23.19 };
+    const replies = [
+      Response.json(first),
+      Response.json(second),
+      null,
+      Response.json({ error: "role_refused" }, { status: 403 }),
+    ];
+    const source = estimateSource("https://hum.test", "sample", SITE, {
+      fetch: async () => {
+        const reply = replies.shift();
+        if (!reply) throw new TypeError("offline");
+        return reply;
+      },
+    });
+    const refresh = () => source.load(PULLED, new AbortController().signal);
+    await refresh();
+    assert.deepEqual(source.read(PULLED), { value: first, at: 1000 });
+    now = 2000;
+    await refresh();
+    assert.deepEqual(source.read(PULLED), { value: second, at: 2000 });
+    now = 3000;
+    assert.equal(await refresh(), null);
+    assert.deepEqual(source.read(PULLED), { value: second, at: 2000 });
+    assert.equal(await refresh(), null);
+    assert.equal(source.read(PULLED), null);
+  });
+
   it("offers Hum’s total only by choice, with labour hours separate and missing prices called out", async () => {
     const plan = { estimated_hours: 2.5, planned_headcount: 4 };
     const value = { amount: 14.01, reserved_parts: 3, unpriced_parts: 1 };

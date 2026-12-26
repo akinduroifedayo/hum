@@ -56,9 +56,9 @@ export function EstimatedCostSheet({
   const { source, syncedAt } = estimate;
   const [answer, setAnswer] = useState<SavedSuggestion | null>();
   useEffect(() => {
+    setAnswer(undefined);
     if (offline) return;
     const controller = new AbortController();
-    setAnswer(undefined);
     void source.load(order.id, controller.signal).then((value) => {
       if (!controller.signal.aborted) setAnswer(value);
     });
@@ -128,13 +128,9 @@ export function EstimatedCostSheet({
               {suggestion?.lines.map((line) => (
                 <StepNote key={line}>{line}</StepNote>
               ))}
-              {saved ? (
+              {offline && saved ? (
                 <StepNote>
-                  {offline
-                    ? t("mobile.estimate.asOf", { time: clock(saved.at) })
-                    : t("mobile.estimate.onlineAsOf", {
-                        time: clock(saved.at),
-                      })}
+                  {t("mobile.estimate.asOf", { time: clock(saved.at) })}
                 </StepNote>
               ) : null}
               {useAmount != null && !stale ? (

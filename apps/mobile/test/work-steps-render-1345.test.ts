@@ -1271,11 +1271,20 @@ for (const platform of platforms) {
     connection = "online";
     draw();
     await Promise.resolve();
-    saying(draw(), "As of 07:50");
+    const online = draw();
+    saying(online, "Labour hours 10 h, not in this amount");
+    assert.ok(
+      !texts(online).some((part) =>
+        words(part.props.children).includes("As of"),
+      ),
+    );
     connection = "offline";
     saying(draw(), "As of 07:50, before the signal went.");
     assert.equal(amount()?.value, "");
     saying(draw(), "Labour hours 10 h, not in this amount");
+    connection = "online";
+    assert.ok(!draw().parts.some((p) => p.props.label === "Use it"));
+    connection = "offline";
     press(button(draw(), "Use it"));
     assert.equal(amount()?.value, "14.01");
     assert.deepEqual(saved, []);

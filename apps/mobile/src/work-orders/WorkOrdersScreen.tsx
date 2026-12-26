@@ -1144,13 +1144,7 @@ function WorkOrderPage({
     if (step.kind === "estimate" && !costOpen) setStep({ kind: "page" });
   }, [step.kind, costOpen]);
   useEffect(() => {
-    if (
-      !prices ||
-      costOpen ||
-      status.connection === "offline" ||
-      prices.read(order.id)
-    )
-      return;
+    if (!prices || costOpen || status.connection === "offline") return;
     const controller = new AbortController();
     void prices.load(order.id, controller.signal);
     return () => controller.abort();
