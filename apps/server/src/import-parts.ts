@@ -1,273 +1,96 @@
-import type { ImportOrigin, ImportReason, ImportTable } from "@hum/session";
+import {
+  type BinWords,
+  binKey,
+  type ImportBinChoice,
+  type ImportDifference,
+  type ImportField,
+  type ImportOutcome,
+  type ImportPlace,
+  type ImportReason,
+  MAX_STOCK_UNIT_LENGTH,
+} from "@hum/session";
+import type { FileRecord, Values } from "./import-plan.ts";
 import {
   parseOpeningQuantity,
   parseOpeningUnitCost,
 } from "./opening-balances.ts";
 import { decimalUnits, extendedCost } from "./part-movement-ledger.ts";
 
-const partFields = [
-  "name",
-  "description",
-  "manufacturer",
-  "manufacturer_part_number",
-  "stock_unit",
-  "storeroom",
-  "bin",
-  "quantity",
-  "unit_cost",
-] as const;
-export type PartField = (typeof partFields)[number];
-
-export interface PartMapping {
-  /** One for each column of the file: the part field it fills, or null when it is left out. */
-  columns: (PartField | null)[];
-  /** The column that identifies each part, or null for none. */
-  identify: number | null;
-}
-
-export interface PartSource {
-  /** The file, and its sheet. Empty when the import names no source. */
-  name: string;
-  table: ImportTable;
-  mapping: PartMapping;
-}
-
-export interface SiteBin {
-  id: string;
-  name: string;
-  storeroom_id: string;
-  storeroom_name: string;
-}
-
-/** What the site holds that a parts import depends on. */
-export interface PartSite {
-  /** Live bins in live storerooms. */
-  bins: readonly SiteBin[];
-  /**
-   * Source IDs already in use here. Only an earlier import says which part an
-   * ID means: an opening entry could be booked under any reference.
-   */
-  taken: readonly {
-    source_id: string;
-    part_id: string;
-    origin: "import" | "opening";
-  }[];
-}
-
-/** A storeroom and bin as the file writes them, blanks included. */
-export interface PlaceWords {
-  storeroom: string;
-  bin: string;
-}
-
-export interface Place {
-  storeroom_id: string;
-  bin_id: string;
-}
-
-export type PlaceChoice = Place | "leave_out";
-
-export interface PartDecisions {
-  /** What the Admin chose for a group of place words, by `placeKey`. */
-  places: ReadonlyMap<string, PlaceChoice>;
-  /** The stock unit for rows that give none. */
-  stock_unit: string | null;
-}
-
-export type PlaceProblem =
-  | "blank"
-  | "storeroom_missing"
-  | "bin_missing"
-  | "no_match"
-  | "ambiguous"
-  | "choice_refused";
-
-type PlaceState =
-  | { state: "placed"; place: Place }
-  | { state: "left_out" }
-  | { state: "undecided"; problem: PlaceProblem };
-
-/** Rows with the same place words, which one decision settles. */
-export type PlaceGroup = PlaceState & {
-  words: PlaceWords;
-  /**
-   * The outcomes with opening stock to put here. It counts rows held for
-   * another reason too, since leaving the group out leaves them out.
-   */
-  outcomes: number[];
-};
-
-/** A decision a row waits for. */
-export type PartNeed =
-  | { code: "cant_place"; problem: PlaceProblem }
-  | { code: "stock_unit"; problem: "missing" | "choice_refused" };
-
-export type PartReason =
-  | Extract<
-      ImportReason,
-      {
-        code:
-          | "source_id_missing"
-          | "rows_differ"
-          | "extra_cells"
-          | "name_missing";
-      }
-    >
-  | { code: "source_id_ambiguous"; part_ids: string[] }
-  /** Only an opening entry uses the ID, for this part, which may not be the one the file means. */
-  | { code: "source_id_booked"; part_id: string }
-  | { code: "too_long"; field: PartField | "source_id" }
-  | { code: "invalid_quantity" | "invalid_cost"; value: string }
-  | { code: "missing_cost" }
-  | { code: "balance_out_of_range" };
-
-/** One part of the files and what an import does with it. */
-export type PartOutcome = {
-  /** The spreadsheet rows that describe it. */
-  rows: number[];
-  origins?: ImportOrigin[];
-  source_id: string | null;
-  name: string;
-} & (
-  | { result: "new" }
-  | { result: "undecided"; needs: PartNeed[] }
-  | { result: "left_out" }
-  /** An earlier import made this part under its ID, so an import of new parts leaves it alone. */
-  | { result: "already_here"; part_id: string }
-  | { result: "error"; reason: PartReason }
-);
-
-export interface OpeningStock extends Place {
-  quantity: number;
-  unit_cost: number;
-}
-
-/** A part to create. */
-export interface PlannedPart {
-  /** Its place in the plan's outcomes. */
-  outcome: number;
-  source_id: string | null;
+interface PartDetails {
   name: string;
   description: string | null;
   manufacturer: string | null;
   manufacturer_part_number: string | null;
   stock_unit: string;
-  stock: OpeningStock | null;
 }
 
-export interface PartPlan {
-  outcomes: PartOutcome[];
-  places: PlaceGroup[];
-  records: PlannedPart[];
+export interface SitePart extends PartDetails {
+  id: string;
+  code: string;
+  /** The old numbers it came in under. */
+  source_ids: readonly string[];
 }
 
-type Values = Partial<Record<PartField, string>>;
+/** What the site holds that parts depend on. */
+export interface PartSite {
+  parts: readonly SitePart[];
+  /** Live bins in live storerooms. */
+  bins: readonly { id: string; name: string; storeroom: string }[];
+  /** Old numbers an opening balance used, which a person can type for any part. */
+  booked: readonly { source_id: string; id: string; code: string }[];
+}
 
-interface FileRecord {
-  rows: number[];
-  origins: ImportOrigin[];
+/** A part to write, with its opening stock. */
+export interface PlannedPart extends PartDetails {
+  outcome: number;
   source_id: string | null;
-  values: Values;
-  /** A problem with the row as a whole, found before its fields are read. */
-  problem: PartReason | null;
+  stock: { bin_id: string; quantity: number; unit_cost: number } | null;
 }
 
-// The limits `createPart` keeps, and the opening entry's limit on its source ID.
+export type BinChoices = ReadonlyMap<string, ImportBinChoice["target"]>;
+
+export interface PartsPlan {
+  outcomes: ImportOutcome[];
+  existing: (string | null)[];
+  parts: PlannedPart[];
+  places: ImportPlace[];
+  no_unit: number;
+}
+
+const detailFields = [
+  "name",
+  "description",
+  "manufacturer",
+  "manufacturer_part_number",
+  "stock_unit",
+] as const satisfies readonly ImportField[];
+
+/** The limits a part made by hand has. */
 const MAX_LENGTH = {
   name: 200,
   description: 2000,
   manufacturer: 200,
   manufacturer_part_number: 120,
-  stock_unit: 60,
-} as const satisfies Partial<Record<PartField, number>>;
-const MAX_SOURCE_ID = 200;
+  stock_unit: MAX_STOCK_UNIT_LENGTH,
+} as const;
 /** A cost book's value is numeric(16,4), so one row past this can never book. */
 const STOCK_VALUE_LIMIT = 10n ** 16n;
 
-export const placeKey = ({ storeroom, bin }: PlaceWords): string =>
-  JSON.stringify([storeroom, bin]);
-
-function recordsOf(sources: readonly PartSource[]): FileRecord[] {
-  const records: FileRecord[] = [];
-  const identified = new Map<string, { record: FileRecord; key: string }>();
-  for (const { name, table, mapping } of sources)
-    for (const { row, cells } of table.rows) {
-      const cell = (index: number) => (cells[index] ?? "").trim();
-      const values: Values = {};
-      mapping.columns.forEach((field, index) => {
-        if (field && cell(index) !== "") values[field] = cell(index);
-      });
-      const source_id =
-        mapping.identify === null ? null : cell(mapping.identify) || null;
-      const extra = cells
-        .slice(table.headers.length)
-        .some((c) => c.trim() !== "");
-      const key = JSON.stringify([partFields.map((f) => values[f]), extra]);
-      const earlier =
-        source_id === null ? undefined : identified.get(source_id);
-      if (earlier) {
-        const { record } = earlier;
-        record.rows.push(row);
-        if (name) record.origins.push({ source: name, row });
-        if (earlier.key !== key)
-          record.problem = {
-            code: "rows_differ",
-            rows: record.rows,
-            ...(name ? { origins: record.origins } : {}),
-          };
-        continue;
-      }
-      const record: FileRecord = {
-        rows: [row],
-        origins: name ? [{ source: name, row }] : [],
-        source_id,
-        values,
-        problem: extra
-          ? { code: "extra_cells" }
-          : mapping.identify !== null && source_id === null
-            ? { code: "source_id_missing" }
-            : null,
-      };
-      records.push(record);
-      if (source_id !== null) identified.set(source_id, { record, key });
-    }
-  return records;
+export function partProblem(values: Values): ImportReason | null {
+  if (!values.name) return { code: "name_missing" };
+  for (const field of detailFields)
+    if ((values[field] ?? "").length > MAX_LENGTH[field])
+      return { code: "too_long", field };
+  return null;
 }
 
-/** Settles one group of place words. Only an exact match or the Admin's own choice places it. */
-function settlePlace(
-  words: PlaceWords,
-  bins: readonly SiteBin[],
-  choice: PlaceChoice | undefined,
-): PlaceState {
-  if (choice === "leave_out") return { state: "left_out" };
-  const undecided = (problem: PlaceProblem) =>
-    ({ state: "undecided", problem }) as const;
-  const found = bins.filter((bin) =>
-    choice
-      ? bin.id === choice.bin_id && bin.storeroom_id === choice.storeroom_id
-      : bin.name === words.bin && bin.storeroom_name === words.storeroom,
-  );
-  const [bin] = found;
-  if (bin && found.length === 1)
-    return {
-      state: "placed",
-      place: { storeroom_id: bin.storeroom_id, bin_id: bin.id },
-    };
-  if (choice) return undecided("choice_refused");
-  if (!words.storeroom)
-    return undecided(words.bin ? "storeroom_missing" : "blank");
-  if (!words.bin) return undecided("bin_missing");
-  return undecided(found.length ? "ambiguous" : "no_match");
-}
-
-type StockAmount = Pick<OpeningStock, "quantity" | "unit_cost">;
+type StockAmount = { quantity: number; unit_cost: number };
 
 /** A row's opening stock, null when it has none, or why Hum can't book it. */
 function readStock({
   quantity,
   unit_cost,
-}: Values): { amount: StockAmount | null } | { reason: PartReason } {
+}: Values): { amount: StockAmount | null } | { reason: ImportReason } {
   const cost = parseOpeningUnitCost(unit_cost);
   if (!cost.ok && cost.reason === "invalid_cost")
     return { reason: { code: cost.reason, value: unit_cost ?? "" } };
@@ -284,95 +107,125 @@ function readStock({
   return { amount: { quantity: stock.value, unit_cost: cost.value } };
 }
 
-function fieldProblem({ source_id, values }: FileRecord): PartReason | null {
-  if (source_id !== null && source_id.length > MAX_SOURCE_ID)
-    return { code: "too_long", field: "source_id" };
-  if (!values.name) return { code: "name_missing" };
-  for (const field of Object.keys(MAX_LENGTH) as (keyof typeof MAX_LENGTH)[])
-    if ((values[field] ?? "").length > MAX_LENGTH[field])
-      return { code: "too_long", field };
-  return null;
+const unitOf = ({ values, mapping }: FileRecord) =>
+  values.stock_unit ?? mapping.stock_unit;
+
+/** What the file says differently of a part in Hum. Its stock and cost are never compared. */
+function differencesFrom(
+  record: FileRecord,
+  part: SitePart,
+): ImportDifference[] {
+  return detailFields.flatMap((field) => {
+    if (!record.mapping.columns.includes(field)) return [];
+    const file =
+      (field === "stock_unit" ? unitOf(record) : record.values[field]) ?? null;
+    // Every part has a unit, so a row without one says nothing about it.
+    if (file === part[field] || (field === "stock_unit" && file === null))
+      return [];
+    return [{ field, hum: part[field], file }];
+  });
 }
 
 /**
- * Works out what importing parts and their opening stock would do at one site,
- * and changes nothing. What nobody decided stays undecided: no bin and no
- * stock unit is ever guessed.
+ * Plans the parts of a file and their opening stock. What nobody decided is
+ * an error until someone does: no bin and no stock unit is ever guessed.
  */
-export function planPartImport(
-  sources: readonly PartSource[],
+export function planParts(
+  records: readonly FileRecord[],
+  matched: readonly (SitePart | null)[],
   site: PartSite,
-  decisions: PartDecisions,
-): PartPlan {
-  const taken = new Map<string, { parts: Set<string>; imported: boolean }>();
-  for (const { source_id, part_id, origin } of site.taken) {
-    const use = taken.get(source_id) ?? { parts: new Set(), imported: false };
-    use.parts.add(part_id);
-    use.imported ||= origin === "import";
-    taken.set(source_id, use);
-  }
-  const chosenUnit = decisions.stock_unit?.trim();
-  const unitChoice =
-    chosenUnit && chosenUnit.length <= MAX_LENGTH.stock_unit
-      ? chosenUnit
-      : null;
-  const places = new Map<string, PlaceGroup>();
-  const records: PlannedPart[] = [];
+  choices: BinChoices,
+): PartsPlan {
+  const booked = new Map<string, Map<string, string>>();
+  for (const { source_id, id, code } of site.booked)
+    booked.set(
+      source_id,
+      (booked.get(source_id) ?? new Map<string, string>()).set(id, code),
+    );
+  const live = new Set(site.bins.map(({ id }) => id));
+  const places = new Map<
+    string,
+    ImportPlace & { bin_id: string | null; waiting: boolean }
+  >();
+  const parts: PlannedPart[] = [];
+  let no_unit = 0;
 
-  function placeOf(values: Values, outcome: number): PlaceGroup {
-    const words = { storeroom: values.storeroom ?? "", bin: values.bin ?? "" };
-    const key = placeKey(words);
-    const group = places.get(key) ?? {
-      words,
-      outcomes: [],
-      ...settlePlace(words, site.bins, decisions.places.get(key)),
+  /** An opening balance under the same old number, for a part no import made. */
+  function bookedAs(
+    source_id: string | null,
+    part: SitePart | null,
+  ): ImportReason | null {
+    const others = new Map(booked.get(source_id ?? ""));
+    if (part) others.delete(part.id);
+    if (others.size === 0) return null;
+    const codes = part ? [part.code, ...others.values()] : [...others.values()];
+    return {
+      code: codes.length > 1 ? "source_id_ambiguous" : "source_id_booked",
+      matches: codes.map((value) => ({ by: "code", value })),
     };
-    group.outcomes.push(outcome);
-    places.set(key, group);
-    return group;
   }
 
-  function settle(record: FileRecord, outcome: number) {
-    const { source_id, values } = record;
-    const failed = (reason: PartReason) =>
-      ({ result: "error", reason }) as const;
-    if (record.problem) return failed(record.problem);
-    const use = source_id === null ? undefined : taken.get(source_id);
-    const [part_id, ...others] = use?.parts ?? [];
-    if (part_id !== undefined) {
-      if (others.length)
-        return failed({
-          code: "source_id_ambiguous",
-          part_ids: [part_id, ...others],
-        });
-      return use?.imported
-        ? ({ result: "already_here", part_id } as const)
-        : failed({ code: "source_id_booked", part_id });
+  function placeOf({ values, origins }: FileRecord) {
+    const words: BinWords = {
+      storeroom: values.storeroom ?? "",
+      bin: values.bin ?? "",
+    };
+    const key = binKey(words);
+    let place = places.get(key);
+    if (!place) {
+      const named = site.bins.filter(
+        (b) => b.name === words.bin && b.storeroom === words.storeroom,
+      );
+      const choice = choices.get(key);
+      const target =
+        choice === "left_out" || (choice && live.has(choice.id))
+          ? choice
+          : null;
+      const chosen = target && target !== "left_out" ? target.id : null;
+      place = {
+        ...words,
+        source: origins[0]?.source ?? "",
+        records: 0,
+        target,
+        bin_id: choice || named.length !== 1 ? chosen : (named[0]?.id ?? null),
+        waiting: false,
+      };
+      places.set(key, place);
     }
+    place.records++;
+    return place;
+  }
 
-    const place =
-      values.quantity !== undefined && parseOpeningQuantity(values.quantity).ok
-        ? placeOf(values, outcome)
-        : null;
-    if (place?.state === "left_out") return { result: "left_out" } as const;
-    const problem = fieldProblem(record);
-    if (problem) return failed(problem);
+  function settle(
+    record: FileRecord,
+    part: SitePart | null,
+    outcome: number,
+  ): ImportReason | null {
+    const { values, source_id } = record;
+    const own = record.own ?? bookedAs(source_id, part);
+    if (own) return own;
+    if (part) {
+      const differences = differencesFrom(record, part);
+      return differences.length > 0 ? { code: "differs", differences } : null;
+    }
+    const place = parseOpeningQuantity(values.quantity).ok
+      ? placeOf(record)
+      : null;
+    if (place?.target === "left_out") return { code: "left_out" };
+    const stock_unit = unitOf(record);
     const stock = readStock(values);
-    if ("reason" in stock) return failed(stock.reason);
-
-    const needs: PartNeed[] = [];
-    if (place?.state === "undecided")
-      needs.push({ code: "cant_place", problem: place.problem });
-    const stock_unit = values.stock_unit ?? unitChoice;
-    if (stock_unit === null)
-      needs.push({
-        code: "stock_unit",
-        problem: decisions.stock_unit === null ? "missing" : "choice_refused",
-      });
-    if (needs.length || stock_unit === null)
-      return { result: "undecided", needs } as const;
-
-    const details = {
+    if (!values.stock_unit && !("reason" in stock)) no_unit++;
+    if (stock_unit === null) return { code: "left_out" };
+    if ("reason" in stock) return stock.reason;
+    if (place && !place.bin_id) place.waiting = true;
+    if (stock_unit === undefined) return { code: "unit_missing" };
+    if (place && !place.bin_id)
+      return {
+        code: "bin_unplaced",
+        storeroom: place.storeroom,
+        bin: place.bin,
+      };
+    parts.push({
       outcome,
       source_id,
       name: values.name ?? "",
@@ -380,22 +233,45 @@ export function planPartImport(
       manufacturer: values.manufacturer ?? null,
       manufacturer_part_number: values.manufacturer_part_number ?? null,
       stock_unit,
-    };
-    if (!stock.amount) records.push({ ...details, stock: null });
-    else if (place?.state === "placed")
-      records.push({ ...details, stock: { ...place.place, ...stock.amount } });
-    else throw new Error("opening stock planned without a place");
-    return { result: "new" } as const;
+      stock:
+        stock.amount && place?.bin_id
+          ? { bin_id: place.bin_id, ...stock.amount }
+          : null,
+    });
+    return null;
   }
 
-  const outcomes = recordsOf(sources).map(
-    (record, index): PartOutcome => ({
+  const outcomes = records.map((record, index): ImportOutcome => {
+    const part = matched[index] ?? null;
+    const reason = settle(record, part, index);
+    return {
+      kind: "part",
+      origins: record.origins,
       rows: record.rows,
-      ...(record.origins.length ? { origins: record.origins } : {}),
       source_id: record.source_id,
       name: record.values.name ?? "",
-      ...settle(record, index),
-    }),
-  );
-  return { outcomes, places: [...places.values()], records };
+      result:
+        reason === null
+          ? part
+            ? "no_change"
+            : "new"
+          : reason.code === "left_out"
+            ? "left_out"
+            : reason.code === "differs"
+              ? "skipped"
+              : "error",
+      reason,
+      parent: null,
+      location: null,
+    };
+  });
+  return {
+    outcomes,
+    existing: matched.map((part) => part?.id ?? null),
+    parts,
+    places: [...places.values()].flatMap(({ bin_id, waiting, ...place }) =>
+      waiting || place.target ? [place] : [],
+    ),
+    no_unit,
+  };
 }

@@ -104,6 +104,11 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
     a.columns.some((field, i) => field !== b.columns[i])
   )
     return null;
+  // A file that has every unit was never asked for one.
+  const units = new Set(
+    [a, b].flatMap((m) => (m.stock_unit === undefined ? [] : [m.stock_unit])),
+  );
+  if (units.size > 1) return null;
   const columns = new Set(
     [...(a.rules ?? []), ...(b.rules ?? [])].map((rule) => rule.column),
   );
@@ -115,7 +120,12 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
     rules.push(rule);
   }
   const { rules: _, ...mapping } = a;
-  return { ...mapping, ...(rules.length ? { rules } : {}) };
+  const [stock_unit] = units;
+  return {
+    ...mapping,
+    ...(stock_unit === undefined ? {} : { stock_unit }),
+    ...(rules.length ? { rules } : {}),
+  };
 }
 
 /** Two files of one layout as one set, or null when their choices disagree. */

@@ -504,21 +504,22 @@ export async function bookOpeningRows(
           },
         );
 
-        // Notifications rule 12: emitEvent is a no-op when hum.source = 'import'.
-        // Even for direct 'person' posts, part_opening_balance_posted tells nobody
-        // and carries no cost figures (Notifications rule 8).
-        await emitEvent(tx, {
-          kind: "part_opening_balance_posted",
-          recordId: partRow.id,
-          siteId,
-          payload: {
-            code: partRow.code,
-            storeroom_id: binRow.storeroom_id,
-            bin_id: binRow.id,
-            batch_id: batchId,
-          },
-          changed: [{ table: "part_opening_balance", id: entry.id }],
-        });
+        // An import is quiet (Notifications rule 12). Even for direct 'person'
+        // posts, part_opening_balance_posted tells nobody and carries no cost
+        // figures (Notifications rule 8).
+        if (source !== "import")
+          await emitEvent(tx, {
+            kind: "part_opening_balance_posted",
+            recordId: partRow.id,
+            siteId,
+            payload: {
+              code: partRow.code,
+              storeroom_id: binRow.storeroom_id,
+              bin_id: binRow.id,
+              batch_id: batchId,
+            },
+            changed: [{ table: "part_opening_balance", id: entry.id }],
+          });
 
         postedCount += 1;
         postedQty = roundQty(postedQty + qty);

@@ -1,40 +1,52 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { type ImportTable, readImportCsv } from "@hum/session";
 import {
-  type PartDecisions,
-  type PartMapping,
-  type PartOutcome,
-  type PartSite,
-  type PartSource,
-  type PlaceChoice,
-  placeKey,
-  planPartImport,
-} from "../src/import-parts.ts";
+  type BinWords,
+  binKey,
+  type ImportBinChoice,
+  type ImportMapping,
+  type ImportOutcome,
+  type ImportTable,
+  readImportCsv,
+} from "@hum/session";
+import type { PartSite, SitePart } from "../src/import-parts.ts";
+import { type PlanSource, planImportSet } from "../src/import-plan.ts";
 
 // #1482: what importing a parts file would do, worked out without a database.
 
-const MAIN = { storeroom_id: "room-main", bin_id: "bin-a" };
-const bin = (
-  id: string,
-  name: string,
-  storeroom_id = MAIN.storeroom_id,
-  storeroom_name = "Main store",
-) => ({ id, name, storeroom_id, storeroom_name });
+const bin = (id: string, name: string, storeroom = "Main store") => ({
+  id,
+  name,
+  storeroom,
+});
 
-const EMPTY: PartSite = { bins: [], taken: [] };
-const ONE_BIN: PartSite = { bins: [bin(MAIN.bin_id, "A-01")], taken: [] };
-const UNDECIDED: PartDecisions = { places: new Map(), stock_unit: null };
+const EMPTY: PartSite = { parts: [], bins: [], booked: [] };
+const ONE_BIN: PartSite = { ...EMPTY, bins: [bin("bin-a", "A-01")] };
 const BLANK = { storeroom: "", bin: "" };
 
-const decide = (
-  choice: PlaceChoice,
-  stock_unit: string | null = "each",
-  words = BLANK,
-): PartDecisions => ({
-  places: new Map([[placeKey(words), choice]]),
-  stock_unit,
+type Target = ImportBinChoice["target"];
+const choose = (target: Target, words: BinWords = BLANK) =>
+  new Map([[binKey(words), target]]);
+const IN_A: Target = { id: "bin-a" };
+
+const planFiles = (
+  files: PlanSource[],
+  stock: PartSite,
+  bins?: ReadonlyMap<string, Target>,
+) =>
+  planImportSet(files, { locations: [], assets: [], stock }, undefined, bins);
+
+const sitePart = (id: string, more: Partial<SitePart> = {}): SitePart => ({
+  id,
+  code: `PRT-${id}`,
+  name: "Coil seal",
+  description: null,
+  manufacturer: null,
+  manufacturer_part_number: null,
+  stock_unit: "each",
+  source_ids: [],
+  ...more,
 });
 
 const HEADERS = [
@@ -49,7 +61,8 @@ const HEADERS = [
   "Quantity",
   "Cost",
 ];
-const MAPPING: PartMapping = {
+const MAPPING: ImportMapping = {
+  kind: "part",
   columns: [
     null,
     "name",
@@ -77,9 +90,14 @@ const GOOD = {
 };
 type Row = Partial<Record<(typeof HEADERS)[number], string>>;
 
-const source = (rows: Row[], name = "", firstRow = 2): PartSource => ({
+const source = (
+  rows: Row[],
+  name = "",
+  firstRow = 2,
+  stock_unit?: string | null,
+): PlanSource => ({
   name,
-  mapping: MAPPING,
+  mapping: stock_unit === undefined ? MAPPING : { ...MAPPING, stock_unit },
   table: {
     headers: HEADERS,
     header_row: 1,
@@ -90,26 +108,19 @@ const source = (rows: Row[], name = "", firstRow = 2): PartSource => ({
   },
 });
 
-const planRows = (
-  rows: Row[],
-  site: PartSite = ONE_BIN,
-  decisions: PartDecisions = UNDECIDED,
-) => planPartImport([source(rows)], site, decisions);
+const planRows = (rows: Row[], site: PartSite = ONE_BIN) =>
+  planFiles([source(rows)], site);
 
-/** What a test reads first: the result, and why when there is a why. */
-const why = (outcome: PartOutcome | undefined) =>
-  outcome?.result === "error"
-    ? outcome.reason
-    : outcome?.result === "undecided"
-      ? outcome.needs
-      : outcome?.result;
+/** What a test reads first: the reason, or the result when there is none. */
+const why = (outcome: ImportOutcome | undefined) =>
+  outcome?.reason ?? outcome?.result;
 
-function atlas(): PartSource {
+function atlas(stock_unit?: string | null): PlanSource {
   const table = readImportCsv(
     readFileSync(new URL("./import-fixtures/atlas-part.csv", import.meta.url)),
   ) as ImportTable;
   const at = (header: string) => table.headers.indexOf(header);
-  const columns: PartMapping["columns"] = table.headers.map(() => null);
+  const columns: ImportMapping["columns"] = table.headers.map(() => null);
   columns[at("Name")] = "name";
   columns[at("Description")] = "description";
   columns[at("Quantity")] = "quantity";
@@ -117,7 +128,12 @@ function atlas(): PartSource {
   return {
     name: "atlas-part.csv",
     table,
-    mapping: { columns, identify: at("ID") },
+    mapping: {
+      kind: "part",
+      columns,
+      identify: at("ID"),
+      ...(stock_unit === undefined ? {} : { stock_unit }),
+    },
   };
 }
 
@@ -127,50 +143,39 @@ describe("a parts file with no decisions (#1482)", () => {
     ["exactly one bin", ONE_BIN],
   ] as const)
     it(`places nothing and defaults no stock unit at a site with ${label}`, () => {
-      const plan = planPartImport([atlas()], site, UNDECIDED);
-      const needs = [
-        { code: "cant_place", problem: "blank" },
-        { code: "stock_unit", problem: "missing" },
-      ];
-      assert.deepEqual(plan.outcomes, [
-        {
-          rows: [2],
-          origins: [{ source: "atlas-part.csv", row: 2 }],
-          source_id: "P1",
-          name: "Coil seal",
-          result: "undecided",
-          needs,
-        },
-        {
-          rows: [3],
-          origins: [{ source: "atlas-part.csv", row: 3 }],
-          source_id: "P2",
-          name: "Shim ring",
-          result: "undecided",
-          needs,
-        },
-        {
-          rows: [4],
-          origins: [{ source: "atlas-part.csv", row: 4 }],
-          source_id: "P3",
-          name: "Baffle clip",
-          result: "error",
-          reason: { code: "missing_cost" },
-        },
+      const unplaced = { code: "bin_unplaced", ...BLANK };
+      const cost = { code: "missing_cost" };
+      const nothing = planFiles([atlas()], site);
+      assert.deepEqual(nothing.outcomes.map(why), [
+        { code: "unit_missing" },
+        { code: "unit_missing" },
+        cost,
       ]);
-      assert.deepEqual(plan.records, []);
-      assert.deepEqual(plan.places, [
-        {
-          words: BLANK,
-          outcomes: [0, 1, 2],
-          state: "undecided",
-          problem: "blank",
-        },
-      ]);
+      const plan = planFiles([atlas("each")], site);
+      assert.deepEqual(plan.outcomes.map(why), [unplaced, unplaced, cost]);
+      assert.deepEqual(plan.outcomes[0], {
+        kind: "part",
+        rows: [2],
+        origins: [{ source: "atlas-part.csv", row: 2 }],
+        source_id: "P1",
+        name: "Coil seal",
+        result: "error",
+        reason: unplaced,
+        parent: null,
+        location: null,
+      });
+      // Both questions are ready at once, whichever is answered first.
+      for (const { parts, places, no_unit } of [nothing, plan]) {
+        assert.deepEqual(parts, []);
+        assert.equal(no_unit, 2);
+        assert.deepEqual(places, [
+          { ...BLANK, source: "atlas-part.csv", records: 3, target: null },
+        ]);
+      }
     });
 
   it("plans the reviewed bin and unit once for the group, and still holds the blank cost", () => {
-    const plan = planPartImport([atlas()], ONE_BIN, decide(MAIN));
+    const plan = planFiles([atlas("each")], ONE_BIN, choose(IN_A));
     assert.deepEqual(plan.outcomes.map(why), [
       "new",
       "new",
@@ -182,56 +187,57 @@ describe("a parts file with no decisions (#1482)", () => {
       manufacturer_part_number: null,
       stock_unit: "each",
     };
-    assert.deepEqual(plan.records, [
+    assert.deepEqual(plan.parts, [
       {
         ...details,
         outcome: 0,
         source_id: "P1",
         name: "Coil seal",
-        stock: { ...MAIN, quantity: 8, unit_cost: 2.5 },
+        stock: { bin_id: "bin-a", quantity: 8, unit_cost: 2.5 },
       },
       {
         ...details,
         outcome: 1,
         source_id: "P2",
         name: "Shim ring",
-        stock: { ...MAIN, quantity: 4, unit_cost: 0 },
+        stock: { bin_id: "bin-a", quantity: 4, unit_cost: 0 },
       },
     ]);
   });
 
   it("counts every row of a group left out as left out, not as an error", () => {
-    const plan = planPartImport([atlas()], ONE_BIN, decide("leave_out"));
-    assert.deepEqual(plan.outcomes.map(why), [
-      "left_out",
-      "left_out",
-      "left_out",
-    ]);
-    assert.deepEqual(plan.records, []);
-    assert.equal(plan.places[0]?.state, "left_out");
+    for (const unit of [undefined, "each", null]) {
+      const plan = planFiles([atlas(unit)], ONE_BIN, choose("left_out"));
+      assert.deepEqual(
+        plan.outcomes.map(({ result }) => result),
+        ["left_out", "left_out", "left_out"],
+      );
+      assert.deepEqual(plan.parts, []);
+      assert.equal(plan.places[0]?.target, "left_out");
+    }
   });
 });
 
 describe("placing opening stock (#1482)", () => {
   it("resolves only a storeroom and bin that exactly match one live bin", () => {
     const site: PartSite = {
+      ...EMPTY,
       bins: [
         bin("bin-a", "A-01"),
-        bin("bin-other", "A-01", "room-2", "Line store"),
-        bin("bin-twin-1", "T-01", "room-3", "Twin store"),
-        bin("bin-twin-2", "T-01", "room-4", "Twin store"),
+        bin("bin-other", "A-01", "Line store"),
+        bin("bin-twin-1", "T-01", "Twin store"),
+        bin("bin-twin-2", "T-01", "Twin store"),
       ],
-      taken: [],
     };
-    const cases: [string, string, unknown][] = [
-      [" Main store ", "A-01", "new"],
-      ["Line store", "A-01", "new"],
-      ["", "A-01", "storeroom_missing"],
-      ["Main store", "", "bin_missing"],
-      ["", "", "blank"],
-      ["main store", "A-01", "no_match"],
-      ["Main store", "A-1", "no_match"],
-      ["Twin store", "T-01", "ambiguous"],
+    const cases: [string, string, boolean][] = [
+      [" Main store ", "A-01", true],
+      ["Line store", "A-01", true],
+      ["", "A-01", false],
+      ["Main store", "", false],
+      ["", "", false],
+      ["main store", "A-01", false],
+      ["Main store", "A-1", false],
+      ["Twin store", "T-01", false],
     ];
     const plan = planRows(
       cases.map(([Storeroom, Bin], i) => ({
@@ -244,34 +250,30 @@ describe("placing opening stock (#1482)", () => {
     );
     assert.deepEqual(
       plan.outcomes.map(why),
-      cases.map(([, , expected]) =>
-        expected === "new"
-          ? expected
-          : [{ code: "cant_place", problem: expected }],
+      cases.map(([storeroom, bin, placed]) =>
+        placed ? "new" : { code: "bin_unplaced", storeroom, bin },
       ),
     );
     assert.deepEqual(
-      plan.records.map(({ stock }) => stock?.bin_id),
+      plan.parts.map(({ stock }) => stock?.bin_id),
       ["bin-a", "bin-other"],
     );
   });
 
-  it("refuses a chosen bin the site doesn't hold in that storeroom, and never swaps in another", () => {
-    for (const choice of [
-      { ...MAIN, bin_id: "bin-gone" },
-      { ...MAIN, storeroom_id: "room-2" },
-    ])
-      for (const words of [BLANK, { storeroom: "Main store", bin: "A-01" }]) {
-        const plan = planRows(
-          [{ ...GOOD, Storeroom: words.storeroom, Bin: words.bin }],
-          ONE_BIN,
-          decide(choice, "each", words),
-        );
-        assert.deepEqual(why(plan.outcomes[0]), [
-          { code: "cant_place", problem: "choice_refused" },
-        ]);
-        assert.deepEqual(plan.records, []);
-      }
+  it("asks again when a chosen bin is gone, and never swaps in another", () => {
+    for (const words of [BLANK, { storeroom: "Main store", bin: "A-01" }]) {
+      const plan = planFiles(
+        [source([{ ...GOOD, Storeroom: words.storeroom, Bin: words.bin }])],
+        ONE_BIN,
+        choose({ id: "bin-gone" }, words),
+      );
+      assert.deepEqual(why(plan.outcomes[0]), {
+        code: "bin_unplaced",
+        ...words,
+      });
+      assert.equal(plan.places[0]?.target, null);
+      assert.deepEqual(plan.parts, []);
+    }
   });
 
   it("asks once for each distinct place, across files, and one open group blocks nothing else", () => {
@@ -281,23 +283,17 @@ describe("placing opening stock (#1482)", () => {
       source([GOOD, { ...lost, ID: "P2" }], "a.csv"),
       source([{ ...lost, ID: "P3" }], "b.csv"),
     ];
-    const open = planPartImport(files, ONE_BIN, UNDECIDED);
+    const open = planFiles(files, ONE_BIN);
     assert.deepEqual(
       open.outcomes.map(({ result }) => result),
-      ["new", "undecided", "undecided"],
+      ["new", "error", "error"],
     );
     assert.deepEqual(open.places, [
-      {
-        words: { storeroom: "Main store", bin: "A-01" },
-        outcomes: [0],
-        state: "placed",
-        place: MAIN,
-      },
-      { words: old, outcomes: [1, 2], state: "undecided", problem: "no_match" },
+      { ...old, source: "a.csv", records: 2, target: null },
     ]);
-    const settled = planPartImport(files, ONE_BIN, decide(MAIN, null, old));
+    const settled = planFiles(files, ONE_BIN, choose(IN_A, old));
     assert.deepEqual(
-      settled.records.map(({ stock }) => stock?.bin_id),
+      settled.parts.map(({ stock }) => stock?.bin_id),
       ["bin-a", "bin-a", "bin-a"],
     );
   });
@@ -311,7 +307,7 @@ describe("placing opening stock (#1482)", () => {
     ]);
     assert.deepEqual(plan.outcomes.map(why), ["new", "new", "new"]);
     assert.deepEqual(
-      plan.records.map(({ stock }) => stock),
+      plan.parts.map(({ stock }) => stock),
       [null, null, null],
     );
     assert.deepEqual(plan.places, []);
@@ -375,41 +371,72 @@ describe("a part's own cells (#1482)", () => {
       { ...GOOD, Unit: "metre" },
       { ...GOOD, ID: "P2", Unit: "" },
     ];
-    const units = (stock_unit: string | null) => {
-      const plan = planRows(rows, ONE_BIN, { places: new Map(), stock_unit });
-      return [plan.records.map((r) => r.stock_unit), why(plan.outcomes[1])];
+    const units = (stock_unit?: string | null) => {
+      const plan = planFiles([source(rows, "", 2, stock_unit)], ONE_BIN);
+      assert.equal(plan.no_unit, 1);
+      return [plan.parts.map((r) => r.stock_unit), why(plan.outcomes[1])];
     };
-    assert.deepEqual(units(null), [
-      ["metre"],
-      [{ code: "stock_unit", problem: "missing" }],
+    assert.deepEqual(units(), [["metre"], { code: "unit_missing" }]);
+    assert.deepEqual(units("box"), [["metre", "box"], "new"]);
+    assert.deepEqual(units(null), [["metre"], { code: "left_out" }]);
+  });
+
+  it("applies a confirmed match to a unit, a storeroom and a bin", () => {
+    const file = source([
+      { ...GOOD, Unit: "EA", Storeroom: "Store", Bin: "1" },
+      { ...GOOD, ID: "P2", Unit: "odd" },
+      { ...GOOD, ID: "P3", Bin: "junk" },
+      { ...GOOD, ID: "P4", Unit: "unread" },
     ]);
-    assert.deepEqual(units(" box "), [["metre", "box"], "new"]);
-    for (const bad of ["  ", "x".repeat(61)])
-      assert.deepEqual(units(bad), [
-        ["metre"],
-        [{ code: "stock_unit", problem: "choice_refused" }],
-      ]);
+    const rule = (
+      field: ImportMapping["columns"][number],
+      ...to: [string, string | null][]
+    ) => ({
+      column: MAPPING.columns.indexOf(field),
+      matches: to.map(([from, to]) => ({ from, to })),
+    });
+    file.mapping = {
+      ...MAPPING,
+      rules: [
+        rule("stock_unit", ["EA", "each"], ["odd", null], ["each", "each"]),
+        rule(
+          "storeroom",
+          ["Store", "Main store"],
+          ["Main store", "Main store"],
+        ),
+        rule("bin", ["1", "A-01"], ["A-01", "A-01"], ["junk", null]),
+      ],
+    };
+    const plan = planFiles([file], ONE_BIN);
+    assert.deepEqual(plan.outcomes.map(why), [
+      "new",
+      { code: "left_out", value: "odd" },
+      { code: "left_out", value: "junk" },
+      { code: "unplaced", value: "unread" },
+    ]);
+    assert.deepEqual(
+      plan.parts.map((p) => [p.stock_unit, p.stock?.bin_id]),
+      [["each", "bin-a"]],
+    );
   });
 
   it("refuses cells past the last column", () => {
     const long = source([GOOD]);
     long.table.rows[0]?.cells.push("stray");
-    assert.deepEqual(
-      why(planPartImport([long], ONE_BIN, UNDECIDED).outcomes[0]),
-      { code: "extra_cells" },
-    );
+    assert.deepEqual(why(planFiles([long], ONE_BIN).outcomes[0]), {
+      code: "extra_cells",
+    });
   });
 });
 
 describe("source IDs (#1482)", () => {
   it("takes identical rows as one record, and errors rows that differ, naming every row", () => {
-    const plan = planPartImport(
+    const plan = planFiles(
       [
         source([GOOD, { ...GOOD, ID: "P2" }], "a.csv"),
         source([GOOD, { ...GOOD, ID: "P2", Quantity: "9" }], "b.csv", 7),
       ],
       ONE_BIN,
-      UNDECIDED,
     );
     const from = (a: number, b: number) => [
       { source: "a.csv", row: a },
@@ -426,7 +453,7 @@ describe("source IDs (#1482)", () => {
       "new",
       { code: "rows_differ", rows: [3, 8], origins: from(3, 8) },
     ]);
-    assert.equal(plan.records.length, 1);
+    assert.equal(plan.parts.length, 1);
   });
 
   it("errors a missing ID when a column identifies each part", () => {
@@ -438,11 +465,11 @@ describe("source IDs (#1482)", () => {
   it("plans every row of a file with no identifying column as its own part, stock included", () => {
     const file = source([{ ...GOOD, Quantity: "" }, GOOD, GOOD]);
     file.mapping = { ...MAPPING, identify: null };
-    const plan = planPartImport([file], ONE_BIN, UNDECIDED);
+    const plan = planFiles([file], ONE_BIN);
     assert.deepEqual(plan.outcomes.map(why), ["new", "new", "new"]);
-    const stock = { ...MAIN, quantity: 8, unit_cost: 2.5 };
+    const stock = { bin_id: "bin-a", quantity: 8, unit_cost: 2.5 };
     assert.deepEqual(
-      plan.records.map((r) => [r.source_id, r.stock]),
+      plan.parts.map((r) => [r.source_id, r.stock]),
       [
         [null, null],
         [null, stock],
@@ -452,22 +479,26 @@ describe("source IDs (#1482)", () => {
   });
 
   it("trusts only an earlier import to say which part an ID means, and never plans a used ID as new", () => {
-    const use = (
-      source_id: string,
-      part_id: string,
-      origin: "import" | "opening",
-    ) => ({ source_id, part_id, origin });
+    const known = (id: string, ...source_ids: string[]) =>
+      sitePart(id, { source_ids });
+    const booked = (source_id: string, id: string) => ({
+      source_id,
+      id,
+      code: `PRT-${id}`,
+    });
     const site: PartSite = {
       ...ONE_BIN,
-      taken: [
-        use("IMPORTED", "part-1", "import"),
-        use("BOOKED", "part-2", "opening"),
-        use("BOTH", "part-3", "opening"),
-        use("BOTH", "part-3", "import"),
-        use("APART", "part-4", "import"),
-        use("APART", "part-5", "opening"),
-        use("TWICE", "part-6", "import"),
-        use("TWICE", "part-7", "import"),
+      parts: [
+        known("1", "IMPORTED"),
+        known("3", "BOTH"),
+        known("4", "APART"),
+        known("6", "TWICE"),
+        known("7", "TWICE"),
+      ],
+      booked: [
+        booked("BOOKED", "2"),
+        booked("BOTH", "3"),
+        booked("APART", "5"),
       ],
     };
     const used = { ...GOOD, Cost: "", Bin: "" };
@@ -481,27 +512,57 @@ describe("source IDs (#1482)", () => {
       ],
       site,
     );
+    const codes = (...ids: string[]) =>
+      ids.map((id) => ({ by: "code", value: `PRT-${id}` }));
+    assert.deepEqual(plan.outcomes.map(why), [
+      "no_change",
+      { code: "source_id_booked", matches: codes("2") },
+      "no_change",
+      { code: "source_id_ambiguous", matches: codes("4", "5") },
+      { code: "source_id_ambiguous", matches: codes("6", "7") },
+      "new",
+    ]);
+    assert.deepEqual(plan.existing.slice(0, 3), ["1", null, "3"]);
     assert.deepEqual(
-      plan.outcomes.map((o) =>
-        o.result === "already_here" ? [o.result, o.part_id] : why(o),
-      ),
-      [
-        ["already_here", "part-1"],
-        { code: "source_id_booked", part_id: "part-2" },
-        ["already_here", "part-3"],
-        { code: "source_id_ambiguous", part_ids: ["part-4", "part-5"] },
-        { code: "source_id_ambiguous", part_ids: ["part-6", "part-7"] },
-        "new",
-      ],
-    );
-    assert.deepEqual(
-      plan.records.map((r) => r.source_id),
+      plan.parts.map((r) => r.source_id),
       ["FREE"],
     );
-    assert.deepEqual(
-      plan.places.flatMap((g) => g.outcomes),
-      [5],
+    assert.deepEqual(plan.places, []);
+  });
+
+  it("keeps a known part's own values, says what differs and never its stock, cost or bin", () => {
+    const site: PartSite = {
+      ...ONE_BIN,
+      parts: [
+        sitePart("1", { source_ids: ["P1"], manufacturer: "Example Seals" }),
+        sitePart("2", { source_ids: ["P2"] }),
+      ],
+    };
+    const plan = planRows(
+      [
+        { ...GOOD, Name: "Coil ring", Unit: "box", Quantity: "99" },
+        {
+          ID: "P2",
+          Name: "Coil seal",
+          Quantity: "many",
+          Storeroom: "Nowhere",
+        },
+      ],
+      site,
     );
+    assert.deepEqual(plan.outcomes.map(why), [
+      {
+        code: "differs",
+        differences: [
+          { field: "name", hum: "Coil seal", file: "Coil ring" },
+          { field: "manufacturer", hum: "Example Seals", file: null },
+          { field: "stock_unit", hum: "each", file: "box" },
+        ],
+      },
+      "no_change",
+    ]);
+    assert.equal(plan.outcomes[0]?.result, "skipped");
+    assert.deepEqual([plan.parts, plan.places, plan.no_unit], [[], [], 0]);
   });
 
   it("gives every row exactly one outcome", () => {
@@ -514,17 +575,14 @@ describe("source IDs (#1482)", () => {
       { ...GOOD, ID: "P4" },
       { ...GOOD, ID: "P5", Storeroom: "Old shed" },
     ];
-    const plan = planRows(
-      rows,
-      {
-        ...ONE_BIN,
-        taken: [{ source_id: "P4", part_id: "part-4", origin: "import" }],
-      },
-      decide("leave_out", null, { storeroom: "Old shed", bin: "A-01" }),
+    const plan = planFiles(
+      [source(rows)],
+      { ...ONE_BIN, parts: [sitePart("4", { source_ids: ["P4"] })] },
+      choose("left_out", { storeroom: "Old shed", bin: "A-01" }),
     );
     assert.deepEqual(
       plan.outcomes.map(({ result }) => result),
-      ["new", "error", "undecided", "error", "already_here", "left_out"],
+      ["new", "error", "error", "error", "no_change", "left_out"],
     );
     assert.deepEqual(
       plan.outcomes.flatMap((o) => o.rows).sort((a, b) => a - b),

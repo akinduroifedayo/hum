@@ -5,31 +5,34 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import {
   type ActorTx,
   createRecord,
+  type RecordFields,
   removeRecord,
   type Site,
   setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
-import { type ImportTable, readImportCsv } from "@hum/session";
+import {
+  type BinWords,
+  type ImportBinChoice,
+  type ImportDependentKind,
+  type ImportField,
+  type ImportKind,
+  type ImportPreview,
+  type ImportReport,
+  type ImportUndo,
+  parseImportPreview,
+  parseImportReport,
+  parseImportUndo,
+} from "@hum/session";
 import type { Pool } from "pg";
-import { type HeldRoles, rolesAt } from "../src/access.ts";
 import {
-  type Place,
-  type PlannedPart,
-  placeKey,
-  planPartImport,
-} from "../src/import-parts.ts";
-import {
-  PART_DEPENDENTS,
-  type PartImportRefusal,
-  PartImportRefused,
-  previewPartImportUndo,
+  lockCreated,
+  planUndo,
   type RemovedRecord,
-  readPartSite,
-  undoPartImport,
-  writePartImport,
-} from "../src/import-parts-store.ts";
+  UndoRefused,
+  writeUndo,
+} from "../src/import-undo.ts";
 import { createOpeningBalancesService } from "../src/opening-balances.ts";
 import { parsePartMovement } from "../src/part-movement-input.ts";
 import {
@@ -41,49 +44,188 @@ import { stockLedger } from "../src/stock-ledger.ts";
 import { cancelWorkOrder, insertWorkOrder } from "../src/work-orders.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
-// #1482: a planned parts import, written and undone against real PostgreSQL.
+// #1482: parts in the guided import, through its routes, against real PostgreSQL.
+
+type Headers = Record<string, string>;
+type Sent = Record<string, unknown>;
+type Answered = { status: number; body: unknown };
+type Bins = readonly ImportBinChoice[];
 
 const FILE = "atlas-part.csv";
-const ADMIN: HeldRoles = { company: "Admin", site: [] };
-
-const atlas = readImportCsv(
-  readFileSync(new URL(`./import-fixtures/${FILE}`, import.meta.url)),
-) as ImportTable;
-const FIELDS = {
+const ATLAS = readFileSync(
+  new URL(`./import-fixtures/${FILE}`, import.meta.url),
+  "utf8",
+);
+const BLANK: BinWords = { storeroom: "", bin: "" };
+const HEADS: Partial<Record<string, ImportField>> = {
   Name: "name",
+  Parent: "parent",
+  Location: "location",
+  Description: "description",
+  Maker: "manufacturer",
+  Unit: "stock_unit",
+  Storeroom: "storeroom",
+  Bin: "bin",
   Quantity: "quantity",
   Cost: "unit_cost",
-} as const;
-
-const refusedWith = (code: PartImportRefusal["code"]) => (err: unknown) =>
-  err instanceof PartImportRefused && err.refusal.code === code;
-
-const refusal = (expected: PartImportRefusal) => (err: unknown) => {
-  if (!(err instanceof PartImportRefused)) throw err;
-  assert.deepEqual(err.refusal, expected);
-  return true;
 };
 
-describe("writing and undoing a parts import (#1482)", () => {
+const errorOf = ({ body }: Answered) => {
+  assert.ok(typeof body === "object" && body !== null && "error" in body);
+  return body.error;
+};
+
+/** The new preview a refused import brings. */
+function changed(answer: Answered): ImportPreview {
+  assert.equal(answer.status, 409, JSON.stringify(answer.body));
+  assert.equal(errorOf(answer), "preview_changed");
+  return parseImportPreview((answer.body as Sent).preview);
+}
+
+const why = ({ outcomes }: ImportPreview | ImportReport) =>
+  outcomes.map((o) => o.reason?.code ?? o.result);
+
+/** What stops an undo: each kind and its records. */
+function blockers(undo: ImportUndo) {
+  assert.equal(undo.state, "blocked", JSON.stringify(undo));
+  return undo.state === "blocked"
+    ? undo.dependents.map((d) => [d.kind, d.records.map((r) => r.id)])
+    : [];
+}
+
+const refusal =
+  (expected: (refusal: UndoRefused["refusal"]) => void) => (err: unknown) => {
+    if (!(err instanceof UndoRefused)) throw err;
+    expected(err.refusal);
+    return true;
+  };
+const notFromBatch = (...records: RemovedRecord[]) =>
+  refusal((r) => assert.deepEqual(r, { code: "not_from_batch", records }));
+
+describe("parts in the guided import (#1482)", () => {
   let h: SyncHarness;
   let importer: string;
+  let ada: Headers;
   let site: Site;
-  let place: Place;
+  let bin: string;
 
-  /** Every row and count an import or its undo could change here. */
-  const state = async () =>
-    (
-      await h.pool.query(
-        `SELECT
-          (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM part t WHERE site_id = $1) AS parts,
-          (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM part_bin t WHERE site_id = $1) AS bins,
-          (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM part_site_cost t WHERE site_id = $1) AS books,
-          (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM part_opening_balance t WHERE site_id = $1) AS openings,
-          (SELECT count(*) FROM hum_event) AS events,
-          (SELECT count(*) FROM audit_entry WHERE site_id = $1) AS audit`,
-        [site.id],
-      )
-    ).rows[0];
+  async function call(
+    method: string,
+    path: string,
+    body?: Sent,
+    who = ada,
+  ): Promise<Answered> {
+    const res = await h.app.request(`http://hum.test/api/sites/${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...who },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    return {
+      status: res.status,
+      body: res.headers.get("content-type")?.includes("json")
+        ? JSON.parse(text)
+        : text,
+    };
+  }
+
+  /** One CSV file as one kind, every known heading mapped. */
+  function file(
+    kind: ImportKind,
+    csv: string,
+    {
+      name = `${kind}s.csv`,
+      unit,
+      bins,
+      identify = "ID",
+    }: {
+      name?: string;
+      unit?: string | null;
+      bins?: Bins;
+      identify?: string | null;
+    } = {},
+  ) {
+    const heads = csv.split(/\r?\n/)[0]?.split(",") ?? [];
+    // Only what this kind can hold: every kind has a name.
+    const takes = (field: ImportField | undefined) =>
+      kind === "part"
+        ? field !== "parent" && field !== "location"
+        : kind === "asset"
+          ? ["name", "parent", "location"].includes(field ?? "")
+          : ["name", "parent"].includes(field ?? "");
+    return {
+      file_name: name,
+      file: Buffer.from(csv).toString("base64"),
+      sources: [
+        {
+          sheet: null,
+          header_row: 1,
+          mappings: [
+            {
+              kind,
+              columns: heads.map((head) =>
+                takes(HEADS[head]) ? (HEADS[head] ?? null) : null,
+              ),
+              identify: identify === null ? null : heads.indexOf(identify),
+              ...(unit === undefined ? {} : { stock_unit: unit }),
+            },
+          ],
+          ...(bins && { bins }),
+        },
+      ],
+    };
+  }
+
+  const inBin = (id = bin, words = BLANK): Bins => [
+    { ...words, target: { id } },
+  ];
+  /** The parts file with both questions answered. */
+  const answered = (csv = ATLAS, more: Parameters<typeof file>[2] = {}) => ({
+    files: [
+      file("part", csv, { name: FILE, unit: "each", bins: inBin(), ...more }),
+    ],
+  });
+
+  const preview = async (send: Sent, at = site.id): Promise<ImportPreview> => {
+    const res = await call("POST", `${at}/imports/preview`, send);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseImportPreview(res.body);
+  };
+  const confirm = (
+    send: Sent,
+    digest: string,
+    { id = randomUUID() as string, who = ada, at = site.id } = {},
+  ) => call("POST", `${at}/imports`, { ...send, id, digest }, who);
+
+  async function load(send: Sent): Promise<ImportReport> {
+    const res = await confirm(send, (await preview(send)).digest);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return parseImportReport(res.body);
+  }
+
+  const undoPath = (id: string, at = site.id) => `${at}/imports/${id}/undo`;
+  const look = async (id: string): Promise<ImportUndo> => {
+    const res = await call("GET", undoPath(id));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseImportUndo(res.body);
+  };
+  const digestOf = (undo: ImportUndo) => {
+    assert.equal(undo.state, "ready", JSON.stringify(undo));
+    return undo.state === "ready" ? undo.digest : "";
+  };
+  const sendUndo = (id: string, digest: string, who = ada) =>
+    call("POST", undoPath(id), { digest }, who);
+  /** What a refused undo answers: what undoing it would do now. */
+  const refusedUndo = (answer: Answered): ImportUndo => {
+    assert.equal(answer.status, 409, JSON.stringify(answer.body));
+    assert.equal(errorOf(answer), "undo_changed");
+    return parseImportUndo((answer.body as Sent).undo);
+  };
+  async function undone(id: string): Promise<ImportReport> {
+    const res = await sendUndo(id, digestOf(await look(id)));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseImportReport(res.body);
+  }
 
   /** The live stock at the site, as a storekeeper would list it. */
   const stock = async () =>
@@ -100,46 +242,25 @@ describe("writing and undoing a parts import (#1482)", () => {
       )
     ).rows;
 
-  const newBin = (siteId: string) =>
-    withActor(h.pool, h.admin, async (tx): Promise<Place> => {
-      const room = await createRecord(tx, "storeroom", {
+  const newBin = (siteId: string, name = "A-01", room?: string) =>
+    withActor(h.pool, h.admin, async (tx) => {
+      const storeroom_id =
+        room ??
+        (
+          await createRecord(tx, "storeroom", {
+            site_id: siteId,
+            name: "Main store",
+          })
+        ).id;
+      const made = await createRecord(tx, "storeroom_bin", {
         site_id: siteId,
-        name: "Main store",
+        storeroom_id,
+        name,
       });
-      const bin = await createRecord(tx, "storeroom_bin", {
-        site_id: siteId,
-        storeroom_id: room.id,
-        name: "A-01",
-      });
-      return { storeroom_id: room.id, bin_id: bin.id };
+      return { id: made.id, room: storeroom_id };
     });
 
-  const plan = async (choice: Place | null, table = atlas) =>
-    planPartImport(
-      [
-        {
-          name: FILE,
-          table,
-          mapping: {
-            columns: table.headers.map(
-              (header) => FIELDS[header as keyof typeof FIELDS] ?? null,
-            ),
-            identify: table.headers.includes("ID")
-              ? table.headers.indexOf("ID")
-              : null,
-          },
-        },
-      ],
-      await readPartSite(h.appPool, site.id),
-      {
-        places: new Map(
-          choice ? [[placeKey({ storeroom: "", bin: "" }), choice]] : [],
-        ),
-        stock_unit: choice && "each",
-      },
-    );
-
-  /** Runs one step of the import as the Admin, attributed to its batch. */
+  /** Runs one step as the Admin, attributed to an import's batch. */
   const asImport = <T>(
     batchId: string,
     step: (tx: ActorTx) => Promise<T>,
@@ -159,11 +280,6 @@ describe("writing and undoing a parts import (#1482)", () => {
       return step(tx);
     });
 
-  const write = (batchId: string, records: readonly PlannedPart[]) =>
-    asImport(batchId, (tx) =>
-      writePartImport(tx, ADMIN, site.id, batchId, records),
-    );
-
   /** Stands in for the import's common writer: removes what is still there. */
   async function removeListed(tx: ActorTx, listed: readonly RemovedRecord[]) {
     for (const { table, id } of listed) {
@@ -181,23 +297,6 @@ describe("writing and undoing a parts import (#1482)", () => {
         await tx.client.query(`ALTER TABLE work_order ENABLE ${rule}`);
     }
   }
-  const undo = (
-    batchId: string,
-    partIds: readonly string[],
-    removing: readonly RemovedRecord[] = [],
-    removeOthers = (tx: ActorTx) => removeListed(tx, removing),
-  ) =>
-    asImport(
-      batchId,
-      (tx) =>
-        undoPartImport(tx, ADMIN, site.id, { batchId, partIds, removing }, () =>
-          removeOthers(tx),
-        ),
-      removing.length ? h.pool : h.appPool,
-    );
-  const neverCalled = async () => assert.fail("removeOthers was called");
-  const nothingElse = async () => {};
-
   /** A digest of every table, so nothing can change unseen. */
   async function everything() {
     const tables = await h.pool.query<{ name: string }>(
@@ -298,21 +397,6 @@ describe("writing and undoing a parts import (#1482)", () => {
     return { table: "work_order", id };
   }
 
-  /** One batch with two parts, a PM listing the first and an order planning it. */
-  async function mixed() {
-    const batch = await imported();
-    const made = await asImport(batch.batchId, async (tx) => {
-      const asset = await newAsset(tx);
-      const pm = await newPm(tx, asset.id, [batch.first]);
-      return {
-        asset: asset.id,
-        pm,
-        order: await newOrder(tx, asset.id, pm.id, [batch.first]),
-      };
-    });
-    return { ...batch, ...made, removing: [made.pm, made.order] };
-  }
-
   /** A PM the Admin makes on the PM screen. */
   const personsPm = (
     assetId: string,
@@ -338,40 +422,6 @@ describe("writing and undoing a parts import (#1482)", () => {
     assert.ok("pm" in saved, JSON.stringify(saved));
     return { table: "pm" as const, id: saved.pm.id };
   };
-
-  const link = (part_id: string, { table, id }: RemovedRecord) => ({
-    part_id,
-    kind: table,
-    table,
-    record_ids: [id],
-  });
-
-  async function imported(sourceIds?: readonly string[]) {
-    const batchId = randomUUID();
-    const table = sourceIds && {
-      ...atlas,
-      rows: atlas.rows.slice(0, sourceIds.length).map((row, i) => ({
-        ...row,
-        cells: row.cells.with(atlas.headers.indexOf("ID"), sourceIds[i] ?? ""),
-      })),
-    };
-    const written = await write(batchId, (await plan(place, table)).records);
-    const ids = written.map(({ part_id }) => part_id);
-    const [first = "", second = ""] = ids;
-    const bins = await h.pool.query<{ id: string }>(
-      "SELECT id FROM part_bin WHERE part_id = $1",
-      [first],
-    );
-    return {
-      siteId: site.id,
-      batchId,
-      written,
-      ids,
-      first,
-      second,
-      bin: bins.rows[0]?.id ?? "",
-    };
-  }
 
   const issueFrom = (bin: string) => {
     const input = parsePartMovement(randomUUID(), {
@@ -402,79 +452,204 @@ describe("writing and undoing a parts import (#1482)", () => {
     assert.fail("never waited for the site's stock lock");
   }
 
+  /** The atlas file imported, and what its first part is. */
+  async function imported(csv = ATLAS) {
+    const report = await load(answered(csv));
+    const ids = report.outcomes.flatMap((o) => o.record_id ?? []);
+    const [first = "", second = ""] = ids;
+    const found = await h.pool.query<{ id: string }>(
+      "SELECT id FROM part_bin WHERE part_id = $1",
+      [first],
+    );
+    return {
+      batch: report.id,
+      report,
+      ids,
+      first,
+      second,
+      shelf: found.rows[0]?.id ?? "",
+    };
+  }
+
+  /**
+   * One batch with two parts, a PM listing the first and an order planning it.
+   * PMs and orders can't be imported yet, so the test makes them as the batch.
+   */
+  async function mixed() {
+    const batch = await imported();
+    const made = await asImport(batch.batch, async (tx) => {
+      const asset = await newAsset(tx);
+      const pm = await newPm(tx, asset.id, [batch.first]);
+      return {
+        asset: asset.id,
+        pm,
+        order: await newOrder(tx, asset.id, pm.id, [batch.first]),
+      };
+    });
+    return { ...batch, ...made, removing: [made.pm, made.order] };
+  }
+
+  /** The undo's own steps, inside a transaction the test holds open. */
+  async function undoIn(tx: ActorTx, batch: string) {
+    await lockCreated(tx, site.id, batch);
+    const plan = await planUndo(tx.client, site.id, batch);
+    assert.ok(plan?.undo.state === "ready");
+    await writeUndo(tx, site.id, batch, plan);
+  }
+
+  /** The undo as the owner of PMs or work orders calls it. */
+  const undoWith = (
+    batch: string,
+    removing: readonly RemovedRecord[],
+    removeOthers = (tx: ActorTx) => removeListed(tx, removing),
+  ) =>
+    asImport(
+      batch,
+      async (tx) => {
+        await lockCreated(tx, site.id, batch, removing);
+        const plan = await planUndo(tx.client, site.id, batch, removing);
+        assert.ok(plan);
+        if (plan.undo.state === "ready")
+          await writeUndo(tx, site.id, batch, plan, () => removeOthers(tx));
+        return plan.undo;
+      },
+      h.pool,
+    );
+  const neverCalled = async () => assert.fail("removeOthers was called");
+
+  const ledger = async (at = site.id) => {
+    const list = await createOpeningBalancesService({ pool: h.appPool }).list(
+      importer,
+      at,
+    );
+    assert.ok(!("error" in list));
+    return list;
+  };
+
   before(async () => {
     h = await startSyncHarness();
     importer = await h.person("Example Importer", "Admin");
+    ada = h.bearer((await h.signIn(importer)).token);
   });
   after(() => h.close());
   beforeEach(async () => {
     site = await h.createSite("North Mill", [importer], ["Storekeeper"]);
-    place = await newBin(site.id);
+    bin = (await newBin(site.id)).id;
   });
 
-  it("writes nothing from the parts file until someone decides, even with exactly one bin", async () => {
-    const untouched = await state();
-    const { outcomes, records } = await plan(null);
-    assert.deepEqual(
-      outcomes.map(({ result }) => result),
-      ["undecided", "undecided", "error"],
-    );
-    assert.deepEqual(await write(randomUUID(), records), []);
-    assert.deepEqual(await state(), untouched);
+  it("asks for the unit and the bin once each, even with exactly one bin, and saves nothing until told", async () => {
+    const untouched = await everything();
+    const seen = await preview({ files: [file("part", ATLAS)] });
+    assert.deepEqual(why(seen), [
+      "unit_missing",
+      "unit_missing",
+      "missing_cost",
+    ]);
+    assert.deepEqual(seen.parts, {
+      places: [{ ...BLANK, source: "parts.csv", records: 3, target: null }],
+      bins: [{ id: bin, name: "A-01", storeroom: "Main store" }],
+      no_unit: 2,
+    });
+    const withUnit = { files: [file("part", ATLAS, { unit: "each" })] };
+    const half = await preview(withUnit);
+    assert.deepEqual(why(half), [
+      "bin_unplaced",
+      "bin_unplaced",
+      "missing_cost",
+    ]);
+    const sent = await confirm(withUnit, half.digest);
+    assert.deepEqual([sent.status, errorOf(sent)], [409, "nothing_new"]);
+    assert.deepEqual(await everything(), untouched);
   });
 
-  it("creates the parts with their stock in the reviewed bin, quietly and as the import", async () => {
-    const { events } = await state();
-    const { batchId, written } = await imported();
-    const entries = await h.pool.query(
-      "SELECT id, part_id, source_ref FROM part_opening_balance WHERE site_id = $1 ORDER BY source_ref",
-      [site.id],
+  it("says there is nowhere to put stock at a site with no bins, and lets it be left out", async () => {
+    await withActor(h.pool, h.admin, (tx) =>
+      removeRecord(tx, "storeroom_bin", bin),
     );
+    const csv = `${ATLAS}P4,Sample gasket\n`;
     assert.deepEqual(
-      written,
-      entries.rows.map((e, outcome) => ({
-        outcome,
-        source_id: e.source_ref,
-        part_id: e.part_id,
-        entry_id: e.id,
-      })),
+      (await preview({ files: [file("part", csv)] })).parts?.bins,
+      [],
     );
-    const row = { stock_unit: "each", batch_id: batchId };
+    const report = await load(
+      answered(csv, { bins: [{ ...BLANK, target: "left_out" }] }),
+    );
+    assert.deepEqual(why(report), ["left_out", "left_out", "left_out", "new"]);
+    assert.deepEqual(
+      (await stock()).map(({ name, on_hand }) => [name, on_hand]),
+      [["Sample gasket", null]],
+    );
+  });
+
+  it("brings the parts file in: 8 at 2.50, 4 at 0, and the blank cost held", async () => {
+    const events = async () =>
+      (await h.pool.query("SELECT count(*) FROM hum_event")).rows[0];
+    const quiet = await events();
+    const send = answered();
+    const report = await load(send);
+    const row = { stock_unit: "each", batch_id: report.id };
     assert.deepEqual(await stock(), [
       { ...row, name: "Coil seal", on_hand: 8, value: 20, source_ref: "P1" },
       { ...row, name: "Shim ring", on_hand: 4, value: 0, source_ref: "P2" },
     ]);
-    assert.equal((await state()).events, events);
+    assert.deepEqual(why(report), ["new", "new", "missing_cost"]);
+    assert.deepEqual(report.counts, {
+      new: 2,
+      no_change: 0,
+      skipped: 0,
+      left_out: 0,
+      error: 1,
+    });
+    assert.deepEqual(
+      report.outcomes.map((o) => [o.kind, !!o.record_id, !!o.code]),
+      [
+        ["part", true, true],
+        ["part", true, true],
+        ["part", false, false],
+      ],
+    );
+    assert.match(report.outcomes[0]?.code ?? "", /^PRT-\d+$/);
+    assert.deepEqual(report.outcomes[2]?.cells?.[0]?.slice(0, 3), [
+      "P3",
+      "Baffle clip",
+      "",
+    ]);
+    assert.deepEqual(report.sources?.[0]?.bins, inBin());
+    assert.equal(report.sources?.[0]?.mapping?.stock_unit, "each");
+    const again = await call("GET", `${site.id}/imports/${report.id}`);
+    assert.deepEqual(parseImportReport(again.body), report);
+
+    assert.deepEqual(await events(), quiet);
     const audit = await h.pool.query(
-      `SELECT DISTINCT source, source_id::text, actor_role FROM audit_entry
-       WHERE site_id = $1 AND created_by = $2`,
+      `SELECT DISTINCT source, source_id::text, source_name, actor_role, source_by_role
+       FROM audit_entry WHERE site_id = $1 AND created_by = $2`,
       [site.id, importer],
     );
     assert.deepEqual(audit.rows, [
-      { source: "import", source_id: batchId, actor_role: "Admin" },
+      {
+        source: "import",
+        source_id: report.id,
+        source_name: FILE,
+        actor_role: "Admin",
+        source_by_role: "Admin",
+      },
     ]);
   });
 
-  it("creates a part with no opening stock and no entry", async () => {
-    const batchId = randomUUID();
-    const table: ImportTable = {
-      headers: ["ID", "Name", "Quantity", "Cost"],
-      header_row: 1,
-      rows: [
-        { row: 2, cells: ["S1", "Sample gasket", "0", ""] },
-        // The largest value one row can book.
-        { row: 3, cells: ["S2", "Sample washer", "999999999", "999.9999"] },
-        { row: 4, cells: ["S3", "Sample spring", "100000000", "10000"] },
-      ],
-    };
-    const { outcomes, records } = await plan(place, table);
-    assert.deepEqual(
-      outcomes.map(({ result }) => result),
-      ["new", "new", "error"],
+  it("tells a zero cost from none, and reads quantities up to what one row can book", async () => {
+    const report = await load(
+      answered(
+        "ID,Name,Quantity,Cost\nS1,Sample gasket,0,\nS2,Sample washer,999999999,999.9999\nS3,Sample spring,100000000,100000000\nS4,Sample pin,3,\nS5,Sample clip,-1,2\nS6,Sample nut,1,free\n",
+      ),
     );
-    const written = await write(batchId, records);
-    assert.equal(written[0]?.entry_id, null);
-    assert.ok(written[1]?.entry_id);
+    assert.deepEqual(why(report), [
+      "new",
+      "new",
+      "balance_out_of_range",
+      "missing_cost",
+      "invalid_quantity",
+      "invalid_cost",
+    ]);
     assert.deepEqual(
       (await stock()).map(({ name, on_hand }) => [name, on_hand]),
       [
@@ -482,90 +657,162 @@ describe("writing and undoing a parts import (#1482)", () => {
         ["Sample washer", 999999999],
       ],
     );
-    const ids = written.map(({ part_id }) => part_id);
-    assert.equal((await undo(batchId, ids)).result, "undone");
+    await undone(report.id);
     assert.deepEqual(await stock(), []);
   });
 
-  it("books each stocked row of a file with no IDs, and undoes them", async () => {
-    const batchId = randomUUID();
-    const row = ["Sample gasket", "8", "2.50"];
-    const { records } = await plan(place, {
-      headers: ["Name", "Quantity", "Cost"],
-      header_row: 1,
-      rows: [
-        { row: 2, cells: row },
-        { row: 3, cells: row },
-      ],
-    });
-    const written = await write(batchId, records);
-    assert.ok(written.every((w) => w.source_id === null && w.entry_id));
+  it("imports stock with no old number once, however often and at once it is sent", async () => {
+    const csv =
+      "Name,Quantity,Cost\nSample gasket,8,2.50\nSample gasket,8,2.50\n";
+    const send = answered(csv, { identify: null });
+    const { digest } = await preview(send);
+    const id = randomUUID();
+    const sent = await Promise.all(
+      [1, 2, 3].map(() => confirm(send, digest, { id })),
+    );
+    sent.push(await confirm(send, digest, { id }));
+    assert.deepEqual(
+      sent.map(({ status }) => status),
+      [201, 201, 201, 201],
+    );
+    for (const { body } of sent) assert.deepEqual(body, sent[0]?.body);
     const booked = {
       name: "Sample gasket",
       stock_unit: "each",
       on_hand: 8,
       value: 20,
       source_ref: null,
-      batch_id: batchId,
+      batch_id: id,
     };
     assert.deepEqual(await stock(), [booked, booked]);
-    const undone = await undo(
-      batchId,
-      written.map(({ part_id }) => part_id),
-    );
-    assert.equal(undone.result === "undone" && undone.part_ids.length, 2);
+    const later = await confirm(send, digest);
+    assert.equal(errorOf(later), "needs_identifying_column");
+    await undone(id);
     assert.deepEqual(await stock(), []);
   });
 
-  it("refuses a chosen bin that is deleted, or on another site", async () => {
-    const elsewhere = await newBin((await h.createSite("South Mill", [])).id);
-    const { records } = await plan(place);
-    await withActor(h.pool, h.admin, (tx) =>
-      removeRecord(tx, "storeroom_bin", place.bin_id),
-    );
-    const untouched = await state();
-    for (const choice of [place, elsewhere]) {
-      const planned = await plan(choice);
-      assert.deepEqual(planned.records, []);
-      assert.deepEqual(
-        planned.places.map((g) => g.state === "undecided" && g.problem),
-        ["choice_refused"],
-      );
-    }
-    for (const chosen of [place, elsewhere])
-      await assert.rejects(
-        write(
-          randomUUID(),
-          records.map((r) =>
-            r.stock ? { ...r, stock: { ...r.stock, ...chosen } } : r,
-          ),
-        ),
-        refusedWith("bin_gone"),
-      );
-    assert.deepEqual(await state(), untouched);
+  it("two different imports of one file at once bring it in once", async () => {
+    const send = answered();
+    const { digest } = await preview(send);
+    const both = await Promise.all([
+      confirm(send, digest),
+      confirm(send, digest),
+    ]);
+    assert.deepEqual(both.map(({ status }) => status).sort(), [201, 409]);
+    const lost = both.find(({ status }) => status === 409);
+    assert.ok(lost);
+    assert.deepEqual(why(changed(lost)), [
+      "no_change",
+      "no_change",
+      "missing_cost",
+    ]);
+    assert.equal((await stock()).length, 2);
   });
 
-  it("checks the plan only once it holds the site's stock lock", async () => {
-    const { records } = await plan(place);
-    const untouched = await state();
-    let writing: Promise<unknown> = Promise.resolve();
+  it("refuses a bin choice that isn't exact, repeats, fits no row or isn't this site's", async () => {
+    const elsewhere = await newBin((await h.createSite("South Mill", [])).id);
+    const target = { id: bin };
+    const cases: [string, unknown][] = [
+      ["another site's bin", [{ ...BLANK, target: { id: elsewhere.id } }]],
+      ["no bin at all", [{ ...BLANK, target: { id: randomUUID() } }]],
+      ["words no row has", [{ ...BLANK, bin: "Z", target }]],
+      ["a repeated group", [...inBin(), ...inBin()]],
+      ["an unknown key", [{ ...BLANK, target, name: "A-01" }]],
+      [
+        "an unknown key of the target",
+        [{ ...BLANK, target: { id: bin, row: 2 } }],
+      ],
+      ["a missing word", [{ storeroom: "", target }]],
+      ["untrimmed words", [{ storeroom: " ", bin: "", target }]],
+      ["not a list", { ...BLANK, target }],
+    ];
+    const untouched = await everything();
+    const first = file("part", ATLAS, { unit: "each" });
+    const [source] = first.sources;
+    const files = (more: Sent) => ({
+      files: [{ ...first, sources: [{ ...source, ...more }] }],
+    });
+    const { digest } = await preview(files({}));
+    const refusedSet = async (label: string, send: Sent) => {
+      for (const res of [
+        await call("POST", `${site.id}/imports/preview`, send),
+        await confirm(send, digest),
+      ])
+        assert.deepEqual(
+          [res.status, errorOf(res)],
+          [400, "bad_request"],
+          label,
+        );
+    };
+    for (const [label, bins] of cases) await refusedSet(label, files({ bins }));
+    await refusedSet("an unknown key of the source", files({ bin: target }));
+    // Repeated across two files, and with no parts file to belong to.
+    const other = file("part", ATLAS.replace(/^P/gm, "Q"), {
+      name: "more.csv",
+      unit: "each",
+      bins: inBin(),
+    });
+    await refusedSet("two files", { files: [...answered().files, other] });
+    const place = file("location", "ID,Name\nL1,Kiln Hall\n");
+    await refusedSet("no parts", {
+      files: [{ ...place, sources: [{ ...place.sources[0], bins: inBin() }] }],
+    });
+    for (const stock_unit of ["", " box", "x".repeat(61), 1])
+      await refusedSet(
+        `unit ${stock_unit}`,
+        files({ mappings: [{ ...source?.mappings[0], stock_unit }] }),
+      );
+    await refusedSet("a unit for assets", {
+      files: [
+        {
+          ...place,
+          sources: [
+            {
+              ...place.sources[0],
+              mappings: [
+                { ...place.sources[0]?.mappings[0], stock_unit: "each" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    // The one-file request came before parts.
+    await refusedSet("one file", {
+      file_name: FILE,
+      file: first.file,
+      mapping: source?.mappings[0],
+    });
+    assert.deepEqual(await everything(), untouched);
+  });
+
+  it("asks again when the chosen bin went, and checks only once it holds the stock lock", async () => {
+    const send = answered();
+    const { digest } = await preview(send);
+    let writing: Promise<Answered> | undefined;
     await withActor(h.pool, h.admin, async (tx) => {
       await stockLedger(tx).lockSites([site.id]);
-      await removeRecord(tx, "storeroom_bin", place.bin_id);
-      writing = write(randomUUID(), records);
+      await removeRecord(tx, "storeroom_bin", bin);
+      writing = confirm(send, digest);
       await queuedForStockLock(writing);
     });
-    await assert.rejects(writing, refusedWith("bin_gone"));
-    assert.deepEqual(
-      { ...(await state()), audit: 0 },
-      { ...untouched, audit: 0 },
-    );
+    assert.ok(writing);
+    const now = changed(await writing);
+    assert.deepEqual(why(now), [
+      "bin_unplaced",
+      "bin_unplaced",
+      "missing_cost",
+    ]);
+    assert.equal(now.parts?.places[0]?.target, null);
+    assert.deepEqual(await stock(), []);
+    assert.deepEqual(why(await preview(send)), why(now));
   });
 
-  it("leaves no part behind when an ID is booked between the plan and the write", async () => {
-    const { records } = await plan(place);
+  it("leaves no part behind when an old number is booked between the preview and the import", async () => {
+    const send = answered();
+    const { digest } = await preview(send);
     const earlier = await withActor(h.pool, h.admin, (tx) =>
-      createRecord(tx, "part", {
+      createRecord<RecordFields & { code: string }>(tx, "part", {
         organisation_id: site.organisation_id,
         site_id: site.id,
         name: "Drive belt",
@@ -579,207 +826,642 @@ describe("writing and undoing a parts import (#1482)", () => {
         {
           source_ref: "P2",
           part_id: earlier.id,
-          bin_id: place.bin_id,
+          bin_id: bin,
           quantity: 3,
           unit_cost: 10,
         },
       ],
     });
     assert.ok(!("error" in posted));
-    const untouched = await state();
-    await assert.rejects(
-      write(randomUUID(), records),
-      (err) =>
-        err instanceof PartImportRefused &&
-        assert.deepEqual(err.refusal, {
-          code: "source_id_taken",
-          source_ids: ["P2"],
-        }) === undefined,
-    );
-    assert.deepEqual(await state(), untouched);
+    const untouched = await everything();
+    const now = changed(await confirm(send, digest));
+    assert.deepEqual(await everything(), untouched);
+    assert.deepEqual(why(now), ["new", "source_id_booked", "missing_cost"]);
+    assert.deepEqual(now.outcomes[1]?.reason, {
+      code: "source_id_booked",
+      matches: [{ by: "code", value: earlier.code }],
+    });
+    // Changing the number in the file settles it.
+    assert.deepEqual(why(await load(answered(ATLAS.replace("P2", "P2-B")))), [
+      "new",
+      "new",
+      "missing_cost",
+    ]);
+  });
 
-    // Planned again, the booking alone doesn't prove the file means that part.
-    const again = await plan(place);
+  it("knows its parts by old number, keeps Hum's values, and never touches their stock or cost", async () => {
+    const { first } = await imported();
+    const held = await stock();
+    const csv = ATLAS.replace("Coil seal,2.50,,,,,8", "Coil ring,9,,,,,80");
+    const later = await load(answered(`${csv}P4,Sample gasket,1,,,,,2\n`));
+    assert.deepEqual(why(later), [
+      "differs",
+      "no_change",
+      "missing_cost",
+      "new",
+    ]);
+    assert.equal(later.outcomes[0]?.record_id, first);
+    assert.deepEqual(later.outcomes[0]?.reason, {
+      code: "differs",
+      differences: [{ field: "name", hum: "Coil seal", file: "Coil ring" }],
+    });
     assert.deepEqual(
-      again.outcomes.map((o) => (o.result === "error" ? o.reason : o.result)),
+      (await stock()).filter(({ batch_id }) => batch_id !== later.id),
+      held,
+    );
+    // Only what the later import made goes with it.
+    await undone(later.id);
+    assert.deepEqual(await stock(), held);
+  });
+
+  it("leaves nothing when it fails after booking: no parts, stock, batch, matches or audit", async () => {
+    const send = answered();
+    const { digest } = await preview(send);
+    await h.pool.query(`
+      CREATE FUNCTION test_fail() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF (SELECT count(*) FROM part_opening_balance WHERE site_id = NEW.site_id) = 2
+        THEN RAISE EXCEPTION 'failed after booking'; END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER test_fail BEFORE INSERT ON import_batch_row
+        FOR EACH ROW EXECUTE FUNCTION test_fail()`);
+    const body = { ...send, save: [{ sources: [FILE], name: "Atlas" }] };
+    try {
+      const untouched = await everything();
+      const res = await confirm(body, digest);
+      assert.equal(res.status, 500);
+      assert.deepEqual(await everything(), untouched);
+    } finally {
+      await h.pool.query(
+        "DROP TRIGGER test_fail ON import_batch_row; DROP FUNCTION test_fail()",
+      );
+    }
+    assert.equal((await confirm(body, digest)).status, 201);
+  });
+
+  it("lets a company or site Admin import and undo, and nobody else, whoever can book stock by hand", async () => {
+    const send = answered();
+    const { digest } = await preview(send);
+    const signedIn = async (roles: string[] | null) => {
+      const person = await h.person(`Example ${randomUUID()}`);
+      if (roles)
+        await withActor(h.pool, h.admin, (tx) =>
+          createRecord(tx, "site_member", {
+            site_id: site.id,
+            person_id: person,
+            roles,
+          }),
+        );
+      return h.bearer((await h.signIn(person)).token);
+    };
+    const own = await signedIn(["Technician", "Admin"]);
+    const keeper = await signedIn(["Storekeeper", "Manager"]);
+    const stranger = await signedIn(null);
+    const batch = await load(
+      answered("ID,Name\nZ1,Sample gasket\n", { bins: [] }),
+    );
+    const undoing = digestOf(await look(batch.id));
+    const settled = await stock();
+    for (const [who, status, error] of [
+      [keeper, 403, "role_refused"],
+      [stranger, 404, "not_found"],
+    ] as const)
+      for (const res of [
+        await call("POST", `${site.id}/imports/preview`, send, who),
+        await confirm(send, digest, { who }),
+        await call("GET", undoPath(batch.id), undefined, who),
+        await sendUndo(batch.id, undoing, who),
+      ])
+        assert.deepEqual([res.status, errorOf(res)], [status, error]);
+    assert.deepEqual(await stock(), settled);
+    await undone(batch.id);
+    const made = await confirm(send, (await preview(send)).digest, {
+      who: own,
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const { id } = parseImportReport(made.body);
+    const gone = await sendUndo(id, digestOf(await look(id)), own);
+    assert.equal(gone.status, 200, JSON.stringify(gone.body));
+    const roles = await h.pool.query(
+      `SELECT DISTINCT actor_role, actor_company_role, source_by_role
+       FROM audit_entry WHERE source_id = $1`,
+      [id],
+    );
+    assert.deepEqual(roles.rows, [
+      {
+        actor_role: "Admin",
+        actor_company_role: false,
+        source_by_role: "Admin",
+      },
+    ]);
+  });
+
+  it("saves the unit for the company, and never a bin, a storeroom or a choice of one", async () => {
+    const csv =
+      "ID,Name,Unit,Storeroom,Bin,Quantity,Cost\nP1,Coil seal,EA,Secret store,Secret bin,8,2\nP2,Shim ring,,Hidden room,H9,4,1\n";
+    const send = file("part", csv, {
+      name: FILE,
+      unit: "box",
+      bins: inBin(bin, { storeroom: "Hidden room", bin: "H9" }),
+    });
+    const rule = (column: number, from: string, to: string) => ({
+      column,
+      matches: [{ from, to }],
+    });
+    const mapping = {
+      ...send.sources[0]?.mappings[0],
+      rules: [
+        rule(2, "EA", "each"),
+        {
+          column: 3,
+          matches: [
+            { from: "Secret store", to: "Main store" },
+            { from: "Hidden room", to: "Hidden room" },
+          ],
+        },
+        {
+          column: 4,
+          matches: [
+            { from: "Secret bin", to: "A-01" },
+            { from: "H9", to: "H9" },
+          ],
+        },
+      ],
+    };
+    const files = [
+      { ...send, sources: [{ ...send.sources[0], mappings: [mapping] }] },
+    ];
+    const save = [{ sources: [FILE], name: "Parts layout" }];
+    const { digest } = await preview({ files });
+    const made = await confirm({ files, save }, digest);
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    assert.deepEqual(
+      (await stock()).map((s) => [s.name, s.stock_unit, s.on_hand]),
       [
-        "new",
-        { code: "source_id_booked", part_id: earlier.id },
-        { code: "missing_cost" },
+        ["Coil seal", "each", 8],
+        ["Shim ring", "box", 4],
       ],
     );
-    assert.deepEqual(
-      again.records.map((r) => r.source_id),
-      ["P1"],
-    );
-  });
 
-  it("knows a part by the ID an earlier import gave it, and won't write that ID again", async () => {
-    const fresh = await plan(place);
-    const { first, second } = await imported();
-    // Stands in for a batch: it can't hold the part kind before the wiring adds it.
-    await withActor(h.pool, h.admin, async (tx) => {
-      const batch = await createRecord(tx, "import_batch", {
-        site_id: site.id,
-        number: 1,
-        kind: "location",
-        file_name: FILE,
-        headers: "[]",
-        columns: "[]",
-        digest: "0".repeat(64),
-      });
-      await tx.client.query(
-        `INSERT INTO import_batch_row (site_id, batch_id, position, rows, source_id, name, result, record_id)
-         VALUES ($1, $2, 0, '[2]', 'OLD-1', 'Coil seal', 'new', $3),
-                ($1, $2, 1, '[3]', 'P1', 'Coil seal', 'new', $3)`,
-        [site.id, batch.id, first],
-      );
-    });
-    const { taken } = await readPartSite(h.appPool, site.id);
-    assert.deepEqual(taken, [
-      { source_id: "OLD-1", part_id: first, origin: "import" },
-      { source_id: "P1", part_id: first, origin: "import" },
-      { source_id: "P1", part_id: first, origin: "opening" },
-      { source_id: "P2", part_id: second, origin: "opening" },
+    const south = await h.createSite("South Mill", [importer]);
+    const theirs = await newBin(south.id, "S-77");
+    const listed = await call("GET", `${south.id}/import-matches`);
+    const [set] = listed.body as { name: string; mappings: unknown[] }[];
+    assert.equal(set?.name, "Parts layout");
+    assert.deepEqual(set?.mappings, [
+      {
+        kind: "part",
+        columns: mapping.columns,
+        identify: 0,
+        stock_unit: "box",
+        rules: [rule(2, "EA", "each")],
+      },
     ]);
-    const [again] = (await plan(place)).outcomes;
-    assert.equal(again?.result === "already_here" && again.part_id, first);
-
-    const untouched = await state();
-    await assert.rejects(
-      write(
-        randomUUID(),
-        fresh.records.map((r) => ({ ...r, source_id: "OLD-1" })),
-      ),
-      refusedWith("source_id_taken"),
+    const stored = await h.pool.query(
+      "SELECT to_jsonb(m)::text AS row FROM import_matches m WHERE name = 'Parts layout'",
     );
-    assert.deepEqual(await state(), untouched);
+    for (const text of [JSON.stringify(listed.body), stored.rows[0]?.row])
+      for (const word of [bin, "Secret", "Hidden", "Main store", "A-01", "H9"])
+        assert.ok(!text.includes(word), word);
+    // The other site sees its own bins alone, and is asked for each.
+    const there = await preview(
+      { files: [file("part", csv, { unit: "box" })] },
+      south.id,
+    );
+    assert.deepEqual(there.parts?.bins, [
+      { id: theirs.id, name: "S-77", storeroom: "Main store" },
+    ]);
+    assert.deepEqual(why(there), ["bin_unplaced", "bin_unplaced"]);
   });
 
-  it("throws when a row's stock isn't booked for the part just created", async () => {
-    const { records } = await plan(place);
-    const untouched = await state();
-    await assert.rejects(
-      write(randomUUID(), [...records, ...records]),
-      refusedWith("stock_not_booked"),
-    );
-    assert.deepEqual(await state(), untouched);
-  });
-
-  it("leaves nothing when the import fails after booking", async () => {
-    const { records } = await plan(place);
-    const untouched = await state();
-    const batchId = randomUUID();
-    await assert.rejects(
-      asImport(batchId, async (tx) => {
-        const written = await writePartImport(
-          tx,
-          ADMIN,
-          site.id,
-          batchId,
-          records,
-        );
-        assert.equal(written.length, 2);
-        throw new Error("failed after booking");
+  const PLANT = {
+    location: "ID,Name\nL1,Kiln Hall\n",
+    asset: "ID,Name,Location\nA1,Coil pump,Kiln Hall\n",
+  };
+  /** Three files, parts first, each its own source. */
+  const plant = () => ({
+    files: [
+      ...answered().files,
+      file("asset", PLANT.asset),
+      file("location", PLANT.location),
+      file("part", "ID,Name,Unit\nP8,Sample gasket,box\n", {
+        name: "more.csv",
       }),
-      /failed after booking/,
-    );
-    assert.deepEqual(await state(), untouched);
+    ],
   });
 
-  it("undoes untouched stock, keeps what the ledger recorded, and lets the file in again", async () => {
-    const { batchId, ids } = await imported();
-    const { events } = await state();
-    const undone = await undo(batchId, ids);
-    assert.deepEqual(undone, { result: "undone", part_ids: [...ids].sort() });
+  it("brings locations, assets and two parts files in as one, names each file, and undoes them as one", async () => {
+    const report = await load(plant());
+    assert.equal(report.counts.new, 5);
+    const audit = await h.pool.query(
+      `SELECT DISTINCT table_name, source_name FROM audit_entry
+       WHERE source_id = $1 AND action = 'create'
+         AND table_name IN ('location', 'asset', 'part', 'part_opening_balance')
+       ORDER BY 1, 2`,
+      [report.id],
+    );
+    assert.deepEqual(
+      audit.rows.map((r) => [r.table_name, r.source_name]),
+      [
+        ["asset", "assets.csv"],
+        ["location", "locations.csv"],
+        ["part", FILE],
+        ["part", "more.csv"],
+        ["part_opening_balance", FILE],
+      ],
+    );
+    const named = await h.pool.query(
+      `SELECT e.source_name FROM audit_entry e JOIN part p ON p.id = e.record_id
+       WHERE e.action = 'create' AND p.name = 'Sample gasket' AND e.source_id = $1`,
+      [report.id],
+    );
+    assert.deepEqual(named.rows, [{ source_name: "more.csv" }]);
+
+    const ready = await look(report.id);
+    assert.ok(ready.state === "ready");
+    assert.equal(ready.removed, 5);
+    assert.deepEqual(ready.by_kind, {
+      asset: 1,
+      location: 1,
+      part: 3,
+      kept_locations: 0,
+    });
+    // Something on the asset holds the parts and their stock too.
+    const asset = report.outcomes.find((o) => o.kind === "asset")?.record_id;
+    const pm = await savedPm(
+      asset ?? "",
+      report.outcomes.find((o) => o.source_id === "P8")?.record_id ?? "",
+    );
+    const held = await stock();
+    assert.deepEqual(
+      blockers(refusedUndo(await sendUndo(report.id, ready.digest))),
+      [["pm", [pm.id]]],
+    );
+    assert.deepEqual(await stock(), held);
+    await withActor(h.pool, h.admin, (tx) => removeListed(tx, [pm]));
+
+    await undone(report.id);
     assert.deepEqual(await stock(), []);
-    const kept = await h.pool.query(
-      `SELECT o.quantity::float, o.unit_cost::float, o.total_value::float,
+    const left = await h.pool.query(
+      `SELECT id FROM location WHERE site_id = $1 AND deleted_at IS NULL
+       UNION ALL SELECT id FROM asset WHERE site_id = $1 AND deleted_at IS NULL`,
+      [site.id],
+    );
+    assert.deepEqual(left.rows, []);
+    assert.equal((await load(plant())).counts.new, 5);
+  });
+
+  it("keeps a Retired asset with its location, and still takes the parts back out", async () => {
+    const report = await load(plant());
+    const asset = report.outcomes.find((o) => o.kind === "asset")?.record_id;
+    const res = await h.app.request(
+      `http://hum.test/api/assets/${asset}/retire`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", ...ada },
+        body: JSON.stringify({
+          reason: "Scrapped",
+          children: "move_up",
+          child_ids: [],
+        }),
+      },
+    );
+    assert.equal(res.status, 200, await res.text());
+    const done = await undone(report.id);
+    assert.deepEqual(done.kept.map((k) => k.name).sort(), [
+      "Coil pump",
+      "Kiln Hall",
+    ]);
+    assert.deepEqual(await stock(), []);
+    const again = await preview(plant());
+    assert.deepEqual(
+      again.outcomes.map((o) => [o.kind, o.reason?.code ?? o.result]).sort(),
+      [
+        ["asset", "kept_undone"],
+        ["location", "kept_undone"],
+        ["part", "missing_cost"],
+        ["part", "new"],
+        ["part", "new"],
+        ["part", "new"],
+      ],
+    );
+  });
+
+  it("splits one mixed sheet into locations, assets and parts", async () => {
+    const csv =
+      "Type,ID,Name,Location,Unit,Quantity,Cost\nPlace,L1,Kiln Hall,,,,\nMachine,A1,Coil pump,Kiln Hall,,,\nSpare,P1,Coil seal,,each,8,2.5\nSpare,P2,Shim ring,,each,,\nNote,N1,Ignore,,,,\n";
+    const heads = csv.split("\n")[0]?.split(",") ?? [];
+    const mapped = (kind: ImportKind, ...fields: string[]) => ({
+      kind,
+      columns: heads.map((head) =>
+        fields.includes(head) ? (HEADS[head] ?? null) : null,
+      ),
+      identify: 1,
+    });
+    const files = [
+      {
+        file_name: "mixed.csv",
+        file: Buffer.from(csv).toString("base64"),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              mapped("location", "Name"),
+              mapped("asset", "Name", "Location"),
+              mapped("part", "Name", "Unit", "Quantity", "Cost"),
+            ],
+            split: {
+              column: 0,
+              choices: [
+                { value: "Place", kind: "location" },
+                { value: "Machine", kind: "asset" },
+                { value: "Spare", kind: "part" },
+                { value: "Note", kind: "left_out" },
+              ],
+            },
+            bins: inBin(),
+          },
+        ],
+      },
+    ];
+    const report = await load({ files });
+    assert.deepEqual(
+      report.outcomes.map((o) => [o.kind, o.source_id, o.result]).sort(),
+      [
+        ["asset", "A1", "new"],
+        ["location", "L1", "new"],
+        ["part", "P1", "new"],
+        ["part", "P2", "new"],
+        [undefined, null, "left_out"],
+      ].sort(),
+    );
+    assert.deepEqual(
+      (await stock()).map((s) => [s.name, s.on_hand]),
+      [
+        ["Coil seal", 8],
+        ["Shim ring", null],
+      ],
+    );
+    await undone(report.id);
+  });
+
+  it("takes one sheet's rows as places, machines and parts at once", async () => {
+    const csv =
+      "Name,Spare,Unit\nKiln Hall,Coil seal,each\nCoil Bay,Shim ring,each\n";
+    const files = [
+      {
+        file_name: "wide.csv",
+        file: Buffer.from(csv).toString("base64"),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              { kind: "location", columns: ["name", null, null], identify: 0 },
+              {
+                kind: "part",
+                columns: [null, "name", "stock_unit"],
+                identify: 1,
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const report = await load({ files });
+    assert.deepEqual(
+      report.outcomes.map((o) => [o.kind, o.name, o.result]),
+      [
+        ["location", "Kiln Hall", "new"],
+        ["location", "Coil Bay", "new"],
+        ["part", "Coil seal", "new"],
+        ["part", "Shim ring", "new"],
+      ],
+    );
+    await undone(report.id);
+  });
+
+  it("reads parts from a workbook's sheet", async () => {
+    const book = readFileSync(
+      new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
+    ).toString("base64");
+    const upload = { file_name: "plant.xlsx", file: book };
+    const read = await call("POST", `${site.id}/imports/read`, upload);
+    const sheets = (
+      read.body as { sources: { sheet: string; rows: { cells: string[] }[] }[] }
+    ).sources;
+    const sheet = sheets.find((s) => s.sheet === "Mixed");
+    const width = Math.max(...(sheet?.rows ?? []).map((r) => r.cells.length));
+    const name = sheet?.rows[0]?.cells.indexOf("Name") ?? -1;
+    assert.ok(name >= 0, JSON.stringify(sheet?.rows[0]));
+    const report = await load({
+      files: [
+        {
+          ...upload,
+          sources: [
+            {
+              sheet: "Mixed",
+              header_row: 1,
+              mappings: [
+                {
+                  kind: "part",
+                  columns: Array.from({ length: width }, (_, i) =>
+                    i === name ? "name" : null,
+                  ),
+                  identify: null,
+                  stock_unit: "each",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    assert.ok(report.counts.new > 0);
+    assert.equal(report.counts.new, (await stock()).length);
+    assert.deepEqual(report.outcomes[0]?.origins, [
+      { source: "plant.xlsx › Mixed", row: 2 },
+    ]);
+  });
+
+  it("imports and undoes 2,000 stocked parts in one transaction", async (t) => {
+    const rows = Array.from(
+      { length: 2000 },
+      (_, i) => `Q${i},Sample part ${i},3,1.25`,
+    );
+    const send = answered(`ID,Name,Quantity,Cost\n${rows.join("\n")}\n`);
+    const timed = async <T>(what: string, run: () => Promise<T>) => {
+      const from = performance.now();
+      const result = await run();
+      t.diagnostic(`${what}: ${Math.round(performance.now() - from)} ms`);
+      return result;
+    };
+    const { digest } = await timed("preview", () => preview(send));
+    const made = await timed("import", () => confirm(send, digest));
+    assert.equal(made.status, 201);
+    const report = parseImportReport(made.body);
+    assert.equal(report.counts.new, 2000);
+    assert.equal((await ledger()).site_summary.total_opening_value, 7500);
+    const plan = await timed("undo preview", () => look(report.id));
+    const gone = await timed("undo", () => sendUndo(report.id, digestOf(plan)));
+    assert.equal(gone.status, 200);
+    assert.deepEqual(await stock(), []);
+  });
+
+  it("undoes untouched stock, leaves no value in the stock reports, keeps the ledger's rows and lets the file in again", async () => {
+    const earlier = await load(
+      answered("ID,Name,Quantity,Cost\nK1,Sample keeper,5,3\n"),
+    );
+    const reports = async () => ({
+      opening: await ledger(),
+      parts: (await call("GET", `${site.id}/parts`)).body,
+    });
+    const before = await reports();
+    const kept = await stock();
+    const { batch, ids } = await imported();
+    assert.equal((await ledger()).site_summary.total_opening_value, 35);
+    const done = await undone(batch);
+    assert.ok(done.undone);
+    assert.deepEqual(why(done), ["new", "new", "missing_cost"]);
+    // Another import's stock, value and average cost are as they were.
+    assert.deepEqual(await reports(), before);
+    assert.deepEqual(await stock(), kept);
+    const rows = await h.pool.query(
+      `SELECT o.quantity::float, o.unit_cost::float, o.total_value::float, c.stock_value::float,
               o.deleted_at IS NOT NULL AND b.deleted_at IS NOT NULL
                 AND c.deleted_at IS NOT NULL AND p.deleted_at IS NOT NULL AS removed
        FROM part_opening_balance o JOIN part p ON p.id = o.part_id
        JOIN part_bin b ON b.id = o.part_bin_id JOIN part_site_cost c ON c.part_id = p.id
-       WHERE o.batch_id = $1 ORDER BY o.source_ref`,
-      [batchId],
+       WHERE o.part_id = ANY ($1) ORDER BY o.source_ref`,
+      [ids],
     );
-    assert.deepEqual(kept.rows, [
-      { quantity: 8, unit_cost: 2.5, total_value: 20, removed: true },
-      { quantity: 4, unit_cost: 0, total_value: 0, removed: true },
+    assert.deepEqual(rows.rows, [
+      {
+        quantity: 8,
+        unit_cost: 2.5,
+        total_value: 20,
+        stock_value: 20,
+        removed: true,
+      },
+      {
+        quantity: 4,
+        unit_cost: 0,
+        total_value: 0,
+        stock_value: 0,
+        removed: true,
+      },
     ]);
-
-    const settled = await state();
-    assert.equal(settled.events, events);
-    assert.deepEqual(await undo(batchId, ids), {
-      result: "undone",
-      part_ids: [],
-    });
-    assert.deepEqual(await state(), settled);
+    const settled = await everything();
+    const twice = await sendUndo(batch, "0".repeat(64));
+    assert.deepEqual(
+      [twice.status, parseImportReport(twice.body)],
+      [200, done],
+    );
+    assert.deepEqual(await everything(), settled);
 
     const again = await imported();
     assert.deepEqual(
       (await stock()).map((s) => [s.source_ref, s.on_hand, s.batch_id]),
       [
-        ["P1", 8, again.batchId],
-        ["P2", 4, again.batchId],
+        ["P1", 8, again.batch],
+        ["K1", 5, earlier.id],
+        ["P2", 4, again.batch],
       ],
     );
+  });
+
+  it("two people undoing at once undo it once", async () => {
+    const { batch, ids } = await imported();
+    const digest = digestOf(await look(batch));
+    const both = await Promise.all([
+      sendUndo(batch, digest),
+      sendUndo(batch, digest),
+    ]);
+    assert.deepEqual(
+      both.map(({ status }) => status),
+      [200, 200],
+    );
+    assert.deepEqual(both[0]?.body, both[1]?.body);
+    const removals = await h.pool.query(
+      "SELECT count(*)::int AS n FROM audit_entry WHERE record_id = ANY ($1) AND action = 'remove'",
+      [ids],
+    );
+    assert.equal(removals.rows[0]?.n, ids.length);
+  });
+
+  it("an undo and an import at once end as if one came first", async () => {
+    const { batch } = await imported();
+    const undoing = digestOf(await look(batch));
+    const next = answered(`${ATLAS}P4,Sample gasket,1,,,,,2\n`);
+    const { digest } = await preview(next);
+    const [gone, came] = await Promise.all([
+      sendUndo(batch, undoing),
+      confirm(next, digest),
+    ]);
+    if (gone.status === 200) {
+      assert.deepEqual(why(changed(came)), [
+        "new",
+        "new",
+        "missing_cost",
+        "new",
+      ]);
+      assert.deepEqual(await stock(), []);
+    } else {
+      assert.equal(refusedUndo(gone).state, "later");
+      assert.equal(came.status, 201);
+      assert.equal((await stock()).length, 3);
+    }
   });
 
   it("won't undo stock a movement used, names the movement and changes nothing", async () => {
-    const { batchId, ids, first, bin } = await imported();
+    const { batch, shelf } = await imported();
+    const digest = digestOf(await look(batch));
     const moved = await createPartMovementsService(h.appPool).write(
       importer,
       site.id,
-      issueFrom(bin),
+      issueFrom(shelf),
     );
     assert.ok(!("error" in moved));
-    const untouched = await state();
-    assert.deepEqual(await undo(batchId, ids), {
-      result: "blocked",
-      dependents: [
-        {
-          part_id: first,
-          kind: "movement",
-          table: "part_movement",
-          record_ids: [moved.movement.id],
-        },
-      ],
-    });
-    assert.deepEqual(await state(), untouched);
+    const untouched = await everything();
+    for (const undo of [
+      await look(batch),
+      refusedUndo(await sendUndo(batch, digest)),
+    ])
+      assert.deepEqual(blockers(undo), [
+        ["part_movement", [moved.movement.id]],
+      ]);
+    assert.deepEqual(await everything(), untouched);
   });
 
   it("lets exactly one of a movement and an undo win, whichever comes first", async () => {
-    const issue = (tx: ActorTx, bin: string) =>
-      applyPartMovement(tx, site.id, issueFrom(bin));
+    const issue = (tx: ActorTx, from: string) =>
+      applyPartMovement(tx, site.id, issueFrom(from));
 
     const moved = await imported();
-    let undoing = Promise.resolve() as Promise<unknown>;
+    const digest = digestOf(await look(moved.batch));
+    let undoing: Promise<Answered> | undefined;
     await withActor(h.appPool, importer, async (tx) => {
-      assert.ok(!("error" in (await issue(tx, moved.bin))));
-      undoing = undo(moved.batchId, moved.ids);
+      assert.ok(!("error" in (await issue(tx, moved.shelf))));
+      undoing = sendUndo(moved.batch, digest);
       await queuedForStockLock(undoing);
     });
-    assert.equal(((await undoing) as { result: string }).result, "blocked");
+    assert.ok(undoing);
+    assert.equal(refusedUndo(await undoing).state, "blocked");
     assert.deepEqual(
       (await stock()).map(({ on_hand }) => on_hand),
       [7, 4],
     );
 
     site = await h.createSite("East Mill", [importer], ["Storekeeper"]);
-    place = await newBin(site.id);
-    const undone = await imported();
+    bin = (await newBin(site.id)).id;
+    const gone = await imported();
     let issuing = Promise.resolve() as Promise<unknown>;
-    await asImport(undone.batchId, async (tx) => {
-      const result = await undoPartImport(
-        tx,
-        ADMIN,
-        site.id,
-        { batchId: undone.batchId, partIds: undone.ids, removing: [] },
-        nothingElse,
-      );
-      assert.equal(result.result, "undone");
+    await asImport(gone.batch, async (tx) => {
+      await undoIn(tx, gone.batch);
       issuing = withActor(h.appPool, importer, (other) =>
-        issue(other, undone.bin),
+        issue(other, gone.shelf),
       );
       await queuedForStockLock(issuing);
     });
@@ -787,148 +1469,245 @@ describe("writing and undoing a parts import (#1482)", () => {
     assert.deepEqual(await stock(), []);
   });
 
+  it("a stock target, asset link or bin that waits for an undo never lands on the removed part", async () => {
+    const { batch, first } = await imported();
+    const asset = await withActor(h.appPool, importer, newAsset);
+    const { id: spare, room } = await newBin(
+      site.id,
+      "B-02",
+      (
+        await h.pool.query(
+          "SELECT storeroom_id AS id FROM storeroom_bin WHERE id = $1",
+          [bin],
+        )
+      ).rows[0].id,
+    );
+    let waiting: Promise<Answered[]> | undefined;
+    await asImport(batch, async (tx) => {
+      await undoIn(tx, batch);
+      waiting = Promise.all([
+        call(
+          "PUT",
+          `${site.id}/parts/${first}/storerooms/${room}/stock-targets`,
+          {
+            minimum: 1,
+            maximum: 5,
+            version: 0,
+          },
+        ),
+        call("POST", `${site.id}/assets/${asset.id}/parts`, { part_id: first }),
+        call("POST", `${site.id}/parts/${first}/bins`, { bin_id: spare }),
+        call("PATCH", `${site.id}/parts/${first}`, { name: "Renamed" }),
+      ]);
+      await queuedForStockLock(waiting);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    assert.deepEqual(
+      (await waiting)?.map(({ status }) => status),
+      [404, 404, 404, 404],
+    );
+    const left = await h.pool.query(
+      `SELECT id FROM part_stock_target WHERE part_id = $1
+       UNION ALL SELECT id FROM asset_part WHERE part_id = $1
+       UNION ALL SELECT id FROM part_bin WHERE part_id = $1 AND deleted_at IS NULL`,
+      [first],
+    );
+    assert.deepEqual(left.rows, []);
+  });
+
   it("takes the stock lock before it locks a part to undo", async () => {
-    const { batchId, ids } = await imported();
-    let undoing: Promise<unknown> = Promise.resolve();
+    const { batch, ids } = await imported();
+    const digest = digestOf(await look(batch));
+    let undoing: Promise<Answered> | undefined;
     await withActor(h.appPool, importer, async (tx) => {
       await stockLedger(tx).lockSites([site.id]);
-      undoing = undo(batchId, ids);
+      undoing = sendUndo(batch, digest);
       await queuedForStockLock(undoing);
       await tx.client.query(
         "SELECT 1 FROM part WHERE id = ANY ($1::uuid[]) FOR UPDATE NOWAIT",
         [ids],
       );
     });
-    assert.deepEqual(await undoing, {
-      result: "undone",
-      part_ids: [...ids].sort(),
-    });
+    assert.equal((await undoing)?.status, 200);
   });
 
-  it("covers every table and column that refers to a part or its bin", async () => {
-    const { rows } = await h.pool.query<{ table: string; columns: string }>(
-      `SELECT DISTINCT c.conrelid::regclass::text AS "table",
-              (SELECT string_agg(a.attname, ',' ORDER BY k.at)
-               FROM unnest(c.conkey) WITH ORDINALITY k (num, at)
-               JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num) AS columns
-       FROM pg_constraint c
-       WHERE c.contype = 'f' AND c.confrelid IN ('part'::regclass, 'part_bin'::regclass)
-       ORDER BY 1, 2`,
-    );
-    // A reference missing here needs an answer: does it stop an undo? If so it
-    // goes in PART_DEPENDENTS too.
-    assert.deepEqual(
-      rows.map(({ table, columns }) => `${table}(${columns})`),
-      [
-        "asset_part(part_id)",
-        "asset_type_part(part_id)",
-        "document(part_id)",
-        "part_bin(part_id)",
-        "part_bin_count(part_bin_id)",
-        "part_bin_count_movement(part_bin_id)",
-        "part_issue_hole(part_id)",
-        "part_movement(part_bin_id)",
-        "part_movement(part_id)",
-        "part_opening_balance(part_bin_id)",
-        "part_opening_balance(part_id)",
-        "part_site_cost(part_id)",
-        "part_stock_target(part_id)",
-        "part_transfer(destination_part_bin_id)",
-        "part_transfer(part_id)",
-        "part_transfer(source_part_bin_id)",
-        "part_transfer_site(part_id)",
-        "part_vendor(part_id)",
-        "purchase_request(site_id,part_bin_id,part_id)",
-        "purchase_terms(part_id)",
-        "serial_spare_repair_cycle(part_bin_id)",
-        "serial_spare_repair_cycle(part_id)",
-        "work_order_bin_count_assignment(part_bin_id)",
-        "work_order_part_pick(part_bin_id)",
-        "work_order_part_reservation(part_bin_id)",
-      ],
-    );
+  it("takes the assets' lock before the stock lock, as an asset's own change does", async () => {
+    const report = await load(plant());
+    const digest = digestOf(await look(report.id));
+    const next = answered("ID,Name,Quantity,Cost\nN1,Sample gasket,1,1\n");
+    const seen = (await preview(next)).digest;
+    for (const start of [
+      () => confirm(next, seen),
+      () => sendUndo(report.id, digest),
+    ]) {
+      let waiting: Promise<Answered> | undefined;
+      await withActor(h.appPool, importer, async (tx) => {
+        await tx.client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended('asset:' || $1::text, 0))",
+          [site.id],
+        );
+        waiting = start();
+        await queuedForStockLock(waiting);
+        const free = await tx.client.query<{ held: boolean }>(
+          "SELECT pg_try_advisory_xact_lock(hashtextextended('part-reservations:' || $1::text, 0)) AS held",
+          [site.id],
+        );
+        assert.equal(free.rows[0]?.held, true);
+      });
+      assert.notEqual((await waiting)?.status, 500);
+    }
+  });
+
+  /** Each table with a link to a part or its bin, and what an undo calls its rows. */
+  const LINKS: Record<
+    string,
+    ImportDependentKind | "own" | "extends" | "shared"
+  > = {
+    part_bin: "part_bin",
+    part_opening_balance: "part_opening_balance",
+    part_site_cost: "own",
     // These two extend a movement row by row, so the movement stands for them.
+    part_bin_count_movement: "extends",
+    part_issue_hole: "extends",
+    // Holds parts shared by the company only, and an import makes a site's own.
+    asset_type_part: "shared",
+    asset_part: "asset_part",
+    document: "document",
+    part_bin_count: "part_count",
+    part_movement: "part_movement",
+    part_stock_target: "part_stock_target",
+    part_transfer: "part_transfer",
+    part_transfer_site: "part_transfer",
+    part_vendor: "part_vendor",
+    purchase_request: "purchase",
+    purchase_terms: "purchase",
+    serial_spare_repair_cycle: "serial_spare_repair",
+    work_order_bin_count_assignment: "work_order",
+    work_order_part_pick: "work_order",
+    work_order_part_reservation: "work_order",
+  };
+
+  it("covers every table that refers to a part or its bin", async () => {
+    // A table missing here needs an answer: does it stop an undo?
+    const { rows } = await h.pool.query<{ table: string }>(
+      `SELECT DISTINCT conrelid::regclass::text AS "table" FROM pg_constraint
+       WHERE contype = 'f' AND confrelid IN ('part'::regclass, 'part_bin'::regclass)`,
+    );
+    assert.deepEqual(
+      rows.map(({ table }) => table).sort(),
+      Object.keys(LINKS).sort(),
+    );
     const extensions = await h.pool.query<{ table: string }>(
       `SELECT f.conrelid::regclass::text AS "table" FROM pg_constraint f
        JOIN pg_constraint k ON k.conrelid = f.conrelid AND k.contype = 'p' AND k.conkey = f.conkey
        WHERE f.contype = 'f' AND f.confrelid = 'part_movement'::regclass ORDER BY 1`,
     );
-    const extending = extensions.rows.map(({ table }) => table);
-    assert.deepEqual(extending, ["part_bin_count_movement", "part_issue_hole"]);
-    const own = ["part_bin", "part_opening_balance", "part_site_cost"];
     assert.deepEqual(
-      [...new Set(rows.map(({ table }) => table))]
-        .filter((table) => ![...own, ...extending].includes(table))
-        .sort(),
-      Object.keys(PART_DEPENDENTS).sort(),
+      extensions.rows.map(({ table }) => table),
+      ["part_bin_count_movement", "part_issue_hole"],
+    );
+    await assert.rejects(
+      withActor(h.pool, h.admin, async (tx) => {
+        const type = await createRecord(tx, "asset_type", {
+          organisation_id: site.organisation_id,
+          name: `Sample type ${randomUUID()}`,
+        });
+        const part = await createRecord(tx, "part", {
+          organisation_id: site.organisation_id,
+          site_id: site.id,
+          name: "Sample gasket",
+          stock_unit: "each",
+        });
+        await createRecord(tx, "asset_type_part", {
+          organisation_id: site.organisation_id,
+          asset_type_id: type.id,
+          part_id: part.id,
+        });
+      }),
+      /part_not_shared/,
     );
   });
 
   it("finds a dependent in each of those tables, and ignores one that was removed", async () => {
-    const { batchId, ids, first, bin } = await imported();
+    const { batch, first, shelf } = await imported();
+    const other = await withActor(h.pool, h.admin, async (tx) => {
+      const asset = await newAsset(tx);
+      const pm = await newPm(tx, asset.id, []);
+      return {
+        asset: asset.id,
+        order: (await newOrder(tx, asset.id, pm.id, [])).id,
+      };
+    });
     const linked = JSON.stringify([{ part_id: first }]);
     const id = randomUUID();
+    const row: Record<string, unknown> = {
+      id,
+      site_id: site.id,
+      part_id: first,
+      part_bin_id: shelf,
+      asset_id: other.asset,
+      work_order_id: other.order,
+      transfer_id: id,
+      batch_id: randomUUID(),
+      name: "Sample",
+      title: "Sample",
+    };
+    const none = {
+      planned_parts: "[]",
+      pm_unplaced_parts: "[]",
+      checkpoints: "[]",
+    };
     const cases: [string, string, Record<string, unknown>][] = [
-      ...Object.entries(PART_DEPENDENTS).map(
-        ([table, { kind, via }]): [string, string, Record<string, unknown>] => [
-          table,
-          kind,
-          { id, [via]: via === "part_id" ? first : bin },
-        ],
+      ...Object.entries(LINKS).flatMap(([table, kind]): typeof cases =>
+        [
+          "own",
+          "extends",
+          "shared",
+          "part_bin",
+          "part_opening_balance",
+        ].includes(kind)
+          ? []
+          : [[table, kind, row]],
       ),
-      ["pm", "pm", { id, site_id: site.id, parts: linked }],
-      ...["planned_parts", "pm_unplaced_parts"].map(
-        (column): [string, string, Record<string, unknown>] => [
-          "work_order",
-          "work_order",
-          {
-            id,
-            site_id: site.id,
-            planned_parts: "[]",
-            pm_unplaced_parts: "[]",
-            [column]: linked,
-          },
-        ],
-      ),
+      ["pm", "pm", { ...row, ...none, parts: linked }],
+      ["work_order", "work_order", { ...row, ...none, planned_parts: linked }],
+      [
+        "work_order",
+        "work_order",
+        { ...row, ...none, pm_unplaced_parts: linked },
+      ],
     ];
     const rolledBack = new Error("rolled back");
     for (const [table, kind, values] of cases)
       await assert.rejects(
-        asImport(
-          batchId,
-          async (tx) => {
-            // An unconstrained stand-in with the real columns, which shadows the table.
-            await tx.client.query(
-              `CREATE TEMP TABLE ${table} ON COMMIT DROP AS SELECT * FROM ${table} WITH NO DATA`,
-            );
-            const columns = Object.keys(values);
-            await tx.client.query(
-              `INSERT INTO ${table} (${columns.join(", ")})
-               VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")})`,
-              Object.values(values),
-            );
-            const again = () =>
-              undoPartImport(
-                tx,
-                ADMIN,
-                site.id,
-                { batchId, partIds: ids, removing: [] },
-                nothingElse,
-              );
-            assert.deepEqual(
-              await again(),
-              {
-                result: "blocked",
-                dependents: [{ part_id: first, kind, table, record_ids: [id] }],
-              },
-              table,
-            );
-            await tx.client.query(`UPDATE ${table} SET deleted_at = now()`);
-            assert.equal((await again()).result, "undone", table);
-            throw rolledBack;
-          },
-          h.pool,
-        ),
+        withActor(h.pool, h.admin, async (tx) => {
+          // An unconstrained stand-in with the real columns, which shadows the table.
+          await tx.client.query(
+            `CREATE TEMP TABLE ${table} ON COMMIT DROP AS SELECT * FROM ${table} WITH NO DATA`,
+          );
+          const has = await tx.client.query<{ name: string }>(
+            `SELECT attname AS name FROM pg_attribute
+             WHERE attrelid = 'pg_temp.${table}'::regclass AND attnum > 0`,
+          );
+          const columns = has.rows
+            .map(({ name }) => name)
+            .filter((n) => n in values);
+          await tx.client.query(
+            `INSERT INTO ${table} (${columns.join(", ")})
+             VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")})`,
+            columns.map((c) => values[c]),
+          );
+          const plan = async () =>
+            (await planUndo(tx.client, site.id, batch))?.undo ?? assert.fail();
+          const counted =
+            columns.includes("work_order_id") && kind === "work_order"
+              ? other.order
+              : id;
+          assert.deepEqual(blockers(await plan()), [[kind, [counted]]], table);
+          await tx.client.query(`UPDATE ${table} SET deleted_at = now()`);
+          assert.equal((await plan()).state, "ready", table);
+          throw rolledBack;
+        }),
         (err) => {
           if (err !== rolledBack) throw err;
           return true;
@@ -937,17 +1716,22 @@ describe("writing and undoing a parts import (#1482)", () => {
   });
 
   it("is blocked by a receipt, by stock from elsewhere and by a bin someone added", async () => {
-    const { batchId, ids, first, second } = await imported();
+    const { batch, first, second } = await imported();
     const spare = await withActor(h.pool, h.admin, async (tx) => {
-      const bin = await createRecord(tx, "storeroom_bin", {
+      const { rows } = await tx.client.query(
+        "SELECT storeroom_id FROM storeroom_bin WHERE id = $1",
+        [bin],
+      );
+      const { storeroom_id } = rows[0];
+      const extra = await createRecord(tx, "storeroom_bin", {
         site_id: site.id,
-        storeroom_id: place.storeroom_id,
+        storeroom_id,
         name: "A-02",
       });
       return createRecord(tx, "part_bin", {
         site_id: site.id,
-        storeroom_id: place.storeroom_id,
-        bin_id: bin.id,
+        storeroom_id,
+        bin_id: extra.id,
         part_id: second,
       });
     });
@@ -955,379 +1739,224 @@ describe("writing and undoing a parts import (#1482)", () => {
       pool: h.appPool,
     }).postBatch(importer, site.id, {
       source: "person",
-      rows: [
-        { part_id: first, bin_id: place.bin_id, quantity: 1, unit_cost: 1 },
-      ],
+      rows: [{ part_id: first, bin_id: bin, quantity: 1, unit_cost: 1 }],
     });
     assert.ok(!("error" in more));
     const receipt = randomUUID();
     const request = randomUUID();
-    const result = await asImport(
-      batchId,
-      async (tx) => {
-        for (const table of ["purchase_request", "purchase_receipt"])
-          await tx.client.query(
-            `CREATE TEMP TABLE ${table} ON COMMIT DROP AS SELECT * FROM ${table} WITH NO DATA`,
-          );
+    const found = await withActor(h.pool, h.admin, async (tx) => {
+      for (const table of ["purchase_request", "purchase_receipt"])
         await tx.client.query(
-          "INSERT INTO purchase_request (id, part_id) VALUES ($1, $2)",
-          [request, first],
+          `CREATE TEMP TABLE ${table} ON COMMIT DROP AS SELECT * FROM ${table} WITH NO DATA`,
         );
-        await tx.client.query(
-          "INSERT INTO purchase_receipt (id, request_id) VALUES ($1, $2)",
-          [receipt, request],
-        );
-        return undoPartImport(
-          tx,
-          ADMIN,
-          site.id,
-          { batchId, partIds: ids, removing: [] },
-          neverCalled,
-        );
-      },
-      h.pool,
-    );
-    assert.ok(result.result === "blocked");
-    const found = result.dependents.map((d) => [
-      d.part_id,
-      d.kind,
-      d.table,
-      d.record_ids,
+      await tx.client.query(
+        "INSERT INTO purchase_request (id, site_id, part_id, deleted_at) VALUES ($1, $2, $3, now())",
+        [request, site.id, first],
+      );
+      await tx.client.query(
+        "INSERT INTO purchase_receipt (id, site_id, request_id) VALUES ($1, $2, $3)",
+        [receipt, site.id, request],
+      );
+      return planUndo(tx.client, site.id, batch);
+    });
+    assert.ok(found);
+    assert.deepEqual(blockers(found.undo), [
+      ["part_opening_balance", [more.rows[0]?.entry_id]],
+      ["part_bin", [spare.id]],
+      ["purchase", [receipt]],
     ]);
-    const expected = [
-      [
-        first,
-        "opening_stock",
-        "part_opening_balance",
-        [more.rows[0]?.entry_id],
-      ],
-      [first, "purchase", "purchase_receipt", [receipt]],
-      [first, "purchase", "purchase_request", [request]],
-      [second, "placement", "part_bin", [spare.id]],
-    ];
-    assert.deepEqual(
-      found,
-      expected.sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
-    );
   });
 
-  it("never touches another site's part, or acts for someone who may not import", async () => {
-    const { batchId, ids } = await imported();
-    const records = (await plan(place)).records;
+  it("never touches another site's parts or batches", async () => {
+    const { batch } = await imported();
     const home = site;
-    const homePlace = place;
+    const homeBin = bin;
+    const held = await stock();
     site = await h.createSite("South Mill", [importer], ["Storekeeper"]);
-    place = await newBin(site.id);
+    bin = (await newBin(site.id)).id;
     const there = await imported();
-    const theirs = await state();
+    const theirs = await stock();
+    assert.equal(theirs.length, 2);
+    const wrong = await call("POST", undoPath(batch), {
+      digest: "0".repeat(64),
+    });
+    assert.equal(wrong.status, 404);
+    await undone(there.batch);
     site = home;
-    place = homePlace;
-    // A Storekeeper may make parts and book opening stock, but not import.
-    const keeper = await h.person(`Example Keeper ${randomUUID()}`);
-    await withActor(h.pool, h.admin, (tx) =>
-      createRecord(tx, "site_member", {
-        site_id: site.id,
-        person_id: keeper,
-        roles: ["Storekeeper"],
-      }),
-    );
-    const untouched = await state();
-    await assert.rejects(
-      undo(batchId, [...ids, ...there.ids]),
-      refusedWith("not_from_batch"),
-    );
-    for (const [at, code] of [
-      [site.id, "role_refused"],
-      [there.siteId, "not_found"],
-    ] as const)
-      for (const run of [
-        (tx: ActorTx, held: HeldRoles) =>
-          writePartImport(tx, held, at, randomUUID(), records),
-        (tx: ActorTx, held: HeldRoles) =>
-          undoPartImport(
-            tx,
-            held,
-            at,
-            { batchId, partIds: ids, removing: [] },
-            neverCalled,
-          ),
-      ])
-        await assert.rejects(
-          withActor(h.appPool, keeper, async (tx) =>
-            run(tx, await rolesAt(tx.client, keeper, at)),
-          ),
-          refusedWith(code),
-        );
-    assert.deepEqual(await state(), untouched);
-    site = { ...site, id: there.siteId };
-    assert.deepEqual(await state(), theirs);
+    bin = homeBin;
+    assert.deepEqual(await stock(), held);
   });
 
-  it("undoes a batch whose own PM and work order use its part, and nothing else", async () => {
-    const other = await imported(["U1", "U2"]);
-    const moved = await createPartMovementsService(h.appPool).write(
-      importer,
-      site.id,
-      issueFrom(other.bin),
-    );
-    assert.ok(!("error" in moved));
-    await withActor(h.pool, h.admin, (tx) =>
-      createRecord(tx, "part_bin_count", {
-        site_id: site.id,
-        part_bin_id: other.bin,
-        id: randomUUID(),
-        counted_at: new Date(),
-        observed_balance_version: 1,
-        previous_on_hand: 7,
-        counted_on_hand: 7,
-        unit_cost: 2.5,
-        variance: 0,
-        reason: "Shelf check",
-      }),
-    );
-    const unrelated = async () =>
-      (
-        await h.pool.query(
-          `SELECT (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM part p WHERE id = ANY ($1)) AS parts,
-                  (SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM part_bin b WHERE part_id = ANY ($1)) AS bins,
-                  (SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM part_site_cost c WHERE part_id = ANY ($1)) AS books,
-                  (SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM part_bin_count c WHERE site_id = $2) AS counts`,
-          [other.ids, site.id],
-        )
-      ).rows[0];
-    const { batchId, ids, first, removing } = await mixed();
-    const before = await unrelated();
-    assert.ok(before.counts.length);
-
-    assert.deepEqual(await undo(batchId, ids, removing), {
-      result: "undone",
-      part_ids: [...ids].sort(),
-    });
-    assert.deepEqual(await unrelated(), before);
-    const left = await h.pool.query(
-      `SELECT id FROM part WHERE id = ANY ($1) AND deleted_at IS NULL
-       UNION ALL SELECT id FROM pm WHERE id = ANY ($2) AND deleted_at IS NULL
-       UNION ALL SELECT id FROM work_order WHERE id = ANY ($2) AND deleted_at IS NULL`,
-      [ids, removing.map(({ id }) => id)],
-    );
-    assert.deepEqual(left.rows, []);
-    const opening = await h.pool.query(
-      `SELECT quantity::float, unit_cost::float, total_value::float, deleted_at IS NOT NULL AS removed
-       FROM part_opening_balance WHERE part_id = $1`,
-      [first],
-    );
-    assert.deepEqual(opening.rows, [
-      { quantity: 8, unit_cost: 2.5, total_value: 20, removed: true },
-    ]);
-
-    const settled = await everything();
-    assert.deepEqual(await undo(batchId, ids, removing), {
-      result: "undone",
-      part_ids: [],
-    });
-    assert.deepEqual(await everything(), settled);
-  });
-
-  it("is blocked by a person's PM on the part, and names only that", async () => {
-    const { batchId, ids, first, asset, removing } = await mixed();
-    const theirs = await savedPm(asset, first);
-    const untouched = await everything();
-    assert.deepEqual(await undo(batchId, ids, removing, neverCalled), {
-      result: "blocked",
-      dependents: [link(first, theirs)],
-    });
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("refuses a listed record the batch didn't create at this site", async () => {
-    const { batchId, ids, first, asset, removing } = await mixed();
-    const theirs = await savedPm(asset, first);
-    const otherBatch = await asImport(randomUUID(), (tx) =>
-      newPm(tx, asset, [first]),
-    );
-    const home = site;
-    site = await h.createSite("South Mill", [importer]);
-    // The same batch ID, but at another site.
-    const elsewhere = await asImport(batchId, async (tx) =>
-      newPm(tx, (await newAsset(tx)).id, []),
-    );
-    site = home;
-    const untouched = await everything();
-    for (const listed of [theirs, otherBatch, elsewhere])
-      await assert.rejects(
-        undo(batchId, ids, [...removing, listed], neverCalled),
-        refusal({ code: "not_from_batch", records: [listed] }),
+  describe("undone with the PMs and work orders of its batch", () => {
+    it("removes them and its parts together, and nothing else", async () => {
+      const other = await imported(
+        "ID,Name,Quantity,Cost\nU1,Sample keeper,8,2.5\n",
       );
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("never treats a PM the batch only refreshed as its own", async () => {
-    const { batchId, ids, first, asset, removing } = await mixed();
-    const existing = await withActor(h.appPool, importer, (tx) =>
-      newPm(tx, asset, []),
-    );
-    await asImport(batchId, async (tx) =>
-      updateRecord(tx, "pm", existing.id, { parts: await linkTo(tx, [first]) }),
-    );
-    const untouched = await everything();
-    await assert.rejects(
-      undo(batchId, ids, [...removing, existing], neverCalled),
-      refusal({ code: "not_from_batch", records: [existing] }),
-    );
-    assert.deepEqual(await undo(batchId, ids, removing, neverCalled), {
-      result: "blocked",
-      dependents: [link(first, existing)],
-    });
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("rolls everything back when a listed record is still there, or a new link appeared", async () => {
-    const { batchId, ids, first, second, asset, pm, order, removing } =
-      await mixed();
-    const untouched = await everything();
-    await assert.rejects(
-      undo(batchId, ids, removing, (tx) => removeListed(tx, [order])),
-      refusal({ code: "still_used", dependents: [link(first, pm)] }),
-    );
-    assert.deepEqual(await everything(), untouched);
-
-    let added: RemovedRecord | undefined;
-    await assert.rejects(
-      undo(batchId, ids, removing, async (tx) => {
-        await removeListed(tx, removing);
-        added = await newPm(tx, asset, [second]);
-      }),
-      (err) =>
-        refusal({
-          code: "still_used",
-          dependents: added ? [link(second, added)] : [],
-        })(err),
-    );
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("is blocked by the batch's own Cancelled work order, listed or not", async () => {
-    const { batchId, ids, first, pm, order, removing } = await mixed();
-    await asImport(batchId, (tx) =>
-      cancelWorkOrder(tx, site.id, order.id, "approved", "No longer needed"),
-    );
-    const untouched = await everything();
-    for (const listed of [removing, [pm]])
-      assert.deepEqual(await undo(batchId, ids, listed, neverCalled), {
-        result: "blocked",
-        dependents: [link(first, order)],
-      });
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("is blocked by a stock movement, even one the batch made", async () => {
-    const { batchId, ids, first, bin, removing } = await mixed();
-    const moved = await asImport(batchId, (tx) =>
-      applyPartMovement(tx, site.id, issueFrom(bin)),
-    );
-    assert.ok(!("error" in moved));
-    const untouched = await everything();
-    const result = await undo(batchId, ids, removing, neverCalled);
-    assert.deepEqual(
-      result.result === "blocked" &&
-        result.dependents.map((d) => [d.part_id, d.kind]),
-      [[first, "movement"]],
-    );
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("never removes a part that was here before the batch refreshed it", async () => {
-    const earlier = await imported(["U1", "U2"]);
-    const { batchId, ids, removing } = await mixed();
-    await asImport(batchId, (tx) =>
-      updateRecord(tx, "part", earlier.first, { description: "Refreshed" }),
-    );
-    const untouched = await everything();
-    await assert.rejects(
-      undo(batchId, [...ids, earlier.first], removing, neverCalled),
-      refusal({
-        code: "not_from_batch",
-        records: [{ table: "part", id: earlier.first }],
-      }),
-    );
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("removes neither part, nor the PM, when one of two parts is used", async () => {
-    const { batchId, ids, second, asset, removing } = await mixed();
-    const theirs = await savedPm(asset, second);
-    const untouched = await everything();
-    assert.deepEqual(await undo(batchId, ids, removing, neverCalled), {
-      result: "blocked",
-      dependents: [link(second, theirs)],
-    });
-    assert.deepEqual(await everything(), untouched);
-  });
-
-  it("previews exactly what the undo would answer, and can't write", async () => {
-    const { batchId, ids, first, asset, removing } = await mixed();
-    const preview = (listed: readonly RemovedRecord[]) =>
-      withActor(h.appPool, importer, async (tx) => {
-        await tx.client.query("SET TRANSACTION READ ONLY");
-        return previewPartImportUndo(tx, ADMIN, site.id, {
-          batchId,
-          partIds: ids,
-          removing: listed,
-        });
-      });
-    const theirs = await savedPm(asset, first);
-    for (const listed of [removing, []])
-      assert.deepEqual(
-        await preview(listed),
-        await undo(batchId, ids, listed, neverCalled),
-      );
-    await assert.rejects(
-      preview([theirs]),
-      refusal({ code: "not_from_batch", records: [theirs] }),
-    );
-    await withActor(h.pool, h.admin, (tx) => removeListed(tx, [theirs]));
-    const clear = await everything();
-    const answer = await preview(removing);
-    assert.deepEqual(await everything(), clear);
-    const undone = await undo(batchId, ids, removing);
-    assert.deepEqual(answer, { ...undone, result: "clear" });
-  });
-
-  it("lets exactly one of a person's PM save and an undo win, whichever comes first", async () => {
-    const saved = await mixed();
-    const pmId = randomUUID();
-    let undoing = Promise.resolve() as Promise<unknown>;
-    await withActor(h.appPool, importer, async (tx) => {
-      const made = await personsPm(saved.asset, saved.first, { tx, id: pmId });
-      assert.ok("pm" in made, JSON.stringify(made));
-      undoing = undo(saved.batchId, saved.ids, saved.removing, neverCalled);
-      await queuedForStockLock(undoing);
-    });
-    assert.deepEqual(await undoing, {
-      result: "blocked",
-      dependents: [link(saved.first, { table: "pm", id: pmId })],
-    });
-
-    site = await h.createSite("East Mill", [importer], ["Storekeeper"]);
-    place = await newBin(site.id);
-    const undone = await imported();
-    const asset = await withActor(h.appPool, importer, newAsset);
-    let saving = Promise.resolve() as Promise<unknown>;
-    await asImport(undone.batchId, async (tx) => {
-      const { result } = await undoPartImport(
-        tx,
-        ADMIN,
+      const moved = await createPartMovementsService(h.appPool).write(
+        importer,
         site.id,
-        { batchId: undone.batchId, partIds: undone.ids, removing: [] },
-        nothingElse,
+        issueFrom(other.shelf),
       );
-      assert.equal(result, "undone");
-      saving = personsPm(asset.id, undone.first);
-      await queuedForStockLock(saving);
+      assert.ok(!("error" in moved));
+      const { batch, ids, removing } = await mixed();
+      assert.deepEqual(
+        blockers(await look(batch)).map(([kind]) => kind),
+        ["work_order", "pm"],
+      );
+      const kept = (await stock()).filter((s) => s.batch_id === other.batch);
+      assert.equal((await undoWith(batch, removing)).state, "ready");
+      assert.deepEqual(await stock(), kept);
+      const left = await h.pool.query(
+        `SELECT id FROM part WHERE id = ANY ($1) AND deleted_at IS NULL
+         UNION ALL SELECT id FROM pm WHERE id = ANY ($2) AND deleted_at IS NULL
+         UNION ALL SELECT id FROM work_order WHERE id = ANY ($2) AND deleted_at IS NULL`,
+        [ids, removing.map(({ id }) => id)],
+      );
+      assert.deepEqual(left.rows, []);
+      const settled = await everything();
+      assert.equal(
+        (await undoWith(batch, removing, neverCalled)).state,
+        "undone",
+      );
+      assert.deepEqual(await everything(), settled);
     });
-    assert.equal(
-      ((await saving) as { problem?: string }).problem,
-      "part_not_found",
-    );
+
+    it("is blocked by a person's PM on either part, names only that and removes nothing", async () => {
+      for (const which of ["first", "second"] as const) {
+        const made = await mixed();
+        const theirs = await savedPm(made.asset, made[which]);
+        const untouched = await everything();
+        assert.deepEqual(
+          blockers(await undoWith(made.batch, made.removing, neverCalled)),
+          [["pm", [theirs.id]]],
+        );
+        assert.deepEqual(await everything(), untouched);
+        await withActor(h.pool, h.admin, (tx) => removeListed(tx, [theirs]));
+        await undoWith(made.batch, made.removing);
+      }
+    });
+
+    it("refuses a listed record the batch didn't create at this site, or only refreshed", async () => {
+      const { batch, first, asset, removing } = await mixed();
+      const theirs = await savedPm(asset, first);
+      const otherBatch = await asImport(randomUUID(), (tx) =>
+        newPm(tx, asset, [first]),
+      );
+      const refreshed = await withActor(h.appPool, importer, (tx) =>
+        newPm(tx, asset, []),
+      );
+      await asImport(batch, async (tx) =>
+        updateRecord(tx, "pm", refreshed.id, {
+          parts: await linkTo(tx, [first]),
+        }),
+      );
+      const home = site;
+      site = await h.createSite("South Mill", [importer]);
+      // The same batch ID, but at another site.
+      const elsewhere = await asImport(batch, async (tx) =>
+        newPm(tx, (await newAsset(tx)).id, []),
+      );
+      site = home;
+      const untouched = await everything();
+      for (const listed of [theirs, otherBatch, refreshed, elsewhere])
+        await assert.rejects(
+          undoWith(batch, [...removing, listed], neverCalled),
+          notFromBatch(listed),
+        );
+      const [blocked] = blockers(await undoWith(batch, removing, neverCalled));
+      assert.deepEqual(
+        [blocked?.[0], [...(blocked?.[1] ?? [])].sort()],
+        ["pm", [theirs.id, otherBatch.id, refreshed.id].sort()],
+      );
+      assert.deepEqual(await everything(), untouched);
+    });
+
+    it("rolls everything back when a listed record is still there, or a new link appeared", async () => {
+      const { batch, second, asset, pm, order, removing } = await mixed();
+      const untouched = await everything();
+      const stillUsed = (id: () => string | undefined) =>
+        refusal((r) =>
+          assert.deepEqual(
+            r.code === "still_used" &&
+              r.dependents.map((d) => [d.kind, d.records.map((x) => x.id)]),
+            [["pm", [id()]]],
+          ),
+        );
+      await assert.rejects(
+        undoWith(batch, removing, (tx) => removeListed(tx, [order])),
+        stillUsed(() => pm.id),
+      );
+      assert.deepEqual(await everything(), untouched);
+      let added: RemovedRecord | undefined;
+      await assert.rejects(
+        undoWith(batch, removing, async (tx) => {
+          await removeListed(tx, removing);
+          added = await newPm(tx, asset, [second]);
+        }),
+        stillUsed(() => added?.id),
+      );
+      assert.deepEqual(await everything(), untouched);
+    });
+
+    it("is blocked by the batch's own Cancelled work order, listed or not", async () => {
+      const { batch, pm, order, removing } = await mixed();
+      await asImport(batch, (tx) =>
+        cancelWorkOrder(tx, site.id, order.id, "approved", "No longer needed"),
+      );
+      const untouched = await everything();
+      for (const listed of [removing, [pm]])
+        assert.deepEqual(blockers(await undoWith(batch, listed, neverCalled)), [
+          ["work_order", [order.id]],
+        ]);
+      assert.deepEqual(await everything(), untouched);
+    });
+
+    it("is blocked by a stock movement, even one the batch made", async () => {
+      const { batch, shelf, removing } = await mixed();
+      const moved = await asImport(batch, (tx) =>
+        applyPartMovement(tx, site.id, issueFrom(shelf)),
+      );
+      assert.ok(!("error" in moved));
+      const untouched = await everything();
+      assert.deepEqual(
+        blockers(await undoWith(batch, removing, neverCalled)).map(
+          ([kind]) => kind,
+        ),
+        ["part_movement"],
+      );
+      assert.deepEqual(await everything(), untouched);
+    });
+
+    it("lets exactly one of a person's PM save and an undo win, whichever comes first", async () => {
+      const saved = await mixed();
+      const pmId = randomUUID();
+      let undoing: Promise<ImportUndo> | undefined;
+      await withActor(h.appPool, importer, async (tx) => {
+        const made = await personsPm(saved.asset, saved.first, {
+          tx,
+          id: pmId,
+        });
+        assert.ok("pm" in made, JSON.stringify(made));
+        undoing = undoWith(saved.batch, saved.removing, neverCalled);
+        await queuedForStockLock(undoing);
+      });
+      assert.ok(undoing);
+      assert.deepEqual(blockers(await undoing), [["pm", [pmId]]]);
+
+      site = await h.createSite("East Mill", [importer], ["Storekeeper"]);
+      bin = (await newBin(site.id)).id;
+      const gone = await imported();
+      const asset = await withActor(h.appPool, importer, newAsset);
+      let saving = Promise.resolve() as Promise<unknown>;
+      await asImport(gone.batch, async (tx) => {
+        await undoIn(tx, gone.batch);
+        saving = personsPm(asset.id, gone.first);
+        await queuedForStockLock(saving);
+      });
+      assert.equal(
+        ((await saving) as { problem?: string }).problem,
+        "part_not_found",
+      );
+    });
   });
 });

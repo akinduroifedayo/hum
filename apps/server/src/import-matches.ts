@@ -7,6 +7,7 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  companyMapping,
   type ImportError,
   type ImportSourceInfo,
   joinChoices,
@@ -76,7 +77,9 @@ export function readSaves(
     let choices: MatchChoices | null = null;
     for (const source of names) {
       const own = sources.filter((s) => s.name === source);
-      const mappings = own.flatMap((s) => s.mapping ?? []);
+      const mappings = own.flatMap((s) =>
+        s.mapping ? companyMapping(s.mapping) : [],
+      );
       if (seen.has(source) || !own[0] || mappings.length === 0) return null;
       seen.add(source);
       const { headers, split } = own[0];
