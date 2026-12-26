@@ -10450,6 +10450,7 @@ export const web = {
   "web.automationRules.whenHelp":
     "A change made by a rule, an import or a restore doesn’t start a rule.",
   "web.automationRules.event": "Event",
+  "web.automationRules.event.readingConfirmed": "A meter reading is confirmed",
   "web.automationRules.chooseEvent": "Choose an event",
   "web.automationRules.if": "If all of these match",
   "web.automationRules.every.time": "Every time this happens at this site",
@@ -10486,6 +10487,12 @@ export const web = {
     "Only while no result has been recorded.",
   "web.automationRules.checklist.template": "Checklist",
   "web.automationRules.checklist.hint": "Choose a checklist",
+  "web.automationRules.raise": "Raise a work order",
+  "web.automationRules.raiseHelp":
+    "It is raised on that asset, one open work order at a time. Priority comes from the priority table, and approval rules still apply.",
+  "web.automationRules.raise.title": "Title",
+  "web.automationRules.noTitle": "Give the work order a title.",
+  "web.automationRules.badTitle": "Use 200 characters or fewer.",
   "web.automationRules.overlap.lead":
     "Fills Lead on the same work as rule {number}. Rule {number} is higher, so its lead is used.",
   "web.automationRules.overlap.crew":
@@ -10506,6 +10513,7 @@ export const web = {
   "web.automationRules.group.assets": "Assets",
   "web.automationRules.group.locations": "Locations",
   "web.automationRules.group.pms": "PMs",
+  "web.automationRules.group.readings": "Meter readings",
   "web.automationRules.kind.workType": "Work type",
   "web.automationRules.kind.subType": "Work sub-type",
   "web.automationRules.kind.priority": "Priority",
@@ -10518,6 +10526,18 @@ export const web = {
   "web.automationRules.kind.shift": "Shift",
   "web.automationRules.kind.raisedBy": "Raised by",
   "web.automationRules.kind.titleWords": "Words in the title",
+  "web.automationRules.kind.reading": "Reading",
+  "web.automationRules.readingHelp": "Only confirmed readings count.",
+  "web.automationRules.meter": "Meter or kind of meter",
+  "web.automationRules.meterOn": "{meter} on {asset}",
+  "web.automationRules.anyHours": "Any hours meter",
+  "web.automationRules.anyCounter": "Any counter",
+  "web.automationRules.is": "Over or under",
+  "web.automationRules.over": "is over",
+  "web.automationRules.under": "is under",
+  "web.automationRules.limit": "Limit",
+  "web.automationRules.badLimit": "Use numbers only, like 14,298.",
+  "web.automationRules.choose.meter": "Choose a meter, or a kind of meter.",
   "web.automationRules.choose.workType": "Choose a work type.",
   "web.automationRules.choose.subType": "Choose a sub-type.",
   "web.automationRules.choose.priority": "Choose a priority.",
@@ -10540,6 +10560,7 @@ export const web = {
   "web.automationRules.when.locationChanged": "a location is changed",
   "web.automationRules.when.pmCreated": "a PM is created",
   "web.automationRules.when.pmChanged": "a PM is changed",
+  "web.automationRules.when.readingConfirmed": "a meter reading is confirmed",
   "web.automationRules.on": "on {names}",
   "web.automationRules.with": "with {details}",
   "web.automationRules.with.workType": "work type {value}",
@@ -10551,6 +10572,10 @@ export const web = {
   "web.automationRules.with.crew": "crew {name}",
   "web.automationRules.with.shift": "shift {name}",
   "web.automationRules.with.titleWords": "“{words}” in the title",
+  "web.automationRules.with.anyHours": "any hours meter",
+  "web.automationRules.with.anyCounter": "any counter",
+  "web.automationRules.with.over": "{name} over {limit}",
+  "web.automationRules.with.under": "{name} under {limit}",
   "web.automationRules.every": "every {role}",
   "web.automationRules.does.lead": "{name} as lead",
   "web.automationRules.does.fill": "fill in {names}",
@@ -10559,6 +10584,8 @@ export const web = {
     other: "choose the readiness checks {checks}",
   },
   "web.automationRules.does.checklist": "use the checklist {name}",
+  "web.automationRules.does.raise":
+    "raise the work order “{title}” with work type {type} and urgency {urgency}",
   "web.automationRules.does.tell": "tell {who}",
   "web.automationRules.sentenceDoes": "When {start}, {does}.",
   "web.automationRules.sentenceDoesRaisedBy":
@@ -10581,6 +10608,14 @@ export const web = {
     "{name} can’t lead work here any more. Choose another lead.",
   "web.automationRules.gone.checklist":
     "{name} was removed. Choose another checklist.",
+  "web.automationRules.gone.meter":
+    "{name} was removed, or its asset was retired. Choose another meter.",
+  "web.automationRules.gone.meterUnit":
+    "{name} counts in {unit} now. Choose it again, then check the limit.",
+  "web.automationRules.gone.hours":
+    "There is no hours meter here any more. Choose another meter.",
+  "web.automationRules.gone.counter":
+    "There is no counter in {unit} here any more. Choose another meter.",
   "web.automationRules.noName": "Give the rule a name.",
   "web.automationRules.badName": "Use 100 characters or fewer.",
   "web.automationRules.noEvent": "Choose an event.",
@@ -10620,6 +10655,30 @@ export const web = {
     "Judged on the records as they were then. Nobody was told, and nothing was changed.",
   "web.automationRules.preview.nothingToFill": "Nothing to fill in",
   "web.automationRules.preview.tells": "tells {who}",
+  "web.automationRules.preview.raised": {
+    one: "Would have raised at least {count} work order. None was raised.",
+    other: "Would have raised at least {count} work orders. None was raised.",
+  },
+  "web.automationRules.preview.raisedNone": "Would have raised no work order.",
+  "web.automationRules.preview.didRaise": "work order raised",
+  "web.automationRules.preview.didMatchAgain": "matched again",
+  "web.automationRules.preview.noAsset":
+    "no work order raised: there is no asset on this",
+  "web.automationRules.preview.assetRetired":
+    "no work order raised: its asset is retired",
+  "web.automationRules.preview.voided": "voided since",
+  "web.automationRules.raised.by": "Raised by rule “{rule}”, by {author}",
+  "web.automationRules.raised.reading":
+    "{meter} {value}, limit {limit}, {when}",
+  "web.automationRules.raised.readingOnly": "{meter} {value}, {when}",
+  "web.automationRules.raised.today": "today {time}",
+  "web.automationRules.raised.againAt": "Matched again at {value}, {when}",
+  "web.automationRules.raised.again": "Matched again, {when}",
+  "web.automationRules.raised.count": {
+    one: "Matched {count} more time. {newest}",
+    other: "Matched {count} more times. {newest}",
+  },
+  "web.automationRules.raised.newest": "The newest {count} are shown.",
   "web.automationRules.preview.failed": "Couldn’t work this out",
   "web.automationRules.preview.offline":
     "Connect to Hum to see how often it would have matched.",

@@ -74,6 +74,7 @@ const choice = (at: string, name: string): RuleChoice => ({
   name,
   work_type: null,
   parent_id: null,
+  meter: null,
 });
 const CHOICES: AutomationRuleChoices = {
   sub_type: [],
@@ -86,6 +87,7 @@ const CHOICES: AutomationRuleChoices = {
   person: [choice(GRACE, "Grace Sample")],
   lead: [choice(GRACE, "Grace Sample")],
   checklist_template: [],
+  meter: [],
 };
 const draft = (over: Partial<RuleDraft> = {}): RuleDraft => ({
   ...draftOfRule(rule()),
@@ -398,10 +400,11 @@ describe("the preview", () => {
     assert.deepEqual(previewTexts(view({ days: 12, unknown: 3 }), ZONE), {
       answer:
         "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
+      raised: null,
       days: "Hum has kept events for 12 days, so this covers 12 days.",
-      tooOften: null,
       unknown:
         "3 more events can’t be judged. Hum didn’t record enough about them.",
+      tooOften: null,
     });
     assert.equal(previewTexts(view(), ZONE).days, null);
   });

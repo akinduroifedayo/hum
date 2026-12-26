@@ -19,6 +19,8 @@ import {
   type AutomationRulesError,
   type AutomationRulesView,
   isPlanningAction,
+  type RuleChoice,
+  type RuleCondition,
   type RulePreviewView,
   type RuleRef,
   readAutomationRuleInput,
@@ -38,6 +40,7 @@ import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
 import { didText } from "./automation-did.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 import { previewFilled } from "./automation-planning-take.ts";
+import { withRaises } from "./automation-raise.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
 
 type Db = Pool | PoolClient;
@@ -168,6 +171,7 @@ const needsPreview = (row: Row) =>
 interface Thing extends RuleRef {
   work_type: WorkType | null;
   parent_id: string | null;
+  meter: RuleChoice["meter"];
 }
 
 /**
@@ -194,25 +198,32 @@ async function thingsAt(
          ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)
      SELECT * FROM (
        SELECT 'person' AS kind, id, NULL AS code, name, gone OR NOT signs_in AS gone,
-              NULL AS work_type, NULL::uuid AS parent_id FROM people
-       UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL, NULL FROM people
-       UNION ALL SELECT 'lead', id, NULL, name, NOT hum_site_worker($1, id::text), NULL, NULL
+              NULL AS work_type, NULL::uuid AS parent_id, NULL::jsonb AS meter FROM people
+       UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL, NULL, NULL FROM people
+       UNION ALL SELECT 'lead', id, NULL, name, NOT hum_site_worker($1, id::text), NULL, NULL, NULL
          FROM people
-       UNION ALL SELECT 'sub_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, t.work_type, NULL
+       UNION ALL SELECT 'sub_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, t.work_type, NULL, NULL
          FROM work_sub_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL, NULL
+       UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL, NULL, NULL
          FROM asset_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR undone_at IS NOT NULL OR state = 'retired', NULL, NULL
+       UNION ALL SELECT 'asset', id, code, name,
+              deleted_at IS NOT NULL OR undone_at IS NOT NULL OR state = 'retired', NULL, NULL, NULL
          FROM asset WHERE site_id = $1
-       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL OR l.undone_at IS NOT NULL, NULL, l.parent_id
+       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4),
+              l.deleted_at IS NOT NULL OR l.undone_at IS NOT NULL, NULL, l.parent_id, NULL
          FROM location l WHERE l.site_id = $1
-       UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL
+       UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL, NULL
          FROM site_crew WHERE site_id = $1
-       UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL
+       UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL, NULL
          FROM site_shift WHERE site_id = $1
        UNION ALL SELECT 'checklist_template', id, NULL, name,
-                        deleted_at IS NOT NULL OR retired_at IS NOT NULL, NULL, NULL
+                        deleted_at IS NOT NULL OR retired_at IS NOT NULL, NULL, NULL, NULL
          FROM checklist_template WHERE site_id = $1
+       UNION ALL SELECT 'meter', m.id, a.code, m.name,
+              m.deleted_at IS NOT NULL OR a.deleted_at IS NOT NULL OR a.undone_at IS NOT NULL
+                OR a.state = 'retired', NULL, NULL,
+              jsonb_build_object('kind', m.kind, 'unit', m.unit)
+         FROM meter m JOIN asset a ON a.id = m.asset_id WHERE m.site_id = $1
      ) thing
      WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
      ORDER BY name, code, id`,
@@ -324,7 +335,9 @@ const RUNS_PAGE = 50;
 /**
  * A page of the runs of a rule that did something, newest first, after the run
  * `before`: only those on a record `actor` may open now, as `canRead` in
- * `notifications.ts` decides it for someone who builds the site's rules.
+ * `notifications.ts` decides it for someone who builds the site's rules. The
+ * record is the work order the run raised or matched again, else the event's
+ * own, and a reading's is its asset.
  */
 async function runsPage(
   db: Db,
@@ -336,21 +349,36 @@ async function runsPage(
   const { rows } = await db.query<
     Omit<AutomationRuleRun, "at" | "did"> & { at: Date; did: unknown }
   >(
-    `SELECT run.id, run.created_at AS at, run.record_table, run.record_id,
+    `SELECT run.id, run.created_at AS at, about.record_table, about.record_id,
             record.code, record.name, run.did
      FROM automation_rule_run run
+     CROSS JOIN LATERAL (
+       SELECT (SELECT (one ->> 'work_order_id')::uuid FROM jsonb_array_elements(run.did) one
+               WHERE one ->> 'work_order_id' IS NOT NULL LIMIT 1) AS work_order_id
+     ) raised
+     CROSS JOIN LATERAL (
+       SELECT CASE WHEN raised.work_order_id IS NOT NULL THEN 'work_order'
+                   WHEN run.record_table = 'meter_reading' THEN 'asset'
+                   ELSE run.record_table END AS record_table,
+              CASE WHEN raised.work_order_id IS NOT NULL THEN raised.work_order_id
+                   WHEN run.record_table = 'meter_reading' THEN (
+                     SELECT m.asset_id FROM meter_reading r JOIN meter m ON m.id = r.meter_id
+                     WHERE r.id = run.record_id)
+                   ELSE run.record_id END AS record_id
+     ) about
      JOIN LATERAL (
        SELECT w.code, w.title AS name FROM work_order w JOIN site s ON s.id = w.site_id
-       WHERE run.record_table = 'work_order' AND w.id = run.record_id
+       WHERE about.record_table = 'work_order' AND w.id = about.record_id
          AND w.deleted_at IS NULL AND ${workOrderVisibleTo("$1")}
        UNION ALL SELECT code, name FROM asset
-       WHERE run.record_table = 'asset' AND id = run.record_id AND deleted_at IS NULL AND undone_at IS NULL
+       WHERE about.record_table = 'asset' AND id = about.record_id AND deleted_at IS NULL AND undone_at IS NULL
        UNION ALL SELECT l.code, hum_location_name(l, $6) FROM location l
-       WHERE run.record_table = 'location' AND l.id = run.record_id AND l.deleted_at IS NULL AND l.undone_at IS NULL
+       WHERE about.record_table = 'location' AND l.id = about.record_id AND l.deleted_at IS NULL AND l.undone_at IS NULL
        UNION ALL SELECT code, title FROM pm
-       WHERE run.record_table = 'pm' AND id = run.record_id AND deleted_at IS NULL
+       WHERE about.record_table = 'pm' AND id = about.record_id AND deleted_at IS NULL
      ) record ON true
-     WHERE run.rule_id = $2 AND run.site_id = $3 AND run.did <> '[]'
+     WHERE run.rule_id = $2 AND run.site_id = $3 AND EXISTS (
+         SELECT 1 FROM jsonb_array_elements(run.did) one WHERE one ->> 'did' IS DISTINCT FROM 'nothing')
        AND ($4::uuid IS NULL OR (run.created_at, run.id) <
             (SELECT created_at, id FROM automation_rule_run WHERE id = $4 AND rule_id = $2))
      ORDER BY run.created_at DESC, run.id DESC
@@ -379,15 +407,38 @@ async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
       kind,
       usable
         .filter((x) => x.kind === kind)
-        .map(({ id, code, name, work_type, parent_id }) => ({
+        .map(({ id, code, name, work_type, parent_id, meter }) => ({
           id,
           code,
           name,
           work_type,
           parent_id,
+          meter,
         })),
     ]),
   ) as AutomationRuleChoices;
+}
+
+/** Whether each reading among `conditions` is of a meter the site has now, in the unit it has. */
+async function metersHere(
+  db: Db,
+  site: string,
+  conditions: readonly RuleCondition[],
+): Promise<boolean> {
+  const tests = conditions.flatMap((c) =>
+    c.kind === "reading" ? [c.value] : [],
+  );
+  if (tests.length === 0) return true;
+  const meters = (await thingsAt(db, site, null)).filter((x) => !x.gone);
+  return tests.every((test) =>
+    meters.some(
+      ({ id, meter }) =>
+        meter?.unit === test.unit &&
+        ("meter_id" in test
+          ? id === test.meter_id
+          : meter.kind === test.meter_kind),
+    ),
+  );
 }
 
 /**
@@ -412,6 +463,8 @@ async function refusedField(
       things.some((x) => x.kind === kind && x.id === id && !x.gone);
     if (!named.every(usable)) return { error: "invalid", field };
   }
+  if (!(await metersHere(db, site, changes.conditions ?? [])))
+    return { error: "invalid", field: "conditions" };
   if (!changes.conditions && !changes.actions) return null;
   const workType = rule.conditions.find((c) => c.kind === "work_type")?.value;
   const filled = rule.actions.flatMap((action) =>
@@ -623,9 +676,10 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     },
 
     /**
-     * What a rule would have matched, saved or not (rule 8), and what its
-     * planning actions would have filled after those of the rules on above
-     * it. `id` names a saved rule; any other is judged last in the list.
+     * What a rule would have matched, saved or not (rule 8): what its planning
+     * actions would have filled after those of the rules on above it, and what
+     * it would have raised. `id` names a saved rule, whose own open work
+     * counts; any other is judged last in the list.
      */
     async preview(
       actor: string,
@@ -648,9 +702,12 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
               await rulesAbove(pool, site, id),
               now,
             );
-      return "error" in preview
-        ? preview
-        : { ...preview, key: previewKey(site, rule) };
+      if ("error" in preview) return preview;
+      const raises = rule.actions.some((a) => a.kind === "raise_work_order");
+      return {
+        ...(raises ? await withRaises(pool, site, id, preview) : preview),
+        key: previewKey(site, rule),
+      };
     },
 
     /** Adds a rule last in the list, off, under the id the caller chose. */

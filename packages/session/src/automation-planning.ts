@@ -115,13 +115,14 @@ function isWithin(
   return at === null ? false : null;
 }
 
-/** A title holds many words, and a record is in a location and all above it. It has one of anything else. */
+/** A title holds many words, a reading can pass many limits, and a record is in a location and all above it. It has one of anything else. */
 function mayBothHold(
   a: RuleCondition,
   b: RuleCondition,
   parents: LocationParents,
 ): boolean {
-  if (a.kind !== b.kind || a.kind === "title_words") return true;
+  if (a.kind !== b.kind || a.kind === "title_words" || a.kind === "reading")
+    return true;
   if (a.kind !== "location" || b.kind !== "location")
     return a.value === b.value;
   return (

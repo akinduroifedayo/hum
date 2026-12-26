@@ -98,17 +98,20 @@ export function RulePreviewPanel({
       aria-busy={working || undefined}
     >
       <h2>{t("web.automationRules.preview")}</h2>
-      <p className="automation-answer" role="status">
-        {failed
-          ? t("web.automationRules.preview.failed")
-          : (texts?.answer ?? t("web.automationRules.preview.waits"))}
-      </p>
+      <div className="automation-outcome" role="status">
+        <p className="automation-answer">
+          {failed
+            ? t("web.automationRules.preview.failed")
+            : (texts?.answer ?? t("web.automationRules.preview.waits"))}
+        </p>
+        {texts?.tooOften ? <Warning text={texts.tooOften} /> : null}
+      </div>
       {progress ? <p className="automation-quiet">{progress}</p> : null}
       {failed ? <TryAgain onClick={again} disabled={!online} /> : null}
       {texts ? (
         <>
+          {texts.raised ? <p>{texts.raised}</p> : null}
           {texts.days ? <p>{texts.days}</p> : null}
-          {texts.tooOften ? <Warning text={texts.tooOften} /> : null}
           {matches.length > 0 ? (
             <ul>
               {(all ? matches : matches.slice(0, EXAMPLES)).map((match) => (

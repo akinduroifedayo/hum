@@ -327,8 +327,10 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
   WHEN 'work_order_time_cost' THEN 'Work orders'
   WHEN 'approval_rule' THEN 'Settings' WHEN 'automation_rule' THEN 'Settings'
-  WHEN 'automation_rule_run' THEN CASE e.subject_table WHEN 'asset' THEN 'Assets'
-    WHEN 'location' THEN 'Locations' ELSE 'Work orders' END
+  WHEN 'automation_rule_run' THEN CASE
+    WHEN e.after_value ->> 'record_table' = 'meter_reading' THEN 'Readings' ELSE
+    CASE e.subject_table WHEN 'asset' THEN 'Assets'
+      WHEN 'location' THEN 'Locations' ELSE 'Work orders' END END
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
@@ -382,7 +384,8 @@ const PROPOSAL_LINK_SQL = `CASE e.table_name WHEN 'work_order' THEN p.work_order
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision')
-       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading'
+       OR e.table_name = 'automation_rule_run' AND e.after_value ->> 'record_table' = 'meter_reading' THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
@@ -628,6 +631,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
                                  'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
            WHEN e.table_name = 'full_export' THEN 'organisation'
+           -- A reading's is its asset's, as the reading's own entry is.
+           WHEN e.table_name = 'automation_rule_run' AND e.after_value ->> 'record_table' = 'meter_reading' THEN 'asset'
            WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_table'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
@@ -671,6 +676,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
              THEN e.after_value ->> 'part_id'
            WHEN e.table_name = 'full_export' THEN e.organisation_id::text
+           WHEN e.table_name = 'automation_rule_run' AND e.after_value ->> 'record_table' = 'meter_reading' THEN
+             (SELECT m.asset_id::text FROM meter_reading r JOIN meter m ON m.id = r.meter_id
+              WHERE r.id = (e.after_value ->> 'record_id')::uuid AND r.site_id = e.site_id)
            WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_id'
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
@@ -3190,10 +3198,7 @@ function actionOf(row: Row, viewer: Viewer): string {
       return t("server.audit.automationRule.changed", { rule });
     }
     case "automation_rule_run":
-      return t("server.audit.byRule", {
-        did: runText(after.did),
-        rule: row.source_name ?? "",
-      });
+      return runText(after.did, row.source_name ?? "");
     case "sync_conflict":
       if (after.route === "review_queue") {
         const held = heldForApproval(after);

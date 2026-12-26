@@ -10,7 +10,7 @@ import {
   type RequestState,
   siteClock,
 } from "@hum/session";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import type { AuditEntryView, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
@@ -452,9 +452,11 @@ export function ChangeEntry({
 export function RuleLink({
   name,
   entryId,
+  ref,
   onOpen,
 }: {
   name: string;
+  ref?: Ref<HTMLButtonElement>;
   /** The Activity entry it sits in, which Going back (#768) finds it by. */
   entryId?: string;
   onOpen: (link: HTMLElement) => void;
@@ -462,6 +464,7 @@ export function RuleLink({
   return (
     // biome-ignore lint/a11y/useSemanticElements: the rule opens in the app and has no URL; DESIGN.md names it a link.
     <button
+      ref={ref}
       type="button"
       role="link"
       className="rule-way-in"

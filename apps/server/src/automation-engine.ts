@@ -9,6 +9,7 @@ import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
 import { actingAs, matchesRule } from "./automation-match.ts";
 import { takePlanningAction } from "./automation-planning-take.ts";
+import { raiseWorkOrder } from "./automation-raise.ts";
 import { type RunnableRule, runnableRules } from "./automation-rules.ts";
 import {
   lockRuleAuthors,
@@ -49,23 +50,40 @@ export type TakeAction = (
 const takeAction: TakeAction = (tx, run, action) =>
   isPlanningAction(action)
     ? takePlanningAction(tx, run, action)
-    : notify(tx, run, action);
+    : action.kind === "raise_work_order"
+      ? raiseWorkOrder(tx, run, action)
+      : notify(tx, run, action);
 
-/** Raises one event, about the same record; the notifications sender finds and tells the people. */
+type NoticeRecord = "work_order" | "asset" | "location" | "pm";
+
+/** The record a notice opens: the event's own, or the asset a reading was taken on. */
+function noticeAbout(event: ReadEvent): {
+  recordTable: NoticeRecord;
+  recordId: string;
+} | null {
+  if (event.record_table !== "meter_reading")
+    return {
+      recordTable: event.record_table as NoticeRecord,
+      recordId: event.record_id,
+    };
+  const asset = event.facts?.asset?.id;
+  return typeof asset === "string"
+    ? { recordTable: "asset", recordId: asset }
+    : null;
+}
+
+/** Raises one event; the notifications sender finds and tells the people. */
 async function notify(
   tx: ActorTx,
   { rule, event }: RuleRun,
   action: NotifyAction,
 ): Promise<Json> {
+  const about = noticeAbout(event);
+  if (!about) return null;
   await emitEvent(tx, {
     kind: "automation_rule_notice",
     siteId: rule.site_id,
-    recordTable: event.record_table as
-      | "work_order"
-      | "asset"
-      | "location"
-      | "pm",
-    recordId: event.record_id,
+    ...about,
     // The change's own time, so it joins that change's other notices.
     at: event.created_at,
     payload: {
@@ -82,18 +100,31 @@ async function notify(
   return { kind: action.kind };
 }
 
+/** The asset an event is about: its record, or the one a reading was taken on. */
+const assetOfEvent = ({ record_table, record_id, facts }: ReadEvent) =>
+  record_table === "asset"
+    ? record_id
+    : record_table === "meter_reading"
+      ? facts?.asset?.id
+      : undefined;
+
 /**
- * Whether the event's asset or location is gone: only an import's undo
- * removes one, or keeps it hidden. The undo holds what it takes FOR UPDATE
- * before it plans, so it lands wholly before this or after the run. A
- * location's first, weaker lock lets this pass. The undo never waits for the
- * site or a rule's author, so neither waits for the other in a circle.
+ * Whether the event's asset or location is gone, or the asset its reading was
+ * taken on: only an import's undo removes one, or keeps it hidden. The undo
+ * holds what it takes FOR UPDATE before it plans, so it lands wholly before
+ * this or after the run. A location's first, weaker lock lets this pass. The
+ * undo never waits for the site or a rule's author, so neither waits for the
+ * other in a circle. It locks assets before locations, as a run does.
  */
 async function recordGone(
   client: PoolClient,
-  { record_table: table, record_id: id }: ReadEvent,
+  event: ReadEvent,
 ): Promise<boolean> {
-  if (table !== "asset" && table !== "location") return false;
+  const [table, id] =
+    event.record_table === "location"
+      ? ["location", event.record_id]
+      : ["asset", assetOfEvent(event)];
+  if (typeof id !== "string") return false;
   const { rows } = await client.query(
     `SELECT 1 FROM ${table}
      WHERE id = $1 AND deleted_at IS NULL AND undone_at IS NULL FOR KEY SHARE`,

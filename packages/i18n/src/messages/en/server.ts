@@ -92,6 +92,8 @@ export const server = {
   "server.automationRules.did.subType": "Sub-type filled in",
   "server.automationRules.did.readiness": "Readiness checks chosen",
   "server.automationRules.did.checklist": "Checklist added",
+  "server.automationRules.did.raised": "Work order raised",
+  "server.automationRules.did.matchedAgain": "Matched again",
   "server.automationRules.name": "Rule name",
   "server.automationRules.position": "Place in the list",
   "server.automationRules.event": "Event",
@@ -110,6 +112,11 @@ export const server = {
   "server.automationRules.condition.shift": "Shift",
   "server.automationRules.condition.raised_by": "Raised by",
   "server.automationRules.condition.title_words": "Words in the title",
+  "server.automationRules.condition.reading": "Reading",
+  "server.automationRules.anyHours": "any hours meter",
+  "server.automationRules.anyCounter": "any counter",
+  "server.automationRules.over": "{meter} over {limit} {unit}",
+  "server.automationRules.under": "{meter} under {limit} {unit}",
   "server.automationRules.actions": "Then",
   "server.automationRules.tell": "Tell {who}",
   "server.automationRules.fillLead": "Fill in the lead: {name}",
@@ -117,6 +124,8 @@ export const server = {
   "server.automationRules.fillSubType": "Fill in the sub-type: {name}",
   "server.automationRules.chooseReadiness": "Choose readiness checks: {checks}",
   "server.automationRules.useChecklist": "Use the checklist: {name}",
+  "server.automationRules.raise":
+    "Raise a work order: “{title}”, {type}, {urgency}",
   "server.automationRules.every": "every {role}",
   "server.automationRules.author": "Author",
   "server.automationRules.why": "Why",
@@ -328,6 +337,8 @@ export const server = {
     "Readiness checks chosen by rule “{rule}”: {checks}",
   "server.audit.ruleAction.checklist":
     "Checklist step added from {name} by rule “{rule}”",
+  "server.audit.ruleAction.noAsset":
+    "No work order raised: there is no asset on this.",
   "server.audit.ruleAction.step": "Checklist step added by rule “{rule}”",
   "server.audit.readinessAction": "Readiness checks changed",
   "server.audit.readinessAction.2": "Readiness check marked met",

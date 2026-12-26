@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
+import type { EventChange } from "../src/events.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import {
   noCloseOutRequired,
@@ -647,7 +648,8 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
       "applied",
     );
     const keep = take(meter, pm, 14),
-      reject = take(meter, pm, 20);
+      reject = take(meter, pm, 20),
+      low = take(meter, pm, 3);
     assert.equal(
       (await call(as("Admin"), "POST", `/api/people/${kai.id}/end-access`, {}))
         .status,
@@ -668,6 +670,7 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
     const answer = await intake(kai.token, [
       keep,
       reject,
+      low,
       take(other, pm, 2),
       take(meter, repair, 5),
       { ...take(meter, pm, 2), table: "meter_decision" },
@@ -676,7 +679,7 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
     const receipts = answer.body.receipts as Receipt[];
     assert.deepEqual(
       receipts.map((r) => r.change_id),
-      [keep.change_id, reject.change_id],
+      [keep.change_id, reject.change_id, low.change_id],
     );
     const detail = async () =>
       (
@@ -691,16 +694,17 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
     assert.equal(
       history.readings.filter((r: { status: string }) => r.status === "held")
         .length,
-      2,
+      3,
     );
     assert.equal(
       (await intake(kai.token, [keep])).body.receipts[0].replayed,
       true,
     );
-    assert.equal(
-      (await decide(lateId(receipts[0]), { kind: "accept", seen: 0 })).outcome,
-      "applied",
-    );
+    for (const accepted of [receipts[0], receipts[2]])
+      assert.equal(
+        (await decide(lateId(accepted), { kind: "accept", seen: 0 })).outcome,
+        "applied",
+      );
     assert.equal(
       (
         await decide(lateId(receipts[1]), {
@@ -711,7 +715,46 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
       "applied",
     );
     assert.equal((await detail()).confirmed.length, 1);
+    // Every event about the reading, or that carries its record.
+    const events = async (reading: string) =>
+      (
+        await h.pool.query<{
+          kind: string;
+          actor: string;
+          changes: EventChange[];
+        }>(
+          `SELECT kind, actor, changes FROM hum_event
+           WHERE record_id = $1
+              OR changes @> jsonb_build_array(jsonb_build_object('record_id', $1::text))`,
+          [reading],
+        )
+      ).rows;
+    const kinds = async (reading: string) =>
+      (await events(reading)).map((event) => event.kind).sort();
+    for (const { record_id } of [keep, reject, low])
+      assert.deepEqual(await kinds(record_id), []);
     await pastUndo();
+    // Settled or sent again, they add nothing.
+    await pastUndo();
+    await intake(kai.token, [keep, reject, low]);
+    await pastUndo();
+    // Accepted, it is treated as saved then. Refused, nobody ever hears of it.
+    assert.deepEqual(await kinds(keep.record_id), [
+      "meter_reading_confirmed",
+      "meter_reading_recorded",
+    ]);
+    assert.deepEqual(await kinds(low.record_id), [
+      "meter_reading_flagged",
+      "meter_reading_recorded",
+    ]);
+    assert.deepEqual(await kinds(reject.record_id), []);
+    for (const { actor, changes } of await events(keep.record_id)) {
+      assert.equal(actor, id("Supervisor"));
+      assert.deepEqual(
+        changes.find((c) => c.table === "meter_reading")?.fields.value,
+        { before: null, after: 14 },
+      );
+    }
     history = await detail();
     assert.deepEqual(
       history.confirmed.map((r: { value: number }) => r.value),

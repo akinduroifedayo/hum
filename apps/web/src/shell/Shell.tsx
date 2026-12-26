@@ -4141,14 +4141,23 @@ export function Shell({
               site={site}
               access={automation}
               initialRule={ruleOpening.rule}
-              onOpenRecord={({ record_table: kind, record_id: recordId }) => {
+              onOpenRecord={(
+                { record_table: kind, record_id: recordId },
+                rule,
+              ) => {
                 if (
-                  kind === "work_order" ||
-                  kind === "asset" ||
-                  kind === "location" ||
-                  kind === "pm"
+                  kind !== "work_order" &&
+                  kind !== "asset" &&
+                  kind !== "location" &&
+                  kind !== "pm"
                 )
-                  openTarget({ kind, id: recordId });
+                  return;
+                // Browser Back returns to the rule (#768).
+                openedScreens(
+                  `automation_rule:${rule}`,
+                  kind === "pm" ? "pms" : `${kind}:${recordId}`,
+                );
+                openTarget({ kind, id: recordId });
               }}
               online={sites.online}
               compact={layout === "compact"}

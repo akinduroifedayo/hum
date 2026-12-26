@@ -1,12 +1,11 @@
 import { t } from "@hum/i18n/web";
-import {
-  type AutomationRule,
-  type AutomationRuleChoices,
-  type AutomationRulesError,
-  type AutomationRulesView,
-  notificationEventLabel,
-  type RuleEventKind,
-  type Site,
+import type {
+  AutomationRule,
+  AutomationRuleChoices,
+  AutomationRulesError,
+  AutomationRulesView,
+  RuleEventKind,
+  Site,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -35,7 +34,9 @@ import {
   conditionKinds,
   draftOfRule,
   emptyActions,
+  emptyCondition,
   eventGroups,
+  eventName,
   failureText,
   footAction,
   isDirty,
@@ -58,6 +59,7 @@ import {
   ChooseChecks,
   ConditionRow,
   FillBlanks,
+  RaiseWork,
   TellPeople,
   UseChecklist,
   Warning,
@@ -300,7 +302,7 @@ export function RuleEditor({
     const key = crypto.randomUUID();
     focusNext.current = `${id}-${key}`;
     set({
-      conditions: [...draft.conditions, { key, kind: "", value: "", name: "" }],
+      conditions: [...draft.conditions, { key, ...emptyCondition("") }],
     });
   };
   const addAction = (row: ActionRow) => {
@@ -403,7 +405,7 @@ export function RuleEditor({
                         <optgroup key={label} label={label}>
                           {events.map((event) => (
                             <option key={event} value={event}>
-                              {notificationEventLabel(event)}
+                              {eventName(event)}
                             </option>
                           ))}
                         </optgroup>
@@ -492,6 +494,15 @@ export function RuleEditor({
                     choices={choices}
                     problem={problems.checklist}
                     onChange={(checklist) => set({ checklist })}
+                  />
+                ) : null}
+                {draft.raise ? (
+                  <RaiseWork
+                    {...actionRow("raise")}
+                    work={draft.raise}
+                    problems={problems}
+                    onChange={(raise) => set({ raise })}
+                    onTyping={setTyping}
                   />
                 ) : null}
                 {draft.notify ? (

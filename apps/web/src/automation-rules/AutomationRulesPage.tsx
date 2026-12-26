@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type {
   AutomationRule,
+  AutomationRuleChoices,
   AutomationRuleRun,
   AutomationRulesError,
   AutomationRulesView,
@@ -83,7 +84,8 @@ export function AutomationRulesPage({
   /** The rule a link elsewhere opens, once the list is read. */
   initialRule?: string | null;
   notify: (message: string, done?: boolean) => void;
-  onOpenRecord: (run: AutomationRuleRun) => void;
+  /** Opens what a run of `rule` was on, or raised. */
+  onOpenRecord: (run: AutomationRuleRun, rule: string) => void;
   onDirty: (dirty: boolean) => void;
   onRefused: () => void;
 }) {
@@ -380,7 +382,9 @@ export function AutomationRulesPage({
             <ol
               className={`sheet-crumbs is-chevron${editor ? " at-crumbs automation-crumbs" : ""}`}
             >
-              <li>{site.name}</li>
+              <li>
+                <span className="at-crumb">{site.name}</span>
+              </li>
               {editor ? (
                 <>
                   <li>
@@ -513,6 +517,7 @@ export function AutomationRulesPage({
                           key={rule.id}
                           id={`${id}-${rule.id}`}
                           rule={rule}
+                          choices={choices}
                           overlaps={overlaps?.get(rule.id) ?? []}
                           index={index}
                           count={rules.length}
@@ -555,7 +560,7 @@ export function AutomationRulesPage({
           site={site}
           online={online}
           api={api}
-          onOpen={onOpenRecord}
+          onOpen={(run) => onOpenRecord(run, dialog.rule.id)}
           onRefused={(refusal) => {
             lostRole(refusal);
             closeDialog(dialog.rule.id);
@@ -602,6 +607,7 @@ export function AutomationRulesPage({
 function RuleRow({
   id,
   rule,
+  choices,
   overlaps,
   index,
   count,
@@ -618,6 +624,8 @@ function RuleRow({
 }: {
   id: string;
   rule: AutomationRule;
+  /** To tell what a rule names that can't be chosen any more. */
+  choices: AutomationRuleChoices | undefined;
   overlaps: readonly OverlapNote[];
   index: number;
   count: number;
@@ -668,7 +676,7 @@ function RuleRow({
         {overlaps.map(({ key, text }) => (
           <Warning key={key} text={text} />
         ))}
-        {goneTexts(rule).map((text) => (
+        {goneTexts(rule, choices).map((text) => (
           <Warning key={text} text={text} />
         ))}
       </div>
