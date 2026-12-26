@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type AskedBy,
@@ -10,6 +11,7 @@ import {
 } from "../src/full-export-api.ts";
 import { restoredView, toFinish, toFinishText } from "../src/restored-model.ts";
 import { createRestoredWatch, LIST_POLL_MS } from "../src/restored-watch.ts";
+import { cssRules } from "./css-rules.ts";
 
 // The list after a restore (#1487): the words of DESIGN.md, "Full export and
 // restore", when the browser asks Hum for it, and which answers count.
@@ -91,6 +93,16 @@ describe("the list after a restore", () => {
     assert.equal(view.back, "1 record and 1 file came back, all checked");
     assert.equal(toFinish(restored()), 0);
     assert.equal(toFinish(null), 0);
+  });
+});
+
+describe("a long company name", () => {
+  it("breaks inside a word too long for a phone's width", () => {
+    const sheet = new URL("../src/full-export.css", import.meta.url);
+    const title = cssRules(readFileSync(sheet, "utf8"))
+      .filter(({ selectors }) => selectors.includes(".fx-body .sites-title"))
+      .flatMap(({ declarations }) => declarations);
+    assert.equal(Object.fromEntries(title)["overflow-wrap"], "anywhere");
   });
 });
 

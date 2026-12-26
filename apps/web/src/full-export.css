@@ -2,6 +2,9 @@
 .fx-body {
   padding-bottom: var(--space-3xl);
 }
+.fx-body .sites-title {
+  overflow-wrap: anywhere;
+}
 /* Only a script focuses the title, to say where the page is now. */
 .fx-body h1:focus {
   outline: none;
