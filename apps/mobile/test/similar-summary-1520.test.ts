@@ -17,7 +17,8 @@ import { type Drawn, h, mount } from "./render-bar.ts";
 
 const SERVER = "https://hum.example.test";
 const WRITTEN = "2026-08-20T07:58:00.000Z";
-const TEXT = "Worn roller both times; a new one fixed it.";
+const TEXT =
+  "The same cause was recorded on 2 of 2 work orders. Work usually took about 5 min.";
 const finished = "2026-08-12T10:00:00.000Z";
 
 function job(n: number, extra: Partial<WorkOrderNode> = {}): WorkOrderNode {
@@ -57,7 +58,7 @@ const written = (fixes = FIXES, text = TEXT): SimilarFixSummary => ({
   summary: { text, written_at: WRITTEN, fixes: structuredClone(fixes) },
 });
 const OFF: SimilarFixSummary = { ai_on: false, ready: false, summary: null };
-/** AI is on, but the list holds nothing Hum may send it. */
+/** AI is on, but the list has too little in common to say anything. */
 const NOTHING_TO_SEND: SimilarFixSummary = {
   ai_on: true,
   ready: false,
@@ -128,7 +129,11 @@ function phone(kept = shelf()) {
     open: () => kept.open({ ...SCOPE, ...scope }),
   });
   let list = FIXES;
-  const reader = async () => ({ kind: "ok", value: structuredClone(list) });
+  let arrival = Promise.resolve();
+  const reader = async () => {
+    await arrival;
+    return { kind: "ok", value: structuredClone(list) };
+  };
   const notes = new Map<string, typeof NOTES>(jobs.map((w) => [w.id, NOTES]));
   const opened: string[] = [];
   const data = {
@@ -223,6 +228,14 @@ function phone(kept = shelf()) {
     lists: (fixes: SimilarFix[]) => {
       list = fixes;
     },
+    /** Hum's next lists wait for the returned call. */
+    holdLists: () => {
+      let release = () => {};
+      arrival = new Promise((done) => {
+        release = done;
+      });
+      return release;
+    },
     draw: () => screen.draw(),
     text: () => words(screen.draw()),
     bars: () =>
@@ -261,7 +274,7 @@ async function fetched() {
   const p = phone();
   await p.show();
   await p.asked[0]?.answer(written());
-  assert.match(p.text(), /Worn roller both times/);
+  assert.match(p.text(), /The same cause/);
   p.props.online = false;
   return p;
 }
@@ -270,12 +283,16 @@ async function fetched() {
 const later = job(8, { status: "in_progress" });
 /** One on another asset, and the earlier work there. */
 const elsewhere = job(9, { status: "in_progress", asset_id: "other" });
-const before = job(5, { asset_id: "other" });
-const NOTED = [fix(before)];
-const SAFETY = [
-  fix(before, { cause: "Lockout skipped", remedy: "Wear safety gloves" }),
-];
-const BARE = [fix(before, { cause: null, remedy: null })];
+const before = [
+  job(5, { asset_id: "other" }),
+  job(4, { asset_id: "other" }),
+] as const;
+const NOTED = before.map((w) => fix(w));
+/** One work order is no pattern. */
+const LONE = [fix(before[0])];
+const BARE = before.map((w) =>
+  fix(w, { cause: null, remedy: null, worked_ms: 0 }),
+);
 
 /** Opens a work order's list online while Hum gives these answers, then loses the signal. */
 async function visit(
@@ -285,7 +302,7 @@ async function visit(
   answers: readonly (SimilarFixSummary | "down")[],
   after = 0,
 ) {
-  p.data.orders = [open, later, elsewhere, ...jobs, before];
+  p.data.orders = [open, later, elsewhere, ...jobs, ...before];
   p.props.order = order;
   p.props.online = true;
   p.lists(list);
@@ -309,7 +326,7 @@ async function offline(p: ReturnType<typeof phone>, order = open) {
   assert.match(text, /No signal .* Replaced roller/);
   return text;
 }
-const KEPT = /AI Worn roller both times/;
+const KEPT = /AI The same cause/;
 
 beforeEach(() =>
   mock.timers.enable({
@@ -330,7 +347,7 @@ describe("online", () => {
     const shown = p.draw();
     assert.match(
       words(shown),
-      /AI Worn roller both times; a new one fixed it\. From WO-2 WO-1 Written today, 07:58 Belt slipping/,
+      /AI The same cause was recorded on 2 of 2 work orders\. Work usually took about 5 min\. From WO-2 WO-1 Written today, 07:58 Belt slipping/,
     );
     assert.ok(
       shown.parts.some(
@@ -384,14 +401,14 @@ describe("online", () => {
     assert.equal(p.bars(), 0);
     assert.ok(p.asked[1]?.signal.aborted);
     await p.asked[1]?.answer(written());
-    assert.doesNotMatch(p.text(), /both times/);
+    assert.doesNotMatch(p.text(), /same cause/);
     p.props.online = false;
-    assert.doesNotMatch(p.text(), /both times/, "nor is it kept");
+    assert.doesNotMatch(p.text(), /same cause/, "nor is it kept");
   });
 
   for (const [why, answers] of [
     ["AI is off", [OFF]],
-    ["Hum can't be reached", [DOWN]],
+    ["Hum can't be reached, or refuses", [DOWN]],
     ["the AI gives nothing", [UNWRITTEN, UNWRITTEN]],
     ["AI is switched off meanwhile", [UNWRITTEN, OFF]],
     ["the provider or signal drops meanwhile", [UNWRITTEN, DOWN]],
@@ -421,9 +438,9 @@ describe("online", () => {
     await p.show();
     await p.asked[0]?.answer(written());
     p.data.orders = [open, ...jobs.slice(1)];
-    assert.doesNotMatch(p.text(), /both times/);
+    assert.doesNotMatch(p.text(), /same cause/);
     await p.asked[1]?.answer(written());
-    assert.doesNotMatch(p.text(), /both times/);
+    assert.doesNotMatch(p.text(), /same cause/);
   });
 
   for (const [what, change] of [
@@ -464,7 +481,7 @@ describe("online", () => {
       assert.ok(before?.signal.aborted);
       await before?.answer(written());
       if (what === "screen") p.restart();
-      assert.doesNotMatch(p.text(), /both times/);
+      assert.doesNotMatch(p.text(), /same cause/);
       const scope = what === "role" ? { access: "false/Viewer" } : {};
       const held = fixesModel.heldFixes(p.data as never, open, finished);
       assert.equal(
@@ -476,12 +493,69 @@ describe("online", () => {
     });
 });
 
+describe("when the signal drops and comes back", () => {
+  it("asks again over the same list, and ignores the answer from before", async () => {
+    const p = phone();
+    await p.show();
+    p.props.online = false;
+    assert.match(p.text(), /No signal/);
+    p.props.online = true;
+    const release = p.holdLists();
+    assert.match(p.text(), /Replaced roller/, "the list stays");
+    assert.ok(p.asked[0]?.signal.aborted);
+    await p.asked[0]?.answer(written());
+    assert.doesNotMatch(p.text(), /same cause/);
+    release();
+    await land();
+    await p.asked[1]?.answer(written());
+    assert.match(p.text(), /AI The same cause was recorded on 2 of 2/);
+    assert.equal(p.asked.length, 2);
+  });
+
+  it("shows no lines over a list they weren't written from, when it changed meanwhile", async () => {
+    const p = phone();
+    await p.show();
+    await p.asked[0]?.answer(written());
+    assert.match(p.text(), /AI The same cause was recorded on 2 of 2/);
+    p.props.online = false;
+    assert.match(p.text(), /AI The same cause was recorded on 2 of 2/);
+
+    const newer = job(3);
+    const changed = [fix(newer), ...FIXES];
+    const fresh = written(
+      changed,
+      "The same cause was recorded on 3 of 3 work orders.",
+    );
+    p.notes.set(newer.id, NOTES);
+    p.data.orders = [open, newer, ...jobs];
+    p.lists(changed);
+    p.props.online = true;
+    const release = p.holdLists();
+    p.draw();
+    // Hum already answers for the new list; the old one is still on screen.
+    await p.asked[1]?.answer(fresh);
+    assert.match(p.text(), /Replaced roller/);
+    assert.doesNotMatch(p.text(), /WO-3|same cause/);
+    release();
+    await land();
+    assert.match(p.text(), /WO-3/);
+    assert.doesNotMatch(p.text(), /same cause/);
+    await p.asked[2]?.answer(fresh);
+    assert.match(
+      p.text(),
+      /AI The same cause was recorded on 3 of 3 work orders\. From WO-3 WO-2 WO-1/,
+    );
+    p.props.online = false;
+    assert.match(p.text(), /AI The same cause was recorded on 3 of 3/);
+  });
+});
+
 describe("with no signal", () => {
   it("shows the lines it fetched, with when, also after the app restarts", async () => {
     const p = await fetched();
     assert.match(
       p.text(),
-      /No signal .* AI Worn roller both times.* From WO-2 WO-1 Written and fetched today, 07:58 /,
+      /No signal .* AI The same cause.* From WO-2 WO-1 Written and fetched today, 07:58 /,
     );
     p.restart();
     mock.timers.tick(26 * 3600_000);
@@ -572,7 +646,7 @@ describe("with no signal", () => {
       const text = words(await p.show());
       assert.match(text, /No signal/);
       assert.match(text, /Belt slipping/);
-      assert.doesNotMatch(text, /both times|AI/);
+      assert.doesNotMatch(text, /same cause|AI/);
     });
 
   it("keeps none whose sources its own list doesn't hold", async () => {
@@ -583,9 +657,9 @@ describe("with no signal", () => {
     p.lists(mixed);
     await p.show();
     await p.asked[0]?.answer(written(mixed));
-    assert.match(p.text(), /both times/);
+    assert.match(p.text(), /same cause/);
     p.props.online = false;
-    assert.doesNotMatch(p.text(), /both times/);
+    assert.doesNotMatch(p.text(), /same cause/);
   });
 
   for (const [why, list, answers, after] of [
@@ -594,7 +668,7 @@ describe("with no signal", () => {
     ["gets an answer the phone can't read", NOTED, [DOWN]],
     ["hears too late that AI is off", NOTED, [OFF], model.SUMMARY_WAIT_MS],
     ["has nothing similar", [], []],
-    ["lists only notes Hum won't send", SAFETY, [NOTHING_TO_SEND]],
+    ["has too little to go on", LONE, [NOTHING_TO_SEND]],
     ["lists work without notes", BARE, [NOTHING_TO_SEND]],
   ] as [string, SimilarFix[], (SimilarFixSummary | "down")[], number?][])
     it(`still shows them after another work order ${why}`, async () => {
@@ -735,12 +809,12 @@ it("wraps whole and grows at the largest text on both phones", () => {
 
 it("reads and writes at the list's own address, as this person", async () => {
   const seen: unknown[] = [];
-  const api = (body: unknown) =>
+  const api = (body: unknown, status = 200) =>
     model.summaryApi(SERVER, "test-token", {
       fetch: async (url, init) => {
         const sent = new Headers(init.headers);
         seen.push([init.method, url, sent.get("authorization"), init.body]);
-        return Response.json(body);
+        return Response.json(body, { status });
       },
     });
   const { signal } = new AbortController();
@@ -759,4 +833,7 @@ it("reads and writes at the list's own address, as this person", async () => {
     { ready: false, summary: null },
   ])
     assert.equal((await api(odd).read(open.id, signal)).kind, "unreachable");
+  const refused = api({ error: "not_found" }, 404);
+  for (const ask of [refused.read, refused.write])
+    assert.equal((await ask(open.id, signal)).kind, "unreachable");
 });
