@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, useShell } from "../shell/ui";
 import { Notice, Panel } from "../work-orders/blocks";
 import { removeField, saveError } from "./copy.ts";
@@ -53,11 +54,13 @@ export function RemoveFieldSheet({
     });
   };
 
+  const motion = useSheetMotion();
+  const close = () => motion.leave(onClose);
   return (
     <FormSheet
       title={removeField.title}
-      bottom
-      onClose={onClose}
+      bottom={motion}
+      onClose={close}
       footer={
         <>
           <ActionButton
@@ -70,7 +73,7 @@ export function RemoveFieldSheet({
             label={removeField.keep}
             align="stretch"
             disabled={saving}
-            onPress={onClose}
+            onPress={close}
           />
         </>
       }

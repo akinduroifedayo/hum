@@ -37884,13 +37884,15 @@
      }
     },
     "x-hum-access": {
-     "actions": [],
+     "actions": [
+      "buildAutomationRules"
+     ],
      "roles": [
       "Planner",
       "Manager",
       "Admin"
      ],
-     "words": "Planner, Manager or Admin."
+     "words": "“Build, switch on and pause automation rules”: Planner, Manager or Admin."
     },
     "x-hum-mcp-tools": [
      "list_automation_rules"

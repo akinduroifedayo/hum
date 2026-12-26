@@ -2059,7 +2059,7 @@ table,tbody,tr,td,tbody th{display:block}thead{display:none}tr{padding:.5rem 0;b
 <section class="call" id="get-api-sites-siteid-automation-rules">
 <h3><a href="#get-api-sites-siteid-automation-rules"><span class="verb">GET</span> <code>/<wbr>api/<wbr>sites/<wbr>{siteId}/<wbr>automation-rules</code></a></h3>
 <p>A site's automation rules, in the order they run. Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on and pauses them. choices, what a rule can name, never comes to a key.</p>
-<dl><dt>Role</dt><dd>Planner, Manager or Admin.</dd><dt>MCP tool</dt><dd><a href="#tool-list_automation_rules"><code>list_automation_rules</code></a></dd></dl>
+<dl><dt>Role</dt><dd>“Build, switch on and pause automation rules”: Planner, Manager or Admin.</dd><dt>MCP tool</dt><dd><a href="#tool-list_automation_rules"><code>list_automation_rules</code></a></dd></dl>
 <h4>Takes</h4><div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">What it is</th></tr></thead><tbody><tr><th scope="row"><code>siteId</code></th><td>string (uuid)</td><td>Path. The site's id, from <code>GET /api/sites</code>. </td></tr><tr><th scope="row"><code>limit</code> <small>optional</small></th><td>integer</td><td>Query. How many items a page holds when the response contains a list. At least 1. At most 500. Default: 100.</td></tr><tr><th scope="row"><code>cursor</code> <small>optional</small></th><td>string</td><td>Query. <code>next_cursor</code> from the page before, for the next one. </td></tr></tbody></table></div>
 
 <h4>Returns</h4>

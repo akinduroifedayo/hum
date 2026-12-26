@@ -18,6 +18,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
@@ -335,7 +336,8 @@ function CorrectTimeSheet({
   ) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const { colors, fontScale, platform, reduceMotion } = useShell();
+  const { colors, fontScale, platform } = useShell();
+  const motion = useSheetMotion();
   const [problem, setProblem] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -347,7 +349,7 @@ function CorrectTimeSheet({
     category: categoryCaption(draft.entry.categoryName, draft.entry.multiplier),
   });
   const leaveForm = useLeaveForm(!busy && changed, sent && entry);
-  const close = () => leaveForm(onClose);
+  const close = () => leaveForm(() => motion.leave(onClose));
   useBack(close);
 
   // Never retarget: once the row on screen is replaced, saving stops until
@@ -387,18 +389,14 @@ function CorrectTimeSheet({
   };
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={close}
-    >
+    <Modal visible transparent {...motion.modal} onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={platform === "ios" ? "padding" : undefined}
         style={styles.backdrop}
       >
-        <View
-          accessibilityViewIsModal
+        <SheetScrim motion={motion} />
+        <SheetCard
+          motion={motion}
           style={[
             styles.card,
             {
@@ -455,7 +453,7 @@ function CorrectTimeSheet({
               </ScrollView>
             )}
           </PinnedBarScope>
-        </View>
+        </SheetCard>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -475,7 +473,6 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
   },
   card: {
     borderTopLeftRadius: radius.sheet,

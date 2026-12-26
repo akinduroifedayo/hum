@@ -1,4 +1,4 @@
-import { iconSize, phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, phoneType, spacing } from "@hum/tokens";
 import { StyleSheet } from "react-native";
 import { ActionButton } from "./action-button";
 import { Icon } from "./icons";
@@ -129,11 +129,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.sm,
-    minHeight: 48,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   activity: {
     minHeight: phoneSizes.barButton.height,
@@ -143,10 +140,7 @@ const styles = StyleSheet.create({
   activityBar: { justifyContent: "center", minHeight: 48 },
   activitySquare: {
     width: 56,
-    height: 56,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
   },
 });

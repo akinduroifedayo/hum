@@ -1,4 +1,4 @@
-import { radius } from "@hum/tokens";
+import { phoneSizes } from "@hum/tokens";
 import { StyleSheet } from "react-native";
 import { Icon } from "./icons";
 import { touchTarget } from "./layout.ts";
@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
   step: {
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
+    borderWidth: 1,
+    borderRadius: phoneSizes.check.buttonRadius,
   },
 });

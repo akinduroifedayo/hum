@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
-import { iconSize, phoneSizes, radius, shadows, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import {
   type ModalProps,
@@ -17,6 +17,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { largeTextScale } from "../shell/layout.ts";
 import { useKeyboardShown } from "../shell/pinned-bar";
+import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { SheetHeader } from "../sites/ui";
@@ -480,6 +481,7 @@ export function WeekDialog({
   primary,
   secondary,
   busy,
+  ask = (leave) => leave(),
   onClose,
   children,
 }: {
@@ -487,10 +489,14 @@ export function WeekDialog({
   primary: { label: string; busyLabel: string; onPress: () => void };
   secondary: string;
   busy: boolean;
+  /** From `useLeaveForm`: asks before the sheet starts to leave. */
+  ask?: (leave: () => void) => void;
   onClose: () => void;
   children: ReactNode;
 }) {
-  const { colors, scheme, reduceMotion } = useShell();
+  const { colors } = useShell();
+  const motion = useSheetMotion();
+  const close = () => ask(() => motion.leave(onClose));
   const bottomInset = useBottomInset();
   const topInset = useTopInset();
   // The keyboard takes the sheet to the large detent, with the actions
@@ -500,14 +506,13 @@ export function WeekDialog({
     <Modal
       visible
       transparent
-      animationType={reduceMotion ? "fade" : "slide"}
-      onRequestClose={busy ? () => {} : onClose}
+      {...motion.modal}
+      onRequestClose={busy ? () => {} : close}
     >
-      <KeyboardRoom
-        style={[styles.backdrop, { backgroundColor: shadows[scheme].scrim }]}
-      >
-        <View
-          accessibilityViewIsModal
+      <KeyboardRoom style={styles.backdrop}>
+        <SheetScrim motion={motion} />
+        <SheetCard
+          motion={motion}
           style={[
             styles.card,
             {
@@ -541,9 +546,9 @@ export function WeekDialog({
               loading={busy}
               onPress={primary.onPress}
             />
-            {busy ? null : <TextButton label={secondary} onPress={onClose} />}
+            {busy ? null : <TextButton label={secondary} onPress={close} />}
           </View>
-        </View>
+        </SheetCard>
       </KeyboardRoom>
     </Modal>
   );
@@ -595,27 +600,20 @@ export function WeekOptionsSheet({
   onPick: (id: WeekOption["id"]) => void;
   onClose: () => void;
 }) {
-  const { colors, type, scheme, reduceMotion } = useShell();
+  const { colors, type } = useShell();
+  const motion = useSheetMotion();
+  const close = () => motion.leave(onClose);
   const bottomInset = useBottomInset();
   return (
-    <Modal
-      visible
-      transparent
-      animationType={reduceMotion ? "fade" : "slide"}
-      onRequestClose={onClose}
-    >
-      <View
-        style={[styles.backdrop, { backgroundColor: shadows[scheme].scrim }]}
-      >
-        <Press
+    <Modal visible transparent {...motion.modal} onRequestClose={close}>
+      <View style={styles.backdrop}>
+        <SheetScrim
+          motion={motion}
           label={t("mobile.work-orders.WeekParts.WeekOptionsSheet.label")}
-          onPress={onClose}
-          style={styles.fill}
-        >
-          <View />
-        </Press>
-        <View
-          accessibilityViewIsModal
+          onPress={close}
+        />
+        <SheetCard
+          motion={motion}
           style={[
             styles.card,
             {
@@ -637,6 +635,7 @@ export function WeekOptionsSheet({
               label={o.label}
               state={{ disabled: o.disabled }}
               onPress={o.disabled ? undefined : () => onPick(o.id)}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
               style={styles.option}
             >
               <Icon
@@ -663,7 +662,7 @@ export function WeekOptionsSheet({
               {note}
             </HumText>
           ) : null}
-        </View>
+        </SheetCard>
       </View>
     </Modal>
   );
