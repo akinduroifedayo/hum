@@ -1,5 +1,5 @@
 import { type ActorTx, updateRecord } from "@hum/db";
-import { AUTOMATION_ACTOR } from "@hum/session";
+import { AUTOMATION_ACTOR, RULE_RUNS_AN_HOUR } from "@hum/session";
 import type { PoolClient } from "pg";
 import { heldAt, mayDo, personRoles } from "./access.ts";
 import { asSystem } from "./close-out.ts";
@@ -12,8 +12,6 @@ import { emitEvent } from "./events.ts";
 
 /** Signs what the engine writes and what is written here. */
 export const SYSTEM_AUTOMATION = AUTOMATION_ACTOR;
-
-const MOST_RUNS_AN_HOUR = 100;
 
 /**
  * Keeps the access of everyone who wrote a rule at the site, and of
@@ -83,7 +81,8 @@ async function pauseByHum(
  * Pauses the rule when `run`, just written under the site's lock, is one too
  * many in the hour up to it. True when it did: the run then takes no action.
  * Runs from before Hum last paused the rule for this don't count, or a
- * resumed one would pause again at once.
+ * resumed one would pause again at once. A preview counts the same way
+ * (`tooOften`).
  */
 export async function pauseIfRunningTooOften(
   tx: ActorTx,
@@ -98,7 +97,7 @@ export async function pauseIfRunningTooOften(
        (SELECT max(e.created_at) FROM audit_entry e
         WHERE e.table_name = 'automation_rule' AND e.record_id = this.rule_id
           AND e.after_value ->> 'hum_reason' = 'too_many_runs'))`,
-    [run, MOST_RUNS_AN_HOUR],
+    [run, RULE_RUNS_AN_HOUR],
   );
   if (!rows[0]?.over) return false;
   await pauseByHum(tx, rule, "too_many_runs");

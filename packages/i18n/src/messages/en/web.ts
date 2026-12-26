@@ -10623,6 +10623,8 @@ export const web = {
     other:
       "{count} more events can’t be judged. Hum didn’t record enough about them.",
   },
+  "web.automationRules.preview.tooOften":
+    "Would have run {count} times in one hour on {day}. Hum pauses a rule at {limit}.",
   "web.automationRules.preview.showAll": "Show all {count}",
   "web.automationRules.preview.showFewer": "Show fewer",
   "web.automationRules.preview.judgedOnly":

@@ -23,6 +23,7 @@ import {
   type ReadinessCheckName,
   type ReadingTest,
   type Role,
+  RULE_RUNS_AN_HOUR,
   type RuleChoice,
   type RuleCondition,
   type RuleEventKind,
@@ -923,12 +924,20 @@ export function footAction(
   }
 }
 
-export function previewTexts({ matches, days, unknown, raises }: RulePreview): {
+export function previewTexts({
+  matches,
+  days,
+  unknown,
+  raises,
+  too_often: busiest,
+}: RulePreview): {
   answer: string;
   /** How much work it would have raised, at the least. */
   raised: string | null;
   days: string | null;
   unknown: string | null;
+  /** Hum would have paused it. It never stops a save or a switch-on. */
+  tooOften: string | null;
 } {
   const count = matches.length;
   return {
@@ -945,6 +954,13 @@ export function previewTexts({ matches, days, unknown, raises }: RulePreview): {
       days < 30 ? t("web.automationRules.preview.days", { count: days }) : null,
     unknown: unknown
       ? t("web.automationRules.preview.unknown", { count: unknown })
+      : null,
+    tooOften: busiest
+      ? t("web.automationRules.preview.tooOften", {
+          count: busiest.matches,
+          day: intervalDay(busiest.day, { year: false }),
+          limit: RULE_RUNS_AN_HOUR,
+        })
       : null,
   };
 }

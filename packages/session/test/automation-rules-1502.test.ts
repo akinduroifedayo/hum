@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   mayRaiseWork,
   parseAutomationRules,
+  parseRulePreview,
   parseWorkOrderDetail,
   type RaisedByRule,
   type RuleEventKind,
@@ -11,6 +12,7 @@ import {
   readAutomationRuleInput,
   readRuleActions,
   ruleEventConditions,
+  SessionViewError,
 } from "../src/index.ts";
 
 /** Rules about readings, and rules that raise work, in the one contract (#1502). */
@@ -124,4 +126,36 @@ test("what raised a work order reads whole, and anything unreadable in it is ref
   ])
     assert.equal(raisedByRuleOf({ ...raised, ...over }), null);
   assert.equal(parseWorkOrderDetail({ raised_by_rule: raised }), null);
+});
+
+test("a preview says when the rule would have run too often, and only as Hum counts it", () => {
+  const preview = (too_often?: unknown) =>
+    parseRulePreview({
+      key: "k",
+      from: "2026-11-25T06:00:00Z",
+      days: 30,
+      unknown: 0,
+      matches: [],
+      ...(too_often === undefined ? {} : { too_often }),
+    });
+  assert.ok(!("too_often" in preview()));
+  const busy = { matches: 130, day: "2026-12-12" };
+  assert.deepEqual(preview(busy).too_often, busy);
+  for (const wrong of [
+    null,
+    130,
+    {},
+    { matches: 130 },
+    { ...busy, matches: 100 },
+    { ...busy, matches: 130.5 },
+    { ...busy, matches: "130" },
+    { ...busy, day: "2026-02-30" },
+    { ...busy, day: "2026-12-12T06:00:00Z" },
+    { ...busy, day: null },
+  ])
+    assert.throws(
+      () => preview(wrong),
+      SessionViewError,
+      JSON.stringify(wrong),
+    );
 });

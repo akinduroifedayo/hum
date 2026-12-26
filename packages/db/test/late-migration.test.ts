@@ -22,6 +22,17 @@ const AUTOMATION = [
 /** A rule's planning actions (#1501), whose first file has a lower number than 0205. */
 const PLANNING = ["0203_rule_readiness.sql", "0216_rule_planning.sql"];
 
+/**
+ * Import undo (#1478, #1466) and what outside programs record (#1472, #1473),
+ * which reached `main` while the rules above were on their own branch.
+ */
+const IMPORTS_AND_PROGRAMS = [
+  "0169_import_undo.sql",
+  "0171_import_sources.sql",
+  "0172_meter_readings_from_keys.sql",
+  "0173_work_order_comments_from_keys.sql",
+];
+
 /** Everything migrations make, by name and text. */
 async function shape(pool: pg.Pool) {
   const { rows } = await pool.query<{ what: string }>(
@@ -90,4 +101,12 @@ it("applies 0203, 0204 and 0205 to an install that already has 0216", async (t) 
     "0204_reading_confirmed.sql",
     "0205_automation_reader.sql",
   ]);
+});
+
+it("applies 0169 to 0173 to an install that already has every automation file", async (t) => {
+  await landsLate(t, IMPORTS_AND_PROGRAMS);
+});
+
+it("applies every automation file to an install that already has 0169 to 0173", async (t) => {
+  await landsLate(t, [...AUTOMATION, ...PLANNING].sort());
 });

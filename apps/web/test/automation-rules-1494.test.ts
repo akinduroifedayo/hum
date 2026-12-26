@@ -357,6 +357,7 @@ describe("the preview", () => {
       days: "Hum has kept events for 12 days, so this covers 12 days.",
       unknown:
         "3 more events can’t be judged. Hum didn’t record enough about them.",
+      tooOften: null,
     });
     assert.equal(previewTexts(view()).days, null);
   });

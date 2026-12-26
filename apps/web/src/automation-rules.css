@@ -248,10 +248,16 @@
   color: var(--text-secondary);
   font: 500 14px / 20px var(--font-sans);
 }
-.automation-preview > p {
+.automation-outcome {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.automation-preview > p,
+.automation-answer {
   margin: 0;
 }
-.automation-preview > .automation-answer {
+.automation-answer {
   font: 600 22px / 28px var(--font-sans);
 }
 .automation-preview > ul {

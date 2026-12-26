@@ -17,6 +17,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { tooOften } from "./automation-busiest-hour.ts";
 
 /**
  * What starts an automation rule, and how often it would have matched
@@ -264,5 +265,9 @@ export async function previewRule(
         ...readingOf(facts),
       });
   }
-  return preview;
+  const too_often = tooOften(
+    preview.matches.map((match) => new Date(match.at)),
+    site.time_zone,
+  );
+  return { ...preview, ...(too_often && { too_often }) };
 }

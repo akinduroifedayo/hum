@@ -19,6 +19,7 @@ import {
   strOrNull,
 } from "./parse.ts";
 import { can, type Role, roles } from "./roles.ts";
+import { isDay } from "./schedule.ts";
 import {
   criticalityLevels,
   isPriority,
@@ -257,6 +258,9 @@ export interface RuleMatch {
   voided_since?: true;
 }
 
+/** The most runs one rule makes in an hour. With one more Hum pauses it (Automation rule 9). */
+export const RULE_RUNS_AN_HOUR = 100;
+
 export interface RulePreview {
   /** The moment the preview starts from. */
   from: string;
@@ -275,6 +279,12 @@ export interface RulePreview {
      */
     at_least: number;
   };
+  /**
+   * The busiest hour, when Hum would have paused the rule in one: how often it
+   * matched in it, and its day at the site. Absent for a rule that keeps
+   * within `RULE_RUNS_AN_HOUR`.
+   */
+  too_often?: { matches: number; day: string };
 }
 
 export interface RulePreviewView extends RulePreview {
@@ -653,6 +663,15 @@ function parseRaise(value: unknown): RaiseOutcome {
   throw new SessionViewError("match.raise");
 }
 
+function parseTooOften(value: unknown): NonNullable<RulePreview["too_often"]> {
+  const { matches, day } = object(value, "too_often");
+  const count = amount(matches, "too_often.matches");
+  if (!Number.isInteger(count) || count <= RULE_RUNS_AN_HOUR)
+    throw new SessionViewError("too_often.matches");
+  if (!isDay(day)) throw new SessionViewError("too_often.day");
+  return { matches: count, day };
+}
+
 export function parseRulePreview(body: unknown): RulePreviewView {
   const view = object(body, "rule_preview");
   return {
@@ -670,6 +689,9 @@ export function parseRulePreview(body: unknown): RulePreviewView {
             ),
           },
         }),
+    ...(view.too_often === undefined
+      ? {}
+      : { too_often: parseTooOften(view.too_often) }),
     matches: list(view.matches, "matches").map((raw) => {
       const match = object(raw, "match");
       return {

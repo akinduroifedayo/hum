@@ -255,10 +255,10 @@ test("the preview leaves out readings on an asset an undo took back, and raises 
       answer.raises?.at_least,
     ];
   };
-  const readings = {
+  const readings: Partial<AutomationRuleInput> = {
     event: "meter_reading_confirmed",
     conditions: [hot({ meter_kind: "counter" })],
-  } as const;
+  };
   assert.deepEqual(await preview(readings), [[96, 95], 0, 2]);
   assert.deepEqual(await preview({ event: "pm_created" }), [["pm"], 0, 1]);
   await undoOven(at, "hidden");

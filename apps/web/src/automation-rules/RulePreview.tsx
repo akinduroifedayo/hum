@@ -9,6 +9,7 @@ import {
   type RulePreviewAsk,
 } from "../automation-rules-model.ts";
 import { TryAgain } from "../shell/States.tsx";
+import { Warning } from "./RuleFields.tsx";
 
 const EXAMPLES = 5;
 
@@ -97,11 +98,14 @@ export function RulePreviewPanel({
       aria-busy={working || undefined}
     >
       <h2>{t("web.automationRules.preview")}</h2>
-      <p className="automation-answer" role="status">
-        {failed
-          ? t("web.automationRules.preview.failed")
-          : (texts?.answer ?? t("web.automationRules.preview.waits"))}
-      </p>
+      <div className="automation-outcome" role="status">
+        <p className="automation-answer">
+          {failed
+            ? t("web.automationRules.preview.failed")
+            : (texts?.answer ?? t("web.automationRules.preview.waits"))}
+        </p>
+        {texts?.tooOften ? <Warning text={texts.tooOften} /> : null}
+      </div>
       {progress ? <p className="automation-quiet">{progress}</p> : null}
       {failed ? <TryAgain onClick={again} disabled={!online} /> : null}
       {texts ? (
