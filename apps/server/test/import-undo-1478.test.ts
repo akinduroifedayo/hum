@@ -1195,7 +1195,11 @@ describe("undoing an import (#1478)", () => {
     const bot = h.bearer(parseAgentWithKey(added.body).key.key);
     for (const { path, link, error } of [
       { path: "assets", link: "location_id", error: "asset_location_missing" },
-      { path: "locations", link: "parent_id", error: "location_parent_missing" },
+      {
+        path: "locations",
+        link: "parent_id",
+        error: "location_parent_missing",
+      },
     ]) {
       const id = await make("location", { name: "Annex" });
       const propose = () =>
@@ -1216,8 +1220,9 @@ describe("undoing an import (#1478)", () => {
         await removeRecord(tx, "location", id);
       });
       const refused = await asking;
-      assert.equal(refused?.status, 409, JSON.stringify(refused?.body));
-      assert.equal((refused?.body as Values).error, error);
+      assert.ok(refused);
+      assert.equal(refused.status, 409, JSON.stringify(refused.body));
+      assert.equal((refused.body as Values).error, error);
       assert.equal(
         await count(
           h.pool,
