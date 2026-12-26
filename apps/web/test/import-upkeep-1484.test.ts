@@ -216,7 +216,7 @@ describe("the words for meters and PMs", () => {
           problems: { title: "blank", interval_days: "interval_not_positive" },
           meter_problems: { start_reading: "blank" },
         },
-        "Title: Enter a title. Interval (days): Enter at least 1 day. Reading when last done: Enter a start reading.",
+        "Title: Enter a title. Interval (days): Enter at least 1 day. Reading when last done: Enter the reading this PM counts from.",
       ],
       [
         {
