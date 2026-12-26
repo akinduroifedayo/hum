@@ -461,6 +461,10 @@
 .import-foot .hum-btn {
   height: 32px;
 }
+.import-source button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .import-filters {
   display: flex;
   gap: 2px;
@@ -741,10 +745,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.import-source button {
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 
 .import-values {
