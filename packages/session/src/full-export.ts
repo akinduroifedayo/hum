@@ -77,7 +77,10 @@ export interface RestoredList {
   finished_at: string;
   records: number;
   files: number;
-  /** How many of each are left, over every site. */
+  /**
+   * How many of each are left, over every site. A person or agent counts once,
+   * and only while a live site's People page lists them.
+   */
   remaining: {
     agents: number;
     invitations: number;
@@ -89,6 +92,8 @@ export interface RestoredList {
     webhooks: number;
     automations: number;
   };
+  /** The sites `remaining.mail` and `remaining.ai` count, by site code. */
+  sites: { mail: string[]; ai: string[] };
 }
 
 /**

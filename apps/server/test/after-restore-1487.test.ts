@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, type TestContext } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import type { OffSinceRestore, RestoredList } from "@hum/session";
+import type {
+  OffSinceRestore,
+  RestoredList,
+  Role,
+  RoleChange,
+} from "@hum/session";
 import type { Pool } from "pg";
 import { createAgentsService } from "../src/agents.ts";
 import { createAiService, parseAiConfig } from "../src/ai.ts";
@@ -301,6 +306,153 @@ async function seed(
   };
 }
 
+const removeSite = (pool: Pool, admin: string, site: string, removed = true) =>
+  withActor(pool, admin, (tx) =>
+    tx.client.query(
+      "UPDATE site SET deleted_at=CASE WHEN $2 THEN now() END WHERE id=$1",
+      [site, removed],
+    ),
+  );
+
+/** Two sites the restore leaves off, one it doesn't, and a removed one. */
+async function seedSites(pool: Pool, admin: string, plain: string) {
+  const { people, agents, mail, ai } = hum(pool);
+  const yard = async (code: string) => {
+    const site = await withActor(pool, admin, async (tx) => {
+      const { rows } = await tx.client.query(
+        "SELECT organisation_id FROM site WHERE id=$1",
+        [plain],
+      );
+      return createRecord(tx, "site", {
+        organisation_id: rows[0].organisation_id,
+        code,
+        name: `Yard ${code}`,
+        time_zone: "Europe/Berlin",
+        currency: "EUR",
+      });
+    });
+    ok(await mail.save(admin, site.id, { ...smtp, password: SMTP_PASSWORD }));
+    ok(
+      await ai.setProvider(admin, site.id, true, {
+        version: 0,
+        mode: "own_key",
+        profile_id: "sample",
+        secret: AI_KEY,
+      }),
+    );
+    return site.id;
+  };
+  const birch = await yard("BIRCH");
+  const alder = await yard("ALDER");
+  const gone = await yard("GONE");
+  await withActor(pool, admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: plain,
+      person_id: admin,
+      roles: ["Planner"],
+    }),
+  );
+  const at = (sites: string[]) =>
+    sites.map((site_id) => ({ site_id, roles: ["Technician" as const] }));
+  const invite = async (
+    name: string,
+    sites: string[],
+    company_role: Role | null = null,
+  ) => {
+    const added = ok(
+      await people.add(admin, {
+        name,
+        email: `${name.toLowerCase()}@example.test`,
+        company_role,
+        sites: at(sites),
+      }),
+    );
+    return { id: added.person.id, token: added.link.token };
+  };
+  const member = async (...args: Parameters<typeof invite>) => {
+    const { id, token } = await invite(...args);
+    assert.ok(
+      (await people.useLink(token, NEW_PASSWORD, "phone", randomUUID())).ok,
+    );
+    return id;
+  };
+  const guest = async (name: string, site: string) =>
+    ok(
+      await people.inviteGuest(admin, site, {
+        name,
+        email: `${name.toLowerCase()}@example.test`,
+        ends_on: "2099-01-01",
+      }),
+    ).guest.id;
+  const connect = async (
+    name: string,
+    sites: string[],
+    acts_for_id: string | null = null,
+    company_role: Role | null = null,
+  ) =>
+    ok(
+      await agents.add(admin, {
+        name,
+        acts_for_id,
+        company_role,
+        sites: at(sites),
+      }),
+    ).agent.id;
+  const none = (service: typeof people | typeof agents, id: string) =>
+    service.changeRoles(admin, id, {
+      scope: "site",
+      site_id: birch,
+      roles: [],
+      from: ["Technician"],
+    });
+
+  const everywhere = await member("Cora", [], "Manager");
+  const both = await invite("Bruno", [alder, birch]);
+  const half = await member("Hanne", [birch, gone]);
+  const visitor = await guest("Vito", alder);
+  const helper = await connect("Helper", [alder]);
+  const partly = await connect("Partly", [birch, gone]);
+  const wide = await connect("Wide", [], null, "Viewer");
+  const loose = await connect("Loose", [birch]);
+  ok(await none(agents, loose));
+
+  const roleless = await member("Nora", [birch]);
+  ok(await none(people, roleless));
+  const uninvited = await invite("Nino", [birch]);
+  ok(await none(people, uninvited.id));
+  const greta = await member("Greta", [gone]);
+  const gitte = await invite("Gitte", [gone]);
+  const galo = await guest("Galo", gone);
+  const gantry = await connect("Gantry", [gone]);
+  const ended = await member("Edda", [birch]);
+  const endless = await connect("Endless", [birch], ended);
+  ok(await people.endAccess(admin, ended));
+  await removeSite(pool, admin, gone);
+  return {
+    admin,
+    plain,
+    alder,
+    birch,
+    gone,
+    roleless,
+    uninvited: uninvited.id,
+    ended,
+    passwords: [everywhere, half],
+    invitations: [both.id, visitor],
+    agents: [helper, partly, wide, loose],
+    omitted: {
+      "a person with no role": roleless,
+      "an invitation with no role": uninvited.id,
+      "a person at a removed site": greta,
+      "an invitation at a removed site": gitte.id,
+      "a guest of a removed site": galo,
+      "an agent at a removed site": gantry,
+      "a person whose access ended": ended,
+      "an agent whose person's access ended": endless,
+    },
+  };
+}
+
 const REMAINING = {
   agents: 2,
   invitations: 3,
@@ -327,7 +479,12 @@ describe("after a restore (#1487)", () => {
   after(() => rm(dir, { recursive: true, force: true }));
 
   /** Loads a package into a clean install and signs its Admin in. */
-  async function restored(t: TestContext, path = source, aiAnswers = 200) {
+  async function restored(
+    t: TestContext,
+    path = source,
+    aiAnswers = 200,
+    by = admin,
+  ) {
     const h = await restoreDatabase();
     const client = await h.owner.connect();
     t.after(async () => {
@@ -337,7 +494,12 @@ describe("after a restore (#1487)", () => {
     const check = await checkRestore(path, server, limits);
     assert.ok(check.ok, JSON.stringify(check));
     const restoreId = randomUUID();
-    const result = await loadRestore({ client, check, admin, restoreId });
+    const result = await loadRestore({
+      client,
+      check,
+      admin: by,
+      restoreId,
+    });
     assert.ok(result.ok, JSON.stringify(result));
     const on = hum(h.app, aiAnswers);
     const signedIn = await on.signIn("ada@example.test", NEW_PASSWORD);
@@ -363,6 +525,60 @@ describe("after a restore (#1487)", () => {
     return { ...on, h, client, check, restoreId, result, token, list, off };
   }
 
+  const byCode = async (pool: Pool, ids: string[]) =>
+    (
+      await pool.query<{ id: string }>(
+        "SELECT id FROM site WHERE id=ANY($1) ORDER BY code, id",
+        [ids],
+      )
+    ).rows.map((s) => s.id);
+
+  /** The overview agrees with what each live site's own answers and lists show. */
+  async function agrees(r: Awaited<ReturnType<typeof restored>>) {
+    const list = await r.list();
+    const { rows: live } = await r.pool.query<{ id: string }>(
+      "SELECT id FROM site WHERE deleted_at IS NULL ORDER BY code, id",
+    );
+    const found = {
+      agents: new Set<string>(),
+      invitations: new Set<string>(),
+      passwords: new Set<string>(),
+    };
+    const sites = { mail: [] as string[], ai: [] as string[] };
+    for (const { id } of live) {
+      const off = await r.off(id);
+      const page = await r.call<{
+        people: { id: string }[];
+        agents: { id: string }[];
+      }>(r.token, `/api/people?site=${id}`);
+      assert.equal(page.status, 200);
+      const people = page.body.people.map((p) => p.id);
+      const agents = page.body.agents.map((a) => a.id);
+      for (const kind of ["agents", "invitations", "passwords"] as const)
+        for (const one of off[kind]) {
+          assert.ok((kind === "agents" ? agents : people).includes(one), kind);
+          found[kind].add(one);
+        }
+      if (off.mail) sites.mail.push(id);
+      if (off.ai) sites.ai.push(id);
+    }
+    assert.deepEqual(
+      { remaining: list?.remaining, sites: list?.sites },
+      {
+        remaining: {
+          agents: found.agents.size,
+          invitations: found.invitations.size,
+          mail: sites.mail.length,
+          passwords: found.passwords.size,
+          ai: sites.ai.length,
+          webhooks: 0,
+          automations: 0,
+        },
+        sites,
+      },
+    );
+    return found;
+  }
   /** The same package as a Hum before 0200 made it. */
   const older = async () =>
     editArchive(await readArchive(source), dir, (m, files) => {
@@ -389,6 +605,10 @@ describe("after a restore (#1487)", () => {
         records: r.result.ok && r.result.records,
         files: r.result.ok && r.result.files,
         remaining: REMAINING,
+        sites: {
+          mail: [from.site],
+          ai: await byCode(r.pool, [from.site, from.shed]),
+        },
       });
       const off = await r.off();
       assert.deepEqual(off, {
@@ -672,17 +892,36 @@ describe("after a restore (#1487)", () => {
     assert.deepEqual(await statuses(await token(from.guest)), [404, 404, 404]);
     const close = (who: string | null, id: unknown) =>
       r.call(who, "/api/full-exports/restored/close", "POST", { id });
-    assert.equal(
-      (await close(await token(from.worker), r.restoreId)).status,
-      404,
-    );
+    assert.equal((await close(null, r.restoreId)).status, 401);
     assert.equal((await close(issued.key.key, r.restoreId)).status, 403);
+    const sees = async (who: string) => [
+      await r.call(who, paths[0] ?? ""),
+      await close(who, r.restoreId),
+    ];
+    const nothing = Array(2).fill({
+      status: 404,
+      body: { error: "not_found" },
+    });
+    const roleless = await token(from.reset);
+    ok(
+      await r.people.changeRoles(from.admin, from.reset, {
+        scope: "site",
+        site_id: from.site,
+        roles: [],
+        from: ["Technician"],
+      }),
+    );
+    for (const who of [
+      await token(from.worker),
+      await token(from.guest),
+      roleless,
+    ])
+      assert.deepEqual(await sees(who), nothing);
     // Losing the company role takes the list away at once.
     await withActor(r.pool, from.admin, (tx) =>
       updateRecord(tx, "person", from.admin, { company_role: null }),
     );
-    assert.equal((await r.call(r.token, paths[0] ?? "")).status, 404);
-    assert.equal((await close(r.token, r.restoreId)).status, 404);
+    assert.deepEqual(await sees(r.token), nothing);
   });
 
   it("closes the list for good and leaves everything off", async (t) => {
@@ -750,6 +989,224 @@ describe("after a restore (#1487)", () => {
     assert.equal(agent.agent.read_only, null);
     const quiet = ok(await second.agents.issueKey(from.admin, from.quiet));
     assert.ok(quiet.agent.read_only);
+  });
+
+  describe("over several sites", () => {
+    let path: string;
+    let at: Awaited<ReturnType<typeof seedSites>>;
+    let by: RestoreInput["admin"];
+    before(async () => {
+      path = join(dir, "sites.zip");
+      const personId = await fixture(path, async (pool, admin, site) => {
+        at = await seedSites(pool, admin, site);
+      });
+      by = { ...admin, personId };
+    });
+    const open = (t: TestContext) => restored(t, path, 200, by);
+
+    it("counts only who a company Admin finds in a live site's lists", async (t) => {
+      const r = await open(t);
+      const found = await agrees(r);
+      const { rows } = await r.pool.query<{ id: string }>(
+        "SELECT id FROM person WHERE name='Ivo West'",
+      );
+      assert.deepEqual(
+        [...found.passwords].sort(),
+        [...at.passwords, rows[0]?.id].sort(),
+      );
+      assert.deepEqual(
+        [...found.invitations].sort(),
+        at.invitations.toSorted(),
+      );
+      assert.deepEqual([...found.agents].sort(), at.agents.toSorted());
+    });
+
+    it("leaves out what nobody could settle, and keeps its marker", async (t) => {
+      const r = await open(t);
+      for (const [who, id] of Object.entries(at.omitted))
+        await t.test(who, async () => {
+          const before = (await r.list())?.remaining;
+          const settled = await r.pool.query(
+            "UPDATE restore_off SET settled_at=now() WHERE record_id=$1 AND settled_at IS NULL",
+            [id],
+          );
+          // An ended person never had a marker for their password.
+          assert.equal(settled.rowCount, id === at.ended ? 0 : 1);
+          assert.deepEqual((await r.list())?.remaining, before);
+        });
+    });
+
+    it("names the affected sites to an Admin of another one, by code, as each is settled", async (t) => {
+      const r = await open(t);
+      const { alder, birch } = at;
+      const expect = async (mail: string[], ai: string[]) => {
+        const list = await r.list();
+        assert.deepEqual(list?.sites, { mail, ai });
+        assert.equal(list.remaining.mail, mail.length);
+        assert.equal(list.remaining.ai, ai.length);
+      };
+      const saveMail = async (site: string) =>
+        assert.equal(
+          (
+            await r.call(r.token, `/api/sites/${site}/mail-service`, "PUT", {
+              ...smtp,
+              password: SMTP_PASSWORD,
+            })
+          ).status,
+          200,
+        );
+      const saveAi = async (site: string) => {
+        const { version } = ok(await r.ai.view(at.admin, site));
+        ok(
+          await r.ai.setProvider(at.admin, site, true, {
+            version,
+            mode: "own_key",
+            profile_id: "sample",
+            secret: AI_KEY,
+          }),
+        );
+      };
+      await expect([alder, birch], [alder, birch]);
+      await removeSite(r.pool, at.admin, alder);
+      await expect([birch], [birch]);
+      await agrees(r);
+      await removeSite(r.pool, at.admin, alder, false);
+      await expect([alder, birch], [alder, birch]);
+      await saveMail(alder);
+      await expect([birch], [alder, birch]);
+      await saveMail(birch);
+      await expect([], [alder, birch]);
+      await saveAi(birch);
+      await expect([], [alder]);
+      await saveAi(alder);
+      await expect([], []);
+      await removeSite(r.pool, at.admin, at.gone, false);
+      await expect([at.gone], [at.gone]);
+      await saveMail(at.gone);
+      await saveAi(at.gone);
+      await expect([], []);
+      await agrees(r);
+    });
+
+    it("counts someone again once they have a role, until they are settled", async (t) => {
+      const r = await open(t);
+      const before = (await r.list())?.remaining;
+      assert.ok(before);
+      for (const id of [at.roleless, at.uninvited])
+        ok(
+          await r.people.changeRoles(at.admin, id, {
+            scope: "site",
+            site_id: at.alder,
+            roles: ["Technician"],
+            from: [],
+          }),
+        );
+      assert.deepEqual((await r.list())?.remaining, {
+        ...before,
+        passwords: before.passwords + 1,
+        invitations: before.invitations + 1,
+      });
+      await agrees(r);
+      const invite = ok(await r.people.issueLink(at.admin, at.uninvited));
+      assert.equal(invite.link.kind, "invite");
+      const reset = ok(await r.people.issueLink(at.admin, at.roleless));
+      assert.ok(
+        (await r.people.useLink(reset.link.token, NEW_PASSWORD, "phone", "one"))
+          .ok,
+      );
+      assert.deepEqual((await r.list())?.remaining, before);
+    });
+
+    it("holds nothing but counts, site ids and the organisation's name", async (t) => {
+      const r = await open(t);
+      const body = JSON.stringify(await r.list());
+      const { rows } = await r.pool.query<{ word: string }>(
+        `SELECT name AS word FROM person UNION SELECT email FROM login
+         UNION SELECT name FROM site UNION SELECT code FROM site
+         UNION SELECT v FROM restore_off, jsonb_each_text(kept) e(k, v) WHERE kind='mail'
+         UNION SELECT jsonb_array_elements_text(jsonb_path_query_array(kept,'$.**?(@.type()=="string")'))
+           FROM restore_off WHERE kind='ai'`,
+      );
+      const words = rows.map((w) => w.word).filter((w) => !/^\d+$/.test(w));
+      assert.ok(words.includes(smtp.host) && words.includes("Cora"));
+      assert.deepEqual(
+        [...words, SMTP_PASSWORD, AI_KEY, "@"].filter((w) => body.includes(w)),
+        [],
+      );
+      assert.ok(body.includes("Example Foods Ltd"));
+    });
+  });
+
+  it("leaves out someone with no role, but not an agent with none", async (t) => {
+    const r = await restored(t);
+    const none = (held: Role): RoleChange => ({
+      scope: "site",
+      site_id: from.site,
+      roles: [],
+      from: [held],
+    });
+    ok(await r.people.changeRoles(from.admin, from.reset, none("Technician")));
+    assert.deepEqual((await r.list())?.remaining, {
+      ...REMAINING,
+      passwords: 1,
+    });
+    ok(
+      await r.people.changeRoles(from.admin, from.invited, none("Technician")),
+    );
+    const left = { ...REMAINING, passwords: 1, invitations: 2 };
+    assert.deepEqual((await r.list())?.remaining, left);
+    ok(await r.agents.changeRoles(from.admin, from.agent, none("Admin")));
+    assert.deepEqual((await r.list())?.remaining, left);
+    assert.ok((await r.off(from.open)).agents.includes(from.agent));
+    // A site's own Admin isn't shown it, there or in the People page.
+    const { link } = ok(await r.people.issueLink(from.admin, from.worker));
+    const worker = await r.people.useLink(
+      link.token,
+      NEW_PASSWORD,
+      "phone",
+      "one",
+    );
+    assert.ok(worker.ok);
+    const { body } = await r.call<{ off: OffSinceRestore }>(
+      worker.token,
+      `/api/sites/${from.site}/off-since-restore`,
+    );
+    assert.deepEqual(body.off.agents, [from.quiet]);
+    const page = await r.call<{ agents: { id: string }[] }>(
+      worker.token,
+      `/api/people?site=${from.site}`,
+    );
+    const listed = page.body.agents.map(({ id }) => id);
+    assert.ok(listed.includes(from.quiet) && !listed.includes(from.agent));
+  });
+
+  it("leaves out everyone whose only site is removed, and is null when that is all there is", async (t) => {
+    const r = await restored(t);
+    await removeSite(r.pool, from.admin, from.site);
+    await t.test("agents at another site", async () =>
+      assert.deepEqual((await r.off(from.open)).agents, []),
+    );
+    await t.test("the counts", async () =>
+      assert.deepEqual((await r.list())?.remaining, {
+        agents: 0,
+        invitations: 0,
+        mail: 0,
+        passwords: 0,
+        ai: 1,
+        webhooks: 0,
+        automations: 0,
+      }),
+    );
+    const { version } = ok(await r.ai.view(from.admin, from.shed));
+    ok(
+      await r.ai.setProvider(from.admin, from.shed, true, {
+        ...shedAi,
+        version,
+      }),
+    );
+    assert.equal(await r.list(), null);
+    await removeSite(r.pool, from.admin, from.site, false);
+    assert.deepEqual((await r.list())?.remaining, { ...REMAINING, ai: 1 });
   });
 
   it("writes no marker when the restore fails at the end", async (t) => {
