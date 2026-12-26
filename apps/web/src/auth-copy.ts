@@ -51,7 +51,7 @@ export const authCopy = {
     t("web.auth-copy.authCopy.setupTitles.2"),
     t("web.auth-copy.authCopy.setupTitles.3"),
   ] as const,
-  setupIntro: t("web.auth-copy.authCopy.setupIntro"),
+  setupIntro: t("web.auth-copy.authCopy.setupIntroChosen"),
   adminIntro: (organisation: string) =>
     t("web.auth-copy.authCopy.adminIntro", { organisation }),
   siteIntro: t("web.auth-copy.authCopy.siteIntro"),

@@ -60,6 +60,9 @@ import { createNotificationsApi } from "../notifications-api.ts";
 import { createPartsApi } from "../parts-api.ts";
 import { createPeopleApi } from "../people-api.ts";
 import { mayManagePeople } from "../people-model.ts";
+import { createRestoreApi } from "../restore-api.ts";
+import { createRestoreFlow } from "../restore-flow.ts";
+import { restoreSheetKey } from "../restore-model.ts";
 import { createScheduleApi } from "../schedule-api.ts";
 import { createSessionReread } from "../session-reread.ts";
 import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
@@ -71,6 +74,8 @@ import { AuthFrame } from "./AuthFrame.tsx";
 import { ChooseSiteSheet } from "./ChooseSiteSheet.tsx";
 import { FirstRunSheet } from "./FirstRunSheet.tsx";
 import { LinkSheet } from "./LinkSheet.tsx";
+import { RestoreSheet } from "./RestoreSheet.tsx";
+import { SetupChoiceSheet } from "./SetupChoiceSheet.tsx";
 import { ForgotSheet, NoSiteSheet, SignInSheet } from "./SignInSheet.tsx";
 
 function browserStore(): KeyValueStore {
@@ -101,7 +106,10 @@ function Sheet({
   onSignIn,
   onNext,
 }: {
-  screen: Exclude<Screen, { kind: "signed_in" } | { kind: "link" }>;
+  screen: Exclude<
+    Screen,
+    { kind: "signed_in" } | { kind: "link" } | { kind: "restore" }
+  >;
   remembered: Remembered | null;
   choices: () => SiteChoices;
   online: boolean;
@@ -127,6 +135,16 @@ function Sheet({
       return (
         <div key="forgot" className="auth-swap">
           <ForgotSheet dispatch={dispatch} />
+        </div>
+      );
+    case "setup_choice":
+      return (
+        <div key="setup_choice" className="auth-swap">
+          <SetupChoiceSheet
+            screen={screen}
+            online={online}
+            dispatch={dispatch}
+          />
         </div>
       );
     case "first_run":
@@ -197,15 +215,45 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
     return choicesRef.current;
   }, [locale, defaults]);
 
+  const reopen = useRef(noop);
+  const restore = useMemo(
+    () =>
+      createRestoreFlow({
+        api: createRestoreApi(),
+        onOver: (mine) => {
+          // The shell reads this once the session is, as from an email's link.
+          if (mine) window.history.replaceState(null, "", "/?page=full-export");
+          reopen.current();
+        },
+      }),
+    [],
+  );
+  const restoring = useSyncExternalStore(restore.subscribe, restore.snapshot);
+
   // The reducer takes only the first answer that boots, so a repeat is harmless.
   const boot = useCallback(() => {
     (async () => {
       const setup = await api.setupState();
       const session =
         setup.ok && setup.value === "ready" ? await api.session() : null;
-      dispatch({ type: "booted", setup, session, defaults });
+      const restoreOpen =
+        setup.ok && !session?.ok ? await restore.resume(setup.value) : false;
+      dispatch({
+        type: "booted",
+        setup:
+          restoreOpen === "no_connection"
+            ? { ok: false, error: { error: "no_connection" } }
+            : setup,
+        session,
+        restore: restoreOpen === true,
+        defaults,
+      });
     })();
-  }, [api, defaults]);
+  }, [api, defaults, restore]);
+  reopen.current = () => {
+    dispatch({ type: "restore_over" });
+    boot();
+  };
 
   // An opened invite or reset link waits to boot until the person leaves it.
   const onLink = screen.kind === "link";
@@ -293,8 +341,10 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   );
 
   useEffect(() => {
-    if (online) dispatch({ type: "reconnected" });
-  }, [online]);
+    if (!online) return;
+    dispatch({ type: "reconnected" });
+    restore.wake();
+  }, [online, restore]);
 
   const onNext = useCallback(
     (current: FirstRunScreen) => {
@@ -550,6 +600,23 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
             email={screen.view.person.email}
             message={screen.toast?.text ?? null}
             onSignOut={onSignOut}
+          />
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  if (screen.kind === "restore") {
+    return (
+      <AuthFrame status={signedOutStatus(state, online)}>
+        <div key={restoreSheetKey(restoring.step)} className="auth-swap">
+          <RestoreSheet
+            state={restoring}
+            flow={restore}
+            online={online}
+            timeZone={defaults.timeZone}
+            onBack={() => dispatch({ type: "restore_back" })}
+            onSignIn={() => reopen.current()}
           />
         </div>
       </AuthFrame>
