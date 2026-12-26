@@ -1,0 +1,169 @@
+import { t } from "@hum/i18n/web";
+import type {
+  ImportCounts,
+  ImportField,
+  ImportFileProblem,
+  ImportKind,
+  ImportReason,
+  ImportRef,
+  ImportRefusal,
+  ImportResult,
+} from "@hum/session";
+import { importResults } from "@hum/session";
+
+const number = (count: number) => count.toLocaleString("en-US");
+const counted = (count: number) => ({ count, n: number(count) });
+
+function andList(items: readonly string[]): string {
+  const last = items.at(-1) ?? "";
+  if (items.length < 2) return last;
+  const rest = items.slice(0, -1);
+  return rest.length === 1
+    ? t("web.import.listTwo", { first: rest[0] ?? "", last })
+    : t("web.import.listMany", { rest: rest.join(", "), last });
+}
+
+const refText = (ref: ImportRef): string =>
+  ref.by === "row"
+    ? t("web.import.ref.row", { row: number(ref.value) })
+    : ref.value;
+
+export function importFieldName(
+  field: ImportField | "source_id",
+  kind: ImportKind,
+): string {
+  return field === "parent"
+    ? t(`web.import.field.parent.${kind}`)
+    : t(`web.import.field.${field}`);
+}
+
+/** Why a record can't come in, or what Hum keeps as it is. */
+export function importReason(reason: ImportReason, kind: ImportKind): string {
+  switch (reason.code) {
+    case "rows_differ":
+      return t("web.import.reason.rows_differ", {
+        rows: andList(reason.rows.map(number)),
+      });
+    case "source_id_ambiguous":
+      return t("web.import.reason.source_id_ambiguous", {
+        matches: andList(reason.matches.map(refText)),
+      });
+    case "too_long":
+      return t("web.import.reason.too_long", {
+        field: importFieldName(reason.field, kind),
+      });
+    case "unknown":
+      return reason.field === "location"
+        ? t("web.import.reason.unknownLocation", { value: reason.value })
+        : t("web.import.reason.unknown", {
+            field: importFieldName(reason.field, kind),
+            value: reason.value,
+          });
+    case "ambiguous":
+      return t("web.import.reason.ambiguous", {
+        field: importFieldName(reason.field, kind),
+        value: reason.value,
+        matches: andList(reason.matches.map(refText)),
+      });
+    case "parent_error":
+      return t("web.import.reason.parent_error", {
+        parent: refText(reason.parent),
+      });
+    case "bad_date":
+    case "parent_loop":
+    case "parent_retired":
+    case "parent_elsewhere":
+      return t(`web.import.reason.${reason.code}`, { value: reason.value });
+    case "differs":
+      return t("web.import.reason.differs", {
+        differences: andList(
+          reason.differences.map(({ field, hum, file }) =>
+            t("web.import.reason.difference", {
+              field: importFieldName(field, kind),
+              hum: hum ?? t("web.import.blank"),
+              file: file ?? t("web.import.blank"),
+            }),
+          ),
+        ),
+      });
+    default:
+      return t(`web.import.reason.${reason.code}`);
+  }
+}
+
+export function importFileProblem(problem: ImportFileProblem): string {
+  return problem.problem === "bad_quote"
+    ? t("web.import.file.bad_quote", { row: number(problem.row) })
+    : t(`web.import.file.${problem.problem}`);
+}
+
+export const importCopy = {
+  title: () => t("web.import.title"),
+  number,
+  columnName: (headers: readonly string[], index: number) =>
+    headers[index] || t("web.import.column", { number: number(index + 1) }),
+  importAction: (kind: ImportKind, count: number) =>
+    t(`web.import.import.${kind}`, counted(count)),
+  decisions: (count: number) => t("web.import.decisions", counted(count)),
+  leaveRest: (count: number) => t("web.import.leaveRest", counted(count)),
+  onlyToDecide: (count: number) => t("web.import.onlyToDecide", counted(count)),
+  rowsRead: (count: number) => t("web.import.rowsRead", counted(count)),
+  stateDecide: (kind: ImportKind, count: number) =>
+    t(`web.import.stateDecide.${kind}`, counted(count)),
+  stateReady: (kind: ImportKind, count: number) =>
+    t(`web.import.stateReady.${kind}`, counted(count)),
+  identifyErrors: (count: number) =>
+    t("web.import.identifyErrors", counted(count)),
+  sameRows: (count: number) => t("web.import.sameRows", counted(count)),
+  confirmIdentify: (kind: ImportKind, count: number) =>
+    t(`web.import.confirmIdentify.${kind}`, counted(count)),
+  dialogTitle: (kind: ImportKind, count: number, site: string) =>
+    t(`web.import.dialogTitle.${kind}`, { ...counted(count), site }),
+  dialogErrors: (count: number) => t("web.import.dialogErrors", counted(count)),
+  dialogHere: (count: number) => t("web.import.dialogHere", counted(count)),
+  doneToast: (kind: ImportKind, count: number, site: string) =>
+    t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
+  batch: (batch: number) => t("web.import.name", { number: number(batch) }),
+  result: (result: ImportResult) => t(`web.import.result.${result}`),
+  filter: (filter: ImportResult | "all") => t(`web.import.filter.${filter}`),
+  showMore: (count: number) => t("web.import.showMore", counted(count)),
+  /** How the counts add up to the records in the file, in words. */
+  sum: (counts: ImportCounts, total: number) => {
+    const some = importResults.filter((result) => counts[result] > 0);
+    const [only] = some;
+    return only && some.length === 1
+      ? t("web.import.sumOne", {
+          ...counted(total),
+          name: t(`web.import.sumWords.${only}`),
+        })
+      : t("web.import.sum", {
+          parts: andList(
+            some.map((result) =>
+              t("web.import.sumPart", {
+                n: number(counts[result]),
+                name: t(`web.import.sumWords.${result}`),
+              }),
+            ),
+          ),
+          total: t("web.import.count.records", counted(total)),
+        });
+  },
+  refusal: (
+    refusal: ImportRefusal,
+    kind: ImportKind,
+    site: string,
+    headers: readonly string[],
+  ): string => {
+    switch (refusal.error) {
+      case "needs_identifying_column":
+        return t(`web.import.needsId.${kind}`, { site });
+      case "imported_without_ids":
+        return t("web.import.withoutIds", { batch: number(refusal.batch) });
+      case "identified_by_other_column":
+        return t("web.import.otherColumn", {
+          batch: number(refusal.batch),
+          column: importCopy.columnName(headers, refusal.column),
+        });
+    }
+  },
+};
