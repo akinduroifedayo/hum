@@ -578,7 +578,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     });
   }
 
-  /** Two readings a contractor's phone sent after their access ended: one released, three flagged as they are released, one still held. */
+  /** Five readings a contractor's phone sent after their access ended: one released, three flagged as they are released, one still held. */
   async function contractor() {
     const order = await openOrder(seal);
     const invited = await plan(`${at}/guests`, {
