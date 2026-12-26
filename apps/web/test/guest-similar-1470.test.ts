@@ -12,6 +12,7 @@ import {
 import { fakeTab } from "./fake-tab.ts";
 
 fakeTab();
+const { holdDraft, unsavedDraft } = await import("../src/unsaved-draft.ts");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 
 const A = "a0000000-0000-4000-8000-00000000000a";
@@ -99,6 +100,21 @@ function guestOn(
       await land();
       return work.tree();
     },
+    /** Presses a fix's link with a close-out typed and not saved. */
+    async followDirty(id: string) {
+      const { type, props } = one(page.tree(), "Work");
+      const work = mount(type, props);
+      work.tree();
+      await land();
+      const release = holdDraft("close-out");
+      const ask = () => {
+        one(work.tree(), "SimilarFixes").props.onOpen(id);
+        return one(work.tree(), "LeaveDialog").props;
+      };
+      const asking = () =>
+        elements(work.tree()).some((e) => nameOf(e) === "LeaveDialog");
+      return { ask, asking, release };
+    },
     async follow(id: string) {
       one(await this.work(), "SimilarFixes").props.onOpen(id);
       page.tree();
@@ -171,6 +187,28 @@ describe("a guest's address", () => {
     guest.go(-1);
     assert.equal(guest.order, A);
     assert.deepEqual(tab.urls, [`>${at(A)}`, at(B)]);
+  });
+
+  it("asks before a link drops an unsaved close-out: Stay keeps it, Discard opens the fix", async () => {
+    const tab = fakeTab();
+    const guest = guestOn(tab);
+    guest.today(A);
+    const { ask, asking, release } = await guest.followDirty(B);
+    try {
+      const first = ask();
+      assert.match(first.intro, /close-out/i);
+      assert.equal(guest.order, A);
+      first.onStay();
+      assert.equal(asking(), false);
+      assert.equal(guest.order, A);
+      assert.deepEqual(tab.urls, [">/"]);
+      assert.equal(unsavedDraft(), "close-out");
+      ask().onLeave();
+      assert.equal(guest.order, B);
+      assert.deepEqual(tab.urls, [at(A), `>${at(B)}`]);
+    } finally {
+      release();
+    }
   });
 
   for (const [how, leave] of [

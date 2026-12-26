@@ -32,6 +32,7 @@ import {
 import { emailLink } from "../links.ts";
 import { BinCountDialog } from "../parts/BinCountDialog.tsx";
 import { partsCopy } from "../parts-copy.ts";
+import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { preparePhoto } from "../requests/photo.ts";
 import { RequestRefused } from "../requests/RequestViewPage.tsx";
 import type { DraftPhoto } from "../requests-model.ts";
@@ -44,6 +45,7 @@ import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { ToastRegion } from "../shell/ToastRegion.tsx";
 import { similarScopeOf } from "../similar-fixes-model.ts";
 import { statesCopy } from "../states-copy.ts";
+import { draftLeaveIntro, unsavedDraft } from "../unsaved-draft.ts";
 import {
   CloseOutEditor,
   type CloseOutSettingState,
@@ -367,6 +369,8 @@ function Work({
   const photoInput = useRef<HTMLInputElement>(null);
   const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
   const [openingCount, setOpeningCount] = useState(false);
+  /** The fix a link asked for while the close-out holds unsaved typing. */
+  const [following, setFollowing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const got = await works.detail(id);
@@ -671,8 +675,15 @@ function Work({
         scope={similarScopeOf(order, undefined)}
         timeZone={site.time_zone}
         online={online}
-        onOpen={onFollow}
+        onOpen={(id) => (unsavedDraft() ? setFollowing(id) : onFollow(id))}
       />
+      {following ? (
+        <LeaveDialog
+          intro={draftLeaveIntro(unsavedDraft() ?? "close-out")}
+          onStay={() => setFollowing(null)}
+          onLeave={() => onFollow(following)}
+        />
+      ) : null}
 
       <GuestCommentActivity
         record={order.id}
