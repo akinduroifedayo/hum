@@ -744,6 +744,7 @@ export class DeviceStore {
         change.site_id,
         { change_id: changeId },
         {},
+        { before_restore: change.before_restore },
       );
     });
   }
@@ -768,6 +769,7 @@ export class DeviceStore {
           resent,
           {},
           {
+            before_restore: change.before_restore,
             resends: changeId,
             on_the_spot: change.on_the_spot,
             nameplate:
@@ -796,7 +798,11 @@ export class DeviceStore {
             ] ?? 0,
           ]),
         ),
-        { resends: changeId, reason: change.reason },
+        {
+          before_restore: change.before_restore,
+          resends: changeId,
+          reason: change.reason,
+        },
       );
     });
   }
@@ -1743,8 +1749,7 @@ export class DeviceStore {
             AND record_id IN (SELECT media_id FROM media_file WHERE state = 'sending');
         DELETE FROM sync_meta WHERE key = 'close_out_drafting';
         DELETE FROM outbox WHERE state = 'sent' AND json_extract(receipt, '$.outcome') <> 'refused';
-        UPDATE outbox SET change = json_set(change, '$.before_restore', json('true'))
-          WHERE state <> 'sent';
+        UPDATE outbox SET change = json_set(change, '$.before_restore', json('true'));
         UPDATE media_file SET acked = 0 WHERE state = 'sending';
         DELETE FROM media_file WHERE state = 'verified' AND path = '';
         INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('restore_pending','download');`);
@@ -2128,6 +2133,7 @@ export class DeviceStore {
     fields: Record<string, Json>,
     base: Record<string, number>,
     {
+      before_restore,
       resends,
       nameplate,
       on_the_spot,
@@ -2137,7 +2143,12 @@ export class DeviceStore {
       made_offline = this.isOffline?.(),
     }: Pick<
       Change,
-      "resends" | "nameplate" | "on_the_spot" | "reason" | "made_offline"
+      | "before_restore"
+      | "resends"
+      | "nameplate"
+      | "on_the_spot"
+      | "reason"
+      | "made_offline"
     > & {
       linkedWorkOrderId?: string | undefined;
       made_at?: string;
@@ -2153,6 +2164,7 @@ export class DeviceStore {
       base,
       made_at,
       ...(made_offline === undefined ? {} : { made_offline }),
+      ...(before_restore ? { before_restore } : {}),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),
       ...(on_the_spot ? { on_the_spot } : {}),

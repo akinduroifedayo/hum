@@ -32,7 +32,7 @@ export interface OnTheSpotStart {
 
 export interface Change {
   /** Queued before an export restore. Field versions no longer share a history. */
-  before_restore?: true;
+  before_restore?: true | undefined;
   on_the_spot?: OnTheSpotStart;
   /** Made on the device; the server applies a change_id once. */
   change_id: string;

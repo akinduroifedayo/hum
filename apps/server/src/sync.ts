@@ -1573,9 +1573,10 @@ export function createSyncService({
       return refuse(change, "invalid", "bad_request");
     if (!(await waitingRefusal(tx, who, change, target, formerSite)))
       return refuse(change, "invalid", "not_discardable");
-    const now = formerSite
-      ? { version: 0, field_versions: {} }
-      : await versionOf(tx, change.table, change.record_id);
+    const now =
+      formerSite || change.before_restore
+        ? { version: 0, field_versions: {} }
+        : await versionOf(tx, change.table, change.record_id);
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -1594,6 +1595,18 @@ export function createSyncService({
     target: string,
     formerSite = false,
   ): Promise<boolean> {
+    if (change.before_restore) {
+      // A phone may be the only remaining holder of a refusal. Only a
+      // person's explicit decision is sent, never the refused edit itself.
+      if (!UUID_TEXT.test(target) || target === change.change_id) return false;
+      const prior = await storedChange(tx, target);
+      if (!prior) return !formerSite;
+      if (
+        prior.device_id !== who.device_id ||
+        prior.person_id !== who.person_id
+      )
+        return false;
+    }
     const original = await tx.client.query<{ op: string }>(
       `SELECT refused.payload ->> 'op' AS op FROM sync_change refused
        WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3

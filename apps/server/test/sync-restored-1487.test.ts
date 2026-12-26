@@ -446,6 +446,111 @@ describe("a phone returning to an export (#1487)", () => {
     );
   });
 
+  for (const timing of ["before", "after"]) {
+    it(`settles only explicit discard and resend decisions made ${timing} a restore`, async () => {
+      const d = await h.device(h.admin, `refused-${timing}`);
+      d.store.beginSession(await version(d.token));
+      await d.engine.syncUntilDrained();
+      const create = (name: string) =>
+        d.store.create("location", site, { name });
+      const drop = create("Discarded");
+      const fix = create("Uncorrected");
+      const keep = create("Waiting for a person");
+      // The restored database predates all three refusals.
+      d.store.applyReceipts(
+        [drop, fix, keep].map(({ change_id }) => ({
+          change_id,
+          outcome: "refused",
+          reason: "not_allowed",
+        })),
+      );
+      const choose = () => {
+        d.store.discard(drop.change_id);
+        d.store.resend(fix.change_id, { name: `Corrected ${timing}` });
+      };
+      if (timing === "before") choose();
+      await h.pool.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+      d.store.beginSession(await version(d.token));
+      d.restart();
+      if (timing === "after") {
+        await d.engine.syncUntilDrained();
+        assert.equal(d.store.notApplied().length, 3);
+        choose();
+      }
+      await d.engine.syncUntilDrained();
+      assert.deepEqual(
+        d.store.notApplied().map((x) => x.change.change_id),
+        [keep.change_id],
+      );
+      const ids = [drop, fix, keep];
+      assert.deepEqual(
+        (
+          await h.pool.query("SELECT name FROM location WHERE id=ANY($1)", [
+            ids.map((x) => x.record_id),
+          ])
+        ).rows,
+        [{ name: `Corrected ${timing}` }],
+      );
+      assert.equal(
+        (
+          await h.pool.query(
+            "SELECT 1 FROM sync_change WHERE change_id=ANY($1)",
+            [ids.map((x) => x.change_id)],
+          )
+        ).rowCount,
+        0,
+      );
+    });
+  }
+
+  it("does not let a restored decision claim another person or device's refusal", async () => {
+    const d = await h.device(h.admin, "other-device");
+    const source = d.store.create("location", site, {
+      name: "Bad",
+      unwritable: true,
+    });
+    const refused = await d.transport.push({
+      changes: d.store.unansweredChanges(1),
+    });
+    assert.equal(refused.receipts[0]?.outcome, "refused");
+    const other = await h.signIn(h.admin);
+    for (const token of [tokens.Planner, other.token]) {
+      const decision: Change = {
+        table: "location",
+        site_id: site,
+        record_id: source.record_id,
+        change_id: randomUUID(),
+        op: "discard",
+        base: {},
+        fields: { change_id: source.change_id },
+        made_at: new Date().toISOString(),
+        before_restore: true,
+      };
+      const result = await h
+        .httpTransport(token)
+        .push({
+          changes: [
+            decision,
+            {
+              ...decision,
+              op: "create",
+              change_id: randomUUID(),
+              resends: source.change_id,
+              fields: { name: "Hijacked" },
+            },
+          ],
+        });
+      assert.deepEqual(
+        result.receipts.map((r) => r.outcome),
+        ["refused", "refused"],
+      );
+    }
+    d.store.applyReceipts(refused.receipts);
+    d.store.discard(source.change_id);
+    await d.engine.syncUntilDrained();
+    assert.deepEqual(d.store.notApplied(), []);
+  });
+
   it("pulls all sites before retrying unanswered edits, including an existing receipt and matching or newer bases", async () => {
     const other = await h.createSite("Orchard", []);
     const d = await h.device(h.admin, "returning");
