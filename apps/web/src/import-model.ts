@@ -164,7 +164,7 @@ export function cellText(
   line: SheetLine,
   matching: Matching,
   column: number,
-): { file: string; hum: string | null } {
+): { file: string; hum: string | null; noMatch?: true } {
   const file = (line.cells[column] ?? "").trim();
   const field = matching.columns[column];
   const { outcome } = line;
@@ -175,6 +175,8 @@ export function cellText(
       : field === "installed_on"
         ? importDate(file, rule && "order" in rule ? rule.order : null).iso
         : null;
+  if (file && (mapped === undefined || (field === "installed_on" && !mapped)))
+    return { file, hum: null, noMatch: true };
   const hum =
     outcome?.result === "new" && (field === "parent" || field === "location")
       ? outcome[field]

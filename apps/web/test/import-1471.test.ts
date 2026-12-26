@@ -339,3 +339,22 @@ it("the sheet shows the same calendar day as the preview", () => {
     hum: "2026-04-03",
   });
 });
+
+it("marks a new value in a reused column and an unreadable date without marking a blank", () => {
+  const matching = reuseMapping({
+    kind: "asset",
+    columns: ["name", "make", "installed_on"],
+    identify: null,
+    rules: [{ column: 1, matches: [{ from: "Former", to: "Current" }] }],
+  });
+  const [line, blank] = sheetLines(
+    tableOf("Name,Make,Date\nFan,Other,31/04/2026\nBelt,,"),
+    null,
+    "all",
+  );
+  assert.ok(line && blank);
+  assert.ok(cellText(line, matching, 1).noMatch);
+  assert.ok(cellText(line, matching, 2).noMatch);
+  assert.ok(!cellText(blank, matching, 1).noMatch);
+  assert.ok(!cellText(blank, matching, 2).noMatch);
+});

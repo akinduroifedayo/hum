@@ -269,7 +269,8 @@ export function OpenImport({
           ? target
           : null,
     );
-    if (target !== "identify") focusNext.current = target;
+    if (target !== "identify" && target !== dateColumn)
+      focusNext.current = target;
   };
   const decideFirst = () =>
     decide(
@@ -412,7 +413,12 @@ export function OpenImport({
         onChange={(event) => {
           const next = event.target.value as ColumnChoice;
           change(chooseColumn(matching, index, next));
-          setPanel(next === "installed_on" ? index : null);
+          setPanel(
+            next === "installed_on" &&
+              table.rows.some((row) => row.cells[index]?.trim())
+              ? index
+              : null,
+          );
         }}
       >
         <option value="" disabled>
@@ -864,7 +870,13 @@ export function OpenImport({
           </div>
         ),
         cell: (at) => {
-          const { file, hum } = text(at);
+          const { file, hum, noMatch } = text(at);
+          if (noMatch)
+            return (
+              <span className="import-left">
+                {file} · {t("web.import.noMatch")}
+              </span>
+            );
           return hum === null ? (
             file
           ) : (

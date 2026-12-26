@@ -13,6 +13,8 @@ import { importCopy as words } from "../import-copy.ts";
 import type { Matching } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
+// Typing a longer replacement can pass through the original value.
+const keep = Symbol("keep");
 const format = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -44,9 +46,9 @@ export function ValueQuestion({
   );
   const [targets, setTargets] = useState(
     () =>
-      new Map(
+      new Map<string, string | null | typeof keep>(
         rule && "matches" in rule
-          ? rule.matches.map(({ from, to }) => [from, to])
+          ? rule.matches.map(({ from, to }) => [from, from === to ? keep : to])
           : [],
       ),
   );
@@ -64,10 +66,11 @@ export function ValueQuestion({
     dates && examples.some(({ value }) => importDate(value).day);
   const ready = dates
     ? !ambiguous || order !== null
-    : examples.every(
-        ({ value }) => targets.has(value) && targets.get(value)?.trim() !== "",
-      );
-  const assign = (value: string, to: string | null) =>
+    : examples.every(({ value }) => {
+        const target = targets.get(value);
+        return target === keep || target === null || !!target?.trim();
+      });
+  const assign = (value: string, to: string | null | typeof keep) =>
     setTargets(new Map(targets).set(value, to));
   return (
     <form
@@ -89,7 +92,7 @@ export function ValueQuestion({
                   column,
                   matches: Array.from(targets, ([from, to]) => ({
                     from,
-                    to: to?.trim() ?? null,
+                    to: to === keep ? from : (to?.trim() ?? null),
                   })),
                 },
           );
@@ -127,7 +130,7 @@ export function ValueQuestion({
                   ? ""
                   : target === null
                     ? "omit"
-                    : target === value
+                    : target === keep
                       ? "keep"
                       : "replace";
               return (
@@ -171,7 +174,7 @@ export function ValueQuestion({
                             assign(
                               value,
                               event.target.value === "keep"
-                                ? value
+                                ? keep
                                 : event.target.value === "omit"
                                   ? null
                                   : "",
@@ -193,7 +196,7 @@ export function ValueQuestion({
                           <input
                             className="hum-input"
                             aria-label={value}
-                            value={target ?? ""}
+                            value={typeof target === "string" ? target : ""}
                             onChange={(event) =>
                               assign(value, event.target.value)
                             }
