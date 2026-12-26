@@ -2,8 +2,18 @@
 
 Every picture shows a disposable synthetic Hum, started with the verify-hum launcher in a Linux container (`references/cloud.md`). All data is invented.
 
-- Commit: `6aa8c60f09b551eb6724077ad5301ac72e4c5d42`, for everything except `00-before`.
-- `00-before`: `main` at `3421e35721369eed62959511ce40e167b7d77a7b`.
+Which commit each picture shows:
+
+| Commit | Pictures |
+| --- | --- |
+| `3421e35721369eed62959511ce40e167b7d77a7b` (`main`) | `00-before`, both sizes |
+| `5cb2433bc3b9b9446e3e54e76e03caa811fb86af` | `04-assets-offline-390`, `06-done-390` |
+| `6aa8c60f09b551eb6724077ad5301ac72e4c5d42` | Every other picture, the error CSV and the SQL and key readbacks |
+
+`5cb2433bc` lines up the counts on a narrow screen. In both of its pictures every number ends at 357 px and every row is 45 px high, and each number button is 44x44 px. `04-assets-offline-1440` was taken again there and only the clock differed, so the earlier one stays.
+
+How they were made:
+
 - Browser: headless Chromium through Playwright, in the light look Hum opened with. 1440x900 with a mouse, 390x844 with touch, one image pixel for each page pixel.
 - Signed in as the fixture's Admin, Ada.
 - Files imported: `apps/server/test/import-fixtures/atlas-location.csv`, then `atlas-asset.csv`.
