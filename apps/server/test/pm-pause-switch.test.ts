@@ -527,3 +527,154 @@ it("starts an imported PM switched off for review, and a person switches it on",
   assert.equal(first.pm.state, "on");
   assert.equal(first.open_work_order?.status, "approved");
 });
+
+const IMPORTED = "Imported switched off for review";
+
+async function auditedSwitchOffReasons(id: string) {
+  const { entries } = (await api(
+    "Viewer",
+    "GET",
+    `/api/sites/${site}/audit?table=pm&record=${id}`,
+  )) as AuditPage;
+  assert.ok(!JSON.stringify(entries).includes("switched_off_by_import"));
+  const shown = (name: string) =>
+    entries
+      .flatMap((e) => e.fields)
+      .filter((f) => f.name === name)
+      .map((f) => [f.before, f.after])
+      .reverse();
+  return {
+    pm: shown("Switch-off reason"),
+    cycles: shown("Reason"),
+  };
+}
+
+async function importPm(title: string): Promise<string> {
+  const asset = await makeAsset(title);
+  const { id } = await withActor(h.appPool, h.admin, async (tx) => {
+    await tx.client.query("SELECT set_config('hum.source', 'import', true)");
+    return createRecord(tx, "pm", {
+      site_id: site,
+      asset_id: asset.id,
+      title,
+      interval_days: 10,
+      start_on: on(0),
+      lead_days: 4,
+    });
+  });
+  return id;
+}
+
+async function rewriteAudit(sql: string, params: unknown[]) {
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(sql, params);
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+}
+
+async function exportedSwitchOffReasons(title: string) {
+  const res = await h.app.request(`/api/sites/${site}/audit/exports`, {
+    method: "POST",
+    headers: {
+      ...h.bearer(people.get("Manager")?.token ?? ""),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ q: title }),
+  });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /^text\/csv/);
+  const [header = [], ...rows] = (await res.text())
+    .replace(/^\uFEFF/, "")
+    .trimEnd()
+    .split("\r\n")
+    .map((line) => line.slice(1, -1).split('","'));
+  const field = header.indexOf("Field");
+  assert.ok(field > 0, header.join());
+  return rows
+    .filter((r) => /^(Switch-off reason|Reason)$/.test(r[field] ?? ""))
+    .map((r) => r.slice(field, field + 3))
+    .reverse();
+}
+
+it("shows a typed switch-off reason of import as typed, and an import as an import, in the audit trail", async () => {
+  clock = date(5);
+  const id = await importPm("Imported then typed");
+  await sweep(5);
+  await sweep(11);
+  await api("Planner", "POST", `${pmPath(id)}/switch-on`);
+  await api("Planner", "POST", `${pmPath(id)}/switch-off`, {
+    reason: "import",
+  });
+  await sweep(21);
+  await api("Planner", "POST", `${pmPath(id)}/switch-on`);
+
+  assert.deepEqual(await auditedSwitchOffReasons(id), {
+    pm: [
+      [null, IMPORTED],
+      [IMPORTED, null],
+      [null, "import"],
+      ["import", null],
+    ],
+    cycles: [
+      [null, IMPORTED],
+      [null, "import"],
+    ],
+  });
+  assert.deepEqual(await exportedSwitchOffReasons("Imported then typed"), [
+    ["Switch-off reason", "", IMPORTED],
+    ["Reason", "", IMPORTED],
+    ["Switch-off reason", IMPORTED, ""],
+    ["Switch-off reason", "", "import"],
+    ["Reason", "", "import"],
+    ["Switch-off reason", "import", ""],
+  ]);
+});
+
+it("doesn't call a cycle's switch-off an import when its PM has no earlier audit entry", async () => {
+  clock = date(5);
+  const id = await importPm("Imported with no history");
+  await sweep(5);
+  await sweep(11);
+  await rewriteAudit(
+    "DELETE FROM audit_entry WHERE table_name = 'pm' AND record_id = $1",
+    [id],
+  );
+
+  assert.deepEqual(await auditedSwitchOffReasons(id), {
+    pm: [],
+    cycles: [[null, "import"]],
+  });
+});
+
+it("shows an import from before Hum kept who switched a PM off as an import in the audit trail", async () => {
+  clock = date(5);
+  const id = await importPm("Imported long ago");
+  await sweep(5);
+  await sweep(11);
+  await rewriteAudit(
+    `UPDATE audit_entry
+     SET before_value = before_value - $2::text[], after_value = after_value - $2::text[]
+     WHERE record_id = $1 OR after_value ->> 'pm_id' = $1::text`,
+    [
+      id,
+      [
+        "switched_off_reason",
+        "switched_off_by",
+        "switched_off_by_name",
+        "switched_off_at",
+        "switched_off_by_import",
+      ],
+    ],
+  );
+  await api("Planner", "POST", `${pmPath(id)}/switch-on`);
+
+  assert.deepEqual(await auditedSwitchOffReasons(id), {
+    pm: [[IMPORTED, null]],
+    cycles: [[null, IMPORTED]],
+  });
+});
