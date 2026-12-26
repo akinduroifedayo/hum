@@ -16,7 +16,6 @@ import {
   nameplateProblem,
 } from "@hum/session";
 
-/** A record the site already has. */
 export interface SiteRecord {
   id: string;
   code: string;
@@ -38,7 +37,6 @@ export interface SiteRecords {
 
 /** A record to write: its parent is in Hum already, or is another record of this import. */
 export interface PlannedRecord extends Nameplate {
-  /** Its place in the plan's outcomes. */
   outcome: number;
   name: string;
   parent: { id: string } | { outcome: number } | null;
@@ -65,7 +63,6 @@ interface FileRecord {
   existing: SiteRecord | SiteAsset | null;
 }
 
-/** What a parent or location cell points at. */
 type Target = { id: string } | { index: number };
 
 const isAsset = (record: SiteRecord): record is SiteAsset =>
@@ -135,7 +132,6 @@ function ownProblem(
   return null;
 }
 
-/** Finds records by an exact old number, Hum code or name. */
 class Finder {
   readonly #targets = new Map<string, Map<string, Target>>();
 

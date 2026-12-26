@@ -293,7 +293,6 @@ async function writeRecord(
   return String(made.id);
 }
 
-/** Writes the batch, its new records, then what became of every record of the file. */
 async function writeImport(
   tx: ActorTx,
   held: HeldRoles,
@@ -457,7 +456,6 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
           !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
         )
           throw err;
-        // Someone changed the site while the import ran, and nothing was saved.
         const planned = await planFor(pool, siteId, file);
         if ("error" in planned) return planned;
         if (planned.preview.digest === digest) throw err;

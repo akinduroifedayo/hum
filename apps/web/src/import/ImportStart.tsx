@@ -26,9 +26,7 @@ export function ImportStart({
   onRetry,
 }: {
   siteName: string;
-  /** Why the last file couldn't be opened. */
   problem: { file: string; text: string } | null;
-  /** The file being read. */
   reading: string | null;
   past: Past;
   online: boolean;
