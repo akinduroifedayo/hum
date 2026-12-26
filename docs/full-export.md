@@ -38,6 +38,7 @@ A record type is a table of Hum's database. `packages/db/migrations` defines eac
 - `deleted_at` marks a removed record. It is still in the package.
 - A recording or photo an Admin deleted has its `media` record, with `purged_at` and `purge_reason`, and no file.
 - An upload still on its way has the pieces that had arrived, as `<path>.part-<index>`, and no whole file.
+- `import_batch` is one CSV file someone imported, and `import_batch_row` is what became of each record in it. `record_id` is the asset or location in Hum, as the batch's `kind` says. A record that couldn't come in keeps the file's own `cells`. In `audit_entry`, everything an import made has `source` `import` and the batch's id as `source_id`. The batch's `digest` is a checksum of the preview the person confirmed, not a credential.
 
 The CSV copies are for people. Their headings are field names. A cell that Excel could run as a formula has a `'` in front, and a cell is cut at 32,000 characters. The exact values are in `records/`.
 
@@ -59,6 +60,7 @@ A new table or column stops the tests, and the export itself, until `full-export
 1. `checkRestore` checks the format, release, migration names, inventory, counts, sizes and checksums. It refuses unknown migrations. Checksums detect damage. They cannot prove who made the ZIP.
 2. Give `loadRestore` that successful check, an idle dedicated database owner connection, a new restore UUID, and a company Admin from the preview with a new password hash. The owner must be separate from the app. The install must be empty and fully migrated.
 3. One transaction sets the original schema aside as `hum_before_restore`, inaccessible to the app. It runs the server's migration files named in the package, replays verified rows and files, validates relationships and applies the remaining migrations. It compares grants and a fresh full schema before replay, even for older packages, and checks again before commit. See the [trigger review](restore-trigger-review.md).
+A later import finds a record by its old number in `import_batch_row`, so load the imports too.
 4. Only the chosen Admin has a password. Invitations, reset links, sessions, mail, own-key AI, agents and their keys come back off. Request links use the new identity. Preparing and ready audit downloads expire. Failed ones stay failed. Old events stay dispatched and interrupted jobs stop.
 5. Hum adds one audit entry and an owner-written `restore_completion` receipt. For #1478, hide and refuse Undo for batches made before `undo_cutoff`. The optional `beforeCommit(client)` hook for #0178 runs inside the transaction before the final schema check and new `sync_epoch`.
 6. Success returns record and file counts. A reader refusal, busy or unsuitable install, ineligible Admin or invalid data returns a typed refusal. Aborts and infrastructure errors throw. After `RestoreCommitUnknown`, call `restoreCompleted` with a fresh connection and the same UUID before retrying.

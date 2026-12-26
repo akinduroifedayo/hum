@@ -6,6 +6,7 @@ import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.ts
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
 import { shouldResetPurchasesOnNav } from "../purchase-stock-alert.ts";
 import "../delivery-log.css";
+import "../import.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
@@ -134,6 +135,9 @@ import type { PinReport } from "../home/home-model.ts";
 import { siteVisitKey } from "../home/site-visit.ts";
 import { createHomeVisits } from "../home/useHome.ts";
 import { webHomeDestinations } from "../home-shortcuts.ts";
+import { ImportPage } from "../import/ImportPage.tsx";
+import { ImportTrayContext } from "../import/ImportTray.tsx";
+import { createImportApi } from "../import-api.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
@@ -147,7 +151,13 @@ import {
   leaveIntro,
   markDirty,
 } from "../leave-guard.ts";
-import { type EmailLink, emailLink } from "../links.ts";
+import {
+  type EmailLink,
+  emailLink,
+  type WorkOrderLink,
+  workOrderAddress,
+  workOrderLink,
+} from "../links.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
@@ -183,6 +193,7 @@ import {
   recordTarget,
   type WaitingView,
 } from "../notifications-model.ts";
+import { clearAddress } from "../order-address.ts";
 import { PartsPage } from "../parts/PartsPage.tsx";
 import {
   AssetSparePartsSection,
@@ -941,6 +952,19 @@ export function Shell({
     }
     mailSiteWas.current = site.id;
   }, [lostMail, notify, session, site.id, site.name, setPage]);
+  // Settings › Import (#1471) is an Admin's too.
+  const importApi = useMemo(() => createImportApi(), []);
+  const mayImport = mayHere(session, "importRecords");
+  const lostImport = page === "import" && !mayImport;
+  const importSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostImport) {
+      if (importSiteWas.current === site.id)
+        notify(t("web.import.refused", { site: site.name }));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    importSiteWas.current = site.id;
+  }, [lostImport, notify, session, site.id, site.name, setPage]);
   // Settings › Full export (#1466) covers every site, so only an Admin of all
   // sites has it, and switching site changes nothing.
   const fullExportApi = useMemo(() => createFullExportApi(), []);
@@ -1052,6 +1076,7 @@ export function Shell({
                         !mayNotificationDefaults) ||
                       (page === "ai" && !mayAi) ||
                       (page === "mail-service" && !mayMail) ||
+                      (page === "import" && !mayImport) ||
                       (page === "full-export" && !mayFullExport) ||
                       (page === "priority" && !mayPriority) ||
                       (page === "hold-reasons" && !mayPriority) ||
@@ -1085,6 +1110,7 @@ export function Shell({
       settings === "hold-reasons" ||
       settings === "close-out" ||
       settings === "request-links" ||
+      settings === "import" ||
       settings === "crews");
   useEffect(() => {
     if (!readsMailTray) return;
@@ -1671,6 +1697,8 @@ export function Shell({
       }
     },
     showScreen: (shows) => {
+      const link = workOrderLink(window.location.search);
+      if (link && link.siteId !== site.id) return openLinkedOrder(link);
       const screen = screenOf(shows);
       if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
@@ -1723,6 +1751,13 @@ export function Shell({
             : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
+    order:
+      settings === "work-orders" &&
+      purchaseOrder?.siteId !== site.id &&
+      boardShown === "work_orders" &&
+      orderShown
+        ? workOrderAddress(site.id, orderShown)
+        : null,
   });
   const { opened: openedFromActivity } = activityHistory;
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
@@ -1838,6 +1873,13 @@ export function Shell({
     siteId: string;
     target: RecordTarget;
   } | null>(null);
+  const openLinkedOrder = ({ id, siteId }: WorkOrderLink) => {
+    const mine = session.sites.some((s) => s.id === siteId);
+    if (!mine) clearAddress();
+    if (!mine || siteId === site.id) return openWorkOrder(id);
+    setPendingRecord({ siteId, target: { kind: "work_order", id } });
+    sites.onSwitchSite(siteId);
+  };
   // A request page belongs to the site it opened at. This runs before a
   // pending record opens, so a request at the new site still opens.
   // Only a real switch closes it: a remount (React's dev double run) must not
@@ -2104,6 +2146,19 @@ export function Shell({
         openNotificationsPageRef.current();
     });
   }, [notificationsApi]);
+  // A work order's address opens it once, and stays while it shows (#1470).
+  const orderLinkRef = useRef(
+    emailLink(window.location.search)
+      ? null
+      : workOrderLink(window.location.search),
+  );
+  const openLinkedOrderRef = useRef(openLinkedOrder);
+  openLinkedOrderRef.current = openLinkedOrder;
+  useEffect(() => {
+    const link = orderLinkRef.current;
+    orderLinkRef.current = null;
+    if (link) openLinkedOrderRef.current(link);
+  }, []);
   const pressBell = () => {
     if (nav === "bar" || page === "notifications") openNotificationsPage();
     else setPanelOpen((open) => !open);
@@ -2948,6 +3003,10 @@ export function Shell({
         : null,
     [mayMail, mailTray, site.id, guard, setPage],
   );
+  const importTrayRow = useMemo(
+    () => (mayImport ? { onOpen: () => guard(() => setPage("import")) } : null),
+    [mayImport, guard, setPage],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -2969,9 +3028,10 @@ export function Shell({
         review={reviewContext}
         mailTray={mailTrayRow}
         agentsTray={agentsTrayRow}
+        importTray={importTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -3283,6 +3343,16 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
+              onFollow={(source, destination) =>
+                activityHistory.openedScreens(
+                  `work_order:${source}`,
+                  `work_order:${destination}`,
+                  {
+                    source: workOrderAddress(site.id, source),
+                    destination: workOrderAddress(site.id, destination),
+                  },
+                )
+              }
               onBoard={setBoardShown}
               review={
                 // After the job it follows is on screen, so the form opens once.
@@ -3848,6 +3918,24 @@ export function Shell({
                   : undefined
               }
               onDirty={dirtyFor["mail-service"]}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "import" ? (
+            <ImportPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={importApi}
+              online={sites.online}
+              layout={layout}
+              narrow={nav === "bar"}
+              notify={notify}
+              nav={settingsLinks}
+              onDirty={dirtyFor.import}
+              onImported={() => {
+                assets.reload();
+              }}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
@@ -4557,6 +4645,7 @@ function ShellContexts({
   review,
   mailTray,
   agentsTray,
+  importTray,
   children,
 }: {
   account: {
@@ -4567,13 +4656,16 @@ function ShellContexts({
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
+  importTray: ContextType<typeof ImportTrayContext>;
   children: ReactNode;
 }) {
   return (
     <ReviewContext.Provider value={review}>
       <MailServiceTrayContext.Provider value={mailTray}>
         <AgentsTrayContext.Provider value={agentsTray}>
-          <ProfileProvider {...account}>{children}</ProfileProvider>
+          <ImportTrayContext.Provider value={importTray}>
+            <ProfileProvider {...account}>{children}</ProfileProvider>
+          </ImportTrayContext.Provider>
         </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>
     </ReviewContext.Provider>

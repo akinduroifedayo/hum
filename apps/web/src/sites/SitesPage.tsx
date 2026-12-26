@@ -24,6 +24,7 @@ import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
+import { ImportTrayRow } from "../import/ImportTray.tsx";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { AgentsTrayRow } from "../people/AgentsTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
@@ -125,6 +126,7 @@ export function SettingsTray({
     | "request-links"
     | "crews"
     | "mail-service"
+    | "import"
     | "full-export";
   organisation: string;
   siteName: string;
@@ -437,6 +439,7 @@ export function SettingsTray({
               </>,
             )
           : null}
+        <ImportTrayRow current={current === "import"} />
         <MailServiceTrayRow current={current === "mail-service"} />
         {openProfile && (
           <>

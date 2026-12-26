@@ -18,6 +18,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Words a person reads go through `@hum/i18n`. Give changed words a new key. The server renders a reader's text inside `inLocale(locale, render)`. `node scripts/i18n-extract.mjs <file>...` moves words from code into the catalog.
 - A phone text clamp that keeps one line at large text sizes (a count, code, chip or bar item) says why on the line above.
 - Catalog keys stored beside Hum-authored text (reasons, starter names) stay on rollback: removing them loses rename history.
+- A call an agent's key can make, an MCP tool or an event name goes in the API reference in the same PR: add its words to `scripts/api-docs/words.mjs` and run `node scripts/api-docs.mjs`, which also rebuilds after a changed answer type and settles a merge conflict in `apps/server/data/api/`. Note a removal or a change in `docs/api-changelog.md`, 90 days ahead.
 - To sync a record table, add its entry to `SYNC_REGISTRY` in `packages/sync/src/registry.ts`; a site-scoped synced table also needs an index on `(site_id, sync_seq)`.
 - Server sync tests go through `apps/server/test/sync-harness.ts` (`readyToSchedule()`, `noCloseOutRequired()`, `WRITABLE_SITES`).
 - `apps/web/src/ui/` holds BoardUI parts copied by hand (new copies from 8190cb4318307e7c3ed193e2a6bc6c18fcc73517, older ones from c87984b, as each header says), each starting with its MIT header. Never run the BoardUI CLI, `shadcn` or `animate-ui` in the repo. Tailwind (no Preflight) scans only this folder, so classes elsewhere do nothing. Import a part as `@/<file>`: the alias points at `src/ui/` only.
@@ -27,7 +28,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 - Never edit an applied migration; add a new numbered file.
 - A secret column goes in `hum_redacted_columns()` so the audit trail shows `[redacted]`. Store only a hash of any token or link. Sign-in and secret-bearing tables (`login`, `auth_session`, `site_ai_setting`, push keys) never go in `SYNC_REGISTRY`.
-- `sync_epoch` is install identity. A restored or copied database never keeps it: give a copy a new one with `UPDATE sync_epoch SET id = gen_random_uuid()`.
+- `sync_epoch` is install identity. A restored or copied database never keeps it: give a copy a new one with `UPDATE sync_epoch SET id = gen_random_uuid()`. Do it with Hum stopped, once the rows, `hum_sync_seq` and the migrations are in place: it also marks the rows a phone downloads only once.
 - Only Ife approves force-pushes to shared branches, data deletion, destructive migrations, production secrets, and public or customer messages.
 
 ## Testing

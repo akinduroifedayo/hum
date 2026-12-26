@@ -39,6 +39,7 @@ Start each journey on the named site and check the role before acting. On a phon
 | [Assets](assets.md) | Find one seeded motor, edit and audit it from each platform |
 | [Asset types](asset-types.md) | Create a custom type and find it in the asset picker |
 | [Locations](locations.md) | Add a child location and verify its issued code and path |
+| [Import](import.md) | Bring locations and assets in from CSV files, and read the errors |
 | [QR labels](qr-labels.md) | Download a label and resolve its asset |
 | [Flags](flags.md) | Report equipment and return a handler’s decision to the reporter |
 | [Sync and offline](sync-and-offline.md) | Save offline, reopen, reconnect and confirm the server copy |

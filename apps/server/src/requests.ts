@@ -198,6 +198,7 @@ export interface RequestsService {
   list(
     personId: string,
     siteId: string,
+    id?: string,
   ): Promise<SiteRequest[] | RequestsError>;
   /** A Requester's own requests at the site as they read them (#1309). */
   mine(personId: string, siteId: string): Promise<MyRequests | RequestsError>;
@@ -1325,7 +1326,7 @@ export function createRequestsService({
 
     read: (id, start, end) => media.read(id, start, end),
 
-    async list(personId, siteId) {
+    async list(personId, siteId, id) {
       const visible = await pool.query(
         `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
         [personId, siteId],
@@ -1345,9 +1346,9 @@ export function createRequestsService({
                             AND m.deleted_at IS NULL AND m.purged_at IS NULL), '[]') AS photos
          FROM request r
          WHERE r.site_id = $1::uuid AND r.deleted_at IS NULL
-           AND ($2::boolean OR r.created_by = $3)
+           AND ($2::boolean OR r.created_by = $3) AND ($4::uuid IS NULL OR r.id = $4)
          ORDER BY r.created_at DESC, r.id`,
-        [siteId, all, personId],
+        [siteId, all, personId, id ?? null],
       );
       const marks = all
         ? await agentDecisionsOf(

@@ -206,7 +206,7 @@ const input = {
 };
 
 describe("work orders on the phone (#155)", () => {
-  it("makes one with no signal: Approved, no code yet, saved on device, with its created date", () => {
+  it("makes one with no signal: To plan, no code yet, saved on device, with its created date", () => {
     const store = phone();
     const made = createWorkOrder(store, SITE, input);
     assert.ok(made.ok);
@@ -542,7 +542,7 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
     assert.deepEqual(
       rows.map((s) => [s.label, s.state, s.offline]),
       [
-        ["Approved", "done", false],
+        ["To plan", "done", false],
         ["Planned", "done", false],
         ["Scheduled", "done", false],
         ["In progress", "current", true],

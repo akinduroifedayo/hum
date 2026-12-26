@@ -81,6 +81,7 @@ export async function ensureMigrationTable(client: PoolClient) {
 }
 
 async function runMigration(client: PoolClient, file: string, sql: string) {
+  await client.query("SELECT set_config('hum.quiet', 'true', true)");
   await client.query(sql);
   await client.query(`INSERT INTO ${MIGRATIONS_TABLE} (name) VALUES ($1)`, [
     file,

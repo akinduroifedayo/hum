@@ -1065,6 +1065,8 @@ export const server = {
   "server.labour.timeSheet.noRate": "No rate",
   "server.labour.timeSheet.yes": "Yes",
   "server.labour.timeSheet.no": "No",
+  "server.report-numbers.recordNotHere":
+    "This chart filters by a record that isn’t at this site any more, so it has no figures.",
   "server.report-export.measure.backlog_count": "Backlog work orders",
   "server.report-export.measure.backlog_hours": "Backlog labour hours",
   "server.report-export.measure.pm_compliance": "PM compliance",
