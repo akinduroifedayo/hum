@@ -527,9 +527,10 @@ function decodeCursor(cursor: string): { at: string; id: string } | null {
 /**
  * Every entry `viewer` may see at their site, with what the trail needs
  * to filter: the record it is about (`subject_*`), its changed columns, kind,
- * Activity kind, source and the time it sorts by.
+ * Activity kind, source and the time it sorts by. With `only`, that entry
+ * alone, if they may see it.
  */
-function visibleEntries(sql: Sql, viewer: Viewer): string {
+function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
   const site = sql.add(viewer.siteId);
   const org = sql.add(viewer.organisationId);
   const people = sql.add(viewer.people);
@@ -664,6 +665,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         AND c.id = e.record_id AND c.site_id = e.site_id
     ) late_work ON true
     WHERE e.organisation_id = ${org}::uuid
+      ${only === undefined ? "" : `AND e.id = ${sql.add(only)}::bigint`}
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
@@ -969,9 +971,10 @@ async function readRows(
   viewer: Viewer,
   filter: AuditFilter,
   limit: number | null,
+  only?: string,
 ): Promise<Row[]> {
   const sql = new Sql();
-  const base = visibleEntries(sql, viewer);
+  const base = visibleEntries(sql, viewer, only);
   const c = conditions(sql, viewer, filter);
   let after = "TRUE";
   if (filter.cursor) {
@@ -3512,6 +3515,47 @@ function siteFilter(filter: AuditFilter): AuditFilter | null {
   return filter;
 }
 
+/** The viewer, if they may open the trail this filter asks for: a record's, or the site's whole one. */
+async function trailReader(
+  db: Db,
+  personId: string,
+  siteId: string,
+  { table, record }: AuditFilter,
+): Promise<Viewer | AuditError> {
+  const viewer = await readViewer(db, personId, siteId);
+  if ("error" in viewer) return viewer;
+  if (table === undefined)
+    return mayDo(viewer.held, "exportAuditTrail") ? viewer : NOT_ALLOWED;
+  if (!mayDo(viewer.held, "seeAuditTrail")) return NOT_ALLOWED;
+  return (await recordProblem(db, viewer, table, record ?? "")) ?? viewer;
+}
+
+/**
+ * One entry as `page` shows it in the trail `on` asks for, or null when that
+ * trail doesn't show it to them. The ID limits the scan itself: a page reads,
+ * counts and lists the people of the whole trail, and once the trail is long
+ * PostgreSQL spends seconds compiling each of those queries. It only reads.
+ */
+export async function readAuditEntry(
+  db: Db,
+  personId: string,
+  siteId: string,
+  entryId: string,
+  on: Pick<AuditFilter, "table" | "record">,
+): Promise<AuditEntryView | AuditError | null> {
+  const viewer = await trailReader(db, personId, siteId, on);
+  if ("error" in viewer) return viewer;
+  const [row] = await readRows(db, viewer, on, 1, entryId);
+  if (!row) return null;
+  return toView(
+    row,
+    viewer,
+    await readNames(db, viewer, [row]),
+    true,
+    on.table,
+  );
+}
+
 export function createAuditService({
   pool,
   backgroundAbove = BACKGROUND_EXPORT_ABOVE,
@@ -3649,20 +3693,10 @@ export function createAuditService({
 
   return {
     async page(personId, siteId, filter, size = PAGE_SIZE) {
-      const viewer = await readViewer(pool, personId, siteId);
+      const viewer = await trailReader(pool, personId, siteId, filter);
       if ("error" in viewer) return viewer;
       const { table } = filter;
       const activityTab = table !== undefined;
-      if (table !== undefined) {
-        if (!mayDo(viewer.held, "seeAuditTrail")) return NOT_ALLOWED;
-        const problem = await recordProblem(
-          pool,
-          viewer,
-          table,
-          filter.record ?? "",
-        );
-        if (problem) return problem;
-      } else if (!mayDo(viewer.held, "exportAuditTrail")) return NOT_ALLOWED;
 
       let rows: Row[];
       try {
