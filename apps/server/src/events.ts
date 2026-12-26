@@ -29,7 +29,7 @@ export type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-type RecordEventKind =
+export type RecordEventKind =
   | "work_order_created"
   | "work_order_status_moved"
   | `${"asset" | "location" | "pm"}_${"created" | "changed"}`;
