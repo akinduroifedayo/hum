@@ -23,6 +23,7 @@ function file(path: string, text = "sample") {
 async function zip(files: readonly ReturnType<typeof file>[]) {
   const writer = new ZipWriter(new Uint8ArrayWriter(), {
     useWebWorkers: false,
+    useUnicodeFileNames: true,
   });
   for (const { path, blob } of files)
     await writer.add(path, new Uint8ArrayReader(await blob.bytes()));
@@ -263,4 +264,125 @@ test("a folder stream cannot exceed its declared length or return a short file",
     plan.rejected.map((f) => f.reason),
     ["unreadable", "unreadable"],
   );
+});
+
+test("ZIP external attributes refuse special files regardless of creator OS", async () => {
+  const special = {
+    fifo: 0o010644 << 16,
+    character: 0o020600 << 16,
+    directory: 0o040755 << 16,
+    block: 0o060600 << 16,
+    link: 0o120777 << 16,
+    socket: 0o140600 << 16,
+    volume: 0x08,
+    dosDirectory: 0x10,
+    device: 0x40,
+    reparse: 0x400,
+    contradictory: (0o100644 << 16) | 0x400,
+  };
+  const normal = {
+    regular: 0o100644 << 16,
+    permissions: 0o600 << 16,
+    archive: 0x20,
+    zero: 0,
+  };
+  const writer = new ZipWriter(new Uint8ArrayWriter(), {
+    useWebWorkers: false,
+  });
+  await writer.add("folder/", undefined, { directory: true });
+  const valid = ["plain.pdf"];
+  const rejected: string[] = [];
+  for (const os of [0, 3, 10]) {
+    for (const [kind, attributes] of Object.entries({
+      ...special,
+      ...normal,
+    })) {
+      const name = `${kind}${os}.pdf`;
+      (Object.hasOwn(normal, kind) ? valid : rejected).push(name);
+      await writer.add(name, new Uint8ArrayReader(Buffer.from("sample")), {
+        versionMadeBy: (os << 8) | 20,
+        externalFileAttributes: attributes >>> 0,
+      });
+    }
+  }
+  await writer.add(
+    "folder/plain.pdf",
+    new Uint8ArrayReader(Buffer.from("sample")),
+  );
+  const supplied: string[] = [];
+  const plan = await planAttachments(
+    [{ row: "1", names: [...rejected, ...valid] }],
+    new Blob([await writer.close()]),
+    limits,
+    (name) => {
+      supplied.push(name);
+      return describe(name);
+    },
+  );
+  assert.deepEqual(supplied.sort(), valid.slice().sort());
+  assert.deepEqual(
+    plan.matched.map((m) => m.name),
+    valid,
+  );
+  assert.deepEqual(
+    plan.rejected.map((f) => [f.path, f.reason]),
+    rejected.map((path) => [path, "invalid"]),
+  );
+});
+
+test("folder, ZIP and row names reject absolute paths, traversal, drives and streams before matching", async () => {
+  const unsafe = [
+    "/root.pdf",
+    "\\\\host\\share.pdf",
+    "a/../bad.pdf",
+    "a\\..\\bad.pdf",
+    "a/./bad.pdf",
+    "a//bad.pdf",
+    "C:relative.pdf",
+    "c:/drive.pdf",
+    "a/D:drive.pdf",
+    "safe.pdf:stream",
+    "a/other:stream.pdf",
+    "a:stream/ok.pdf",
+    "bad\nname.pdf",
+  ];
+  const files = [...unsafe, "ok.pdf"].map((name) => file(name));
+  // Replace equal-length names in both ZIP headers so the writer cannot sanitize the fixtures.
+  const labels = unsafe.map((name, i) =>
+    String.fromCharCode(65 + i).repeat(name.length),
+  );
+  const bytes = Buffer.from(
+    await (
+      await zip([...labels, "ok.pdf"].map((name) => file(name)))
+    ).arrayBuffer(),
+  );
+  for (const [i, label] of labels.entries()) {
+    const name = unsafe[i];
+    assert.ok(name);
+    const local = bytes.indexOf(label),
+      central = bytes.lastIndexOf(label);
+    assert.ok(local >= 0 && central > local);
+    bytes.write(name, local);
+    bytes.write(name, central);
+  }
+  for (const source of [files, new Blob([bytes])]) {
+    const plan = await planAttachments(
+      [{ row: "1", names: [...unsafe, "ok.pdf"] }],
+      source,
+      limits,
+      describe,
+    );
+    assert.deepEqual(
+      plan.invalid.map((r) => r.name),
+      unsafe,
+    );
+    assert.deepEqual(
+      plan.rejected.map((f) => f.path),
+      unsafe,
+    );
+    assert.deepEqual(
+      plan.matched.map((m) => m.name),
+      ["ok.pdf"],
+    );
+  }
 });

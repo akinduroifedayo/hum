@@ -7,7 +7,9 @@ export interface Limits {
   maxFileBytes: number;
 }
 
-// Use server-owned, file-backed Blobs for staged uploads. Paths are labels only.
+/** The caller must stage regular files privately, refusing links and special
+ * files before opening them. Blobs cannot attest to their filesystem origin.
+ * Supplied paths are labels only, never locations to open. */
 export type Source = Blob | readonly { path: string; blob: Blob }[];
 export interface Entry {
   path: string;
@@ -38,6 +40,22 @@ function boundedReader(blob: Blob, max: number) {
       return bytes;
     }
   })(blob);
+}
+
+// The creator OS can disagree with the attributes. Check both encodings.
+// A missing Unix type is common for DOS archives and permission-only modes.
+function safeAttributes(
+  attributes: number,
+  mode: number | undefined,
+  folder: boolean,
+) {
+  const expected = folder ? 0o040000 : 0o100000;
+  const forbidden = 0x08 | 0x40 | 0x400 | (folder ? 0 : 0x10); // volume, device, reparse point, directory
+  if (attributes & forbidden) return false;
+  return [attributes >>> 16, mode ?? 0].every((value) => {
+    const type = value & 0o170000;
+    return type === 0 || type === expected;
+  });
 }
 
 export async function* attachmentEntries(
@@ -78,24 +96,22 @@ export async function* attachmentEntries(
     for await (const e of zip.getEntriesGenerator()) {
       const path = e.filename;
       account(path);
+      const folder =
+        e.directory && path.endsWith("/") && e.uncompressedSize === 0;
       const invalid =
+        !safeAttributes(e.externalFileAttributes, e.unixMode, folder) ||
+        !basename(folder ? path.slice(0, -1) : path) ||
         e.symlink ||
         e.encrypted ||
         !!e.warnings?.length ||
         !Buffer.from(e.rawFilename).equals(Buffer.from(path));
-      if (
-        e.directory &&
-        !invalid &&
-        e.uncompressedSize === 0 &&
-        basename(path.replace(/\/$/, ""))
-      )
-        continue;
+      if (folder && !invalid) continue;
       yield {
         path,
         size: e.uncompressedSize,
         invalid: invalid || e.directory,
         async read(write) {
-          if (e.directory) throw new Error("directory");
+          if (invalid || e.directory) throw new Error("invalid attachment");
           await e.getData(new WritableStream<Uint8Array>({ write }));
         },
       };
@@ -110,8 +126,7 @@ export async function* attachmentEntries(
 export function basename(path: string) {
   const parts = path.replaceAll("\\", "/").split("/");
   if (
-    /^[a-z]:/i.test(path) ||
-    path.includes("\0") ||
+    /[:\p{Cc}]/u.test(path) ||
     Buffer.from(path).toString() !== path ||
     parts.some((p) => !p.trim() || p.trim() === "." || p.trim() === "..")
   )
