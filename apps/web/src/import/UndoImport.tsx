@@ -245,7 +245,7 @@ export function UndoImport({
                   );
                 })}
               </ul>
-              <p>{t(`web.import.undo.fix.${mixed ? "mixed" : kind}`)}</p>
+              <p>{t(`web.import.undo.fix.${mixed ? "several" : kind}`)}</p>
             </div>
           }
           note=""

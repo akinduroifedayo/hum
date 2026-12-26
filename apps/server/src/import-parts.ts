@@ -7,7 +7,7 @@ import {
   type ImportOutcome,
   type ImportPlace,
   type ImportReason,
-  MAX_STOCK_UNIT_LENGTH,
+  partTextLimits,
 } from "@hum/session";
 import type { FileRecord, Values } from "./import-plan.ts";
 import {
@@ -65,21 +65,13 @@ const detailFields = [
   "stock_unit",
 ] as const satisfies readonly ImportField[];
 
-/** The limits a part made by hand has. */
-const MAX_LENGTH = {
-  name: 200,
-  description: 2000,
-  manufacturer: 200,
-  manufacturer_part_number: 120,
-  stock_unit: MAX_STOCK_UNIT_LENGTH,
-} as const;
 /** A cost book's value is numeric(16,4), so one row past this can never book. */
 const STOCK_VALUE_LIMIT = 10n ** 16n;
 
 export function partProblem(values: Values): ImportReason | null {
   if (!values.name) return { code: "name_missing" };
   for (const field of detailFields)
-    if ((values[field] ?? "").length > MAX_LENGTH[field])
+    if ((values[field] ?? "").length > partTextLimits[field])
       return { code: "too_long", field };
   return null;
 }

@@ -121,6 +121,15 @@ export interface ImportMapping {
 
 export const MAX_STOCK_UNIT_LENGTH = 60;
 
+/** The limits a part made by hand has. */
+export const partTextLimits = {
+  name: 200,
+  description: 2000,
+  manufacturer: 200,
+  manufacturer_part_number: 120,
+  stock_unit: MAX_STOCK_UNIT_LENGTH,
+} as const satisfies Partial<Record<ImportField, number>>;
+
 /** Fields whose values name something of one site. */
 const siteFields: readonly unknown[] = ["storeroom", "bin"];
 
