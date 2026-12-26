@@ -3,14 +3,14 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export function generateWorkOrders(directory: string) {
-  for (const [name, pageSize, pages] of [
-    ["split", 200, 2],
-    ["volume", 500, 100],
+  for (const [name, pageSize, pages, headings] of [
+    ["split", 200, 2, "ID,Title,Status"],
+    ["volume", 500, 100, "Work Order ID,Work Order Title,Work Order Status"],
   ] as const) {
     const folder = join(directory, name);
     mkdirSync(folder, { recursive: true });
     for (let page = 0; page < pages; page++) {
-      const rows = ["ID,Title,Status"];
+      const rows: string[] = [headings];
       for (let offset = 1; offset <= pageSize; offset++) {
         const id = page * pageSize + offset;
         rows.push(

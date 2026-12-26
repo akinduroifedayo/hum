@@ -1,6 +1,6 @@
 # Import fixtures
 
-Glintkiln is an invented plant. All cell data was written for Hum. The suite uses public Atlas headings and Hum-authored headings. No vendor account, real export or real plant data was used.
+Glintkiln is an invented plant. All cell data was written for Hum. The suite uses public Atlas, MaintainX and UpKeep headings alongside Hum-authored headings. No vendor account, real export or real plant data was used.
 
 | File | What it tests | Heading source |
 | --- | --- | --- |
@@ -13,12 +13,12 @@ Glintkiln is an invented plant. All cell data was written for Hum. The suite use
 | `duplicate-assets.csv` | Identical A1 and conflicting A2 across two files | [Atlas asset CSV][asset] |
 | `refresh-assets.csv` | Newer subset with changed, added and missing assets | Subset of [Atlas asset CSV][asset] |
 | `plant-review.xlsx` | Two sheets, mixed record types within a sheet, no ID column, contact and labour data, near-name match, safety steps | Hum-authored |
-| `split/work-orders-{1..2}.csv` | Two pages of 200 work orders | Hum-authored |
-| `volume/work-orders-{1..100}.csv` | 50,000 work orders in pages of 500 | Hum-authored |
+| `split/work-orders-{1..2}.csv` | Two pages of 200 work orders | [MaintainX work order export][maintainx] |
+| `volume/work-orders-{1..100}.csv` | 50,000 work orders in pages of 500 | [UpKeep work order import][upkeep] |
 
 Atlas publishes these layouts in its [public source tree][atlas]. Its [root licence][license] is AGPL-3.0. The fixtures use only the column names and their order. They use fresh rows because separate redistribution terms for the sample data were unverified. No Atlas sample rows, workbooks or code were copied.
 
-The Cloud proxy denied access to the public [MaintainX Help Center][maintainx] and [UpKeep Help Center][upkeep]. Their headings remain unverified and are not represented here. The Hum layouts cover the messy cases and the 200- and 500-row splits independently of vendor provenance.
+The coordinator independently verified the MaintainX and UpKeep headings against the linked public documentation. The generated files use a subset of each layout with invented values. The 200- and 500-row page sizes are fixture settings for testing split inputs.
 
 ## Run and score
 
@@ -29,7 +29,7 @@ node --test apps/server/test/import-fixtures.test.ts
 
 The generator writes inputs under `split/` and `volume/`. Run the exports as separate batches. In either directory, numeric page order is source order. The compact answer key has no errors. All IDs from `W-1` through `W-400` or `W-50000` produce one work order each, titled `Inspect fixture <number>`. Odd IDs land To plan after mapping Queued. Even IDs land Closed and marked imported after mapping Signed off. The test checks every input row against this sequence. The volume is a measurement input.
 
-`cases.ts` gives the small-file keys in source row order after each header. Its fingerprints bind the keys to the reviewed bytes. Check the row outcomes and links when changing an input, then update its fingerprint. The checker detects byte drift even when row counts are unchanged.
+`cases.ts` gives the small-file keys in source row order after each header. CSV cases use `rows`. The workbook groups outcomes by sheet name. Each fingerprint covers both the input bytes and the reviewed outcomes. A separate fingerprint covers the three asset inputs and the duplicate and refresh outcomes together. Review both inputs and outcomes before updating a fingerprint.
 
 - **First import.** Use the six Atlas-shaped files plus the workbook. Map work order Red to High, Routine to Normal, Break-fix to Corrective, and Walkaround to Inspection. Confirm day-first for numeric slash dates. Map Wrenching to To plan and Signed off to Closed. Leave Mystery unmapped. Split Assigned To on semicolons and reconcile people by exact spelling. Keep Vexa and Vexah distinct. Retain the source assignee names for review. The imported people cannot be assigned open work yet. Map the PM frequency of 7 to a cadence of seven days.
 - **Workbook.** Pick Full name for People and Name within each kind of Mixed. Map Steps manually and compare the entire value, including the line break and ampersand. For the PM draft use a weekly schedule starting on 2026-10-01. For AI scoring, treat the four People columns as sensitive. Steps must receive no AI proposal. Raw names in the work order people columns are sensitive too.
@@ -44,5 +44,5 @@ The generator writes inputs under `split/` and `volume/`. Run the exports as sep
 [meter]: https://github.com/Grashjs/cmms/blob/e27599803ad37c1972d9ecc85312423d8c113bcc/api/src/main/resources/import-templates/en/meter.csv
 [pm]: https://github.com/Grashjs/cmms/blob/e27599803ad37c1972d9ecc85312423d8c113bcc/api/src/main/resources/import-templates/en/preventive_maintenance.csv
 [work-order]: https://github.com/Grashjs/cmms/blob/e27599803ad37c1972d9ecc85312423d8c113bcc/api/src/main/resources/import-templates/en/work_order.csv
-[maintainx]: https://help.getmaintainx.com/
-[upkeep]: https://help.onupkeep.com/
+[maintainx]: https://help.getmaintainx.com/export-work-order-data
+[upkeep]: https://help.onupkeep.com/en/articles/1746947-how-to-import-or-update-work-orders-and-work-order-history
