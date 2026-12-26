@@ -37,8 +37,19 @@ import { type PeopleSite, refOf } from "./import-people-plan.ts";
 
 type Db = Pool | PoolClient;
 
-/** Thrown so the whole import or undo rolls back. */
-export class PeopleRefused extends Error {}
+/**
+ * Thrown so the whole import or undo rolls back. The server's log shows it, so
+ * it names a record by its place, never by who it is.
+ */
+export class PeopleRefusedError extends Error {
+  constructor(why: string, outcome?: number) {
+    super(
+      outcome === undefined
+        ? `import refused: ${why}`
+        : `import refused at record ${outcome + 1}: ${why}`,
+    );
+  }
+}
 
 function visibleMatches(
   db: Db,
@@ -317,7 +328,7 @@ async function batchAccess(tx: ActorTx, site: string, batchId: string) {
 /** The runner owns the transaction. Refusals throw so even its earlier writes roll back. */
 async function lockBatch(tx: ActorTx, site: string, batchId: string) {
   const batch = await batchAccess(tx, site, batchId);
-  if ("error" in batch) throw new PeopleRefused(batch.error);
+  if ("error" in batch) throw new PeopleRefusedError(`people, ${batch.error}`);
   return batch;
 }
 
@@ -340,20 +351,29 @@ export async function storeReviewedPeople(
     match: PersonPreview;
     rate?: string | null;
     error?: boolean;
+    /** Its place in the plan, for the log. */
+    outcome?: number;
   }[],
   merges: readonly { keep: PersonPreview; other: PersonPreview }[] = [],
 ): Promise<StoredPerson[]> {
   const batch = await lockBatch(tx, site, batchId);
-  if (!batch.fresh) throw new PeopleRefused("not_new_batch");
+  if (!batch.fresh)
+    throw new PeopleRefusedError("people not stored, not_new_batch");
   const mentions = reviewed.flatMap(({ match }) => match.mentions);
   const coming = reviewed.filter((r) => !r.error);
-  for (const m of coming.flatMap(({ match }) => match.mentions))
+  const refuse = (why: string, outcome?: number): never => {
+    throw new PeopleRefusedError(`person not stored, ${why}`, outcome);
+  };
+  for (const { match, outcome } of coming)
     if (
-      !Number.isSafeInteger(m.row) ||
-      m.row < 1 ||
-      (m.email && emailProblem(m.email))
+      match.mentions.some(
+        (m) =>
+          !Number.isSafeInteger(m.row) ||
+          m.row < 1 ||
+          (m.email && emailProblem(m.email)),
+      )
     )
-      throw new PeopleRefused("invalid");
+      refuse("invalid", outcome);
   const { owners, people } = await lockPeople(
     tx,
     batch.organisation_id,
@@ -364,39 +384,36 @@ export async function storeReviewedPeople(
   const reserved = [...owners].flatMap(([email, id]) =>
     ids.has(id) ? [] : [email],
   );
-  if (
-    coming.some(({ match }) =>
-      match.mentions.some((m) => m.email && reserved.includes(m.email)),
-    )
-  )
-    throw new PeopleRefused("unavailable");
+  const taken = coming.find(({ match }) =>
+    match.mentions.some((m) => m.email && reserved.includes(m.email)),
+  );
+  if (taken) refuse("unavailable", taken.outcome);
   let current = previewPeople(mentions, people, reserved);
   for (const { keep, other } of merges) {
     const next = mergePeople(current, keep, other);
-    if (!Array.isArray(next)) throw new PeopleRefused("preview_changed");
+    if (!Array.isArray(next))
+      throw new PeopleRefusedError("people not merged, preview_changed");
     current = next;
   }
-  if (
-    !isDeepStrictEqual(
-      current,
-      reviewed.map((r) => r.match),
-    )
-  )
-    throw new PeopleRefused("preview_changed");
+  const moved = reviewed.find(
+    ({ match }, i) => !isDeepStrictEqual(current[i], match),
+  );
+  if (moved || current.length !== reviewed.length)
+    refuse("preview_changed", moved?.outcome);
   const result: StoredPerson[] = [];
   let named = "";
-  for (const { match, rate = null } of coming) {
+  for (const { match, rate = null, outcome } of coming) {
     const { name, email, action, existing } = match;
     if (action !== "new" && action !== "no_change")
-      throw new PeopleRefused("invalid");
+      return refuse("invalid", outcome);
     let id = existing;
     if (action === "new") {
-      if (unsafeName(name)) throw new PeopleRefused("name_required");
+      if (unsafeName(name)) refuse("name_required", outcome);
       if (
         rate !== null &&
         (!mayDo(batch.held, "setLabourRates") || !isRate(rate))
       )
-        throw new PeopleRefused("invalid");
+        refuse("invalid", outcome);
       const from = match.mentions[0]?.source ?? batch.file_name;
       if (from !== named) await setAuditContext(tx, batch.context(from));
       named = from;
@@ -412,7 +429,7 @@ export async function storeReviewedPeople(
         )
       ).id;
     }
-    if (!id) throw new PeopleRefused("preview_changed");
+    if (!id) return refuse("preview_changed", outcome);
     result.push({
       id,
       action,
@@ -548,8 +565,9 @@ export async function writePeopleUndo(
   await lockImportedPeople(tx, site, batchId);
   const current = await inspectPeople(tx.client, site, batchId);
   if (!isDeepStrictEqual(current, expected))
-    throw new PeopleRefused("preview_changed");
-  if (current.blocked.length) throw new PeopleRefused("blocked");
+    throw new PeopleRefusedError("people not removed, preview_changed");
+  if (current.blocked.length)
+    throw new PeopleRefusedError("people not removed, blocked");
   await setAuditContext(tx, batch.context(importFileNames(batch).join(", ")));
   for (const { id } of current.remove) {
     await removeRecord(tx, "import_person", id);

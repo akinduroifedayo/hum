@@ -393,7 +393,7 @@ describe("People in an import transaction (#1483)", () => {
     assert.equal(outcomes.filter((o) => o.status === "fulfilled").length, 1);
     for (const o of outcomes)
       if (o.status === "rejected")
-        assert.equal(o.reason.message, "unavailable");
+        assert.match(o.reason.message, /unavailable/);
     const saved = await h.pool.query(
       "SELECT DISTINCT batch_id FROM import_person WHERE email=ANY($1::text[])",
       [people.map((p) => p.email)],
@@ -570,7 +570,7 @@ describe("People in an import transaction (#1483)", () => {
     const invited = issued.value.results[0]?.status === "invited";
     assert.equal(undo.status === "rejected", invited);
     if (undo.status === "rejected")
-      assert.equal(undo.reason.message, "preview_changed");
+      assert.match(undo.reason.message, /preview_changed/);
     const found = await h.pool.query(
       "SELECT i.deleted_at IS NULL AS pending_row,p.deleted_at IS NULL AS person,l.id IS NOT NULL AS login FROM import_person i JOIN person p USING(id) LEFT JOIN login l ON l.person_id=p.id WHERE i.id=$1",
       [id],

@@ -598,10 +598,15 @@ export async function planUndo(
   };
 }
 
+/** Whether records of this kind are, or sit under, assets or locations. */
+export const needsAssets = (kind: ImportKind) =>
+  kind !== "part" && kind !== "person";
+
 /**
  * Holds the site's stock still. Asset commands take their own lock before
  * this one, so work that also touches assets or locations does too. Parts
- * alone need only the stock, and leave assets free to change meanwhile.
+ * alone, or with people, need only the stock, and leave assets free to change
+ * meanwhile.
  */
 export async function lockStock(
   tx: ActorTx,
@@ -631,16 +636,17 @@ export async function lockCreated(
        ORDER BY id FOR ${strength}`,
       [batchId],
     );
-  const made = await tx.client.query<{ part: boolean }>(
-    `SELECT DISTINCT coalesce(r.kind, b.kind) = 'part' AS part
+  const made = await tx.client.query<{ kind: ImportKind }>(
+    `SELECT DISTINCT coalesce(r.kind, b.kind) AS kind
      FROM import_batch_row r JOIN import_batch b ON b.id = r.batch_id
      WHERE b.id = $1 AND r.result = 'new'`,
     [batchId],
   );
-  const parts = made.rows.some(({ part }) => part);
-  const others = removing.length > 0 || made.rows.some(({ part }) => !part);
+  const kinds = made.rows.map(({ kind }) => kind);
+  const parts = kinds.includes("part");
+  const others = removing.length > 0 || kinds.some(needsAssets);
   if (parts || removing.length > 0) await lockStock(tx, siteId, others);
-  else await lockAssets(tx, siteId);
+  else if (others) await lockAssets(tx, siteId);
   for (const table of ["work_order", "pm"] as const)
     await tx.client.query(
       `SELECT 1 FROM ${table}

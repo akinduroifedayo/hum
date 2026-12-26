@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { after, before, beforeEach, describe, it } from "node:test";
+import {
+  after,
+  before,
+  beforeEach,
+  describe,
+  it,
+  type TestContext,
+} from "node:test";
+import { inspect } from "node:util";
 import {
   type ActorTx,
   createRecord,
@@ -1056,6 +1064,381 @@ describe("people in the guided import (#1483)", () => {
       ]);
       assert.ok(ended.status < 500, JSON.stringify(ended.body));
       assert.ok(next.status < 500, JSON.stringify(next.body));
+    }
+  });
+
+  /** Runs `work` with every write to `table` first doing `sql`, as something going wrong there would. */
+  async function when<T>(table: string, sql: string, work: () => Promise<T>) {
+    await h.pool.query(`
+      CREATE FUNCTION test_when() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN ${sql}; RETURN NEW; END $$;
+      CREATE TRIGGER test_when BEFORE INSERT OR UPDATE ON ${table}
+        FOR EACH ROW EXECUTE FUNCTION test_when()`);
+    try {
+      return await work();
+    } finally {
+      await h.pool.query(
+        `DROP TRIGGER test_when ON ${table}; DROP FUNCTION test_when()`,
+      );
+    }
+  }
+  /** Sends `work`, and changes Hum once it waits at the first write to `table`. */
+  async function during(
+    table: string,
+    work: () => Promise<Answered>,
+    change: (tx: ActorTx) => Promise<unknown>,
+  ) {
+    const stop = "pg_advisory_xact_lock(1483)";
+    return when(table, `PERFORM ${stop}`, async () => {
+      let sent: Promise<Answered> | undefined;
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query(`SELECT ${stop}`);
+        sent = work();
+        await queued(sent);
+        await withActor(h.pool, h.admin, change);
+      });
+      assert.ok(sent);
+      return sent;
+    });
+  }
+  async function queued(work: Promise<unknown>) {
+    let ended = false;
+    const end = () => {
+      ended = true;
+    };
+    work.then(end, end);
+    for (let tries = 0; tries < 200 && !ended; tries++) {
+      const waiting = await one(
+        "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'advisory' AND datname = current_database()",
+      );
+      if (waiting.length > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail("never waited for the lock");
+  }
+  /** What a refused request logs, with nothing in it about anyone. */
+  async function refusal(t: TestContext, work: () => Promise<Answered>) {
+    const logged = t.mock.method(console, "error", () => {});
+    const before = await everything();
+    const res = await work();
+    logged.mock.restore();
+    assert.deepEqual(res, { status: 500, body: "Internal Server Error" });
+    assert.deepEqual(await everything(), before);
+    const lines = logged.mock.calls.flatMap((c) => c.arguments);
+    assert.doesNotMatch(
+      inspect(lines, { depth: 9, showHidden: true }),
+      /Tansy|Sorrel|@example|61\.75|broken\.example/,
+    );
+    return lines.map(String);
+  }
+  async function stocked() {
+    await withActor(h.pool, h.admin, async (tx) => {
+      const room = await createRecord(tx, "storeroom", {
+        site_id: site.id,
+        name: "Main store",
+      });
+      await createRecord(tx, "storeroom_bin", {
+        site_id: site.id,
+        storeroom_id: room.id,
+        name: "A-01",
+      });
+    });
+  }
+  const PLACES = file("places.csv", "ID,Name\nL1,Shed\n", "location");
+  const MACHINES = file("machines.csv", "ID,Name,At\nA1,Mill,L1\n", "asset");
+  const PARTS = file(
+    "parts.csv",
+    "ID,Name,Unit,Store,Bin,Quantity,Cost\nP1,Belt,each,Main store,A-01,8,2.50\n",
+    "part",
+  );
+  const crew = () =>
+    file(
+      "crew.csv",
+      `Name,Email,Rate\nTansy ${people},tansy.${people}@example.test,61.75\nSorrel ${people},,\nBad,broken.example,61.75\n`,
+    );
+
+  it("answers people refused with nothing changed as a failure, keeps nothing and logs no one", async (t) => {
+    await stocked();
+    const send = decided([PLACES, MACHINES, PARTS, crew()]);
+    const { digest } = await preview(send);
+    const id = randomUUID();
+    const sent = () => run(send, digest, { id });
+    // Someone already here takes a row's name, but only inside the import.
+    assert.deepEqual(
+      await when(
+        "import_batch",
+        `UPDATE person SET name = 'Sorrel ${people}' WHERE id = '${importer}'`,
+        () => refusal(t, sent),
+      ),
+      ["Error: import refused at record 5: person not stored, preview_changed"],
+    );
+    // Late: people, places and parts are in, and the stock can't be booked.
+    assert.deepEqual(
+      await when("part", "NEW.tracks_serial_spares := true", () =>
+        refusal(t, sent),
+      ),
+      [
+        "Error: import refused at record 3: opening stock withheld, invalid_serial_number",
+      ],
+    );
+    // PostgreSQL quotes the whole row it refuses, an error row's cells included.
+    await h.pool.query(
+      "ALTER TABLE import_batch_row ADD CONSTRAINT test_no_error CHECK (result <> 'error') NOT VALID",
+    );
+    try {
+      assert.deepEqual(await refusal(t, sent), [
+        "Error: import refused: database, 23514, test_no_error, import_batch_row",
+      ]);
+    } finally {
+      await h.pool.query(
+        "ALTER TABLE import_batch_row DROP CONSTRAINT test_no_error",
+      );
+    }
+    await h.pool.query(
+      "ALTER TABLE import_person ADD CONSTRAINT test_no_rate CHECK (rate IS NULL) NOT VALID",
+    );
+    try {
+      assert.deepEqual(await refusal(t, sent), [
+        "Error: import refused: database, 23514, test_no_rate, import_person",
+      ]);
+    } finally {
+      await h.pool.query(
+        "ALTER TABLE import_person DROP CONSTRAINT test_no_rate",
+      );
+    }
+    assert.equal((await preview(send)).digest, digest);
+    assert.equal((await sent()).status, 201);
+  });
+
+  it("shows the new preview when someone takes a row's name while the import writes", async () => {
+    const colleague = await h.person(`Colleague ${people}`);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: colleague,
+        roles: ["Technician"],
+      }),
+    );
+    const send = decided([PLACES, crew()]);
+    const { digest } = await preview(send);
+    const res = await during(
+      "import_batch",
+      () => run(send, digest),
+      (tx) =>
+        updateRecord(tx, "person", colleague, { name: `Sorrel ${people}` }),
+    );
+    assert.deepEqual([res.status, errorOf(res)], [409, "preview_changed"]);
+    const now = parseImportPreview((res.body as Sent).preview);
+    assert.notEqual(now.digest, digest);
+    assert.equal(
+      now.outcomes.find((o) => o.name === `Sorrel ${people}`)?.result,
+      "no_change",
+    );
+    assert.deepEqual(
+      await one("SELECT 1 FROM import_batch WHERE site_id = $1", site.id),
+      [],
+    );
+    assert.deepEqual(await waiting(), []);
+  });
+
+  it("puts a refused undo back, stock and people included, and shows what changed when something did", async (t) => {
+    await stocked();
+    const report = await load(decided([PLACES, MACHINES, PARTS, crew()]));
+    const undo = await look(report.id);
+    const send = () => sendUndo(report.id, undo);
+    const tansy = idOf(report, `Tansy ${people}`);
+    assert.deepEqual(
+      await when(
+        "location",
+        `UPDATE person SET name = name || '!' WHERE id = '${tansy}'`,
+        () => refusal(t, send),
+      ),
+      ["Error: import refused: people not removed, preview_changed"],
+    );
+    await h.pool.query(
+      "ALTER TABLE import_person ADD CONSTRAINT test_no_undo CHECK (deleted_at IS NULL) NOT VALID",
+    );
+    try {
+      assert.deepEqual(await refusal(t, send), [
+        "Error: import refused: database, 23514, test_no_undo, import_person",
+      ]);
+    } finally {
+      await h.pool.query(
+        "ALTER TABLE import_person DROP CONSTRAINT test_no_undo",
+      );
+    }
+    assert.deepEqual(await look(report.id), undo);
+
+    const res = await during("location", send, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: tansy,
+        roles: ["Technician"],
+      }),
+    );
+    assert.deepEqual([res.status, errorOf(res)], [409, "undo_changed"]);
+    const now = parseImportUndo((res.body as Sent).undo);
+    assert.ok(now.state === "blocked");
+    assert.deepEqual(
+      now.dependents.map((d) => d.kind),
+      ["person_use"],
+    );
+    assert.equal((await waiting()).length, 2);
+    assert.deepEqual(
+      await one(
+        "SELECT on_hand::float8 AS on_hand FROM part_bin WHERE site_id = $1 AND deleted_at IS NULL",
+        site.id,
+      ),
+      [{ on_hand: 8 }],
+    );
+  });
+
+  it("leaves assets free for people and parts, and stock too for people alone", async () => {
+    await stocked();
+    const holding = (keys: string[], work: () => Promise<void>) =>
+      withActor(h.pool, h.admin, async (tx) => {
+        for (const key of keys)
+          await tx.client.query(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))",
+            [key, site.id],
+          );
+        await work();
+      });
+    const soon = async (work: Promise<Answered>, status: number) => {
+      const res = await Promise.race([
+        work,
+        new Promise<null>((done) => setTimeout(done, 5000, null).unref()),
+      ]);
+      assert.equal(res?.status, status, JSON.stringify(res?.body));
+    };
+    for (const [files, held] of [
+      [[crew()], ["asset", "location", "part-reservations"]],
+      [
+        [PARTS, crew()],
+        ["asset", "location"],
+      ],
+    ] as const) {
+      const send = decided([...files]);
+      const { digest } = await preview(send);
+      const id = randomUUID();
+      await holding([...held], () => soon(run(send, digest, { id }), 201));
+      const undo = await look(id);
+      await holding([...held], () => soon(sendUndo(id, undo), 200));
+    }
+    // With an asset in it too, it waits for the assets before it takes the stock.
+    const all = decided([PLACES, MACHINES, PARTS, crew()]);
+    const { digest } = await preview(all);
+    const id = randomUUID();
+    let undo: ImportUndo | undefined;
+    for (const start of [
+      () => run(all, digest, { id }),
+      () => {
+        assert.ok(undo);
+        return sendUndo(id, undo);
+      },
+    ]) {
+      let sent: Promise<Answered> | undefined;
+      await holding(["asset"], async () => {
+        sent = start();
+        await queued(sent);
+        const [stock] = await one(
+          "SELECT pg_try_advisory_xact_lock(hashtextextended('part-reservations:' || $1, 0)) AS free",
+          site.id,
+        );
+        assert.equal(stock.free, true);
+      });
+      const done = await sent;
+      assert.ok(done && done.status < 300, JSON.stringify(done?.body));
+      undo = await look(id);
+    }
+  });
+
+  it("never deadlocks among an import or undo of any mix, an invite, a stock movement and an asset change", async () => {
+    await stocked();
+    const [bin] = await one(
+      "SELECT id FROM storeroom_bin WHERE site_id = $1",
+      site.id,
+    );
+    const [asset, part, places] = await withActor(
+      h.pool,
+      h.admin,
+      async (tx) => {
+        const [a, b] = [
+          await createRecord(tx, "location", {
+            site_id: site.id,
+            name: "East",
+          }),
+          await createRecord(tx, "location", {
+            site_id: site.id,
+            name: "West",
+          }),
+        ];
+        return [
+          await createRecord(tx, "asset", {
+            site_id: site.id,
+            location_id: a.id,
+            name: "Press",
+          }),
+          await createRecord(tx, "part", {
+            organisation_id: site.organisation_id,
+            site_id: site.id,
+            name: "Shim",
+            stock_unit: "each",
+          }),
+          [a.id, b.id],
+        ] as const;
+      },
+    );
+    const mixes = [
+      (turn: number) => [crewOf(turn)],
+      (turn: number) => [PARTS, crewOf(turn)],
+      () => [PARTS],
+      (turn: number) => [crewOf(turn), PARTS, MACHINES, PLACES],
+    ];
+    const crewOf = (turn: number) =>
+      file(
+        "crew.csv",
+        `Name,Email\nAnn ${turn},ann14.${turn}@example.test\nBob ${turn},bob14.${turn}@example.test\n`,
+      );
+    for (const [turn, mix] of [...mixes, ...mixes].entries()) {
+      const send = decided(mix(turn));
+      const { digest } = await preview(send);
+      const keeper = await load(
+        decided([
+          file(
+            "k.csv",
+            `Name,Email\nKeep ${turn},keep14.${turn}@example.test\n`,
+          ),
+        ]),
+      );
+      const chosen = (await waiting()).filter(
+        (p) => p.id === idOf(keeper, `Keep ${turn}`),
+      );
+      const beside = (step: number) => [
+        call("POST", `/sites/${site.id}/parts/opening-balances`, {
+          source: "person",
+          rows: [
+            { part_id: part.id, bin_id: bin.id, quantity: 1, unit_cost: 1 },
+          ],
+        }),
+        call("POST", `/assets/${asset.id}/move`, {
+          from: { location_id: places[step % 2], parent_id: null },
+          to: { location_id: places[(step + 1) % 2], parent_id: null },
+        }),
+      ];
+      const id = randomUUID();
+      const [ran, ...others] = await Promise.all([
+        run(send, digest, { id }),
+        ...beside(0),
+        invite(chosen, ["Storekeeper"]).then((body) => ({ status: 200, body })),
+      ]);
+      const undo = await look(id);
+      const undone = await Promise.all([sendUndo(id, undo), ...beside(1)]);
+      assert.deepEqual(
+        [ran, ...others, ...undone].map((r) => r.status),
+        [201, 200, 200, 200, 200, 200, 200],
+        JSON.stringify([ran, ...others, ...undone]).slice(0, 900),
+      );
     }
   });
 
