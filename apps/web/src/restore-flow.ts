@@ -11,6 +11,8 @@ import type {
 
 /** Between a lost answer and the next try, and between two reads of progress. */
 export const RETRY_MS = 2000;
+/** Opening Hum waits for its sign-in, so a lost claim is asked again only so often. */
+const CLAIM_TRIES = 3;
 
 /** `waiting`: for the connection, by itself. `server`: until the person tries again. */
 export type Trouble = "waiting" | "server" | null;
@@ -35,6 +37,12 @@ export type RestoringProgress = Extract<
   { state: "restoring" }
 >;
 export type StoppedProgress = Extract<RestoreProgress, { state: "stopped" }>;
+
+/**
+ * What opening Hum finds. `over`: the restore ended meanwhile, and `onOver` is
+ * opening Hum afresh, so the caller has nothing left to show.
+ */
+export type Resumed = boolean | "no_connection" | "over";
 
 export type RestoreStep =
   | { at: "choose"; problem: ChooseProblem | null }
@@ -109,9 +117,10 @@ export function createRestoreFlow({
   let sending: AbortController | null = null;
   /** The server may still hold a file this person stopped. */
   let unwanted = false;
+  let stopping: Promise<RestoreResult<null>> | null = null;
   let confirmed = false;
   let finished = false;
-  let resuming: Promise<boolean | "no_connection"> | null = null;
+  let resuming: Promise<Resumed> | null = null;
   let waking: (() => void) | null = null;
 
   function update(change: Partial<RestoreState>) {
@@ -187,10 +196,14 @@ export function createRestoreFlow({
     }
   }
 
-  async function forget(): Promise<RestoreResult<null>> {
-    const answer = await api.stop();
-    if (answer.ok || !lost(answer.error)) unwanted = false;
-    return answer;
+  /** One at a time: a second could reach the server after the next file's start. */
+  function forget(): Promise<RestoreResult<null>> {
+    stopping ??= api.stop().then((answer) => {
+      stopping = null;
+      if (answer.ok || !lost(answer.error)) unwanted = false;
+      return answer;
+    });
+    return stopping;
   }
 
   /** Room on the server for this file; what it already holds of it stays. */
@@ -259,15 +272,17 @@ export function createRestoreFlow({
         upload = answer.value;
         if (upload.received <= offset) return trouble("server");
         offset = upload.received;
-      } else if (lost(answer.error)) {
+      } else if (lost(answer.error) || answer.error.error === "unavailable") {
+        // `unavailable`: the server is busy with other parts.
         trouble("waiting");
         await pause();
         if (mine !== run) return;
         const now = await reach(mine, api.upload);
         if (!now) return;
         if (!now.ok) return refuse(now.error);
+        // A part sent again to compare is still to be compared.
+        if (offset === upload.received) offset = now.value.received;
         upload = now.value;
-        offset = upload.received;
       } else if (
         answer.error.error === "offset" &&
         answer.error.received !== undefined &&
@@ -333,8 +348,11 @@ export function createRestoreFlow({
     if (error.error === "invalid_password")
       return go({
         at: "admin",
-        // The page has checked its length, so it is on the list of leaked ones.
-        problem: { field: "password", problem: "password_leaked" },
+        // The page has checked its length, so without a reason it is a leaked one.
+        problem: {
+          field: "password",
+          problem: error.problem ?? "password_leaked",
+        },
       });
     if (error.error === "admin_not_eligible")
       return update({
@@ -363,7 +381,7 @@ export function createRestoreFlow({
         } else if (progress.state === "stopped")
           return go({ at: "stopped", stopped: progress });
         else if (progress.state === "complete") return finish(mine);
-        else return end(confirmed);
+        else return end(false);
       }
       const answer = await reach(mine, api.progress);
       if (!answer) return;
@@ -406,14 +424,28 @@ export function createRestoreFlow({
     void forget();
   }
 
-  async function reopen(
-    setup: "new" | "ready",
-  ): Promise<boolean | "no_connection"> {
+  /** A restore that ended before Hum opened: signs in its browser, unseen. */
+  async function claim(setup: "new" | "ready"): Promise<Resumed> {
+    let answer = await api.finish();
+    for (let tries = 1; !answer.ok && lost(answer.error); tries++) {
+      if (tries === CLAIM_TRIES) return "no_connection";
+      await pause();
+      answer = await api.finish();
+    }
+    finished = true;
+    // Hum called itself new just before the restore ended, so it is asked again.
+    if (!answer.ok && setup === "ready") return false;
+    end(answer.ok);
+    return "over";
+  }
+
+  async function reopen(setup: "new" | "ready"): Promise<Resumed> {
     if (finished) return false;
     const now = await api.progress();
     if (!now.ok && lost(now.error)) return "no_connection";
     const progress: RestoreProgress = now.ok ? now.value : { state: "idle" };
-    if (progress.state === "restoring" || progress.state === "complete") {
+    if (progress.state === "complete") return claim(setup);
+    if (progress.state === "restoring") {
       void follow(progress);
       return true;
     }
@@ -440,7 +472,7 @@ export function createRestoreFlow({
     },
 
     /** As Hum opens: whether this browser has a restore to go back to. */
-    resume(setup: "new" | "ready"): Promise<boolean | "no_connection"> {
+    resume(setup: "new" | "ready"): Promise<Resumed> {
       resuming ??= reopen(setup).finally(() => {
         resuming = null;
       });

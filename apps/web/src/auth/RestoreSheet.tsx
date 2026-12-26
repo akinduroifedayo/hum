@@ -206,12 +206,23 @@ function Frame({
   const titleId = useId();
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
-  // The pressed button can go with the change it made, within one step.
+  // The pressed button can go with the change it made, within one step. React
+  // tells no blur for that, so what still holds focus here is no longer there.
+  const held = useRef<Element | null>(null);
   useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus();
+    if (held.current?.isConnected === false) ref.current?.focus();
   });
   return (
-    <section className="auth-sheet is-wide" aria-labelledby={titleId}>
+    <section
+      className="auth-sheet is-wide"
+      aria-labelledby={titleId}
+      onFocus={(e) => {
+        held.current = e.target;
+      }}
+      onBlur={() => {
+        held.current = null;
+      }}
+    >
       {alert ? (
         <div className="auth-mark is-broken" aria-hidden="true">
           <Icon id="alert" size={20} />

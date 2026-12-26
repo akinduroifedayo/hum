@@ -238,6 +238,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
         setup.ok && setup.value === "ready" ? await api.session() : null;
       const restoreOpen =
         setup.ok && !session?.ok ? await restore.resume(setup.value) : false;
+      if (restoreOpen === "over") return;
       dispatch({
         type: "booted",
         setup:

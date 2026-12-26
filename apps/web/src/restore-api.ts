@@ -1,3 +1,4 @@
+import type { SetupProblem } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
 
 /**
@@ -84,6 +85,12 @@ const ERRORS = [
   "unavailable",
 ] as const;
 
+const PASSWORD_PROBLEMS = [
+  "password_too_short",
+  "password_too_long",
+  "password_leaked",
+] as const satisfies readonly SetupProblem[];
+
 export interface DamagedFile {
   path: string;
   problem: "changed" | "missing";
@@ -92,6 +99,8 @@ export interface DamagedFile {
 export interface RestoreError {
   error: (typeof ERRORS)[number];
   files?: DamagedFile[];
+  /** With `invalid_password`. */
+  problem?: (typeof PASSWORD_PROBLEMS)[number];
   /** The Hum that made the export, and the one this server runs. */
   found?: string;
   supported?: string;
@@ -223,6 +232,8 @@ function parseError(body: unknown): RestoreError | null {
         ? [{ path: file.path, problem: file.problem }]
         : [],
     );
+  const problem = PASSWORD_PROBLEMS.find((p) => p === body.problem);
+  if (problem) known.problem = problem;
   for (const name of ["found", "supported"] as const) {
     const value = body[name];
     if (typeof value === "string") known[name] = value;

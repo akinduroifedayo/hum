@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Result } from "../src/api-call.ts";
-import type {
-  RestoreApi,
-  RestoreError,
-  RestoreExport,
-  RestoreProgress,
-  RestoreUpload,
+import {
+  createRestoreApi,
+  type RestoreApi,
+  type RestoreError,
+  type RestoreExport,
+  type RestoreProgress,
+  type RestoreUpload,
 } from "../src/restore-api.ts";
 import { createRestoreFlow } from "../src/restore-flow.ts";
 
@@ -313,6 +314,60 @@ describe("sending the file", () => {
     assert.equal(hum.stored(), "ABCDEFGHIJ");
   });
 
+  it("waits for a stop that is still on its way before the next file", async () => {
+    const hum = start();
+    hum.flow.choose(bytes("abcdefghij"));
+    await settle();
+    let arrive = () => {};
+    hum.next(
+      "stop",
+      (real) =>
+        new Promise((done) => {
+          arrive = () => done(real());
+        }),
+    );
+    hum.flow.discard();
+    hum.flow.choose(bytes("ABCDEFGHIJ"));
+    await settle();
+    assert.equal(hum.calls.filter((c) => c === "start 10").length, 1);
+    arrive();
+    await settle();
+    assert.equal(hum.calls.filter((c) => c === "stop").length, 1);
+    assert.equal(hum.stored(), "ABCDEFGHIJ");
+    assert.equal(hum.step().at, "checked");
+  });
+
+  it("sends a part again by itself when the server was busy", async () => {
+    const hum = start();
+    hum.next("part", (real) => real());
+    hum.next("part", () => refused("unavailable"));
+    hum.flow.choose(bytes("abcdefghij"));
+    await settle();
+    assert.deepEqual(hum.step(), {
+      at: "uploading",
+      received: 4,
+      size: 10,
+      trouble: "waiting",
+    });
+    await hum.tick();
+    assert.equal(hum.stored(), "abcdefghij");
+    assert.equal(hum.step().at, "checked");
+  });
+
+  for (const [name, answer] of [
+    ["lost", lost],
+    ["busy", refused("unavailable")],
+  ] as const)
+    it(`never joins another file when the part that compares them is ${name}`, async () => {
+      const hum = start();
+      hum.holds("ABCDEFGH", 10);
+      hum.next("part", () => answer);
+      hum.flow.choose(bytes("abcdefghij"));
+      await settle();
+      await hum.tick();
+      assert.equal(hum.stored(), "abcdefghij");
+    });
+
   it("waits for a person when the server keeps failing, then goes on", async () => {
     const hum = start();
     hum.next("part", () => refused("failed"));
@@ -430,6 +485,35 @@ describe("choosing the Admin", () => {
     const { personId, password } = hum.flow.snapshot();
     assert.deepEqual([personId, password], ["a2", "twelve letters"]);
     assert.ok(!hum.calls.includes("confirm"));
+  });
+
+  it("says what the server found wrong with the password", async () => {
+    const hum = await atConfirm();
+    hum.next("confirm", () =>
+      refused("invalid_password", { problem: "password_too_long" }),
+    );
+    hum.flow.next();
+    await settle();
+    assert.deepEqual(hum.step(), {
+      at: "admin",
+      problem: { field: "password", problem: "password_too_long" },
+    });
+  });
+
+  it("reads only a problem a password can have", async () => {
+    const read = async (problem: unknown) => {
+      const api = createRestoreApi(async () =>
+        Response.json({ error: "invalid_password", problem }, { status: 400 }),
+      );
+      const answer = await api.confirm({ person_id: "a1", password: "" });
+      return answer.ok ? null : answer.error;
+    };
+    assert.deepEqual(await read("password_too_short"), {
+      error: "invalid_password",
+      problem: "password_too_short",
+    });
+    for (const other of ["bad_email", 7, undefined])
+      assert.deepEqual(await read(other), { error: "invalid_password" });
   });
 
   it("goes back to the field the server refuses", async () => {
@@ -557,6 +641,16 @@ describe("restoring", () => {
     assert.deepEqual(hum.over, [true]);
   });
 
+  it("opens Full export only for a restore that completed", async () => {
+    const hum = await atConfirm();
+    hum.flow.next();
+    await settle();
+    hum.says({ state: "idle" });
+    await hum.tick();
+    assert.deepEqual(hum.over, [false]);
+    assert.ok(!hum.calls.includes("finish"));
+  });
+
   it("leaves another browser to sign in as normal, without asking for ever", async () => {
     const hum = start();
     hum.says({ state: "restoring", completed: 1, total: 9 });
@@ -623,11 +717,60 @@ describe("opening Hum", () => {
     assert.equal(await hum.flow.resume("new"), "no_connection");
   });
 
-  it("signs in after a restore that ended while the page was closed", async () => {
+  /** The steps shown from here on. */
+  function shown(hum: ReturnType<typeof start>) {
+    const steps: string[] = [];
+    hum.flow.subscribe(() => steps.push(hum.step().at));
+    return steps;
+  }
+
+  it("signs in after a restore that ended while the page was closed, showing no restore", async () => {
+    const hum = start();
+    const steps = shown(hum);
+    hum.says({ state: "complete" });
+    assert.equal(await hum.flow.resume("ready"), "over");
+    assert.deepEqual(hum.over, [true]);
+    assert.deepEqual(steps, []);
+  });
+
+  it("leaves any other browser to sign in, showing no restore", async () => {
+    const hum = start();
+    const steps = shown(hum);
+    hum.says({ state: "complete" });
+    hum.next("finish", () => refused("already_set_up"));
+    assert.equal(await hum.flow.resume("ready"), false);
+    assert.deepEqual(hum.over, []);
+    assert.deepEqual(steps, []);
+  });
+
+  it("opens Hum afresh when the restore ended after Hum said it was new", async () => {
     const hum = start();
     hum.says({ state: "complete" });
-    assert.equal(await hum.flow.resume("ready"), true);
+    hum.next("finish", () => refused("unknown"));
+    assert.equal(await hum.flow.resume("new"), "over");
+    assert.deepEqual(hum.over, [false]);
+  });
+
+  it("asks again when the answer to that sign-in is lost", async () => {
+    const hum = start();
+    hum.says({ state: "complete" });
+    hum.next("finish", () => lost);
+    const opening = hum.flow.resume("ready");
     await settle();
+    await hum.tick();
+    assert.equal(await opening, "over");
     assert.deepEqual(hum.over, [true]);
+  });
+
+  it("doesn't hold up sign-in when the server never answers it", async () => {
+    const hum = start();
+    hum.says({ state: "complete" });
+    for (let i = 0; i < 9; i++) hum.next("finish", () => lost);
+    const opening = hum.flow.resume("ready");
+    for (let i = 0; i < 9; i++) await hum.tick();
+    assert.equal(
+      await Promise.race([opening, settle().then(() => "still waiting")]),
+      "no_connection",
+    );
   });
 });
