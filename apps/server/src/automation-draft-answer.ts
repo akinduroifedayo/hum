@@ -2,17 +2,23 @@ import {
   type AutomationRuleChoices,
   type AutomationRuleInput,
   criticalityLevels,
+  MAX_RULE_REQUEST,
   plainQuoteText,
   priorities,
   type Role,
   type RuleAction,
   type RuleChoice,
   type RuleCondition,
+  type RuleDraftActionKind,
+  type RuleDraftFields,
+  type RuleDraftRefusal,
+  type RuleDraftUnsettled,
   type RuleEventKind,
   type RuleRefKind,
   readAutomationRuleInput,
   readRuleTrigger,
   readsAsSafety,
+  ruleDraftRefusals,
   ruleEventConditions,
   ruleRecipientRoles,
   ruleRefKinds,
@@ -30,36 +36,9 @@ import {
  * and writes nothing else.
  */
 
-export const MAX_RULE_REQUEST = 1000;
 const MAX_QUOTE_WORDS = 12;
 const MAX_PARTS = 50;
 
-/** What a rule never does (rule 4, AI rule 5), and why a request is declined. */
-export const ruleDraftRefusals = [
-  "stock",
-  "purchasing",
-  "request_decision",
-  "status",
-  "priority",
-  "readiness_met",
-  "safety",
-  "delete",
-  "overwrite",
-] as const;
-export type RuleDraftRefusal =
-  | (typeof ruleDraftRefusals)[number]
-  /** A link or a key, which Hum doesn't send to the provider. */
-  | "secret"
-  /** Nothing in the words could be used. */
-  | "not_a_rule";
-
-type LaterAction =
-  | "fill_blanks"
-  | "choose_readiness"
-  | "use_checklist"
-  | "raise_work_order"
-  | "suggest_purchase"
-  | "call_webhook";
 /**
  * What the draft does with each action of rule 3. A new `RuleAction` kind
  * doesn't compile until it is here. `call_webhook` stays `by_hand`: it sends
@@ -74,44 +53,10 @@ const ACTIONS = {
   suggest_purchase: "not_available",
   call_webhook: "by_hand",
 } as const satisfies Record<
-  RuleAction["kind"] | LaterAction,
+  RuleAction["kind"] | RuleDraftActionKind,
   "draft" | "not_available" | "by_hand"
 >;
-type ActionKind = keyof typeof ACTIONS;
-
-/** Something the person asked for that the draft leaves to them. */
-export interface RuleDraftUnsettled {
-  field: keyof AutomationRuleInput | "request";
-  /** The condition, action or kind of recipient, when there is one. */
-  kind: RuleCondition["kind"] | ActionKind | RuleRefKind | "role" | null;
-  /** The person's own words. */
-  said: string | null;
-  reason:
-    | "missing"
-    /** No usable record here has the name. */
-    | "not_found"
-    /** More than one record has it. */
-    | "ambiguous"
-    /** The words don't clearly say the value the provider gave. */
-    | "unconfirmed"
-    | "does_not_fit_event"
-    /** Two values for one condition: "or" is a second rule (rule 2). */
-    | "more_than_one"
-    /** The event is any move of the status; a rule can't name one. */
-    | "any_status"
-    | "not_available"
-    | "by_hand"
-    /** Words no part of the draft rests on. */
-    | "not_used";
-}
-
-/** The three groups and the name; what isn't settled is null or absent. */
-export interface RuleDraftFields {
-  name: string | null;
-  event: AutomationRuleInput["event"] | null;
-  conditions: RuleCondition[];
-  actions: RuleAction[];
-}
+type ActionKind = RuleDraftActionKind;
 
 /** What the site's provider is sent, by the names `AI_FEATURES` must list. */
 export type RuleDraftPayload = Record<

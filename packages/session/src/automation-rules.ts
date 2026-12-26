@@ -178,6 +178,8 @@ export interface AutomationRulesView {
   rules: AutomationRule[];
   /** With the list, for someone who may build rules. */
   choices?: AutomationRuleChoices;
+  /** With `choices`, when the person can describe a rule here (#1505). Absent with AI or its switch off. */
+  can_describe?: true;
 }
 
 /** A run that did something, on a record the reader may open now. */
@@ -456,9 +458,11 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
   const rules = list(view.rules, "rules").map(parseRule);
   if (view.choices === undefined) return { rules };
   const choices = object(view.choices, "choices");
+  const describe = view.can_describe ?? false;
   const of = (kind: RuleRefKind) => list(choices[kind], kind).map(parseChoice);
   return {
     rules,
+    ...(bool(describe, "can_describe") ? { can_describe: true } : {}),
     choices: {
       sub_type: of("sub_type"),
       asset: of("asset"),
