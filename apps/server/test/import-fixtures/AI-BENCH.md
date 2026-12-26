@@ -34,3 +34,5 @@ node --test apps/server/test/import-ask-bench.test.ts
 Each run posts the bench's own bytes through Hum's AI gateway to a local stand-in, and reads the reply with Hum's own check. The request lists Hum's category names only, so it is the same for every import. The model only chooses ids, and Hum adds each count. So the accuracy score checks Hum's counts against the answer key, and says nothing about how well a model chooses.
 
 The stand-in chooses fixed ids. **Its pass certifies no real model.** No real model has been run on these jobs. To measure one, pass a `measured` model and a transport for its provider. Also decide first which choices count as good for each question, because the fixtures don't say.
+
+`import-ask-answers.test.ts` checks what a person would see for each question, for three summaries, and for replies that are partial, reversed or empty. Its expected facts and links are read off the fixture by hand. The replies are choices made by a stand-in too, so it says nothing about what a real model would choose.

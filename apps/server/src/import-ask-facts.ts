@@ -60,37 +60,50 @@ type RecordsAsked = ImportResult | ErrorState | "all";
 export type ImportQuestion =
   | { ask: RecordsAsked; kind: ImportKind | null }
   | { ask: "decisions" }
-  | { ask: "row"; row: number };
+  /** Hum answers neither of these. It shows what it has on them, and asks no AI. */
+  | { ask: "row"; row: number }
+  | { ask: "several"; about: (RecordsAsked | "decisions")[] };
+
+type AskedOfAi = Exclude<ImportQuestion["ask"], "row" | "several">;
 
 // i18n-ignore: words matched in what a person types, never shown
 const TOPICS: readonly [RegExp, RecordsAsked | "decisions"][] = [
-  [/\bleft for (?:me|us)\b/g, "decisions"],
-  [/\b(?:decide|decisions?|undecided)\b/g, "decisions"],
-  [/\bleft out\b/g, "left_out"],
-  [/\b(?:no change|unchanged)\b/g, "no_change"],
+  [/\bleft (?:for (?:me|us)|to decide)\b/g, "decisions"],
+  // "Decide the new assets" asks Hum to act, so "decide" alone isn't read.
+  [/\bdecisions? (?:are|is) left\b/g, "decisions"],
+  [/\b(?:to decide|decisions?|undecided)\b/g, "decisions"],
   [/\b(?:come|comes|coming|came) in\b/g, "all"],
-  [/\bnew\b/g, "new"],
+  // "Which records need a new location?" isn't about new records.
+  [/(?<!\b(?:an?|have|has) )\bnew\b/g, "new"],
+  [/\b(?:no change|unchanged)\b/g, "no_change"],
   [/\bskipped\b/g, "skipped"],
+  [/\bleft out\b/g, "left_out"],
+  [/\b(?:errors?|fail(?:s|ed)?)\b/g, "error"],
   [/\bblocked\b/g, "blocked"],
   // "Which assets are missing?" can mean ones not in this file, so it isn't answered.
   [/\bmissing (?:something|details|values?)\b/g, "missing"],
-  [/\b(?:errors?|failed)\b/g, "error"],
 ];
+/** "Which errors need a location?" isn't about locations. */
 const KIND_WORDS: Record<ImportKind, RegExp> = {
-  location: /\blocations?\b/g,
-  asset: /\bassets?\b/g,
+  location: /(?<!\ban? )\blocations?\b/g,
+  asset: /(?<!\ban? )\bassets?\b/g,
 };
+/** "Import" alone asks Hum to act. */
+const THIS_IMPORT = /\b(?:my|the|this) import\b/g;
 // i18n-ignore: words matched in what a person types, never shown
 const FILLER = new Set(
-  `a an and any are be did do does had happened has have how i import in is many me
-  need needs records rows show still the there this to was we were what which
-  why will with`.split(/\s+/),
+  `a an and any anything are be did do does had happened has have how i in is
+  list many me need needs of records rows show still the there this to was we
+  were what what's which why will with`.split(/\s+/),
 );
 
 /** What a typed question asks of the import, or null rather than a guess. */
 export function readImportQuestion(question: string): ImportQuestion | null {
   if (question.length > MAX_QUESTION_CHARS) return null;
-  let rest = question.toLowerCase();
+  let rest = question
+    .toLowerCase()
+    .replaceAll("’", "'")
+    .replace(THIS_IMPORT, " ");
   const take = (words: RegExp): string[] => {
     const found = rest.match(words) ?? [];
     rest = rest.replace(words, " ");
@@ -101,20 +114,18 @@ export function readImportQuestion(question: string): ImportQuestion | null {
     TOPICS.flatMap(([words, ask]) => (take(words).length > 0 ? [ask] : [])),
   );
   const kinds = importKinds.filter((kind) => take(KIND_WORDS[kind]).length > 0);
-  const words = rest.match(/[\p{L}\p{M}\p{N}'’]+/gu) ?? [];
+  const words = rest.match(/[\p{L}\p{M}\p{N}']+/gu) ?? [];
   if (!words.every((word) => FILLER.has(word))) return null;
 
   const [row] = rows;
-  if (row !== undefined)
-    // "Why is row 4 skipped?" may be wrong about row 4, so it isn't answered.
-    return rows.length === 1 && asked.size === 0 && kinds.length === 0
-      ? { ask: "row", row }
-      : null;
-  const [ask] = asked;
+  if (row !== undefined) return rows.length === 1 ? { ask: "row", row } : null;
+  const about = [...asked];
+  const [ask] = about;
   const [kind = null] = kinds;
-  if (!ask || asked.size > 1 || kinds.length > 1) return null;
+  if (!ask) return null;
+  if (about.length > 1 || kinds.length > 1) return { ask: "several", about };
   if (ask !== "decisions") return { ask, kind };
-  return kind === null ? { ask } : null;
+  return kind === null ? { ask } : { ask: "several", about };
 }
 
 /** One decision the review page still asks for. */
@@ -210,9 +221,7 @@ export type ImportFact = { count: number; needs_person: boolean } & (
 );
 
 /** The two jobs Ask Hum has in an import. */
-export type ImportAskJob =
-  | "import_summary"
-  | `import_review.${Exclude<ImportQuestion["ask"], "row">}`;
+export type ImportAskJob = "import_summary" | `import_review.${AskedOfAi}`;
 
 function recordsCategory(
   of: Pick<RecordsCategory, "result"> & Partial<RecordsCategory>,
@@ -281,10 +290,7 @@ export function importAskCatalogue(
   kind: ImportKind | null,
 ): readonly ImportAskCategory[] {
   if (job === "import_summary") return recordsCatalogue("all", kind);
-  const ask = job.slice("import_review.".length) as Exclude<
-    ImportQuestion["ask"],
-    "row"
-  >;
+  const ask = job.slice("import_review.".length) as AskedOfAi;
   return ask === "decisions"
     ? DECISIONS_CATALOGUE
     : recordsCatalogue(ask, kind);
@@ -355,6 +361,13 @@ function recordsFact(
     links: found.slice(0, MAX_LINKS).map(({ link }) => link),
   };
 }
+
+/** All that Hum names about one record. */
+const ownCategory = ({ result, state, reason, kind }: Counted) =>
+  recordsCategory(
+    { result, state, reason: reason === result ? null : reason, kind },
+    true,
+  );
 
 const recordsFacts = (
   records: readonly Counted[],
@@ -479,20 +492,43 @@ export function reviewFacts(
     return facts && { job: "import_review.decisions", kind: null, facts };
   }
   const { preview } = review;
-  if (!preview) return { show: [] };
-  if (!isDeepStrictEqual(countImport(preview.outcomes), preview.counts))
+  if (
+    preview &&
+    !isDeepStrictEqual(countImport(preview.outcomes), preview.counts)
+  )
     return null;
-  const records = counted(preview.outcomes, null);
-  if (question.ask === "row")
-    // One row's result is only for the person, so rule 24 keeps it in Hum.
+  const records = counted(preview?.outcomes ?? [], null);
+  if (question.ask === "several") {
+    const decisions = question.about.includes("decisions")
+      ? decisionFacts(review)
+      : [];
+    if (!decisions) return null;
+    const totals = question.about.flatMap((ask) =>
+      ask === "decisions"
+        ? totalsOf(decisions)
+        : preview
+          ? totalsOf(recordsFacts(records, ask, null))
+          : [],
+    );
     return {
-      show: records
-        .filter(({ link }) => link.rows.some(({ row }) => row === question.row))
-        .flatMap(
-          (record) =>
-            recordsFact([record], recordsCategory(record, true)) ?? [],
-        ),
+      show: [...new Map(totals.map((fact) => [fact.id, fact])).values()],
     };
+  }
+  if (!preview) return { show: [] };
+  if (question.ask === "row") {
+    // One row's result is only for the person, so rule 24 keeps it in Hum.
+    const alike = new Map<string, Counted[]>();
+    for (const record of records)
+      if (record.link.rows.some(({ row }) => row === question.row)) {
+        const { id } = ownCategory(record);
+        alike.set(id, [...(alike.get(id) ?? []), record]);
+      }
+    return {
+      show: [...alike.values()].flatMap((group) =>
+        group[0] ? (recordsFact(group, ownCategory(group[0])) ?? []) : [],
+      ),
+    };
+  }
   const { ask, kind } = question;
   const facts = recordsFacts(records, ask, kind);
   // Hum can't count for one kind beside records whose kind it doesn't know.
@@ -511,8 +547,9 @@ export function summaryFacts(report: ImportReport): ImportFact[] | null {
 }
 
 /**
- * The facts chosen, in that order, and the others above zero, so a page can
- * say what an answer leaves out. A zero stays only for the total asked about.
+ * The totals chosen, in Hum's order so none is buried, then the details in the
+ * AI's. The others above zero go beside them, so a page can say what an answer
+ * leaves out. A zero stays only for the total asked about.
  */
 export function chooseFacts(
   facts: readonly ImportFact[],
@@ -520,7 +557,12 @@ export function chooseFacts(
 ): { facts: ImportFact[]; not_chosen: ImportFact[] } {
   const worth = facts.filter(({ count }, at) => at === 0 || count > 0);
   return {
-    facts: ids.flatMap((id) => worth.find((fact) => fact.id === id) ?? []),
+    facts: [
+      ...worth.filter(({ id, required }) => required && ids.includes(id)),
+      ...ids.flatMap(
+        (id) => worth.find((fact) => !fact.required && fact.id === id) ?? [],
+      ),
+    ],
     not_chosen: worth.filter(({ id }) => !ids.includes(id)),
   };
 }

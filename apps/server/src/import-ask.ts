@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import type { ImportKind } from "@hum/session";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import type { AiGateway, AiSendChecks } from "./ai.ts";
 import {
   chooseFacts,
   type ImportAskJob,
@@ -76,19 +76,30 @@ interface Asker {
   signal?: AbortSignal;
 }
 
-async function closed(
-  { pool, gateway }: ImportAskOn,
+/** Why this person may not import at the site, or null when they may. */
+async function refusal(
+  db: Pool | PoolClient,
   { person, site }: Asker,
-): Promise<Refused | { outcome: "ai_off" } | null> {
-  const visible = await pool.query(
+): Promise<Refused | null> {
+  const visible = await db.query(
     `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
     [person, site],
   );
   if (!visible.rowCount) return { error: "not_found" };
-  if (!mayDo(await rolesAt(pool, person, site), "importRecords"))
-    return { error: "role_refused" };
+  return mayDo(await rolesAt(db, person, site), "importRecords")
+    ? null
+    : { error: "role_refused" };
+}
+
+async function closed(
+  { pool, gateway }: ImportAskOn,
+  asker: Asker,
+): Promise<Refused | { outcome: "ai_off" } | null> {
+  const refused = await refusal(pool, asker);
+  if (refused) return refused;
   for (const feature of ["ask_hum", "import_matching"] as const)
-    if (!(await gateway.ready(site, feature))) return { outcome: "ai_off" };
+    if (!(await gateway.ready(asker.site, feature)))
+      return { outcome: "ai_off" };
   return null;
 }
 
@@ -96,8 +107,12 @@ const stampOf = (source: unknown) =>
   createHash("sha256").update(JSON.stringify(source)).digest("hex");
 
 /**
- * Asks which facts to show. It drops the answer unless the source is
- * `unchanged` afterwards, then this person may still import here with AI on.
+ * Asks which facts to show. The gateway checks both switches and the person
+ * once more as it sends. It holds the site's AI settings until the provider
+ * answers, but not the person's roles, or an Admin couldn't remove someone
+ * meanwhile. So a role lost just after that check can still see the request
+ * go out, and the check afterwards drops the answer. It also drops one whose
+ * source isn't `unchanged`.
  */
 async function send(
   on: ImportAskOn,
@@ -111,12 +126,23 @@ async function send(
 ): Promise<Answered | Unanswered> {
   const { signal } = asker;
   const limit = AbortSignal.timeout(on.limitMs ?? REPLY_LIMIT_MS);
+  /** Why the gateway's last check refused the person. */
+  const refused: { why: Refused | null } = { why: null };
+  const checks: AiSendChecks = {
+    features: ["import_matching"],
+    person: async (db) => {
+      refused.why = await refusal(db, asker);
+      return refused.why === null;
+    },
+  };
   const answer = await on.gateway.send(
     asker.site,
     "ask_hum",
     importAskPacket(job, kind),
     signal ? AbortSignal.any([signal, limit]) : limit,
+    checks,
   );
+  if (refused.why) return refused.why;
   const stopped = signal?.aborted
     ? "cancelled"
     : limit.aborted
@@ -130,13 +156,14 @@ async function send(
   if (!answer.sent)
     switch (answer.reason) {
       case "site_missing":
+      case "person_refused":
         return { error: "not_found" };
       case "site_off":
       case "feature_off":
       case "unavailable":
         return { outcome: "ai_off" };
       case "refused_field":
-        throw new Error(`the AI gateway refused ${answer.field}`);
+        throw new Error("the AI gateway refused an import's categories");
       case "unreachable":
         return { outcome: "try_again", why: stopped ?? "unreachable" };
     }
@@ -176,11 +203,13 @@ export async function askAboutImport(
   if (!review) return { outcome: "changed" };
   const stamp = stampOf(review);
   const found = reviewFacts(review, asked);
+  if (found && "job" in found)
+    return send(on, asker, found, async () => stampOf(await read()) === stamp);
   const lost = await closed(on, asker);
   if (lost) return lost;
-  if (!found) return { error: "bad_request" };
-  if ("show" in found) return { outcome: "unsupported", show: found.show };
-  return send(on, asker, found, async () => stampOf(await read()) === stamp);
+  return found
+    ? { outcome: "unsupported", show: found.show }
+    : { error: "bad_request" };
 }
 
 /**
@@ -202,10 +231,8 @@ export async function summariseImport(
   if (!report) return { error: "not_found" };
   if (report.undone) return { outcome: "undone" };
   const facts = summaryFacts(report);
-  if (!facts) throw new Error(`the counts of import ${id} don't add up`);
+  if (!facts) throw new Error("an import's counts don't add up");
   const stamp = stampOf(report);
-  const lost = await closed(on, asker);
-  if (lost) return lost;
 
   return send(
     on,

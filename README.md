@@ -379,7 +379,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
   - `urgent_work` cites 2 or more joined work orders at priority 1 or 2.
 
   Hum refuses any other shape, an unknown key or id, or a cause the cited jobs don't support, and keeps nothing. Write no words: Hum words each one as possible, not confirmed. The counts, locations and jobs come from Hum's own records and show with AI off.
-- **Ask Hum on an import review** (`"feature": "ask_hum"`) answers a question about an import before it runs, such as "Which rows have errors?". No screen asks for it yet. It is sent only for a person who may import at the site, with both Ask Hum and import matching on in Settings › AI settings. Hum reads the question itself and never sends it. `data.question` names what was asked: `import_review.` and one of `all`, `new`, `no_change`, `skipped`, `left_out`, `error`, `blocked`, `missing` or `decisions`. `data.sources` lists the categories Hum can count for that question, one JSON text each. The list is the same whatever the files hold: it has no count, row, heading, cell, name or record id, and it doesn't say which categories have records. When the question names locations or assets, each id ends in that kind, as in `error.missing.asset`, and each category has it as `kind`. For "Which rows have errors?" Hum sends exactly:
+- **Ask Hum on an import review** (`"feature": "ask_hum"`) answers a question about an import before it runs, such as "Which rows have errors?". No screen asks for it yet. It is sent only for a person who may import at the site, with both Ask Hum and import matching on in Settings › AI settings. Hum checks both, and the person's access, right before it sends. Hum reads the question itself and never sends it. `data.question` names what was asked: `import_review.` and one of `all`, `new`, `no_change`, `skipped`, `left_out`, `error`, `blocked`, `missing` or `decisions`. `data.sources` lists the categories Hum can count for that question, one JSON text each. The list is the same whatever the files hold: it has no count, row, heading, cell, name or record id, and it doesn't say which categories have records. When the question names locations or assets, each id ends in that kind, as in `error.missing.asset`, and each category has it as `kind`. For "Which rows have errors?" Hum sends exactly:
 
   ```json
   {
@@ -413,7 +413,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
   }
   ```
 
-  Answer 2xx within 55 seconds with only the ids to show, most useful first:
+  Answer 2xx within 55 seconds with only the ids to show. Give the details most useful first. Hum always shows the required ones before them, in its own order:
 
   ```json
   {
@@ -428,7 +428,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
 
   Include every category with `"required": true`, or answer `{ "facts": [] }` when none of them fit the question. Hum refuses an id it didn't send, an id given twice, a missing required one, any other key, and any count, text or value. Hum then adds its own counts and the links to the rows and decisions, leaves out a detail that counts zero, and lists what else is above zero that the answer left out. It drops the answer when the review, the switches or the person's access changed meanwhile.
 
-  Some questions never reach the AI. One about a single row, one Hum can't read, and one about locations or assets when some of the records have no known kind are answered with Hum's own facts, or with none.
+  Some questions never reach the AI. For one about a single row, two questions in one, or one about locations or assets when some of the records have no known kind, Hum says it can't answer and shows its own nearest facts. For one it can't read, it shows none.
 - **Import summary** (`"feature": "ask_hum"`) sums up a finished import: what came in, what didn't and what needs a person. No screen asks for it yet. It needs the same role and both the same switches, and `data.question` is always `import_summary`. Every import sends exactly the same request:
 
   ```json

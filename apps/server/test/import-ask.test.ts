@@ -192,6 +192,30 @@ describe("reading a question about an import (#1498)", () => {
       ["Which locations are left out?", { ask: "left_out", kind: "location" }],
       ["What is left for me to decide?", { ask: "decisions" }],
       ["What happened to row 14?", { ask: "row", row: 14 }],
+      ["Why is row 4 skipped?", { ask: "row", row: 4 }],
+      ["What's new?", { ask: "new", kind: null }],
+      ["What’s new in this import?", { ask: "new", kind: null }],
+      ["Is anything new?", { ask: "new", kind: null }],
+      ["Which of the assets are new?", { ask: "new", kind: "asset" }],
+      ["List the errors", { ask: "error", kind: null }],
+      ["Did anything fail?", { ask: "error", kind: null }],
+      ["Which rows will fail?", { ask: "error", kind: null }],
+      ["What is left out of the import?", { ask: "left_out", kind: null }],
+      ["What is left to decide?", { ask: "decisions" }],
+      ["Which decisions are left?", { ask: "decisions" }],
+      ["What do I need to decide?", { ask: "decisions" }],
+      [
+        "Which are new and which skipped?",
+        { ask: "several", about: ["new", "skipped"] },
+      ],
+      [
+        "Which assets and locations are new?",
+        { ask: "several", about: ["new"] },
+      ],
+      [
+        "Which assets need decisions?",
+        { ask: "several", about: ["decisions"] },
+      ],
     ] as const)
       assert.deepEqual(readImportQuestion(question), asked, question);
   });
@@ -204,12 +228,23 @@ describe("reading a question about an import (#1498)", () => {
       "Which records are not in this file?",
       "Which rows were not skipped?",
       "Is Vexa Quillbeam new?",
-      "Which assets and locations are new?",
-      "Which are new and which skipped?",
-      "Why is row 4 skipped?",
       "What happened to rows 4 and row 5?",
       "Row 4 and row 5?",
       "Confirm the decisions",
+      "Decide",
+      "Decide the new assets",
+      "Import the new assets",
+      "When I import, what is new?",
+      "Skip the errors",
+      "Which records need a new location?",
+      "Which rows have new locations?",
+      "Which errors need a location?",
+      "Which assets have no errors?",
+      "What will not come in?",
+      "What won't come in?",
+      "Which records have not changed?",
+      "Is anything missing?",
+      "What is left?",
       "What are the lockout steps?",
       `errors ${"a ".repeat(200)}`,
     ])
@@ -319,6 +354,22 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
       mode: "off",
     });
     assert.ok(!("error" in saved), JSON.stringify(saved));
+  }
+
+  const removeSite = () =>
+    withActor(t.h.pool, t.h.admin, (tx) => removeRecord(tx, "site", site));
+
+  /** Until a change to the site's AI settings is waiting for the gateway. */
+  async function waitingForLock() {
+    for (let tries = 0; tries < 200; tries++) {
+      const { rowCount } = await t.h.pool.query(
+        `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      );
+      if (rowCount) return;
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    assert.fail("no change is waiting");
   }
 
   before(async () => {
@@ -786,11 +837,11 @@ P3,Quench collar,Glintkiln Hall,,
     const one = await run(first);
     assert.deepEqual(answered(await summarise(one.id)).map(label), [
       "new 3",
-      "new location 1",
-      "new asset 2",
       "error 3",
       "error blocked 1",
       "error missing 2",
+      "new location 1",
+      "new asset 2",
       "error asset 3",
       "error parent_error 1",
       "error name_missing 1",
@@ -801,13 +852,13 @@ P3,Quench collar,Glintkiln Hall,,
     const facts = answered(await summarise(two.id));
     assert.deepEqual(facts.map(label), [
       "new 1",
-      "new asset 1",
       "no_change 1",
-      "no_change asset 1",
       "skipped 1",
+      "left_out 1",
+      "new asset 1",
+      "no_change asset 1",
       "skipped asset 1",
       "skipped differs 1",
-      "left_out 1",
       "left_out asset 1",
     ]);
     assert.equal(sent().question, "import_summary");
@@ -841,13 +892,13 @@ P3,Quench collar,Glintkiln Hall,,
     ];
     chooses(() => ["error.unknown", ...totals]);
     const result = await summarise(id);
-    // In the AI's order, without the totals that are zero.
+    // The totals first, without those that are zero.
     assert.deepEqual(answered(result).map(label), [
-      "error unknown 1",
       "new 3",
       "error 3",
       "error blocked 1",
       "error missing 2",
+      "error unknown 1",
     ]);
     assert.ok("not_chosen" in result);
     assert.deepEqual(result.not_chosen.map(label), [
@@ -900,8 +951,8 @@ P3,Quench collar,Glintkiln Hall,,
     const result = await summarise(id);
     assert.deepEqual(answered(result).map(label), [
       "new 1",
-      "new location 1",
       "left_out 1",
+      "new location 1",
     ]);
     assert.ok("not_chosen" in result);
     assert.deepEqual(result.not_chosen, []);
@@ -913,12 +964,17 @@ P3,Quench collar,Glintkiln Hall,,
       "utf8",
     ).split("\n- **");
     const { id } = await run(first);
-    for (const [title, go] of [
+    for (const [title, go, shown] of [
       [
         "Ask Hum on an import review**",
         () => ask("Which rows have errors, and why?"),
+        ["error", "error.blocked", "error.missing", "error.name_missing"],
       ],
-      ["Import summary**", () => summarise(id)],
+      [
+        "Import summary**",
+        () => summarise(id),
+        ["new", "error", "error.blocked", "error.missing", "new.asset"],
+      ],
     ] as const) {
       const [request, reply] = (
         readme.find((entry) => entry.startsWith(title)) ?? ""
@@ -930,9 +986,6 @@ P3,Quench collar,Glintkiln Hall,,
       t.requests.length = 0;
       t.reply(reply);
       const facts = answered(await go());
-      const shown = JSON.parse(reply).facts.filter((each: string) =>
-        facts.some((fact) => fact.id === each),
-      );
       assert.deepEqual(
         facts.map((fact) => fact.id),
         shown,
@@ -987,19 +1040,6 @@ P3,Quench collar,Glintkiln Hall,,
         );
       };
 
-      /**
-       * Does `change` once the provider has answered, before Hum looks at it.
-       * The gateway holds the site's AI settings until then.
-       */
-      const answeredThen = (change: () => Promise<unknown>): AiGateway => ({
-        ...t.gateway,
-        async send(...request) {
-          const answer = await t.gateway.send(...request);
-          await change();
-          return answer;
-        },
-      });
-
       beforeEach(async () => {
         ({ id } = await run(first));
       });
@@ -1036,26 +1076,82 @@ P3,Quench collar,Glintkiln Hall,,
           assert.deepEqual(await whenRead(1, off), { outcome: "ai_off" });
           assert.equal(t.requests.length, 0);
         });
-
-        it(`drops the answer when ${what} goes off meanwhile`, async () => {
-          assert.deepEqual(await go({ gateway: answeredThen(off) }), {
-            outcome: "ai_off",
-          });
-          assert.equal(t.requests.length, 1);
-        });
       }
 
-      it("has the gateway check Ask Hum once more as it sends", async () => {
-        const gateway: AiGateway = {
-          ...t.gateway,
-          async send(...request) {
-            await switchTo("ask_hum", false);
-            return t.gateway.send(...request);
-          },
-        };
-        assert.deepEqual(await go({ gateway }), { outcome: "ai_off" });
-        assert.equal(t.requests.length, 0);
-      });
+      const changes = [
+        [
+          "import matching goes off",
+          () => switchTo("import_matching", false),
+          { outcome: "ai_off" },
+        ],
+        [
+          "Ask Hum goes off",
+          () => switchTo("ask_hum", false),
+          { outcome: "ai_off" },
+        ],
+        ["the site's AI goes off", siteAiOff, { outcome: "ai_off" }],
+        [
+          "the person loses the role",
+          () => setRoles(["Viewer"]),
+          { error: "role_refused" },
+        ],
+        [
+          "the person loses the site",
+          () => setRoles(null),
+          { error: "not_found" },
+        ],
+        ["the site is deleted", removeSite, { error: "not_found" }],
+      ] as const;
+
+      for (const [what, change, expected] of changes)
+        it(`sends nothing when ${what} after Hum's own last check`, async () => {
+          const gateway: AiGateway = {
+            ...t.gateway,
+            async send(...request) {
+              await change();
+              return t.gateway.send(...request);
+            },
+          };
+          const result = await go({ gateway });
+          assert.equal(t.requests.length, 0, "a request was sent");
+          assert.deepEqual(result, expected);
+        });
+
+      for (const [what, change, expected] of changes.slice(0, 3))
+        it(`holds back the change when ${what} meanwhile, then drops the answer`, async () => {
+          let changed = false;
+          let changing: Promise<unknown> = Promise.resolve();
+          chooses(undefined, async () => {
+            changing = change().then(() => {
+              changed = true;
+            });
+            await waitingForLock();
+            assert.equal(changed, false);
+          });
+          const gateway: AiGateway = {
+            ...t.gateway,
+            async send(...request) {
+              const answer = await t.gateway.send(...request);
+              await changing;
+              return answer;
+            },
+          };
+          assert.deepEqual(await go({ gateway }), expected);
+          assert.equal(changed, true);
+          assert.equal(t.requests.length, 1);
+        });
+
+      for (const [what, change, expected] of changes.slice(3))
+        it(`lets the change through when ${what} meanwhile, and drops the answer`, async () => {
+          let changed = false;
+          chooses(undefined, async () => {
+            await change();
+            changed = true;
+          });
+          assert.deepEqual(await go(), expected);
+          assert.equal(changed, true);
+          assert.equal(t.requests.length, 1);
+        });
 
       it("sends nothing without a ready provider, and says when it can't reach one", async () => {
         const bare = createAiGateway({ pool: t.h.appPool, config: NO_AI });
@@ -1146,12 +1242,6 @@ P3,Quench collar,Glintkiln Hall,,
         it(`sends nothing when the person loses the ${what} before it sends`, async () => {
           assert.deepEqual(await whenRead(1, lose), { error });
           assert.equal(t.requests.length, 0);
-        });
-
-        it(`drops the answer when the person loses the ${what} meanwhile`, async () => {
-          chooses(undefined, lose);
-          assert.deepEqual(await go(), { error });
-          assert.equal(t.requests.length, 1);
         });
       }
     });
@@ -1285,6 +1375,65 @@ P3,Quench collar,Glintkiln Hall,,
       review = bad;
       assert.deepEqual(await ask(question), { error: "bad_request" });
     }
+    assert.equal(t.requests.length, 0);
+  });
+
+  it("shows the totals for two questions in one, open decisions too", async () => {
+    const both = "Which rows have errors, and what do I need to decide?";
+    const decisions = ["all 6", "by_hand 4"];
+    assert.deepEqual(shownBy(await ask(both)), [
+      ...decisions,
+      "error 3",
+      "error blocked 1",
+      "error missing 2",
+    ]);
+    const { open } = review;
+    review = { ...review, preview: null };
+    assert.deepEqual(shownBy(await ask(both)), decisions);
+    review = { ...review, open: [...open, ...open] };
+    assert.deepEqual(await ask(both), { error: "bad_request" });
+    assert.equal(t.requests.length, 0);
+  });
+
+  it("names nothing of the import in an error", async () => {
+    const { id } = await run(first);
+    const quiet = async (failing: Promise<unknown>, message: string) =>
+      assert.rejects(failing, (error: Error) => {
+        assert.equal(error.message, message);
+        return true;
+      });
+    const report = await t.imports.report(site, id);
+    assert.ok(report);
+    await quiet(
+      summariseImport(
+        {
+          ...on(),
+          imports: {
+            report: async () => ({
+              ...report,
+              counts: { ...report.counts, new: 9 },
+            }),
+          },
+        },
+        { person: t.sam, site, id },
+      ),
+      "an import's counts don't add up",
+    );
+    const gateway: AiGateway = {
+      ...t.gateway,
+      send: async () => ({
+        sent: false,
+        reason: "refused_field",
+        field: "Coil pump",
+      }),
+    };
+    await quiet(
+      summariseImport(
+        { ...on(), gateway, imports: t.imports },
+        { person: t.sam, site, id },
+      ),
+      "the AI gateway refused an import's categories",
+    );
     assert.equal(t.requests.length, 0);
   });
 
