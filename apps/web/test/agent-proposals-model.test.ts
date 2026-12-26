@@ -27,6 +27,7 @@ import {
   mayEdit,
   mayReadProposals,
   mergeNote,
+  moveBlock,
   nextAfter,
   type ProposalPick,
   priorityChange,
@@ -36,6 +37,7 @@ import {
   provenanceLine,
   provenanceOf,
   refusalOf,
+  returnedLine,
   rowTitle,
   staleNote,
   stillHidden,
@@ -1189,6 +1191,93 @@ describe("a proposal whose agent's person lost access (#1008)", () => {
     assert.equal(keyOffNote(off({ key_off: null }), NOW), null);
     assert.equal(keyOffNote(view(), NOW), null);
   });
+});
+
+it("limits status edits to the available moves and sends just the chosen move’s fields (#1474)", () => {
+  const move = {
+    targets: ["approved", "on_hold", "scheduled"] as (
+      | "approved"
+      | "on_hold"
+      | "scheduled"
+    )[],
+    reasons: [{ key: "parts", name: "Parts", active: true }],
+    blocked: "Choose a day and shift.",
+    returned: null,
+  };
+  const v = view({
+    kind: "status_move",
+    move,
+    seen: { status: 2 },
+    rows: [
+      {
+        ...scheduled,
+        field: "status",
+        proposed: { value: "scheduled", names: [] },
+      },
+    ],
+  });
+  const base = { choices: {}, drafts: null, urgency: null };
+  assert.equal(confirmEnabled(v, true, base), false);
+  assert.equal(
+    confirmEnabled(v, true, { ...base, drafts: { status: "closed" } }),
+    false,
+  );
+  assert.equal(
+    confirmEnabled(v, true, { ...base, drafts: { status: "approved" } }),
+    false,
+  );
+  assert.equal(
+    confirmEnabled(v, true, {
+      ...base,
+      drafts: { status: "on_hold", reason_key: "retired" },
+    }),
+    false,
+  );
+  const pick = {
+    ...base,
+    drafts: {
+      status: "on_hold",
+      reason_key: "parts",
+      note: "Seal ordered",
+      move_reason: "unused",
+    },
+  };
+  assert.equal(confirmEnabled(v, true, pick), true);
+  assert.deepEqual(confirmBody(v, pick), {
+    seen: { status: 2 },
+    edits: { status: "on_hold", reason_key: "parts", note: "Seal ordered" },
+  });
+  assert.equal(confirmEnabled({ ...v, may_decide: false }, true, pick), false);
+  assert.equal(
+    confirmEnabled({ ...v, move: { ...move, blocked: null } }, true, base),
+    true,
+  );
+});
+
+it("clears the waiting note and enables Confirm after the permit is met during review (#1474)", () => {
+  const reason =
+    "A person must meet the permit or lockout check before work starts.";
+  const move: NonNullable<AgentProposalView["move"]> = {
+    targets: ["in_progress"],
+    reasons: [],
+    blocked_code: "work_order_permit_not_met",
+    blocked: reason,
+    returned: reason,
+  };
+  const pick = { choices: {}, drafts: null, urgency: null };
+  const proposal = view({ kind: "status_move", move, rows: [] });
+  assert.equal(returnedLine(proposal), reason);
+  assert.deepEqual(moveBlock(proposal.move), {
+    reason,
+    wait: "Waits for the permit or lockout check",
+  });
+  assert.equal(confirmEnabled(proposal, true, pick), false);
+  const resolved = {
+    ...proposal,
+    move: { ...move, blocked: null, blocked_code: undefined },
+  };
+  assert.equal(moveBlock(resolved.move), null);
+  assert.equal(confirmEnabled(resolved, true, pick), true);
 });
 
 describe("a program's comment on a work order (#1473)", () => {

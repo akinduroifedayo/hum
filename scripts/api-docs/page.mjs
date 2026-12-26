@@ -330,7 +330,7 @@ ${reference["x-hum-mcp-tools"]
     (
       tool,
     ) => `<section id="tool-${tool.name}"><h3><a href="#tool-${tool.name}"><code>${tool.name}</code></a></h3>
-<p>${inline(tool.description)}</p><p>Makes the call ${callOf(tool.call)}, with its role, grant and errors.</p>${table(fieldsOf(tool.input))}</section>`,
+<p>${inline(tool.description)}</p><p>${tool.calls ? `The move selects one of these calls, with its role, grant and errors: ${tool.calls.map(callOf).join(", ")}.` : `Makes the call ${callOf(tool.call)}, with its role, grant and errors.`}</p>${table(fieldsOf(tool.input))}</section>`,
   )
   .join("\n")}
 <h2 id="events">Event names</h2>

@@ -11,6 +11,8 @@ import { freshDatabase } from "../src/testing.ts";
 // that took those first (#1473). Both must end the same, and keep every row
 // 0172 allowed. Invented sample data only.
 
+// The last migration on main when 0173 landed. Newer grants build on 0173.
+const MAIN = "0195_checks_survive_restore.sql";
 const COMMENTS = "0173_work_order_comments_from_keys.sql";
 const ID = "00000000-0000-4000-8000-0000000000a1";
 
@@ -73,7 +75,7 @@ describe("0173 after the later files, or before them (#1473)", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-order-"));
     try {
       for (const file of fs.readdirSync(migrationsDir))
-        if (file.endsWith(".sql") && file !== COMMENTS)
+        if (file.endsWith(".sql") && file <= MAIN && file !== COMMENTS)
           fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
       [fresh, existing] = await Promise.all([
         freshDatabase(migrationsDir),
@@ -142,7 +144,12 @@ describe("0173 after the later files, or before them (#1473)", () => {
       loader.release();
     }
     rowsBefore = await rows(pool);
-    assert.deepEqual(await migrate(pool), [COMMENTS]);
+    const later = fs
+      .readdirSync(migrationsDir)
+      .filter((file) => file.endsWith(".sql") && file > MAIN)
+      .sort();
+    assert.deepEqual(await migrate(pool), [COMMENTS, ...later]);
+    assert.deepEqual(await migrate(pool), []);
   });
   after(async () => {
     await fresh?.close();

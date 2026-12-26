@@ -399,6 +399,28 @@ describe("agent proposals in the database (#572)", () => {
     await update(reject.id, decided);
   });
 
+  it("requires a status move to link only its own site's work order (#1474)", async () => {
+    const move = { kind: "status_move" };
+    const made = await propose(move);
+    assert.equal(made.work_order_id, order);
+    await assert.rejects(
+      propose({ ...move, work_order_id: null }),
+      /agent_proposal_status_move/,
+    );
+    await assert.rejects(
+      propose({ ...move, asset_id: pumps[0] }),
+      /agent_proposal_status_move/,
+    );
+    await assert.rejects(
+      propose({ ...move, work_order_id: elsewhere }),
+      /agent_proposal_wrong_site/,
+    );
+    await assert.rejects(
+      update(made.id, { work_order_id: null }),
+      /agent_proposal_fixed/,
+    );
+  });
+
   it("closes a proposal as retired or as decided by hand (#575)", async () => {
     const [pump] = pumps as [string];
     const [request] = requests as [string];

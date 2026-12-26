@@ -27,5 +27,5 @@ it("says which later writes it reads wherever a proposal, grant, count or readin
   await notifications.automatic.waiting?.(ID);
   assert.equal(sent.length, 6);
   for (const [path, kinds] of sent)
-    assert.equal(kinds, "meter_reading,comment,comment_edit", path);
+    assert.equal(kinds, "meter_reading,comment,comment_edit,status_move", path);
 });

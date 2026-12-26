@@ -159,6 +159,7 @@ import type {
   RequesterReasonError,
   TargetError,
 } from "./agent-proposals.ts";
+import { parseStatusMove } from "./agent-status.ts";
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
@@ -677,6 +678,7 @@ const AGENT_PROPOSAL_STATUS = {
   request_decided: 409,
   person_only: 403,
   meter_input_invalid: 400,
+  checklist_not_signed: 409,
   comment_input_invalid: 400,
   mention_refused: 409,
   comment_not_author: 403,
@@ -2796,7 +2798,12 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const body = parseConfirmRequest(await readBody(c));
       if (!body) return proposalError(c, { error: "bad_request" });
-      const result = await agentProposals.confirm(req.personId, req.id, body);
+      const result = await agentProposals.confirm(
+        req.personId,
+        req.id,
+        body,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
@@ -2809,6 +2816,7 @@ export function createApp({
         req.personId,
         req.id,
         body.reason,
+        agentReads(c),
       );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
@@ -2816,7 +2824,11 @@ export function createApp({
     app.post("/api/agent-proposals/:id/undo", async (c) => {
       const req = await proposalRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await agentProposals.undo(req.personId, req.id);
+      const result = await agentProposals.undo(
+        req.personId,
+        req.id,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
@@ -3066,10 +3078,24 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    const proposeMove = (
+      c: Context,
+      caller: AgentCaller,
+      workOrderId: string,
+      kind: string,
+    ) =>
+      propose(c, caller, (rest, why) => {
+        const move = parseStatusMove(kind, rest, why.reason);
+        return move
+          ? { kind: "status_move", workOrderId, move, ...why }
+          : { error: "bad_request" };
+      });
     for (const kind of workOrderMoveKinds)
       app.post(`/api/work-orders/:id/${kind}`, async (c) => {
         const req = await workOrderRequest(c, "id");
         if ("answer" in req) return req.answer;
+        const caller = agentCallers.get(c.req.raw);
+        if (caller) return proposeMove(c, caller, req.id, kind);
         const body = await readBody(c);
         const move = parseWorkOrderMove(
           body !== null && typeof body === "object" && !Array.isArray(body)
@@ -3112,6 +3138,8 @@ export function createApp({
         async (c) => {
           const req = await workOrderRequest(c, "id");
           if ("answer" in req) return req.answer;
+          const caller = agentCallers.get(c.req.raw);
+          if (caller) return proposeMove(c, caller, req.id, kind);
           const body = await readBody(c);
           const command = parseHoldCommand(
             isObject(body)

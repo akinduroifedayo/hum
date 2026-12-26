@@ -783,7 +783,7 @@ test("a key's call or MCP tool sent again with its request ID raises no second e
   }
 });
 
-test("no grant lets a key make or move a work order, or write a PM; written as an agent, each raises its event", async () => {
+test("older grants leave creation and moves as proposals and refuse PM writes", async () => {
   const agent = await addAgent("Work Bot", [
     "planWorkOrders",
     "editWorkOrders",
@@ -816,8 +816,21 @@ test("no grant lets a key make or move a work order, or write a PM; written as a
     [create.status, parseAgentProposalAnswer(create.answer).proposal.id],
     [202, proposed],
   );
+  const planned = await call(
+    agent.key,
+    "POST",
+    `/api/work-orders/${order}/plan`,
+    {
+      ...why,
+      from: "to_plan",
+    },
+  );
+  assert.equal(planned.status, 202);
+  assert.equal(
+    parseAgentProposalAnswer(planned.answer).proposal.kind,
+    "status_move",
+  );
   for (const [method, path] of [
-    ["POST", `/api/work-orders/${order}/plan`],
     ["POST", `/api/sites/${site}/pms`],
     ["PATCH", `/api/sites/${site}/pms/${randomUUID()}`],
   ] as const) {
@@ -830,9 +843,7 @@ test("no grant lets a key make or move a work order, or write a PM; written as a
   }
   assert.deepEqual(await kinds(order, proposed), ["work_order_created"]);
 
-  // A key's call reaches none of these today: a work order's create waits for
-  // a person under any grant, and no route takes a key's status move, or its
-  // new or changed PM. So they are written here as the agent.
+  // Exercise the event triggers directly for writes these grants cannot make.
   const [spot, pm] = await as(agent.id, async (tx) => {
     const { id: spot } = await insertWorkOrder(
       tx,
