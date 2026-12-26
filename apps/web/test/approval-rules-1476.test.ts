@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { it } from "node:test";
+import { describe, it } from "node:test";
 import type { ApprovalPlace, ApprovalRule } from "@hum/session";
 import {
   decidesText,
@@ -10,8 +10,11 @@ import {
   matchesText,
   movedTo,
   overlapAbove,
+  pickedPlace,
+  type RuleDraft,
   ruleInput,
   ruleProblems,
+  typedPlace,
 } from "../src/approval-rules-model.ts";
 
 const GRACE = { id: "grace", name: "Grace Sample", can_decide: true };
@@ -156,6 +159,45 @@ it("reads a limit written the way the empty field shows it", () => {
   assert.equal(limit(""), null);
   for (const wrong of ["2,5", "2,50", "25,00", "1,2345"])
     assert.equal(limit(wrong), undefined, wrong);
+});
+
+describe("the place, as it is typed", () => {
+  const start = draftOfRule(rule({ place: LINE }));
+  const left =
+    "Choose an asset or location from the list, or empty this field.";
+  const after = (draft: RuleDraft, ...steps: Partial<RuleDraft>[]): RuleDraft =>
+    Object.assign({}, draft, ...steps);
+  const saved = (draft: RuleDraft) => ruleInput(draft, PLACES).location_id;
+
+  it("stays chosen while it is typed over, and comes back on leaving", () => {
+    const typing = after(start, typedPlace("Lin"));
+    assert.equal(typing.placeText, "Lin");
+    assert.equal(ruleProblems(typing, "USD").place, undefined);
+    assert.equal(saved(typing), "line");
+    const gone = after(typing, pickedPlace("line"));
+    assert.equal(gone.placeText, null);
+    assert.equal(saved(gone), "line");
+  });
+
+  it("is any place once the field is emptied on purpose", () => {
+    const emptied = after(start, typedPlace("L"), typedPlace(""));
+    assert.deepEqual(ruleProblems(emptied, "USD"), {});
+    assert.equal(emptied.placeText, null);
+    assert.equal(saved(emptied), null);
+    assert.deepEqual(typedPlace("  "), typedPlace(""));
+  });
+
+  it("blocks a save while text is left with nothing chosen", () => {
+    const text = after(start, typedPlace(""), typedPlace("Lin"));
+    const gone = after(text, pickedPlace(null));
+    assert.equal(gone.placeText, "Lin");
+    assert.deepEqual(ruleProblems(gone, "USD"), { place: left });
+    assert.equal(draftConditions(gone, PLACES), null);
+    assert.deepEqual(ruleProblems(after(gone, typedPlace("")), "USD"), {});
+    const picked = after(gone, pickedPlace("line"));
+    assert.deepEqual(ruleProblems(picked, "USD"), {});
+    assert.equal(saved(picked), "line");
+  });
 });
 
 it("asks again for a person who can no longer decide", () => {

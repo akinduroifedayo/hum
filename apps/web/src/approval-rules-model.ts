@@ -115,6 +115,8 @@ export interface RuleDraft {
   work_type: WorkType | "";
   cost: string;
   place: string | null;
+  /** What is typed in the place field, or null while it shows `place`. */
+  placeText: string | null;
   by: "person" | "role";
   person: string;
   role: Role | "";
@@ -130,6 +132,7 @@ export function draftOfRule(rule: ApprovalRule | null): RuleDraft {
     work_type: rule?.work_type ?? "",
     cost: String(rule?.cost_over ?? ""),
     place: rule?.place?.id ?? null,
+    placeText: null,
     by: rule?.approver.kind ?? "person",
     person: person?.can_decide ? person.id : "",
     role: rule?.approver.kind === "role" ? rule.approver.role : "",
@@ -137,6 +140,20 @@ export function draftOfRule(rule: ApprovalRule | null): RuleDraft {
     forbid_own_request: rule?.forbid_own_request ?? false,
   };
 }
+
+/** Typing keeps the chosen place. Only emptying the field lets go of it. */
+export const typedPlace = (text: string): Partial<RuleDraft> =>
+  text.trim() ? { placeText: text } : { place: null, placeText: null };
+
+/**
+ * What the list reports: a place picked, or on leaving the field the one
+ * already chosen, whose name comes back. With none chosen the text stays.
+ */
+export const pickedPlace = (place: string | null): Partial<RuleDraft> =>
+  place === null ? {} : { place, placeText: null };
+
+const placeUnchosen = ({ place, placeText }: RuleDraft) =>
+  place === null && placeText !== null;
 
 type Places = readonly NonNullable<ApprovalRule["place"]>[];
 
@@ -149,13 +166,13 @@ const typedLimit = (text: string) =>
       .replace(/^\d{1,3}(?:,\d{3})+(?=\.|$)/, (n) => n.replaceAll(",", "")),
   );
 
-/** What the draft matches as typed so far, or null while its limit is wrong. */
+/** What the draft matches as typed so far, or null while part of that is wrong. */
 export function draftConditions(
   draft: RuleDraft,
   places: Places,
 ): Conditions | null {
   const cost_over = typedLimit(draft.cost);
-  if (cost_over === undefined) return null;
+  if (cost_over === undefined || placeUnchosen(draft)) return null;
   return {
     work_type: draft.work_type || null,
     cost_over,
@@ -177,6 +194,7 @@ export function ruleProblems(draft: RuleDraft, currency: string): RuleProblems {
     problems.cost_over = t("web.estimatedCost.invalid", {
       limit: estimatedCostText(currency, 10_000_000_000),
     });
+  if (placeUnchosen(draft)) problems.place = t("web.approvalRules.choosePlace");
   if (!(draft.by === "role" ? draft.role : draft.person))
     problems.approver = t("web.approvalRules.noApprover");
   if (!draft.backup) problems.backup = t("web.approvalRules.noBackup");
