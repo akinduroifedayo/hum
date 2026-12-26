@@ -33,7 +33,7 @@ export function Picker(props: PickerProps) {
   return (
     <Modal
       visible={props.visible}
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={props.onClose}
     >
@@ -162,6 +162,7 @@ function Body({
                   : { selected: current }
               }
               onPress={() => onPick(item.value)}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
               style={[
                 styles.row,
                 {
@@ -206,6 +207,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
 });

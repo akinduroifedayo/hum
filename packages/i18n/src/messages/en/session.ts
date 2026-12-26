@@ -714,6 +714,13 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.similarFixes.label": "Similar past fixes",
+  "session.ai.similarFixes.workOrders": "the number of earlier work orders",
+  "session.ai.similarFixes.sameCause": "how many share a cause",
+  "session.ai.similarFixes.sameRemedy": "how many share a remedy",
+  "session.ai.similarFixes.samePart": "how many share a part",
+  "session.ai.similarFixes.sameAsset": "how many are on the same asset",
+  "session.ai.similarFixes.usualMinutes": "their usual time",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -1973,6 +1980,8 @@ export const session = {
     "See the audit trail on a record",
   "session.roles.permissions.exportAuditTrail.specLabel":
     "Export the audit trail",
+  "session.roles.permissions.makeFullExport.specLabel":
+    "Make and download a full export",
   "session.roles.permissions.settleOwnConflict.specLabel":
     "Settle a conflict on their own edit",
   "session.roles.permissions.editDocuments.specLabel":

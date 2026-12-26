@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
@@ -31,7 +32,7 @@ import * as sitesCopy from "../src/sites/copy.ts";
 import { RETRY_MS, sitesStatus } from "../src/sites/list.ts";
 import { type Look, stage } from "./draw-part.ts";
 import { heard, isPress, tap, typeIn } from "./phone-requests-1358-draw.ts";
-import { type Drawn, h } from "./render-bar.ts";
+import { type Drawn, h, sheetLeaving } from "./render-bar.ts";
 
 // Draws the settings screens (asset types, agents, AI, labour) from their
 // shipped source with the shared parts drawn too. Their own API clients send;
@@ -330,15 +331,17 @@ const base = {
       ],
     });
   },
-  showDiscardSheet: (body: string, onDiscard: () => void) =>
-    void asked.push({
+  showDiscardSheet: (body: string, onDiscard: () => void) => {
+    assert.ok(!sheetLeaving.now, "asked after the sheet had slid away");
+    asked.push({
       title: sitesCopy.discard.title,
       body,
       choices: [
         { text: sitesCopy.discard.keep },
         { text: sitesCopy.discard.discard, onPress: onDiscard },
       ],
-    }),
+    });
+  },
   shareTimeSheetCsv: async (csv: string, name: string) =>
     void sent.push({ call: `share ${name}`, body: csv }),
   DateTimePicker,

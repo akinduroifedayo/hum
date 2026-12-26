@@ -223,6 +223,7 @@ export function CrewsShiftsPage({
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
+      onFullExport={navigate(nav.onFullExport)}
       onAi={navigate(nav.onAi)}
       onPriority={navigate(nav.onPriority)}
       onHoldReasons={navigate(nav.onHoldReasons)}

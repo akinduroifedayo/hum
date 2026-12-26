@@ -61,7 +61,7 @@ export function LocationForm({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={!ios}
       onRequestClose={cancel}
@@ -168,7 +168,7 @@ export function RenameDialog({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, scheme } = useShell();
   const background = useBackground();
   const ios = platform === "ios";
   const [nameAtOpen] = useState(location.name);
@@ -202,7 +202,7 @@ export function RenameDialog({
     <Modal
       visible
       transparent
-      animationType={reduceMotion ? "none" : "fade"}
+      animationType="fade"
       statusBarTranslucent
       onRequestClose={cancel}
     >
@@ -210,7 +210,10 @@ export function RenameDialog({
         <Pressable
           accessible={false}
           onPress={cancel}
-          style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: shadows[scheme].scrim },
+          ]}
         />
         <View
           accessibilityViewIsModal
@@ -263,7 +266,7 @@ const styles = StyleSheet.create({
   dialog: {
     gap: spacing.lg,
     padding: spacing.xl,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
   // Two long labels at large text sit one above the other.
   buttons: {

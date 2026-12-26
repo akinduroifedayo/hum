@@ -10,7 +10,7 @@ import {
   type SessionView,
   spokenText,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -1355,7 +1355,7 @@ const styles = StyleSheet.create({
   levelTile: {
     width: 48,
     height: 48,
-    borderRadius: 10,
+    borderRadius: radius.action,
     alignItems: "center",
     justifyContent: "center",
   },

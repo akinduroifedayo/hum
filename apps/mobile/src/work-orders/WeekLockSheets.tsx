@@ -111,7 +111,8 @@ export function UnlockWeekSheet({
       }}
       secondary={weekCopy.keepLocked}
       busy={busy}
-      onClose={() => leaveForm(onClose)}
+      ask={leaveForm}
+      onClose={onClose}
     >
       <HumText type="body" text={type.fact} color={colors.textPrimary}>
         {body}

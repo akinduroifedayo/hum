@@ -1164,7 +1164,7 @@ function Skeleton() {
           style={[
             styles.skeletonRow,
             i > 0 && {
-              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopWidth: 1,
               borderTopColor: colors.hairline,
             },
           ]}
@@ -1445,6 +1445,7 @@ function PartsSection({
           <Press
             label={words.addPart}
             onPress={() => setAdding(true)}
+            pressedStyle={{ backgroundColor: colors.surfaceElevated }}
             style={[styles.row, parts.length > 0 && divider]}
           >
             <Icon name="part" size={20} color={colors.textPrimary} />
@@ -1464,6 +1465,7 @@ function PartsSection({
             role="radio"
             state={{ checked: draft.parts !== null }}
             onPress={() => onChange(toggleNoParts(draft))}
+            pressedStyle={{ backgroundColor: colors.surfaceElevated }}
             style={[styles.row, divider]}
           >
             <Radio on={draft.parts !== null} />
@@ -1561,7 +1563,7 @@ function Layer({
   if (platform === "ios" || over === "proposal")
     return (
       <Modal
-        animationType={reduceMotion ? "none" : "slide"}
+        animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle="formSheet"
         onRequestClose={onClose}
       >
@@ -2644,7 +2646,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     padding: spacing.lg,
     borderWidth: 1,
-    borderRadius: radius.sheet,
+    borderRadius: phoneSizes.card.radius,
   },
   link: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   infoLine: {
