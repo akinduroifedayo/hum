@@ -10160,7 +10160,7 @@ export const web = {
   "web.import.from.wasColumn": "ID column until now",
   "web.import.from.newId": "Not in that system’s files yet",
   "web.import.reason.unsureSource":
-    "It has the same old number as {value} from {batch}, but Hum can’t tell if this file continues the one that gave it. If they’re the same record, check which file this one continues.",
+    "{value} from {batch} has this old number. If it’s the same record, check which file this one continues.",
   "web.import.from.unclear": "Where is {file} from?",
   "web.import.from.checkColumn": "{file} needs its ID column checked",
   "web.import.from.oneColumn":
@@ -10203,11 +10203,11 @@ export const web = {
     "Location “{value}” isn’t in Hum. Import locations first.",
   "web.import.reason.ambiguous": "{field} “{value}” could be {matches}.",
   "web.import.reason.ambiguousInHum":
-    "{field} “{value}” could be {matches}. If you mean one that’s in Hum, use its Hum code in the file.",
+    "{field} “{value}” could be {matches}. If you mean one in Hum, use its Hum code.",
   "web.import.reason.onlyInHum":
-    "{field} “{value}” only matches {match} in Hum, which may be from another system. If you mean that one, use its Hum code in the file.",
+    "{field} “{value}” only matches {match}, maybe from another system. If you mean it, use its Hum code.",
   "web.import.reason.onlyInRow":
-    "{field} “{value}” only matches {match}, which may be from another system. If you mean that one, import it first, then use its Hum code in the file.",
+    "{field} “{value}” only matches {match}, maybe from another system. If you mean it, import it, then use its Hum code.",
   "web.import.reason.parentLeftOut":
     "It goes under “{name}”, which you left out.",
   "web.import.reason.parent_error":

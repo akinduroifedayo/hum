@@ -619,7 +619,7 @@ describe("why a record isn't taken for one another file gave", () => {
       const said = importReason(reason, kind);
       assert.equal(
         said,
-        "It has the same old number as LOC-0007 from Import 4, but Hum can’t tell if this file continues the one that gave it. If they’re the same record, check which file this one continues.",
+        "LOC-0007 from Import 4 has this old number. If it’s the same record, check which file this one continues.",
       );
       // LOC-0007 is Hum's code, never the old number.
       assert.doesNotMatch(said, /old number is|another|system/);
@@ -631,21 +631,21 @@ describe("why a record isn't taken for one another file gave", () => {
     const reason = link("location", "L2", code("LOC-0006"));
     assert.equal(
       importReason(reason, "asset"),
-      "Location “L2” only matches LOC-0006 in Hum, which may be from another system. If you mean that one, use its Hum code in the file.",
+      "Location “L2” only matches LOC-0006, maybe from another system. If you mean it, use its Hum code.",
     );
     assert.deepEqual(importReasonParts(reason, "asset"), {
       before: "Location “",
       value: "L2",
       after:
-        "” only matches LOC-0006 in Hum, which may be from another system. If you mean that one, use its Hum code in the file.",
+        "” only matches LOC-0006, maybe from another system. If you mean it, use its Hum code.",
     });
     assert.match(
       importReason(link("parent", "Press", code("AST-0009")), "asset"),
-      /^Parent asset “Press” only matches AST-0009 in Hum/,
+      /^Parent asset “Press” only matches AST-0009, maybe/,
     );
     assert.match(
       importReason(link("parent", "Hall", code("LOC-0009")), "location"),
-      /^Parent location “Hall” only matches LOC-0009 in Hum/,
+      /^Parent location “Hall” only matches LOC-0009, maybe/,
     );
   });
 
@@ -655,9 +655,9 @@ describe("why a record isn't taken for one another file gave", () => {
     const said = importReason(reason, "asset");
     assert.equal(
       said,
-      "Location “K9” only matches x-locations.csv · row 3, which may be from another system. If you mean that one, import it first, then use its Hum code in the file.",
+      "Location “K9” only matches x-locations.csv · row 3, maybe from another system. If you mean it, import it, then use its Hum code.",
     );
-    assert.doesNotMatch(said, /LOC-|in Hum,/);
+    assert.doesNotMatch(said, /LOC-/);
     assert.equal(importReasonParts(reason, "asset").value, "K9");
   });
 
@@ -666,12 +666,12 @@ describe("why a record isn't taken for one another file gave", () => {
     const both = link("location", "K2", code("LOC-0006"), code("LOC-0011"));
     assert.equal(
       importReason(both, "asset"),
-      "Location “K2” could be LOC-0006 or LOC-0011. If you mean one that’s in Hum, use its Hum code in the file.",
+      "Location “K2” could be LOC-0006 or LOC-0011. If you mean one in Hum, use its Hum code.",
     );
     assert.equal(importReasonParts(both, "asset").value, "K2");
     assert.equal(
       importReason(link("location", "K2", row, code("LOC-0006")), "asset"),
-      "Location “K2” could be x-locations.csv · row 3 or LOC-0006. If you mean one that’s in Hum, use its Hum code in the file.",
+      "Location “K2” could be x-locations.csv · row 3 or LOC-0006. If you mean one in Hum, use its Hum code.",
     );
     assert.equal(
       importReason(link("location", "K2", row, { ...row, value: 4 }), "asset"),
