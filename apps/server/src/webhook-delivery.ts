@@ -3,7 +3,7 @@ import { type ActorTx, updateRecord, withActor } from "@hum/db";
 import type { WebhookTestAnswer } from "@hum/session";
 import type { Pool } from "pg";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
-import { peopleWhoMay } from "./notifications.ts";
+import { type NotificationMailer, peopleWhoMay } from "./notifications.ts";
 import type { WebhookSendResult } from "./webhook-send.ts";
 import type { WebhookDeliveryTarget, WebhookSetup } from "./webhook-setup.ts";
 import { signWebhook } from "./webhook-signature.ts";
@@ -24,7 +24,7 @@ export interface WebhookQueue {
       headers: ReturnType<typeof signWebhook>;
     },
   ) => Promise<WebhookSendResult>;
-  /** Optional mail queue adapter. Inbox rows are written here even without mail. */
+  mailer?: Pick<NotificationMailer, "enqueue"> | null;
   switchedOff?: (
     tx: ActorTx,
     notice: {
@@ -329,9 +329,10 @@ async function finish(
       ],
     );
     if (!manual && !accepted && !due && !stop) {
+      const since = q.now();
       await updateRecord(tx, "webhook", webhook_id, {
         off_reason: "failures",
-        off_since: q.now(),
+        off_since: since,
       });
       const {
         rows: [site],
@@ -346,11 +347,36 @@ async function finish(
         hook.site_id,
         "setUpWebhooks",
       );
-      await db.query(
-        `INSERT INTO notification(organisation_id,person_id,site_id,kind,record_table,record_id,first_event_at,last_event_at)
-      SELECT $1,person,$2,'webhook_switched_off','webhook',$3,$4,$4 FROM unnest($5::uuid[]) AS person`,
-        [site.organisation_id, hook.site_id, webhook_id, q.now(), admins],
+      const notices = await db.query<{
+        id: string;
+        person_id: string;
+        email: string;
+      }>(
+        `WITH notices AS (INSERT INTO notification(organisation_id,person_id,site_id,kind,record_table,record_id,first_event_at,last_event_at)
+      SELECT $1,person,$2,'webhook_switched_off','webhook',$3,$4,$4 FROM unnest($5::uuid[]) AS person
+      RETURNING id,person_id)
+      SELECT n.*,l.email FROM notices n JOIN login l ON l.person_id=n.person_id AND l.deleted_at IS NULL`,
+        [site.organisation_id, hook.site_id, webhook_id, since, admins],
       );
+      if (q.mailer)
+        for (const notice of notices.rows) {
+          // A broken mail setup must not undo switch-off or another Admin's notice.
+          await db.query("SAVEPOINT webhook_mail");
+          try {
+            await q.mailer.enqueue(db, {
+              notificationId: notice.id,
+              personId: notice.person_id,
+              address: notice.email,
+              siteId: hook.site_id,
+              kind: "webhook_switched_off",
+              record: { table: "webhook", id: webhook_id },
+            });
+          } catch {
+            await db.query("ROLLBACK TO SAVEPOINT webhook_mail");
+            console.error("Webhook switch-off email not queued", notice.id);
+          }
+          await db.query("RELEASE SAVEPOINT webhook_mail");
+        }
       await q.switchedOff?.(tx, {
         admins,
         siteId: hook.site_id,

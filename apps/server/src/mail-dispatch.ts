@@ -1,5 +1,5 @@
 import { withActor } from "@hum/db";
-import type { NotificationKind } from "@hum/session";
+import type { InboxKind } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
   beginMailAttempt,
@@ -27,7 +27,7 @@ export type DueMail = {
   id: string;
   site_id: string;
   event:
-    | NotificationKind
+    | InboxKind
     | "invite"
     | "password_reset"
     | "report_schedule"

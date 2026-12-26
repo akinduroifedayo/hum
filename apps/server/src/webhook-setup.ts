@@ -269,6 +269,7 @@ export function createWebhookSetup({
   secretKey,
   check,
   delivery,
+  mailer,
   now = () => new Date(),
 }: {
   pool: Pool;
@@ -276,7 +277,8 @@ export function createWebhookSetup({
   install: WebhookAddressPolicy["install"];
   secretKey: Buffer | null;
   check: ReturnType<typeof createWebhookSaveCheck>;
-  delivery?: Omit<WebhookQueue, "pool" | "now" | "setup">;
+  mailer?: WebhookQueue["mailer"];
+  delivery?: Omit<WebhookQueue, "mailer" | "pool" | "now" | "setup">;
   now?: () => Date;
 }) {
   /** Hum Cloud allows none, whatever a stored or restored row says. */
@@ -776,7 +778,7 @@ export function createWebhookSetup({
   }
   function queue(): WebhookQueue {
     if (!delivery) refuse({ error: "delivery_unavailable" });
-    return { ...delivery, pool, now, setup: { deliveryTarget } };
+    return { ...delivery, mailer, pool, now, setup: { deliveryTarget } };
   }
 
   // Serialize intent reservation with #1490 mutations. No database connection

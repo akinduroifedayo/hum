@@ -12,6 +12,7 @@ import {
   STOP_EMAILS_HASH,
 } from "@hum/session";
 import type { PoolClient } from "pg";
+import { mayDo, rolesAt } from "./access.ts";
 import { accountLinkLive } from "./account-mail.ts";
 import { latestCommentVersion } from "./comments.ts";
 import { fullExportMailLive } from "./full-exports.ts";
@@ -357,6 +358,30 @@ export async function mayEmail(
     return accountLinkLive(db, mail);
   if (mail.event === "report_schedule") return reportMailLive(db, mail);
   if (mail.event === "full_export") return fullExportMailLive(db, mail);
+  if (mail.event === "webhook_switched_off") {
+    const person = mail.recipient_person_id;
+    if (!person || mail.record_table !== "webhook" || !mail.record_id)
+      return false;
+    // A recovery or a later switch-off makes this incident's alert stale.
+    const live = await db.query(
+      `SELECT 1 FROM notification n
+       JOIN webhook w ON w.id=n.record_id AND w.site_id=n.site_id
+       JOIN site s ON s.id=w.site_id AND s.deleted_at IS NULL
+       JOIN person p ON p.id=n.person_id AND p.organisation_id=s.organisation_id
+       JOIN login l ON l.person_id=p.id
+       WHERE n.id=$1 AND n.person_id=$2 AND n.site_id=$3 AND n.record_id=$4
+         AND n.kind='webhook_switched_off' AND n.record_table='webhook'
+         AND w.deleted_at IS NULL AND w.off_reason='failures' AND w.off_since=n.first_event_at
+         AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+         AND NOT EXISTS (SELECT FROM agent WHERE id=p.id)
+         AND l.deleted_at IS NULL AND l.email=$5`,
+      [mail.id, person, mail.site_id, mail.record_id, mail.recipient_address],
+    );
+    return (
+      live.rowCount === 1 &&
+      mayDo(await rolesAt(db, person, mail.site_id), "setUpWebhooks")
+    );
+  }
   if (isRequesterMail(mail)) return requesterMayEmail(db, mail);
   const person = mail.recipient_person_id;
   if (
