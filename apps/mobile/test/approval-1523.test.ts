@@ -1,22 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  type ApprovalDecision,
-  type ApprovalItem,
-  type ApprovalQueue,
-  approvalPaths,
-} from "@hum/session";
-import { approvalApi } from "../src/approvals/api.ts";
+import { type ApprovalItem, approvalPaths } from "@hum/session";
 import * as approvalWords from "../src/approvals/copy.ts";
 import {
   backFromReview,
   type ReviewOrigin,
   reviewFromOrder,
 } from "../src/approvals/review.ts";
-import { approvalStore, canAnswer } from "../src/approvals/store.ts";
 import { inboxBadge, waitingRows } from "../src/inbox/notifications.ts";
+import {
+  at,
+  backup,
+  decided,
+  item,
+  queue,
+  rule,
+  screen,
+  setup,
+  tick,
+} from "./approvals-scene.ts";
 import { stage } from "./draw-part.ts";
-import { emptyInbox, NOW, ZONE } from "./inbox-1352.ts";
+import { emptyInbox, NOW } from "./inbox-1352.ts";
 import {
   all,
   button,
@@ -24,13 +28,10 @@ import {
   inside,
   isTarget,
   pressable,
-  slot,
   tap,
   words,
   write,
 } from "./inbox-screen.ts";
-import { device } from "./phone-screen.ts";
-import { files, stands } from "./proposals-1352.ts";
 
 test("only my approvals add to the neutral Inbox total", () => {
   const input = { unread: 1, requestsWaiting: 2, approvals: 4, needsReview: 0 };
@@ -41,109 +42,6 @@ test("only my approvals add to the neutral Inbox total", () => {
   });
 });
 
-const at = new Date(NOW - 3600000).toISOString();
-const backup = { id: "b", name: "Sky Reed" };
-const rule = { id: "rule", name: "Large repairs" };
-function item(id = "a"): ApprovalItem {
-  return {
-    approval_id: id,
-    work_order: { id: `job-${id}`, title: `Repair pump ${id}`, code: "WO-30" },
-    asset: { id: "pump", code: "P-1", name: "Cooling pump" },
-    location: { id: "west", name: "West room" },
-    asked_at: at,
-    asked_by: { kind: "person", id: "p", name: "Rio Bell" },
-    estimated_cost: 0,
-    currency: "USD",
-    started: null,
-    backup,
-    waits_for_me: true,
-    version: 7,
-    facts_version: `facts-${id}`,
-    matched: null,
-    readiness: [],
-    state: "waiting",
-    waits_for: { kind: "role", role: "Supervisor" },
-    facts: {
-      description: "The seal drips.",
-      work_type: "corrective",
-      priority: 2,
-      urgency: "normal",
-      finish_by: at,
-      labour_hours: {
-        estimated_hours: 2,
-        planned_headcount: 1,
-        labour_hours_override: null,
-      },
-      estimated_cost: 0,
-      reserved_parts: { lines: [], amount: null, unpriced: 0 },
-    },
-    rule,
-    you: {
-      may_decide: true,
-      as: "approver",
-      own_request: false,
-      barred_own_request: false,
-    },
-    reassign: null,
-    decided: null,
-    ended: null,
-    history: [],
-  };
-}
-const decided: ApprovalDecision = {
-  approval_id: "a",
-  work_order_id: "job-a",
-  decision: "rejected",
-  reason: "Check seal size",
-  by: backup,
-  decided_as: "backup",
-  at,
-  rule,
-  estimated_cost: 0,
-  own_request: false,
-  started_before: false,
-};
-const queue: ApprovalQueue = {
-  scope: "me",
-  available: true,
-  may_see_everyone: false,
-  count: 2,
-  items: ["a", "b"].map((id) => ({
-    ...item(id),
-    waits_for: { kind: "role", role: "Supervisor" },
-  })),
-};
-const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
-function setup(admin = false, refresh?: () => void) {
-  const calls: { path: string; body: unknown }[] = [];
-  const server = {
-    get: (id: string): unknown => item(id),
-    post: async () => Response.json({ decided }),
-    list: () => ({ ...queue, may_see_everyone: admin }),
-  };
-  const api = approvalApi("https://plant.invalid", "key", {
-    fetch: async (url, init) => {
-      assert.equal(
-        new Headers(init.headers).get("authorization"),
-        "Bearer key",
-      );
-      const path = url.slice("https://plant.invalid".length);
-      calls.push({
-        path,
-        body: init.body ? JSON.parse(String(init.body)) : null,
-      });
-      if (init.method === "POST") return server.post();
-      if (path.includes("?")) return Response.json(server.list());
-      const result = server.get(path.split("/").at(-1) ?? "");
-      return result instanceof Response ? result : Response.json(result);
-    },
-  });
-  const store = approvalStore(api, "site", "me", refresh);
-  store.setRoles([admin ? "Admin" : "Supervisor"]);
-  const close = store.activate();
-  store.connect(true);
-  return { store, close, calls, server };
-}
 test("Approvals comes first, remains empty without a count and disappears without access", () => {
   const input = {
     held: ["Supervisor" as const],
@@ -275,7 +173,7 @@ test("admin can reassign only a listed person using the approval version; barred
   server.get = () => ({
     ...item(),
     you: { ...item().you, barred_own_request: true },
-    reassign: { people: [{ id: "new", name: "Mel Brook" }] },
+    reassign: { people: [{ id: "new", name: "Mel Brook" }], rule: null },
   });
   server.post = async () =>
     Response.json({
@@ -303,52 +201,6 @@ test("admin can reassign only a listed person using the approval version; barred
     ],
   );
 });
-function screen(
-  store: ReturnType<typeof approvalStore>,
-  platform: "ios" | "android" = "ios",
-  copied: string[] = [],
-  done: string[] = [],
-  over: Record<string, unknown> = {},
-) {
-  const titles: string[] = [];
-  const draw = stage("approvals/ApprovalScreen.tsx", "ApprovalScreen", {
-    platform,
-    fontScale: 2,
-    more: files,
-    extra: {
-      ...stands,
-      ...approvalWords,
-      LargeTitle: ({ text }: { text: string }) => {
-        titles.push(text);
-        return null;
-      },
-      FlatList: device.FlatList,
-      useTapGuard: () => false,
-      useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
-      canAnswer,
-      Clipboard: { setString: (text: string) => copied.push(text) },
-      PinnedActionBar: slot(),
-    },
-  });
-  return () => {
-    titles.length = 0;
-    const view = draw({
-      phone: { store, queue: store.state().queue },
-      id: store.state().id,
-      zone: ZONE,
-      onOpen: () => {},
-      onChanged: () => {},
-      leave: (move: () => void) => move(),
-      siteName: "Maple Works",
-      onDone: (message: string) => done.push(message),
-      onOrder: () => {},
-      ...over,
-    });
-    if (!store.state().id)
-      assert.deepEqual(titles, platform === "ios" ? ["Approvals"] : []);
-    return view;
-  };
-}
 for (const platform of ["ios", "android"] as const)
   test(
     platform +
@@ -449,6 +301,7 @@ test("an Admin's full site list counts only their own and stranded approvals", a
     available: true,
     may_see_everyone: true,
     count: 2,
+    oldest_asked_at: null,
     items: rows,
   });
   await store.queue("everyone");

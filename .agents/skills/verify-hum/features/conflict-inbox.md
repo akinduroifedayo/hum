@@ -4,7 +4,7 @@ When two devices change the same field from one starting version, Hum lets a rev
 
 ## Sub-features
 
-Compare clashing fields, keep a value, enter a correction, undo a recent choice, act on a refused change, or decide an approval on the web.
+Compare clashing fields, keep a value, enter a correction, undo a recent choice, act on a refused change, or decide an approval.
 
 ## How to get to it (user POV)
 
@@ -34,6 +34,17 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 11. Make the provider hang, then fail, then add a key it wasn't asked for. Two still bars hold the place for three seconds at most, then the page is the same without `Brief`, and a later answer doesn't come in. Approve, reject and reassign while it hangs: each goes through at once, and the foot never moves. Switch the feature off: no brief request is sent.
 12. With an item open and the network log showing, wait for the 15-second refresh: the item and the evidence are read again with `x-hum-automatic-read`, and the brief isn't. Change the estimate: both leave with the old figure. Make Mei a Supervisor: the labour cost and the brief written beside it go on the next refresh. End Mei's access: the item goes too. Sign out and in as Sam in the same tab: nothing of Mei's shows.
 13. Block only `/evidence`: `Couldn’t look for similar work` shows in that panel with `Try again`, and Approve still works.
+
+### Approvals, on a phone
+
+Preconditions: as on the web, with step 9's finished work and step 10's fake provider. Mei is signed in on the phone. Work through it on an iPhone and a Pixel.
+
+1. Open `Inbox` → `Approvals` and an item. `Brief` comes first with its `AI` mark and sources, then the facts, then `Similar past fixes`. Open a source and a past fix, and go back each time: the same approval shows.
+2. Make the provider hang: the facts and the similar work can be read and Approve works at once. After three seconds the placeholder goes, and a late answer doesn't come in. Switch the feature off: the page is the same without `Brief`.
+3. Close labour costs to Mei's role with the item open: on the next refresh the labour cost and the brief written with it go.
+4. Turn on airplane mode with the item open: the similar work and the brief stay with the time they were fetched. An item never opened online says nothing was fetched.
+5. Change the estimate as Priya, then sign out and in as Sam: neither the old brief nor anything of Mei's shows.
+6. Set text to 200%: nothing is cut off, and a screen reader reads each fix as one button.
 
 ## Gotchas
 

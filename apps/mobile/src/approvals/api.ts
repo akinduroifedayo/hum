@@ -3,8 +3,10 @@ import {
   type ApprovalQueue,
   type ApprovalReassignInput,
   approvalPaths,
+  parseApprovalBrief,
   parseApprovalChanges,
   parseApprovalDecision,
+  parseApprovalEvidence,
   parseApprovalItem,
   parseApprovalQueue,
   parseApprovalReassigned,
@@ -60,6 +62,18 @@ export function approvalApi(
     queue: (site: string, scope: ApprovalQueue["scope"]) =>
       call(approvalPaths.queue(site, scope), get, parseApprovalQueue),
     item: (id: string) => call(approvalPaths.item(id), get, parseApprovalItem),
+    evidence: (id: string, signal: AbortSignal) =>
+      call(
+        approvalPaths.evidence(id),
+        { ...get, signal },
+        parseApprovalEvidence,
+      ),
+    brief: (id: string, facts_version: string, signal: AbortSignal) =>
+      call(
+        approvalPaths.brief(id),
+        { ...post({ facts_version }), signal },
+        parseApprovalBrief,
+      ),
     decide: (id: string, input: ApprovalDecisionInput) =>
       call(approvalPaths.decision(id), post(input), (body) =>
         parseApprovalDecision((body as { decided: unknown }).decided),

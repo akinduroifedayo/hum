@@ -50,6 +50,7 @@ import {
   readinessText,
   reassignmentText,
 } from "./copy.ts";
+import { ApprovalBrief, ApprovalSimilar, type PmLink } from "./Evidence";
 import { type Action, type ApprovalState, canAnswer } from "./store.ts";
 import type { PhoneApprovals } from "./useApprovals.ts";
 
@@ -145,6 +146,9 @@ interface Props {
   onOpen: (id: string | null) => void;
   onDone: (message: string) => void;
   onOrder: (id: string, code: string) => void;
+  /** The name of an asset's type, if this phone knows it. */
+  typeName?: (asset: string) => string | undefined;
+  pmLink?: PmLink | undefined;
 }
 export function ApprovalScreen(props: Props) {
   return props.phone ? (
@@ -164,6 +168,8 @@ function ConnectedScreen({
   leave,
   onDone,
   onOrder,
+  typeName,
+  pmLink,
 }: Props & { phone: PhoneApprovals }) {
   const { platform } = useShell();
   const { store } = phone;
@@ -189,6 +195,8 @@ function ConnectedScreen({
         afterDecision={open}
         onOrder={onOrder}
         onDone={onDone}
+        typeName={typeName}
+        pmLink={pmLink}
       />
     );
   }
@@ -447,6 +455,8 @@ function Detail({
   afterDecision,
   onDone,
   onOrder,
+  typeName,
+  pmLink,
 }: {
   phone: LivePhone;
   zone: string;
@@ -455,9 +465,12 @@ function Detail({
   afterDecision: Props["onOpen"];
   onDone: Props["onDone"];
   onOrder: Props["onOrder"];
+  typeName: Props["typeName"];
+  pmLink: Props["pmLink"];
 }) {
   const { store, state } = phone;
   const { item, id, queue, reason, busy, online, failed, uncertain } = state;
+  const { evidence } = state;
   type Sheet = "reject" | "reassign" | "more";
   const [dialog, setDialog] = useState<{ kind: Sheet; version: string } | null>(
     null,
@@ -596,11 +609,31 @@ function Detail({
                 </View>
               </Pair>
             ) : null}
+            {evidence && item.state === "waiting" ? (
+              <ApprovalBrief
+                brief={evidence.brief}
+                zone={zone}
+                online={online}
+                onOrder={onOrder}
+                pmLink={pmLink}
+              />
+            ) : null}
             <Facts
               item={item}
               zone={zone}
               admin={!!queue?.may_see_everyone || !!item.reassign}
             />
+            {evidence ? (
+              <ApprovalSimilar
+                evidence={evidence}
+                item={item}
+                type={item.asset ? typeName?.(item.asset.id) : undefined}
+                zone={zone}
+                online={online}
+                onOrder={onOrder}
+                retry={store.retrySimilar}
+              />
+            ) : null}
             {state.changed && item.state === "waiting" ? (
               <View accessibilityLiveRegion="polite">
                 {state.changes.length ? (

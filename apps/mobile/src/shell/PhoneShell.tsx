@@ -3447,6 +3447,27 @@ function Frame({
                   setInboxNav({ siteId: site.id, list: "approvals", detailId })
                 }
                 onOrder={openInboxOrder}
+                typeName={(asset) => {
+                  const type = workOrders?.assets.find(
+                    (a) => a.id === asset,
+                  )?.asset_type_id;
+                  return locations.types?.find((t) => t.id === type)?.name;
+                }}
+                pmLink={(pmId) =>
+                  pmList?.some((node) => node.pm.id === pmId)
+                    ? () =>
+                        setPmTrailIn({
+                          siteId: site.id,
+                          pms: [
+                            {
+                              pmId,
+                              order: null,
+                              back: t("mobile.approvals.title"),
+                            },
+                          ],
+                        })
+                    : undefined
+                }
                 onDone={(text) => {
                   showMessage(text);
                   feed?.fetchRecord();

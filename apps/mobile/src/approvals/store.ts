@@ -8,6 +8,7 @@ import {
   type Role,
 } from "@hum/session";
 import type { ApprovalApi } from "./api.ts";
+import { type EvidenceView, evidenceVisit, stillSeen } from "./evidence.ts";
 
 export type Action =
   | { kind: "approve" }
@@ -18,6 +19,8 @@ export interface ApprovalState {
   scope: ApprovalQueue["scope"];
   id: string | null;
   item: ApprovalItem | null;
+  /** What was read beside `item`, and never without it. */
+  evidence: EvidenceView | null;
   online: boolean;
   checking: boolean;
   busy: boolean;
@@ -33,6 +36,7 @@ const initial: ApprovalState = {
   scope: "me",
   id: null,
   item: null,
+  evidence: null,
   online: false,
   checking: false,
   busy: false,
@@ -72,15 +76,38 @@ export function approvalStore(
   }
   let state = initial;
   const listeners = new Set<() => void>();
-  const cache = new Map<string, ApprovalItem>();
+  const cache = new Map<
+    string,
+    { item: ApprovalItem; evidence: EvidenceView | null }
+  >();
   // A read or a write may finish after another item opens, signal drops or the session ends.
   let active = false,
     queueRead = 0,
     itemRead = 0;
   function set(patch: Partial<ApprovalState>) {
-    state = { ...state, ...patch };
+    // Whatever takes the item away takes its evidence, and what is on its way.
+    if (patch.item === null) visit.leave();
+    state = {
+      ...state,
+      ...patch,
+      ...(patch.item === null && { evidence: null }),
+    };
     for (const listener of listeners) listener();
   }
+  const visit = evidenceVisit({
+    api,
+    reread: () => load(),
+    show(evidence) {
+      if (!state.item) return;
+      const kept = cache.get(state.item.approval_id);
+      if (kept) kept.evidence = evidence;
+      set({ evidence });
+    },
+    told(access) {
+      for (const kept of cache.values())
+        kept.evidence &&= stillSeen(kept.evidence, access);
+    },
+  });
   function deny() {
     ++queueRead;
     ++itemRead;
@@ -115,7 +142,10 @@ export function approvalStore(
     set({
       online,
       ...(!online &&
-        state.item && { item: { ...state.item, history: [], reassign: null } }),
+        state.item && {
+          item: { ...state.item, history: [], reassign: null },
+          evidence: visit.pause(),
+        }),
       checking: online && !!state.item,
       busy: false,
       uncertain: state.uncertain || state.busy,
@@ -234,10 +264,13 @@ export function approvalStore(
         canAnswer(item) !== canAnswer(next));
     if (changed || (next.state !== "waiting" && next.state !== item?.state))
       refreshOrders();
-    if (next.state === "waiting") cache.set(id, { ...next, reassign: null });
+    const evidence = visit.follow(next);
+    if (next.state === "waiting")
+      cache.set(id, { item: { ...next, reassign: null }, evidence });
     else cache.delete(id);
     set({
       item: next,
+      evidence,
       reason: remainingDraft(next.decided),
       denied: false,
       checking: false,
@@ -249,11 +282,13 @@ export function approvalStore(
   function open(id: string | null) {
     if (!active || (!enabled && id)) return;
     ++itemRead;
+    const kept = id && !state.online ? cache.get(id) : undefined;
     set({
       id,
       denied: false,
       checking: false,
-      item: id && !state.online ? (cache.get(id) ?? null) : null,
+      item: kept?.item ?? null,
+      ...(kept && { evidence: visit.keep(kept.item, kept.evidence) }),
       reason: "",
       busy: false,
       failed: false,
@@ -404,6 +439,7 @@ export function approvalStore(
         ++queueRead;
         ++itemRead;
         cache.clear();
+        visit.leave();
         state = initial;
       };
     },
@@ -427,6 +463,7 @@ export function approvalStore(
     open,
     load,
     queue,
+    retrySimilar: visit.retry,
     send,
     draft(id: string, reason: string) {
       if (state.id === id && !state.busy) set({ reason });
