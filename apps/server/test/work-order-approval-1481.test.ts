@@ -3,12 +3,8 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { setAuditContext, updateRecord } from "@hum/db";
-import {
-  type AuditPage,
-  approvalStopsStart,
-  type WorkOrder,
-} from "@hum/session";
-import { type Json, SYNC_REGISTRY } from "@hum/sync";
+import { approvalStopsStart, parseAgentProposalDetail } from "@hum/session";
+import { SYNC_REGISTRY } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
 import {
   applyWorkOrderCommand,
@@ -22,19 +18,24 @@ import {
   byKey,
   call,
   cost,
+  detailOf,
   edit,
+  errorOf,
   h,
   history,
   id,
   input,
   line,
+  listAt,
   make,
   member,
   move,
   NAMES,
   ok,
+  outcomeOf,
   press,
   push,
+  rowOf,
   rule,
   ruleOf,
   rules,
@@ -45,6 +46,7 @@ import {
   site,
   start,
   statusOf,
+  textAt,
   WAITING,
   writeAs,
 } from "./approval-harness.ts";
@@ -84,10 +86,7 @@ it("asks the approver of the first rule on that matches, as it was then", async 
   const list = await ok(
     call("Technician", "GET", `/api/sites/${site}/work-orders`),
   );
-  assert.deepEqual(
-    list.work_orders.find((w: WorkOrder) => w.id === order).approval,
-    asked,
-  );
+  assert.deepEqual(rowOf(listAt(list, "work_orders"), order).approval, asked);
   const shelved = await make({ asset_id: shelf, work_type: "improvement" });
   assert.equal(await ruleOf(shelved), "Improvements");
 });
@@ -216,11 +215,13 @@ it("holds work put on hold before any start, and never work that has started", a
   const hold = async (from: string) =>
     ok(move("Technician", order, "hold", { from, reason_key: "parts" }));
   const resume = async () => {
-    const { holds } = await ok(
-      call("Planner", "GET", `/api/work-orders/${order}`),
+    const { holds } = detailOf(
+      await ok(call("Planner", "GET", `/api/work-orders/${order}`)),
     );
-    return ok(
-      move("Technician", order, "resume", { hold_id: holds.at(-1).id }),
+    return detailOf(
+      await ok(
+        move("Technician", order, "resume", { hold_id: holds.at(-1)?.id }),
+      ),
     );
   };
   await hold("scheduled");
@@ -318,16 +319,20 @@ it("doesn't count an emergency only an agent chose, until a person confirms it",
     { ...input({ urgency: "emergency" }), id: randomUUID(), reason: "Leak" },
   );
   assert.equal(status, 202, JSON.stringify(body));
-  const proposed = body.proposal.id as string;
+  const proposed = textAt(body, "proposal", "id");
   assert.deepEqual(await history(proposed), [], "a proposal asks nobody");
-  const { proposal } = await ok(
-    call("Planner", "GET", `/api/agent-proposals/${proposed}`),
+  const { proposal } = parseAgentProposalDetail(
+    await ok(call("Planner", "GET", `/api/agent-proposals/${proposed}`)),
   );
+  const offered = proposal.urgency?.options.find(
+    (option) => option.urgency === "emergency",
+  );
+  assert.ok(offered, JSON.stringify(proposal));
   await ok(
     call("Planner", "POST", `/api/agent-proposals/${proposed}/confirm`, {
       seen: proposal.seen,
-      urgency: "emergency",
-      priority: proposal.urgency_choices?.[0]?.priority ?? 1,
+      urgency: offered.urgency,
+      priority: offered.priority,
     }),
   );
   const confirmed = await approvalOf(proposed);
@@ -389,10 +394,10 @@ it("keeps a start made with no signal, and refuses one made with it", async () =
       made_offline,
     });
   const online = await begin(false);
-  assert.deepEqual(
-    [online.outcome, (online as { detail?: string }).detail],
-    ["refused", "work_order_waiting_approval"],
-  );
+  assert.deepEqual(outcomeOf(online), [
+    "refused",
+    "work_order_waiting_approval",
+  ]);
   assert.equal((await begin(true)).outcome, "applied");
   assert.equal(await statusOf(order), "in_progress");
   assert.deepEqual(await history(order), ["Everything waiting started"]);
@@ -442,7 +447,7 @@ it("checks a work order a phone makes, edits or settles a conflict on", async ()
             ...fields,
             status: "approved",
             work_type: "safety",
-          } as Record<string, Json>,
+          },
         },
         "Planner",
       )
@@ -623,20 +628,22 @@ it("says in Activity who was asked, that work started first, and why it ended", 
   await schedule(order);
   await ok(start(order));
   await rules("PATCH", `/${by}`, { enabled: false });
-  const page: AuditPage = await ok(
+  const page = await ok(
     call(
       "Admin",
       "GET",
       `/api/sites/${site}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
     ),
   );
-  const shown = page.entries.filter((e) => /approval/i.test(e.action));
+  const shown = listAt(page, "entries").filter((e) =>
+    /approval/i.test(textAt(e, "action")),
+  );
   assert.deepEqual(
     shown.map((e) => e.action),
     ["Approval ended", "Started before approval", "Asked for approval"],
   );
   assert.deepEqual(
-    shown[2]?.fields.map((f) => [f.name, f.after]),
+    listAt(shown[2], "fields").map((f) => [f.name, f.after]),
     [
       ["Waits for", NAMES.Manager],
       ["Backup", NAMES.Supervisor],
@@ -644,7 +651,7 @@ it("says in Activity who was asked, that work started first, and why it ended", 
     ],
   );
   assert.ok(
-    shown[0]?.fields.some(
+    listAt(shown[0], "fields").some(
       (f) => f.name === "Why" && f.after === "The rule was switched off",
     ),
   );
@@ -693,7 +700,7 @@ it("answers a start by someone who may no longer start as it did before", async 
         `/api/work-orders/${order}/start`,
         { from: "scheduled" },
       );
-      seen.push([status, body.error]);
+      seen.push([status, errorOf(body)]);
     }
     return seen;
   };
