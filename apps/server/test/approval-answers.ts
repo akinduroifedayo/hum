@@ -28,7 +28,11 @@ export function read<T>(
   return found;
 }
 
-const fieldsOf = (what: string, body: unknown): Record<string, unknown> => {
+/** An answer, or a part of one, as named fields still unread. */
+export const fieldsIn = (
+  what: string,
+  body: unknown,
+): Record<string, unknown> => {
   if (typeof body !== "object" || body === null || Array.isArray(body))
     assert.fail(`${what} isn't an object: ${JSON.stringify(body)}`);
   return { ...body };
@@ -43,7 +47,7 @@ export const auditIn = (what: string, body: unknown): AuditPage =>
 
 /** The error an answer carries, or the problem of an `invalid` one; null for none. */
 export function errorIn(what: string, body: unknown): string | null {
-  const { error, problem } = fieldsOf(what, body);
+  const { error, problem } = fieldsIn(what, body);
   const said = problem ?? error ?? null;
   if (said !== null && typeof said !== "string")
     assert.fail(`${what} has no readable error: ${JSON.stringify(body)}`);
@@ -52,7 +56,7 @@ export function errorIn(what: string, body: unknown): string | null {
 
 /** One named field of an answer, unread. */
 export function fieldIn(what: string, body: unknown, name: string): unknown {
-  const fields = fieldsOf(what, body);
+  const fields = fieldsIn(what, body);
   if (!(name in fields))
     assert.fail(`${what} has no ${name}: ${JSON.stringify(body)}`);
   return fields[name];
@@ -73,7 +77,7 @@ export function receiptsIn(
     "refused",
   ];
   return receipts.map((receipt: unknown) => {
-    const { outcome: said, detail } = fieldsOf(`${what}: a receipt`, receipt);
+    const { outcome: said, detail } = fieldsIn(`${what}: a receipt`, receipt);
     const outcome = outcomes.find((known) => known === said);
     if (!outcome || (detail !== undefined && typeof detail !== "string"))
       assert.fail(`${what}: bad receipt ${JSON.stringify(receipt)}`);

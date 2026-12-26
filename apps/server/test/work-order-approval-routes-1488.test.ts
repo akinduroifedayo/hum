@@ -12,7 +12,7 @@ import {
 } from "@hum/session";
 import { runPmSweep } from "../src/pms.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
-import { errorIn, fieldIn, read } from "./approval-answers.ts";
+import { errorIn, fieldIn, fieldsIn, read } from "./approval-answers.ts";
 import {
   type Answer,
   activity,
@@ -484,7 +484,8 @@ it("lets a cancel and a decision meet only once", async () => {
       }),
   ]);
   assert.equal(cancelled?.status, 200);
-  const [status, error] = await said(Promise.resolve(decided as Answer));
+  assert.ok(decided, "the decision was answered");
+  const [status, error] = await said(Promise.resolve(decided));
   assert.ok(status === 200 || error === "approval_ended", `${status} ${error}`);
   const now = await latest(order);
   assert.deepEqual([now.state, now.end_cause], ["ended", "cancelled"]);
@@ -747,6 +748,7 @@ it("keeps an approval from keys and from a guest, as before", async () => {
   await rule("Big jobs");
   const order = await make();
   const guest = await guestOn(order);
+  const theirs = "the guest's work order";
   const seen = async () => {
     const key = await good(ask(byKey(), "GET", `/api/work-orders/${order}`));
     const { body }: { body: unknown } = await guest.call(
@@ -754,11 +756,9 @@ it("keeps an approval from keys and from a guest, as before", async () => {
       `/api/work-orders/${order}`,
     );
     return [
-      Object.hasOwn(
-        Object(fieldIn(key.what, key.body, "work_order")),
-        "approval",
-      ),
-      Object(fieldIn("a guest's work order", body, "work_order")).approval,
+      "approval" in
+        fieldsIn(key.what, fieldIn(key.what, key.body, "work_order")),
+      fieldIn(theirs, fieldIn(theirs, body, "work_order"), "approval"),
     ];
   };
   const waiting = await seen();

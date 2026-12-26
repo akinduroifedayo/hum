@@ -222,7 +222,7 @@ async function whileHeld<T>(
     waiting.catch(() => {});
     await lockWaited();
   });
-  return waiting as Promise<T>;
+  return waiting ?? assert.fail("nothing waited");
 }
 const lockOrder = (order: string) => (tx: ActorTx) =>
   tx.client.query("SELECT 1 FROM work_order WHERE id = $1 FOR UPDATE", [order]);
