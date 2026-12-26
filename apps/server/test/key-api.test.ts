@@ -8,7 +8,6 @@ import {
   AGENT_KEY_PREFIX,
   parseAgentWithKey,
 } from "@hum/session";
-import { Hono } from "hono";
 import type { Pool, PoolClient } from "pg";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
@@ -20,6 +19,7 @@ import {
 } from "../src/key-errors.ts";
 import { itemKey } from "../src/key-pages.ts";
 import { pruneKeyCalls, REQUEST_ID_HEADER } from "../src/key-requests.ts";
+import { runPmSweep } from "../src/pms.ts";
 import {
   type SyncHarness,
   services,
@@ -77,7 +77,6 @@ describe("the contract of every key call (#1456)", () => {
   let south: string;
   let bay: string;
   let filler: string;
-  let southAsset: string;
   const keys = new Map<string, Headers>();
   const agents = new Map<string, string>();
 
@@ -255,17 +254,7 @@ describe("the contract of every key call (#1456)", () => {
           location_id: bay,
         })
       ).id;
-      const hall = await createRecord(tx, "location", {
-        site_id: south,
-        name: "Hall 1",
-      });
-      southAsset = (
-        await createRecord(tx, "asset", {
-          site_id: south,
-          name: "Capper C-3",
-          location_id: hall.id,
-        })
-      ).id;
+      await createRecord(tx, "location", { site_id: south, name: "Hall 1" });
     });
     const both = (role: "Planner" | "Admin" | "Technician") =>
       [north, south].map((site_id) => ({ site_id, roles: [role] }));
@@ -1420,102 +1409,213 @@ describe("the contract of every key call (#1456)", () => {
     });
   });
 
-  it("holds when a later step rewrites a work order status in the body, as #1453 does", async () => {
-    // Renames a stored status in an OK answer, as that change's step does
-    // after the routes and the page and request steps have run.
-    const renamed = new Hono();
-    renamed.all("*", async (c) => {
-      const res = await small.fetch(c.req.raw, c.env);
-      if (!res.ok || !/json/.test(res.headers.get("content-type") ?? ""))
-        return res;
-      const body = (await res.json()) as Partial<
-        Listed<"work_orders"> & Written
-      >;
-      for (const order of body.work_orders ?? [])
-        if (order.status === "approved") order.status = "to_plan";
-      if (body.written) body.written.target = "place";
-      return new Response(JSON.stringify(body), res);
-    });
-    const on = renamed as unknown as App;
+  it("pages, filters and repeats with the work order status a key reads (#1453)", async () => {
     const bot = as("Plant Copilot");
-    const path = `/api/sites/${south}/work-orders`;
     const lena = await h.person("Lena Ward");
-    await withActor(h.pool, h.admin, (tx) =>
-      createRecord(tx, "site_member", {
-        site_id: south,
-        person_id: lena,
-        roles: ["Planner"],
-      }),
+    const { id: site } = await h.createSite(
+      "Status Works",
+      [lena],
+      ["Planner"],
     );
     const planner = h.bearer((await h.signIn(lena)).token);
-    const order = async (n: number) => {
+    const [hall, pump] = await withActor(h.pool, h.admin, async (tx) => {
+      await createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: agentId("Plant Copilot"),
+        roles: ["Planner"],
+      });
+      const place = await createRecord(tx, "location", {
+        site_id: site,
+        name: "Hall 6",
+      });
+      const asset = await createRecord(tx, "asset", {
+        site_id: site,
+        name: "Pump P-6",
+        location_id: place.id,
+      });
+      return [place.id, asset.id];
+    });
+    const base = `/api/sites/${site}`;
+    const path = `${base}/work-orders`;
+    type Orders = Listed<"work_orders">;
+    const order = async (title: string) => {
       const made = await call<{ work_order: Item }>(planner, "POST", path, {
         location_id: null,
-        asset_id: southAsset,
-        title: `Reseat valve ${n}`,
+        asset_id: pump,
+        title,
         work_type: "corrective",
         urgency: "normal",
       });
       assert.equal(made.status, 201, made.text);
       return made.body.work_order.id;
     };
-    for (let n = 0; n < 7; n++) await order(n);
-    const { body: whole } = await call<Listed<"work_orders">>(
+    const plan = async (id: string) => {
+      const moved = await call(planner, "POST", `/api/work-orders/${id}/plan`, {
+        from: "approved",
+      });
+      assert.equal(moved.status, 200, moved.text);
+    };
+    const waiting: string[] = [];
+    for (let n = 0; n < 7; n++) {
+      waiting.push(await order(`Reseat valve ${n}`));
+      await plan(await order(`Align coupling ${n}`));
+    }
+    // A session reads the stored value, has no pages, and its filter does nothing.
+    const { body: whole } = await call<Orders>(
       planner,
       "GET",
-      path,
+      `${path}?status=to_plan&limit=1`,
     );
-    const [fields, all] = [Object.keys(whole), whole.work_orders];
-    assert.ok(all.every((o) => o.status === "approved"));
+    assert.equal(whole.work_orders.length, 14);
+    assert.equal("next_cursor" in whole, false);
+    const expected = whole.work_orders
+      .filter((o) => o.status === "approved")
+      .map((o) => ({ ...o, status: "to_plan" }));
+    assert.deepEqual(expected.map((o) => o.id).sort(), waiting.toSorted());
 
-    const read: Item[] = [];
-    let cursor: string | null = null;
-    do {
-      const res: {
-        status: number;
-        text: string;
-        headers: globalThis.Headers;
-        body: Listed<"work_orders">;
-      } = await call(
+    const byApi = async (filter: object, on = small) => {
+      const query = new URLSearchParams({ ...filter });
+      const { body } = await call<Orders & Refusal>(
         bot,
         "GET",
-        cursor ? `${path}?cursor=${cursor}` : path,
+        `${path}?${query}`,
         undefined,
         { on },
       );
-      assert.equal(res.status, 200, res.text);
-      assert.equal(res.headers.get(API_VERSION_HEADER), "1");
-      assert.deepEqual(Object.keys(res.body), [...fields, "next_cursor"]);
-      read.push(...res.body.work_orders);
-      cursor = res.body.next_cursor;
-      assert.doesNotMatch(cursor ?? "", /approved|to_plan/);
-      if (read.length === 3) {
-        const filtered = await call(
+      return body;
+    };
+    const byTool = async (filter: object) =>
+      (
+        await mcp<Orders & Refusal>(
           bot,
-          "GET",
-          `${path}?break_in=1&cursor=${cursor}`,
-          undefined,
-          { on },
+          "list_work_orders",
+          { site_id: site, ...filter },
+          small,
+        )
+      ).body;
+    const status = "to_plan";
+    for (const [name, read, other] of [
+      ["API", byApi, byTool],
+      ["MCP", byTool, byApi],
+    ] as const) {
+      const first = await read({ status });
+      assert.equal(first.work_orders.length, 3, name);
+      const cursor = first.next_cursor as string;
+      // Neither a new order nor one in another status takes a place.
+      await order(`Added while reading by ${name}`);
+      const second = await read({ status, cursor });
+      assert.deepEqual(await other({ status, cursor }), second, name);
+      const third = await read({ status, cursor: second.next_cursor });
+      const listed = [first, second, third].flatMap((p) => p.work_orders);
+      assert.ok(listed.every((o) => o.status === status));
+      const all = await read({ status, limit: 5 });
+      assert.equal(new Set(listed.map((o) => o.id)).size, listed.length);
+      if (name === "API") assert.deepEqual(listed, expected);
+      assert.equal(all.work_orders.length, 5);
+      for (const changed of [{}, { status: "planned" }])
+        assertError(
+          { body: await read({ ...changed, cursor }) },
+          "cursor_invalid",
         );
-        assertError(filtered, "cursor_invalid");
-        await order(99);
-      }
-    } while (cursor !== null);
+      for (const refused of ["approved", "nonsense"])
+        assertError({ body: await read({ status: refused }) }, "bad_request");
+    }
+
+    // An order that leaves the status between pages leaves the filtered list.
+    const page = await byApi({ status });
+    const rest = await byApi({ status, cursor: page.next_cursor });
+    const gone = rest.work_orders[0]?.id as string;
+    await plan(gone);
+    const after = await byApi({ status, cursor: page.next_cursor });
+    assert.deepEqual(after.work_orders, rest.work_orders.slice(1));
+
+    // The detail: its events page beside the renamed order.
+    const at = `/api/work-orders/${gone}`;
+    type Detail = {
+      work_order: Item;
+      events: { from_status: string | null; to_status: string }[];
+      next_cursor: string | null;
+    };
+    const moves: unknown[] = [];
+    let next: string | null = null;
+    do {
+      const more: string = next === null ? "" : `&cursor=${next}`;
+      const { body, text } = await call<Detail>(
+        bot,
+        "GET",
+        `${at}?limit=1${more}`,
+        undefined,
+        { on: small },
+      );
+      assert.equal(body.work_order.status, "planned", text);
+      moves.push(...body.events.map((e) => [e.from_status, e.to_status]));
+      next = body.next_cursor;
+    } while (next !== null);
+    assert.deepEqual(moves, [
+      [null, "to_plan"],
+      ["to_plan", "planned"],
+    ]);
     assert.deepEqual(
-      read,
-      all.map((o) => ({ ...o, status: "to_plan" })),
+      (await call<Detail>(planner, "GET", at)).body.events.map((e) => [
+        e.from_status,
+        e.to_status,
+      ]),
+      [
+        [null, "approved"],
+        ["approved", "planned"],
+      ],
     );
 
-    const id = randomUUID();
+    // A PM and a route, each in its list and its detail.
+    const day = 24 * 60 * 60 * 1000;
+    const due = {
+      interval_days: 10,
+      lead_days: 4,
+      start_on: new Date(Date.now() - 6 * day).toISOString().slice(0, 10),
+    };
+    type Plan = { id: string; open_work_order: Item | null };
+    for (const [kind, body] of [
+      ["pms", { asset_id: pump }],
+      ["routes", { location_id: hall, checkpoints: [{ asset_id: pump }] }],
+    ] as const) {
+      const made = await call<{ pm: Item }>(
+        planner,
+        "POST",
+        `${base}/${kind}`,
+        { ...due, ...body, title: `Check ${kind}` },
+      );
+      assert.equal(made.status, 201, made.text);
+      const { id } = made.body.pm;
+      await runPmSweep(h.appPool, new Date());
+      const open = async (who: Headers) => {
+        const list = await call<Record<string, Plan[]>>(
+          who,
+          "GET",
+          `${base}/${kind}`,
+        );
+        const detail = await call<Plan>(who, "GET", `${base}/${kind}/${id}`);
+        return [list.body[kind]?.find((p) => p.id === id), detail.body].map(
+          (p) => p?.open_work_order?.status,
+        );
+      };
+      assert.deepEqual(await open(bot), ["to_plan", "to_plan"], kind);
+      assert.deepEqual(await open(planner), ["approved", "approved"], kind);
+    }
+
+    // A write on a route whose answers are renamed repeats word for word.
+    const requestId = randomUUID();
     const send = () =>
-      call<Written>(bot, "POST", locations(), location("Bay 50"), {
-        requestId: id,
-        on,
-      });
+      call(
+        bot,
+        "PATCH",
+        `/api/work-orders/${waiting[0]}`,
+        { ...why, title: "Reseat both valves" },
+        { requestId },
+      );
     const first = await send();
+    assert.equal(first.status, 202, first.text);
     const again = await send();
-    assert.equal(first.body.written.target, "place");
-    assert.deepEqual([again.status, again.text], [first.status, first.text]);
+    assert.deepEqual([again.status, again.text], [202, first.text]);
     assert.equal(again.headers.get(API_VERSION_HEADER), "1");
   });
 

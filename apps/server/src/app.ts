@@ -217,6 +217,7 @@ import {
   type PageSizes,
 } from "./key-pages.ts";
 import { createKeyRequests, REQUEST_ID_HEADER } from "./key-requests.ts";
+import { askedStatuses, keyAnswer } from "./key-status.ts";
 import { type LabelsService, labelHeaders } from "./labels.ts";
 import {
   type LabourError,
@@ -1340,6 +1341,10 @@ export function createApp({
       );
     agentCallers.set(c.req.raw, caller);
     await next();
+    const answer = await keyAnswer(route?.path, c.res);
+    // Hono copies the old answer's headers, its length included, onto a new one.
+    if (answer !== c.res) c.res = undefined;
+    c.res = answer;
   });
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
@@ -2711,12 +2716,28 @@ export function createApp({
     app.get("/api/sites/:siteId/work-orders", async (c) => {
       const req = await workOrderRequest(c, "siteId");
       if ("answer" in req) return req.answer;
+      const keyStatusNames = agentCallers.has(c.req.raw)
+        ? c.req.queries("status")
+        : undefined;
+      const keyStatuses = keyStatusNames && askedStatuses(keyStatusNames);
+      if (keyStatuses === null)
+        return workOrderError(c, { error: "bad_request" });
       const result = await workOrders.list(
         req.personId,
         req.id,
         c.req.query("break_in") === "1",
       );
-      return "error" in result ? workOrderError(c, result) : c.json(result);
+      if ("error" in result) return workOrderError(c, result);
+      return c.json(
+        keyStatuses
+          ? {
+              ...result,
+              work_orders: result.work_orders.filter((order) =>
+                keyStatuses.includes(order.status),
+              ),
+            }
+          : result,
+      );
     });
 
     const downtimeStatus = (error: string) => {

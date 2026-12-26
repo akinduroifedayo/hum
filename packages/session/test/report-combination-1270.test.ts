@@ -220,7 +220,7 @@ describe("the answer a reader gets", () => {
       groups: [
         {
           key: { state: "value", value: "approved" },
-          label: "Approved",
+          label: "To plan",
           figures: [{ ...count, value: 0 }, count],
           assets: [],
           work_orders: orders,
