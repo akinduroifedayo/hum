@@ -1624,6 +1624,9 @@ describe("which system each file is from (#1497)", () => {
       it(`${format}: a file said to be apart has only what its own rows made`, async () => {
         const { first, was } = await start(format);
         const others = (await records()).filter((r) => !r.key.includes("y"));
+        const hall = await codeOf("location", "x+y H1");
+        const farm = await codeOf("location", "y K1");
+        const kiln = await codeOf("location", "x L1");
         const mine = again(
           first,
           filesOf("y", {
@@ -1634,10 +1637,10 @@ describe("which system each file is from (#1497)", () => {
               "K2,Gate,K1",
             ],
             asset: [
-              "P1,Pump II,H1,,",
-              "B1,Mixer,K1,,S9",
-              "A1,Press,K1,,",
-              "B2,Tap,K1,B1,",
+              `P1,Pump II,${hall},,`,
+              `B1,Mixer,${farm},,S9`,
+              `A1,Press,${farm},,`,
+              `B2,Tap,${farm},B1,`,
             ],
           }),
         );
@@ -1691,44 +1694,59 @@ describe("which system each file is from (#1497)", () => {
             ],
           ],
         );
-        const x = await preview(again(first, filesOf("x", FIRST.x)));
+        const x = await preview(
+          again(
+            first,
+            filesOf("x", {
+              location: FIRST.x.location,
+              asset: [`P1,Pump,${hall},,`, `A1,Press,${kiln},,S1`],
+            }),
+          ),
+        );
         assert.deepEqual(said(x), [
           "x H1 refreshed",
           "x L1 no_change",
           "x P1 refreshed",
           "x A1 no_change",
         ]);
-        // Its places, new ones too, are still where its machines are. A number
-        // that both have since is nobody's to pick.
-        const fan = { asset: ["B3,Fan,K2,,"] };
-        const at = async (id: string) =>
-          (
-            await preview(
-              again(report, filesOf("y", { asset: [`B3,Fan,${id},,`] })),
-            )
-          ).outcomes[0];
-        assert.equal((await at("K2"))?.location, "Gate");
-        const gate = await codeOf("location", "y K2");
-        await run(
-          again(
-            first,
-            filesOf("x", { location: ["L1,Kiln Hall,", "K2,Weir,"] }),
-          ),
+        // Which places go with which machines nobody said, so only a Hum code
+        // names one, also for a row that didn't change.
+        const alone = again(
+          report,
+          filesOf("y", {
+            asset: [
+              "B1,Mixer,K1,,S9",
+              "B3,Fan,Tank Farm,,",
+              "B4,Fan,K2,,",
+              `B5,Fan,${await codeOf("location", "y K2")},,`,
+            ],
+          }),
         );
-        const matches = [gate, await codeOf("location", "x K2")].map(
-          (value) => ({ by: "code", value }),
+        const places = again(
+          report,
+          filesOf("y", { location: ["K1,Tank Farm,", "K2,Gate,K1"] }),
         );
-        for (const files of [
-          again(report, filesOf("y", fan)),
-          again(first, filesOf("x", fan)),
-        ])
-          assert.deepEqual((await preview(files)).outcomes[0]?.reason, {
-            code: "ambiguous",
-            field: "location",
-            value: "K2",
-            matches,
-          });
-        assert.equal((await at(gate))?.location, "Gate");
+        for (const files of orders([...alone, ...places]).concat([alone]))
+          assert.deepEqual(
+            (await preview(files)).outcomes
+              .filter((o) => o.kind === "asset")
+              .map((o) => o.reason ?? o.location),
+            [
+              ...(
+                [
+                  ["K1", farm],
+                  ["Tank Farm", farm],
+                  ["K2", await codeOf("location", "y K2")],
+                ] as const
+              ).map(([value, code]) => ({
+                code: "ambiguous",
+                field: "location",
+                value,
+                matches: [{ by: "code", value: code }],
+              })),
+              "Gate",
+            ],
+          );
       });
 
       it(`${format}: said to be one system, every file has all it made`, async () => {
@@ -1773,6 +1791,209 @@ describe("which system each file is from (#1497)", () => {
         assert.deepEqual(said(later), ["x B1 refreshed"]);
       });
     }
+
+    it("files said to be apart still mean the import's only file of places", async () => {
+      const one = newOf("one");
+      const first = await run([
+        ...filesOf("x", FIRST.x, one),
+        ...filesOf("y", { asset: ["B1,Mixer,H1,,S9"] }, one),
+      ]);
+      await madeBy("main's", first);
+      const y = again(
+        first,
+        filesOf("y", { asset: ["B1,Mixer,L1,,S9", "B2,Tap,Main hall,,"] }),
+      );
+      const x = again(first, filesOf("x", { location: FIRST.x.location }));
+      for (const files of [y, ...orders([...y, ...x])])
+        assert.deepEqual(
+          (await preview(files)).outcomes
+            .filter((o) => o.kind === "asset")
+            .map((o) => [o.result, o.location]),
+          [
+            ["refreshed", "Kiln Hall"],
+            ["new", "Main hall"],
+          ],
+        );
+    });
+
+    it("places that came in as several files are one source for later assets, until someone says they are apart", async () => {
+      const one = newOf("one");
+      const first = await run([
+        ...filesOf("x", { location: FIRST.x.location }, one),
+        ...filesOf("y", { location: FIRST.y.location }, one),
+      ]);
+      const farm = await codeOf("location", "y K1");
+      const assets = await run(
+        filesOf("z", { asset: [`Z1,Saw,${farm},,`] }, NEW),
+      );
+      for (const batch of [first, assets]) await madeBy("main's", batch);
+      const saws = again(
+        assets,
+        filesOf("z", { asset: ["Z1,Saw,K1,,", "Z2,Saw,L1,,"] }),
+      );
+      const places = async (more: readonly Part[]) => {
+        const ends = [];
+        for (const files of orders([...saws, ...more]))
+          ends.push(
+            (await preview(files)).outcomes
+              .filter((o) => o.kind === "asset")
+              .map((o) => (o.reason ? o.reason.code : o.location)),
+          );
+        assert.deepEqual(ends[0], ends[1]);
+        return ends[0];
+      };
+      const halls = filesOf("x", { location: ["L1,Kiln Hall II,"] });
+      const whole = halls.map((p) => ({
+        ...p,
+        choice: { continues: first.id, continues_file: null },
+      }));
+      const apart = again(first, halls);
+      assert.deepEqual(await places([]), ["Tank Farm", "Kiln Hall"]);
+      assert.deepEqual(await places(whole), ["Tank Farm", "Kiln Hall"]);
+      assert.deepEqual(await places(apart), ["ambiguous", "ambiguous"]);
+      await run(apart);
+      assert.deepEqual(await places([]), ["ambiguous", "ambiguous"]);
+    });
+
+    describe("one request that says both that its files are one system and that they are apart", () => {
+      const LATER = {
+        x: { location: ["L1,Kiln Hall II,"], asset: ["A1,Press II,,,S1"] },
+        y: { location: ["K1,Tank Farm II,"], asset: ["B1,Mixer II,,,S9"] },
+      };
+      const files = [
+        "x-assets.csv",
+        "x-locations.csv",
+        "y-assets.csv",
+        "y-locations.csv",
+      ];
+      const question = (first: ImportReport, name: string, group: boolean) => {
+        const kind = name.includes("asset") ? "asset" : "location";
+        return asked(
+          name,
+          [kind],
+          [
+            ...files.map((file) => {
+              const its = file.includes("asset") ? "asset" : "location";
+              return from(first, file, [file], [its], its === kind);
+            }),
+            from(first, null, files, ["location", "asset"], true),
+          ],
+          { group },
+        );
+      };
+      const all = ({ id }: ImportReport) => ({
+        continues: id,
+        continues_file: null,
+      });
+      const only = (parts: readonly Part[], name: string) =>
+        parts.filter((p) => p.name === name);
+      const partsOf = (
+        first: ImportReport,
+      ): Record<"apart" | "one", Part[]> => {
+        const given = [...filesOf("x", LATER.x), ...filesOf("y", LATER.y)];
+        const apart = again(first, given);
+        const one = given.map((p) => ({ ...p, choice: all(first) }));
+        return { apart, one };
+      };
+
+      for (const [what, sayOne, sayApart] of [
+        ["one kind", ["x-locations"], ["y-locations"]],
+        ["two kinds", ["x-locations"], ["y-assets"]],
+        ["the other two kinds", ["y-assets"], ["y-locations"]],
+        [
+          "every file",
+          ["x-locations", "x-assets"],
+          ["y-locations", "y-assets"],
+        ],
+      ] as const)
+        it(`in ${what}: each file that said either is asked again, and nothing is written`, async () => {
+          const { first } = await start("main's");
+          const { apart, one } = partsOf(first);
+          const parts = [
+            ...sayOne.flatMap((name) => only(one, name)),
+            ...sayApart.flatMap((name) => only(apart, name)),
+          ];
+          const names = parts.map((p) => `${p.name}.csv`).sort();
+          const two = new Set(parts.map((p) => p.kind)).size < parts.length;
+          for (const sent of orders(parts))
+            await refused(
+              asFiles(sent),
+              needed(...names.map((name) => question(first, name, two))),
+            );
+          // A file of another system said nothing about it.
+          const other = filesOf("z", { asset: ["Z1,Saw,,,"] }, newOf("z"));
+          await refused(
+            asFiles([...parts, ...other]),
+            needed(...names.map((name) => question(first, name, true))),
+          );
+        });
+
+      it("files that agree still come in, and settle it", async () => {
+        for (const how of ["apart", "one"] as const) {
+          site = await newSite();
+          const { first, was } = await start("main's");
+          const parts = partsOf(first);
+          for (const sent of orders(parts[how]))
+            assert.equal((await preview(sent)).counts.refreshed, 4);
+          await run(parts[how]);
+          assert.deepEqual(await storedText(first.id), was);
+          assert.deepEqual(
+            (await state()).filter((r) => r.includes(" II ")).length,
+            4,
+          );
+        }
+      });
+
+      it("previews that say each, confirmed one after the other or at once: only one is written", async () => {
+        for (const how of ["one, then apart", "apart, then one", "at once"]) {
+          site = await newSite();
+          const { first } = await start("main's");
+          const { apart, one } = partsOf(first);
+          const sent = [
+            asFiles(only(one, "x-locations")),
+            asFiles(only(apart, "y-locations")),
+          ];
+          const ready = [];
+          for (const upload of sent)
+            ready.push({ upload, digest: (await previewSent(upload)).digest });
+          if (how === "apart, then one") ready.reverse();
+          const total = () =>
+            count(
+              h.pool,
+              "SELECT count(*) AS n FROM import_batch WHERE site_id = $1",
+              [site],
+            );
+          const answers = [];
+          if (how === "at once")
+            answers.push(
+              ...(await Promise.all(
+                ready.map(({ upload, digest }) => confirm(upload, digest)),
+              )),
+            );
+          else {
+            const [a, b] = ready;
+            assert.ok(a && b);
+            answers.push(await confirm(a.upload, a.digest));
+            const was = await database();
+            answers.push(await confirm(b.upload, b.digest));
+            assert.deepEqual(await database(), was);
+          }
+          assert.deepEqual(
+            answers.map((r) => r.status).sort(),
+            [201, 409],
+            how,
+          );
+          const no = answers.find((r) => r.status === 409)?.body.error;
+          assert.ok(
+            no === "sources_needed" || no === "preview_changed",
+            String(no),
+          );
+          if (how === "one, then apart") assert.equal(no, "preview_changed");
+          if (how === "apart, then one") assert.equal(no, "sources_needed");
+          assert.equal(await total(), 2);
+        }
+      });
+    });
 
     for (const format of [
       "the one-file request's",

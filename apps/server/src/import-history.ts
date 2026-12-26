@@ -523,10 +523,34 @@ export class History {
     };
   }
 
+  /** Files of one request can be the first to say that an old import's files are apart. */
+  hear(answers: Iterable<System>) {
+    for (const { source, first_system } of answers)
+      if (first_system !== null && this.#several.has(source))
+        this.#said.set(source, "apart");
+  }
+
+  /**
+   * What tells a file's system from others. The files of an import from before
+   * Hum asked are one until someone says they are apart.
+   */
+  #systemOf(l: Read): string {
+    const { source, kind } = l;
+    const [own] = this.listsOf(l);
+    const all = systemOf({ source, first_system: null });
+    if (!own || this.#said.get(source) !== "apart") return all;
+    if (own.first_system !== null) return systemOf(own);
+    const first = this.#files.filter((f) => f.id === source && f.kind === kind);
+    return first.length === 1 && first[0]
+      ? systemOf({ source, first_system: first[0].name })
+      : JSON.stringify([l.id, l.file]);
+  }
+
   /**
    * The systems whose records of another kind a file's links mean: its own,
-   * and for one from before Hum asked, those something ties it to where it has
-   * none of its own. Being sent beside a file proves nothing.
+   * and for one from before Hum asked that has none, those that something kept
+   * ties it to, or else the only ones there are. Being sent beside a file, or
+   * having what no other has, proves nothing.
    */
   linked(
     file: PlanSource,
@@ -545,31 +569,43 @@ export class History {
     const before = this.found.filter(
       (l) => l.kind === kind && l.first_system === undefined,
     );
+    const areOne = (files: readonly Read[]) =>
+      new Set(files.map((l) => this.#systemOf(l))).size === 1;
     const tiedTo = (files: readonly Read[]) =>
-      new Set([own, ...files.flatMap((l) => this.listsOf(l).map(systemOf))]);
-    const same = before.filter((l) => l.source === from.source);
-    if (same.length > 0) return tiedTo(same);
+      new Set([
+        own,
+        ...files.flatMap((l) =>
+          this.listsOf(l)
+            .filter((at) =>
+              areOne([l, ...this.in(at).filter((o) => o.kind === kind)]),
+            )
+            .map(systemOf),
+        ),
+      ]);
     const sheets = before.filter((l) =>
       its.some((i) => i.id === l.id && i.name === l.name),
     );
     if (sheets.length > 0) return tiedTo(sheets);
     for (const { id, number, links_by_number } of its) {
-      if (links_by_number && !links_by_number.includes(kind)) continue;
       const then = before.filter((l) => l.number <= number);
       if (
-        new Set(then.map((l) => l.source)).size === 1 &&
+        links_by_number?.includes(kind) &&
+        areOne(then) &&
         then.some((l) => l.id === id)
       )
         return tiedTo(then);
     }
-    // Nothing says whose these are, so they may be this one's.
-    return tiedTo(
-      before.filter((l) =>
-        this.listsOf(l).every(
-          (at) => !this.in(at).some((o) => o.kind === file.mapping.kind),
-        ),
-      ),
-    );
+    const hasOwn = (system: string) =>
+      this.#inSystem.get(system)?.some((l) => l.kind === file.mapping.kind);
+    const untied = before.filter((l) => !hasOwn(this.#systemOf(l)));
+    return areOne(untied) &&
+      untied.every(
+        ({ source }) =>
+          source === from.source ||
+          !hasOwn(systemOf({ source, first_system: null })),
+      )
+      ? tiedTo(untied)
+      : new Set([own]);
   }
 
   /** The numbers of earlier imports, for naming them. */
@@ -658,14 +694,26 @@ function answersFor(
   const keyed = new Set<string>();
   const continuing = new Set<string>();
   const starting = new Map<ImportKind, Set<string>>();
-  for (const [name, its] of bySource) {
+  const answers = [...bySource].flatMap(([name, its]) => {
     const [file] = its;
-    if (!file) continue;
+    if (!file) return [];
     const kinds = its.map((f) => f.mapping.kind);
-    if (file.system !== undefined) keyed.add(name);
     const at = file.continues
       ? history.named(file.continues, file.continues_file, kinds)
       : undefined;
+    return { name, its, file, kinds, at };
+  });
+  const said = answers.flatMap(({ at }) => [...(at?.values() ?? [])]);
+  /** Some say an old import's files are one system, others that they are apart. */
+  const contradicted = ({ source }: System) =>
+    new Set(
+      said.flatMap((s) => (s.source === source ? s.first_system === null : [])),
+    ).size > 1;
+  for (const { name, its, file, kinds, at: answer } of answers) {
+    if (file.system !== undefined) keyed.add(name);
+    const at = [...(answer?.values() ?? [])].some(contradicted)
+      ? undefined
+      : answer;
     if (at) continuing.add(name);
     else
       for (const kind of kinds)
@@ -735,6 +783,7 @@ export async function sourcesFor(
 
   const named = answersFor(history, files, file_name);
   if ("error" in named) return named;
+  history.hear(named.values());
   const heads = new Map<string, string>();
   for (const { name, system } of [...files].sort(byName))
     if (system !== undefined && !heads.has(system)) heads.set(system, name);
