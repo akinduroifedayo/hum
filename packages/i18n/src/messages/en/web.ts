@@ -5968,6 +5968,179 @@ export const web = {
   "web.meters.activityCount": "Activity · {count}",
   "web.meters.views": "Meter views",
   "web.meters.dash": "—",
+  "web.webhookLog.title": "Webhook delivery log",
+  "web.webhookLog.settings": "Settings",
+  "web.webhookLog.webhooks": "Webhooks",
+  "web.webhookLog.subtitle":
+    "Every event Hum sent, tried to send or skipped at {site}. Entries are removed after 30 days.",
+  "web.webhookLog.ledgerLabel": "Webhook delivery log for {site}",
+  "web.webhookLog.column.choose": "Choose",
+  "web.webhookLog.column.webhook": "Webhook",
+  "web.webhookLog.column.result": "Result",
+  "web.webhookLog.column.nextTry": "Next try",
+  "web.webhookLog.chooseRow": "Choose {row}",
+  "web.webhookLog.chooseAll": "Choose all shown",
+  "web.webhookLog.row": "{webhook}, {event}, {time}",
+  "web.webhookLog.entryLine": "{time} · {webhook} · {event}",
+  "web.webhookLog.removedWebhook": "{name}, removed",
+  "web.webhookLog.event.test": "Test",
+  "web.webhookLog.event.unknown": "Event",
+  "web.webhookLog.record.work_order": "Work order",
+  "web.webhookLog.record.asset": "Asset",
+  "web.webhookLog.record.document": "Document",
+  "web.webhookLog.record.equipment_flag": "Equipment flag",
+  "web.webhookLog.record.request": "Request",
+  "web.webhookLog.record.pm": "PM",
+  "web.webhookLog.record.part": "Part",
+  "web.webhookLog.record.meter_reading": "Meter reading",
+  "web.webhookLog.record.location": "Location",
+  "web.webhookLog.record.vendor": "Vendor",
+  "web.webhookLog.record.purchase_request": "Purchase request",
+  "web.webhookLog.record.purchase_order": "Purchase order",
+  "web.webhookLog.record.report_run": "Report",
+  "web.webhookLog.record.sync_conflict": "Conflict",
+  "web.webhookLog.record.agent": "Agent",
+  "web.webhookLog.record.agent_proposal": "Agent proposal",
+  "web.webhookLog.record.agent_grant": "Agent access",
+  "web.webhookLog.record.site": "Site",
+  "web.webhookLog.record.home_default": "Home default",
+  "web.webhookLog.record.part_stock_alert": "Stock alert",
+  "web.webhookLog.record.part_transfer_site": "Part transfer",
+  "web.webhookLog.openRecord": "Open {record}",
+  "web.webhookLog.result.accepted": "Accepted",
+  "web.webhookLog.result.retry": "Trying again",
+  "web.webhookLog.result.waiting": "Waiting to be sent",
+  "web.webhookLog.result.failed": "Failed",
+  "web.webhookLog.result.skipped": "Skipped",
+  "web.webhookLog.answered": "Answered {status}.",
+  "web.webhookLog.noAnswer": "No answer.",
+  "web.webhookLog.triedTimes": {
+    one: "Tried {count} time.",
+    other: "Tried {count} times.",
+  },
+  "web.webhookLog.skipped.paused": "Webhook was paused",
+  "web.webhookLog.skipped.workspace": "Workspace was read-only",
+  "web.webhookLog.skipped.off": "Webhook was switched off",
+  "web.webhookLog.skipped.removed": "Webhook was removed",
+  "web.webhookLog.skipped.no_access":
+    "What the webhook runs as may not see this",
+  "web.webhookLog.skipped.unsubscribed":
+    "Webhook no longer asks for this event",
+  "web.webhookLog.skipped.changed": "Webhook changed while this was being sent",
+  "web.webhookLog.skipped.secret": "Webhook’s signing secret couldn’t be used",
+  "web.webhookLog.skipped.other": "Hum didn’t send it",
+  "web.webhookLog.refusal.https_required":
+    "Use an address that starts with https://.",
+  "web.webhookLog.refusal.expired":
+    "This address’s certificate has expired. Renew it there, then save again.",
+  "web.webhookLog.refusal.not_yet_valid":
+    "This address’s certificate isn’t valid yet. Replace it there, then save again.",
+  "web.webhookLog.refusal.wrong_name":
+    "This address’s certificate is for another address. Replace it there, then save again.",
+  "web.webhookLog.refusal.untrusted":
+    "This address’s certificate isn’t trusted. Replace it there, then save again.",
+  "web.webhookLog.refusal.private_cloud":
+    "This address is inside a private network. Hum Cloud can only reach public ones.",
+  "web.webhookLog.refusal.private_self_host":
+    "This address is inside your own network. You can allow that under Private addresses.",
+  "web.webhookLog.refusal.cloud_internal":
+    "Hum never sends here. This address belongs to the machine Hum runs on.",
+  "web.webhookLog.refusal.not_found":
+    "Hum can’t find this address. Check the spelling.",
+  "web.webhookLog.refusal.too_large": "This event was too large to send.",
+  "web.webhookLog.refusal.other": "Hum can’t send to this address.",
+  "web.webhookLog.filter.allResults": "All results",
+  "web.webhookLog.filter.allWebhooks": "All webhooks",
+  "web.webhookLog.emptyTitle": "No webhook deliveries in the last 30 days",
+  "web.webhookLog.emptyBody":
+    "Events Hum sends to a webhook from {site} show here for 30 days, then are removed.",
+  "web.webhookLog.noMatches": "No deliveries match these filters.",
+  "web.webhookLog.failedTitle": "Couldn’t load the webhook delivery log",
+  "web.webhookLog.loading": "Loading the webhook delivery log",
+  "web.webhookLog.offline":
+    "No connection. Showing what was loaded at {time}. Filters, Refresh, older entries and sending again need a connection.",
+  "web.webhookLog.olderRemoved": "Older entries were removed after 30 days.",
+  "web.webhookLog.refusedTitle":
+    "Only an Admin at {site} can read webhook deliveries.",
+  "web.webhookLog.chosen": "{count} chosen",
+  "web.webhookLog.clearChosen": "Clear",
+  "web.webhookLog.sendAgain": "Send again",
+  "web.webhookLog.sendCount": "Send {count} again",
+  "web.webhookLog.sending": "Sending…",
+  "web.webhookLog.confirmTitle": "Send {count} deliveries again?",
+  "web.webhookLog.confirmBody": "They may arrive in any order.",
+  "web.webhookLog.cancel": "Cancel",
+  "web.webhookLog.wait.offline": "Sending again needs a connection.",
+  "web.webhookLog.wait.readOnly":
+    "This workspace is read-only, so webhooks send nothing.",
+  "web.webhookLog.wait.paused": "{name} is paused. Resume it first.",
+  "web.webhookLog.wait.failures": "{name} is switched off. Switch it on first.",
+  "web.webhookLog.wait.restore":
+    "Switch {name} on with its new signing secret first.",
+  "web.webhookLog.wait.tooMany":
+    "Hum sends {max} at a time. Choose {max} or fewer.",
+  "web.webhookLog.wait.unsettled":
+    "Hum hasn’t settled the last send yet. Finish that one first.",
+  "web.webhookLog.sent": {
+    one: "{count} delivery was sent again.",
+    other: "{count} deliveries were sent again.",
+  },
+  "web.webhookLog.alreadySent": {
+    one: "{count} delivery had already been sent again. Hum didn’t send it twice.",
+    other:
+      "{count} deliveries had already been sent again. Hum didn’t send them twice.",
+  },
+  "web.webhookLog.sentAccepted": {
+    one: "{count} was accepted.",
+    other: "{count} were accepted.",
+  },
+  "web.webhookLog.sentNotAccepted": {
+    one: "{count} wasn’t accepted.",
+    other: "{count} weren’t accepted.",
+  },
+  "web.webhookLog.sentUnread": {
+    one: "{count} result couldn’t be loaded. Refresh to see it.",
+    other: "{count} results couldn’t be loaded. Refresh to see them.",
+  },
+  "web.webhookLog.notSent": {
+    one: "{count} wasn’t sent. Its webhook may have changed, or a try was already on its way.",
+    other:
+      "{count} weren’t sent. Their webhook may have changed, or a try was already on its way.",
+  },
+  "web.webhookLog.noReply": {
+    one: "Hum didn’t answer, so {count} delivery may or may not have been sent again. Trying again won’t send it twice.",
+    other:
+      "Hum didn’t answer, so {count} deliveries may or may not have been sent again. Trying again won’t send them twice.",
+  },
+  "web.webhookLog.unfinished": {
+    one: "Hum is still sending {count} delivery, or stopped part way. Check again in a minute. If this stays, look at its tries before you send it again.",
+    other:
+      "Hum is still sending {count} deliveries, or stopped part way. Check again in a minute. If this stays, look at their tries before you send them again.",
+  },
+  "web.webhookLog.checkAgain": "Check again",
+  "web.webhookLog.checked": "I’ve looked at the tries",
+  "web.webhookLog.refused.gone":
+    "Nothing was sent. A delivery is no longer in the log, or its webhook was removed. Refresh, then choose again.",
+  "web.webhookLog.refused.off":
+    "Nothing was sent. A webhook is paused or switched off.",
+  "web.webhookLog.refused.readOnly":
+    "Nothing was sent. This workspace is read-only, so webhooks send nothing.",
+  "web.webhookLog.refused.other": "Nothing was sent. Try again in a minute.",
+  "web.webhookLog.dismiss": "Dismiss",
+  "web.webhookLog.involved": "Deliveries to look at",
+  "web.webhookLog.happened": "Happened {happened}. Reached Hum {reached}.",
+  "web.webhookLog.deliveryId": "Delivery ID",
+  "web.webhookLog.copyId": "Copy",
+  "web.webhookLog.tries": "Tries",
+  "web.webhookLog.noTries": "Not tried yet.",
+  "web.webhookLog.try": "Sent, {time}",
+  "web.webhookLog.tryBy": "Sent again by {name}, {time}",
+  "web.webhookLog.tryByHand": "Sent again by hand, {time}",
+  "web.webhookLog.nextTry": "Next try {time}.",
+  "web.webhookLog.detailGone":
+    "This delivery is no longer in the log. Entries are removed after 30 days.",
+  "web.webhookLog.detailFailed": "Couldn’t load this delivery’s tries.",
+  "web.webhookLog.detailLoading": "Loading this delivery’s tries",
   "web.deliveryLog.title": "Delivery log",
   "web.deliveryLog.openLog": "Open log",
   "web.deliveryLog.manage": "Manage",
