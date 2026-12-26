@@ -995,9 +995,12 @@ describe("sent again", () => {
     const got = await at.draft();
     const body = confirmed(got);
     decided(await at.decide(body));
+    const { id: _, ...content } = body.rule;
+    const twin = await at.add(at.planner, at.site, content);
     const before = await at.written();
     const taken = { error: "draft_decided" };
     for (const other of [
+      { ...body, rule: { ...content, id: twin } },
       { proof: got.proof, rule: null },
       { ...body, rule: { ...body.rule, id: randomUUID() } },
       { ...body, rule: { ...body.rule, name: "Another name" } },
@@ -1007,7 +1010,7 @@ describe("sent again", () => {
     decided(await at.decide({ proof: rejected.proof, rule: null }));
     is(await at.decide(confirmed(rejected)), 409, taken);
     assert.equal(await at.written(), before + 2);
-    assert.equal((await at.list()).rules.length, 1);
+    assert.equal((await at.list()).rules.length, 2);
   });
 
   it("answers for a rule edited or removed since, and doesn't bring it back", async () => {
