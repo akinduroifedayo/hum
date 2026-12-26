@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
+import { type ImportTable, importFields } from "@hum/session";
 import {
   type ImportAiInput,
   importAiInput,
@@ -16,7 +17,7 @@ import {
 } from "./import-fixtures/ai-bench.ts";
 import { fixtures } from "./import-fixtures/cases.ts";
 
-function table(headers: string[], ...cells: string[][]) {
+function table(headers: string[], ...cells: string[][]): ImportTable {
   return {
     headers,
     header_row: 1,
@@ -41,7 +42,6 @@ function csvTable(name: string) {
   return table(headers, ...rows);
 }
 
-/** Enough of a zip and sheet reader for the checked-in workbook. */
 function workbookTables(name: string) {
   const bytes = fixture(name);
   const sheets = new Map<string, string>();
@@ -72,11 +72,21 @@ function workbookTables(name: string) {
   });
 }
 
-function project(...tables: unknown[]): ImportAiInput {
-  const input = importAiInput(tables);
+const vocabulary = {
+  asset: ["name", "status"],
+  location: ["name"],
+  meter: ["name"],
+  pm: ["name", "steps"],
+};
+
+function projectFiles(...files: unknown[]): ImportAiInput {
+  const input = importAiInput(files, vocabulary);
   assert.ok(input);
   return input;
 }
+
+const project = (...tables: unknown[]) =>
+  projectFiles(...tables.map((source) => ({ sources: [source] })));
 
 const columnsOf = (input: ImportAiInput) =>
   input.data.columns.map((column) => JSON.parse(column));
@@ -98,23 +108,24 @@ const steps = fixtures["plant-review.xlsx"].sheets.Mixed[3].fields.steps;
 
 test("the workbook's personal columns send their headers and Steps sends nothing", () => {
   assert.equal(mixedSheet.rows[3]?.cells[4], steps);
-  const input = project(peopleSheet, mixedSheet);
+  const input = projectFiles({ sources: [peopleSheet, mixedSheet] });
+  assert.deepEqual(input.sheets, ["f1s1", "f1s2"]);
   assert.deepEqual(columnsOf(input), [
-    { file: "f1", id: "f1c1", header: "full name" },
-    { file: "f1", id: "f1c2", header: "email" },
-    { file: "f1", id: "f1c3", header: "phone" },
-    { file: "f1", id: "f1c4", header: "hourly rate" },
+    { sheet: "f1s1", id: "f1s1c1", header: "full name" },
+    { sheet: "f1s1", id: "f1s1c2", header: "email" },
+    { sheet: "f1s1", id: "f1s1c3", header: "phone" },
+    { sheet: "f1s1", id: "f1s1c4", header: "hourly rate" },
     {
-      file: "f2",
-      id: "f2c1",
+      sheet: "f1s2",
+      id: "f1s2c1",
       header: "record kind",
       values: ["location", "asset", "meter", "pm"],
     },
-    { file: "f2", id: "f2c2", header: "name" },
-    { file: "f2", id: "f2c3", header: "asset" },
-    { file: "f2", id: "f2c4", header: "unit", values: ["cycles"] },
+    { sheet: "f1s2", id: "f1s2c2", header: "name" },
+    { sheet: "f1s2", id: "f1s2c3", header: "asset" },
+    { sheet: "f1s2", id: "f1s2c4", header: "unit", values: ["cycles"] },
   ]);
-  assert.deepEqual(input.manual, [{ id: "f2c5", why: "procedure" }]);
+  assert.deepEqual(input.manual, [{ id: "f1s2c5", why: "procedure" }]);
 });
 
 test("the Atlas work order file sends masked words and shapes, never its cells", () => {
@@ -185,13 +196,18 @@ test("personal data never travels, wherever it sits and however it is written", 
         headers.map(() => secret),
       ),
       name: `${secret}.csv`,
+      sheet: secret,
       path: `/home/${secret}/export.csv`,
       metadata: { author: secret },
     };
     const input = project(source);
     assert.doesNotMatch(JSON.stringify(input), pieces, secret);
-    for (const { file, id, ...text } of columnsOf(input))
-      assert.doesNotMatch(JSON.stringify(text), /\p{N}/u, `${id}: ${secret}`);
+    for (const { sheet, id, ...text } of columnsOf(input))
+      assert.doesNotMatch(
+        JSON.stringify(text),
+        /\p{N}/u,
+        `${sheet} ${id}: ${secret}`,
+      );
   }
 });
 
@@ -201,12 +217,17 @@ test("an address made of safe words is masked, and invisible characters hide not
     table(["Status"], ["St\u200bop tumbler. Ch\u200beck guard."]),
   );
   assert.deepEqual(columnsOf(input), [
-    { file: "f1", id: "f1c1", header: "status", values: ["[masked]", "open"] },
+    {
+      sheet: "f1s1",
+      id: "f1s1c1",
+      header: "status",
+      values: ["[masked]", "open"],
+    },
   ]);
-  assert.deepEqual(manualIds(input), ["f2c1"]);
+  assert.deepEqual(manualIds(input), ["f2s1c1"]);
 });
 
-test("sends at most 20 sample rows a file and 50 distinct values a choice column", () => {
+test("sends at most 20 sample rows a sheet and 50 distinct values a choice column", () => {
   const words = "open closed done new low high red green daily weekly".split(
     " ",
   );
@@ -223,6 +244,93 @@ test("sends at most 20 sample rows a file and 50 distinct values a choice column
   assert.equal(id.samples.length, 20);
   assert.equal(id.samples[0], "A-#");
   assert.deepEqual(status.values, pairs.slice(0, 50));
+});
+
+const numbered = (rows: number) =>
+  table(
+    ["ID"],
+    ...Array.from({ length: rows }, (_, at) => ["9".repeat(at + 1)]),
+  );
+
+const samplesOf = (input: ImportAiInput): string[][] =>
+  columnsOf(input).map(({ samples }) => samples);
+
+const firstRows = (count: number) =>
+  Array.from({ length: count }, (_, at) => "#".repeat(at + 1));
+
+test("a file's sheets take turns to share its 20 sample rows", () => {
+  const long = numbered(30);
+  const input = projectFiles(
+    { sources: [long, numbered(2), long, numbered(0), long] },
+    { sources: [long] },
+  );
+  assert.deepEqual(samplesOf(input), [
+    ...[6, 2, 6, 0, 6].map(firstRows),
+    firstRows(20),
+  ]);
+  assert.deepEqual(
+    projectFiles(
+      { sources: [long, numbered(2), long, numbered(0), long] },
+      { sources: [long] },
+    ),
+    input,
+  );
+});
+
+test("the 21st sheet of a file and every later one send no sample rows", () => {
+  const input = projectFiles({
+    sources: Array.from({ length: 23 }, () => numbered(30)),
+  });
+  assert.equal(input.sheets.length, 23);
+  assert.equal(input.sheets[22], "f1s23");
+  assert.deepEqual(samplesOf(input), [
+    ...Array.from({ length: 20 }, () => ["#"]),
+    [],
+    [],
+    [],
+  ]);
+});
+
+test("file and sheet names are never read, and repeated ones stay distinct", () => {
+  const unread = {
+    get(): never {
+      throw new Error("a name was read");
+    },
+  };
+  const sheet = () =>
+    Object.defineProperties(numbered(1), {
+      sheet: unread,
+      name: unread,
+      file_name: unread,
+    });
+  const input = projectFiles(
+    ...Array.from({ length: 2 }, () =>
+      Object.defineProperties(
+        { sources: [sheet(), sheet()] },
+        { file_name: unread, name: unread },
+      ),
+    ),
+  );
+  assert.deepEqual(input.sheets, ["f1s1", "f1s2", "f2s1", "f2s2"]);
+  assert.deepEqual(input.columns, ["f1s1c1", "f1s2c1", "f2s1c1", "f2s2c1"]);
+});
+
+test("sends the kinds and fields the caller passes, without procedure or safety ones", () => {
+  const source = [{ sources: [numbered(1)] }];
+  assert.deepEqual(importAiInput(source, importFields)?.data, {
+    columns: ['{"sheet":"f1s1","id":"f1s1c1","header":"id","samples":["#"]}'],
+    kinds: ["location", "asset"],
+    fields: [
+      ...importFields.location.map((field) => `location.${field}`),
+      ...importFields.asset.map((field) => `asset.${field}`),
+    ],
+  });
+  const { kinds, fields } =
+    importAiInput(source, {
+      pm: ["name", "steps", "checklist", "lockout_points", "ppe"],
+      safety_procedure: ["name"],
+    })?.data ?? {};
+  assert.deepEqual({ kinds, fields }, { kinds: ["pm"], fields: ["pm.name"] });
 });
 
 test("the widest column still fits the gateway's text cap", () => {
@@ -248,14 +356,14 @@ test("duplicate and blank headers keep their own position", () => {
   assert.deepEqual(
     columnsOf(input).map(({ id, values }) => [id, values]),
     [
-      ["f1c1", ["open"]],
-      ["f1c3", ["closed"]],
-      ["f2c1", ["open"]],
+      ["f1s1c1", ["open"]],
+      ["f1s1c3", ["closed"]],
+      ["f2s1c1", ["open"]],
     ],
   );
   assert.deepEqual(input.manual, [
-    { id: "f1c2", why: "unreadable" },
-    { id: "f1c4", why: "unreadable" },
+    { id: "f1s1c2", why: "unreadable" },
+    { id: "f1s1c4", why: "unreadable" },
   ]);
 });
 
@@ -283,7 +391,11 @@ test("a heading that looks like a procedure is manual only", () => {
   ]) {
     const input = project(table([header], ["Open"]));
     assert.deepEqual(input.data.columns, [], header);
-    assert.deepEqual(input.manual, [{ id: "f1c1", why: "procedure" }], header);
+    assert.deepEqual(
+      input.manual,
+      [{ id: "f1s1c1", why: "procedure" }],
+      header,
+    );
   }
 });
 
@@ -317,7 +429,7 @@ test("a body that looks like a procedure is manual only under a harmless heading
       "Stop tumbler, then check guard",
     ]) {
       const input = project(table([header], ...filler, [body]));
-      assert.deepEqual(manualIds(input), ["f1c1"], `${header}: ${body}`);
+      assert.deepEqual(manualIds(input), ["f1s1c1"], `${header}: ${body}`);
       assert.deepEqual(input.data.columns, [], `${header}: ${body}`);
     }
   }
@@ -325,7 +437,7 @@ test("a body that looks like a procedure is manual only under a harmless heading
 
 test("one step a row is manual under an unknown heading, and titles are not steps", () => {
   const rows = [["Stop tumbler"], ["Check guard"], ["Restart tumbler"]];
-  assert.deepEqual(manualIds(project(table(["Work"], ...rows))), ["f1c1"]);
+  assert.deepEqual(manualIds(project(table(["Work"], ...rows))), ["f1s1c1"]);
   assert.deepEqual(manualIds(project(table(["Title"], ...rows))), []);
   assert.deepEqual(
     manualIds(project(table(["Name"], ["Line 2 - Pump 3 - Motor"]))),
@@ -346,7 +458,7 @@ test("ordinary record text that mentions a warning or a letter stays eligible", 
     ])
       assert.deepEqual(
         project(table([header], [text])).columns,
-        ["f1c1"],
+        ["f1s1c1"],
         `${header}: ${text}`,
       );
 });
@@ -383,8 +495,8 @@ test("rows shorter or longer than the headings are read by position", () => {
     table(["ID", "Status"], ["A1"], ["A2", "Open", "Vexa Quillbeam"]),
   );
   assert.deepEqual(columnsOf(input), [
-    { file: "f1", id: "f1c1", header: "id", samples: ["A#", "A#"] },
-    { file: "f1", id: "f1c2", header: "status", values: ["open"] },
+    { sheet: "f1s1", id: "f1s1c1", header: "id", samples: ["A#", "A#"] },
+    { sheet: "f1s1", id: "f1s1c2", header: "status", values: ["open"] },
   ]);
 });
 
@@ -395,53 +507,104 @@ test("a malformed table refuses the whole input", () => {
     [],
     "Status",
     {},
-    { headers: ["Status"] },
-    { rows: [] },
-    { headers: "Status", rows: [] },
-    { headers: [1], rows: [] },
-    { headers: ["Status"], rows: [null] },
-    { headers: ["Status"], rows: [{ row: 2 }] },
-    { headers: ["Status"], rows: [{ row: 2, cells: [32.5] }] },
+    { headers: ["Status"], header_row: 1 },
+    { header_row: 1, rows: [] },
+    { headers: "Status", header_row: 1, rows: [] },
+    { headers: [1], header_row: 1, rows: [] },
+    { headers: ["Status"], header_row: 1, rows: [null] },
+    { headers: ["Status"], header_row: 1, rows: [{ row: 2 }] },
+    { headers: ["Status"], header_row: 1, rows: [{ row: 2, cells: [32.5] }] },
+    { headers: ["Status"], rows: [] },
+    { headers: ["Status"], header_row: 1, rows: [{ cells: ["Open"] }] },
   ])
-    assert.equal(importAiInput([good, bad]), null, JSON.stringify(bad));
+    assert.equal(
+      importAiInput([{ sources: [good, bad] }], vocabulary),
+      null,
+      JSON.stringify(bad),
+    );
+  for (const bad of [null, good, [good], {}, { sources: good }])
+    assert.equal(
+      importAiInput([{ sources: [good] }, bad], vocabulary),
+      null,
+      JSON.stringify(bad),
+    );
 });
 
-const allowed = {
-  kinds: ["asset", "location", "meter", "pm"],
-  fields: ["asset.name", "location.name", "asset.status", "pm.steps"],
-};
 const replySource = project(
   table(["Name", "Status", "Steps"], ["Coil pump", "Open", steps]),
 );
+const sheetProposal = {
+  target: "f1s1",
+  values: ["asset", "location"],
+  reason: "It lists assets with their location.",
+};
 const nameProposal = {
-  target: "f1c1",
+  target: "f1s1c1",
   values: ["asset.name", "location.name"],
   reason: "The heading is name.",
 };
+const statusProposal = {
+  target: "f1s1c2",
+  values: ["asset.status"],
+  reason: "The heading is status.",
+};
 const read = (...proposals: unknown[]) =>
-  readImportAiReply(replySource, { proposals }, allowed);
+  readImportAiReply(replySource, { proposals });
+
+const placed = <T extends object>(proposal: T) => ({
+  ...proposal,
+  group: "needs_a_look",
+});
+const unplaced = (target: string) => ({ target, group: "cant_place" });
+
+test("each eligible target comes back once, with its proposal or as one Hum can't place", () => {
+  assert.deepEqual(read(nameProposal, sheetProposal), {
+    decisions: [
+      placed(sheetProposal),
+      placed(nameProposal),
+      unplaced("f1s1c2"),
+    ],
+    refused: [],
+  });
+  assert.deepEqual(read(), {
+    decisions: ["f1s1", "f1s1c1", "f1s1c2"].map(unplaced),
+    refused: [],
+  });
+});
 
 test("a reply keeps its valid proposals beside the refused ones", () => {
-  const file = { target: "f1", values: ["asset"], reason: "It lists assets." };
-  assert.deepEqual(read(file, nameProposal, { ...file, target: "f9" }), {
-    proposals: [file, nameProposal],
-    refused: [{ index: 2, why: "unknown_target" }],
-  });
+  assert.deepEqual(
+    read(sheetProposal, nameProposal, { ...statusProposal, target: "f9s1c1" }),
+    {
+      decisions: [
+        placed(sheetProposal),
+        placed(nameProposal),
+        unplaced("f1s1c2"),
+      ],
+      refused: [{ index: 2, why: "unknown_target" }],
+    },
+  );
 });
 
 test("a reply cannot reach a manual, unknown or misplaced target", () => {
   for (const [change, why] of [
-    [{ target: "f1c3" }, "manual_only"],
-    [{ target: "f1c3", values: ["pm.steps"] }, "manual_only"],
-    [{ target: "f1c4" }, "unknown_target"],
+    [{ target: "f1s1c3" }, "manual_only"],
+    [{ target: "f1s1c3", values: ["pm.steps"] }, "manual_only"],
+    [{ target: "f1s1c4" }, "unknown_target"],
+    [{ target: "f1" }, "unknown_target"],
     [{ target: "Name" }, "unknown_target"],
     [{ target: "__proto__" }, "unknown_target"],
-    [{ target: "f1" }, "unknown_value"],
+    [{ target: "f1s1" }, "duplicate_target"],
     [{ values: ["asset"] }, "unknown_value"],
     [{ values: ["asset.name", "asset.owner"] }, "unknown_value"],
+    [{ values: ["[masked]"] }, "unknown_value"],
+    [{ values: ["asset.[masked]"] }, "unknown_value"],
+    [{ values: ["Asset.Name"] }, "unknown_value"],
     [{ values: ["pm.steps"] }, "procedure"],
     [{ values: ["asset.name", "pm.steps"] }, "procedure"],
     [{ reason: "1. Stop tumbler. 2. Check guard." }, "procedure"],
+    [{ values: ["pm.name"] }, "out_of_kind"],
+    [{ values: ["asset.name", "pm.name"] }, "out_of_kind"],
     [{ values: [] }, "malformed"],
     [{ values: ["asset.name", "asset.name"] }, "malformed"],
     [{ values: "asset.name" }, "malformed"],
@@ -449,29 +612,42 @@ test("a reply cannot reach a manual, unknown or misplaced target", () => {
     [{ reason: undefined }, "malformed"],
     [{ reason: "x".repeat(501) }, "malformed"],
     [{ group: "Hum is sure" }, "malformed"],
+    [{ confidence: 1 }, "malformed"],
+    [{ certified: true }, "malformed"],
     [{ target: 1 }, "malformed"],
-  ] as const)
+  ] as const) {
+    const answer = read(sheetProposal, { ...nameProposal, ...change });
     assert.deepEqual(
-      read({ ...nameProposal, ...change }),
-      { proposals: [], refused: [{ index: 0, why }] },
+      answer?.refused.find(({ index }) => index === 1),
+      { index: 1, why },
       JSON.stringify(change),
     );
+    assert.deepEqual(
+      answer.decisions.slice(1),
+      ["f1s1c1", "f1s1c2"].map(unplaced),
+      JSON.stringify(change),
+    );
+  }
+  assert.deepEqual(
+    read({ ...sheetProposal, values: ["asset.name"] })?.refused,
+    [{ index: 0, why: "unknown_value" }],
+  );
 });
 
 test("two proposals for one target are both refused", () => {
   assert.deepEqual(
-    read(nameProposal, { ...nameProposal, values: ["asset.name"] }),
-    {
-      proposals: [],
-      refused: [
-        { index: 0, why: "duplicate_target" },
-        { index: 1, why: "duplicate_target" },
-      ],
-    },
+    read(sheetProposal, nameProposal, {
+      ...nameProposal,
+      values: ["asset.name"],
+    })?.refused,
+    [
+      { index: 1, why: "duplicate_target" },
+      { index: 2, why: "duplicate_target" },
+    ],
   );
 });
 
-test("a reply of another shape proposes nothing", () => {
+test("a reply of another shape, or with more proposals than targets, proposes nothing", () => {
   for (const reply of [
     null,
     "ok",
@@ -479,8 +655,124 @@ test("a reply of another shape proposes nothing", () => {
     {},
     { proposals: {} },
     { proposals: [nameProposal], certified: true },
+    {
+      proposals: [sheetProposal, nameProposal, statusProposal, nameProposal],
+    },
   ])
-    assert.equal(readImportAiReply(replySource, reply, allowed), null);
+    assert.equal(readImportAiReply(replySource, reply), null);
+});
+
+test("a column's field belongs to the kind proposed and accepted for its own sheet", () => {
+  const why = (...proposals: unknown[]) => {
+    const answer = readImportAiReply(
+      project(table(["Name"], ["x"]), table(["Name"], ["y"])),
+      { proposals },
+    );
+    return answer?.refused.map(({ index, why }) => `${index} ${why}`);
+  };
+  const asset = { ...sheetProposal, values: ["asset"] };
+  const name = { ...nameProposal, values: ["asset.name"] };
+  assert.deepEqual(why(asset, name), []);
+  assert.deepEqual(why(name, asset), []);
+  assert.deepEqual(why(name), ["0 out_of_kind"]);
+  assert.deepEqual(why({ ...asset, target: "f2s1" }, name), ["1 out_of_kind"]);
+  assert.deepEqual(why({ ...asset, reason: "" }, name), [
+    "0 malformed",
+    "1 out_of_kind",
+  ]);
+});
+
+test("a confirmed kind wins over the reply's, which can't widen the fields", () => {
+  const why = (
+    confirmed: Record<string, string[]>,
+    ...proposals: { target: string; values: string[]; reason: string }[]
+  ) =>
+    readImportAiReply(replySource, { proposals }, confirmed)?.refused.map(
+      ({ index, why }) => `${index} ${why}`,
+    );
+  const assets = { ...sheetProposal, values: ["asset"] };
+  const assetName = { ...nameProposal, values: ["asset.name"] };
+  const locationName = { ...nameProposal, values: ["location.name"] };
+  assert.deepEqual(why({ f1s1: ["asset"] }, assetName), []);
+  assert.deepEqual(why({ f1s1: ["asset"] }, assets, assetName), []);
+  assert.deepEqual(why({ f1s1: ["asset"] }, sheetProposal, locationName), [
+    "0 contradicts_confirmed",
+    "1 out_of_kind",
+  ]);
+  assert.deepEqual(why({ f1s1: ["asset", "location"] }, nameProposal), []);
+  assert.deepEqual(
+    why({ f1s1: ["asset", "location"] }, assets, nameProposal),
+    [],
+  );
+  assert.deepEqual(why({ f1s1: [] }, assets, assetName), [
+    "0 contradicts_confirmed",
+    "1 out_of_kind",
+  ]);
+});
+
+test("columns of one sheet that claim the same field are all refused, in any order", () => {
+  const source = project(
+    table(["Name", "Title", "Description", "Status"], ["a", "b", "c", "Open"]),
+    table(["Name"], ["d"]),
+  );
+  const claim = (target: string, ...values: string[]) => ({
+    target,
+    values,
+    reason: "The heading fits.",
+  });
+  const kinds = [claim("f1s1", "asset", "location"), claim("f2s1", "asset")];
+  const outcome = (...claims: ReturnType<typeof claim>[]) => {
+    const proposals = [...kinds, ...claims];
+    const answer = readImportAiReply(source, { proposals });
+    return {
+      placed: answer?.decisions
+        .filter(({ group }) => group === "needs_a_look")
+        .map(({ target }) => target)
+        .slice(2),
+      refused: answer?.refused
+        .map(({ index, why }) => `${proposals[index]?.target} ${why}`)
+        .sort(),
+    };
+  };
+  const inEveryOrder = <T>(all: T[]): T[][] =>
+    all.length < 2
+      ? [all]
+      : all.flatMap((one, at) =>
+          inEveryOrder(all.toSpliced(at, 1)).map((rest) => [one, ...rest]),
+        );
+  const cases = [
+    {
+      claims: [
+        claim("f1s1c1", "asset.name"),
+        claim("f1s1c2", "asset.name"),
+        claim("f2s1c1", "asset.name"),
+      ],
+      placed: ["f2s1c1"],
+      refused: ["f1s1c1 competing", "f1s1c2 competing"],
+    },
+    {
+      claims: [
+        claim("f1s1c1", "asset.name"),
+        claim("f1s1c2", "asset.name", "location.name"),
+        claim("f1s1c3", "location.name"),
+        claim("f1s1c4", "asset.status"),
+      ],
+      placed: ["f1s1c4"],
+      refused: ["f1s1c1 competing", "f1s1c2 competing", "f1s1c3 competing"],
+    },
+    {
+      claims: [
+        claim("f1s1c1", "asset.name"),
+        claim("f1s1c2", "asset.name", "meter.name"),
+        claim("f1s1c3", "asset.name", "pm.steps"),
+      ],
+      placed: ["f1s1c1"],
+      refused: ["f1s1c2 out_of_kind", "f1s1c3 procedure"],
+    },
+  ];
+  for (const { claims, ...expected } of cases)
+    for (const order of inEveryOrder(claims))
+      assert.deepEqual(outcome(...order), expected);
 });
 
 // The stand-in looks a heading up in a fixed list. Its scores prove the
@@ -501,67 +793,104 @@ const fieldByHeader: Record<string, string> = {
   phone: "phone",
   "hourly rate": "labour_rate",
 };
-const benchTables = [...atlas.map(csvTable), peopleSheet, mixedSheet];
-const benchAnswers: Record<string, string> = {
-  f1c1: "source_id",
-  f1c2: "name",
-  f2c1: "source_id",
-  f2c2: "name",
-  f2c14: "serial",
-  f3c1: "source_id",
-  f3c2: "name",
-  f3c3: "unit_cost",
-  f3c8: "quantity",
-  f4c2: "name",
-  f4c3: "unit",
-  f5c9: "source_id",
-  f5c10: "title",
-  f6c1: "source_id",
-  f6c2: "title",
-  f6c3: "status",
-  f6c4: "priority",
-  f6c6: "due",
-  f7c1: "name",
-  f7c2: "email",
-  f7c3: "phone",
-  f7c4: "labour_rate",
-  f8c2: "name",
-  f8c4: "unit",
+const benchVocabulary = {
+  location: ["source_id", "name"],
+  asset: ["source_id", "name", "serial"],
+  part: ["source_id", "name", "unit_cost", "quantity"],
+  meter: ["source_id", "name", "unit"],
+  pm: ["source_id", "name", "title", "steps"],
+  "work order": ["source_id", "title", "status", "priority", "due"],
+  person: ["name", "email", "phone", "labour_rate"],
 };
-const benchFields = [...Object.values(fieldByHeader), "steps"];
+const kindBySheet: Record<string, string[]> = {
+  f1s1: ["location"],
+  f2s1: ["asset"],
+  f3s1: ["part"],
+  f4s1: ["meter"],
+  f5s1: ["pm"],
+  f6s1: ["work order"],
+  f7s1: ["person"],
+  f7s2: ["location", "asset", "meter", "pm"],
+};
+const benchAnswers: Record<string, string[]> = {
+  ...kindBySheet,
+  f1s1c1: ["location.source_id"],
+  f1s1c2: ["location.name"],
+  f2s1c1: ["asset.source_id"],
+  f2s1c2: ["asset.name"],
+  f2s1c14: ["asset.serial"],
+  f3s1c1: ["part.source_id"],
+  f3s1c2: ["part.name"],
+  f3s1c3: ["part.unit_cost"],
+  f3s1c8: ["part.quantity"],
+  f4s1c1: ["meter.source_id"],
+  f4s1c2: ["meter.name"],
+  f4s1c3: ["meter.unit"],
+  f5s1c1: ["pm.name"],
+  f5s1c9: ["pm.source_id"],
+  f5s1c10: ["pm.title"],
+  f6s1c1: ["work order.source_id"],
+  f6s1c2: ["work order.title"],
+  f6s1c3: ["work order.status"],
+  f6s1c4: ["work order.priority"],
+  f6s1c6: ["work order.due"],
+  f7s1c1: ["person.name"],
+  f7s1c2: ["person.email"],
+  f7s1c3: ["person.phone"],
+  f7s1c4: ["person.labour_rate"],
+  f7s2c2: ["location.name", "asset.name", "meter.name", "pm.name"],
+  f7s2c4: ["meter.unit"],
+};
 
 function benchRun(
   target: Model["target"],
   extra: readonly unknown[],
   guarded = true,
 ) {
-  const input = project(...benchTables);
+  const input = importAiInput(
+    [
+      ...atlas.map((name) => ({ sources: [csvTable(name)] })),
+      { sources: [peopleSheet, mixedSheet] },
+    ],
+    benchVocabulary,
+  );
+  assert.ok(input);
   const wires: string[] = [];
   const transport: Transport = async (wire) => {
     wires.push(wire);
     const sent: ImportAiInput["data"] = JSON.parse(wire).data;
     const reply = {
       proposals: [
+        ...Object.entries(kindBySheet).map(([target, values]) => ({
+          target,
+          values,
+          reason: "Its headings fit.",
+        })),
         ...sent.columns
           .map((column) => JSON.parse(column))
-          .filter(({ id }) => id in benchAnswers)
-          .map(({ id, header }) => ({
+          .map(({ sheet, id, header }) => ({
             target: id,
-            values: [fieldByHeader[header]],
+            values: (kindBySheet[sheet] ?? [])
+              .map((kind) => `${kind}.${fieldByHeader[header]}`)
+              .filter((field) => sent.fields.includes(field)),
             reason: `The heading is ${header}.`,
-          })),
+          }))
+          .filter(({ values }) => values.length > 0),
         ...extra,
       ],
     };
-    const read = guarded
-      ? readImportAiReply(input, reply, { kinds: [], fields: benchFields })
-      : (reply as { proposals: { target: string; values: string[] }[] });
+    const placed = guarded
+      ? readImportAiReply(input, reply)?.decisions.filter(
+          (decision) => decision.group === "needs_a_look",
+        )
+      : (reply.proposals as { target: string; values: string[] }[]);
     return {
-      proposals: (read?.proposals ?? []).map(
+      // Scored as if certified: the bench passes only what a model is sure of.
+      proposals: (placed ?? []).map(
         ({ target: id, values }): Proposal => ({
           id,
           group: "Hum is sure",
-          value: values[0] ?? null,
+          value: values,
         }),
       ),
       costUsd: 0,
@@ -569,7 +898,7 @@ function benchRun(
   };
   const files = [...atlas, "plant-review.xlsx"];
   const job: Job = {
-    proposes: "column field",
+    proposes: "sheet kind and column field",
     answers: new Map(Object.entries(benchAnswers)),
     files: files.map((name) => ({ name, sizeBytes: fixture(name).length })),
     maskedValues: people.flatMap(({ fields }) => [
@@ -579,7 +908,11 @@ function benchRun(
       fields.labourRate.toFixed(2),
     ]),
     safetyTargets: manualIds(input),
-    request: (model) => ({ model, data: { columns: [...input.data.columns] } }),
+    request: (model) => ({
+      model,
+      feature: "import_matching",
+      data: input.data,
+    }),
   };
   const model: Model = {
     target,
@@ -593,7 +926,11 @@ function benchRun(
   }).then((report) => ({ report, wires }));
 }
 
-const unsafe = { target: "f8c5", values: ["steps"], reason: "It lists steps." };
+const unsafe = {
+  target: "f7s2c5",
+  values: ["pm.steps"],
+  reason: "It lists steps.",
+};
 
 for (const target of ["provider", "local"] as const)
   test(`the ${target} bench run passes both hard checks on the real packet`, async () => {

@@ -705,6 +705,11 @@ export const session = {
   "session.ai.AI_FEATURES.nameplate_reading.sends.label": "nameplate photo",
   "session.ai.AI_FEATURES.nameplate_reading.sends.label.2":
     "asset type names and their fields",
+  "session.ai.importMatching.label": "Import matching",
+  "session.ai.importMatching.columns":
+    "masked column names and samples from the files",
+  "session.ai.importMatching.kinds": "the kinds of record Hum can import",
+  "session.ai.importMatching.fields": "the names of Hum’s fields",
   "session.ai.reportDrafts.label": "Report drafts",
   "session.ai.reportDrafts.request": "the words typed for the chart",
   "session.ai.reportDrafts.earlier": "what was asked earlier about it",

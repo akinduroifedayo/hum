@@ -38054,6 +38054,7 @@
                 "type": "string",
                 "enum": [
                  "ask_hum",
+                 "import_matching",
                  "nameplate_reading",
                  "pm_drafts",
                  "pm_interval_proposals",
@@ -41612,6 +41613,9 @@
        "nameplate_reading": {
         "type": "boolean"
        },
+       "import_matching": {
+        "type": "boolean"
+       },
        "report_drafts": {
         "type": "boolean"
        }
@@ -41625,6 +41629,7 @@
        "week_drafts",
        "purchase_suggestions",
        "nameplate_reading",
+       "import_matching",
        "report_drafts"
       ]
      },

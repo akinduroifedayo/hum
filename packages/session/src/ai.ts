@@ -17,6 +17,7 @@ export const aiFeatures = [
   "week_drafts",
   "purchase_suggestions",
   "nameplate_reading",
+  "import_matching",
   "report_drafts",
 ] as const;
 
@@ -209,6 +210,14 @@ export const AI_FEATURES: Record<
         field: "asset_types",
         label: t("session.ai.AI_FEATURES.nameplate_reading.sends.label.2"),
       },
+    ],
+  },
+  import_matching: {
+    label: t("session.ai.importMatching.label"),
+    sends: [
+      { field: "columns", label: t("session.ai.importMatching.columns") },
+      { field: "kinds", label: t("session.ai.importMatching.kinds") },
+      { field: "fields", label: t("session.ai.importMatching.fields") },
     ],
   },
   report_drafts: {

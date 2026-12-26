@@ -57,6 +57,9 @@ Sends parts used, stock levels, and open orders.
 Nameplate reading
 Sends nameplate photo and asset type names and their fields.
 [Nameplate reading] chosen
+Import matching
+Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+[Import matching] chosen
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 `,
@@ -241,6 +244,7 @@ PM interval proposals, On, Proposal card on the PM page, 4 of 6 proposals approv
 Week drafts, On
 Purchase suggestions, On
 Nameplate reading, On
+Import matching, On
 Report drafts, On
 Dallas Plant 02 · seen by Managers and Admins
 `,
@@ -2850,6 +2854,8 @@ Purchase suggestions
 [Purchase suggestions] dimmed
 Nameplate reading
 [Nameplate reading] dimmed
+Import matching
+[Import matching] dimmed
 Report drafts
 [Report drafts] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
@@ -2896,6 +2902,9 @@ Sends nothing while the provider is unavailable.
 Nameplate reading
 Sends nothing while the provider is unavailable.
 [Nameplate reading] chosen
+Import matching
+Sends nothing while the provider is unavailable.
+[Import matching] chosen
 Report drafts
 Sends nothing while the provider is unavailable.
 [Report drafts] chosen
@@ -2926,6 +2935,9 @@ Connect to load AI settings.
 `,
   "AI settings, signal lost": `
 (AI settings, no connection)
+Import matching
+Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+[Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
@@ -2940,6 +2952,9 @@ You no longer manage AI settings at Dallas Plant 02. Ask an Admin there if you n
 `,
   "AI settings, recordings not loaded": `
 (AI settings, no connection)
+Import matching
+Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+[Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
@@ -2999,6 +3014,9 @@ Sends parts used, stock levels, and open orders.
 Nameplate reading
 Sends nameplate photo and asset type names and their fields.
 [Nameplate reading] chosen
+Import matching
+Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+[Import matching] chosen
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen
@@ -3009,6 +3027,9 @@ Dallas Plant 02 · seen by Managers and Admins
 `,
   "AI settings, a feature not saved": `
 (AI settings, no connection)
+Import matching
+Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+[Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
@@ -3048,6 +3069,8 @@ Purchase suggestions
 [Purchase suggestions] dimmed
 Nameplate reading
 [Nameplate reading] dimmed
+Import matching
+[Import matching] dimmed
 Report drafts
 [Report drafts] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
@@ -3057,6 +3080,9 @@ Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers 
 `,
   "AI settings, changed by someone else": `
 (AI settings, no connection)
+Import matching
+Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+[Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
@@ -3113,6 +3139,9 @@ Recording settings saved for Dallas Plant 02.
 `,
   "AI settings, days not saved": `
 (AI settings, no connection)
+Import matching
+Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+[Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed

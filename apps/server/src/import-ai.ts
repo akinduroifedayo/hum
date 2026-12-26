@@ -1,0 +1,133 @@
+import type { Pool } from "pg";
+import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import type { AiGateway } from "./ai.ts";
+import {
+  type ConfirmedKinds,
+  fitsConfirmedKinds,
+  type ImportAiDecision,
+  type ImportAiFile,
+  type ImportAiInput,
+  type ImportAiVocabulary,
+  importAiInput,
+  type RefusedImportAiProposal,
+  readImportAiReply,
+} from "./import-ai-input.ts";
+
+/** Shorter than the gateway's own limit, so Hum can tell a slow provider from one it can't reach. */
+const REPLY_LIMIT_MS = 55_000;
+
+export type ImportMatches =
+  | {
+      outcome: "proposals";
+      /** Every sheet and column sent, once each. */
+      decisions: ImportAiDecision[];
+      /** Columns kept from the AI. A person maps them. */
+      manual: ImportAiInput["manual"];
+      refused: RefusedImportAiProposal[];
+    }
+  /** Nothing was sent, and trying again won't change that. */
+  | { outcome: "by_hand"; why: "ai_off" | "nothing_to_send" | "malformed" }
+  /** No usable answer. The person tries again or goes on by hand. */
+  | {
+      outcome: "try_again";
+      why:
+        | "unavailable"
+        | "unreachable"
+        | "timed_out"
+        | "cancelled"
+        | "bad_status"
+        | "unreadable_reply";
+    }
+  /** `bad_request`: `confirmed` names a sheet or kind that isn't there. */
+  | { error: "not_found" | "role_refused" | "bad_request" };
+
+async function refusal(
+  pool: Pool,
+  person: string,
+  site: string,
+): Promise<{ error: "not_found" | "role_refused" } | null> {
+  const visible = await pool.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [person, site],
+  );
+  if (!visible.rowCount) return { error: "not_found" };
+  const held = await rolesAt(pool, person, site);
+  return mayDo(held, "importRecords") ? null : { error: "role_refused" };
+}
+
+/**
+ * Asks the site's AI which kinds of record each sheet holds and which field
+ * each column fills (Import rule 23). It saves nothing and assigns nothing: a
+ * person decides each one. README's "Connect AI" documents the protocol.
+ */
+export async function proposeImportMatches(
+  {
+    pool,
+    gateway,
+    limitMs = REPLY_LIMIT_MS,
+  }: { pool: Pool; gateway: AiGateway; limitMs?: number },
+  {
+    person,
+    site,
+    files,
+    vocabulary,
+    confirmed = {},
+    signal,
+  }: {
+    person: string;
+    site: string;
+    files: readonly ImportAiFile[];
+    vocabulary: ImportAiVocabulary;
+    confirmed?: ConfirmedKinds;
+    signal?: AbortSignal;
+  },
+): Promise<ImportMatches> {
+  const refused = await refusal(pool, person, site);
+  if (refused) return refused;
+  const input = importAiInput(files, vocabulary);
+  if (!input) return { outcome: "by_hand", why: "malformed" };
+  if (!fitsConfirmedKinds(files, vocabulary, confirmed))
+    return { error: "bad_request" };
+  if (input.columns.length === 0 || input.data.kinds.length === 0)
+    return { outcome: "by_hand", why: "nothing_to_send" };
+
+  const limit = AbortSignal.timeout(limitMs);
+  const answer = await gateway.send(
+    site,
+    "import_matching",
+    input.data,
+    signal ? AbortSignal.any([signal, limit]) : limit,
+  );
+  const stopped = signal?.aborted
+    ? "cancelled"
+    : limit.aborted
+      ? "timed_out"
+      : null;
+  const lost = await refusal(pool, person, site);
+  if (lost) return lost;
+
+  if (!answer.sent)
+    switch (answer.reason) {
+      case "site_missing":
+        return { error: "not_found" };
+      case "site_off":
+      case "feature_off":
+        return { outcome: "by_hand", why: "ai_off" };
+      case "refused_field":
+        return { outcome: "by_hand", why: "malformed" };
+      case "unavailable":
+        return { outcome: "try_again", why: "unavailable" };
+      case "unreachable":
+        return { outcome: "try_again", why: stopped ?? "unreachable" };
+    }
+  if (answer.status < 200 || answer.status > 299)
+    return { outcome: "try_again", why: "bad_status" };
+  const read = readImportAiReply(input, answer.body, confirmed);
+  if (!read)
+    // The gateway gives no body when a reply breaks off part way.
+    return {
+      outcome: "try_again",
+      why: (answer.body === null && stopped) || "unreadable_reply",
+    };
+  return { outcome: "proposals", ...read, manual: input.manual };
+}

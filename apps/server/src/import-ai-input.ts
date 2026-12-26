@@ -1,3 +1,4 @@
+import type { ImportTable } from "@hum/session";
 import type { AiPayload } from "./ai.ts";
 
 const SAMPLE_ROWS = 20;
@@ -60,7 +61,6 @@ const CHOICE = new RegExp(
 const SHAPED = new RegExp(
   `^${OF_RECORD}(?:barcode|code|completed (?:at|on)|completion date|created (?:at|on)|date (?:completed|created|due)|due|due date|due date delay|end date|ends on|estimated hours|frequency|id|minimum quantity|no|number|qty|quantity|reading|serial|serial (?:no|number)|start date|starts on|update frequency|warranty expiration date)$`,
 );
-/** Headings whose cells hold a title or prose, one record a row. */
 const TEXT = new RegExp(
   `^${OF_RECORD}(?:additional information|comments?|desc|description|details|feedback|name|notes?|remarks|title)$`,
 );
@@ -84,12 +84,20 @@ const LABEL =
 const ACTION =
   /^\W*(?:(?:first|then|next|finally)\W+)?(?:always|apply|attach|check|clean|close|confirm|connect|disconnect|do not|drain|ensure|fit|inspect|install|isolate|lock|loosen|lubricate|measure|never|notify|open|press|put|record|release|remove|replace|restart|shut|start|stop|switch|tag|test|tighten|turn|vent|verify|wait|wear)\s+\p{L}/u;
 
-interface ImportAiTable {
-  headers: readonly string[];
-  rows: readonly { cells: readonly string[] }[];
+/** One file: a workbook's sheets in order, or a CSV's one table. */
+export interface ImportAiFile {
+  sources: readonly ImportTable[];
 }
 
-/** A column a person maps with no AI proposal. */
+/** The fields of each kind of record an import fills, as `importFields` lists them. */
+export type ImportAiVocabulary = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * The kinds a person confirmed for a sheet, by its id (`f1s1`). None means the
+ * sheet is left out. Hum checks the reply against them and never sends them.
+ */
+export type ConfirmedKinds = Readonly<Record<string, readonly string[]>>;
+
 interface ManualColumn {
   id: string;
   /** `unreadable`: no word of its heading may be sent. */
@@ -97,22 +105,34 @@ interface ManualColumn {
 }
 
 export interface ImportAiInput {
-  /** Flat, as the AI gateway takes it: one JSON string per column. */
-  data: { columns: string[] } & AiPayload;
-  /** What a reply may name: files `f1` and columns `f1c1`, by position. */
-  files: readonly string[];
+  /**
+   * Flat, as the AI gateway takes it: one JSON string per column, the kinds of
+   * record, and their fields as `kind.field`.
+   */
+  data: { columns: string[]; kinds: string[]; fields: string[] } & AiPayload;
+  /**
+   * What a reply may name, by position: the first file's second sheet is
+   * `f1s2`, and that sheet's third column `f1s2c3`.
+   */
+  sheets: readonly string[];
   columns: readonly string[];
   manual: readonly ManualColumn[];
 }
 
 interface ImportAiProposal {
   target: string;
-  /** Record kinds for a file, fields for a column. A mixed file has several. */
+  /** Record kinds for a sheet, `kind.field` for a column. A mixed sheet has several. */
   values: string[];
   reason: string;
 }
 
-interface RefusedImportAiProposal {
+/** What a person decides about one sheet or column. No reply can make Hum sure (Import rule 26). */
+export type ImportAiDecision =
+  | ({ group: "needs_a_look" } & ImportAiProposal)
+  | { group: "cant_place"; target: string };
+
+export interface RefusedImportAiProposal {
+  /** Its place in the reply. */
   index: number;
   why:
     | "malformed"
@@ -120,10 +140,12 @@ interface RefusedImportAiProposal {
     | "manual_only"
     | "duplicate_target"
     | "unknown_value"
-    | "procedure";
+    | "procedure"
+    | "contradicts_confirmed"
+    | "out_of_kind"
+    | "competing";
 }
 
-/** Without accents, invisible characters or full-width forms. */
 function plain(text: string): string {
   return text.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
 }
@@ -198,7 +220,6 @@ function holdsProcedure(cell: string): boolean {
   );
 }
 
-/** At least two rows, and half of those filled in, each start with an action. */
 function hasStepPerRow(cells: readonly string[]): boolean {
   const filled = cells.filter((cell) => cell.trim() !== "");
   const steps = filled.filter((cell) => ACTION.test(plain(cell).toLowerCase()));
@@ -225,12 +246,40 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isTable(value: unknown): value is ImportAiTable {
+function isTable(value: unknown): value is ImportTable {
   return (
     isObject(value) &&
     isStrings(value.headers) &&
+    typeof value.header_row === "number" &&
     Array.isArray(value.rows) &&
-    value.rows.every((row) => isObject(row) && isStrings(row.cells))
+    value.rows.every(
+      (row) =>
+        isObject(row) && typeof row.row === "number" && isStrings(row.cells),
+    )
+  );
+}
+
+function isFile(value: unknown): value is ImportAiFile {
+  return (
+    isObject(value) &&
+    Array.isArray(value.sources) &&
+    value.sources.every(isTable)
+  );
+}
+
+/** Each sheet's sample rows. The sheets take turns, so a long one can't use up the file's share. */
+function sampleRows(sheets: readonly ImportTable[]): ImportTable["rows"][] {
+  const turns = sheets
+    .flatMap(({ rows }, sheet) =>
+      rows
+        .filter(({ cells }) => cells.some((cell) => cell.trim() !== ""))
+        .slice(0, SAMPLE_ROWS)
+        .map((row, turn) => ({ row, sheet, turn })),
+    )
+    .sort((a, b) => a.turn - b.turn)
+    .slice(0, SAMPLE_ROWS);
+  return sheets.map((_, at) =>
+    turns.filter(({ sheet }) => sheet === at).map(({ row }) => row),
   );
 }
 
@@ -238,56 +287,89 @@ function isTable(value: unknown): value is ImportAiTable {
  * All that may leave Hum about an import's files (Import rules 24 and 25).
  * Hum decides from an exact list of headings which columns send masked values
  * or shapes; every other column sends its masked heading alone. Anything else
- * on a table, such as its file name, is never read. Null when a table is
+ * on a file or table, such as its name, is never read. Null when one is
  * malformed: nothing is sent and the import goes on by hand.
  */
 export function importAiInput(
-  tables: readonly unknown[],
+  files: readonly unknown[],
+  vocabulary: ImportAiVocabulary,
 ): ImportAiInput | null {
-  if (!tables.every(isTable)) return null;
-  const files: string[] = [];
+  if (!files.every(isFile)) return null;
+  const sheets: string[] = [];
   const columns: string[] = [];
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
-  for (const [fileAt, { headers, rows }] of tables.entries()) {
-    const file = `f${fileAt + 1}`;
-    const sampled = rows
-      .filter(({ cells }) => cells.some((cell) => cell.trim() !== ""))
-      .slice(0, SAMPLE_ROWS);
-    for (const [at, source] of headers.entries()) {
-      const id = `${file}c${at + 1}`;
-      const header = safeWords(source);
-      const cells = rows.map((row) => row.cells[at] ?? "");
-      const known =
-        CHOICE.test(header) || SHAPED.test(header) || TEXT.test(header);
-      if (
-        namesProcedure(source) ||
-        cells.some(holdsProcedure) ||
-        (!known && hasStepPerRow(cells))
-      ) {
-        manual.push({ id, why: "procedure" });
-        continue;
-      }
-      if (header === "" || header === MASK) {
-        manual.push({ id, why: "unreadable" });
-        continue;
-      }
-      columns.push(id);
-      packet.push(
-        JSON.stringify({
-          file,
-          id,
-          header,
-          ...(CHOICE.test(header) && { values: choiceValues(cells) }),
-          ...(SHAPED.test(header) && {
-            samples: sampled.map((row) => shape(row.cells[at] ?? "")),
+  for (const [fileAt, { sources }] of files.entries()) {
+    const samples = sampleRows(sources);
+    for (const [sheetAt, { headers, rows }] of sources.entries()) {
+      const sheet = `f${fileAt + 1}s${sheetAt + 1}`;
+      const before = columns.length;
+      for (const [at, source] of headers.entries()) {
+        const id = `${sheet}c${at + 1}`;
+        const header = safeWords(source);
+        const cells = rows.map((row) => row.cells[at] ?? "");
+        const known =
+          CHOICE.test(header) || SHAPED.test(header) || TEXT.test(header);
+        if (
+          namesProcedure(source) ||
+          cells.some(holdsProcedure) ||
+          (!known && hasStepPerRow(cells))
+        ) {
+          manual.push({ id, why: "procedure" });
+          continue;
+        }
+        if (header === "" || header === MASK) {
+          manual.push({ id, why: "unreadable" });
+          continue;
+        }
+        columns.push(id);
+        packet.push(
+          JSON.stringify({
+            sheet,
+            id,
+            header,
+            ...(CHOICE.test(header) && { values: choiceValues(cells) }),
+            ...(SHAPED.test(header) && {
+              samples: samples[sheetAt]?.map((row) =>
+                shape(row.cells[at] ?? ""),
+              ),
+            }),
           }),
-        }),
-      );
+        );
+      }
+      if (columns.length > before) sheets.push(sheet);
     }
-    if (columns.some((id) => id.startsWith(`${file}c`))) files.push(file);
   }
-  return { data: { columns: packet }, files, columns, manual };
+  const fields = Object.entries(vocabulary).flatMap(([kind, names]) =>
+    names.map((name) => `${kind}.${name}`),
+  );
+  return {
+    data: {
+      columns: packet,
+      kinds: Object.keys(vocabulary).filter((kind) => !namesProcedure(kind)),
+      fields: fields.filter((field) => !namesProcedure(field)),
+    },
+    sheets,
+    columns,
+    manual,
+  };
+}
+
+/** Whether every sheet id is one of `files` and every kind one of `vocabulary`. */
+export function fitsConfirmedKinds(
+  files: readonly ImportAiFile[],
+  vocabulary: ImportAiVocabulary,
+  confirmed: ConfirmedKinds,
+): boolean {
+  const sheets = files.flatMap(({ sources }, file) =>
+    sources.map((_, sheet) => `f${file + 1}s${sheet + 1}`),
+  );
+  return Object.entries(confirmed).every(
+    ([sheet, kinds]) =>
+      sheets.includes(sheet) &&
+      isStrings(kinds) &&
+      kinds.every((kind) => Object.hasOwn(vocabulary, kind)),
+  );
 }
 
 function readProposal(value: unknown): ImportAiProposal | null {
@@ -311,23 +393,26 @@ function readProposal(value: unknown): ImportAiProposal | null {
 }
 
 /**
- * The proposals in a provider's reply that a person may be shown. The reply
- * is untrusted: it can't name a column Hum kept back, a field outside
- * `allowed`, a procedure field even when `allowed` lists it, or its own
- * certainty. Null when the reply isn't a list of proposals.
+ * Every sheet and column sent, once each, with the proposal a person may be
+ * shown for it. The reply is untrusted: it can't name a column Hum kept back, a
+ * word Hum didn't send, a field of another kind than its sheet's, or its own
+ * certainty. A kind in `confirmed` wins over the reply's. Null when the reply
+ * isn't a list of at most one proposal per target.
  */
 export function readImportAiReply(
-  input: Pick<ImportAiInput, "files" | "columns" | "manual">,
+  input: ImportAiInput,
   reply: unknown,
-  allowed: { kinds: readonly string[]; fields: readonly string[] },
+  confirmed: ConfirmedKinds = {},
 ): {
-  proposals: ImportAiProposal[];
+  decisions: ImportAiDecision[];
   refused: RefusedImportAiProposal[];
 } | null {
+  const targets = [...input.sheets, ...input.columns];
   if (
     !isObject(reply) ||
     Object.keys(reply).join() !== "proposals" ||
-    !Array.isArray(reply.proposals)
+    !Array.isArray(reply.proposals) ||
+    reply.proposals.length > targets.length
   )
     return null;
   const read = reply.proposals.map(readProposal);
@@ -338,28 +423,75 @@ export function readImportAiReply(
     if (seen.has(proposal.target)) repeated.add(proposal.target);
     seen.add(proposal.target);
   }
+
+  const accepted = new Map<string, ImportAiProposal & { index: number }>();
+  const refused: RefusedImportAiProposal[] = [];
+  const isSheet = (target = "") => input.sheets.includes(target);
+  const sheetOf = (column: string) => column.replace(/c\d+$/, "");
   const problem = (
     proposal: ImportAiProposal | null,
   ): RefusedImportAiProposal["why"] | null => {
     if (!proposal) return "malformed";
     const { target, values, reason } = proposal;
     if (input.manual.some(({ id }) => id === target)) return "manual_only";
-    const isFile = input.files.includes(target);
-    if (!isFile && !input.columns.includes(target)) return "unknown_target";
+    if (!targets.includes(target)) return "unknown_target";
     if (repeated.has(target)) return "duplicate_target";
     if (values.some(namesProcedure) || holdsProcedure(reason))
       return "procedure";
-    const known = isFile ? allowed.kinds : allowed.fields;
-    return values.every((value) => known.includes(value))
+    const known = isSheet(target) ? input.data.kinds : input.data.fields;
+    if (!values.every((value) => known.includes(value))) return "unknown_value";
+    if (isSheet(target)) {
+      const kinds = confirmed[target] ?? values;
+      return values.every((kind) => kinds.includes(kind))
+        ? null
+        : "contradicts_confirmed";
+    }
+    const sheet = sheetOf(target);
+    const kinds = confirmed[sheet] ?? accepted.get(sheet)?.values ?? [];
+    return values.every((field) =>
+      kinds.some((kind) => field.startsWith(`${kind}.`)),
+    )
       ? null
-      : "unknown_value";
+      : "out_of_kind";
   };
-  const proposals: ImportAiProposal[] = [];
-  const refused: RefusedImportAiProposal[] = [];
-  for (const [index, proposal] of read.entries()) {
+
+  // Sheets first, so a column's kind is known wherever the reply puts it.
+  const sheetsFirst = [...read.entries()].sort(
+    ([, a], [, b]) => Number(isSheet(b?.target)) - Number(isSheet(a?.target)),
+  );
+  for (const [index, proposal] of sheetsFirst) {
     const why = problem(proposal);
     if (why) refused.push({ index, why });
-    else if (proposal) proposals.push(proposal);
+    else if (proposal) accepted.set(proposal.target, { ...proposal, index });
   }
-  return { proposals, refused };
+
+  const claims = new Map<string, string[]>();
+  for (const { target, values } of accepted.values())
+    for (const value of isSheet(target) ? [] : values) {
+      const claim = `${sheetOf(target)} ${value}`;
+      claims.set(claim, [...(claims.get(claim) ?? []), target]);
+    }
+  const competing = new Set(
+    [...claims.values()].filter((columns) => columns.length > 1).flat(),
+  );
+  for (const target of competing) {
+    const index = accepted.get(target)?.index;
+    if (index !== undefined) refused.push({ index, why: "competing" });
+    accepted.delete(target);
+  }
+
+  return {
+    decisions: targets.map((target) => {
+      const proposal = accepted.get(target);
+      return proposal
+        ? {
+            group: "needs_a_look",
+            target,
+            values: proposal.values,
+            reason: proposal.reason,
+          }
+        : { group: "cant_place", target };
+    }),
+    refused: refused.sort((a, b) => a.index - b.index),
+  };
 }
