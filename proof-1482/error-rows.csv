@@ -1,0 +1,2 @@
+﻿"File or sheet","What it is","Row","Why it can’t come in","ID","Name","Cost","Category","Non Stock","Barcode","Description","Quantity","Additional Information","Area","Minimum Quantity","Assigned To","Contractors","Vendors","Teams"
+"atlas-part.csv","Parts","4","It has stock but no unit cost. If it cost nothing, write 0.","P3","Baffle clip","","","","","","6","","","","","","",""
