@@ -1,0 +1,114 @@
+Run folder /srv/hum-1487-run.6RQ4Hh
+Hum at 8529f1012b08a950a9d2aedf89a103f0b7dd9af5; changes to migrations: none
+
+=== Source cluster: migrate, then save invented data through the server
+[source:55431] new cluster, system identifier 7723581608953949847, PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+[source:55431] $ DATABASE_URL=hum_owner@... node packages/db/src/cli.ts migrate
+Applied 166 migrations, the last 0185_sync_era.sql
+Hum server on http://127.0.0.1:4871, database login hum_app
+$ node scripts/dev-fixture.mjs   (the repo's sample company, as hum_app)
+First run: Northfield Foods, Dallas Plant 02 (D02).
+Added Priya Nair (Planner): priya.nair@example.test
+Added Sam Kim (Supervisor): sam.kim@example.test
+Added Dana Reyes (Technician): dana.reyes@example.test
+Added Marco Vélez (Team lead): marco.velez@example.test
+Added Ahmed Siddiqui (Technician): ahmed.siddiqui@example.test
+Added Luis Ortega (Storekeeper): luis.ortega@example.test
+Added Mei Tanaka (Manager): mei.tanaka@example.test
+Added Owen Clarke (Requester): owen.clarke@example.test
+Scheduled Replace bearing on M-304
+Planned Check cooling fan F-304 vibration
+Planned Inspect palletizer PZ-1 guards
+Added Owen's requests: Sent, Approved, Merged, Rejected
+Sample people sign in with the password "sample dev password 155".
+ada.admin: POST /api/sites -> 201
+ada.admin: GET /api/sites/b5aa8f9e-aabe-4526-aee3-5eeba7ee25e0/close-out-settings -> 200
+ada.admin: PUT /api/sites/b5aa8f9e-aabe-4526-aee3-5eeba7ee25e0/close-out-settings -> 200
+ada.admin: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/close-out-settings -> 200
+ada.admin: PUT /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/close-out-settings -> 200
+ada.admin: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/labour -> 200
+ada.admin: PUT /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/labour -> 200
+priya.nair: POST /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/routes -> 201
+ada.admin: PATCH /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/ai/features -> 200
+dana.reyes: POST /api/work-orders/e1c5eafa-11b1-4130-8578-f01ab6b572ab/start -> 200
+dana.reyes: POST /api/sync/push -> 200
+dana.reyes: PUT /api/media/a8e686d3-f913-4ccf-ae61-29abe7a8550c/parts/0 -> 200
+AI draft ready: {"cause":{"key":"past_life","text":"Past service life"},"remedy":{"key":"replaced","text":"Replaced part"},"problem":{"key":"not_running","text":"Not running"},"follow_up":{"title":"Check manifold seals on the next packer"},"parts_used":[{"name":"O-ring 12 mm","quantity":2}]}
+dana.reyes: PATCH /api/work-orders/e1c5eafa-11b1-4130-8578-f01ab6b572ab/close-out -> 200
+close-out saved: {"id":"e1c5eafa-11b1-4130-8578-f01ab6b572ab","site_id":"4bda5582-c1d2-4b1c-b011-0ff4df297d05","problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"other","text":"Hose rubbed on the guard"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[{"name":"6 mm push-in fitting","quantity":2}],"note":"Tested at 6 bar","confirmed_at":null,"confirmed_by":null,"confirmed_by_name":null,"confirmed_for":null,"confirmed_for_name":null,"confirm_reason":null,"confirm_note":null,"version":1}
+
+=== Back up with the README's command
+[source:55431] $ pg_dump -U postgres -Fc -d hum > pre-fix.dump
+exit 0
+PASS pg_dump
+
+=== Restore into an empty database in another cluster with the README's command
+[target:55432] new cluster, system identifier 7723581637182684907, PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+PASS [target] the target database has no tables
+[target:55432] $ pg_restore --exit-on-error -U postgres -d hum < pre-fix.dump
+pg_restore: error: COPY failed for table "closeout_draft": ERROR:  function hum_closeout_pick_ok(jsonb) does not exist
+LINE 6:     AND hum_closeout_pick_ok(nullif(p -> 'problem', 'null'::...
+                ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+QUERY:  
+  SELECT p IS NULL OR (
+    jsonb_typeof(p) = 'object'
+    AND (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p) k)
+        = ARRAY['cause', 'follow_up', 'parts_used', 'problem', 'remedy']
+    AND hum_closeout_pick_ok(nullif(p -> 'problem', 'null'::jsonb))
+    AND hum_closeout_pick_ok(nullif(p -> 'cause', 'null'::jsonb))
+    AND hum_closeout_pick_ok(nullif(p -> 'remedy', 'null'::jsonb))
+    AND hum_closeout_parts_ok(nullif(p -> 'parts_used', 'null'::jsonb))
+    AND (jsonb_typeof(p -> 'follow_up') = 'null' OR (
+      jsonb_typeof(p -> 'follow_up') = 'object'
+      AND (SELECT array_agg(k) FROM jsonb_object_keys(p -> 'follow_up') k) = ARRAY['title']
+      AND jsonb_typeof(p -> 'follow_up' -> 'title') = 'string'
+      AND hum_closeout_text_ok(p -> 'follow_up' ->> 'title', 200))))
+
+CONTEXT:  SQL function "hum_closeout_proposal_ok" during inlining
+COPY closeout_draft, line 1: "e1c5eafa-11b1-4130-8578-f01ab6b572ab	4bda5582-c1d2-4b1c-b011-0ff4df297d05	ready	a8e686d3-f913-4ccf-a..."
+exit 1
+PASS RED: the documented restore fails on unchanged main
+
+=== Each affected helper alone: the saved rows, into tables restored without triggers, with pg_restore's empty search_path
+[target:55432] new cluster, system identifier 7723581642631872274, PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+[target:55432] $ pg_restore --exit-on-error --section=pre-data -U postgres -d hum < pre-fix.dump
+exit 0
+PASS tables, functions and CHECKs restored
+hum_closeout_lists_ok <- a site's own close-out lists
+  ERROR 42883: function hum_closeout_text_ok(text, integer) does not exist
+  CONTEXT: PL/pgSQL function public.hum_closeout_lists_ok(jsonb) line 28 at IF
+PASS RED: hum_closeout_lists_ok can't find the function it calls
+hum_closeout_lists_ok <- Hum's default lists, saved
+  ERROR 42883: function hum_closeout_text_ok(text, integer) does not exist
+  CONTEXT: PL/pgSQL function public.hum_closeout_lists_ok(jsonb) line 28 at IF
+PASS RED: hum_closeout_lists_ok can't find the function it calls
+hum_closeout_pick_ok <- a close-out's problem
+  ERROR 42883: function hum_closeout_text_ok(text, integer) does not exist
+  CONTEXT: SQL function "hum_closeout_pick_ok" during inlining
+PASS RED: hum_closeout_pick_ok can't find the function it calls
+hum_closeout_pick_ok <- a close-out's cause
+  ERROR 42883: function hum_closeout_text_ok(text, integer) does not exist
+  CONTEXT: SQL function "hum_closeout_pick_ok" during inlining
+PASS RED: hum_closeout_pick_ok can't find the function it calls
+hum_closeout_pick_ok <- a close-out's remedy
+  ERROR 42883: function hum_closeout_text_ok(text, integer) does not exist
+  CONTEXT: SQL function "hum_closeout_pick_ok" during inlining
+PASS RED: hum_closeout_pick_ok can't find the function it calls
+CREATE TABLE public.evidence_one_check (parts_used jsonb, CHECK (public.hum_closeout_parts_ok(parts_used)))
+hum_closeout_parts_ok <- a close-out's parts used
+  ERROR 42883: function hum_closeout_text_ok(text, integer) does not exist
+  CONTEXT: SQL function "hum_closeout_parts_ok" during inlining
+PASS RED: hum_closeout_parts_ok can't find the function it calls
+hum_closeout_proposal_ok <- an AI close-out draft
+  ERROR 42883: function hum_closeout_pick_ok(jsonb) does not exist
+  CONTEXT: SQL function "hum_closeout_proposal_ok" during inlining
+PASS RED: hum_closeout_proposal_ok can't find the function it calls
+hum_time_categories_ok <- time categories with a multiplier
+  ERROR 42883: function hum_time_multiplier_ok(jsonb) does not exist
+  CONTEXT: PL/pgSQL function public.hum_time_categories_ok(jsonb) line 11 at IF
+PASS RED: hum_time_categories_ok can't find the function it calls
+hum_pm_checkpoints_ok <- a route's stops with checklists
+  ERROR 42883: function hum_checklist_template_steps_ok(jsonb) does not exist
+  CONTEXT: PL/pgSQL function public.hum_pm_checkpoints_ok(jsonb) line 14 at IF
+PASS RED: hum_pm_checkpoints_ok can't find the function it calls

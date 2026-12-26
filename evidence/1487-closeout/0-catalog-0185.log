@@ -1,0 +1,132 @@
+functions a CHECK, index, default, generated column, rule or view reaches directly
+     kind      |                                   obj                                   |                   fn                   | lanname | proconfig 
+---------------+-------------------------------------------------------------------------+----------------------------------------+---------+-----------
+ pg_attrdef    | default asset_event.created_by                                          | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default checklist_result.created_by                                     | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default checklist_signoff.created_by                                    | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default checkpoint_result.created_by                                    | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default comment.created_by                                              | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default comment_version.created_by                                      | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default import_batch_row.created_by                                     | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default labour_rate.created_by                                          | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default meter_decision.created_by                                       | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default meter_reading.created_by                                        | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default part_bin_count_movement.created_by                              | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default part_bin_count_reversal.created_by                              | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default planner_week_baseline.created_by                                | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default planner_week_change.created_by                                  | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default planner_week_event.created_by                                   | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default pm_cycle_outcome.created_by                                     | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default pm_version.created_by                                           | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default report_snapshot.created_by                                      | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default sign_in_failure.created_by                                      | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default sync_change.created_by                                          | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default time_category_multiplier.created_by                             | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default work_order_event.created_by                                     | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default work_order_other_cost.created_by                                | hum_current_actor()                    | plpgsql | 
+ pg_attrdef    | default work_order_time_cost.created_by                                 | hum_current_actor()                    | plpgsql | 
+ pg_constraint | c asset.asset_criticality_by_check                                      | hum_criticality_by_ok(jsonb)           | sql     | 
+ pg_constraint | c asset.asset_criticality_check                                         | hum_criticality_answers_ok(jsonb)      | sql     | 
+ pg_constraint | c asset.asset_criticality_source_check                                  | hum_criticality_source_ok(jsonb)       | sql     | 
+ pg_constraint | c asset_type.asset_type_defaults_check                                  | hum_criticality_answers_ok(jsonb)      | sql     | 
+ pg_constraint | c checklist_template.checklist_template_steps_check                     | hum_checklist_template_steps_ok(jsonb) | plpgsql | 
+ pg_constraint | c closeout_ai_field.closeout_ai_field_confirm_note_check                | hum_closeout_text_ok(text,integer)     | sql     | 
+ pg_constraint | c closeout_draft.closeout_draft_proposal_check                          | hum_closeout_proposal_ok(jsonb)        | sql     | 
+ pg_constraint | c media.media_peaks                                                     | hum_media_peaks_valid(jsonb)           | sql     | 
+ pg_constraint | c person_notification_setting.person_notification_setting_choices_check | hum_notification_channels_ok(jsonb)    | sql     | 
+ pg_constraint | c pm.pm_checklist_check                                                 | hum_checklist_template_steps_ok(jsonb) | plpgsql | 
+ pg_constraint | c pm.pm_kind_shape                                                      | hum_pm_checkpoints_ok(jsonb)           | plpgsql | 
+ pg_constraint | c pm.pm_parts_check                                                     | hum_planned_parts_ok(jsonb)            | plpgsql | 
+ pg_constraint | c site_closeout_setting.site_closeout_setting_lists_check               | hum_closeout_lists_ok(jsonb)           | plpgsql | 
+ pg_constraint | c site_closeout_setting.site_closeout_setting_rules_check               | hum_closeout_rules_ok(jsonb)           | plpgsql | 
+ pg_constraint | c site_crew.site_crew_lead_ids_check                                    | hum_person_list_ok(jsonb)              | sql     | 
+ pg_constraint | c site_crew.site_crew_member_ids_check                                  | hum_person_list_ok(jsonb)              | sql     | 
+ pg_constraint | c site_hold_reasons.site_hold_reasons_reasons_check                     | hum_hold_reasons_ok(jsonb)             | plpgsql | 
+ pg_constraint | c site_labour_setting.site_labour_setting_categories_check              | hum_time_categories_ok(jsonb)          | plpgsql | 
+ pg_constraint | c site_notification_setting.site_notification_setting_defaults_check    | hum_notification_channels_ok(jsonb)    | sql     | 
+ pg_constraint | c site_other_cost_setting.site_other_cost_setting_categories_check      | hum_hold_reasons_ok(jsonb)             | plpgsql | 
+ pg_constraint | c site_priority_setting.site_priority_setting_priority_table_check      | hum_priority_table_ok(jsonb)           | plpgsql | 
+ pg_constraint | c site_priority_setting.site_priority_setting_targets_check             | hum_priority_targets_ok(jsonb)         | plpgsql | 
+ pg_constraint | c work_order.work_order_assignee_ids_check                              | hum_person_list_ok(jsonb)              | sql     | 
+ pg_constraint | c work_order.work_order_planned_parts_check                             | hum_planned_parts_ok(jsonb)            | plpgsql | 
+ pg_constraint | c work_order_closeout.work_order_closeout_cause_check                   | hum_closeout_pick_ok(jsonb)            | sql     | 
+ pg_constraint | c work_order_closeout.work_order_closeout_confirm_note_check            | hum_closeout_text_ok(text,integer)     | sql     | 
+ pg_constraint | c work_order_closeout.work_order_closeout_note_check                    | hum_closeout_text_ok(text,integer)     | sql     | 
+ pg_constraint | c work_order_closeout.work_order_closeout_parts_used_check              | hum_closeout_parts_ok(jsonb)           | sql     | 
+ pg_constraint | c work_order_closeout.work_order_closeout_problem_check                 | hum_closeout_pick_ok(jsonb)            | sql     | 
+ pg_constraint | c work_order_closeout.work_order_closeout_remedy_check                  | hum_closeout_pick_ok(jsonb)            | sql     | 
+(54 rows)
+
+domains, matviews, event triggers, policies, extensions, always triggers, prosqlbody
+ typname 
+---------
+(0 rows)
+
+         relname          | relkind 
+--------------------------+---------
+ available_part_serial    | v
+ part_stock_below_minimum | v
+(2 rows)
+
+ evtname 
+---------
+(0 rows)
+
+ polname 
+---------
+(0 rows)
+
+ extname 
+---------
+ plpgsql
+(1 row)
+
+  tgrelid   |       tgname        | tgenabled |       tgfoid        | proconfig 
+------------+---------------------+-----------+---------------------+-----------
+ sync_epoch | hum_sync_epoch_base | A         | hum_sync_epoch_base | 
+ sync_epoch | hum_sync_era_end    | A         | hum_sync_era_end    | 
+(2 rows)
+
+ oid 
+-----
+(0 rows)
+
+      nspname       
+--------------------
+ public
+ information_schema
+(2 rows)
+
+generated columns
+      attrelid       |     attname     |   pg_get_expr   
+---------------------+-----------------+-----------------
+ serial_spare_action | passing_kind    | 'inspect'::text
+ serial_spare_action | passing_outcome | 'pass'::text
+(2 rows)
+
+public functions/relations named in bodies of the reachable ones, transitively
+                 caller                 | proconfig | provolatile | proparallel |                                             calls                                             | rels 
+----------------------------------------+-----------+-------------+-------------+-----------------------------------------------------------------------------------------------+------
+ hum_current_actor()                    |           | s           | u           |                                                                                               | 
+ hum_criticality_answers_ok(jsonb)      |           | i           | u           |                                                                                               | 
+ hum_criticality_source_ok(jsonb)       |           | i           | u           |                                                                                               | 
+ hum_criticality_by_ok(jsonb)           |           | i           | u           |                                                                                               | 
+ hum_priority_table_ok(jsonb)           |           | i           | u           |                                                                                               | 
+ hum_priority_targets_ok(jsonb)         |           | i           | u           |                                                                                               | 
+ hum_person_list_ok(jsonb)              |           | i           | u           |                                                                                               | 
+ hum_hold_reasons_ok(jsonb)             |           | i           | u           |                                                                                               | 
+ hum_closeout_text_ok(text,integer)     |           | i           | u           |                                                                                               | 
+ hum_closeout_rules_ok(jsonb)           |           | i           | u           |                                                                                               | 
+ hum_closeout_lists_ok(jsonb)           |           | i           | u           | hum_closeout_text_ok(text,integer)                                                            | 
+ hum_closeout_pick_ok(jsonb)            |           | i           | u           | hum_closeout_text_ok(text,integer)                                                            | 
+ hum_closeout_parts_ok(jsonb)           |           | i           | u           | hum_closeout_text_ok(text,integer)                                                            | 
+ hum_checklist_template_steps_ok(jsonb) |           | i           | u           |                                                                                               | 
+ hum_closeout_proposal_ok(jsonb)        |           | i           | u           | hum_closeout_parts_ok(jsonb), hum_closeout_pick_ok(jsonb), hum_closeout_text_ok(text,integer) | 
+ hum_time_multiplier_ok(jsonb)          |           | i           | u           |                                                                                               | 
+ hum_time_categories_ok(jsonb)          |           | i           | u           | hum_time_multiplier_ok(jsonb)                                                                 | 
+ hum_notification_channels_ok(jsonb)    |           | i           | u           |                                                                                               | 
+ hum_media_peaks_valid(jsonb)           |           | i           | u           |                                                                                               | 
+ hum_planned_parts_ok(jsonb)            |           | i           | u           |                                                                                               | 
+ hum_pm_checkpoints_ok(jsonb)           |           | i           | u           | hum_checklist_template_steps_ok(jsonb)                                                        | 
+(21 rows)
+

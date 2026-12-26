@@ -1,0 +1,146 @@
+Run folder /srv/hum-1487-run.6RQ4Hh
+Hum at bd4766e9091b62da4fe862b9e46c4c8ae18c95eb
+
+=== The same source, upgraded in place, then backed up
+[source:55431] started again: /srv/hum-1487-run.6RQ4Hh/source.LbjY0x
+[source:55431] $ DATABASE_URL=hum_owner@... node packages/db/src/cli.ts migrate
+Applied: 0195_checks_survive_restore.sql
+[source:55431] $ pg_dump -U postgres -Fc -d hum > post-fix.dump
+exit 0
+PASS pg_dump
+
+=== Restore into an empty database in another cluster with the README's command
+[target:55432] new cluster, system identifier 7723581653580087145, PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+PASS [target] the target database has no tables
+[target:55432] $ pg_restore --exit-on-error -U postgres -d hum < post-fix.dump
+exit 0
+PASS GREEN: the documented restore finishes
+172 tables and sequences compared; 29 tables hold 425 rows
+  table asset: 4 rows, 068e95a525374b5a -> 4 rows, 068e95a525374b5a
+  table asset_type: 34 rows, ca962f627ce4fefe -> 34 rows, ca962f627ce4fefe
+  table audit_entry: 118 rows, d4dcb4e73c4c61f0 -> 118 rows, d4dcb4e73c4c61f0
+  table auth_session: 4 rows, 88810e6c6e08d9d6 -> 4 rows, 88810e6c6e08d9d6
+  table closeout_draft: 1 rows, dfbd4c80360f0532 -> 1 rows, dfbd4c80360f0532
+  table hum_event: 20 rows, d30b2b788f9851ca -> 20 rows, d30b2b788f9851ca
+  table location: 3 rows, 16b1fab75455cc37 -> 3 rows, 16b1fab75455cc37
+  table login: 9 rows, 1327607aaf693668 -> 9 rows, 1327607aaf693668
+  table media: 1 rows, 84d454e0fb5b5ec7 -> 1 rows, 84d454e0fb5b5ec7
+  table media_part: 1 rows, b410b019915a87f8 -> 1 rows, b410b019915a87f8
+  table organisation: 1 rows, 25c0268e1d009de3 -> 1 rows, 25c0268e1d009de3
+  table person: 9 rows, 896b36c737dfa0c0 -> 9 rows, 896b36c737dfa0c0
+  table pm: 1 rows, 0898abfda0734c1d -> 1 rows, 0898abfda0734c1d
+  table pm_version: 1 rows, a6490c7569565fca -> 1 rows, a6490c7569565fca
+  table request: 4 rows, e28ec853bf023586 -> 4 rows, e28ec853bf023586
+  table schema_migration: 167 rows, abdb079bd24f5f28 -> 167 rows, abdb079bd24f5f28
+  table site: 2 rows, e793527a4dbd0b6a -> 2 rows, e793527a4dbd0b6a
+  table site_closeout_setting: 2 rows, 0a4ed7ac7afa8707 -> 2 rows, 0a4ed7ac7afa8707
+  table site_crew: 2 rows, 98d8b7cd29d1cede -> 2 rows, 98d8b7cd29d1cede
+  table site_labour_setting: 1 rows, 24471ce245233a53 -> 1 rows, 24471ce245233a53
+  table site_member: 10 rows, b0b326a300278f3b -> 10 rows, b0b326a300278f3b
+  table site_shift: 2 rows, 42fb1adf9909819b -> 2 rows, 42fb1adf9909819b
+  table sync_change: 1 rows, a97eba72e4124a73 -> 1 rows, a97eba72e4124a73
+  table sync_epoch: 1 rows, 3de42a77ccba8c87 -> 1 rows, 3de42a77ccba8c87
+  table time_category_multiplier: 4 rows, f3687a68eed736db -> 4 rows, f3687a68eed736db
+  table work_order: 4 rows, ca1742b04e269f46 -> 4 rows, ca1742b04e269f46
+  table work_order_closeout: 1 rows, cba924323b22c2c3 -> 1 rows, cba924323b22c2c3
+  table work_order_event: 9 rows, 396e9e26a0a203e5 -> 9 rows, 396e9e26a0a203e5
+  table work_sub_type: 8 rows, 42a40ea5820bcc41 -> 8 rows, 42a40ea5820bcc41
+PASS only these differ from the source: []
+PASS the restored schema, grants and settings match the source
+
+=== README order: migrate, new sync identity
+[target:55432] $ DATABASE_URL=hum_owner@... node packages/db/src/cli.ts migrate
+Database is up to date.
+172 tables and sequences compared; 29 tables hold 425 rows
+  table asset: 4 rows, 068e95a525374b5a -> 4 rows, 068e95a525374b5a
+  table asset_type: 34 rows, ca962f627ce4fefe -> 34 rows, ca962f627ce4fefe
+  table audit_entry: 118 rows, d4dcb4e73c4c61f0 -> 118 rows, d4dcb4e73c4c61f0
+  table auth_session: 4 rows, 88810e6c6e08d9d6 -> 4 rows, 88810e6c6e08d9d6
+  table closeout_draft: 1 rows, dfbd4c80360f0532 -> 1 rows, dfbd4c80360f0532
+  table hum_event: 20 rows, d30b2b788f9851ca -> 20 rows, d30b2b788f9851ca
+  table location: 3 rows, 16b1fab75455cc37 -> 3 rows, 16b1fab75455cc37
+  table login: 9 rows, 1327607aaf693668 -> 9 rows, 1327607aaf693668
+  table media: 1 rows, 84d454e0fb5b5ec7 -> 1 rows, 84d454e0fb5b5ec7
+  table media_part: 1 rows, b410b019915a87f8 -> 1 rows, b410b019915a87f8
+  table organisation: 1 rows, 25c0268e1d009de3 -> 1 rows, 25c0268e1d009de3
+  table person: 9 rows, 896b36c737dfa0c0 -> 9 rows, 896b36c737dfa0c0
+  table pm: 1 rows, 0898abfda0734c1d -> 1 rows, 0898abfda0734c1d
+  table pm_version: 1 rows, a6490c7569565fca -> 1 rows, a6490c7569565fca
+  table request: 4 rows, e28ec853bf023586 -> 4 rows, e28ec853bf023586
+  table schema_migration: 167 rows, abdb079bd24f5f28 -> 167 rows, abdb079bd24f5f28
+  table site: 2 rows, e793527a4dbd0b6a -> 2 rows, e793527a4dbd0b6a
+  table site_closeout_setting: 2 rows, 0a4ed7ac7afa8707 -> 2 rows, 0a4ed7ac7afa8707
+  table site_crew: 2 rows, 98d8b7cd29d1cede -> 2 rows, 98d8b7cd29d1cede
+  table site_labour_setting: 1 rows, 24471ce245233a53 -> 1 rows, 24471ce245233a53
+  table site_member: 10 rows, b0b326a300278f3b -> 10 rows, b0b326a300278f3b
+  table site_shift: 2 rows, 42fb1adf9909819b -> 2 rows, 42fb1adf9909819b
+  table sync_change: 1 rows, a97eba72e4124a73 -> 1 rows, a97eba72e4124a73
+  table sync_epoch: 1 rows, 3de42a77ccba8c87 -> 1 rows, 3de42a77ccba8c87
+  table time_category_multiplier: 4 rows, f3687a68eed736db -> 4 rows, f3687a68eed736db
+  table work_order: 4 rows, ca1742b04e269f46 -> 4 rows, ca1742b04e269f46
+  table work_order_closeout: 1 rows, cba924323b22c2c3 -> 1 rows, cba924323b22c2c3
+  table work_order_event: 9 rows, 396e9e26a0a203e5 -> 9 rows, 396e9e26a0a203e5
+  table work_sub_type: 8 rows, 42a40ea5820bcc41 -> 8 rows, 42a40ea5820bcc41
+PASS only these differ from the source: []
+PASS migrations added after the restore: []
+[target:55432] $ psql -X -v ON_ERROR_STOP=1 -U postgres -d hum -c DO $body$
+BEGIN
+  UPDATE sync_epoch SET id = gen_random_uuid();
+  IF (SELECT count(*) FROM sync_epoch) <> 1 THEN
+    RAISE EXCEPTION 'Expected one sync identity';
+  END IF;
+END;
+$body$;
+exit 0
+PASS the new sync identity changed only ["table sync_epoch","table sync_era"]
+  before: {"epoch":[{"id":"469aa1a3-5b26-4b06-a630-d4e4bd069773","base_seq":"0"}],"era":[],"seq":"133"}
+  after:  {"epoch":[{"id":"ba2a6f18-dc9f-474d-a78d-871d3f74e423","base_seq":"133"}],"era":["133"],"seq":"133"}
+PASS sync_epoch: new id, base_seq is the last sync_seq given out
+PASS sync_era: every earlier row kept, one added for this restore
+
+=== Constraints after the restore
+PASS search_path 'public', a site's own close-out lists: saved value accepted; invalid value -> 23514 new row for relation "site_closeout_setting" violates check constraint "site_closeout_setting_lists_check"
+PASS search_path 'public', Hum's default lists, saved: saved value accepted; invalid value -> 23514 new row for relation "site_closeout_setting" violates check constraint "site_closeout_setting_lists_check"
+PASS search_path 'public', a close-out's problem: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_problem_check"
+PASS search_path 'public', a close-out's cause: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_cause_check"
+PASS search_path 'public', a close-out's remedy: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_remedy_check"
+PASS search_path 'public', a close-out's parts used: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_parts_used_check"
+PASS search_path 'public', an AI close-out draft: saved value accepted; invalid value -> 23514 new row for relation "closeout_draft" violates check constraint "closeout_draft_proposal_check"
+PASS search_path 'public', time categories with a multiplier: saved value accepted; invalid value -> 23514 new row for relation "site_labour_setting" violates check constraint "site_labour_setting_categories_check"
+PASS search_path 'public', a route's stops with checklists: saved value accepted; invalid value -> 23514 new row for relation "pm" violates check constraint "pm_kind_shape"
+PASS search_path '', a site's own close-out lists: saved value accepted; invalid value -> 23514 new row for relation "site_closeout_setting" violates check constraint "site_closeout_setting_lists_check"
+PASS search_path '', Hum's default lists, saved: saved value accepted; invalid value -> 23514 new row for relation "site_closeout_setting" violates check constraint "site_closeout_setting_lists_check"
+PASS search_path '', a close-out's problem: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_problem_check"
+PASS search_path '', a close-out's cause: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_cause_check"
+PASS search_path '', a close-out's remedy: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_remedy_check"
+PASS search_path '', a close-out's parts used: saved value accepted; invalid value -> 23514 new row for relation "work_order_closeout" violates check constraint "work_order_closeout_parts_used_check"
+PASS search_path '', an AI close-out draft: saved value accepted; invalid value -> 23514 new row for relation "closeout_draft" violates check constraint "closeout_draft_proposal_check"
+PASS search_path '', time categories with a multiplier: saved value accepted; invalid value -> 23514 new row for relation "site_labour_setting" violates check constraint "site_labour_setting_categories_check"
+PASS search_path '', a route's stops with checklists: saved value accepted; invalid value -> 23514 new row for relation "pm" violates check constraint "pm_kind_shape"
+PASS 1510 constraints, 0 NOT VALID
+
+=== Hum on the restored database, as hum_app, against Hum on the source
+Hum server on http://127.0.0.1:4872, database login hum_app
+Hum server on http://127.0.0.1:4871, database login hum_app
+dana.reyes: GET /api/work-orders/e1c5eafa-11b1-4130-8578-f01ab6b572ab -> 200
+dana.reyes: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/close-out-settings -> 200
+dana.reyes: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/time-categories -> 200
+ada.admin: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/labour -> 200
+priya.nair: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/routes/7fd7ec90-4d3c-4c6b-8282-93aa38f5ebc5 -> 200
+  close-out: {"id":"e1c5eafa-11b1-4130-8578-f01ab6b572ab","site_id":"4bda5582-c1d2-4b1c-b011-0ff4df297d05","problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"other","text":"Hose rubbed on the guard"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[{"name":"6 mm push-in fitting","quantity":2}],"note":"Tested at 6 bar","confirmed_at":null,"confirmed_by":null,"confirmed_by_name":null,"confirmed_for":null,"confirmed_for_name":null,"confirm_reason":null,"confirm_note":null,"version":1}
+  own list entry: {"key":"e-5760a06b","name":"Fitted a new guard","retired_at":null,"retired_by":null}
+  time categories: {"labour_cost_open":true,"categories":[{"key":"normal","name":"Normal","multiplier":"1","retired_at":null,"retired_by":null},{"key":"overtime","name":"Overtime","multiplier":"1.5","retired_at":null,"retired_by":null},{"key":"travel","name":"Travel","multiplier":"1","retired_at":null,"retired_by":null},{"key":"c-93055948","name":"Weekend call-out","multiplier":"2.25","retired_at":null,"retired_by":null}],"version":1}
+dana.reyes: GET /api/work-orders/e1c5eafa-11b1-4130-8578-f01ab6b572ab -> 200
+dana.reyes: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/close-out-settings -> 200
+dana.reyes: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/time-categories -> 200
+ada.admin: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/labour -> 200
+priya.nair: GET /api/sites/4bda5582-c1d2-4b1c-b011-0ff4df297d05/routes/7fd7ec90-4d3c-4c6b-8282-93aa38f5ebc5 -> 200
+  close-out: {"id":"e1c5eafa-11b1-4130-8578-f01ab6b572ab","site_id":"4bda5582-c1d2-4b1c-b011-0ff4df297d05","problem":{"key":"leaking","text":"Leaking"},"cause":{"key":"other","text":"Hose rubbed on the guard"},"remedy":{"key":"replaced","text":"Replaced part"},"parts_used":[{"name":"6 mm push-in fitting","quantity":2}],"note":"Tested at 6 bar","confirmed_at":null,"confirmed_by":null,"confirmed_by_name":null,"confirmed_for":null,"confirmed_for_name":null,"confirm_reason":null,"confirm_note":null,"version":1}
+  own list entry: {"key":"e-5760a06b","name":"Fitted a new guard","retired_at":null,"retired_by":null}
+  time categories: {"labour_cost_open":true,"categories":[{"key":"normal","name":"Normal","multiplier":"1","retired_at":null,"retired_by":null},{"key":"overtime","name":"Overtime","multiplier":"1.5","retired_at":null,"retired_by":null},{"key":"travel","name":"Travel","multiplier":"1","retired_at":null,"retired_by":null},{"key":"c-93055948","name":"Weekend call-out","multiplier":"2.25","retired_at":null,"retired_by":null}],"version":1}
+PASS the API gives the same settings
+PASS the API gives the same closeout
+PASS the API gives the same draft
+PASS the API gives the same categories
+PASS the API gives the same labour
+PASS the API gives the same route

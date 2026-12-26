@@ -1,0 +1,67 @@
+Timing is on.
+SELECT 50000
+Time: 14.770 ms
+CREATE TABLE
+Time: 3.567 ms
+50,000 calls each, before: pick, pick, parts, parts; then 50,000 rows with all fields
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 555.805 ms
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 560.053 ms
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 849.179 ms
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 820.377 ms
+INSERT 0 50000
+Time: 2786.302 ms (00:02.786)
+BEGIN
+Time: 0.289 ms
+ALTER FUNCTION
+Time: 0.222 ms
+ALTER FUNCTION
+Time: 0.136 ms
+the same, after
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 631.583 ms
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 598.281 ms
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 871.791 ms
+ count 
+-------
+ 50000
+(1 row)
+
+Time: 860.605 ms
+INSERT 0 50000
+Time: 2936.930 ms (00:02.937)
+ROLLBACK
+Time: 0.327 ms

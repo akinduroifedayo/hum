@@ -1,0 +1,131 @@
+TAP version 13
+# Subtest: a backup's rows restore through their CHECKs (\#1487)
+    # Subtest: site_closeout_setting.lists with search_path ''
+    ok 1 - site_closeout_setting.lists with search_path ''
+      ---
+      duration_ms: 16.850654
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.problem with search_path ''
+    ok 2 - work_order_closeout.problem with search_path ''
+      ---
+      duration_ms: 4.712891
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.cause with search_path ''
+    ok 3 - work_order_closeout.cause with search_path ''
+      ---
+      duration_ms: 3.86792
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.remedy with search_path ''
+    ok 4 - work_order_closeout.remedy with search_path ''
+      ---
+      duration_ms: 4.365986
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.parts_used with search_path ''
+    ok 5 - work_order_closeout.parts_used with search_path ''
+      ---
+      duration_ms: 4.729847
+      type: 'test'
+      ...
+    # Subtest: closeout_draft.proposal with search_path ''
+    ok 6 - closeout_draft.proposal with search_path ''
+      ---
+      duration_ms: 9.059762
+      type: 'test'
+      ...
+    # Subtest: site_labour_setting.categories with search_path ''
+    ok 7 - site_labour_setting.categories with search_path ''
+      ---
+      duration_ms: 6.019244
+      type: 'test'
+      ...
+    # Subtest: pm.checkpoints with search_path ''
+    ok 8 - pm.checkpoints with search_path ''
+      ---
+      duration_ms: 6.233675
+      type: 'test'
+      ...
+    # Subtest: site_closeout_setting.lists with search_path 'public'
+    ok 9 - site_closeout_setting.lists with search_path 'public'
+      ---
+      duration_ms: 7.81926
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.problem with search_path 'public'
+    ok 10 - work_order_closeout.problem with search_path 'public'
+      ---
+      duration_ms: 4.622297
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.cause with search_path 'public'
+    ok 11 - work_order_closeout.cause with search_path 'public'
+      ---
+      duration_ms: 2.881222
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.remedy with search_path 'public'
+    ok 12 - work_order_closeout.remedy with search_path 'public'
+      ---
+      duration_ms: 4.832237
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.parts_used with search_path 'public'
+    ok 13 - work_order_closeout.parts_used with search_path 'public'
+      ---
+      duration_ms: 4.467045
+      type: 'test'
+      ...
+    # Subtest: closeout_draft.proposal with search_path 'public'
+    ok 14 - closeout_draft.proposal with search_path 'public'
+      ---
+      duration_ms: 7.803882
+      type: 'test'
+      ...
+    # Subtest: site_labour_setting.categories with search_path 'public'
+    ok 15 - site_labour_setting.categories with search_path 'public'
+      ---
+      duration_ms: 3.786786
+      type: 'test'
+      ...
+    # Subtest: pm.checkpoints with search_path 'public'
+    ok 16 - pm.checkpoints with search_path 'public'
+      ---
+      duration_ms: 4.06722
+      type: 'test'
+      ...
+    # Subtest: every function a CHECK, index or generated column reaches finds what it uses
+    ok 17 - every function a CHECK, index or generated column reaches finds what it uses
+      ---
+      duration_ms: 530.707396
+      type: 'test'
+      ...
+    # Subtest: notices a function replaced without its search_path
+    ok 18 - notices a function replaced without its search_path
+      ---
+      duration_ms: 743.11567
+      type: 'test'
+      ...
+    # Subtest: notices a new one behind a CHECK, an index or a generated column, however deep
+    ok 19 - notices a new one behind a CHECK, an index or a generated column, however deep
+      ---
+      duration_ms: 659.746708
+      type: 'test'
+      ...
+    1..19
+ok 1 - a backup's rows restore through their CHECKs (\#1487)
+  ---
+  duration_ms: 3832.435771
+  type: 'suite'
+  ...
+1..1
+# tests 19
+# suites 1
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3940.202938
