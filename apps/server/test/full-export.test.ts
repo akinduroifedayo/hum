@@ -1797,8 +1797,22 @@ describe("where each earlier restore happened (#1487)", () => {
   it("is each one exactly, in number order, and a later export adds to it", async () => {
     const early = ["9", "10", "100", PAST_DOUBLE];
     for (const last of early) assert.equal(await newIdentity(h, last), last);
-    await h.createSite("Lakeside Plant 07", []);
+    const { id: site } = await h.createSite("Lakeside Plant 07", []);
+    // It keeps the identity its state was set under.
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "automation_rule", {
+        site_id: site,
+        position: 1,
+        name: "Hot bearing",
+        event: "work_order_created",
+        conditions: "[]",
+        actions: "[]",
+        author_id: h.admin,
+        install_id: Object.values(identities).at(-1),
+      }),
+    );
     const first = await exported(h, token);
+    assert.equal(first.made.records("automation_rule").length, 1);
     assert.deepEqual(await boundaries(h, first.made), early);
     assert.deepEqual(
       first.made.lines("sync_era").at(-1),

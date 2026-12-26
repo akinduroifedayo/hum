@@ -84,12 +84,14 @@ describe("full export records", () => {
           `${name}: withhold it in EXPORT_RECORDS, or say what it holds in NOT_CREDENTIALS (${FILE})`,
         );
     }
-    // `hum_hide_keys` leaves numbers, so no credential may be one.
+    // `hum_hide_keys` leaves numbers, so no credential may be one. A uuid is
+    // text in JSON.
     for (const { table, column, type } of columns)
       if (
         (column in (EXPORT_RECORDS[table]?.withheld ?? {}) ||
           LEFT_OUT[table]?.secrets?.includes(column)) &&
-        type !== "text"
+        type !== "text" &&
+        type !== "uuid"
       )
         problems.push(
           `${table}.${column} is ${type}: keep a credential as text`,

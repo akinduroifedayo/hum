@@ -38,6 +38,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "agent",
     "agent_grant",
     "approval_rule",
+    "automation_rule_run",
     "backlog_insight_dismissal",
     "backlog_view",
     "chart_insight_dismissal",
@@ -95,6 +96,13 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "work_sub_type",
   ),
   agent_key: { group: null, withheld: { key_hash: SECRET } },
+  automation_rule: {
+    group: null,
+    withheld: {
+      install_id:
+        "the identity of the install its state was set on; a rule reads as off on any other",
+    },
+  },
   site_ai_setting: {
     group: null,
     withheld: { secret: SECRET, secret_last4: SECRET },
