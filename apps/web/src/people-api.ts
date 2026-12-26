@@ -108,6 +108,12 @@ const parseImportedError = (body: unknown): PeopleError | null =>
     ? { error: "not_allowed" }
     : parsePeopleError(body);
 
+/** Each person has their own result, so `not_found` here is a site they can't open any more. */
+const parseInviteError = (body: unknown): PeopleError | null => {
+  const failure = parseImportedError(body);
+  return failure?.error === "not_found" ? { error: "not_allowed" } : failure;
+};
+
 function parseImportedEmailError(body: unknown) {
   if (isRecord(body) && body.error === "email_taken")
     return {
@@ -149,7 +155,7 @@ export function createPeopleApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): PeopleApi {
   const call = api.createCaller(fetchImpl, parsePeopleError);
-  const callToInvite = api.createCaller(fetchImpl, parseImportedError);
+  const callToInvite = api.createCaller(fetchImpl, parseInviteError);
   const callForEmail = api.createCaller(fetchImpl, parseImportedEmailError);
   const person = (id: string, action = "") =>
     `/api/people/${encodeURIComponent(id)}${action}`;

@@ -1168,6 +1168,7 @@ describe("the People page (#1361)", () => {
       layout: "wide",
       notify: noop,
       onPeopleChanged: noop,
+      onRefused: async () => {},
       ...over,
       api: { list: view, mailOn: () => Promise.resolve(false) },
     });

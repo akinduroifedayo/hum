@@ -255,6 +255,9 @@ export const peopleCopy = {
   refusedTitle: t("web.people-copy.peopleCopy.refusedTitle"),
   refusedBody: (site: string, action: string = refusedAction.open) =>
     t("web.people-copy.peopleCopy.refusedBody", { site, action }),
+  /** The same message once their roles have closed the page it was on. */
+  refusedAway: (site: string, action: string = refusedAction.open) =>
+    t("web.people-copy.peopleCopy.refusedAway", { site, action }),
   ok: t("web.people-copy.peopleCopy.ok"),
 } as const;
 

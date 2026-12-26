@@ -112,6 +112,11 @@ export interface PeoplePageProps {
   notify: (message: string) => void;
   /** Their roles or session may have changed: read the session again. */
   onPeopleChanged: () => void;
+  /**
+   * The server refused `action`: read their roles again, then resolve. If
+   * those close this page, whoever closes it says what was refused instead.
+   */
+  onRefused: (action?: string) => Promise<unknown>;
   /** A person to show first, when the audit trail opened them. */
   openPerson?: string | null;
   /** The `Kind` filter to start with: Manage › Agents opens `Agents` (#552). */
@@ -712,6 +717,7 @@ export function PeoplePage({
   layout,
   notify,
   onPeopleChanged,
+  onRefused,
   openPerson = null,
   kind: startKind = "people",
   agentsApi: givenAgentsApi,
@@ -748,8 +754,9 @@ export function PeoplePage({
     (effect: FailureEffect, action?: string, at = site.name) => {
       switch (effect) {
         case "refused":
-          setRefused(peopleCopy.refusedBody(at, action));
-          onPeopleChanged();
+          void onRefused(action).then(() =>
+            setRefused(peopleCopy.refusedBody(at, action)),
+          );
           break;
         case "last_admin":
           notify(peopleCopy.lastAdmin);
@@ -767,7 +774,7 @@ export function PeoplePage({
           break;
       }
     },
-    [notify, onPeopleChanged, site.name],
+    [notify, onPeopleChanged, onRefused, site.name],
   );
   const onFailure = useCallback(
     (failure: PeopleFailure, action?: string, at?: string) =>
@@ -780,24 +787,31 @@ export function PeoplePage({
     [react],
   );
 
-  const load = useCallback(() => {
-    const request = ++listRequest.current;
-    api.list(site.id).then((result) => {
-      if (request !== listRequest.current) return;
+  /** True once this read is the list shown. `action`: what they were doing, if a refusal should name it. */
+  const load = useCallback(
+    async (action?: string) => {
+      const request = ++listRequest.current;
+      const result = await api.list(site.id);
+      if (request !== listRequest.current) return false;
       if (result.ok) {
         setList({ kind: "loaded", view: result.value, at: new Date() });
-        return;
+        return true;
       }
       const effect = failureEffect(result.error);
-      if (effect === "refused" || effect === "signed_out")
-        onFailure(result.error);
+      // A site they can't open any more is `not_found`.
+      if (effect === "refused" || effect === "stale") react("refused", action);
+      else if (effect === "signed_out") react(effect);
       setList((was) =>
         was.kind === "loaded" ? was : { kind: "failed", failure: result.error },
       );
-    });
-  }, [api, site.id, onFailure]);
+      return false;
+    },
+    [api, site.id, react],
+  );
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   // Loads again on reconnecting; offline it keeps what it saved.
   const wasOnline = useRef(online);
@@ -1100,11 +1114,12 @@ export function PeoplePage({
           load();
         }}
         onStale={(gone) => {
-          if (gone) {
+          // Hum also says so to an Admin who just lost the site: the list tells.
+          void load(refusedAction.addEmail).then((loaded) => {
+            if (!gone || !loaded) return;
             notify(notInvitedCopy.noLongerWaiting(notInvitedShown.name));
             setSheet(null);
-          }
-          load();
+          });
         }}
         onFailure={(failure) => onFailure(failure, refusedAction.addEmail)}
       />
@@ -1297,7 +1312,7 @@ export function PeoplePage({
             });
             load();
           }}
-          onStale={load}
+          onStale={() => void load()}
           onFailure={(failure, at) =>
             onFailure(failure, refusedAction.invite, at)
           }

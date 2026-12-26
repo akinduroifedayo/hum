@@ -3532,6 +3532,8 @@ export const web = {
   "web.people-copy.peopleCopy.refusedTitle": "Your roles changed",
   "web.people-copy.peopleCopy.refusedBody":
     "Your roles at {site} no longer let you {action}. Nothing was changed. This screen now shows what you can do.",
+  "web.people-copy.peopleCopy.refusedAway":
+    "Your roles changed. Your roles at {site} no longer let you {action}. Nothing was changed. This screen now shows what you can do.",
   "web.people-copy.peopleCopy.ok": "OK",
   "web.people-copy.notInvitedCopy.noRole": "No role",
   "web.people-copy.notInvitedCopy.fromImport": "from Import {number}",

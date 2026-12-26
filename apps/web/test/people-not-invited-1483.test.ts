@@ -26,6 +26,7 @@ const { inviteOutcome, stillTicked, allLinks, splitByEmail } = await import(
 const { filterNotInvited, NO_FILTER, onlyYou, peopleByName } = await import(
   "../src/people-model.ts"
 );
+const { peopleCopy } = await import("../src/people-copy.ts");
 const { PeoplePage } = await import("../src/people/PeoplePage.tsx");
 const { InviteDialog, NotInvitedPage } = await import(
   "../src/people/NotInvited.tsx"
@@ -185,6 +186,16 @@ describe("the imported people calls", () => {
         refusal,
       );
     }
+  });
+
+  it("reads a site they can't open any more as a refused invite", async () => {
+    const people = [{ id: "birch", email: "birch@example.test" }];
+    const request = { site_id: HERE.id, roles: ["Viewer" as const], people };
+    const { api } = server(404, { error: "not_found" });
+    assert.deepEqual(await api.inviteImported(HERE.id, request), {
+      ok: false,
+      error: { error: "not_allowed" },
+    });
   });
 
   it("invites a selection, and refuses an answer it can't read", async () => {
@@ -665,6 +676,7 @@ describe("the People page with imported people", () => {
       layout: "wide",
       notify: () => {},
       onPeopleChanged: () => {},
+      onRefused: async () => {},
       ...over,
       api: {
         list: () =>
@@ -741,6 +753,49 @@ describe("the People page with imported people", () => {
     tray().props.onPick(birch.id);
     assert.equal(one(page.tree(), "NotInvitedPage").props.person, birch);
     assert.equal(activity(), 0);
+  });
+
+  it("says once what a lost role stopped, after reading their roles again", async () => {
+    const told: (string | undefined)[] = [];
+    let answer = () => {};
+    const onRefused = (action?: string) => {
+      told.push(action);
+      return new Promise<void>((done) => {
+        answer = done;
+      });
+    };
+    const { page, tray, inTray } = await open({ onRefused });
+    const banners = () =>
+      elements(page.tree())
+        .filter((e) => e.props.className === "sites-banner")
+        .map(words);
+    tray().props.onTick("birch");
+    press(inTray(), "Invite 1");
+    one(page.tree(), "InviteDialog").props.onFailure(
+      { error: "not_allowed" },
+      THERE.name,
+    );
+    // The Shell says it instead when their roles close this page.
+    assert.deepEqual(told, ["invite people"]);
+    assert.deepEqual(banners(), []);
+    answer();
+    await settle();
+    assert.deepEqual(banners(), [
+      "Your roles changedYour roles at River Depot no longer let you invite people. Nothing was changed. This screen now shows what you can do.OK",
+    ]);
+
+    tray().props.onPick("fern");
+    one(page.tree(), "NotInvitedPage").props.onFailure({
+      error: "not_allowed",
+    });
+    assert.deepEqual(told, ["invite people", "add an email"]);
+  });
+
+  it("carries the whole message to the page that opens instead", () => {
+    assert.equal(
+      peopleCopy.refusedAway(HERE.name, "invite people"),
+      "Your roles changed. Your roles at Quarry Yard no longer let you invite people. Nothing was changed. This screen now shows what you can do.",
+    );
   });
 
   it("never gives them to the picker of who an agent acts for", async () => {
