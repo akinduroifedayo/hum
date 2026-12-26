@@ -3,24 +3,31 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { withActor } from "@hum/db";
+import { createRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
-import type { FullExportPage } from "@hum/session";
+import { type FullExportPage, parseAgentWithKey } from "@hum/session";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from "@zip.js/zip.js";
 import type pg from "pg";
 import { emitEvent } from "../src/events.ts";
+import type { WebhookQueue } from "../src/webhook-delivery.ts";
+import { webhookPayload } from "../src/webhook-payload.ts";
 import {
   createWebhookPoster,
   createWebhookSaveCheck,
 } from "../src/webhook-send.ts";
 import { createWebhookSetup } from "../src/webhook-setup.ts";
 import { startWebhookWorker } from "../src/webhook-worker.ts";
-import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  callHeaders,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 // A webhook in a full export, and after a restore of it (#1490, #1499;
 // Webhook rules 6 to 9; Import, export and restore rules 29 and 31). The
 // receiver runs on loopback, whatever address Hum chose.
 
+type Payload = WebhookQueue["webhookPayload"];
 const DAY = 24 * 60 * 60_000;
 let h: SyncHarness;
 const canary = (what: string) => `${what}${randomBytes(9).toString("hex")}`;
@@ -50,7 +57,11 @@ after(async () => {
   await h?.close();
 });
 
-function setupOn(pool: pg.Pool, clock: { ms: number }) {
+function setupOn(
+  pool: pg.Pool,
+  clock: { ms: number },
+  payload: Payload = async (_, { event }) => ({ type: event.kind }),
+) {
   return createWebhookSetup({
     pool,
     statement: { stated: "self_host" },
@@ -60,7 +71,7 @@ function setupOn(pool: pg.Pool, clock: { ms: number }) {
     delivery: {
       maySend: async () => true,
       send: createWebhookPoster(loopback),
-      webhookPayload: async (_, { event }) => ({ type: event.kind }),
+      webhookPayload: payload,
     },
   });
 }
@@ -486,4 +497,112 @@ test("after a restore nothing old is sent, and a webhook sends again once it has
     await setup.resend(h.admin, site, { intent: randomUUID(), ids: [old.id] }),
     { error: "not_found" },
   );
+});
+
+test("a program's words that a webhook sent are in a package as its comment, and in nothing of the webhook's", async () => {
+  const site = (await h.createSite(`Elm ${randomUUID()}`, [])).id;
+  const setup = setupOn(h.appPool, { ms: Date.now() }, webhookPayload);
+  await setup.changePrivateAddresses(h.admin, site, {
+    intent: randomUUID(),
+    private_addresses: "http",
+    version: 0,
+  });
+  const made = await setup.create(h.admin, site, {
+    intent: randomUUID(),
+    ...settings("Line board", "http://board.example.test/in"),
+    events: ["work_commented", "agent_proposal_made", "agent_grant_given"],
+    account: { role: "Admin" },
+  });
+  assert.ok("webhook" in made, JSON.stringify(made));
+  const token = h.bearer((await h.signIn(h.admin)).token);
+  const call = async (
+    who: Record<string, string>,
+    method: string,
+    path: string,
+    body: object,
+  ) => {
+    const res = await h.app.request(
+      `http://hum.test${path}`,
+      { method, headers: callHeaders(who), body: JSON.stringify(body) },
+      { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+    );
+    const text = await res.text();
+    assert.ok(res.ok, `${method} ${path}: ${text}`);
+    return JSON.parse(text);
+  };
+  const { agent, key } = parseAgentWithKey(
+    await call(token, "POST", "/api/agents", {
+      kind: "integration",
+      name: "Line Watch",
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Technician"] }],
+      company_role: null,
+    }),
+  );
+  const order = await withActor(h.appPool, h.admin, async (tx) => {
+    const place = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Hall",
+    });
+    return createRecord(tx, "work_order", {
+      site_id: site,
+      location_id: place.id,
+      title: "Belt slips",
+      work_type: "corrective",
+      urgency: "normal",
+      priority: 3,
+      target_from: new Date(),
+      finish_by: new Date(),
+    });
+  });
+  const [proposed, posted, why] = [
+    canary("proposed"),
+    canary("posted"),
+    canary("reason"),
+  ];
+  const comment = (body: string) =>
+    call(h.bearer(key.key), "POST", `/api/work-orders/${order.id}/comments`, {
+      body,
+      mentions: [],
+      reason: why,
+    });
+  await comment(proposed);
+  await call(token, "PUT", `/api/agents/${agent.id}/grants`, {
+    site_id: site,
+    action: "commentOnWorkOrders",
+    on: true,
+  });
+  await comment(posted);
+  received.length = 0;
+  status = 503;
+  while ((await setup.drain()) > 0);
+  const bodies = received.map(({ body }) => body).join("\n");
+  for (const words of [proposed, posted, why])
+    assert.ok(bodies.includes(words), "the webhook sent it");
+
+  const { files } = await exported();
+  const holding = (words: string) =>
+    [...files].flatMap(([name, bytes]) =>
+      bytes.includes(words) ? [name] : [],
+    );
+  assert.ok(holding(posted).includes("records/comment_version.jsonl"));
+  assert.ok(holding(proposed).includes("records/agent_proposal.jsonl"));
+  assert.ok(files.has("records/webhook_try.jsonl"));
+  for (const words of [proposed, posted, why])
+    assert.deepEqual(
+      holding(words).filter((name) => name.includes("webhook")),
+      [],
+    );
+  const { rows } = await h.pool.query<{ name: string }>(
+    "SELECT tablename AS name FROM pg_tables WHERE schemaname='public' AND tablename LIKE '%webhook%'",
+  );
+  assert.ok(rows.length > 5);
+  for (const { name } of rows)
+    for (const words of [proposed, posted, why]) {
+      const { rowCount } = await h.pool.query(
+        `SELECT FROM ${name} t WHERE strpos(to_jsonb(t)::text, $1) > 0 LIMIT 1`,
+        [words],
+      );
+      assert.equal(rowCount, 0, name);
+    }
 });

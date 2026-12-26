@@ -372,6 +372,14 @@ async function proposalAt(
 }
 
 const WORK_ORDER = "/api/work-orders/:id";
+
+/** A work order as its route answers it, but not a deleted one, which that route still gives. */
+async function workOrderAt(pool: Pool, account: string, id: string) {
+  return (await canRead(pool, account, "work_order", id))
+    ? createWorkOrdersService({ pool }).detail(account, id)
+    : null;
+}
+
 const NAMED_WORK_ORDER_FIELDS = [
   "id",
   "code",
@@ -405,11 +413,11 @@ async function namedWorkOrders(
      ORDER BY named.at`,
     [event.id, site],
   );
-  const service = createWorkOrdersService({ pool });
   const work_orders: JsonObject[] = [];
   for (const { id } of rows) {
-    const found = await service.detail(account, id);
-    if ("error" in found || found.work_order.site_id !== site) continue;
+    const found = await workOrderAt(pool, account, id);
+    if (!found || "error" in found || found.work_order.site_id !== site)
+      continue;
     const answer = await keyAnswer(WORK_ORDER, Response.json(found));
     const { work_order } = (await answer.json()) as JsonObject;
     work_orders.push(
@@ -428,8 +436,7 @@ async function namedWorkOrders(
 const READS: Readonly<Record<SentTable, RecordRead>> = {
   work_order: {
     route: WORK_ORDER,
-    read: (pool, account, _site, id) =>
-      createWorkOrdersService({ pool }).detail(account, id),
+    read: (pool, account, _site, id) => workOrderAt(pool, account, id),
     rows: ({ work_order, holds }) => ({
       work_order: [work_order],
       work_order_hold: objects(holds),

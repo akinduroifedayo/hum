@@ -797,6 +797,188 @@ test("a test event has the envelope a real one has", async () => {
   assert.deepEqual(tested.body.data, {});
 });
 
+test("each try of a program's comment follows its words, its work order and its account's role as they are then", async () => {
+  const f = live();
+  const site = await f.site();
+  const kinds: NotificationKind[] = [
+    "work_commented",
+    "mentioned",
+    "agent_proposal_made",
+  ];
+  const [viewer, manager, lowered] = [
+    await f.hook(site, "Viewer", kinds),
+    await f.hook(site, "Manager", kinds),
+    await f.hook(site, "Manager", kinds),
+  ];
+  const { agent, key } = parseAgentWithKey(
+    await call("POST", "/api/agents", {
+      kind: "agent",
+      name: "Example note taker",
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Technician"] }],
+      company_role: null,
+    }),
+  );
+  const grant = (on: boolean) =>
+    call("PUT", `/api/agents/${agent.id}/grants`, {
+      site_id: site,
+      action: "commentOnWorkOrders",
+      on,
+    });
+  const reader = await h.person("Lena Sample");
+  await setRoles(reader, site, ["Technician"]);
+  const order = await as(async (tx) => {
+    const place = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Hall",
+    });
+    const made = await createRecord(tx, "work_order", {
+      site_id: site,
+      location_id: place.id,
+      title: "Belt slips",
+      work_type: "corrective",
+      urgency: "normal",
+      priority: 3,
+      target_from: new Date(),
+      finish_by: new Date(),
+    });
+    return made.id as string;
+  });
+  const path = `/api/work-orders/${order}/comments`;
+  const [first, second, proposed] = [
+    "@Lena Sample first words",
+    "@Lena Sample second words",
+    "Proposed words",
+  ] as const;
+  const write = (method: string, to: string, body: string) =>
+    call(
+      method,
+      to,
+      {
+        body,
+        mentions: body.startsWith("@")
+          ? [{ kind: "person", id: reader, label: "Lena Sample", at: 0 }]
+          : [],
+        reason: "The run log shows it",
+      },
+      key.key,
+    );
+  await grant(true);
+  const { written } = await write("POST", path, first);
+  const comment = written.comment.id as string;
+  await grant(false);
+  await write("POST", path, proposed);
+
+  status = 503;
+  const drained = async () => {
+    while ((await f.setup.drain()) > 0);
+  };
+  /** Which of the words the newest body of each event holds. */
+  const told = ({ got }: typeof viewer) =>
+    Object.fromEntries(
+      kinds.map((kind) => {
+        const raw = got()
+          .filter((one) => JSON.parse(one.raw).type === kind)
+          .at(-1)?.raw;
+        return [
+          kind,
+          raw &&
+            [first, second, proposed].filter((words) => raw.includes(words)),
+        ];
+      }),
+    );
+  await drained();
+  const posted = { work_commented: [first], mentioned: [first] };
+  assert.deepEqual(told(viewer), { ...posted, agent_proposal_made: undefined });
+  assert.deepEqual(told(manager), {
+    ...posted,
+    agent_proposal_made: [proposed],
+  });
+
+  // Edited before the second try, and one account lowered.
+  await grant(true);
+  await write("PATCH", `${path}/${comment}`, second);
+  await setRoles(lowered.account, site, ["Viewer"]);
+  f.advance(MINUTE);
+  await drained();
+  const none = { work_commented: [], mentioned: [] };
+  assert.deepEqual(told(viewer), { ...none, agent_proposal_made: undefined });
+  assert.deepEqual(told(manager), {
+    ...posted,
+    agent_proposal_made: [proposed],
+  });
+  const skipped = async (hook: typeof viewer) =>
+    (await hook.rows())
+      .filter((row) => row.result === "skipped")
+      .map((row) => [row.event, row.skipped]);
+  assert.deepEqual(told(lowered), {
+    ...none,
+    agent_proposal_made: [proposed], // From the first try, when it could.
+  });
+  assert.deepEqual(await skipped(lowered), [
+    ["agent_proposal_made", "no_access"],
+  ]);
+
+  // Withdrawn, and its role given back: by hand, each goes as it reads now.
+  await call("POST", `${path}/${comment}/withdraw`, undefined, key.key);
+  await setRoles(lowered.account, site, ["Manager"]);
+  status = 200;
+  f.advance(4 * MINUTE);
+  await drained();
+  const resend = async (hook: typeof viewer) => {
+    const answer = await f.setup.resend(h.admin, site, {
+      intent: randomUUID(),
+      ids: (await hook.rows()).map((row) => row.id),
+    });
+    assert.ok("sent" in answer, JSON.stringify(answer));
+    return answer;
+  };
+  const again = await resend(lowered);
+  assert.equal(again.skipped.length, 0);
+  assert.deepEqual(told(lowered), {
+    ...posted,
+    agent_proposal_made: [proposed],
+  });
+  await resend(viewer);
+  assert.deepEqual(told(viewer), { ...none, agent_proposal_made: undefined });
+  for (const { raw } of [viewer, manager, lowered].flatMap((o) => o.got())) {
+    assert.ok(!raw.includes(key.key.slice(-8)) && !raw.includes(key.id));
+    const { event } = JSON.parse(raw).data;
+    assert.deepEqual(event.actor, {
+      type: "agent",
+      id: agent.id,
+      name: "Example note taker",
+      role: "Technician",
+    });
+  }
+
+  // Gone before a first try, a retry and a resend.
+  status = 503;
+  await write("POST", path, "Third words");
+  await drained();
+  await write("POST", path, "Fourth words");
+  const sent = manager.got().length;
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(
+      "UPDATE work_order SET deleted_at = now() WHERE id = $1",
+      [order],
+    );
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+  status = 200;
+  f.advance(MINUTE);
+  await drained();
+  const last = await resend(manager);
+  assert.deepEqual(last.sent, []);
+  assert.equal(last.skipped.length, (await manager.rows()).length);
+  assert.equal(manager.got().length, sent);
+});
+
 test("one inbox holds a program's mention and comment, a person's comment and a switched-off webhook, each as its own", async () => {
   const f = live({ send: async () => ({ outcome: "no_answer" }) });
   const site = await f.site();

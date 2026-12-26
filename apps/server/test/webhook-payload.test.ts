@@ -44,6 +44,8 @@ import {
   type WebhookEnvelope,
   webhookPayload,
 } from "../src/webhook-payload.ts";
+import { createWorkOrdersService } from "../src/work-orders.ts";
+import { programComments } from "./program-comments.ts";
 import {
   callHeaders,
   noCloseOutRequired,
@@ -2360,10 +2362,10 @@ async function meterReader(name: string) {
     id: agent.id,
     asset: asset.id as string,
     meter,
-    grant: (on: boolean) =>
+    grant: (on: boolean, action = "recordMeterReading") =>
       call(token, "PUT", `/api/agents/${agent.id}/grants`, {
         site_id: site,
-        action: "recordMeterReading",
+        action,
         on,
       }),
     send: (value: number) =>
@@ -2371,6 +2373,12 @@ async function meterReader(name: string) {
         value,
         recorded_at: new Date(Date.now() - 60_000).toISOString(),
         reason: "Read from the line controller",
+      }),
+    comment: (order: string, body: string) =>
+      call(key.key, "POST", `/api/work-orders/${order}/comments`, {
+        body,
+        mentions: [],
+        reason: "The run log shows it",
       }),
     keyId: key.id,
     /** Nothing of its key may be in a body. */
@@ -2472,28 +2480,33 @@ test("a reading a program sent says so, whether it was saved at once or a person
   );
 });
 
-test("a reading grant shows in the agent's own record, to that site's Admins only", async () => {
+test("a program's own grants show in its record, to that site's Admins only", async () => {
   const program = await meterReader("Example granted reader");
   const [admin, manager, far] = [
     await account(["Admin"], "Grants feed"),
     await account(["Manager"], "Manager grants feed"),
     await account(["Admin"], "Far grants feed", away),
   ];
-  for (const on of [true, false]) {
-    await program.grant(on);
+  for (const [action, on] of [
+    ["recordMeterReading", true],
+    ["recordMeterReading", false],
+    ["commentOnWorkOrders", true],
+    ["commentOnWorkOrders", false],
+  ] as const) {
+    await program.grant(on, action);
     const { rows } = await h.pool.query<ReadEvent>(
       `SELECT e.* FROM hum_event e JOIN agent_grant g ON g.id = e.record_id
-       WHERE e.kind = $1 AND g.agent_id = $2`,
-      [on ? "agent_grant_given" : "agent_grant_removed", program.id],
+       WHERE e.kind = $1 AND g.agent_id = $2 AND g.action = $3`,
+      [on ? "agent_grant_given" : "agent_grant_removed", program.id, action],
     );
     const event = rows[0] as ReadEvent;
     const envelope = await sent(event, admin);
     const { detail } = envelope.data.record;
-    assert.equal(at(detail, "grant.action"), "recordMeterReading");
+    assert.equal(at(detail, "grant.action"), action);
     const grants = at(detail, "agent.grants.0.grants") as { action: string }[];
     assert.deepEqual(
       grants.map(({ action }) => action),
-      on ? ["recordMeterReading"] : [],
+      on ? [action] : [],
     );
     program.hidesKey(JSON.stringify(envelope));
     assert.equal(await attempt(event, manager), null);
@@ -2553,15 +2566,17 @@ async function trailShows(
   const record = (table && rows[0]?.[table]) ?? told.record_id;
   const trail = createAuditService({ pool: h.appPool });
   const key = `${who.id} ${record}`;
+  const { site_id } = event;
+  assert.ok(site_id);
   const asked =
-    pages.get(key) ?? trail.page(who.id, site, { record, table }, 200);
+    pages.get(key) ?? trail.page(who.id, site_id, { record, table }, 200);
   pages.set(key, asked);
   const page = await asked;
   if ("error" in page) return null;
   const found = page.entries.find((e) => e.id === String(told.audit_entry_id));
   if (!found) return null;
   const { id: _id, actorEmail, sourceBy, ...entry } = found;
-  return { id: told.record_id, site_id: site, entry };
+  return { id: told.record_id, site_id, entry };
 }
 
 const everyKind = async (copilot: Awaited<ReturnType<typeof proposer>>) =>
@@ -3335,5 +3350,359 @@ test("reading a proposal costs the same however long the trail is, with PostgreS
     // A fraction of the threshold, not a time: the estimate is the same on any machine.
     for (const { sql, cost, jit } of plans)
       assert.ok(!jit && cost < above / 10, `${name}: ${cost} for ${sql}`);
+  }
+});
+
+const COMMENT_ROLES: Role[] = [
+  "Viewer",
+  "Technician",
+  "Planner",
+  "Supervisor",
+  "Manager",
+  "Admin",
+];
+const seesHistory = (role: Role) =>
+  ["Supervisor", "Manager", "Admin"].includes(role);
+
+test("a program's comments and proposals tell each role what Hum's own reads do, and no words since replaced or withdrawn", async (t) => {
+  // Its clock is ahead, so what it finalizes is past the Undo of a confirm made now.
+  const said = await programComments(h, { now: Date.now() + 60_000 });
+  const { order, order2, goneOrder } = said.orders;
+  const program = said.callers["Line Watch"] as { id: string; secret: string };
+  const { rows: events } = await h.pool.query<ReadEvent>(
+    `SELECT * FROM hum_event WHERE site_id = $1 AND kind IN
+       ('mentioned', 'work_commented', 'agent_proposal_made', 'agent_proposal_decided')
+     ORDER BY created_at, id`,
+    [said.site],
+  );
+  const { rows: proposals } = await h.pool.query<{
+    id: string;
+    work_order_id: string;
+    words: string[];
+  }>(
+    `SELECT id, work_order_id, array_remove(ARRAY[proposed ->> 'comment', decision -> 'values' ->> 'comment'], NULL) AS words
+     FROM agent_proposal WHERE site_id = $1`,
+    [said.site],
+  );
+  const { rows: versions } = await h.pool.query<{ body: string }>(
+    "SELECT DISTINCT body FROM comment_version WHERE site_id = $1 AND body IS NOT NULL",
+    [said.site],
+  );
+  const every = [
+    ...new Set([
+      ...versions.map(({ body }) => body),
+      ...proposals.flatMap(({ words }) => words),
+    ]),
+  ];
+  const quoted = (words: string) => JSON.stringify(words).slice(1, -1);
+  const [requester, admin] = [
+    await person(["Requester"], "Sample Comment Asker", said.site),
+    await account(["Admin"], "Comment closing feed", said.site),
+  ];
+
+  await h.pool.query("ANALYZE");
+  for (const role of COMMENT_ROLES)
+    await t.test(role, async () => {
+      const who = await account([role], `Comments to ${role}`, said.site);
+      const thread: { body: string | null }[] = [];
+      for (const table of [order, order2])
+        thread.push(
+          ...((
+            (await call(
+              who.key,
+              "GET",
+              `/api/comments?table=work_order&record=${table}`,
+            )) as { versions: { body: string | null }[] }
+          ).versions ?? []),
+        );
+      const mayRead = thread.flatMap(({ body }) => (body ? [body] : []));
+      const kept = every.filter(
+        (words) => !mayRead.some((shown) => shown.includes(words)),
+      );
+      assert.ok(kept.length > 0, "some words aren't on the thread");
+      const pages: Parameters<typeof trailShows>[2] = new Map();
+      for (const event of events) {
+        const envelope = await attempt(event, who, { siteId: said.site });
+        const at = `${event.kind} ${event.record_id}`;
+        const proposal = proposals.find(({ id }) => id === event.record_id);
+        const on = proposal?.work_order_id ?? event.record_id;
+        assert.equal(
+          await attempt(event, requester, { siteId: said.site }),
+          null,
+        );
+        if (on === goneOrder) {
+          assert.equal(envelope, null, `${at}: its work order is gone`);
+          continue;
+        }
+        const body = JSON.stringify(envelope);
+        if (proposal) {
+          assert.equal(envelope !== null, seesHistory(role), at);
+          assert.deepEqual(
+            envelope?.data.record.detail ?? null,
+            await trailShows(event, who, pages),
+            at,
+          );
+          // Only in the trail's words, never as a field.
+          const changes = JSON.stringify(envelope?.data.event.changes ?? null);
+          for (const words of every)
+            assert.ok(!changes.includes(quoted(words)), `${at}: ${words}`);
+          assert.ok(!changes.includes("confirm_reached_at"));
+          // A mention's `@` isn't an address.
+          if (envelope)
+            nothingKept(JSON.parse(body.replaceAll(/@(?=\w+ Sample)/g, "")));
+        } else {
+          assert.ok(envelope, at);
+          const byProgram = event.actor === program.id;
+          assert.deepEqual(envelope.data.event.actor, {
+            type: byProgram ? "integration" : "person",
+            id: byProgram ? program.id : said.callers.Tess?.id,
+            name: byProgram ? "Line Watch" : "Tess Sample",
+            role: "Technician",
+          });
+          assert.equal(
+            envelope.data.event.source,
+            byProgram ? "integration" : "person",
+          );
+        }
+        assert.ok(!body.includes(program.secret.slice(-8)), "its key");
+        if (seesHistory(role)) continue;
+        for (const words of kept)
+          assert.ok(!body.includes(quoted(words)), `${at}: ${words}`);
+      }
+
+      // The proposal's own read gives the words to no fewer than a webhook does.
+      const service = proposalsAt(Date.now());
+      for (const { id: proposal, words, work_order_id } of proposals) {
+        const read = await service.detail(who.id, proposal, agentWrites);
+        assert.equal("error" in read, work_order_id === goneOrder);
+        const shown = JSON.stringify(read);
+        for (const event of events.filter((e) => e.record_id === proposal)) {
+          const body = JSON.stringify(
+            await attempt(event, who, { siteId: said.site }),
+          );
+          for (const one of words)
+            if (body.includes(quoted(one)))
+              assert.ok(shown.includes(quoted(one)), `${proposal}: ${one}`);
+        }
+      }
+    });
+
+  // Why an edit closed, and which comment it was for.
+  for (const [reason, proposal] of Object.entries(said.closed)) {
+    const told = events.filter((e) => e.record_id === proposal);
+    const { rows } = await h.pool.query<{ comment_id: string }>(
+      "SELECT comment_id FROM agent_proposal WHERE id = $1",
+      [proposal],
+    );
+    assert.deepEqual(
+      told.map(({ kind }) => kind),
+      ["agent_proposal_made", "agent_proposal_decided"],
+      reason,
+    );
+    if (reason === "not_saved") continue; // Its work order is gone.
+    const [made, decided] = await Promise.all(
+      told.map(async (event) =>
+        fieldsOf(
+          await sent(event, admin, { siteId: said.site }),
+          "agent_proposal",
+        ),
+      ),
+    );
+    assert.deepEqual(made?.kind, { before: null, after: "comment_edit" });
+    assert.deepEqual(made?.comment_id, {
+      before: null,
+      after: rows[0]?.comment_id,
+    });
+    assert.deepEqual(decided?.status, { before: "waiting", after: "closed" });
+    assert.deepEqual(decided?.closed_as, { before: null, after: reason });
+  }
+});
+
+test("records gone since are told of as Hum's own reads tell: a removed asset or place not at all, work on one as before", async () => {
+  const copilot = await proposer("Sample Gone Copilot");
+  const watcher = await meterReader("Example gone watcher");
+  await watcher.grant(true, "commentOnWorkOrders");
+  const viewer = await account(["Viewer"], "Gone feed");
+  const admin = await account(["Admin"], "Gone admin feed");
+  const outside = await account(["Admin"], "Gone feed elsewhere", away);
+  // A contractor assigned to the work reads it in Hum, but holds no role here.
+  const invited = await api("Planner", "POST", `/api/sites/${site}/guests`, {
+    name: "Sample Contractor",
+    email: "contractor@example.test",
+    ends_on: "2099-12-31",
+  });
+  const guest = text(invited, "guest.id");
+  const joined = await h.app.request(
+    `http://hum.test/api/links/${text(invited, "link.token")}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        password: "sample contractor words",
+        client: "phone",
+        device_id: randomUUID(),
+      }),
+    },
+  );
+  assert.ok(joined.ok, await joined.text());
+  const undo = (table: "asset" | "location", gone: string) =>
+    as(h.admin, (tx) =>
+      updateRecord(tx, table, gone, { undone_at: new Date().toISOString() }),
+    );
+  const remove = (table: "asset" | "location", gone: string) =>
+    as(h.admin, (tx) => removeRecord(tx, table, gone));
+  const place = (name: string) =>
+    as(h.admin, async (tx) => {
+      const made = await createRecord(tx, "location", { site_id: site, name });
+      return made.id as string;
+    });
+  const asset = (name: string, location_id: string) =>
+    as(h.admin, async (tx) => {
+      const made = await createRecord(tx, "asset", {
+        site_id: site,
+        name,
+        location_id,
+      });
+      return made.id as string;
+    });
+
+  for (const [how, take] of [
+    ["undone", undo],
+    ["removed", remove],
+  ] as const) {
+    // A person's comment on an asset, and a proposal about it and about a location.
+    const [press, bay] = [
+      await asset(`Press ${how}`, line),
+      await place(`Bay ${how}`),
+    ];
+    await api("Planner", "POST", "/api/comments", {
+      id: randomUUID(),
+      table: "asset",
+      record: press,
+      body: "@Sample Technician see the guard",
+      mentions: [
+        {
+          kind: "person",
+          id: id("Technician"),
+          label: "Sample Technician",
+          at: 0,
+        },
+      ],
+    });
+    const told = [
+      await last(press, "mentioned"),
+      await last(
+        await copilot.propose("PATCH", `/api/assets/${press}`, { model: "P2" }),
+        "agent_proposal_made",
+      ),
+      await last(
+        await copilot.propose("PATCH", `/api/locations/${bay}`, {
+          name: "Bay 9",
+        }),
+        "agent_proposal_made",
+      ),
+    ];
+    for (const event of told) {
+      assert.ok(await attempt(event, viewer), event.kind);
+      assert.equal(await attempt(event, outside, { siteId: away }), null);
+    }
+    await take("asset", press);
+    await take("location", bay);
+    for (const event of told)
+      for (const who of [viewer, admin])
+        assert.equal(await attempt(event, who), null, `${how} ${event.kind}`);
+  }
+
+  // Work whose own asset or place an import undo removed is still there to
+  // read, on its page, in its thread and in its trail. So it is told of.
+  const [spot, bench] = [await place("Imported hall"), await place("Bench")];
+  const mixer = await asset("Imported mixer", bench);
+  for (const [table, gone] of [
+    ["asset", mixer],
+    ["location", spot],
+  ] as const) {
+    const order = text(
+      await api("Planner", "POST", `/api/sites/${site}/work-orders`, {
+        asset_id: table === "asset" ? gone : null,
+        location_id: table === "location" ? gone : null,
+        work_type: "corrective",
+        title: `Check the ${table}`,
+        urgency: "normal",
+      }),
+      "work_order.id",
+    );
+    await as(id("Planner"), (tx) =>
+      updateRecord(tx, "work_order", order, {
+        assignee_ids: JSON.stringify([guest]),
+      }),
+    );
+    const words = `Noise from the ${table}`;
+    await watcher.comment(order, words);
+    await watcher.grant(false, "commentOnWorkOrders");
+    const proposal = text(
+      await watcher.comment(order, "Please stop it"),
+      "proposal.id",
+    );
+    await watcher.grant(true, "commentOnWorkOrders");
+    const [commented, made] = [
+      await last(order, "work_commented"),
+      await last(proposal, "agent_proposal_made"),
+    ];
+    const summary = await as(h.admin, async (tx) => {
+      await emitEvent(tx, {
+        kind: "pm_work_orders_summary",
+        siteId: site,
+        recordId: site,
+        payload: { work_order_ids: [order] },
+      });
+      const { rows } = await tx.client.query<ReadEvent>(
+        "SELECT * FROM hum_event WHERE kind = 'pm_work_orders_summary' AND payload -> 'work_order_ids' ? $1",
+        [order],
+      );
+      return rows[0] as ReadEvent;
+    });
+    const before = [
+      await sent(commented, viewer),
+      await sent(made, admin),
+      await sent(summary, viewer),
+    ];
+    await undo(table, gone);
+    const read = await apiReads(viewer, `/api/work-orders/${order}`);
+    const after = await sent(commented, viewer);
+    assert.deepEqual(after.data.record.detail, read, `its ${table} is undone`);
+    assert.equal(fieldsOf(after, "comment_version")?.body?.after, words);
+    const proposed = await sent(made, admin);
+    assert.deepEqual(
+      proposed.data.record.detail,
+      await trailShows(made, admin),
+    );
+    assert.deepEqual(proposed.data.record, before[1]?.data.record);
+    assert.deepEqual(
+      (await sent(summary, viewer)).data.record,
+      before[2]?.data.record,
+    );
+    const orders = createWorkOrdersService({ pool: h.appPool });
+    assert.ok(!("error" in (await orders.detail(guest, order))));
+    for (const event of [commented, made, summary]) {
+      assert.equal(await attempt(event, outside, { siteId: away }), null);
+      assert.equal(await attempt(event, { id: guest }), null, "a guest");
+    }
+
+    // Hum never deletes a work order. One marked so is gone to every read.
+    const client = await h.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL session_replication_role = replica");
+      await client.query(
+        "UPDATE work_order SET deleted_at = now() WHERE id = $1",
+        [order],
+      );
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+    for (const event of [commented, made, summary])
+      for (const who of [viewer, admin])
+        assert.equal(await attempt(event, who), null, event.kind);
   }
 });
