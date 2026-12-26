@@ -1624,6 +1624,7 @@ export const session = {
   "session.conflicts.FIELD_LABELS.work_order.description": "Description",
   "session.conflicts.FIELD_LABELS.work_order.estimated_hours":
     "Estimated duration",
+  "session.conflicts.FIELD_LABELS.work_order.estimated_cost": "Estimated cost",
   "session.conflicts.FIELD_LABELS.work_order.status": "Status",
   "session.conflicts.FIELD_LABELS.work_order.lead_id": "Lead",
   "session.conflicts.FIELD_LABELS.work_order.assignee_ids": "Other technicians",

@@ -418,6 +418,14 @@ describe("what a guest sees (#176)", () => {
     assert.equal(asLead.status, 409);
     assert.equal((await assign(mine, [kai.id])).status, 200);
 
+    assert.equal(
+      (
+        await call(as("Planner"), "PATCH", `/api/work-orders/${mine}`, {
+          estimated_cost: 17.29,
+        })
+      ).status,
+      200,
+    );
     const today = await call(kai.token, "GET", "/api/guest/work-orders");
     assert.deepEqual(
       today.body.work_orders.map((w: Answer) => [w.id, w.place]),
@@ -465,6 +473,16 @@ describe("what a guest sees (#176)", () => {
       [mine],
     );
     assert.equal(of("work_order")[0].lead_id, null);
+    assert.equal(of("work_order")[0].estimated_cost, 17.29);
+    const edit = await push(kai.token, {
+      table: "work_order",
+      record_id: mine,
+      site_id: site.id,
+      op: "update",
+      fields: { estimated_cost: 0 },
+      made_at: new Date().toISOString(),
+    });
+    assert.equal(edit.receipt.outcome, "refused");
     assert.deepEqual(
       of("asset").map((a) => a.id),
       [site.asset],
