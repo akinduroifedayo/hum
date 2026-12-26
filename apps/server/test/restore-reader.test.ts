@@ -245,7 +245,7 @@ describe("restore preflight", () => {
     f.sha256 = sha256(data);
   }
 
-  const history: Record<string, Parameters<typeof variant>[0]> = {
+  const history = {
     "missing table": (m, files) => {
       const path = "records/home_pin.jsonl";
       delete m.records.home_pin;
@@ -272,7 +272,7 @@ describe("restore preflight", () => {
         .replace(/,"[^"]*"\r\n/g, "\r\n");
       replace(m, files, path, csv);
     },
-  };
+  } satisfies Record<string, Parameters<typeof variant>[0]>;
   for (const [name, edit] of Object.entries(history)) {
     it(`reads older inventories only on older builds: ${name}`, async () => {
       const other = await variant(edit);
@@ -302,6 +302,32 @@ describe("restore preflight", () => {
         retired,
         name === "retired table" ? ['{"id":"42"}'] : [],
       );
+    });
+  }
+
+  for (const [from, to] of [
+    ["0.0.0", "1.9"],
+    ["1.9", "0.0.0"],
+    ["0.0.0", "0.0.0"],
+  ] as const) {
+    it(`uses an untagged inventory at the same schema from ${from} to ${to}`, async () => {
+      const other = await variant((m, files) => {
+        m.hum.version = from;
+        history["missing table"](m, files);
+        history["narrower CSV"](m, files);
+      });
+      const result = await checkRestore(
+        other,
+        {
+          version: to,
+          migrations: [...server.migrations, "0162_change_sources.sql"],
+        },
+        limits,
+      );
+      assert.ok(result.ok);
+      assert.equal(result.older, false);
+      assert.deepEqual(result.missingTables, ["home_pin"]);
+      assert.deepEqual(await result.replay(noop), { ok: true });
     });
   }
 

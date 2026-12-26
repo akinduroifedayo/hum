@@ -107,15 +107,15 @@ const identifier = /^[a-z][a-z0-9_]*$/;
 function columns(
   value: unknown,
   expected: Readonly<Record<string, unknown>> | undefined,
-  older: boolean,
+  usePackageLayout: boolean,
 ) {
-  if (value === undefined) return older || !expected;
+  if (value === undefined) return usePackageLayout || !expected;
   return (
     object(value) &&
     Object.entries(value).every(
       ([k, v]) => identifier.test(k) && typeof v === "string" && v.length > 0,
     ) &&
-    (older ||
+    (usePackageLayout ||
       (expected !== undefined &&
         Object.keys(value).length === Object.keys(expected).length &&
         Object.keys(expected).every((k) => Object.hasOwn(value, k))))
@@ -142,7 +142,7 @@ function release(version: string) {
 function compareVersion(a: string, b: string) {
   const left = release(a),
     right = release(b);
-  if (a === "0.0.0" || b === "0.0.0") return 0;
+  if (a === "0.0.0" || b === "0.0.0") return undefined;
   for (const [i, n] of left.numbers.entries()) {
     const other = right.numbers[i];
     if (other !== undefined && n !== other) return n > other ? 1 : -1;
@@ -213,13 +213,15 @@ export function readManifest(text: string, server: HumBuild) {
     kind: "unknown_build",
     schema,
   });
-  requireValid(order <= 0, {
+  requireValid(order === undefined || order <= 0, {
     kind: "newer",
     field: "version",
     found: version,
     supported: server.version,
   });
-  const older = order < 0 || schema !== highest;
+  const older = (order !== undefined && order < 0) || schema !== highest;
+  // Untagged builds can differ even when their highest migration is identical.
+  const usePackageLayout = older || order === undefined;
   requireValid(
     named(m.made_by) &&
       named(m.organisation) &&
@@ -230,12 +232,14 @@ export function readManifest(text: string, server: HumBuild) {
   requireValid(
     object(records) && Array.isArray(files) && Array.isArray(copies),
   );
-  requireValid(object(m.left_out) && columns(m.left_out, LEFT_OUT, older));
+  requireValid(
+    object(m.left_out) && columns(m.left_out, LEFT_OUT, usePackageLayout),
+  );
   const expected = new Set<string>();
   const missingTables = Object.keys(EXPORT_RECORDS).filter(
     (name) => !Object.hasOwn(records, name),
   );
-  requireValid(older || !missingTables.length);
+  requireValid(usePackageLayout || !missingTables.length);
   for (const name of JOINED_TABLES) requireValid(Object.hasOwn(records, name));
   for (const [name, r] of Object.entries(records)) {
     const path = `records/${name}.jsonl`;
@@ -246,15 +250,15 @@ export function readManifest(text: string, server: HumBuild) {
         r.path === path &&
         count(r.count),
     );
-    requireValid(older || Object.hasOwn(EXPORT_RECORDS, name));
+    requireValid(usePackageLayout || Object.hasOwn(EXPORT_RECORDS, name));
     const rule = EXPORT_RECORDS[name];
     requireValid(
-      columns(r.withheld, rule?.withheld, older) &&
-        columns(r.in_files, rule?.inFiles, older),
+      columns(r.withheld, rule?.withheld, usePackageLayout) &&
+        columns(r.in_files, rule?.inFiles, usePackageLayout),
     );
     expected.add(path);
   }
-  requireValid(older || copies.length === CSV_COPIES.length);
+  requireValid(usePackageLayout || copies.length === CSV_COPIES.length);
   for (const c of copies as unknown[]) {
     requireValid(
       object(c) &&
@@ -268,7 +272,7 @@ export function readManifest(text: string, server: HumBuild) {
     const r = records[c.record];
     requireValid(object(r) && c.rows === r.count);
     requireValid(
-      older ||
+      usePackageLayout ||
         CSV_COPIES.some(
           (copy) =>
             c.path === `csv/${copy.name}.csv` && c.record === copy.table,
@@ -318,6 +322,7 @@ export function readManifest(text: string, server: HumBuild) {
   return {
     manifest: m as unknown as RestoreManifest,
     older,
+    usePackageLayout,
     missingTables,
   };
 }

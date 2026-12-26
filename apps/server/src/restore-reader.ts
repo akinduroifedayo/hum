@@ -167,9 +167,10 @@ async function read(
   }
 }
 
-function csv(path: string, expected: number, older: boolean) {
+function csv(path: string, expected: number, usePackageLayout: boolean) {
   const copy = CSV_COPIES.find((c) => path === `csv/${c.name}.csv`);
-  const columns = copy && !older ? Object.keys(copy.columns) : undefined;
+  const columns =
+    copy && !usePackageLayout ? Object.keys(copy.columns) : undefined;
   const header = columns
     ? `\uFEFF${columns.map(csvCell).join(",")}\r\n`
     : "\uFEFF";
@@ -255,7 +256,7 @@ function lines(
 async function verify(
   entries: Map<string, FileEntry>,
   m: RestoreManifest,
-  older: boolean,
+  usePackageLayout: boolean,
   limits: RestoreLimits,
   bytes: number,
   progress: (done: number, total: number) => void,
@@ -371,7 +372,7 @@ async function verify(
       collect(error);
     }
   for (const copy of m.copies)
-    await visit(copy.path, csv(copy.path, copy.rows, older));
+    await visit(copy.path, csv(copy.path, copy.rows, usePackageLayout));
   for (const file of m.files) {
     if (!file.record) continue;
     preview.files++;
@@ -460,7 +461,7 @@ export async function checkRestore(
         const preview = await verify(
           entries,
           parsed.manifest,
-          parsed.older,
+          parsed.usePackageLayout,
           limits,
           source.size,
           consumer ? () => {} : progress,
@@ -483,10 +484,13 @@ export async function checkRestore(
     return { ok: false, failure: e.failure };
   }
   try {
-    const { stamp, ...result } = await pass();
+    const { stamp, manifest, older, missingTables, preview } = await pass();
     return {
       ok: true,
-      ...result,
+      manifest,
+      older,
+      missingTables,
+      preview,
       async replay(consumer) {
         try {
           await pass(stamp, consumer);
