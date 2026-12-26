@@ -4087,6 +4087,7 @@ function Frame({
           data={workData}
           open={workOrderOpen}
           ask={askParts}
+          over={purchaseWindow}
           review={
             inboxShown && inbox.approvals && workOrderOpen.kind === "page"
               ? reviewFromOrder(
@@ -4108,7 +4109,6 @@ function Frame({
                 )
               : undefined
           }
-          over={purchaseWindow}
           renderPurchase={
             parts && purchaseOrder
               ? (shortage, close) => (
