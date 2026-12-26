@@ -486,10 +486,12 @@ const nameSource = (
  * Thrown to put everything back when a planned record can't be written. The
  * server's log shows it, so it names the record by its place, never its values.
  */
-class PlanRefused extends Error {
+class PlanRefusedError extends Error {
   constructor(why: string, outcome?: number) {
     super(
-      `import refused${outcome === undefined ? "" : ` at record ${outcome + 1}`}: ${why}`,
+      outcome === undefined
+        ? `import refused: ${why}`
+        : `import refused at record ${outcome + 1}: ${why}`,
     );
   }
 }
@@ -505,7 +507,7 @@ async function writeRecord(
   const { name, location_id, outcome } = record;
   if (kind === "location")
     return (await writeNewLocation(tx, held, site.id, { name, parent_id })).id;
-  if (location_id === null) throw new PlanRefused("no location", outcome);
+  if (location_id === null) throw new PlanRefusedError("no location", outcome);
   const stored = assetCreateValues(site.id, {
     name,
     parent_id,
@@ -518,7 +520,7 @@ async function writeRecord(
     installed_on: record.installed_on,
   });
   if ("error" in stored)
-    throw new PlanRefused(`asset values, ${stored.error}`, outcome);
+    throw new PlanRefusedError(`asset values, ${stored.error}`, outcome);
   const made = await writeNewAsset(
     tx,
     tx.actor,
@@ -528,7 +530,7 @@ async function writeRecord(
     processNameplateProofs,
   );
   if ("error" in made)
-    throw new PlanRefused(`asset not added, ${made.error}`, outcome);
+    throw new PlanRefusedError(`asset not added, ${made.error}`, outcome);
   return String(made.id);
 }
 
@@ -560,12 +562,12 @@ async function writeParts(
     rows: stocked,
   });
   if ("error" in booked)
-    throw new PlanRefused(`opening stock not booked, ${booked.error}`);
+    throw new PlanRefusedError(`opening stock not booked, ${booked.error}`);
   for (const [i, { outcome, part_id }] of stocked.entries()) {
     const row = booked.rows[i];
     if (row?.status !== "posted" || row.part_id !== part_id)
-      throw new PlanRefused(
-        `opening stock ${row?.status ?? "missing"}, ${row?.reason ?? "no reason"}`,
+      throw new PlanRefusedError(
+        `opening stock ${row?.status}, ${row?.reason}`,
         outcome,
       );
   }
@@ -581,13 +583,13 @@ async function writeImport(
   { plan, preview }: Planned,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
-  if (!role) throw new PlanRefused("no role to import");
+  if (!role) throw new PlanRefusedError("no role to import");
   // The Admin role is what let them import, whatever else they hold.
   const acting: HeldRoles = role.company
     ? { company: role.role, site: [] }
     : { company: null, site: [role.role] };
   const first = file.files[0];
-  if (!first) throw new PlanRefused("no file");
+  if (!first) throw new PlanRefusedError("no file");
   const { kind, columns, identify } = first.mapping;
   const auditAs = (name: string) => nameSource(tx, role, id, name);
   let sourceName = importFileNames(file).join(", ");
@@ -622,10 +624,10 @@ async function writeImport(
     const parentId =
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
     if (parent && parentId === null)
-      throw new PlanRefused("parent not written", record.outcome);
+      throw new PlanRefusedError("parent not written", record.outcome);
     const recordKind = plan.outcomes[record.outcome]?.kind ?? kind;
     if (recordKind === "part")
-      throw new PlanRefused("a part among the assets", record.outcome);
+      throw new PlanRefusedError("a part among the assets", record.outcome);
     ids[record.outcome] = await writeRecord(
       tx,
       acting,
@@ -790,7 +792,11 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         if (err instanceof MatchesTaken)
           return { error: "matches_taken", name: err.message };
         if (
-          !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
+          !(
+            err instanceof PlanRefusedError ||
+            assetRefusal(err) ||
+            treeRefusal(err)
+          )
         )
           throw err;
         const planned = await planFor(pool, siteId, file);
