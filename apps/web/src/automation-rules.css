@@ -274,16 +274,20 @@
   }
 }
 @media (pointer: coarse) {
-  /* A short name takes a touch over 44px without taking up the room. One that
-     wraps to more than that is its own size, so it lines up with its number and
-     leaves the words under it alone. */
-  .automation-rule .automation-text .automation-name > button {
+  /* 44px around one line. The margin gives the room back, so a row keeps its
+     line height. */
+  .automation-name > button {
     position: relative;
-    min-height: 0;
+    margin-block: -12px;
+    padding-block: 12px;
+    pointer-events: none;
   }
+  /* What answers a touch: 44px, or a wrapped name's own lines when they are
+     more, so the state and the sentence under it stay clear. */
   .automation-name > button::before {
     position: absolute;
-    inset: min(0px, (100% - 44px) / 2) 0;
+    inset: min(12px, (100% - 44px) / 2) 0;
     content: "";
+    pointer-events: auto;
   }
 }
