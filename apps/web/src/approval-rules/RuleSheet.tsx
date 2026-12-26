@@ -27,11 +27,13 @@ import {
   draftOfRule,
   failureText,
   overlapAbove,
+  pickedPlace,
   type RuleDraft,
   type RuleProblems,
   refusedText,
   ruleInput,
   ruleProblems,
+  typedPlace,
 } from "../approval-rules-model.ts";
 import { Impact, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { SheetNote } from "../auth/Field.tsx";
@@ -290,7 +292,9 @@ export function RuleSheet({
             options={places}
             value={draft.place}
             disabled={busy}
-            onChange={(place) => set({ place })}
+            typed={draft.placeText}
+            onType={(text) => set(typedPlace(text))}
+            onChange={(place) => set(pickedPlace(place))}
           />
         </fieldset>
 

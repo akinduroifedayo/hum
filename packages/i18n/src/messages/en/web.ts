@@ -9734,6 +9734,8 @@ export const web = {
   "web.approvalRules.sameBackup": "Choose someone other than the approver.",
   "web.approvalRules.notHere":
     "This person can’t approve here any more. Choose someone else.",
+  "web.approvalRules.choosePlace":
+    "Choose an asset or location from the list, or empty this field.",
   "web.approvalRules.noPlace":
     "This asset or location was removed. Choose another.",
   "web.approvalRules.changedBy": "{name} changed this rule at {time}.",
