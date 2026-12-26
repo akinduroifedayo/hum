@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { it } from "node:test";
-import {
-  AUTOMATIC_READ_HEADER,
-  openingBacklogView,
-} from "@hum/session";
+import { AUTOMATIC_READ_HEADER, openingBacklogView } from "@hum/session";
 import { agentProposalsApi } from "../src/agent-proposals/api.ts";
 import { auditApi } from "../src/audit/api.ts";
 import { type Pages, useAuditPages } from "../src/audit/pages.ts";
