@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import type pg from "pg";
 import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
@@ -11,22 +11,39 @@ import { freshDatabase } from "../src/testing.ts";
 // exists. The next start applies 0163 by itself.
 const LATE = "0163_full_export.sql";
 
-/** Everything migrations make, by name and text. */
+/** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
   const { rows } = await pool.query<{ what: string }>(
-    `SELECT 'column ' || a.attrelid::regclass || '.' || a.attname || ' ' ||
+    `WITH spaces AS (SELECT oid FROM pg_namespace WHERE nspname IN ('public', 'restore_staging')),
+       relations AS (SELECT * FROM pg_class WHERE relnamespace IN (SELECT oid FROM spaces)),
+       functions AS (SELECT * FROM pg_proc WHERE pronamespace IN (SELECT oid FROM spaces) AND prokind = 'f'),
+       grants AS (
+         SELECT 'relation ' || oid::regclass AS what, relacl AS acl FROM relations
+         UNION ALL SELECT 'function ' || oid::regprocedure, proacl FROM functions
+         UNION ALL SELECT 'column ' || attrelid::regclass || '.' || attname, attacl
+           FROM pg_attribute WHERE attrelid IN (SELECT oid FROM relations)
+         UNION ALL SELECT 'schema ' || nspname, nspacl FROM pg_namespace WHERE oid IN (SELECT oid FROM spaces))
+     SELECT 'relation ' || oid::regclass || ' ' || relkind::text || ' ' || relrowsecurity || ' ' || relforcerowsecurity AS what
+       FROM relations
+     UNION ALL SELECT 'column ' || c.oid::regclass || '.' || a.attname || ' ' ||
          format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' ' ||
-         coalesce(pg_get_expr(d.adbin, d.adrelid), '') AS what
-       FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+         coalesce(pg_get_expr(d.adbin, d.adrelid), '')
+       FROM pg_attribute a JOIN relations c ON c.oid = a.attrelid
        LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-       WHERE c.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped
+       WHERE a.attnum > 0 AND NOT a.attisdropped
      UNION ALL SELECT 'constraint ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
-       FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
-     UNION ALL SELECT 'trigger ' || pg_get_triggerdef(t.oid)
-       FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-       WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal
-     UNION ALL SELECT 'function ' || pg_get_functiondef(oid)
-       FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'
+       FROM pg_constraint WHERE connamespace IN (SELECT oid FROM spaces) AND conrelid <> 0
+     UNION ALL SELECT 'index ' || pg_get_indexdef(indexrelid) || ' ' || indisvalid
+       FROM pg_index WHERE indrelid IN (SELECT oid FROM relations)
+     UNION ALL SELECT 'trigger ' || pg_get_triggerdef(t.oid) || ' ' || t.tgenabled::text
+       FROM pg_trigger t JOIN relations c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal
+     UNION ALL SELECT 'function ' || pg_get_functiondef(oid) FROM functions
+     UNION ALL SELECT 'policy ' || to_jsonb(p)::text FROM pg_policies p
+       WHERE schemaname IN ('public', 'restore_staging')
+     UNION ALL SELECT 'grant ' || what || ' ' || coalesce(
+         -- Each test database has an app login of its own.
+         regexp_replace(grantee::regrole::text, '^hum_app_.*', 'app'), '') || ' ' || privilege_type || ' ' || is_grantable
+       FROM grants CROSS JOIN LATERAL aclexplode(acl)
      UNION ALL SELECT 'migration ' || name FROM schema_migration
      ORDER BY 1`,
   );
@@ -34,13 +51,13 @@ async function shape(pool: pg.Pool) {
 }
 
 it("applies a migration that lands after a higher number, and ends the same", async (t) => {
-  const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
-  t.after(() => fs.rmSync(before, { recursive: true, force: true }));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const file of fs.readdirSync(migrationsDir))
     if (file !== LATE)
-      fs.copyFileSync(path.join(migrationsDir, file), path.join(before, file));
+      fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
   const [older, fresh] = await Promise.all([
-    freshDatabase(before),
+    freshDatabase(dir),
     freshDatabase(),
   ]);
   t.after(() => Promise.all([older.close(), fresh.close()]));
@@ -52,4 +69,62 @@ it("applies a migration that lands after a higher number, and ends the same", as
   assert.deepEqual(await migrate(older.pool), [LATE]);
   assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
   assert.deepEqual(await migrate(older.pool), []);
+});
+
+// The restore's files were written on branches of their own, so an install can
+// have any of these orders behind it (#1487). `missing` is what it still lacks.
+const SOURCES = "0171_import_sources.sql";
+const FROM_KEYS = [
+  "0172_meter_readings_from_keys.sql",
+  "0173_work_order_comments_from_keys.sql",
+];
+const COMPLETION = "0179_restore_completion.sql";
+const UPLOAD = "0180_restore_upload.sql";
+const JOBS = "0199_restore_jobs.sql";
+const LIST = "0200_after_restore.sql";
+const RUNNER = "0211_restore_job_runner.sql";
+const ORDERS = {
+  "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
+  "a Hum with the first-run restore alone": [SOURCES, LIST],
+  "a Hum with the after-restore list alone": [
+    SOURCES,
+    ...FROM_KEYS,
+    JOBS,
+    RUNNER,
+  ],
+  "main from before 0185": [
+    LATE,
+    "0169_import_undo.sql",
+    SOURCES,
+    ...FROM_KEYS,
+    COMPLETION,
+    UPLOAD,
+    "0185_sync_era.sql",
+    "0195_checks_survive_restore.sql",
+    JOBS,
+    LIST,
+    RUNNER,
+  ],
+};
+
+describe("every order the restore's files can land in ends the same", () => {
+  let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+  before(async () => {
+    fresh = await freshDatabase();
+  });
+  after(() => fresh?.close());
+
+  for (const [name, missing] of Object.entries(ORDERS))
+    it(name, async (t) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-orders-"));
+      t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+      for (const file of fs.readdirSync(migrationsDir))
+        if (!missing.includes(file))
+          fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+      const older = await freshDatabase(dir);
+      t.after(older.close);
+      assert.deepEqual(await migrate(older.pool), missing);
+      assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
+      assert.deepEqual(await migrate(older.pool), []);
+    });
 });
