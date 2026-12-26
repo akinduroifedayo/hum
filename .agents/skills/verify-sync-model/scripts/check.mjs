@@ -313,12 +313,6 @@ const MUTANTS = {
     mutant: "raise_while_off",
     breaks: ["OffMakesNoWorkOrder"],
   },
-  // An imported PM that lost a safety procedure (#1484): lockPm in apps/server/src/pms.ts.
-  pm_loss_settles_first: {
-    instance: "pm_meter",
-    mutant: "loss_settles_first",
-    breaks: ["LossOnlySwitchesOff"],
-  },
   pm_meter_no_catch_up: {
     instance: "pm_meter",
     mutant: "no_catch_up",
@@ -534,7 +528,6 @@ const WITNESSES = {
   NeverStartedSwitchedOff: "pm",
   NeverRaisedNow: "pm",
   NeverShiftedWhileOpen: "pm_meter",
-  NeverLostWhileBehind: "pm_meter",
   NeverCorrectedWhileOpen: "pm_meter",
   NeverCorrectedAfterCatchUp: "pm_meter",
   NeverFloatingOpensDue: "pm_meter",

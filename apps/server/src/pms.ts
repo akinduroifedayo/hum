@@ -1430,19 +1430,32 @@ async function procedureRefusal(db: Db, pmId: string): Promise<PmError | null> {
 
 /**
  * Locks a PM before a step that can make its next work order. One that has
- * lost an imported safety procedure is switched off first, on the day its
- * schedule stands at, so the step makes none. Its open order stays as issued.
+ * lost an imported safety procedure is switched off first, on the day and the
+ * reading its schedule stands at, so the step makes none. Its open order stays
+ * as issued, and the due points that reading passed while it was on are
+ * overdue, as in any switch-off (PM rule 5).
  */
 async function lockPm(tx: ActorTx, site: string, id: string) {
   const pm = await readPm(tx.client, site, id, true);
   const state = pm?.schedule;
   if (!pm || !state || state.switched_off || state.ended) return pm;
   if (!(await procedureRefusal(tx.client, pm.id))) return pm;
-  const step = stepPm(state, {
+  const { day, reading } = state;
+  // With no order open there is none to record, and settling could make one.
+  const settled =
+    state.open && state.plan.meter && reading !== null
+      ? stepPm(state, { type: "advance", day, reading })
+      : { state, records: [], effects: [] };
+  const off = stepPm(settled.state, {
     type: "switch_off",
-    day: state.day,
+    day,
     reason: PROCEDURE_GONE,
   });
+  const step = {
+    ...off,
+    records: [...settled.records, ...off.records],
+    effects: [...settled.effects, ...off.effects],
+  };
   await asSystem(tx, "pm_procedures", SYSTEM_CONTEXT, (system) =>
     persist(system, pm, step, null),
   );

@@ -745,9 +745,6 @@ Hist(R, h0, s0, act, w) ==
                                                      /\ s1.open.on => s1.open.mdue = s1.mdue)
               THEN {"LateReadingCorrectsNextDue"} ELSE {})
         \cup (IF act = "raise" /\ ~RuleOverdue(s0) THEN {"RaisedOnlyWhenOverdue"} ELSE {})
-        \cup (IF act = "lose" /\ (\/ s1 # [s0 EXCEPT !.off = TRUE, !.missed = s1.missed]
-                                  \/ R.recs # <<>> \/ R.effs # <<>>)
-              THEN {"LossOnlySwitchesOff"} ELSE {})
         \* A route edit leaves an open work order alone until a person applies it or the order ends.
         \cup (IF act = "edit_waits" /\ (s1 # s0 \/ R.recs # <<>> \/ R.effs # <<>>)
               THEN {"OpenOrderKeepsItsStops"} ELSE {})
@@ -776,10 +773,8 @@ Hist(R, h0, s0, act, w) ==
       last |-> {[out |-> recs[i].out, rk |-> recs[i].rk, gov |-> recs[i].gov,
                  cps |-> IF Edits /\ recs[i].rk = "done" THEN {cp.out : cp \in recs[i].cps} ELSE {}]
                 : i \in Ix(recs)},
-      act |-> IF act = "complete" \/ (act = "correct" /\ ~corrects)
-                 \/ (act = "lose" /\ ~h0.fresh) THEN "other" ELSE act,
-      \* A lost procedure leaves the due points a reading jumped past for the step after it.
-      fresh |-> Shape = "meter" /\ (creates # {} \/ (act = "lose" /\ h0.fresh)),
+      act |-> IF act = "complete" \/ (act = "correct" /\ ~corrects) THEN "other" ELSE act,
+      fresh |-> Shape = "meter" /\ creates # {},
       overdues |-> IF overdue1 >= 2 THEN 2 ELSE overdue1,
       pause |-> CASE h0.pause = 0 /\ pausedNow -> 1
                   [] h0.pause = 1 /\ creates # {} -> 2
@@ -878,15 +873,7 @@ ApplyStops ==
   /\ Edits /\ ~pm.ended /\ pm.open.on /\ want # DOMAIN pm.assets
   /\ \E w \in StatesOf(want, pm.assets, AnyState) : ApplyOn(RestopR(Settled, w), "apply", w)
 
-\* lockPm in pms.ts: an imported PM that lost a safety procedure is switched off on the schedule
-\* as stored, before Hum settles its meter (#1484). The step it was locked for comes next and
-\* settles first, in the same transaction, so due points the last reading jumped past are
-\* recorded as switched off, where a person's switch-off records them as overdue. Which PMs were imported
-\* and what they lost is not modelled: any PM that is on may lose one, at any time.
-LoseProcedure ==
-  Apply(SwitchOffR(IF Mutant = "loss_settles_first" THEN Settled ELSE Start(pm)), "lose")
-\* A person switches the PM off, or Hum does because a procedure is lost.
-SwitchOff == ~pm.ended /\ ~pm.off /\ (Apply(SwitchOffR(Settled), "other") \/ LoseProcedure)
+SwitchOff == ~pm.ended /\ ~pm.off /\ Apply(SwitchOffR(Settled), "other")
 SwitchOn == ~pm.ended /\ pm.off /\ Apply(SwitchOnR(Settled), "other")
 
 \* raiseNow throws while a work order is open, while paused or switched off, and unless overdue.
@@ -1010,9 +997,6 @@ ShiftKeepsUseLeft == "ShiftKeepsUseLeft" \notin h.broken
 LateReadingCorrectsNextDue == "LateReadingCorrectsNextDue" \notin h.broken
 \* Raise now is for a PM whose last completion is more than one interval old (PM rule 9).
 RaisedOnlyWhenOverdue == "RaisedOnlyWhenOverdue" \notin h.broken
-\* Losing an imported safety procedure switches the PM off and does nothing else: no cycle is
-\* recorded, no due point moves, no work order is made and an open one stays (Import rule 25, #1484).
-LossOnlySwitchesOff == "LossOnlySwitchesOff" \notin h.broken
 
 \* Paused wins over overdue: a due point passing during a pause is never overdue (PM rule 9).
 PausedWinsOverOverdue == "PausedWinsOverOverdue" \notin h.broken
@@ -1101,9 +1085,6 @@ NeverStopOnTimeBeforeDue ==
 \* A rollover and a late confirmation, each with a work order open.
 NeverShiftedWhileOpen == ~(h.act = "shift" /\ pm.open.on)
 NeverCorrectedWhileOpen == ~(h.act = "correct" /\ pm.open.on)
-\* A procedure lost while the open order still has due points to record that a reading jumped past.
-NeverLostWhileBehind ==
-  ~(h.act = "lose" /\ mode = "fixed" /\ pm.open.on /\ pm.open.next <= pm.r)
 \* A correction with none open, after cycles recorded while the completed order was open.
 NeverCorrectedAfterCatchUp == ~(h.act = "correct" /\ ~pm.open.on /\ pm.done.late)
 \* One stop skipped while another was done, and two done stops scored apart in one cycle.

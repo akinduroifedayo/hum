@@ -582,25 +582,26 @@ it("the sweep, a raise, an edit and a new version on an open order all recheck, 
   assert.deepEqual(await issued(order), exactly(applied.originals));
 });
 
+const complete = async (order: string) => {
+  const step = async (role: Role, kind: string, from: string) => {
+    const { status, body } = await as(
+      role,
+      "POST",
+      `/api/work-orders/${order}/${kind}`,
+      { from },
+    );
+    assert.equal(status, 200, JSON.stringify(body));
+  };
+  await step("Planner", "plan", "approved");
+  await readyToSchedule(h.appPool, personOf("Planner"), order);
+  await step("Planner", "schedule", "planned");
+  await step("Technician", "start", "scheduled");
+  await step("Technician", "complete", "in_progress");
+};
+
 it("a completed order makes the next one only while every text is whole", async () => {
   clock = day(0);
   const pm = await ready("Completed");
-  const complete = async (order: string) => {
-    const step = async (role: Role, kind: string, from: string) => {
-      const { status, body } = await as(
-        role,
-        "POST",
-        `/api/work-orders/${order}/${kind}`,
-        { from },
-      );
-      assert.equal(status, 200, JSON.stringify(body));
-    };
-    await step("Planner", "plan", "approved");
-    await readyToSchedule(h.appPool, personOf("Planner"), order);
-    await step("Planner", "schedule", "planned");
-    await step("Technician", "start", "scheduled");
-    await step("Technician", "complete", "in_progress");
-  };
   await sweep(7);
   const [first] = await ordersOf(pm.id);
   await complete(first ?? "");
@@ -668,7 +669,7 @@ it("a meter reading past the due point makes an order with every text, or none o
   }
 });
 
-it("due points one reading jumped past are overdue on a switch-off by a person, and switched off once a text is lost", async () => {
+it("due points a reading passed while the PM was on are overdue, by a person's switch-off or a lost text, and later readings make no work order", async () => {
   const outcomes = [];
   for (const lost of [false, true]) {
     clock = day(0);
@@ -694,15 +695,17 @@ it("due points one reading jumped past are overdue on a switch-off by a person, 
     const pm = await imported(asset, CELLS, meter.id);
     for (const original of pm.originals) await approve(original);
     assert.equal(await switchOn(pm.id), "on");
+    const read = (value: number) =>
+      withActor(h.appPool, h.admin, async (tx) => {
+        await tx.client.query(
+          `INSERT INTO meter_reading (id, site_id, meter_id, value, source, recorded_at)
+           VALUES ($1, $2, $3, $4, 'typed', $5)`,
+          [randomUUID(), site, meter.id, value, clock],
+        );
+        await settleMeterPms(tx, site, meter.id, clock);
+      });
     clock = day(1);
-    await withActor(h.appPool, h.admin, async (tx) => {
-      await tx.client.query(
-        `INSERT INTO meter_reading (id, site_id, meter_id, value, source, recorded_at)
-         VALUES ($1, $2, $3, 360, 'typed', $4)`,
-        [randomUUID(), site, meter.id, clock],
-      );
-      await settleMeterPms(tx, site, meter.id, clock);
-    });
+    await read(360);
     // The reading made the order due at 150; 250 and 350 wait for the next step.
     const before = (await pmRow(pm.id)).schedule as PmState;
     assert.equal(before.open?.due_reading, 150);
@@ -710,34 +713,43 @@ it("due points one reading jumped past are overdue on a switch-off by a person, 
     assert.equal(before.reading, 360);
     if (lost) {
       await archive(pm.originals[0]?.document ?? "");
-      await withActor(h.appPool, h.admin, (tx) =>
-        settleMeterPms(tx, site, meter.id, clock),
-      );
-      await gone(pm.id);
     } else {
       const off = await as("Planner", "POST", `${pmPath(pm.id)}/switch-off`, {
         reason: "Line stop",
       });
       assert.equal(off.status, 200, JSON.stringify(off.body));
     }
+    // A newer reading finds the loss: only the stored one counts as overdue.
+    clock = day(2);
+    await read(560);
+    if (lost) await gone(pm.id);
     const after = (await pmRow(pm.id)).schedule as PmState;
     assert.equal(after.switched_off, true);
-    assert.equal(after.open?.next_grid, 450);
-    assert.equal((await ordersOf(pm.id)).length, 1);
+    assert.equal(after.open?.next_grid, 650);
+    // Nor does one make an order once the open one is done.
+    const [order] = await ordersOf(pm.id);
+    await complete(order ?? "");
+    clock = day(3);
+    await read(960);
+    await sweep(4);
+    assert.equal((await pmRow(pm.id)).schedule.open, null);
+    assert.deepEqual(await ordersOf(pm.id), [order]);
     outcomes.push(
       (
         await h.pool.query(
           `SELECT due_reading::float8 AS due, outcome FROM pm_cycle_outcome
-           WHERE pm_id = $1 ORDER BY cycle_index`,
+           WHERE pm_id = $1 AND due_reading > 150 ORDER BY cycle_index`,
           [pm.id],
         )
       ).rows.map(({ due, outcome }) => `${due} ${outcome}`),
     );
   }
-  assert.deepEqual(outcomes, [
-    ["250 overdue", "350 overdue"],
-    ["250 switched_off", "350 switched_off"],
-  ]);
+  const each = [
+    "250 overdue",
+    "350 overdue",
+    ...[450, 550, 650, 750, 850, 950].map((due) => `${due} switched_off`),
+  ];
+  assert.deepEqual(outcomes, [each, each]);
 });
 
 it("a switch-on waits for an archive under way, then is refused by it", async () => {
