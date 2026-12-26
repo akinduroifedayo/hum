@@ -3345,6 +3345,80 @@ describe("comments on work orders from a key (#1473)", () => {
         });
       });
 
+    it("what Hum tries again itself (#1478) is made, told and answered once", async () => {
+      const bot = "Again Bot";
+      const title = "Tried again";
+      await addProgram(bot, ["Technician"], "integration");
+      const order = await makeOrder(title);
+      const say = (body: string | null, comment?: string) =>
+        rest(bot, order.id, body, comment);
+      const answered = async (one: Sent, status: number) => {
+        const res = await one.again();
+        assert.equal(res.status, status, JSON.stringify(res.body));
+        return [one, res] as const;
+      };
+      // Every other save of an answer fails, the last thing a write does.
+      await h.pool.query(`
+        CREATE SEQUENCE test_try;
+        CREATE FUNCTION test_try() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+        BEGIN
+          IF nextval('public.test_try') % 2 = 1 THEN
+            RAISE EXCEPTION 'agent_proposal_wrong_site';
+          END IF;
+          RETURN NEW;
+        END; $$;
+        CREATE TRIGGER test_try BEFORE INSERT ON api_request
+          FOR EACH ROW WHEN (NEW.status IS NOT NULL) EXECUTE FUNCTION test_try();`);
+      const all = [];
+      try {
+        await grant(bot, GRANT);
+        const post = await answered(say("Said it. @Dana Sample"), 200);
+        const comment = commentIn(post[1]);
+        const better = "Said it better. @Dana Sample @Owen Sample";
+        all.push(post, await answered(say(better, comment), 200));
+        await grant(bot, GRANT, false);
+        all.push(
+          await answered(say("Please post this"), 202),
+          await answered(say("Please change this", comment), 202),
+          await answered(say(null, comment), 200),
+        );
+      } finally {
+        await h.pool.query("DROP TRIGGER test_try ON api_request");
+      }
+      const { rows: tries } = await h.pool.query(
+        "SELECT last_value::int AS n FROM test_try",
+      );
+      assert.deepEqual(tries, [{ n: 2 * all.length }], "each ran twice");
+
+      await grant(bot, GRANT);
+      for (const [one, first] of all)
+        assert.deepEqual(await one.again(), first);
+      await grant(bot, GRANT, false);
+      assert.deepEqual(
+        (await versions(order.id)).map((v) => v.kind),
+        ["post", "edit", "withdraw"],
+      );
+      assert.deepEqual(await told(order.id), [
+        people.get("Dana"),
+        people.get("Owen"),
+      ]);
+      assert.deepEqual(await lines(title), [
+        "Comment withdrawn",
+        "Comment edited",
+        "Comment posted",
+      ]);
+      const { rows } = await h.pool.query(
+        `SELECT p.kind, p.status, count(e.id)::int AS told FROM agent_proposal p
+         LEFT JOIN hum_event e ON e.record_id = p.id AND e.kind = 'agent_proposal_made'
+         WHERE p.work_order_id = $1 GROUP BY p.id ORDER BY p.kind`,
+        [order.id],
+      );
+      assert.deepEqual(rows, [
+        { kind: "comment", status: "waiting", told: 1 },
+        { kind: "comment_edit", status: "closed", told: 1 },
+      ]);
+    });
+
     it("a person's confirm or Undo sent again changes nothing", async () => {
       const title = "Pressed twice";
       const order = await makeOrder(title);

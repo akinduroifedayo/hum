@@ -8,10 +8,20 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 // 0173 runs before 0176, 0178 and 0185 on a new install, and after them on one
-// that took those first (#1473). Both must end the same, and keep every row
-// 0172 allowed. Invented sample data only.
+// that took those first (#1473). 0169 (#1478) runs before 0173, or after it.
+// Each order must end the same, and keep every row the install had. Invented
+// sample data only.
 
-const COMMENTS = "0173_work_order_comments_from_keys.sql";
+const ORDERS = [
+  {
+    late: "0173_work_order_comments_from_keys.sql",
+    /** The columns of a proposal it adds. */
+    adds: ["comment_id", "confirm_reached_at"],
+    /** Whether the checks take more values after it. */
+    widens: true,
+  },
+  { late: "0169_import_undo.sql", adds: [], widens: false },
+];
 const ID = "00000000-0000-4000-8000-0000000000a1";
 
 /** Everything a migration can define, by name: a difference names what differs. */
@@ -49,125 +59,133 @@ async function listed(pool: pg.Pool, check: string): Promise<string[]> {
   );
 }
 
-describe("0173 after the later files, or before them (#1473)", () => {
-  let fresh: Awaited<ReturnType<typeof freshDatabase>>;
-  let existing: Awaited<ReturnType<typeof freshDatabase>>;
-  const CHECKS = [
-    "agent_grant_action_check",
-    "agent_proposal_kind_check",
-    "agent_proposal_closed_as_check",
-  ] as const;
-  const allowed = new Map<string, string[]>();
-  let rowsBefore: unknown[] = [];
+for (const { late, adds, widens } of ORDERS)
+  describe(`${late.slice(0, 4)} after the later files, or before them (#1473)`, () => {
+    let fresh: Awaited<ReturnType<typeof freshDatabase>>;
+    let existing: Awaited<ReturnType<typeof freshDatabase>>;
+    const CHECKS = [
+      "agent_grant_action_check",
+      "agent_proposal_kind_check",
+      "agent_proposal_closed_as_check",
+    ] as const;
+    const allowed = new Map<string, string[]>();
+    let rowsBefore: unknown[] = [];
 
-  const rows = async (pool: pg.Pool) =>
-    (
-      await pool.query(
-        `SELECT to_jsonb(p) - 'comment_id' - 'confirm_reached_at' AS row FROM agent_proposal p
+    const rows = async (pool: pg.Pool) =>
+      (
+        await pool.query(
+          `SELECT to_jsonb(p) - $1::text[] AS row FROM agent_proposal p
          UNION ALL SELECT to_jsonb(g) FROM agent_grant g ORDER BY 1`,
-      )
-    ).rows;
+          [adds],
+        )
+      ).rows;
 
-  before(async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-order-"));
-    try {
-      for (const file of fs.readdirSync(migrationsDir))
-        if (file.endsWith(".sql") && file !== COMMENTS)
-          fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
-      [fresh, existing] = await Promise.all([
-        freshDatabase(migrationsDir),
-        freshDatabase(dir),
-      ]);
-    } finally {
-      for (const file of fs.readdirSync(dir))
-        fs.unlinkSync(path.join(dir, file));
-      fs.rmdirSync(dir);
-    }
-    const { pool } = existing;
-    for (const check of CHECKS) allowed.set(check, await listed(pool, check));
-
-    // One row for each value those checks take: rows an install may hold.
-    const loader = await pool.connect();
-    try {
-      await loader.query("BEGIN");
-      await loader.query("SET LOCAL session_replication_role = replica");
-      for (const action of allowed.get("agent_grant_action_check") ?? [])
-        await loader.query(
-          "INSERT INTO agent_grant (site_id, agent_id, action) VALUES ($1, $1, $2)",
-          [ID, action],
-        );
-      const add = (kind: string, more: Record<string, unknown>) => {
-        const links: Record<string, string[]> = {
-          change: ["work_order_id"],
-          priority: ["work_order_id"],
-          asset_change: ["asset_id"],
-          location_change: ["location_id"],
-          triage: ["request_id"],
-          meter_reading: ["meter_id", "asset_id"],
-        };
-        const row: Record<string, unknown> = {
-          site_id: ID,
-          agent_id: ID,
-          agent_key_id: ID,
-          acting_role: "Planner",
-          acting_company: false,
-          kind,
-          proposed: "{}",
-          reason: "The belt squeals",
-          ...Object.fromEntries((links[kind] ?? []).map((l) => [l, ID])),
-          ...more,
-        };
-        return loader.query(
-          `INSERT INTO agent_proposal (${Object.keys(row).join()})
-           VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`)})`,
-          Object.values(row),
-        );
-      };
-      const decided = { decided_by: ID, decided_at: new Date() };
-      for (const kind of allowed.get("agent_proposal_kind_check") ?? []) {
-        await add(kind, {});
-        await add(kind, {
-          ...decided,
-          pending: "confirm",
-          decision: "{}",
-          undo_until: new Date(),
-        });
+    before(async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-order-"));
+      try {
+        for (const file of fs.readdirSync(migrationsDir))
+          if (file.endsWith(".sql") && file !== late)
+            fs.copyFileSync(
+              path.join(migrationsDir, file),
+              path.join(dir, file),
+            );
+        [fresh, existing] = await Promise.all([
+          freshDatabase(migrationsDir),
+          freshDatabase(dir),
+        ]);
+      } finally {
+        for (const file of fs.readdirSync(dir))
+          fs.unlinkSync(path.join(dir, file));
+        fs.rmdirSync(dir);
       }
-      for (const closed_as of allowed.get("agent_proposal_closed_as_check") ??
-        [])
-        await add("change", { ...decided, status: "closed", closed_as });
-      await loader.query("COMMIT");
-    } finally {
-      loader.release();
-    }
-    rowsBefore = await rows(pool);
-    assert.deepEqual(await migrate(pool), [COMMENTS]);
-  });
-  after(async () => {
-    await fresh?.close();
-    await existing?.close();
-  });
+      const { pool } = existing;
+      for (const check of CHECKS) allowed.set(check, await listed(pool, check));
 
-  for (const [part, sql] of Object.entries(SCHEMA))
-    it(`ends with the same ${part}`, async () => {
-      const wanted = await schemaOf(fresh.pool, sql);
-      assert.ok(part === "views" || Object.keys(wanted).length > 50);
-      assert.deepEqual(await schemaOf(existing.pool, sql), wanted);
+      // One row for each value those checks take: rows an install may hold.
+      const loader = await pool.connect();
+      try {
+        await loader.query("BEGIN");
+        await loader.query("SET LOCAL session_replication_role = replica");
+        for (const action of allowed.get("agent_grant_action_check") ?? [])
+          await loader.query(
+            "INSERT INTO agent_grant (site_id, agent_id, action) VALUES ($1, $1, $2)",
+            [ID, action],
+          );
+        const add = (kind: string, more: Record<string, unknown>) => {
+          const links: Record<string, string[]> = {
+            change: ["work_order_id"],
+            priority: ["work_order_id"],
+            asset_change: ["asset_id"],
+            location_change: ["location_id"],
+            triage: ["request_id"],
+            meter_reading: ["meter_id", "asset_id"],
+            comment: ["work_order_id"],
+            comment_edit: ["work_order_id", "comment_id"],
+          };
+          const row: Record<string, unknown> = {
+            site_id: ID,
+            agent_id: ID,
+            agent_key_id: ID,
+            acting_role: "Planner",
+            acting_company: false,
+            kind,
+            proposed: "{}",
+            reason: "The belt squeals",
+            ...Object.fromEntries((links[kind] ?? []).map((l) => [l, ID])),
+            ...more,
+          };
+          return loader.query(
+            `INSERT INTO agent_proposal (${Object.keys(row).join()})
+           VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`)})`,
+            Object.values(row),
+          );
+        };
+        const decided = { decided_by: ID, decided_at: new Date() };
+        for (const kind of allowed.get("agent_proposal_kind_check") ?? []) {
+          await add(kind, {});
+          await add(kind, {
+            ...decided,
+            pending: "confirm",
+            decision: "{}",
+            undo_until: new Date(),
+            ...(kind === "comment_edit" && { confirm_reached_at: new Date() }),
+          });
+        }
+        for (const closed_as of allowed.get("agent_proposal_closed_as_check") ??
+          [])
+          await add("change", { ...decided, status: "closed", closed_as });
+        await loader.query("COMMIT");
+      } finally {
+        loader.release();
+      }
+      rowsBefore = await rows(pool);
+      assert.deepEqual(await migrate(pool), [late]);
+    });
+    after(async () => {
+      await fresh?.close();
+      await existing?.close();
     });
 
-  it("keeps every row, and every value 0172 allowed", async () => {
-    assert.ok(rowsBefore.length > 20);
-    assert.deepEqual(await rows(existing.pool), rowsBefore);
-    for (const check of CHECKS) {
-      const now = await listed(fresh.pool, check);
-      const was = allowed.get(check) ?? [];
-      assert.ok(was.length > 3, check);
-      assert.deepEqual(
-        was.filter((value) => !now.includes(value)),
-        [],
-        check,
-      );
-      assert.ok(now.length > was.length, check);
-    }
+    for (const [part, sql] of Object.entries(SCHEMA))
+      it(`ends with the same ${part}`, async () => {
+        const wanted = await schemaOf(fresh.pool, sql);
+        assert.ok(part === "views" || Object.keys(wanted).length > 50);
+        assert.deepEqual(await schemaOf(existing.pool, sql), wanted);
+      });
+
+    it("keeps every row, and every value the checks allowed", async () => {
+      assert.ok(rowsBefore.length > 20);
+      assert.deepEqual(await rows(existing.pool), rowsBefore);
+      for (const check of CHECKS) {
+        const now = await listed(fresh.pool, check);
+        const was = allowed.get(check) ?? [];
+        assert.ok(was.length > 3, check);
+        assert.deepEqual(
+          was.filter((value) => !now.includes(value)),
+          [],
+          check,
+        );
+        assert.equal(now.length > was.length, widens, check);
+      }
+    });
   });
-});

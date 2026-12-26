@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +11,9 @@ import {
   type AuditEntryView,
   agentWrites,
   COMMENT_EDIT_MS,
+  parseImportPreview,
+  parseImportReport,
+  parseImportUndo,
 } from "@hum/session";
 import pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
@@ -145,9 +148,51 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       )
     ).rows.map((v) => [v.kind, v.body, v.created_by, v.author_name]);
 
+  /** An import undone (#1478): one asset gone, a Retired one kept, and the one it sits under. */
+  async function undoneImport() {
+    const ask = async (method: string, to: string, body?: object) => {
+      const res = await send(h.app, "Ada", method, to, body);
+      assert.ok(res.status < 300, `${res.from}: ${JSON.stringify(res.body)}`);
+      return res;
+    };
+    const imports = `/api/sites/${ids.site}/imports`;
+    const file = {
+      file_name: "assets.csv",
+      file: Buffer.from(
+        "ID,Name,Location,Under\nA1,Coil press,Bay 2,\nA2,Coil pump,Bay 2,Coil press\nA3,Quench fan,Bay 2,\n",
+      ).toString("base64"),
+      mapping: {
+        kind: "asset",
+        columns: [null, "name", "location", "parent"],
+        identify: 0,
+      },
+    } as const;
+    const { digest } = read(
+      await ask("POST", `${imports}/preview`, file),
+      parseImportPreview,
+    );
+    const { id, outcomes } = read(
+      await ask("POST", imports, { ...file, id: randomUUID(), digest }),
+      parseImportReport,
+    );
+    const pump = outcomes.find((o) => o.source_id === "A2")?.record_id;
+    await ask("POST", `/api/assets/${pump}/retire`, {
+      reason: "Scrapped",
+      children: "move_up",
+      child_ids: [],
+    });
+    const undo = read(
+      await ask("GET", `${imports}/${id}/undo`),
+      parseImportUndo,
+    );
+    assert.ok(undo.state === "ready", undo.state);
+    await ask("POST", `${imports}/${id}/undo`, { digest: undo.digest });
+  }
+
   before(async () => {
     h = await startSyncHarness({ now: () => time.now });
     ids = await programComments(h, time);
+    await undoneImport();
     trailBefore = await trail(h.app);
     contentBefore = await contentOf(h.pool);
 
@@ -195,6 +240,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
   it("loads every row and every rule as they were", async () => {
     assert.deepEqual(contentAfter, contentBefore);
     assert.match(contentAfter.agent_proposal ?? "", /^19 /);
+    assert.match(contentAfter.import_batch_kept ?? "", /^2 /);
     const rules = await rulesOf(copy);
     assert.deepEqual(rules, await rulesOf(h.pool));
     for (const rule of [
@@ -207,13 +253,16 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       assert.match(rules.find((r) => r.name === rule)?.made ?? "", / true$/);
   });
 
-  it("loads rows before any of 0173's triggers is there to run", () => {
+  it("loads rows before any of 0169's or 0173's triggers is there to run", () => {
     const place = (part: string) =>
       listing.findIndex((line) => line.includes(part));
     const lastRows = listing.findLastIndex((line) => / TABLE DATA /.test(line));
     for (const trigger of [
       "TRIGGER public agent_proposal hum_agent_proposal_comment",
       "TRIGGER public comment hum_comment_program_scope",
+      "TRIGGER public agent_proposal hum_undone_link",
+      "TRIGGER public comment hum_undone_link",
+      "TRIGGER public import_batch_kept hum_add_only_no_change",
     ])
       assert.ok(place(trigger) > lastRows, trigger);
   });
