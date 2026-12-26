@@ -1,0 +1,51 @@
+import type { UploadRefusal } from "./restore-upload.ts";
+
+/** What the web app asks of the process that holds the owner's connection. */
+export interface RestoreOrder {
+  /** `hashToken(cookie)`, `restore_staging.upload.token_hash`. The raw token never leaves the app. */
+  browserHash: string;
+  /** `RestoreSource.identity()` of the exact upload whose check passed. */
+  uploadId: string;
+  admin: { personId: string; passwordHash: string };
+}
+
+export type RestoreJobProgress =
+  | { state: "idle" }
+  | {
+      state: "restoring";
+      /** Whether the browser that asks started it. */
+      mine: boolean;
+      organisation: string;
+      completed: number;
+      total: number;
+      remainingSeconds?: number;
+      groups: { name: string; completed: number; total: number }[];
+    }
+  | {
+      state: "stopped";
+      reason: "no_room" | "interrupted" | "failed";
+      /** Whether the server still has the file. */
+      canRetry: boolean;
+      neededBytes?: number;
+    }
+  | { state: "complete" };
+
+export interface RestoreJobs {
+  /**
+   * Claims the upload and records the job in one transaction. The same order
+   * again answers ok and starts nothing.
+   */
+  enqueue(
+    order: RestoreOrder,
+  ): Promise<
+    | { ok: true }
+    | { ok: false; error: UploadRefusal | "admin_not_eligible" | "unavailable" }
+  >;
+  /**
+   * null is a browser with no cookie. "stopped" is only for the browser that
+   * started it; others get "idle". It never waits for a restore under way.
+   */
+  progress(browserHash: string | null): Promise<RestoreJobProgress>;
+  /** Once, after COMMIT, for the browser that started it. null every other time. */
+  takeLogin(browserHash: string): Promise<{ personId: string } | null>;
+}
