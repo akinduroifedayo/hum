@@ -58,7 +58,7 @@ async function openBacklog(look: Look) {
           state: "available",
           site_id: "s1",
           as_of: "2026-12-16T15:00:00.000Z",
-          definition: "Approved work with no day yet.",
+          definition: "Work to plan with no day yet.",
           orders,
           limits: { count: null, hours: null },
         },
