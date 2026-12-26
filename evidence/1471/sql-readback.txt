@@ -2,8 +2,8 @@ BEGIN
 Batches
  number |   kind   |     file_name      |              created_by              | records | new | not_new 
 --------+----------+--------------------+--------------------------------------+---------+-----+---------
-      1 | location | atlas-location.csv | d581e666-ab73-41e2-bd3a-27dcb96cc450 |       2 |   2 |       0
-      2 | asset    | atlas-asset.csv    | d581e666-ab73-41e2-bd3a-27dcb96cc450 |       5 |   3 |       2
+      1 | location | atlas-location.csv | d5d73922-792b-4917-8e62-8a54b883b875 |       2 |   2 |       0
+      2 | asset    | atlas-asset.csv    | d5d73922-792b-4917-8e62-8a54b883b875 |       5 |   3 |       2
 (2 rows)
 
 Rows
@@ -46,7 +46,7 @@ hum_event rows for the imported records, the batches or anything the imports wro
 hum_event rows in all, as a control
  count 
 -------
-     6
+    19
 (1 row)
 
 COMMIT

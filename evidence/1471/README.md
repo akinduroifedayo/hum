@@ -7,12 +7,8 @@ Which commit each picture shows:
 | Commit | Pictures |
 | --- | --- |
 | `3421e35721369eed62959511ce40e167b7d77a7b` (`main`) | `00-before`, both sizes |
-| `5cb2433bc3b9b9446e3e54e76e03caa811fb86af` | `04-assets-offline-390`, `06-done-390` |
-| `6aa8c60f09b551eb6724077ad5301ac72e4c5d42` | Every other picture from `00` to `08`, the error CSV and the SQL and key readbacks |
 | `6a1d17f1f93ac3acefd4c3374f195bf90a54fddf` | `09-focus-1056-before`, `12-separator-before` |
-| `13a4374ff21d81e12f72bcbe4c1a6f23738c3956` | `09-focus-1056-after`, `10-focus-1244-after`, `11-focus-768-errors-after`, `12-separator-after` |
-
-`5cb2433bc` lines up the counts on a narrow screen. In both of its pictures every number ends at 357 px and every row is 45 px high, and each number button is 44x44 px. `04-assets-offline-1440` was taken again there and only the clock differed, so the earlier one stays.
+| `8dc950d6e69c60076f834d7f1410d5c00c11dca6` | Every other picture, the error CSV, and the SQL and key readbacks |
 
 How they were made:
 
@@ -24,8 +20,8 @@ How they were made:
 | Picture | How it was made |
 | --- | --- |
 | `00-before`, `00-after` | Manage, with the settings list scrolled to the same place in both: 94 px at 1440, 219 px at 390. At 1440 `main` can't scroll further. Import is the row after AI settings. |
-| `01-start` | Manage, Import, before any import. The 1440 shot is from a second fresh Hum at the same commit, because the first had the pointer resting on another row. |
-| `02-locations-ready` | `atlas-location.csv` as Locations. ID, Name and Parent Location matched by hand, the rest left out. |
+| `01-start` | Manage, Import, before any import. |
+| `02-locations-ready` | `atlas-location.csv` as Locations. ID, Name and Parent Location matched by hand, the rest left out. The 1440 shot is from a second fresh Hum at the same commit, with the sheet scrolled to its left edge. |
 | `03-assets-errors` | `atlas-asset.csv` as Assets. ID was matched to Name, then corrected to Old system number, and Name was given to the real column. At 1440, Errors 2 pressed. At 390, the Errors count pressed under Whole import; the page scrolled to the list by itself. |
 | `04-assets-offline` | The same file under Whole import, with the browser's connection turned off. |
 | `05-confirm` | Connection back, then Import 3 assets. |
@@ -41,5 +37,5 @@ Other files:
 
 - `import-errors-atlas-asset.csv`: what Download the error rows gave at 1440 before the import. Hum names it `Import errors, atlas-asset.csv`.
 - `readback.sql` and `sql-readback.txt`: a read-only query of the synthetic database after both imports, and its answer.
-- `focus-widths.txt`: how much of the focused control showed after every key press, at `6a1d17f1f` and `13a4374ff`.
-- `key-readback.txt`: what the import routes answered to a real agent key.
+- `focus-widths.txt`: how much of the focused control showed after every key press, at `6a1d17f1f` and `8dc950d6e`.
+- `key-readback.txt`: what the import routes answered to a real agent key with the Admin role, and the tools MCP lists for it.

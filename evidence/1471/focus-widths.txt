@@ -9,8 +9,8 @@ The reviewer's steps
 
 6a1d17f1f 1056x800, ID, Tab x5, Shift+Tab x3: Description (2): visible 1 of 175, left 254, pinned to 428, sheet to 1056, scrollLeft 586, on top at left edge false, right edge false
 6a1d17f1f 1244x800, ID, Tab x4: Archived (4): visible 4 of 175, left 1240, pinned to 428, sheet to 1244, scrollLeft 0, on top at left edge true, right edge false
-13a4374ff 1056x800, ID, Tab x5, Shift+Tab x3: Description (2): visible 175 of 175, left 440, pinned to 428, sheet to 1056, scrollLeft 400, on top at left edge true, right edge true
-13a4374ff 1244x800, ID, Tab x4: Archived (4): visible 175 of 175, left 1056, pinned to 428, sheet to 1244, scrollLeft 184, on top at left edge true, right edge true
+8dc950d6e 1056x800, ID, Tab x5, Shift+Tab x3: Description (2): visible 175 of 175, left 440, pinned to 428, sheet to 1056, scrollLeft 400, on top at left edge true, right edge true
+8dc950d6e 1244x800, ID, Tab x4: Archived (4): visible 175 of 175, left 1056, pinned to 428, sheet to 1244, scrollLeft 184, on top at left edge true, right edge true
 
 Summary
 
@@ -19,28 +19,28 @@ Commit and width                  Direction        Presses  Smallest visible/ful
 6a1d17f1f 1056                    Shift+Tab back        20                 0.0057          6            0
 6a1d17f1f 1244                    Tab forward           19                 0.0229          6            0
 6a1d17f1f 1244                    Shift+Tab back        20                 0.5429          6            0
-13a4374ff 768                     Tab forward           19                 1.0000          0            0
-13a4374ff 768                     Shift+Tab back        20                 1.0000          0            0
-13a4374ff 900                     Tab forward           19                 1.0000          0            0
-13a4374ff 900                     Shift+Tab back        20                 1.0000          0            0
-13a4374ff 1056                    Tab forward           19                 1.0000          0            0
-13a4374ff 1056                    Shift+Tab back        20                 1.0000          0            0
-13a4374ff 1244                    Tab forward           19                 1.0000          0            0
-13a4374ff 1244                    Shift+Tab back        20                 1.0000          0            0
-13a4374ff 1440                    Tab forward           19                 1.0000          0            0
-13a4374ff 1440                    Shift+Tab back        20                 1.0000          0            0
-13a4374ff 768 Errors              Tab forward           19                 1.0000          0            0
-13a4374ff 768 Errors              Shift+Tab back        20                 1.0000          0            0
-13a4374ff 768 Errors body row     ArrowRight            22                 1.0000          0            0
-13a4374ff 768 Errors body row     ArrowLeft             22                 1.0000          0            0
-13a4374ff 1056 Errors             Tab forward           19                 1.0000          0            0
-13a4374ff 1056 Errors             Shift+Tab back        20                 1.0000          0            0
-13a4374ff 1056 Errors body row    ArrowRight            22                 1.0000          0            0
-13a4374ff 1056 Errors body row    ArrowLeft             22                 1.0000          0            0
-13a4374ff 1440 Errors             Tab forward           19                 1.0000          0            0
-13a4374ff 1440 Errors             Shift+Tab back        20                 1.0000          0            0
-13a4374ff 1440 Errors body row    ArrowRight            22                 1.0000          0            0
-13a4374ff 1440 Errors body row    ArrowLeft             22                 1.0000          0            0
+8dc950d6e 768                     Tab forward           19                 1.0000          0            0
+8dc950d6e 768                     Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 900                     Tab forward           19                 1.0000          0            0
+8dc950d6e 900                     Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 1056                    Tab forward           19                 1.0000          0            0
+8dc950d6e 1056                    Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 1244                    Tab forward           19                 1.0000          0            0
+8dc950d6e 1244                    Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 1440                    Tab forward           19                 1.0000          0            0
+8dc950d6e 1440                    Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 768 Errors              Tab forward           19                 1.0000          0            0
+8dc950d6e 768 Errors              Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 768 Errors body row     ArrowRight            22                 1.0000          0            0
+8dc950d6e 768 Errors body row     ArrowLeft             22                 1.0000          0            0
+8dc950d6e 1056 Errors             Tab forward           19                 1.0000          0            0
+8dc950d6e 1056 Errors             Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 1056 Errors body row    ArrowRight            22                 1.0000          0            0
+8dc950d6e 1056 Errors body row    ArrowLeft             22                 1.0000          0            0
+8dc950d6e 1440 Errors             Tab forward           19                 1.0000          0            0
+8dc950d6e 1440 Errors             Shift+Tab back        20                 1.0000          0            0
+8dc950d6e 1440 Errors body row    ArrowRight            22                 1.0000          0            0
+8dc950d6e 1440 Errors body row    ArrowLeft             22                 1.0000          0            0
 
 Every press
 
@@ -123,447 +123,447 @@ run	direction	press	expected	focused	column	full	visible	scrollLeft	top at left	
 6a1d17f1f 1244	back	18	1	1	Name	175	175	92	true	true
 6a1d17f1f 1244	back	19	0	0	ID	175	95	92	false	true
 6a1d17f1f 1244	back	20	identify	identify	Not chosen yet	159	159	0	true	true
-13a4374ff 768	forward	1	1	1	Name	175	175	60	true	true
-13a4374ff 768	forward	2	2	2	Description	175	175	506	true	true
-13a4374ff 768	forward	3	3	3	Status	175	175	506	true	true
-13a4374ff 768	forward	4	4	4	Archived	175	175	660	true	true
-13a4374ff 768	forward	5	5	5	Location Name	175	175	1106	true	true
-13a4374ff 768	forward	6	6	6	Parent Asset	175	175	1106	true	true
-13a4374ff 768	forward	7	7	7	Area	175	175	1260	true	true
-13a4374ff 768	forward	8	8	8	Barcode	175	175	1706	true	true
-13a4374ff 768	forward	9	9	9	Category	175	175	1706	true	true
-13a4374ff 768	forward	10	10	10	Primary User	175	175	1860	true	true
-13a4374ff 768	forward	11	11	11	Warranty Expiration Date	175	175	2306	true	true
-13a4374ff 768	forward	12	12	12	Additional Information	175	175	2306	true	true
-13a4374ff 768	forward	13	13	13	Serial Number	175	175	2460	true	true
-13a4374ff 768	forward	14	14	14	Assigned To	175	175	2906	true	true
-13a4374ff 768	forward	15	15	15	Teams	175	175	2906	true	true
-13a4374ff 768	forward	16	16	16	Parts	175	175	3060	true	true
-13a4374ff 768	forward	17	17	17	Vendors	175	175	3506	true	true
-13a4374ff 768	forward	18	18	18	Contractors	175	175	3506	true	true
-13a4374ff 768	forward	19	19	19	Acquisition cost	175	175	3660	true	true
-13a4374ff 768	back	1	18	18	Contractors	175	175	3660	true	true
-13a4374ff 768	back	2	17	17	Vendors	175	175	3584	true	true
-13a4374ff 768	back	3	16	16	Parts	175	175	3384	true	true
-13a4374ff 768	back	4	15	15	Teams	175	175	3184	true	true
-13a4374ff 768	back	5	14	14	Assigned To	175	175	2984	true	true
-13a4374ff 768	back	6	13	13	Serial Number	175	175	2784	true	true
-13a4374ff 768	back	7	12	12	Additional Information	175	175	2584	true	true
-13a4374ff 768	back	8	11	11	Warranty Expiration Date	175	175	2384	true	true
-13a4374ff 768	back	9	10	10	Primary User	175	175	2184	true	true
-13a4374ff 768	back	10	9	9	Category	175	175	1984	true	true
-13a4374ff 768	back	11	8	8	Barcode	175	175	1784	true	true
-13a4374ff 768	back	12	7	7	Area	175	175	1584	true	true
-13a4374ff 768	back	13	6	6	Parent Asset	175	175	1384	true	true
-13a4374ff 768	back	14	5	5	Location Name	175	175	1184	true	true
-13a4374ff 768	back	15	4	4	Archived	175	175	984	true	true
-13a4374ff 768	back	16	3	3	Status	175	175	784	true	true
-13a4374ff 768	back	17	2	2	Description	175	175	584	true	true
-13a4374ff 768	back	18	1	1	Name	175	175	384	true	true
-13a4374ff 768	back	19	0	0	ID	175	175	184	true	true
-13a4374ff 768	back	20	identify	identify	Not chosen yet	159	159	0	true	true
-13a4374ff 900	forward	1	1	1	Name	175	175	0	true	true
-13a4374ff 900	forward	2	2	2	Description	175	175	128	true	true
-13a4374ff 900	forward	3	3	3	Status	175	175	640	true	true
-13a4374ff 900	forward	4	4	4	Archived	175	175	640	true	true
-13a4374ff 900	forward	5	5	5	Location Name	175	175	728	true	true
-13a4374ff 900	forward	6	6	6	Parent Asset	175	175	1240	true	true
-13a4374ff 900	forward	7	7	7	Area	175	175	1240	true	true
-13a4374ff 900	forward	8	8	8	Barcode	175	175	1328	true	true
-13a4374ff 900	forward	9	9	9	Category	175	175	1840	true	true
-13a4374ff 900	forward	10	10	10	Primary User	175	175	1840	true	true
-13a4374ff 900	forward	11	11	11	Warranty Expiration Date	175	175	1928	true	true
-13a4374ff 900	forward	12	12	12	Additional Information	175	175	2440	true	true
-13a4374ff 900	forward	13	13	13	Serial Number	175	175	2440	true	true
-13a4374ff 900	forward	14	14	14	Assigned To	175	175	2528	true	true
-13a4374ff 900	forward	15	15	15	Teams	175	175	3040	true	true
-13a4374ff 900	forward	16	16	16	Parts	175	175	3040	true	true
-13a4374ff 900	forward	17	17	17	Vendors	175	175	3128	true	true
-13a4374ff 900	forward	18	18	18	Contractors	175	175	3528	true	true
-13a4374ff 900	forward	19	19	19	Acquisition cost	175	175	3528	true	true
-13a4374ff 900	back	1	18	18	Contractors	175	175	3528	true	true
-13a4374ff 900	back	2	17	17	Vendors	175	175	3528	true	true
-13a4374ff 900	back	3	16	16	Parts	175	175	3384	true	true
-13a4374ff 900	back	4	15	15	Teams	175	175	3184	true	true
-13a4374ff 900	back	5	14	14	Assigned To	175	175	2984	true	true
-13a4374ff 900	back	6	13	13	Serial Number	175	175	2784	true	true
-13a4374ff 900	back	7	12	12	Additional Information	175	175	2584	true	true
-13a4374ff 900	back	8	11	11	Warranty Expiration Date	175	175	2384	true	true
-13a4374ff 900	back	9	10	10	Primary User	175	175	2184	true	true
-13a4374ff 900	back	10	9	9	Category	175	175	1984	true	true
-13a4374ff 900	back	11	8	8	Barcode	175	175	1784	true	true
-13a4374ff 900	back	12	7	7	Area	175	175	1584	true	true
-13a4374ff 900	back	13	6	6	Parent Asset	175	175	1384	true	true
-13a4374ff 900	back	14	5	5	Location Name	175	175	1184	true	true
-13a4374ff 900	back	15	4	4	Archived	175	175	984	true	true
-13a4374ff 900	back	16	3	3	Status	175	175	784	true	true
-13a4374ff 900	back	17	2	2	Description	175	175	584	true	true
-13a4374ff 900	back	18	1	1	Name	175	175	384	true	true
-13a4374ff 900	back	19	0	0	ID	175	175	184	true	true
-13a4374ff 900	back	20	identify	identify	Not chosen yet	159	159	0	true	true
-13a4374ff 1056	forward	1	1	1	Name	175	175	0	true	true
-13a4374ff 1056	forward	2	2	2	Description	175	175	0	true	true
-13a4374ff 1056	forward	3	3	3	Status	175	175	172	true	true
-13a4374ff 1056	forward	4	4	4	Archived	175	175	762	true	true
-13a4374ff 1056	forward	5	5	5	Location Name	175	175	762	true	true
-13a4374ff 1056	forward	6	6	6	Parent Asset	175	175	772	true	true
-13a4374ff 1056	forward	7	7	7	Area	175	175	1362	true	true
-13a4374ff 1056	forward	8	8	8	Barcode	175	175	1362	true	true
-13a4374ff 1056	forward	9	9	9	Category	175	175	1372	true	true
-13a4374ff 1056	forward	10	10	10	Primary User	175	175	1962	true	true
-13a4374ff 1056	forward	11	11	11	Warranty Expiration Date	175	175	1962	true	true
-13a4374ff 1056	forward	12	12	12	Additional Information	175	175	1972	true	true
-13a4374ff 1056	forward	13	13	13	Serial Number	175	175	2562	true	true
-13a4374ff 1056	forward	14	14	14	Assigned To	175	175	2562	true	true
-13a4374ff 1056	forward	15	15	15	Teams	175	175	2572	true	true
-13a4374ff 1056	forward	16	16	16	Parts	175	175	3162	true	true
-13a4374ff 1056	forward	17	17	17	Vendors	175	175	3162	true	true
-13a4374ff 1056	forward	18	18	18	Contractors	175	175	3172	true	true
-13a4374ff 1056	forward	19	19	19	Acquisition cost	175	175	3372	true	true
-13a4374ff 1056	back	1	18	18	Contractors	175	175	3372	true	true
-13a4374ff 1056	back	2	17	17	Vendors	175	175	3372	true	true
-13a4374ff 1056	back	3	16	16	Parts	175	175	3200	true	true
-13a4374ff 1056	back	4	15	15	Teams	175	175	3000	true	true
-13a4374ff 1056	back	5	14	14	Assigned To	175	175	2800	true	true
-13a4374ff 1056	back	6	13	13	Serial Number	175	175	2600	true	true
-13a4374ff 1056	back	7	12	12	Additional Information	175	175	2400	true	true
-13a4374ff 1056	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
-13a4374ff 1056	back	9	10	10	Primary User	175	175	2000	true	true
-13a4374ff 1056	back	10	9	9	Category	175	175	1800	true	true
-13a4374ff 1056	back	11	8	8	Barcode	175	175	1600	true	true
-13a4374ff 1056	back	12	7	7	Area	175	175	1400	true	true
-13a4374ff 1056	back	13	6	6	Parent Asset	175	175	1200	true	true
-13a4374ff 1056	back	14	5	5	Location Name	175	175	1000	true	true
-13a4374ff 1056	back	15	4	4	Archived	175	175	800	true	true
-13a4374ff 1056	back	16	3	3	Status	175	175	600	true	true
-13a4374ff 1056	back	17	2	2	Description	175	175	400	true	true
-13a4374ff 1056	back	18	1	1	Name	175	175	200	true	true
-13a4374ff 1056	back	19	0	0	ID	175	175	0	true	true
-13a4374ff 1056	back	20	identify	identify	Not chosen yet	159	159	0	true	true
-13a4374ff 1244	forward	1	1	1	Name	175	175	0	true	true
-13a4374ff 1244	forward	2	2	2	Description	175	175	0	true	true
-13a4374ff 1244	forward	3	3	3	Status	175	175	0	true	true
-13a4374ff 1244	forward	4	4	4	Archived	175	175	184	true	true
-13a4374ff 1244	forward	5	5	5	Location Name	175	175	868	true	true
-13a4374ff 1244	forward	6	6	6	Parent Asset	175	175	868	true	true
-13a4374ff 1244	forward	7	7	7	Area	175	175	868	true	true
-13a4374ff 1244	forward	8	8	8	Barcode	175	175	984	true	true
-13a4374ff 1244	forward	9	9	9	Category	175	175	1668	true	true
-13a4374ff 1244	forward	10	10	10	Primary User	175	175	1668	true	true
-13a4374ff 1244	forward	11	11	11	Warranty Expiration Date	175	175	1668	true	true
-13a4374ff 1244	forward	12	12	12	Additional Information	175	175	1784	true	true
-13a4374ff 1244	forward	13	13	13	Serial Number	175	175	2468	true	true
-13a4374ff 1244	forward	14	14	14	Assigned To	175	175	2468	true	true
-13a4374ff 1244	forward	15	15	15	Teams	175	175	2468	true	true
-13a4374ff 1244	forward	16	16	16	Parts	175	175	2584	true	true
-13a4374ff 1244	forward	17	17	17	Vendors	175	175	3184	true	true
-13a4374ff 1244	forward	18	18	18	Contractors	175	175	3184	true	true
-13a4374ff 1244	forward	19	19	19	Acquisition cost	175	175	3184	true	true
-13a4374ff 1244	back	1	18	18	Contractors	175	175	3184	true	true
-13a4374ff 1244	back	2	17	17	Vendors	175	175	3184	true	true
-13a4374ff 1244	back	3	16	16	Parts	175	175	3184	true	true
-13a4374ff 1244	back	4	15	15	Teams	175	175	3000	true	true
-13a4374ff 1244	back	5	14	14	Assigned To	175	175	2800	true	true
-13a4374ff 1244	back	6	13	13	Serial Number	175	175	2600	true	true
-13a4374ff 1244	back	7	12	12	Additional Information	175	175	2400	true	true
-13a4374ff 1244	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
-13a4374ff 1244	back	9	10	10	Primary User	175	175	2000	true	true
-13a4374ff 1244	back	10	9	9	Category	175	175	1800	true	true
-13a4374ff 1244	back	11	8	8	Barcode	175	175	1600	true	true
-13a4374ff 1244	back	12	7	7	Area	175	175	1400	true	true
-13a4374ff 1244	back	13	6	6	Parent Asset	175	175	1200	true	true
-13a4374ff 1244	back	14	5	5	Location Name	175	175	1000	true	true
-13a4374ff 1244	back	15	4	4	Archived	175	175	800	true	true
-13a4374ff 1244	back	16	3	3	Status	175	175	600	true	true
-13a4374ff 1244	back	17	2	2	Description	175	175	400	true	true
-13a4374ff 1244	back	18	1	1	Name	175	175	200	true	true
-13a4374ff 1244	back	19	0	0	ID	175	175	0	true	true
-13a4374ff 1244	back	20	identify	identify	Not chosen yet	159	159	0	true	true
-13a4374ff 1440	forward	1	1	1	Name	175	175	0	true	true
-13a4374ff 1440	forward	2	2	2	Description	175	175	0	true	true
-13a4374ff 1440	forward	3	3	3	Status	175	175	0	true	true
-13a4374ff 1440	forward	4	4	4	Archived	175	175	0	true	true
-13a4374ff 1440	forward	5	5	5	Location Name	175	175	770	true	true
-13a4374ff 1440	forward	6	6	6	Parent Asset	175	175	770	true	true
-13a4374ff 1440	forward	7	7	7	Area	175	175	770	true	true
-13a4374ff 1440	forward	8	8	8	Barcode	175	175	788	true	true
-13a4374ff 1440	forward	9	9	9	Category	175	175	1570	true	true
-13a4374ff 1440	forward	10	10	10	Primary User	175	175	1570	true	true
-13a4374ff 1440	forward	11	11	11	Warranty Expiration Date	175	175	1570	true	true
-13a4374ff 1440	forward	12	12	12	Additional Information	175	175	1588	true	true
-13a4374ff 1440	forward	13	13	13	Serial Number	175	175	2370	true	true
-13a4374ff 1440	forward	14	14	14	Assigned To	175	175	2370	true	true
-13a4374ff 1440	forward	15	15	15	Teams	175	175	2370	true	true
-13a4374ff 1440	forward	16	16	16	Parts	175	175	2388	true	true
-13a4374ff 1440	forward	17	17	17	Vendors	175	175	2988	true	true
-13a4374ff 1440	forward	18	18	18	Contractors	175	175	2988	true	true
-13a4374ff 1440	forward	19	19	19	Acquisition cost	175	175	2988	true	true
-13a4374ff 1440	back	1	18	18	Contractors	175	175	2988	true	true
-13a4374ff 1440	back	2	17	17	Vendors	175	175	2988	true	true
-13a4374ff 1440	back	3	16	16	Parts	175	175	2988	true	true
-13a4374ff 1440	back	4	15	15	Teams	175	175	2988	true	true
-13a4374ff 1440	back	5	14	14	Assigned To	175	175	2800	true	true
-13a4374ff 1440	back	6	13	13	Serial Number	175	175	2600	true	true
-13a4374ff 1440	back	7	12	12	Additional Information	175	175	2400	true	true
-13a4374ff 1440	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
-13a4374ff 1440	back	9	10	10	Primary User	175	175	2000	true	true
-13a4374ff 1440	back	10	9	9	Category	175	175	1800	true	true
-13a4374ff 1440	back	11	8	8	Barcode	175	175	1600	true	true
-13a4374ff 1440	back	12	7	7	Area	175	175	1400	true	true
-13a4374ff 1440	back	13	6	6	Parent Asset	175	175	1200	true	true
-13a4374ff 1440	back	14	5	5	Location Name	175	175	1000	true	true
-13a4374ff 1440	back	15	4	4	Archived	175	175	800	true	true
-13a4374ff 1440	back	16	3	3	Status	175	175	600	true	true
-13a4374ff 1440	back	17	2	2	Description	175	175	400	true	true
-13a4374ff 1440	back	18	1	1	Name	175	175	200	true	true
-13a4374ff 1440	back	19	0	0	ID	175	175	0	true	true
-13a4374ff 1440	back	20	identify	identify	Not chosen yet	159	159	0	true	true
-13a4374ff 768 Errors	forward	1	1	1	Name	175	175	384	true	true
-13a4374ff 768 Errors	forward	2	2	2	Description	175	175	528	true	true
-13a4374ff 768 Errors	forward	3	3	3	Status	175	175	784	true	true
-13a4374ff 768 Errors	forward	4	4	4	Archived	175	175	928	true	true
-13a4374ff 768 Errors	forward	5	5	5	Location Name	175	175	1184	true	true
-13a4374ff 768 Errors	forward	6	6	6	Parent Asset	175	175	1328	true	true
-13a4374ff 768 Errors	forward	7	7	7	Area	175	175	1584	true	true
-13a4374ff 768 Errors	forward	8	8	8	Barcode	175	175	1728	true	true
-13a4374ff 768 Errors	forward	9	9	9	Category	175	175	1984	true	true
-13a4374ff 768 Errors	forward	10	10	10	Primary User	175	175	2128	true	true
-13a4374ff 768 Errors	forward	11	11	11	Warranty Expiration Date	175	175	2384	true	true
-13a4374ff 768 Errors	forward	12	12	12	Additional Information	175	175	2528	true	true
-13a4374ff 768 Errors	forward	13	13	13	Serial Number	175	175	2784	true	true
-13a4374ff 768 Errors	forward	14	14	14	Assigned To	175	175	2928	true	true
-13a4374ff 768 Errors	forward	15	15	15	Teams	175	175	3184	true	true
-13a4374ff 768 Errors	forward	16	16	16	Parts	175	175	3328	true	true
-13a4374ff 768 Errors	forward	17	17	17	Vendors	175	175	3584	true	true
-13a4374ff 768 Errors	forward	18	18	18	Contractors	175	175	3728	true	true
-13a4374ff 768 Errors	forward	19	19	19	Acquisition cost	175	175	3928	true	true
-13a4374ff 768 Errors	back	1	18	18	Contractors	175	175	3784	true	true
-13a4374ff 768 Errors	back	2	17	17	Vendors	175	175	3584	true	true
-13a4374ff 768 Errors	back	3	16	16	Parts	175	175	3384	true	true
-13a4374ff 768 Errors	back	4	15	15	Teams	175	175	3184	true	true
-13a4374ff 768 Errors	back	5	14	14	Assigned To	175	175	2984	true	true
-13a4374ff 768 Errors	back	6	13	13	Serial Number	175	175	2784	true	true
-13a4374ff 768 Errors	back	7	12	12	Additional Information	175	175	2584	true	true
-13a4374ff 768 Errors	back	8	11	11	Warranty Expiration Date	175	175	2384	true	true
-13a4374ff 768 Errors	back	9	10	10	Primary User	175	175	2184	true	true
-13a4374ff 768 Errors	back	10	9	9	Category	175	175	1984	true	true
-13a4374ff 768 Errors	back	11	8	8	Barcode	175	175	1784	true	true
-13a4374ff 768 Errors	back	12	7	7	Area	175	175	1584	true	true
-13a4374ff 768 Errors	back	13	6	6	Parent Asset	175	175	1384	true	true
-13a4374ff 768 Errors	back	14	5	5	Location Name	175	175	1184	true	true
-13a4374ff 768 Errors	back	15	4	4	Archived	175	175	984	true	true
-13a4374ff 768 Errors	back	16	3	3	Status	175	175	784	true	true
-13a4374ff 768 Errors	back	17	2	2	Description	175	175	584	true	true
-13a4374ff 768 Errors	back	18	1	1	Name	175	175	384	true	true
-13a4374ff 768 Errors	back	19	0	0	ID	175	175	184	true	true
-13a4374ff 768 Errors	back	20	identify	identify	ID	159	159	0	true	true
-13a4374ff 768 Errors body row	ArrowRight	1	0:1	0:1	Location “Coil Bay” isn’t 	380	380	128	true	true
-13a4374ff 768 Errors body row	ArrowRight	2	0:2	0:2	A1	184	184	0	true	true
-13a4374ff 768 Errors body row	ArrowRight	3	0:3	0:3	A1	200	200	128	true	true
-13a4374ff 768 Errors body row	ArrowRight	4	0:4	0:4	Coil pump	200	200	328	true	true
-13a4374ff 768 Errors body row	ArrowRight	5	0:5	0:5		200	200	528	true	true
-13a4374ff 768 Errors body row	ArrowRight	6	0:6	0:6		200	200	728	true	true
-13a4374ff 768 Errors body row	ArrowRight	7	0:7	0:7		200	200	928	true	true
-13a4374ff 768 Errors body row	ArrowRight	8	0:8	0:8	Coil Bay	200	200	1128	true	true
-13a4374ff 768 Errors body row	ArrowRight	9	0:9	0:9		200	200	1328	true	true
-13a4374ff 768 Errors body row	ArrowRight	10	0:10	0:10		200	200	1528	true	true
-13a4374ff 768 Errors body row	ArrowRight	11	0:11	0:11		200	200	1728	true	true
-13a4374ff 768 Errors body row	ArrowRight	12	0:12	0:12		200	200	1928	true	true
-13a4374ff 768 Errors body row	ArrowRight	13	0:13	0:13		200	200	2128	true	true
-13a4374ff 768 Errors body row	ArrowRight	14	0:14	0:14		200	200	2328	true	true
-13a4374ff 768 Errors body row	ArrowRight	15	0:15	0:15		200	200	2528	true	true
-13a4374ff 768 Errors body row	ArrowRight	16	0:16	0:16	GL-001	200	200	2728	true	true
-13a4374ff 768 Errors body row	ArrowRight	17	0:17	0:17		200	200	2928	true	true
-13a4374ff 768 Errors body row	ArrowRight	18	0:18	0:18		200	200	3128	true	true
-13a4374ff 768 Errors body row	ArrowRight	19	0:19	0:19		200	200	3328	true	true
-13a4374ff 768 Errors body row	ArrowRight	20	0:20	0:20		200	200	3528	true	true
-13a4374ff 768 Errors body row	ArrowRight	21	0:21	0:21		200	200	3728	true	true
-13a4374ff 768 Errors body row	ArrowRight	22	0:22	0:22		200	200	3928	true	true
-13a4374ff 768 Errors body row	ArrowLeft	1	0:21	0:21		200	200	3784	true	true
-13a4374ff 768 Errors body row	ArrowLeft	2	0:20	0:20		200	200	3584	true	true
-13a4374ff 768 Errors body row	ArrowLeft	3	0:19	0:19		200	200	3384	true	true
-13a4374ff 768 Errors body row	ArrowLeft	4	0:18	0:18		200	200	3184	true	true
-13a4374ff 768 Errors body row	ArrowLeft	5	0:17	0:17		200	200	2984	true	true
-13a4374ff 768 Errors body row	ArrowLeft	6	0:16	0:16	GL-001	200	200	2784	true	true
-13a4374ff 768 Errors body row	ArrowLeft	7	0:15	0:15		200	200	2584	true	true
-13a4374ff 768 Errors body row	ArrowLeft	8	0:14	0:14		200	200	2384	true	true
-13a4374ff 768 Errors body row	ArrowLeft	9	0:13	0:13		200	200	2184	true	true
-13a4374ff 768 Errors body row	ArrowLeft	10	0:12	0:12		200	200	1984	true	true
-13a4374ff 768 Errors body row	ArrowLeft	11	0:11	0:11		200	200	1784	true	true
-13a4374ff 768 Errors body row	ArrowLeft	12	0:10	0:10		200	200	1584	true	true
-13a4374ff 768 Errors body row	ArrowLeft	13	0:9	0:9		200	200	1384	true	true
-13a4374ff 768 Errors body row	ArrowLeft	14	0:8	0:8	Coil Bay	200	200	1184	true	true
-13a4374ff 768 Errors body row	ArrowLeft	15	0:7	0:7		200	200	984	true	true
-13a4374ff 768 Errors body row	ArrowLeft	16	0:6	0:6		200	200	784	true	true
-13a4374ff 768 Errors body row	ArrowLeft	17	0:5	0:5		200	200	584	true	true
-13a4374ff 768 Errors body row	ArrowLeft	18	0:4	0:4	Coil pump	200	200	384	true	true
-13a4374ff 768 Errors body row	ArrowLeft	19	0:3	0:3	A1	200	200	184	true	true
-13a4374ff 768 Errors body row	ArrowLeft	20	0:2	0:2	A1	184	184	0	true	true
-13a4374ff 768 Errors body row	ArrowLeft	21	0:1	0:1	Location “Coil Bay” isn’t 	380	380	0	true	true
-13a4374ff 768 Errors body row	ArrowLeft	22	0:0	0:0	2	56	56	0	true	true
-13a4374ff 1056 Errors	forward	1	1	1	Name	175	175	40	true	true
-13a4374ff 1056 Errors	forward	2	2	2	Description	175	175	400	true	true
-13a4374ff 1056 Errors	forward	3	3	3	Status	175	175	440	true	true
-13a4374ff 1056 Errors	forward	4	4	4	Archived	175	175	800	true	true
-13a4374ff 1056 Errors	forward	5	5	5	Location Name	175	175	840	true	true
-13a4374ff 1056 Errors	forward	6	6	6	Parent Asset	175	175	1200	true	true
-13a4374ff 1056 Errors	forward	7	7	7	Area	175	175	1240	true	true
-13a4374ff 1056 Errors	forward	8	8	8	Barcode	175	175	1600	true	true
-13a4374ff 1056 Errors	forward	9	9	9	Category	175	175	1640	true	true
-13a4374ff 1056 Errors	forward	10	10	10	Primary User	175	175	2000	true	true
-13a4374ff 1056 Errors	forward	11	11	11	Warranty Expiration Date	175	175	2040	true	true
-13a4374ff 1056 Errors	forward	12	12	12	Additional Information	175	175	2400	true	true
-13a4374ff 1056 Errors	forward	13	13	13	Serial Number	175	175	2440	true	true
-13a4374ff 1056 Errors	forward	14	14	14	Assigned To	175	175	2800	true	true
-13a4374ff 1056 Errors	forward	15	15	15	Teams	175	175	2840	true	true
-13a4374ff 1056 Errors	forward	16	16	16	Parts	175	175	3200	true	true
-13a4374ff 1056 Errors	forward	17	17	17	Vendors	175	175	3240	true	true
-13a4374ff 1056 Errors	forward	18	18	18	Contractors	175	175	3600	true	true
-13a4374ff 1056 Errors	forward	19	19	19	Acquisition cost	175	175	3640	true	true
-13a4374ff 1056 Errors	back	1	18	18	Contractors	175	175	3600	true	true
-13a4374ff 1056 Errors	back	2	17	17	Vendors	175	175	3400	true	true
-13a4374ff 1056 Errors	back	3	16	16	Parts	175	175	3200	true	true
-13a4374ff 1056 Errors	back	4	15	15	Teams	175	175	3000	true	true
-13a4374ff 1056 Errors	back	5	14	14	Assigned To	175	175	2800	true	true
-13a4374ff 1056 Errors	back	6	13	13	Serial Number	175	175	2600	true	true
-13a4374ff 1056 Errors	back	7	12	12	Additional Information	175	175	2400	true	true
-13a4374ff 1056 Errors	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
-13a4374ff 1056 Errors	back	9	10	10	Primary User	175	175	2000	true	true
-13a4374ff 1056 Errors	back	10	9	9	Category	175	175	1800	true	true
-13a4374ff 1056 Errors	back	11	8	8	Barcode	175	175	1600	true	true
-13a4374ff 1056 Errors	back	12	7	7	Area	175	175	1400	true	true
-13a4374ff 1056 Errors	back	13	6	6	Parent Asset	175	175	1200	true	true
-13a4374ff 1056 Errors	back	14	5	5	Location Name	175	175	1000	true	true
-13a4374ff 1056 Errors	back	15	4	4	Archived	175	175	800	true	true
-13a4374ff 1056 Errors	back	16	3	3	Status	175	175	600	true	true
-13a4374ff 1056 Errors	back	17	2	2	Description	175	175	400	true	true
-13a4374ff 1056 Errors	back	18	1	1	Name	175	175	200	true	true
-13a4374ff 1056 Errors	back	19	0	0	ID	175	175	0	true	true
-13a4374ff 1056 Errors	back	20	identify	identify	ID	159	159	0	true	true
-13a4374ff 1056 Errors body row	ArrowRight	1	0:1	0:1	Location “Coil Bay” isn’t 	380	380	0	true	true
-13a4374ff 1056 Errors body row	ArrowRight	2	0:2	0:2	A1	184	184	0	true	true
-13a4374ff 1056 Errors body row	ArrowRight	3	0:3	0:3	A1	200	200	0	true	true
-13a4374ff 1056 Errors body row	ArrowRight	4	0:4	0:4	Coil pump	200	200	40	true	true
-13a4374ff 1056 Errors body row	ArrowRight	5	0:5	0:5		200	200	240	true	true
-13a4374ff 1056 Errors body row	ArrowRight	6	0:6	0:6		200	200	440	true	true
-13a4374ff 1056 Errors body row	ArrowRight	7	0:7	0:7		200	200	640	true	true
-13a4374ff 1056 Errors body row	ArrowRight	8	0:8	0:8	Coil Bay	200	200	840	true	true
-13a4374ff 1056 Errors body row	ArrowRight	9	0:9	0:9		200	200	1040	true	true
-13a4374ff 1056 Errors body row	ArrowRight	10	0:10	0:10		200	200	1240	true	true
-13a4374ff 1056 Errors body row	ArrowRight	11	0:11	0:11		200	200	1440	true	true
-13a4374ff 1056 Errors body row	ArrowRight	12	0:12	0:12		200	200	1640	true	true
-13a4374ff 1056 Errors body row	ArrowRight	13	0:13	0:13		200	200	1840	true	true
-13a4374ff 1056 Errors body row	ArrowRight	14	0:14	0:14		200	200	2040	true	true
-13a4374ff 1056 Errors body row	ArrowRight	15	0:15	0:15		200	200	2240	true	true
-13a4374ff 1056 Errors body row	ArrowRight	16	0:16	0:16	GL-001	200	200	2440	true	true
-13a4374ff 1056 Errors body row	ArrowRight	17	0:17	0:17		200	200	2640	true	true
-13a4374ff 1056 Errors body row	ArrowRight	18	0:18	0:18		200	200	2840	true	true
-13a4374ff 1056 Errors body row	ArrowRight	19	0:19	0:19		200	200	3040	true	true
-13a4374ff 1056 Errors body row	ArrowRight	20	0:20	0:20		200	200	3240	true	true
-13a4374ff 1056 Errors body row	ArrowRight	21	0:21	0:21		200	200	3440	true	true
-13a4374ff 1056 Errors body row	ArrowRight	22	0:22	0:22		200	200	3640	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	1	0:21	0:21		200	200	3600	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	2	0:20	0:20		200	200	3400	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	3	0:19	0:19		200	200	3200	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	4	0:18	0:18		200	200	3000	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	5	0:17	0:17		200	200	2800	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	6	0:16	0:16	GL-001	200	200	2600	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	7	0:15	0:15		200	200	2400	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	8	0:14	0:14		200	200	2200	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	9	0:13	0:13		200	200	2000	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	10	0:12	0:12		200	200	1800	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	11	0:11	0:11		200	200	1600	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	12	0:10	0:10		200	200	1400	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	13	0:9	0:9		200	200	1200	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	14	0:8	0:8	Coil Bay	200	200	1000	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	15	0:7	0:7		200	200	800	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	16	0:6	0:6		200	200	600	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	17	0:5	0:5		200	200	400	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	18	0:4	0:4	Coil pump	200	200	200	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	19	0:3	0:3	A1	200	200	0	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	20	0:2	0:2	A1	184	184	0	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	21	0:1	0:1	Location “Coil Bay” isn’t 	380	380	0	true	true
-13a4374ff 1056 Errors body row	ArrowLeft	22	0:0	0:0	2	56	56	0	true	true
-13a4374ff 1440 Errors	forward	1	1	1	Name	175	175	0	true	true
-13a4374ff 1440 Errors	forward	2	2	2	Description	175	175	0	true	true
-13a4374ff 1440 Errors	forward	3	3	3	Status	175	175	168	true	true
-13a4374ff 1440 Errors	forward	4	4	4	Archived	175	175	800	true	true
-13a4374ff 1440 Errors	forward	5	5	5	Location Name	175	175	800	true	true
-13a4374ff 1440 Errors	forward	6	6	6	Parent Asset	175	175	800	true	true
-13a4374ff 1440 Errors	forward	7	7	7	Area	175	175	968	true	true
-13a4374ff 1440 Errors	forward	8	8	8	Barcode	175	175	1600	true	true
-13a4374ff 1440 Errors	forward	9	9	9	Category	175	175	1600	true	true
-13a4374ff 1440 Errors	forward	10	10	10	Primary User	175	175	1600	true	true
-13a4374ff 1440 Errors	forward	11	11	11	Warranty Expiration Date	175	175	1768	true	true
-13a4374ff 1440 Errors	forward	12	12	12	Additional Information	175	175	2400	true	true
-13a4374ff 1440 Errors	forward	13	13	13	Serial Number	175	175	2400	true	true
-13a4374ff 1440 Errors	forward	14	14	14	Assigned To	175	175	2400	true	true
-13a4374ff 1440 Errors	forward	15	15	15	Teams	175	175	2568	true	true
-13a4374ff 1440 Errors	forward	16	16	16	Parts	175	175	3200	true	true
-13a4374ff 1440 Errors	forward	17	17	17	Vendors	175	175	3200	true	true
-13a4374ff 1440 Errors	forward	18	18	18	Contractors	175	175	3200	true	true
-13a4374ff 1440 Errors	forward	19	19	19	Acquisition cost	175	175	3368	true	true
-13a4374ff 1440 Errors	back	1	18	18	Contractors	175	175	3368	true	true
-13a4374ff 1440 Errors	back	2	17	17	Vendors	175	175	3368	true	true
-13a4374ff 1440 Errors	back	3	16	16	Parts	175	175	3200	true	true
-13a4374ff 1440 Errors	back	4	15	15	Teams	175	175	3000	true	true
-13a4374ff 1440 Errors	back	5	14	14	Assigned To	175	175	2800	true	true
-13a4374ff 1440 Errors	back	6	13	13	Serial Number	175	175	2600	true	true
-13a4374ff 1440 Errors	back	7	12	12	Additional Information	175	175	2400	true	true
-13a4374ff 1440 Errors	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
-13a4374ff 1440 Errors	back	9	10	10	Primary User	175	175	2000	true	true
-13a4374ff 1440 Errors	back	10	9	9	Category	175	175	1800	true	true
-13a4374ff 1440 Errors	back	11	8	8	Barcode	175	175	1600	true	true
-13a4374ff 1440 Errors	back	12	7	7	Area	175	175	1400	true	true
-13a4374ff 1440 Errors	back	13	6	6	Parent Asset	175	175	1200	true	true
-13a4374ff 1440 Errors	back	14	5	5	Location Name	175	175	1000	true	true
-13a4374ff 1440 Errors	back	15	4	4	Archived	175	175	800	true	true
-13a4374ff 1440 Errors	back	16	3	3	Status	175	175	600	true	true
-13a4374ff 1440 Errors	back	17	2	2	Description	175	175	400	true	true
-13a4374ff 1440 Errors	back	18	1	1	Name	175	175	200	true	true
-13a4374ff 1440 Errors	back	19	0	0	ID	175	175	0	true	true
-13a4374ff 1440 Errors	back	20	identify	identify	ID	159	159	0	true	true
-13a4374ff 1440 Errors body row	ArrowRight	1	0:1	0:1	Location “Coil Bay” isn’t 	492	492	0	true	true
-13a4374ff 1440 Errors body row	ArrowRight	2	0:2	0:2	A1	184	184	0	true	true
-13a4374ff 1440 Errors body row	ArrowRight	3	0:3	0:3	A1	200	200	0	true	true
-13a4374ff 1440 Errors body row	ArrowRight	4	0:4	0:4	Coil pump	200	200	0	true	true
-13a4374ff 1440 Errors body row	ArrowRight	5	0:5	0:5		200	200	0	true	true
-13a4374ff 1440 Errors body row	ArrowRight	6	0:6	0:6		200	200	168	true	true
-13a4374ff 1440 Errors body row	ArrowRight	7	0:7	0:7		200	200	368	true	true
-13a4374ff 1440 Errors body row	ArrowRight	8	0:8	0:8	Coil Bay	200	200	568	true	true
-13a4374ff 1440 Errors body row	ArrowRight	9	0:9	0:9		200	200	768	true	true
-13a4374ff 1440 Errors body row	ArrowRight	10	0:10	0:10		200	200	968	true	true
-13a4374ff 1440 Errors body row	ArrowRight	11	0:11	0:11		200	200	1168	true	true
-13a4374ff 1440 Errors body row	ArrowRight	12	0:12	0:12		200	200	1368	true	true
-13a4374ff 1440 Errors body row	ArrowRight	13	0:13	0:13		200	200	1568	true	true
-13a4374ff 1440 Errors body row	ArrowRight	14	0:14	0:14		200	200	1768	true	true
-13a4374ff 1440 Errors body row	ArrowRight	15	0:15	0:15		200	200	1968	true	true
-13a4374ff 1440 Errors body row	ArrowRight	16	0:16	0:16	GL-001	200	200	2168	true	true
-13a4374ff 1440 Errors body row	ArrowRight	17	0:17	0:17		200	200	2368	true	true
-13a4374ff 1440 Errors body row	ArrowRight	18	0:18	0:18		200	200	2568	true	true
-13a4374ff 1440 Errors body row	ArrowRight	19	0:19	0:19		200	200	2768	true	true
-13a4374ff 1440 Errors body row	ArrowRight	20	0:20	0:20		200	200	2968	true	true
-13a4374ff 1440 Errors body row	ArrowRight	21	0:21	0:21		200	200	3168	true	true
-13a4374ff 1440 Errors body row	ArrowRight	22	0:22	0:22		200	200	3368	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	1	0:21	0:21		200	200	3368	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	2	0:20	0:20		200	200	3368	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	3	0:19	0:19		200	200	3200	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	4	0:18	0:18		200	200	3000	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	5	0:17	0:17		200	200	2800	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	6	0:16	0:16	GL-001	200	200	2600	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	7	0:15	0:15		200	200	2400	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	8	0:14	0:14		200	200	2200	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	9	0:13	0:13		200	200	2000	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	10	0:12	0:12		200	200	1800	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	11	0:11	0:11		200	200	1600	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	12	0:10	0:10		200	200	1400	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	13	0:9	0:9		200	200	1200	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	14	0:8	0:8	Coil Bay	200	200	1000	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	15	0:7	0:7		200	200	800	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	16	0:6	0:6		200	200	600	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	17	0:5	0:5		200	200	400	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	18	0:4	0:4	Coil pump	200	200	200	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	19	0:3	0:3	A1	200	200	0	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	20	0:2	0:2	A1	184	184	0	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	21	0:1	0:1	Location “Coil Bay” isn’t 	492	492	0	true	true
-13a4374ff 1440 Errors body row	ArrowLeft	22	0:0	0:0	2	56	56	0	true	true
+8dc950d6e 768	forward	1	1	1	Name	175	175	60	true	true
+8dc950d6e 768	forward	2	2	2	Description	175	175	506	true	true
+8dc950d6e 768	forward	3	3	3	Status	175	175	506	true	true
+8dc950d6e 768	forward	4	4	4	Archived	175	175	660	true	true
+8dc950d6e 768	forward	5	5	5	Location Name	175	175	1106	true	true
+8dc950d6e 768	forward	6	6	6	Parent Asset	175	175	1106	true	true
+8dc950d6e 768	forward	7	7	7	Area	175	175	1260	true	true
+8dc950d6e 768	forward	8	8	8	Barcode	175	175	1706	true	true
+8dc950d6e 768	forward	9	9	9	Category	175	175	1706	true	true
+8dc950d6e 768	forward	10	10	10	Primary User	175	175	1860	true	true
+8dc950d6e 768	forward	11	11	11	Warranty Expiration Date	175	175	2306	true	true
+8dc950d6e 768	forward	12	12	12	Additional Information	175	175	2306	true	true
+8dc950d6e 768	forward	13	13	13	Serial Number	175	175	2460	true	true
+8dc950d6e 768	forward	14	14	14	Assigned To	175	175	2906	true	true
+8dc950d6e 768	forward	15	15	15	Teams	175	175	2906	true	true
+8dc950d6e 768	forward	16	16	16	Parts	175	175	3060	true	true
+8dc950d6e 768	forward	17	17	17	Vendors	175	175	3506	true	true
+8dc950d6e 768	forward	18	18	18	Contractors	175	175	3506	true	true
+8dc950d6e 768	forward	19	19	19	Acquisition cost	175	175	3660	true	true
+8dc950d6e 768	back	1	18	18	Contractors	175	175	3660	true	true
+8dc950d6e 768	back	2	17	17	Vendors	175	175	3584	true	true
+8dc950d6e 768	back	3	16	16	Parts	175	175	3384	true	true
+8dc950d6e 768	back	4	15	15	Teams	175	175	3184	true	true
+8dc950d6e 768	back	5	14	14	Assigned To	175	175	2984	true	true
+8dc950d6e 768	back	6	13	13	Serial Number	175	175	2784	true	true
+8dc950d6e 768	back	7	12	12	Additional Information	175	175	2584	true	true
+8dc950d6e 768	back	8	11	11	Warranty Expiration Date	175	175	2384	true	true
+8dc950d6e 768	back	9	10	10	Primary User	175	175	2184	true	true
+8dc950d6e 768	back	10	9	9	Category	175	175	1984	true	true
+8dc950d6e 768	back	11	8	8	Barcode	175	175	1784	true	true
+8dc950d6e 768	back	12	7	7	Area	175	175	1584	true	true
+8dc950d6e 768	back	13	6	6	Parent Asset	175	175	1384	true	true
+8dc950d6e 768	back	14	5	5	Location Name	175	175	1184	true	true
+8dc950d6e 768	back	15	4	4	Archived	175	175	984	true	true
+8dc950d6e 768	back	16	3	3	Status	175	175	784	true	true
+8dc950d6e 768	back	17	2	2	Description	175	175	584	true	true
+8dc950d6e 768	back	18	1	1	Name	175	175	384	true	true
+8dc950d6e 768	back	19	0	0	ID	175	175	184	true	true
+8dc950d6e 768	back	20	identify	identify	Not chosen yet	159	159	0	true	true
+8dc950d6e 900	forward	1	1	1	Name	175	175	0	true	true
+8dc950d6e 900	forward	2	2	2	Description	175	175	128	true	true
+8dc950d6e 900	forward	3	3	3	Status	175	175	640	true	true
+8dc950d6e 900	forward	4	4	4	Archived	175	175	640	true	true
+8dc950d6e 900	forward	5	5	5	Location Name	175	175	728	true	true
+8dc950d6e 900	forward	6	6	6	Parent Asset	175	175	1240	true	true
+8dc950d6e 900	forward	7	7	7	Area	175	175	1240	true	true
+8dc950d6e 900	forward	8	8	8	Barcode	175	175	1328	true	true
+8dc950d6e 900	forward	9	9	9	Category	175	175	1840	true	true
+8dc950d6e 900	forward	10	10	10	Primary User	175	175	1840	true	true
+8dc950d6e 900	forward	11	11	11	Warranty Expiration Date	175	175	1928	true	true
+8dc950d6e 900	forward	12	12	12	Additional Information	175	175	2440	true	true
+8dc950d6e 900	forward	13	13	13	Serial Number	175	175	2440	true	true
+8dc950d6e 900	forward	14	14	14	Assigned To	175	175	2528	true	true
+8dc950d6e 900	forward	15	15	15	Teams	175	175	3040	true	true
+8dc950d6e 900	forward	16	16	16	Parts	175	175	3040	true	true
+8dc950d6e 900	forward	17	17	17	Vendors	175	175	3128	true	true
+8dc950d6e 900	forward	18	18	18	Contractors	175	175	3528	true	true
+8dc950d6e 900	forward	19	19	19	Acquisition cost	175	175	3528	true	true
+8dc950d6e 900	back	1	18	18	Contractors	175	175	3528	true	true
+8dc950d6e 900	back	2	17	17	Vendors	175	175	3528	true	true
+8dc950d6e 900	back	3	16	16	Parts	175	175	3384	true	true
+8dc950d6e 900	back	4	15	15	Teams	175	175	3184	true	true
+8dc950d6e 900	back	5	14	14	Assigned To	175	175	2984	true	true
+8dc950d6e 900	back	6	13	13	Serial Number	175	175	2784	true	true
+8dc950d6e 900	back	7	12	12	Additional Information	175	175	2584	true	true
+8dc950d6e 900	back	8	11	11	Warranty Expiration Date	175	175	2384	true	true
+8dc950d6e 900	back	9	10	10	Primary User	175	175	2184	true	true
+8dc950d6e 900	back	10	9	9	Category	175	175	1984	true	true
+8dc950d6e 900	back	11	8	8	Barcode	175	175	1784	true	true
+8dc950d6e 900	back	12	7	7	Area	175	175	1584	true	true
+8dc950d6e 900	back	13	6	6	Parent Asset	175	175	1384	true	true
+8dc950d6e 900	back	14	5	5	Location Name	175	175	1184	true	true
+8dc950d6e 900	back	15	4	4	Archived	175	175	984	true	true
+8dc950d6e 900	back	16	3	3	Status	175	175	784	true	true
+8dc950d6e 900	back	17	2	2	Description	175	175	584	true	true
+8dc950d6e 900	back	18	1	1	Name	175	175	384	true	true
+8dc950d6e 900	back	19	0	0	ID	175	175	184	true	true
+8dc950d6e 900	back	20	identify	identify	Not chosen yet	159	159	0	true	true
+8dc950d6e 1056	forward	1	1	1	Name	175	175	0	true	true
+8dc950d6e 1056	forward	2	2	2	Description	175	175	0	true	true
+8dc950d6e 1056	forward	3	3	3	Status	175	175	172	true	true
+8dc950d6e 1056	forward	4	4	4	Archived	175	175	762	true	true
+8dc950d6e 1056	forward	5	5	5	Location Name	175	175	762	true	true
+8dc950d6e 1056	forward	6	6	6	Parent Asset	175	175	772	true	true
+8dc950d6e 1056	forward	7	7	7	Area	175	175	1362	true	true
+8dc950d6e 1056	forward	8	8	8	Barcode	175	175	1362	true	true
+8dc950d6e 1056	forward	9	9	9	Category	175	175	1372	true	true
+8dc950d6e 1056	forward	10	10	10	Primary User	175	175	1962	true	true
+8dc950d6e 1056	forward	11	11	11	Warranty Expiration Date	175	175	1962	true	true
+8dc950d6e 1056	forward	12	12	12	Additional Information	175	175	1972	true	true
+8dc950d6e 1056	forward	13	13	13	Serial Number	175	175	2562	true	true
+8dc950d6e 1056	forward	14	14	14	Assigned To	175	175	2562	true	true
+8dc950d6e 1056	forward	15	15	15	Teams	175	175	2572	true	true
+8dc950d6e 1056	forward	16	16	16	Parts	175	175	3162	true	true
+8dc950d6e 1056	forward	17	17	17	Vendors	175	175	3162	true	true
+8dc950d6e 1056	forward	18	18	18	Contractors	175	175	3172	true	true
+8dc950d6e 1056	forward	19	19	19	Acquisition cost	175	175	3372	true	true
+8dc950d6e 1056	back	1	18	18	Contractors	175	175	3372	true	true
+8dc950d6e 1056	back	2	17	17	Vendors	175	175	3372	true	true
+8dc950d6e 1056	back	3	16	16	Parts	175	175	3200	true	true
+8dc950d6e 1056	back	4	15	15	Teams	175	175	3000	true	true
+8dc950d6e 1056	back	5	14	14	Assigned To	175	175	2800	true	true
+8dc950d6e 1056	back	6	13	13	Serial Number	175	175	2600	true	true
+8dc950d6e 1056	back	7	12	12	Additional Information	175	175	2400	true	true
+8dc950d6e 1056	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
+8dc950d6e 1056	back	9	10	10	Primary User	175	175	2000	true	true
+8dc950d6e 1056	back	10	9	9	Category	175	175	1800	true	true
+8dc950d6e 1056	back	11	8	8	Barcode	175	175	1600	true	true
+8dc950d6e 1056	back	12	7	7	Area	175	175	1400	true	true
+8dc950d6e 1056	back	13	6	6	Parent Asset	175	175	1200	true	true
+8dc950d6e 1056	back	14	5	5	Location Name	175	175	1000	true	true
+8dc950d6e 1056	back	15	4	4	Archived	175	175	800	true	true
+8dc950d6e 1056	back	16	3	3	Status	175	175	600	true	true
+8dc950d6e 1056	back	17	2	2	Description	175	175	400	true	true
+8dc950d6e 1056	back	18	1	1	Name	175	175	200	true	true
+8dc950d6e 1056	back	19	0	0	ID	175	175	0	true	true
+8dc950d6e 1056	back	20	identify	identify	Not chosen yet	159	159	0	true	true
+8dc950d6e 1244	forward	1	1	1	Name	175	175	0	true	true
+8dc950d6e 1244	forward	2	2	2	Description	175	175	0	true	true
+8dc950d6e 1244	forward	3	3	3	Status	175	175	0	true	true
+8dc950d6e 1244	forward	4	4	4	Archived	175	175	184	true	true
+8dc950d6e 1244	forward	5	5	5	Location Name	175	175	868	true	true
+8dc950d6e 1244	forward	6	6	6	Parent Asset	175	175	868	true	true
+8dc950d6e 1244	forward	7	7	7	Area	175	175	868	true	true
+8dc950d6e 1244	forward	8	8	8	Barcode	175	175	984	true	true
+8dc950d6e 1244	forward	9	9	9	Category	175	175	1668	true	true
+8dc950d6e 1244	forward	10	10	10	Primary User	175	175	1668	true	true
+8dc950d6e 1244	forward	11	11	11	Warranty Expiration Date	175	175	1668	true	true
+8dc950d6e 1244	forward	12	12	12	Additional Information	175	175	1784	true	true
+8dc950d6e 1244	forward	13	13	13	Serial Number	175	175	2468	true	true
+8dc950d6e 1244	forward	14	14	14	Assigned To	175	175	2468	true	true
+8dc950d6e 1244	forward	15	15	15	Teams	175	175	2468	true	true
+8dc950d6e 1244	forward	16	16	16	Parts	175	175	2584	true	true
+8dc950d6e 1244	forward	17	17	17	Vendors	175	175	3184	true	true
+8dc950d6e 1244	forward	18	18	18	Contractors	175	175	3184	true	true
+8dc950d6e 1244	forward	19	19	19	Acquisition cost	175	175	3184	true	true
+8dc950d6e 1244	back	1	18	18	Contractors	175	175	3184	true	true
+8dc950d6e 1244	back	2	17	17	Vendors	175	175	3184	true	true
+8dc950d6e 1244	back	3	16	16	Parts	175	175	3184	true	true
+8dc950d6e 1244	back	4	15	15	Teams	175	175	3000	true	true
+8dc950d6e 1244	back	5	14	14	Assigned To	175	175	2800	true	true
+8dc950d6e 1244	back	6	13	13	Serial Number	175	175	2600	true	true
+8dc950d6e 1244	back	7	12	12	Additional Information	175	175	2400	true	true
+8dc950d6e 1244	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
+8dc950d6e 1244	back	9	10	10	Primary User	175	175	2000	true	true
+8dc950d6e 1244	back	10	9	9	Category	175	175	1800	true	true
+8dc950d6e 1244	back	11	8	8	Barcode	175	175	1600	true	true
+8dc950d6e 1244	back	12	7	7	Area	175	175	1400	true	true
+8dc950d6e 1244	back	13	6	6	Parent Asset	175	175	1200	true	true
+8dc950d6e 1244	back	14	5	5	Location Name	175	175	1000	true	true
+8dc950d6e 1244	back	15	4	4	Archived	175	175	800	true	true
+8dc950d6e 1244	back	16	3	3	Status	175	175	600	true	true
+8dc950d6e 1244	back	17	2	2	Description	175	175	400	true	true
+8dc950d6e 1244	back	18	1	1	Name	175	175	200	true	true
+8dc950d6e 1244	back	19	0	0	ID	175	175	0	true	true
+8dc950d6e 1244	back	20	identify	identify	Not chosen yet	159	159	0	true	true
+8dc950d6e 1440	forward	1	1	1	Name	175	175	0	true	true
+8dc950d6e 1440	forward	2	2	2	Description	175	175	0	true	true
+8dc950d6e 1440	forward	3	3	3	Status	175	175	0	true	true
+8dc950d6e 1440	forward	4	4	4	Archived	175	175	0	true	true
+8dc950d6e 1440	forward	5	5	5	Location Name	175	175	770	true	true
+8dc950d6e 1440	forward	6	6	6	Parent Asset	175	175	770	true	true
+8dc950d6e 1440	forward	7	7	7	Area	175	175	770	true	true
+8dc950d6e 1440	forward	8	8	8	Barcode	175	175	788	true	true
+8dc950d6e 1440	forward	9	9	9	Category	175	175	1570	true	true
+8dc950d6e 1440	forward	10	10	10	Primary User	175	175	1570	true	true
+8dc950d6e 1440	forward	11	11	11	Warranty Expiration Date	175	175	1570	true	true
+8dc950d6e 1440	forward	12	12	12	Additional Information	175	175	1588	true	true
+8dc950d6e 1440	forward	13	13	13	Serial Number	175	175	2370	true	true
+8dc950d6e 1440	forward	14	14	14	Assigned To	175	175	2370	true	true
+8dc950d6e 1440	forward	15	15	15	Teams	175	175	2370	true	true
+8dc950d6e 1440	forward	16	16	16	Parts	175	175	2388	true	true
+8dc950d6e 1440	forward	17	17	17	Vendors	175	175	2988	true	true
+8dc950d6e 1440	forward	18	18	18	Contractors	175	175	2988	true	true
+8dc950d6e 1440	forward	19	19	19	Acquisition cost	175	175	2988	true	true
+8dc950d6e 1440	back	1	18	18	Contractors	175	175	2988	true	true
+8dc950d6e 1440	back	2	17	17	Vendors	175	175	2988	true	true
+8dc950d6e 1440	back	3	16	16	Parts	175	175	2988	true	true
+8dc950d6e 1440	back	4	15	15	Teams	175	175	2988	true	true
+8dc950d6e 1440	back	5	14	14	Assigned To	175	175	2800	true	true
+8dc950d6e 1440	back	6	13	13	Serial Number	175	175	2600	true	true
+8dc950d6e 1440	back	7	12	12	Additional Information	175	175	2400	true	true
+8dc950d6e 1440	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
+8dc950d6e 1440	back	9	10	10	Primary User	175	175	2000	true	true
+8dc950d6e 1440	back	10	9	9	Category	175	175	1800	true	true
+8dc950d6e 1440	back	11	8	8	Barcode	175	175	1600	true	true
+8dc950d6e 1440	back	12	7	7	Area	175	175	1400	true	true
+8dc950d6e 1440	back	13	6	6	Parent Asset	175	175	1200	true	true
+8dc950d6e 1440	back	14	5	5	Location Name	175	175	1000	true	true
+8dc950d6e 1440	back	15	4	4	Archived	175	175	800	true	true
+8dc950d6e 1440	back	16	3	3	Status	175	175	600	true	true
+8dc950d6e 1440	back	17	2	2	Description	175	175	400	true	true
+8dc950d6e 1440	back	18	1	1	Name	175	175	200	true	true
+8dc950d6e 1440	back	19	0	0	ID	175	175	0	true	true
+8dc950d6e 1440	back	20	identify	identify	Not chosen yet	159	159	0	true	true
+8dc950d6e 768 Errors	forward	1	1	1	Name	175	175	384	true	true
+8dc950d6e 768 Errors	forward	2	2	2	Description	175	175	528	true	true
+8dc950d6e 768 Errors	forward	3	3	3	Status	175	175	784	true	true
+8dc950d6e 768 Errors	forward	4	4	4	Archived	175	175	928	true	true
+8dc950d6e 768 Errors	forward	5	5	5	Location Name	175	175	1184	true	true
+8dc950d6e 768 Errors	forward	6	6	6	Parent Asset	175	175	1328	true	true
+8dc950d6e 768 Errors	forward	7	7	7	Area	175	175	1584	true	true
+8dc950d6e 768 Errors	forward	8	8	8	Barcode	175	175	1728	true	true
+8dc950d6e 768 Errors	forward	9	9	9	Category	175	175	1984	true	true
+8dc950d6e 768 Errors	forward	10	10	10	Primary User	175	175	2128	true	true
+8dc950d6e 768 Errors	forward	11	11	11	Warranty Expiration Date	175	175	2384	true	true
+8dc950d6e 768 Errors	forward	12	12	12	Additional Information	175	175	2528	true	true
+8dc950d6e 768 Errors	forward	13	13	13	Serial Number	175	175	2784	true	true
+8dc950d6e 768 Errors	forward	14	14	14	Assigned To	175	175	2928	true	true
+8dc950d6e 768 Errors	forward	15	15	15	Teams	175	175	3184	true	true
+8dc950d6e 768 Errors	forward	16	16	16	Parts	175	175	3328	true	true
+8dc950d6e 768 Errors	forward	17	17	17	Vendors	175	175	3584	true	true
+8dc950d6e 768 Errors	forward	18	18	18	Contractors	175	175	3728	true	true
+8dc950d6e 768 Errors	forward	19	19	19	Acquisition cost	175	175	3928	true	true
+8dc950d6e 768 Errors	back	1	18	18	Contractors	175	175	3784	true	true
+8dc950d6e 768 Errors	back	2	17	17	Vendors	175	175	3584	true	true
+8dc950d6e 768 Errors	back	3	16	16	Parts	175	175	3384	true	true
+8dc950d6e 768 Errors	back	4	15	15	Teams	175	175	3184	true	true
+8dc950d6e 768 Errors	back	5	14	14	Assigned To	175	175	2984	true	true
+8dc950d6e 768 Errors	back	6	13	13	Serial Number	175	175	2784	true	true
+8dc950d6e 768 Errors	back	7	12	12	Additional Information	175	175	2584	true	true
+8dc950d6e 768 Errors	back	8	11	11	Warranty Expiration Date	175	175	2384	true	true
+8dc950d6e 768 Errors	back	9	10	10	Primary User	175	175	2184	true	true
+8dc950d6e 768 Errors	back	10	9	9	Category	175	175	1984	true	true
+8dc950d6e 768 Errors	back	11	8	8	Barcode	175	175	1784	true	true
+8dc950d6e 768 Errors	back	12	7	7	Area	175	175	1584	true	true
+8dc950d6e 768 Errors	back	13	6	6	Parent Asset	175	175	1384	true	true
+8dc950d6e 768 Errors	back	14	5	5	Location Name	175	175	1184	true	true
+8dc950d6e 768 Errors	back	15	4	4	Archived	175	175	984	true	true
+8dc950d6e 768 Errors	back	16	3	3	Status	175	175	784	true	true
+8dc950d6e 768 Errors	back	17	2	2	Description	175	175	584	true	true
+8dc950d6e 768 Errors	back	18	1	1	Name	175	175	384	true	true
+8dc950d6e 768 Errors	back	19	0	0	ID	175	175	184	true	true
+8dc950d6e 768 Errors	back	20	identify	identify	ID	159	159	0	true	true
+8dc950d6e 768 Errors body row	ArrowRight	1	0:1	0:1	Location “Coil Bay” isn’t 	380	380	128	true	true
+8dc950d6e 768 Errors body row	ArrowRight	2	0:2	0:2	A1	184	184	0	true	true
+8dc950d6e 768 Errors body row	ArrowRight	3	0:3	0:3	A1	200	200	128	true	true
+8dc950d6e 768 Errors body row	ArrowRight	4	0:4	0:4	Coil pump	200	200	328	true	true
+8dc950d6e 768 Errors body row	ArrowRight	5	0:5	0:5		200	200	528	true	true
+8dc950d6e 768 Errors body row	ArrowRight	6	0:6	0:6		200	200	728	true	true
+8dc950d6e 768 Errors body row	ArrowRight	7	0:7	0:7		200	200	928	true	true
+8dc950d6e 768 Errors body row	ArrowRight	8	0:8	0:8	Coil Bay	200	200	1128	true	true
+8dc950d6e 768 Errors body row	ArrowRight	9	0:9	0:9		200	200	1328	true	true
+8dc950d6e 768 Errors body row	ArrowRight	10	0:10	0:10		200	200	1528	true	true
+8dc950d6e 768 Errors body row	ArrowRight	11	0:11	0:11		200	200	1728	true	true
+8dc950d6e 768 Errors body row	ArrowRight	12	0:12	0:12		200	200	1928	true	true
+8dc950d6e 768 Errors body row	ArrowRight	13	0:13	0:13		200	200	2128	true	true
+8dc950d6e 768 Errors body row	ArrowRight	14	0:14	0:14		200	200	2328	true	true
+8dc950d6e 768 Errors body row	ArrowRight	15	0:15	0:15		200	200	2528	true	true
+8dc950d6e 768 Errors body row	ArrowRight	16	0:16	0:16	GL-001	200	200	2728	true	true
+8dc950d6e 768 Errors body row	ArrowRight	17	0:17	0:17		200	200	2928	true	true
+8dc950d6e 768 Errors body row	ArrowRight	18	0:18	0:18		200	200	3128	true	true
+8dc950d6e 768 Errors body row	ArrowRight	19	0:19	0:19		200	200	3328	true	true
+8dc950d6e 768 Errors body row	ArrowRight	20	0:20	0:20		200	200	3528	true	true
+8dc950d6e 768 Errors body row	ArrowRight	21	0:21	0:21		200	200	3728	true	true
+8dc950d6e 768 Errors body row	ArrowRight	22	0:22	0:22		200	200	3928	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	1	0:21	0:21		200	200	3784	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	2	0:20	0:20		200	200	3584	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	3	0:19	0:19		200	200	3384	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	4	0:18	0:18		200	200	3184	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	5	0:17	0:17		200	200	2984	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	6	0:16	0:16	GL-001	200	200	2784	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	7	0:15	0:15		200	200	2584	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	8	0:14	0:14		200	200	2384	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	9	0:13	0:13		200	200	2184	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	10	0:12	0:12		200	200	1984	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	11	0:11	0:11		200	200	1784	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	12	0:10	0:10		200	200	1584	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	13	0:9	0:9		200	200	1384	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	14	0:8	0:8	Coil Bay	200	200	1184	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	15	0:7	0:7		200	200	984	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	16	0:6	0:6		200	200	784	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	17	0:5	0:5		200	200	584	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	18	0:4	0:4	Coil pump	200	200	384	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	19	0:3	0:3	A1	200	200	184	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	20	0:2	0:2	A1	184	184	0	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	21	0:1	0:1	Location “Coil Bay” isn’t 	380	380	0	true	true
+8dc950d6e 768 Errors body row	ArrowLeft	22	0:0	0:0	2	56	56	0	true	true
+8dc950d6e 1056 Errors	forward	1	1	1	Name	175	175	40	true	true
+8dc950d6e 1056 Errors	forward	2	2	2	Description	175	175	400	true	true
+8dc950d6e 1056 Errors	forward	3	3	3	Status	175	175	440	true	true
+8dc950d6e 1056 Errors	forward	4	4	4	Archived	175	175	800	true	true
+8dc950d6e 1056 Errors	forward	5	5	5	Location Name	175	175	840	true	true
+8dc950d6e 1056 Errors	forward	6	6	6	Parent Asset	175	175	1200	true	true
+8dc950d6e 1056 Errors	forward	7	7	7	Area	175	175	1240	true	true
+8dc950d6e 1056 Errors	forward	8	8	8	Barcode	175	175	1600	true	true
+8dc950d6e 1056 Errors	forward	9	9	9	Category	175	175	1640	true	true
+8dc950d6e 1056 Errors	forward	10	10	10	Primary User	175	175	2000	true	true
+8dc950d6e 1056 Errors	forward	11	11	11	Warranty Expiration Date	175	175	2040	true	true
+8dc950d6e 1056 Errors	forward	12	12	12	Additional Information	175	175	2400	true	true
+8dc950d6e 1056 Errors	forward	13	13	13	Serial Number	175	175	2440	true	true
+8dc950d6e 1056 Errors	forward	14	14	14	Assigned To	175	175	2800	true	true
+8dc950d6e 1056 Errors	forward	15	15	15	Teams	175	175	2840	true	true
+8dc950d6e 1056 Errors	forward	16	16	16	Parts	175	175	3200	true	true
+8dc950d6e 1056 Errors	forward	17	17	17	Vendors	175	175	3240	true	true
+8dc950d6e 1056 Errors	forward	18	18	18	Contractors	175	175	3600	true	true
+8dc950d6e 1056 Errors	forward	19	19	19	Acquisition cost	175	175	3640	true	true
+8dc950d6e 1056 Errors	back	1	18	18	Contractors	175	175	3600	true	true
+8dc950d6e 1056 Errors	back	2	17	17	Vendors	175	175	3400	true	true
+8dc950d6e 1056 Errors	back	3	16	16	Parts	175	175	3200	true	true
+8dc950d6e 1056 Errors	back	4	15	15	Teams	175	175	3000	true	true
+8dc950d6e 1056 Errors	back	5	14	14	Assigned To	175	175	2800	true	true
+8dc950d6e 1056 Errors	back	6	13	13	Serial Number	175	175	2600	true	true
+8dc950d6e 1056 Errors	back	7	12	12	Additional Information	175	175	2400	true	true
+8dc950d6e 1056 Errors	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
+8dc950d6e 1056 Errors	back	9	10	10	Primary User	175	175	2000	true	true
+8dc950d6e 1056 Errors	back	10	9	9	Category	175	175	1800	true	true
+8dc950d6e 1056 Errors	back	11	8	8	Barcode	175	175	1600	true	true
+8dc950d6e 1056 Errors	back	12	7	7	Area	175	175	1400	true	true
+8dc950d6e 1056 Errors	back	13	6	6	Parent Asset	175	175	1200	true	true
+8dc950d6e 1056 Errors	back	14	5	5	Location Name	175	175	1000	true	true
+8dc950d6e 1056 Errors	back	15	4	4	Archived	175	175	800	true	true
+8dc950d6e 1056 Errors	back	16	3	3	Status	175	175	600	true	true
+8dc950d6e 1056 Errors	back	17	2	2	Description	175	175	400	true	true
+8dc950d6e 1056 Errors	back	18	1	1	Name	175	175	200	true	true
+8dc950d6e 1056 Errors	back	19	0	0	ID	175	175	0	true	true
+8dc950d6e 1056 Errors	back	20	identify	identify	ID	159	159	0	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	1	0:1	0:1	Location “Coil Bay” isn’t 	380	380	0	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	2	0:2	0:2	A1	184	184	0	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	3	0:3	0:3	A1	200	200	0	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	4	0:4	0:4	Coil pump	200	200	40	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	5	0:5	0:5		200	200	240	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	6	0:6	0:6		200	200	440	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	7	0:7	0:7		200	200	640	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	8	0:8	0:8	Coil Bay	200	200	840	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	9	0:9	0:9		200	200	1040	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	10	0:10	0:10		200	200	1240	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	11	0:11	0:11		200	200	1440	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	12	0:12	0:12		200	200	1640	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	13	0:13	0:13		200	200	1840	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	14	0:14	0:14		200	200	2040	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	15	0:15	0:15		200	200	2240	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	16	0:16	0:16	GL-001	200	200	2440	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	17	0:17	0:17		200	200	2640	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	18	0:18	0:18		200	200	2840	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	19	0:19	0:19		200	200	3040	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	20	0:20	0:20		200	200	3240	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	21	0:21	0:21		200	200	3440	true	true
+8dc950d6e 1056 Errors body row	ArrowRight	22	0:22	0:22		200	200	3640	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	1	0:21	0:21		200	200	3600	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	2	0:20	0:20		200	200	3400	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	3	0:19	0:19		200	200	3200	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	4	0:18	0:18		200	200	3000	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	5	0:17	0:17		200	200	2800	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	6	0:16	0:16	GL-001	200	200	2600	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	7	0:15	0:15		200	200	2400	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	8	0:14	0:14		200	200	2200	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	9	0:13	0:13		200	200	2000	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	10	0:12	0:12		200	200	1800	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	11	0:11	0:11		200	200	1600	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	12	0:10	0:10		200	200	1400	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	13	0:9	0:9		200	200	1200	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	14	0:8	0:8	Coil Bay	200	200	1000	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	15	0:7	0:7		200	200	800	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	16	0:6	0:6		200	200	600	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	17	0:5	0:5		200	200	400	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	18	0:4	0:4	Coil pump	200	200	200	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	19	0:3	0:3	A1	200	200	0	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	20	0:2	0:2	A1	184	184	0	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	21	0:1	0:1	Location “Coil Bay” isn’t 	380	380	0	true	true
+8dc950d6e 1056 Errors body row	ArrowLeft	22	0:0	0:0	2	56	56	0	true	true
+8dc950d6e 1440 Errors	forward	1	1	1	Name	175	175	0	true	true
+8dc950d6e 1440 Errors	forward	2	2	2	Description	175	175	0	true	true
+8dc950d6e 1440 Errors	forward	3	3	3	Status	175	175	168	true	true
+8dc950d6e 1440 Errors	forward	4	4	4	Archived	175	175	800	true	true
+8dc950d6e 1440 Errors	forward	5	5	5	Location Name	175	175	800	true	true
+8dc950d6e 1440 Errors	forward	6	6	6	Parent Asset	175	175	800	true	true
+8dc950d6e 1440 Errors	forward	7	7	7	Area	175	175	968	true	true
+8dc950d6e 1440 Errors	forward	8	8	8	Barcode	175	175	1600	true	true
+8dc950d6e 1440 Errors	forward	9	9	9	Category	175	175	1600	true	true
+8dc950d6e 1440 Errors	forward	10	10	10	Primary User	175	175	1600	true	true
+8dc950d6e 1440 Errors	forward	11	11	11	Warranty Expiration Date	175	175	1768	true	true
+8dc950d6e 1440 Errors	forward	12	12	12	Additional Information	175	175	2400	true	true
+8dc950d6e 1440 Errors	forward	13	13	13	Serial Number	175	175	2400	true	true
+8dc950d6e 1440 Errors	forward	14	14	14	Assigned To	175	175	2400	true	true
+8dc950d6e 1440 Errors	forward	15	15	15	Teams	175	175	2568	true	true
+8dc950d6e 1440 Errors	forward	16	16	16	Parts	175	175	3200	true	true
+8dc950d6e 1440 Errors	forward	17	17	17	Vendors	175	175	3200	true	true
+8dc950d6e 1440 Errors	forward	18	18	18	Contractors	175	175	3200	true	true
+8dc950d6e 1440 Errors	forward	19	19	19	Acquisition cost	175	175	3368	true	true
+8dc950d6e 1440 Errors	back	1	18	18	Contractors	175	175	3368	true	true
+8dc950d6e 1440 Errors	back	2	17	17	Vendors	175	175	3368	true	true
+8dc950d6e 1440 Errors	back	3	16	16	Parts	175	175	3200	true	true
+8dc950d6e 1440 Errors	back	4	15	15	Teams	175	175	3000	true	true
+8dc950d6e 1440 Errors	back	5	14	14	Assigned To	175	175	2800	true	true
+8dc950d6e 1440 Errors	back	6	13	13	Serial Number	175	175	2600	true	true
+8dc950d6e 1440 Errors	back	7	12	12	Additional Information	175	175	2400	true	true
+8dc950d6e 1440 Errors	back	8	11	11	Warranty Expiration Date	175	175	2200	true	true
+8dc950d6e 1440 Errors	back	9	10	10	Primary User	175	175	2000	true	true
+8dc950d6e 1440 Errors	back	10	9	9	Category	175	175	1800	true	true
+8dc950d6e 1440 Errors	back	11	8	8	Barcode	175	175	1600	true	true
+8dc950d6e 1440 Errors	back	12	7	7	Area	175	175	1400	true	true
+8dc950d6e 1440 Errors	back	13	6	6	Parent Asset	175	175	1200	true	true
+8dc950d6e 1440 Errors	back	14	5	5	Location Name	175	175	1000	true	true
+8dc950d6e 1440 Errors	back	15	4	4	Archived	175	175	800	true	true
+8dc950d6e 1440 Errors	back	16	3	3	Status	175	175	600	true	true
+8dc950d6e 1440 Errors	back	17	2	2	Description	175	175	400	true	true
+8dc950d6e 1440 Errors	back	18	1	1	Name	175	175	200	true	true
+8dc950d6e 1440 Errors	back	19	0	0	ID	175	175	0	true	true
+8dc950d6e 1440 Errors	back	20	identify	identify	ID	159	159	0	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	1	0:1	0:1	Location “Coil Bay” isn’t 	492	492	0	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	2	0:2	0:2	A1	184	184	0	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	3	0:3	0:3	A1	200	200	0	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	4	0:4	0:4	Coil pump	200	200	0	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	5	0:5	0:5		200	200	0	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	6	0:6	0:6		200	200	168	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	7	0:7	0:7		200	200	368	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	8	0:8	0:8	Coil Bay	200	200	568	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	9	0:9	0:9		200	200	768	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	10	0:10	0:10		200	200	968	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	11	0:11	0:11		200	200	1168	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	12	0:12	0:12		200	200	1368	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	13	0:13	0:13		200	200	1568	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	14	0:14	0:14		200	200	1768	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	15	0:15	0:15		200	200	1968	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	16	0:16	0:16	GL-001	200	200	2168	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	17	0:17	0:17		200	200	2368	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	18	0:18	0:18		200	200	2568	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	19	0:19	0:19		200	200	2768	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	20	0:20	0:20		200	200	2968	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	21	0:21	0:21		200	200	3168	true	true
+8dc950d6e 1440 Errors body row	ArrowRight	22	0:22	0:22		200	200	3368	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	1	0:21	0:21		200	200	3368	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	2	0:20	0:20		200	200	3368	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	3	0:19	0:19		200	200	3200	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	4	0:18	0:18		200	200	3000	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	5	0:17	0:17		200	200	2800	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	6	0:16	0:16	GL-001	200	200	2600	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	7	0:15	0:15		200	200	2400	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	8	0:14	0:14		200	200	2200	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	9	0:13	0:13		200	200	2000	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	10	0:12	0:12		200	200	1800	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	11	0:11	0:11		200	200	1600	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	12	0:10	0:10		200	200	1400	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	13	0:9	0:9		200	200	1200	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	14	0:8	0:8	Coil Bay	200	200	1000	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	15	0:7	0:7		200	200	800	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	16	0:6	0:6		200	200	600	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	17	0:5	0:5		200	200	400	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	18	0:4	0:4	Coil pump	200	200	200	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	19	0:3	0:3	A1	200	200	0	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	20	0:2	0:2	A1	184	184	0	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	21	0:1	0:1	Location “Coil Bay” isn’t 	492	492	0	true	true
+8dc950d6e 1440 Errors body row	ArrowLeft	22	0:0	0:0	2	56	56	0	true	true
