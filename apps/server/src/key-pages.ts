@@ -189,7 +189,6 @@ function hashesOf({ path, items }: List): string[] {
   });
 }
 
-/** An 8-byte hash in base64url. */
 const HASH_CHARS = 11;
 const CURSOR = /^([A-Za-z0-9_-]{22})\.([1-9][0-9]{0,8})$/;
 
@@ -278,7 +277,6 @@ export function createKeyPages(pool: Pool, { size, max }: PageSizes) {
     }
 
     const lists = listsIn(body);
-    // A record's own short lists inside it are part of the record on every page.
     const paged = lists.filter((l) =>
       known
         ? known[l.path] !== undefined

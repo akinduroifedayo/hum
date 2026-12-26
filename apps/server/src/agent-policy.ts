@@ -9,9 +9,9 @@
  * - `write_allowed`: the writes an agent may make: an audit export, a label
  *   print and the phone's pull (A1), the work order create, edit and
  *   priority override, each of which becomes a proposal for a person to
- *   confirm (#572) or is saved under an Admin's grant (#573), the asset and location create and edit
- *   and a request's triage decision, the same way (#575), and the MCP
- *   endpoint (#574).
+ *   confirm (#572) or is saved under an Admin's grant (#573), the asset and
+ *   location create and edit and a request's triage decision, the same way
+ *   (#575), and the MCP endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
  *   Backlog and PM compliance views, everything on their Home and Monitor,
  *   reports and their formulas, chart Insights, their own requests, links,

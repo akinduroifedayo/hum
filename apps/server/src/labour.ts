@@ -264,7 +264,6 @@ export interface LabourService {
     assetId: string,
     period: CostPeriod,
     query: AssetCostLinesQuery,
-    /** Groups in a page: a key's page size (#1456). */
     size?: number,
   ): Promise<AssetCostLines | LabourError>;
   /** A location's cost in a period: every work order in its tree (rule 6). */

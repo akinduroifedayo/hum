@@ -126,7 +126,6 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     );
   }
 
-  /** A write tool's arguments with a new call_id, unless they have one (#1456). */
   const withCallId = (params: Record<string, unknown>) =>
     String(params.name).startsWith("propose_")
       ? {
@@ -526,7 +525,6 @@ describe("Hum's MCP server on the agent key (#574)", () => {
         message: agentCallReason("key_refused"),
       },
     };
-    // A call with no key isn't a key's, so it gets only the code and reason.
     const noKey = {
       ...refused,
       body: { error: "key_refused", reason: agentCallReason("key_refused") },

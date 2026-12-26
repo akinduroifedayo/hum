@@ -267,7 +267,6 @@ const pageSetting = (name: string, usual: number) => {
   if (value === undefined || value === "") return usual;
   return /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) : null;
 };
-// How many items a key reads in a page of any list, unless it asks (#1456).
 const pageMax = pageSetting("HUM_API_PAGE_MAX", API_PAGE_MAX);
 const pageSize = pageSetting(
   "HUM_API_PAGE_SIZE",
@@ -581,7 +580,7 @@ const proposalFinalizer = services
 
 // Recordings past the time their site keeps them lose their bytes (AI
 // rule 9), and close-out drafts cut off mid-call are sent again (#165):
-// once at start, then hourly, with a key's old request IDs (#1456).
+// once at start, then hourly.
 const sweepRecordings = () => {
   services?.media
     .sweep()

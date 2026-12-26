@@ -177,7 +177,6 @@ export function assetCostLines(input: {
     lines: readonly StockPartCostLine[];
   }[];
   query: AssetCostLinesQuery;
-  /** Groups in a page. */
   size?: number;
 }): AssetCostLines {
   const { timeZone, from, to, query } = input;

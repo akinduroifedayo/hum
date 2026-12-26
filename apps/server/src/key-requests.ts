@@ -127,7 +127,7 @@ export async function answerOnce<T>(
   const result = await run();
   const answer = answerOf(result);
   if (answer) {
-    await save(tx.client, request, answer);
+    if (!(await save(tx.client, request, answer))) throw new AlreadyAnswered();
     request.saved = true;
   }
   return result;
@@ -186,7 +186,7 @@ export function createKeyRequests(pool: Pool) {
     c: Context,
     caller: AgentCaller,
     route: string,
-    row: Row,
+    needs: Pick<Row, "actions" | "grants">,
   ): Promise<Response | null> {
     const [, , kind = "", id = ""] = c.req.path.toLowerCase().split("/");
     const record = RECORD_SITE[kind];
@@ -209,17 +209,17 @@ export function createKeyRequests(pool: Pool) {
       rule.kind === "action"
         ? mayDo(held, rule.action)
         : rule.kind === "anyOf" && mayDo(held, rule.actions);
-    if (!allowed || !row.actions.every((action) => mayDo(held, action)))
+    if (!allowed || !needs.actions.every((action) => mayDo(held, action)))
       return refuse(c, "role_refused", 403);
-    if (caller.readOnly && row.actions.length > 0)
+    if (caller.readOnly && needs.actions.length > 0)
       return refuse(c, "agent_read_only", 403);
-    if (row.grants.length > 0) {
+    if (needs.grants.length > 0) {
       const live = await pool.query(
         `SELECT 1 FROM agent_grant WHERE agent_id = $1 AND site_id = $2
            AND action = ANY($3::text[]) AND deleted_at IS NULL`,
-        [caller.agentId, siteId, row.grants],
+        [caller.agentId, siteId, needs.grants],
       );
-      if (live.rowCount !== row.grants.length)
+      if (live.rowCount !== needs.grants.length)
         return refuse(c, "grant_ended", 403);
     }
     return null;
@@ -274,8 +274,12 @@ export function createKeyRequests(pool: Pool) {
           return value === null ? [] : [[name, value]];
         }),
       );
-      // A CSV changed nothing and may be large and private, so it is made again.
-      const answer = type.startsWith("text/csv")
+      // A CSV changed nothing and may be large and private, so it is made
+      // again. So is a refusal `withheld` would keep from this caller.
+      const judgedAgain =
+        type.startsWith("text/csv") ||
+        (await withheld(c, caller, route, { actions: [], grants: [] }));
+      const answer = judgedAgain
         ? null
         : {
             status: c.res.status,

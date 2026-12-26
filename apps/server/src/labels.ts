@@ -39,7 +39,6 @@ export interface PrintedLabels {
   pages: number;
 }
 
-/** The headers a print is answered with. */
 export const labelHeaders = (
   request: Pick<LabelPrintRequest, "handoff">,
   { labels, pages }: PrintedLabels,

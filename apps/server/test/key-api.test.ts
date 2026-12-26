@@ -26,13 +26,27 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// What every caller with a key is promised (#1456, API rules 3 to 5): one
-// error shape, safe repeats, pages, and "slow down". Over app.request and
-// MCP on one database. Keys stay in memory and are never printed.
-
 type Headers = Record<string, string>;
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
+type Item = { id: string; name: string; status?: string };
+type Listed<Field extends string> = Record<Field, Item[]> & {
+  next_cursor: string | null;
+};
+type Written = { written: { target: string } };
+interface Refusal {
+  error: string;
+  message: string;
+  field?: string;
+  retry_after?: number;
+}
+interface ToolList {
+  result: {
+    tools: {
+      name: string;
+      annotations: { readOnlyHint: boolean };
+      inputSchema: { properties: Record<string, unknown>; required: string[] };
+    }[];
+  };
+}
 type App = ReturnType<typeof createApp>;
 interface Sent {
   /** The caller's own request ID; a new one for each write unless given, none when null. */
@@ -42,7 +56,7 @@ interface Sent {
 }
 
 /** A JSON body, or the last message of an MCP event stream. */
-function jsonOf(type: string, text: string): Answer {
+function jsonOf(type: string, text: string): unknown {
   if (/json/.test(type)) return JSON.parse(text);
   const sent = text.split("\n").filter((line) => /^data: ./.test(line));
   return /event-stream/.test(type)
@@ -55,7 +69,6 @@ const why = { reason: "Bearing noise rose on the last three rounds" };
 describe("the contract of every key call (#1456)", () => {
   let h: SyncHarness;
   let app: App;
-  /** The same Hum with pages of 3, 5 at most. */
   let small: App;
   let low: App;
   let audit: ReturnType<typeof createAuditService>;
@@ -71,7 +84,7 @@ describe("the contract of every key call (#1456)", () => {
   const as = (who: string) => keys.get(who) as Headers;
   const agentId = (name: string) => agents.get(name) as string;
 
-  async function call(
+  async function call<Body = unknown>(
     who: Headers,
     method: string,
     path: string,
@@ -104,7 +117,7 @@ describe("the contract of every key call (#1456)", () => {
       status: res.status,
       headers: res.headers,
       text,
-      body: jsonOf(res.headers.get("content-type") ?? "", text),
+      body: jsonOf(res.headers.get("content-type") ?? "", text) as Body,
     };
   }
 
@@ -165,8 +178,15 @@ describe("the contract of every key call (#1456)", () => {
       )
     ).rowCount;
 
-  async function mcp(who: Headers, name: string, args: object, on = app) {
-    const res = await call(
+  async function mcp<Body = unknown>(
+    who: Headers,
+    name: string,
+    args: object,
+    on = app,
+  ) {
+    const res = await call<{
+      result: { isError: boolean; content: [{ text: string }] };
+    }>(
       who,
       "POST",
       "/api/mcp",
@@ -187,17 +207,20 @@ describe("the contract of every key call (#1456)", () => {
     );
     assert.equal(res.status, 200, res.text);
     const { isError, content } = res.body.result;
-    return { isError, body: JSON.parse(content[0].text) as Answer };
+    return { isError, body: JSON.parse(content[0].text) as Body };
   }
 
-  function assertError(answer: { body: Answer; text?: string }, code: string) {
-    assert.equal(answer.body?.error, code, answer.text);
-    assert.equal(typeof answer.body.message, "string");
-    assert.ok(answer.body.message.length > 0);
+  function assertError(answer: { body: unknown; text?: string }, code: string) {
+    const body = answer.body as Refusal | null;
+    assert.ok(body, answer.text);
+    assert.equal(body.error, code, answer.text);
+    assert.equal(typeof body.message, "string");
+    assert.ok(body.message.length > 0);
     assert.ok(
       (KEY_ERROR_CODES as string[]).includes(code),
       `${code} is listed`,
     );
+    return body;
   }
 
   before(async () => {
@@ -377,8 +400,9 @@ describe("the contract of every key call (#1456)", () => {
         assertError(other, code);
       }
       const invalid = await call(bot, "POST", locations(), location(" "));
-      assert.equal(invalid.body.field, "name");
-      assert.match(invalid.body.message, /name/);
+      const { field, message } = assertError(invalid, "invalid");
+      assert.equal(field, "name");
+      assert.match(message, /name/);
     });
 
     it("turns a code outside the list into its status's, and never repeats a fault's words", () => {
@@ -412,7 +436,7 @@ describe("the contract of every key call (#1456)", () => {
       assert.equal(missing.headers.get(API_VERSION_HEADER), null);
       const noRoute = await call(ada, "GET", "/api/nothing-here");
       assert.equal(noRoute.text, "404 Not Found");
-      const list = await call(ada, "GET", locations(), undefined, {
+      const list = await call<object>(ada, "GET", locations(), undefined, {
         on: small,
       });
       assert.equal("next_cursor" in list.body, false);
@@ -436,11 +460,11 @@ describe("the contract of every key call (#1456)", () => {
           { on: low },
         );
         assert.equal(res.status, 429);
-        assertError(res, "too_many_requests");
+        const refusal = assertError(res, "too_many_requests");
         const wait = Number(res.headers.get("retry-after"));
         assert.ok(wait >= 1 && wait <= 60, `${wait}`);
-        assert.equal(res.body.retry_after, wait);
-        assert.match(res.body.message, new RegExp(`\\b${wait} second`));
+        assert.equal(refusal.retry_after, wait);
+        assert.match(refusal.message, new RegExp(`\\b${wait} second`));
         assert.equal(res.headers.get(API_VERSION_HEADER), "1");
       }
     });
@@ -453,7 +477,7 @@ describe("the contract of every key call (#1456)", () => {
       requestId: string | null,
       more: Sent = {},
     ) =>
-      call(as(who), "POST", locations(), location(name), {
+      call<Written>(as(who), "POST", locations(), location(name), {
         requestId,
         ...more,
       });
@@ -477,7 +501,6 @@ describe("the contract of every key call (#1456)", () => {
       assert.equal(first.body.written.target, "location");
       const again = await send("Plant Copilot", "Bay 21", id);
       assert.deepEqual([again.status, again.text], [first.status, first.text]);
-      // The same content in another order, spacing and address case.
       const reordered = await call(
         as("Plant Copilot"),
         "POST",
@@ -588,40 +611,38 @@ describe("the contract of every key call (#1456)", () => {
       assert.equal(made.length, 1);
       assert.equal(race.filter((a) => a.status === 200).length, 4);
       assert.equal(
-        race.filter((a) => a.body.error === "request_id_reused").length,
+        race.filter((a) => a.text.includes('"request_id_reused"')).length,
         4,
       );
     });
 
-    it("keeps neither the change nor the answer when the commit fails, so a retry makes it", async () => {
-      let fail = true;
-      const broken = new Proxy(h.appPool, {
+    /** The same Hum, with `before` run ahead of each statement of a transaction. */
+    const appWith = (before: (sql: string) => Promise<void>) => {
+      const watched = new Proxy(h.appPool, {
         get(pool, name) {
-          if (name !== "connect")
-            return (
-              Reflect.get(pool, name).bind?.(pool) ?? Reflect.get(pool, name)
-            );
+          if (name !== "connect") {
+            const held = Reflect.get(pool, name);
+            return typeof held === "function" ? held.bind(pool) : held;
+          }
           return async () => {
             const client = await pool.connect();
-            const query = client.query.bind(client) as PoolClient["query"];
-            client.query = ((...args: unknown[]) => {
-              if (fail && args[0] === "COMMIT") {
-                fail = false;
-                return Promise.reject(new Error("the connection was lost"));
-              }
-              return (query as (...a: unknown[]) => unknown)(...args);
+            const query = client.query;
+            const release = client.release;
+            client.query = (async (...args: unknown[]) => {
+              await before(String(args[0]));
+              return Reflect.apply(query, client, args);
             }) as PoolClient["query"];
-            const release = client.release.bind(client);
             client.release = (err) => {
               client.query = query;
-              release(err);
+              client.release = release;
+              release.call(client, err);
             };
             return client;
           };
         },
       }) as Pool;
-      const { relay: _, ...rest } = services(broken);
-      const flaky = createApp({
+      const { relay: _, ...rest } = services(watched);
+      return createApp({
         checkDatabase: async () => ({ version: "test" }),
         services: {
           ...rest,
@@ -631,16 +652,79 @@ describe("the contract of every key call (#1456)", () => {
           }),
         },
       });
+    };
+
+    it("keeps neither the change nor the answer when the commit fails, so a retry makes it", async () => {
+      let fail = true;
+      const on = appWith(async (sql) => {
+        if (!fail || sql !== "COMMIT") return;
+        fail = false;
+        throw new Error("the connection was lost");
+      });
       const id = randomUUID();
       const log = console.error;
       console.error = () => {};
-      const lost = await send("Plant Copilot", "Bay 31", id, { on: flaky });
+      const lost = await send("Plant Copilot", "Bay 31", id, { on });
       console.error = log;
       assert.equal(lost.status, 500);
       assertError(lost, "internal_error");
       assert.deepEqual(await named("Bay 31"), []);
       assert.equal((await send("Plant Copilot", "Bay 31", id)).status, 200);
       assert.equal((await named("Bay 31")).length, 1);
+    });
+
+    it("undoes a write when a refusal with its ID is answered first", async () => {
+      for (const who of ["Plant Copilot", "Second Bot"]) {
+        const id = randomUUID();
+        const name = `Late bay of ${who}`;
+        const refuse = () => send(who, " ", id);
+        let refused: Awaited<ReturnType<typeof refuse>> | undefined;
+        const on = appWith(async (sql) => {
+          if (!refused && sql.includes("INSERT INTO api_request"))
+            refused = await refuse();
+        });
+        const late = await send(who, name, id, { on });
+        assert.equal(refused?.status, 400, "refused mid-write");
+        assert.equal(late.status, 409, late.text);
+        assertError(late, "request_id_reused");
+        assert.deepEqual(await named(name), []);
+        assert.equal(await proposalsFor(name), 0);
+        const again = await refuse();
+        assert.deepEqual([again.status, again.text], [400, refused?.text]);
+        assert.ok((await send(who, name, randomUUID())).status < 300);
+      }
+    });
+
+    it("repeats a refusal of a call whose path names no record", async () => {
+      const nothing = randomUUID();
+      for (const id of ["not-a-uuid", nothing])
+        for (const [method, path] of [
+          ["POST", `/api/sites/${id}/audit/exports`],
+          ["POST", `/api/sites/${id}/labels`],
+          ["POST", `/api/sites/${id}/work-orders`],
+          ["POST", `/api/sites/${id}/assets`],
+          ["POST", `/api/sites/${id}/locations`],
+          ["PATCH", `/api/work-orders/${id}`],
+          ["POST", `/api/work-orders/${id}/priority`],
+          ["PATCH", `/api/assets/${id}`],
+          ["PATCH", `/api/locations/${id}`],
+          ["POST", `/api/requests/${id}/decision`],
+        ] as const)
+          for (const body of [{}, location(" ")]) {
+            const send = () =>
+              call(as("Plant Copilot"), method, path, body, { requestId });
+            const requestId = randomUUID();
+            const what = `${method} ${path} ${JSON.stringify(body)}`;
+            const first = await send();
+            if (id === nothing) assert.ok([400, 404].includes(first.status));
+            else assert.equal(first.status, 404, what + first.text);
+            const again = await send();
+            assert.deepEqual(
+              [again.status, again.text],
+              [first.status, first.text],
+              what,
+            );
+          }
     });
 
     it("checks the agent's site, role, grant and read-only switch before repeating anything", async () => {
@@ -780,13 +864,12 @@ describe("the contract of every key call (#1456)", () => {
   });
 
   describe("pages (rule 4)", () => {
-    type Page = { items: Answer[]; next: string | null };
+    type Page = { items: Item[]; next: string | null };
 
-    /** Reads a list to its end, running `between` after each page. */
-    async function pages(
+    async function pages<Field extends string>(
       who: Headers,
       path: string,
-      field: string,
+      field: Field,
       {
         on = small,
         between = async () => {},
@@ -799,7 +882,9 @@ describe("the contract of every key call (#1456)", () => {
         const at: string = cursor
           ? `${path}${join}cursor=${encodeURIComponent(cursor)}`
           : path;
-        const res = await call(who, "GET", at, undefined, { on });
+        const res = await call<Listed<Field>>(who, "GET", at, undefined, {
+          on,
+        });
         assert.equal(res.status, 200, res.text);
         cursor = res.body.next_cursor;
         assert.ok(cursor === null || typeof cursor === "string", res.text);
@@ -809,6 +894,9 @@ describe("the contract of every key call (#1456)", () => {
       } while (cursor !== null);
       return read;
     }
+
+    const list = (who: Headers, path: string, sent?: Sent) =>
+      call<Listed<"locations">>(who, "GET", path, undefined, sent);
 
     const ids = (read: Page[]) => read.flatMap((p) => p.items.map((i) => i.id));
 
@@ -834,32 +922,29 @@ describe("the contract of every key call (#1456)", () => {
         north,
       );
       const bot = as("Plant Copilot");
-      const all = (await call(ada, "GET", locations())).body.locations;
+      const all = (await list(ada, locations())).body.locations;
       assert.ok(all.length > 130);
-      const usual = await call(bot, "GET", locations());
+      const usual = await list(bot, locations());
       assert.equal(usual.body.locations.length, 100);
       assert.equal(typeof usual.body.next_cursor, "string");
-      const most = await call(bot, "GET", `${locations()}?limit=500`);
+      const most = await list(bot, `${locations()}?limit=500`);
       assert.equal(most.body.locations.length, all.length);
       assert.equal(most.body.next_cursor, null);
       for (const limit of ["501", "0", "-1", "ten", "", "1.5"]) {
         const res = await call(bot, "GET", `${locations()}?limit=${limit}`);
         assert.equal(res.status, 400, limit);
-        assertError(res, "page_limit_invalid");
-        assert.match(res.body.message, /500/);
+        assert.match(assertError(res, "page_limit_invalid").message, /500/);
       }
       const read = await pages(bot, locations(), "locations", { on: app });
       assert.deepEqual(
         ids(read),
-        all.map((l: Answer) => l.id),
+        all.map((l) => l.id),
       );
     });
 
     it("neither skips nor repeats while records with the same sort value are added", async () => {
       const path = locations(() => south);
-      const before = (await call(ada, "GET", path)).body.locations.map(
-        (l: Answer) => l.id,
-      );
+      const before = (await list(ada, path)).body.locations.map((l) => l.id);
       const read = await pages(as("Plant Copilot"), path, "locations", {
         between: () => add(["Same name 0", "Same name 1", "AAA first"]),
       });
@@ -869,8 +954,11 @@ describe("the contract of every key call (#1456)", () => {
 
     it("shows a record as it now is, leaves out one that is gone, and keeps the rest", async () => {
       const path = locations(() => south);
-      const list = (await call(ada, "GET", path)).body.locations;
-      const [renamed, removed] = [list.at(-1).id, list.at(-2).id];
+      const all = (await list(ada, path)).body.locations;
+      const [renamed, removed] = [
+        all.at(-1)?.id as string,
+        all.at(-2)?.id as string,
+      ];
       const read = await pages(as("Plant Copilot"), path, "locations", {
         between: async (n) => {
           if (n !== 1) return;
@@ -882,19 +970,18 @@ describe("the contract of every key call (#1456)", () => {
       });
       assert.deepEqual(
         ids(read),
-        list.map((l: Answer) => l.id).filter((id: string) => id !== removed),
+        all.map((l) => l.id).filter((id) => id !== removed),
       );
-      assert.equal(read.at(-1)?.items.at(-1).name, "AAA moved");
+      assert.equal(read.at(-1)?.items.at(-1)?.name, "AAA moved");
     });
 
     it("refuses a cursor that is made up, another list's, another agent's or expired", async () => {
       const path = locations(() => south);
       const bot = as("Plant Copilot");
-      const at = (cursor: string, on = path, who = bot) =>
+      const at = (cursor: string | null, on = path, who = bot) =>
         call(who, "GET", `${on}?cursor=${cursor}`, undefined, { on: small });
-      const { next_cursor: cursor } = (
-        await call(bot, "GET", path, undefined, { on: small })
-      ).body;
+      const { next_cursor: cursor } = (await list(bot, path, { on: small }))
+        .body;
       assertError(await at("nonsense"), "cursor_invalid");
       assertError(await at(cursor, locations()), "cursor_invalid");
       assertError(await at(cursor, path, as("Second Bot")), "cursor_expired");
@@ -911,7 +998,7 @@ describe("the contract of every key call (#1456)", () => {
     it("reads each later page as the agent may now, not as it could at the first", async () => {
       const path = locations();
       const bot = as("Round Bot");
-      const first = await call(bot, "GET", path, undefined, { on: small });
+      const first = await list(bot, path, { on: small });
       await roles("Round Bot", null);
       const next = await call(
         bot,
@@ -944,20 +1031,21 @@ describe("the contract of every key call (#1456)", () => {
     it("pages the lists whose own query pages, at the key's sizes", async () => {
       const bot = as("Records Bot");
       const audit = `/api/sites/${north}/audit`;
-      const first = await call(bot, "GET", audit);
+      const entries = (who: Headers, path: string) =>
+        call<Listed<"entries">>(who, "GET", path);
+      const first = await entries(bot, audit);
       assert.equal(first.body.entries.length, 100);
-      const two = await call(bot, "GET", `${audit}?limit=2`);
+      const two = await entries(bot, `${audit}?limit=2`);
       assert.equal(two.body.entries.length, 2);
-      const next = await call(
+      const next = await entries(
         bot,
-        "GET",
-        `${audit}?limit=2&cursor=${encodeURIComponent(two.body.next_cursor)}`,
+        `${audit}?limit=2&cursor=${encodeURIComponent(two.body.next_cursor ?? "")}`,
       );
       assert.deepEqual(
         [...two.body.entries, ...next.body.entries].map((e) => e.id),
-        first.body.entries.slice(0, 4).map((e: Answer) => e.id),
+        first.body.entries.slice(0, 4).map((e) => e.id),
       );
-      assert.equal((await call(ada, "GET", audit)).body.entries.length, 50);
+      assert.equal((await entries(ada, audit)).body.entries.length, 50);
 
       const mine = await pages(
         as("Second Bot"),
@@ -1000,7 +1088,9 @@ describe("the contract of every key call (#1456)", () => {
       const res = await small.fetch(c.req.raw, c.env);
       if (!res.ok || !/json/.test(res.headers.get("content-type") ?? ""))
         return res;
-      const body = (await res.json()) as Answer;
+      const body = (await res.json()) as Partial<
+        Listed<"work_orders"> & Written
+      >;
       for (const order of body.work_orders ?? [])
         if (order.status === "approved") order.status = "to_plan";
       if (body.written) body.written.target = "place";
@@ -1019,7 +1109,7 @@ describe("the contract of every key call (#1456)", () => {
     );
     const planner = h.bearer((await h.signIn(lena)).token);
     const order = async (n: number) => {
-      const made = await call(planner, "POST", path, {
+      const made = await call<{ work_order: Item }>(planner, "POST", path, {
         location_id: null,
         asset_id: southAsset,
         title: `Reseat valve ${n}`,
@@ -1027,17 +1117,26 @@ describe("the contract of every key call (#1456)", () => {
         urgency: "normal",
       });
       assert.equal(made.status, 201, made.text);
-      return made.body.work_order.id as string;
+      return made.body.work_order.id;
     };
     for (let n = 0; n < 7; n++) await order(n);
-    const { body: whole } = await call(planner, "GET", path);
+    const { body: whole } = await call<Listed<"work_orders">>(
+      planner,
+      "GET",
+      path,
+    );
     const [fields, all] = [Object.keys(whole), whole.work_orders];
-    assert.ok(all.every((o: Answer) => o.status === "approved"));
+    assert.ok(all.every((o) => o.status === "approved"));
 
-    const read: Answer[] = [];
+    const read: Item[] = [];
     let cursor: string | null = null;
     do {
-      const res = await call(
+      const res: {
+        status: number;
+        text: string;
+        headers: globalThis.Headers;
+        body: Listed<"work_orders">;
+      } = await call(
         bot,
         "GET",
         cursor ? `${path}?cursor=${cursor}` : path,
@@ -1046,13 +1145,11 @@ describe("the contract of every key call (#1456)", () => {
       );
       assert.equal(res.status, 200, res.text);
       assert.equal(res.headers.get(API_VERSION_HEADER), "1");
-      // Today's fields under their own names, and the cursor beside them.
       assert.deepEqual(Object.keys(res.body), [...fields, "next_cursor"]);
       read.push(...res.body.work_orders);
       cursor = res.body.next_cursor;
       assert.doesNotMatch(cursor ?? "", /approved|to_plan/);
       if (read.length === 3) {
-        // Another filter is another list: its cursor is refused, not misread.
         const filtered = await call(
           bot,
           "GET",
@@ -1066,12 +1163,15 @@ describe("the contract of every key call (#1456)", () => {
     } while (cursor !== null);
     assert.deepEqual(
       read,
-      all.map((o: Answer) => ({ ...o, status: "to_plan" })),
+      all.map((o) => ({ ...o, status: "to_plan" })),
     );
 
     const id = randomUUID();
     const send = () =>
-      call(bot, "POST", locations(), location("Bay 50"), { requestId: id, on });
+      call<Written>(bot, "POST", locations(), location("Bay 50"), {
+        requestId: id,
+        on,
+      });
     const first = await send();
     const again = await send();
     assert.equal(first.body.written.target, "place");
@@ -1095,7 +1195,6 @@ describe("the contract of every key call (#1456)", () => {
       assert.equal(first.isError, false, JSON.stringify(first.body));
       const again = await mcp(bot, "propose_location", { ...args, call_id });
       assert.deepEqual(again, first);
-      // The API and MCP are one caller making one request.
       const api = await call(bot, "POST", locations(), location("Bay 40"), {
         requestId: call_id,
       });
@@ -1115,9 +1214,14 @@ describe("the contract of every key call (#1456)", () => {
     it("pages every list tool with limit and cursor, and says it is version 1", async () => {
       const bot = as("Plant Copilot");
       const args = { site_id: south, limit: 4 };
-      const first = await mcp(bot, "list_locations", args, small);
+      const first = await mcp<Listed<"locations">>(
+        bot,
+        "list_locations",
+        args,
+        small,
+      );
       assert.equal(first.body.locations.length, 4);
-      const next = await mcp(
+      const next = await mcp<Listed<"locations">>(
         bot,
         "list_locations",
         { ...args, cursor: first.body.next_cursor },
@@ -1131,7 +1235,9 @@ describe("the contract of every key call (#1456)", () => {
         await mcp(bot, "list_locations", { ...args, limit: 6 }, small),
         "page_limit_invalid",
       );
-      const hello = await call(
+      const hello = await call<{
+        result: { serverInfo: { version: string } };
+      }>(
         bot,
         "POST",
         "/api/mcp",
@@ -1152,7 +1258,7 @@ describe("the contract of every key call (#1456)", () => {
       );
       assert.equal(hello.body.result.serverInfo.version, "1");
       assert.equal(hello.headers.get(API_VERSION_HEADER), "1");
-      const tools = await call(
+      const tools = await call<ToolList>(
         bot,
         "POST",
         "/api/mcp",
