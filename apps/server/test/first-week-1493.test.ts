@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import {
   createRecord,
@@ -1310,6 +1310,13 @@ describe("the first week list after a restore (#1493, #1487)", () => {
       "SELECT * FROM audit_entry WHERE table_name = 'first_week_list'",
     );
     assert.ok(audited.length > 1);
+    // Phones keep this mark with what they queue, so it can't change by accident.
+    assert.equal(
+      list.install,
+      createHmac("sha256", rows[0].id)
+        .update("first-week-install:v1")
+        .digest("hex"),
+    );
     const kept = JSON.stringify([list, await row(), audited, logged]);
     assert.ok(!kept.includes(rows[0].id));
     const notList = JSON.stringify([await row(), audited, logged]);

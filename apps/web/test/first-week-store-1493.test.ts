@@ -202,11 +202,15 @@ describe("Your first week on Home (#1493)", () => {
       store.dataChanged();
       presses.push(store.setHidden(true));
       assert.equal(store.current().list?.hidden, true);
+      // The next one waits for Hum's answer to this one.
+      await settle();
+      const sent = () => world.calls.filter((call) => call !== "read");
+      assert.deepEqual(sent(), ["skip labels true"]);
       release();
       world.hold = null;
       assert.deepEqual(await Promise.all(presses), [true, true, true, true]);
       assert.deepEqual(
-        world.calls.filter((call) => call !== "read"),
+        sent(),
         [
           "skip labels true",
           "skip data true",
