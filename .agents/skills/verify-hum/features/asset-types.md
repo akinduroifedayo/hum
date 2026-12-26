@@ -8,7 +8,7 @@ Browse starter and custom types, create or archive custom types, manage extra fi
 
 ## How to get to it (user POV)
 
-Web: Ada opens `Manage` → `Asset types`. On iPhone and Pixel, Ada opens the site sheet → `Manage` → `Asset types`. Other readers can find the catalogue under web `Manage` or in the phone site sheet's account group.
+Web: Ada opens `Manage` → `Asset types`. Below 1280px wide, the `Open settings` button beside `Types` leads Planners, Managers and Admins to their other settings. On iPhone and Pixel, Ada opens the site sheet → `Manage` → `Asset types`. Other readers can find the catalogue under web `Manage` or in the phone site sheet's account group.
 
 ## Driving it with the browser and native controls
 

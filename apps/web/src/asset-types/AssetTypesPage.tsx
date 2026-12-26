@@ -10,12 +10,14 @@ import {
   type Session,
 } from "@hum/session";
 import {
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -50,6 +52,8 @@ import { Icon } from "../shell/Icon.tsx";
 import { SectionMenu } from "../shell/SectionMenu.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
+import { SettingsTray } from "../sites/SitesPage.tsx";
+import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import { DefaultPms, DefaultPmsSkeleton } from "./DefaultPms.tsx";
@@ -92,6 +96,11 @@ export interface AssetTypesPageProps {
   onSignedOut: () => void;
   /** Back to Settings › Sites, for the people who may manage sites. */
   onManage?: () => void;
+  /** The settings list, behind its button when compact (#1494). */
+  settingsTray?: Omit<
+    ComponentProps<typeof SettingsTray>,
+    "current" | "notify" | "onClose"
+  >;
   /** A type to show first, when the audit trail opened it. */
   openType?: string | null;
   /** Technical documents (#172) for the open asset type. */
@@ -115,6 +124,7 @@ export function AssetTypesPage({
   notify,
   onSignedOut,
   onManage,
+  settingsTray,
   openType = null,
   documents,
   spareParts,
@@ -156,12 +166,17 @@ export function AssetTypesPage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  const settingsRef = useRef<HTMLElement>(null);
+  const settingsId = useId();
 
   const rows = trayRows(all, filter, query, mostUsed);
   const shownId = shownTypeId(rows, chosen);
   const type = all.find((t) => t.id === shownId) ?? null;
   const starters = starterCount(all);
   const openSub = narrow && subPage?.typeId === shownId ? subPage.page : null;
+  const settings = compact && !openSub ? settingsTray : undefined;
 
   useEffect(() => {
     if (shownId !== null) loadDetail(shownId);
@@ -312,6 +327,18 @@ export function AssetTypesPage({
     if (compact && drawer.open) filterRef.current?.focus();
   }, [compact, drawer.open, filterRef]);
 
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    settingsTrigger.current?.focus();
+  };
+  useLayoutEffect(() => {
+    if (settingsOpen) settingsRef.current?.querySelector("button")?.focus();
+  }, [settingsOpen]);
+  // `/` opens the types from anywhere, so the settings make way for them.
+  useLayoutEffect(() => {
+    if (drawer.open) setSettingsOpen(false);
+  }, [drawer.open]);
+
   const tray = (
     <TypesTray
       list={list}
@@ -397,8 +424,46 @@ export function AssetTypesPage({
           {tray}
         </aside>
       )}
+      {settings ? (
+        <div
+          className={`tray-scrim${settingsOpen ? " is-open" : ""}`}
+          aria-hidden="true"
+          onClick={closeSettings}
+        />
+      ) : null}
+      {settings && settingsOpen ? (
+        <aside
+          ref={settingsRef}
+          id={settingsId}
+          className="shell-tray settings-tray is-drawer is-open"
+          aria-label={sitesCopy.settings}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") closeSettings();
+          }}
+        >
+          <SettingsTray
+            {...settings}
+            notify={notify}
+            current="asset-types"
+            onClose={closeSettings}
+          />
+        </aside>
+      ) : null}
       <main className="shell-sheet at-sheet">
         <header className="sheet-head at-head">
+          {settings ? (
+            <button
+              ref={settingsTrigger}
+              type="button"
+              className="hum-btn hum-btn--secondary sites-tray-button"
+              aria-label={sitesCopy.openSettingsTray}
+              aria-expanded={settingsOpen}
+              aria-controls={settingsOpen ? settingsId : undefined}
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Icon id="sidebar" size={16} />
+            </button>
+          ) : null}
           {openSub ? null : narrow && type ? (
             <button
               ref={triggerRef}
@@ -427,7 +492,7 @@ export function AssetTypesPage({
           ) : null}
           <nav aria-label={words.breadcrumb} className="at-crumbs-nav">
             <ol className="sheet-crumbs is-chevron at-crumbs">
-              <li className={onManage ? "at-manage" : undefined}>
+              <li>
                 {onManage ? (
                   <button type="button" className="at-crumb" onClick={onManage}>
                     {words.manage}

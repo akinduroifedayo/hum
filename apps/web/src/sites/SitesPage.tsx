@@ -123,6 +123,7 @@ export function SettingsTray({
 }: {
   current:
     | "sites"
+    | "asset-types"
     | "audit"
     | "purchase-approval-settings"
     | "approval-rules"
@@ -183,6 +184,7 @@ export function SettingsTray({
   const item = (
     page:
       | "sites"
+      | "asset-types"
       | "audit"
       | "purchase-approval-settings"
       | "approval-rules"
@@ -325,10 +327,14 @@ export function SettingsTray({
           </button>
         ) : null}
         {onPeople ? <AgentsTrayRow /> : null}
-        <button type="button" className="settings-item" onClick={onAssetTypes}>
-          <Icon id="cube" size={16} />
-          {assetTypesCopy.assetTypes}
-        </button>
+        {item(
+          "asset-types",
+          onAssetTypes,
+          <>
+            <Icon id="cube" size={16} />
+            {assetTypesCopy.assetTypes}
+          </>,
+        )}
         {onAudit || current === "audit"
           ? item(
               "audit",
@@ -361,6 +367,7 @@ export function SettingsTray({
         onLabour ||
         onNotificationDefaults ||
         (current !== "sites" &&
+          current !== "asset-types" &&
           current !== "audit" &&
           current !== "full-export") ? (
           <p className="settings-group site-name">{siteName}</p>

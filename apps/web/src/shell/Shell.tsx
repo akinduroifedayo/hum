@@ -4272,6 +4272,16 @@ export function Shell({
                         ? () => openAutomationRules(null)
                         : undefined
               }
+              settingsTray={
+                automation.builds
+                  ? {
+                      ...settingsLinks,
+                      organisation: sites.organisation,
+                      siteName: site.name,
+                      count: null,
+                    }
+                  : undefined
+              }
             />
           ) : restrictedAssets ? (
             <main className="shell-sheet is-washed asset-restricted">
