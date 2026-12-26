@@ -594,6 +594,43 @@ describe("a stale proposal (#572)", () => {
     assert.equal(staleNote(view(), TZ), null);
   });
 
+  it("tells a field that already matches from one nobody touched", () => {
+    const hours = (now: number) =>
+      row({
+        field: "estimated_hours",
+        base: { value: 2, names: [] },
+        now: { value: now, names: [] },
+        proposed: { value: 3.5, names: [] },
+      });
+    const [day] = stale.rows as [AgentProposalRow];
+    const [moved, matches, untouched] = rowViews(
+      view({
+        rows: [day, hours(3.5), hours(2)],
+      }),
+    );
+    assert.equal(
+      moved?.spoken,
+      "Scheduled, now Fri 11 Dec, proposed Thu 10 Dec, Changed",
+    );
+    assert.equal(matches?.settled, "Already matches the proposal");
+    assert.equal(matches?.choice, null);
+    assert.equal(
+      matches?.spoken,
+      "Estimate, now 3.5 h, proposed 3.5 h, Already matches the proposal",
+    );
+    assert.equal(untouched?.settled, "Not changed since the proposal");
+    assert.equal(
+      untouched?.spoken,
+      "Estimate, now 2 h, proposed 3.5 h, Not changed since the proposal",
+    );
+    const [plain] = rowViews(view());
+    assert.equal(plain?.settled, null);
+    assert.equal(
+      plain?.spoken,
+      "Scheduled, now Wed 9 Dec, proposed Thu 10 Dec",
+    );
+  });
+
   it("labels Confirm `Confirm with my choices` and sends only what was picked", () => {
     assert.equal(confirmLabel(stale), "Confirm with my choices");
     assert.equal(confirmLabel(view()), "Confirm");
