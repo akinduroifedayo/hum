@@ -164,8 +164,13 @@ describe("the work order status To plan (#1453)", () => {
         );
       assert.equal((await at(key))?.status, "to_plan", path);
       assert.equal((await at(lena))?.status, "approved", path);
+      // Only people are told that no approval holds it; backlog says nothing of one (#1481).
       assert.deepEqual(
-        { ...(await at(key)), status: "approved" },
+        {
+          ...(await at(key)),
+          status: "approved",
+          ...(list === "work_orders" && { approval: null }),
+        },
         await at(lena),
       );
     }

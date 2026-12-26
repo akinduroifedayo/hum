@@ -470,6 +470,16 @@
   color: var(--signal-amber-text);
 }
 
+.pw-approval {
+  align-items: flex-start;
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  line-height: 18px;
+}
+.pw-approval > .shell-icon {
+  margin-block: 2px;
+}
+
 /* The warning keeps its 14px box when the label wraps in a narrow tile. */
 .pw-not-ready > .shell-icon {
   flex-shrink: 0;

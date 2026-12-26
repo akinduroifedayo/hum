@@ -6,6 +6,8 @@ import {
   type ApprovalRuleField,
   type ApprovalRuleInput,
   type ApprovalRulesError,
+  type ApprovalRulesView,
+  type ApprovalWaiting,
   approvalOverlap,
   estimatedCostText,
   type Role,
@@ -15,6 +17,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
+import { whoWaits } from "./work-order-approval-model.ts";
 import { typedCost } from "./work-orders-model.ts";
 
 type Conditions = Pick<ApprovalRule, "work_type" | "cost_over" | "place">;
@@ -263,4 +266,60 @@ export function failureText(
     default:
       return t("web.approvalRules.failed");
   }
+}
+
+/** What switching off or removing ends: a rule's approvals, or every rule's. */
+export type Ending =
+  | { kind: "site"; site: string }
+  | { kind: "off" | "remove"; rule: ApprovalRule };
+
+/** The work that waits under a rule, or under any, oldest first. */
+export function waitingUnder(
+  { waiting = [] }: ApprovalRulesView,
+  rule: Pick<ApprovalRule, "id"> | null,
+): ApprovalWaiting[] {
+  return waiting.filter(({ rule_id }) => !rule || rule_id === rule.id);
+}
+
+/** The words of the dialog that comes first when approvals would end. */
+export function endingWords(
+  ending: Ending,
+  waiting: readonly ApprovalWaiting[],
+) {
+  const count = waiting.length;
+  const remove = ending.kind === "remove";
+  const [first, ...rest] = new Set(waiting.map((work) => whoWaits(work)));
+  const body =
+    ending.kind === "site"
+      ? t("web.approvalRules.endsSite", { count })
+      : first && rest.length === 0
+        ? t("web.approvalRules.endsFor", { count, who: first })
+        : t("web.approvalRules.ends", { count });
+  return {
+    title:
+      ending.kind === "site"
+        ? t("web.approvalRules.offSiteTitle", { site: ending.site })
+        : t(
+            remove
+              ? "web.approvalRules.removeTitle"
+              : "web.approvalRules.offTitle",
+            { name: ending.rule.name },
+          ),
+    body,
+    keeps: t(
+      remove
+        ? "web.approvalRules.endsKeeps"
+        : ending.kind === "site"
+          ? "web.approvalRules.endsKeepsSite"
+          : "web.approvalRules.endsKeepsRule",
+    ),
+    cancel: t(remove ? "web.approvalRules.keep" : "web.approvalRules.keepOn"),
+    confirm: t(
+      remove ? "web.approvalRules.removeEnds" : "web.approvalRules.offEnds",
+      { count },
+    ),
+    busy: t(
+      remove ? "web.approvalRules.removing" : "web.approvalRules.switchingOff",
+    ),
+  };
 }

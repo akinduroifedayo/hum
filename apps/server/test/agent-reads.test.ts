@@ -270,7 +270,7 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
     `/api/sites/${site}/time-sheet/people?${period()}`,
   ];
 
-  /** What a person reads, with a work order's stored `approved` as the `to_plan` a key reads (#1453). */
+  /** What a person reads, with a work order's stored `approved` as the `to_plan` a key reads (#1453), and without the null approval only people are told (#1481). */
   const asKeyReads = <T>(path: string, seen: T): T =>
     path.includes("/work-orders")
       ? JSON.parse(
@@ -278,6 +278,8 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
             /"((?:from_|to_)?status)":"approved"/g,
             '"$1":"to_plan"',
           ),
+          (name, value) =>
+            name === "approval" && value === null ? undefined : value,
         )
       : seen;
 

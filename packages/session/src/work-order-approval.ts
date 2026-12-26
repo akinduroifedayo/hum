@@ -8,16 +8,16 @@ import {
 } from "./parse.ts";
 import type { Role } from "./roles.ts";
 
-/** Who a waiting approval waits for. For a role, any one person holding it. */
+/** Who a waiting approval waits for now. */
 export type ApprovalWaitsFor =
   | { kind: "person"; id: string; name: string }
-  | { kind: "role"; role: Role };
+  /** Any one person holding it. */
+  | { kind: "role"; role: Role }
+  /** Nobody left can decide, until an Admin reassigns it. */
+  | { kind: "nobody" };
 
-/**
- * A work order's approval, beside its status (Approval rules 4 to 7). None
- * is no approval at all: no rule matched, or the one that did has ended.
- */
-export interface WorkOrderApproval {
+/** An approval that waits, beside a work order's status (Approval rules 4 to 7). */
+export interface WaitingApproval {
   id: string;
   state: "waiting";
   /** Its first start came before a decision. It never goes back to false. */
@@ -27,34 +27,89 @@ export interface WorkOrderApproval {
   rule: { id: string; name: string };
   asked_at: string;
   waits_for: ApprovalWaitsFor;
-  /** Who can also decide. Null when nobody else can. */
+  /** Who can also decide now. Null when nobody else can. */
   backup: { id: string; name: string } | null;
 }
 
-/** Whether nobody can start the work until someone approves it (rule 5). */
-export function approvalStopsStart(
-  approval: WorkOrderApproval | null | undefined,
-): approval is WorkOrderApproval {
-  return !!approval && !approval.emergency && !approval.started_before;
+/** Something holds the start, and the reader can't be told what or can't read it. */
+export interface HeldApproval {
+  state: "held";
+}
+
+export type WorkOrderApproval = WaitingApproval | HeldApproval;
+
+/**
+ * What an answer says of a work order's approval. A missing key says nothing:
+ * the sender didn't look, so it never means there is none. Null means Hum
+ * looked, and none waits.
+ */
+export interface SaysApproval {
+  approval?: WorkOrderApproval | null;
+}
+
+/** What a start reads of an approval. */
+export type StartApproval =
+  | HeldApproval
+  | Pick<WaitingApproval, "state" | "emergency" | "started_before">;
+
+/**
+ * Whether nobody can start the work until someone approves it (rule 5).
+ * False when nothing says so: Hum checks every start again.
+ */
+export function approvalStopsStart<A extends StartApproval>(
+  approval: A | null | undefined,
+): approval is A {
+  if (!approval) return false;
+  return (
+    approval.state === "held" ||
+    (!approval.emergency && !approval.started_before)
+  );
 }
 
 /**
- * Who decides. Where the rule lets nobody approve work they asked for, the
- * person who raised it is left out (rule 11).
+ * The work order that arrived, for a reader that keeps a copy: where it
+ * doesn't say, what the reader already knew of its approval stands.
+ */
+export function withKnownApproval<W extends SaysApproval>(
+  known: SaysApproval | undefined,
+  arrived: W,
+): W {
+  return arrived.approval === undefined && known?.approval !== undefined
+    ? { ...arrived, approval: known.approval }
+    : arrived;
+}
+
+type Asked = Exclude<ApprovalWaitsFor, { kind: "nobody" }>;
+
+/**
+ * Who decides now, of who was asked: the approver, or the backup when the
+ * approver can't, or nobody (rules 2 and 11). `people` is everyone who may
+ * decide at the site. Where the rule lets nobody approve work they asked
+ * for, the person who raised it is left out.
  */
 export function approvalDeciders(asked: {
-  approver: ApprovalWaitsFor;
+  approver: Asked;
   backup: { id: string; name: string };
   forbid_own_request: boolean;
   raised_by: string;
-}): Pick<WorkOrderApproval, "waits_for" | "backup"> {
+  people: readonly { id: string; roles: readonly Role[] }[];
+}): Pick<WaitingApproval, "waits_for" | "backup"> {
   const { approver, backup, forbid_own_request, raised_by } = asked;
-  if (forbid_own_request) {
-    if (approver.kind === "person" && approver.id === raised_by)
-      return { waits_for: { kind: "person", ...backup }, backup: null };
-    if (backup.id === raised_by) return { waits_for: approver, backup: null };
-  }
-  return { waits_for: approver, backup };
+  const people = asked.people.filter(
+    (person) => !(forbid_own_request && person.id === raised_by),
+  );
+  const approverCan = people.some((person) =>
+    approver.kind === "role"
+      ? person.roles.includes(approver.role)
+      : person.id === approver.id,
+  );
+  const backupCan = people.some((person) => person.id === backup.id);
+  if (approverCan)
+    return { waits_for: approver, backup: backupCan ? backup : null };
+  return {
+    waits_for: backupCan ? { kind: "person", ...backup } : { kind: "nobody" },
+    backup: null,
+  };
 }
 
 function namedOf(value: unknown, path: string): { id: string; name: string } {
@@ -65,11 +120,27 @@ function namedOf(value: unknown, path: string): { id: string; name: string } {
   };
 }
 
-/** Reads a work order's approval, or null when it has none this version knows. */
+export function waitsForOf(waits: Record<string, unknown>): ApprovalWaitsFor {
+  switch (waits.kind) {
+    case "person":
+      return { kind: "person", ...namedOf(waits, "waits_for") };
+    case "role":
+      return { kind: "role", role: role(waits.role, "waits_for.role") };
+    case "nobody":
+      return { kind: "nobody" };
+    default:
+      throw new SessionViewError("waits_for.kind is not known");
+  }
+}
+
+/**
+ * Reads an approval that was sent. One this version can't read still holds
+ * the start, and never fails the list it came in.
+ */
 export function workOrderApprovalOf(value: unknown): WorkOrderApproval | null {
-  if (!isObject(value) || value.state !== "waiting") return null;
+  if (value === null) return null;
+  if (!isObject(value) || value.state !== "waiting") return { state: "held" };
   try {
-    const waits = object(value.waits_for, "waits_for");
     return {
       id: str(value.id, "approval.id"),
       state: "waiting",
@@ -77,15 +148,12 @@ export function workOrderApprovalOf(value: unknown): WorkOrderApproval | null {
       emergency: bool(value.emergency, "approval.emergency"),
       rule: namedOf(value.rule, "approval.rule"),
       asked_at: str(value.asked_at, "approval.asked_at"),
-      waits_for:
-        waits.kind === "role"
-          ? { kind: "role", role: role(waits.role, "waits_for.role") }
-          : { kind: "person", ...namedOf(waits, "waits_for") },
+      waits_for: waitsForOf(object(value.waits_for, "waits_for")),
       backup:
         value.backup === null ? null : namedOf(value.backup, "approval.backup"),
     };
   } catch (error) {
-    if (error instanceof SessionViewError) return null;
+    if (error instanceof SessionViewError) return { state: "held" };
     throw error;
   }
 }

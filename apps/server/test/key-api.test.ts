@@ -1468,9 +1468,13 @@ describe("the contract of every key call (#1456)", () => {
     );
     assert.equal(whole.work_orders.length, 14);
     assert.equal("next_cursor" in whole, false);
+    // A key isn't told of approvals (#1481), so its rows leave out the null.
     const expected = whole.work_orders
       .filter((o) => o.status === "approved")
-      .map((o) => ({ ...o, status: "to_plan" }));
+      .map(({ approval, ...o }: Item & { approval?: unknown }) => {
+        assert.equal(approval, null);
+        return { ...o, status: "to_plan" };
+      });
     assert.deepEqual(expected.map((o) => o.id).sort(), waiting.toSorted());
 
     const byApi = async (filter: object, on = small) => {

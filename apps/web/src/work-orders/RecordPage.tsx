@@ -126,11 +126,13 @@ export function LeadAction({
     <button
       ref={buttonRef}
       type="button"
-      className={`hum-btn hum-btn--${waits ? "secondary" : "primary"}`}
-      disabled={disabled || busy || button === "startBlocked"}
+      className={`hum-btn hum-btn--${waits ? "secondary is-locked" : "primary"}`}
+      disabled={disabled || busy}
+      // A locked start stays in reach, so its reason is read out.
+      aria-disabled={waits ? true : undefined}
       aria-busy={busy ? true : undefined}
       aria-describedby={describedBy}
-      onClick={onStart}
+      onClick={waits ? undefined : onStart}
     >
       {waits ? <Icon id="lock" size={14} /> : null}
       {words.startWork}

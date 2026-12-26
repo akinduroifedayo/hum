@@ -17,7 +17,9 @@ import {
   siteDayTime,
   siteStepTime,
   type WorkOrder,
+  type WorkOrderDetail,
   type WorkOrderEvent,
+  type WorkOrdersView,
   withWorkType,
 } from "@hum/session";
 import { readinessRows } from "../src/readiness-model.ts";
@@ -37,6 +39,7 @@ import {
   formProblems,
   humPriority,
   initialQueue,
+  listAfter,
   listPlanCells,
   mayChangePriority,
   mayEdit,
@@ -71,6 +74,7 @@ import {
   toggleOrderGroup,
   togglePriority,
   withLead,
+  withOrder,
   workOrdersEmptyOf,
 } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
@@ -387,6 +391,34 @@ describe("a failed refresh keeps the saved copy (144-39, 144-40)", () => {
     );
     assert.equal(other.kind, "loaded");
     assert.equal(other.detail.request_photo_ids, undefined);
+  });
+  it("keeps an approval through an answer that doesn't say, until one does", () => {
+    const held = { state: "held" } as const;
+    const { approval: _, ...silent } = detail.work_order;
+    const answer = (approval?: typeof held | null): WorkOrderDetail => ({
+      ...detail,
+      work_order: { ...silent, ...(approval !== undefined && { approval }) },
+    });
+    const shown = (state: ReturnType<typeof detailAfter>) =>
+      state.kind === "loaded" ? state.detail.work_order.approval : "none";
+    const known = detailAfter(
+      undefined,
+      { ok: true, value: answer(held) },
+      "t",
+    );
+    const kept = detailAfter(known, { ok: true, value: answer() }, "t", true);
+    assert.deepEqual(shown(kept), held);
+    const released = detailAfter(kept, { ok: true, value: answer(null) }, "t");
+    assert.equal(shown(released), null);
+
+    const list = (approval?: typeof held | null) =>
+      ({ work_orders: [answer(approval).work_order] }) as WorkOrdersView;
+    const first = (view: WorkOrdersView) => view.work_orders[0]?.approval;
+    assert.deepEqual(first(listAfter(list(held), list())), held);
+    assert.equal(first(listAfter(list(held), list(null))), null);
+    assert.equal(first(listAfter(null, list())), undefined);
+    assert.deepEqual(first(withOrder(list(held), answer().work_order)), held);
+    assert.equal(first(withOrder(list(held), answer(null).work_order)), null);
   });
   it("keeps what Hum last answered and says how old it is", () => {
     const loaded = detailAfter(

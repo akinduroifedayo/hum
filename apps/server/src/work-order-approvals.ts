@@ -5,9 +5,9 @@ import {
   updateRecord,
 } from "@hum/db";
 import {
-  type ApprovalWaitsFor,
-  approvalDeciders,
-  type Role,
+  approvalStopsStart,
+  type StartApproval,
+  type WaitingApproval,
   type WorkOrderApproval,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -16,77 +16,33 @@ import {
   lockApprovals,
   type RuledWork,
 } from "./approval-rules.ts";
+import { approvalsWaiting, EMERGENCY } from "./approvals-waiting.ts";
 
 type Db = Pool | PoolClient;
 
-/**
- * Emergency work (rule 6): raised on the spot, or urgency Emergency from a
- * person. An agent's or integration's own choice of urgency doesn't count
- * (rule 12), and one a person confirmed is a work order that person created.
- */
-const EMERGENCY = `(w.unplanned OR (w.urgency = 'emergency' AND NOT hum_is_agent(w.created_by)))`;
-
-/** The approvals that wait on these work orders, by work order. */
-export async function approvalsWaiting(
+/** Work orders with what Hum finds of each one's approval, null for none, in one read. */
+export async function withApprovals<W extends { id: string }>(
   db: Db,
-  orders: readonly string[],
-): Promise<Map<string, WorkOrderApproval>> {
-  const { rows } = await db.query<{
-    id: string;
-    work_order_id: string;
-    started_before: boolean;
-    emergency: boolean;
-    rule_id: string;
-    rule_name: string;
-    asked_at: Date;
-    approver_person_id: string | null;
-    approver_name: string | null;
-    approver_role: Role | null;
-    backup_person_id: string;
-    backup_name: string;
-    forbid_own_request: boolean;
-    raised_by: string;
-  }>(
-    `SELECT a.id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
-            ${EMERGENCY} AS emergency, a.rule_id, a.rule_name, a.created_at AS asked_at,
-            a.approver_person_id, approver.name AS approver_name, a.approver_role,
-            a.backup_person_id, backup.name AS backup_name,
-            a.forbid_own_request, w.created_by AS raised_by
-     FROM work_order_approval a
-     JOIN work_order w ON w.id = a.work_order_id
-     JOIN person backup ON backup.id = a.backup_person_id
-     LEFT JOIN person approver ON approver.id = a.approver_person_id
-     WHERE a.work_order_id = ANY ($1::uuid[]) AND a.state = 'waiting'`,
-    [orders],
+  orders: readonly W[],
+): Promise<(W & { approval: WaitingApproval | null })[]> {
+  const waiting = await approvalsWaiting(
+    db,
+    orders.map((order) => order.id),
   );
-  return new Map(
-    rows.map((row) => {
-      const approver: ApprovalWaitsFor = row.approver_role
-        ? { kind: "role", role: row.approver_role }
-        : {
-            kind: "person",
-            id: row.approver_person_id ?? "",
-            name: row.approver_name ?? "",
-          };
-      return [
-        row.work_order_id,
-        {
-          id: row.id,
-          state: "waiting",
-          started_before: row.started_before,
-          emergency: row.emergency,
-          rule: { id: row.rule_id, name: row.rule_name },
-          asked_at: row.asked_at.toISOString(),
-          ...approvalDeciders({
-            approver,
-            backup: { id: row.backup_person_id, name: row.backup_name },
-            forbid_own_request: row.forbid_own_request,
-            raised_by: row.raised_by,
-          }),
-        },
-      ];
-    }),
-  );
+  return orders.map((order) => ({
+    ...order,
+    approval: waiting.get(order.id) ?? null,
+  }));
+}
+
+/**
+ * An approval as a guest reads it: only that the start is held. Who decides,
+ * by which rule and since when are staff's to see.
+ */
+export function guestApproval(
+  approval: WorkOrderApproval | null | undefined,
+): WorkOrderApproval | null {
+  return approvalStopsStart(approval) ? { state: "held" } : null;
 }
 
 /** The part of a work order's row the rules read. */
@@ -153,8 +109,8 @@ export async function askForApproval(
   const row = rows[0];
   if (!row) return;
   const work = ruledWorkOf(row);
-  // An import asks nobody (rule 4).
-  if (before ? sameWork(before, work) : row.imported) return;
+  // An import asks nobody, for work it brings or changes (rule 4).
+  if (row.imported || (before && sameWork(before, work))) return;
   await lockApprovals(tx, row.site_id, "work_order");
   const rule = await firstApprovalRule(
     tx.client,
@@ -190,7 +146,7 @@ export async function approvalAtStart(
   tx: ActorTx,
   site: string,
   order: string,
-): Promise<{ id: string; emergency: boolean; offline: boolean } | null> {
+): Promise<{ id: string; approval: StartApproval; offline: boolean } | null> {
   if (!(await waitingOn(tx, order))) return null;
   await lockApprovals(tx, site, "work_order");
   const { rows } = await tx.client.query<{
@@ -204,7 +160,18 @@ export async function approvalAtStart(
      WHERE a.work_order_id = $1 AND a.state = 'waiting'`,
     [order],
   );
-  return rows[0] ?? null;
+  const row = rows[0];
+  return row
+    ? {
+        id: row.id,
+        approval: {
+          state: "waiting",
+          emergency: row.emergency,
+          started_before: false,
+        },
+        offline: row.offline,
+      }
+    : null;
 }
 
 /** Records that the work started before anyone decided (rules 6 and 7). */

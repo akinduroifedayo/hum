@@ -2126,6 +2126,7 @@ export function Shell({
             id: row.id,
             name: row.name,
             code: row.code,
+            parent_id: row.parent_id,
             path: load.tree
               .path(row.id)
               .map((a) => a.name)

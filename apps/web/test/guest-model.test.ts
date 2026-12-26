@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { GuestWorkRow, WorkOrderDetail } from "@hum/session";
-import { guestActions, guestMinutes, guestToday } from "../src/guest-model.ts";
+import { guestCopy } from "../src/guest-copy.ts";
+import {
+  guestActions,
+  guestMinutes,
+  guestStartHeld,
+  guestToday,
+} from "../src/guest-model.ts";
 
 // A contractor guest's web (#176). Sample: Kai Brandt of Northside
 // Mechanical at Lakeside Plant.
@@ -18,6 +24,24 @@ const row = (id: string, status: GuestWorkRow["status"]): GuestWorkRow => ({
 });
 
 describe("a guest's Today on the web", () => {
+  it("locks a Start an approval holds, in words that name nobody", () => {
+    const held = (
+      status: WorkOrderDetail["work_order"]["status"],
+      approval?: WorkOrderDetail["work_order"]["approval"],
+    ) =>
+      guestStartHeld({
+        work_order: { status, approval },
+      } as unknown as WorkOrderDetail);
+    assert.equal(held("scheduled", { state: "held" }), true);
+    assert.equal(held("scheduled", null), false);
+    assert.equal(held("scheduled"), false);
+    assert.equal(held("in_progress", { state: "held" }), false);
+    assert.equal(
+      guestCopy.startHeld,
+      "Can’t start yet. This is waiting for approval.",
+    );
+  });
+
   it("puts work in hand first and Complete last, and drops what is closed", () => {
     const today = guestToday([
       row("1", "scheduled"),

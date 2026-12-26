@@ -239,12 +239,13 @@ button.hum-tag-id:focus-visible {
     --btn-bg: var(--bg-elevated);
   }
 }
-.hum-btn:disabled {
+.hum-btn:is(:disabled, .is-locked) {
   cursor: not-allowed;
 }
 /* It stays readable, at the same size and with the same words (DESIGN.md ›
    Forms and fields). */
-.hum-btn:disabled:not([aria-busy="true"]) {
+.hum-btn:disabled:not([aria-busy="true"]),
+.hum-btn.is-locked {
   background-color: var(--bg-elevated);
   border-color: var(--border-strong);
   color: var(--text-secondary);
@@ -256,7 +257,7 @@ button.hum-tag-id:focus-visible {
   --btn-shade: var(--btn-hover-overlay);
 }
 @media (hover: hover) and (pointer: fine) {
-  .hum-btn:hover:not(:disabled, [aria-busy="true"]) {
+  .hum-btn:hover:not(:disabled, .is-locked, [aria-busy="true"]) {
     --btn-shade: var(--btn-hover-overlay);
   }
 }
@@ -265,7 +266,7 @@ button.hum-tag-id:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.hum-btn:active:not(:disabled, [aria-busy="true"]),
+.hum-btn:active:not(:disabled, .is-locked, [aria-busy="true"]),
 .hum-btn.is-active {
   --btn-shade: var(--btn-press-overlay);
   transform: scale(var(--press-scale));
