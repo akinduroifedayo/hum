@@ -69,7 +69,6 @@ async function editEstimate({
     calls,
     amount,
     type: (value: string) => type(sheet, COST, value),
-    /** Presses the drawn "Use $…" button. */
     use() {
       const label = t("web.estimatedCost.use", {
         amount: estimatedCostText("USD", suggested),
@@ -83,7 +82,6 @@ async function editEstimate({
         pressed(),
       );
     },
-    /** Presses the drawn "Use calculated hours" button. */
     useCalculated() {
       button(labourFields().tree(), labourCopy.useCalculated).props.onClick(
         pressed(),
