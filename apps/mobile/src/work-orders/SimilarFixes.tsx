@@ -50,12 +50,10 @@ function useFixes(
   const [attempt, retry] = useState(0);
   const { id, site_id, asset_id, location_id, work_type, status } = order;
   const synced = order.version > 0;
-  const request = useMemo(
+  const question = useMemo(
     () => ({
       reader,
       viewer,
-      online,
-      attempt,
       id,
       site_id,
       asset_id,
@@ -67,8 +65,6 @@ function useFixes(
     [
       reader,
       viewer,
-      online,
-      attempt,
       id,
       site_id,
       asset_id,
@@ -78,14 +74,19 @@ function useFixes(
       synced,
     ],
   );
+  const request = useMemo(
+    () => ({ question, online, attempt }),
+    [question, online, attempt],
+  );
   const [loaded, setLoaded] = useState<{
     request: typeof request;
     fixes: SimilarFix[] | null;
   } | null>(null);
   useEffect(() => {
-    if (!request.online || !request.synced) return;
+    const { reader, id, synced } = request.question;
+    if (!request.online || !synced) return;
     const control = new AbortController();
-    void request.reader(request.id, control.signal).then((answer) => {
+    void reader(id, control.signal).then((answer) => {
       if (!control.signal.aborted)
         setLoaded({
           request,
@@ -99,7 +100,10 @@ function useFixes(
       ? []
       : loaded?.request === request
         ? loaded.fixes
-        : undefined,
+        : // A dropped signal asks again; its last answer keeps the reader's place.
+          loaded?.request.question === question
+          ? (loaded.fixes ?? undefined)
+          : undefined,
     retry: () => retry((n) => n + 1),
   };
 }
