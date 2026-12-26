@@ -516,6 +516,8 @@ export interface AiGateway {
     signal?: AbortSignal,
     /** Who asks. A feature in `SENDER_NEEDS` goes nowhere without them. */
     person?: string,
+    /** Further features this request rests on. Each must be on, and allowed to `person`, as `feature` is. */
+    also?: readonly AiFeature[],
   ): Promise<AiSendResult>;
 }
 
@@ -551,7 +553,8 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal, person) {
+    async send(siteId, feature, input, signal, person, also = []) {
+      const features = [feature, ...also];
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const answered = await withActor<
         | { response: Response; receipt: AiReceipt }
@@ -566,7 +569,8 @@ export function createAiGateway({
         const row = await readRow(client, siteId);
         const policy = policyFor(config, siteId, row);
         if (policy.kind === "off") return { sent: false, reason: "site_off" };
-        if (!featuresOf(row)[feature])
+        const on = featuresOf(row);
+        if (!features.every((each) => on[each]))
           return { sent: false, reason: "feature_off" };
         if (policy.kind === "unavailable")
           return { sent: false, reason: "unavailable" };
@@ -578,13 +582,14 @@ export function createAiGateway({
             field: payload.field,
           };
         const sent = JSON.stringify({ feature, data: payload.data });
-        const needs = SENDER_NEEDS[feature];
-        if (needs) {
+        const needs = features.flatMap((each) => SENDER_NEEDS[each] ?? []);
+        if (needs.length > 0) {
           if (!person) return { sent: false, reason: "not_allowed" };
           await client.query("SAVEPOINT sender");
           await holdRoles(client, person);
-          if (!(await mayStill(client, person, siteId, needs)))
-            return { sent: false, reason: "not_allowed" };
+          for (const action of needs)
+            if (!(await mayStill(client, person, siteId, action)))
+              return { sent: false, reason: "not_allowed" };
         }
         try {
           const started = fetchImpl(
@@ -603,7 +608,7 @@ export function createAiGateway({
           // Their roles are held until the request has started, never for its answer.
           const [response] = await Promise.all([
             started,
-            needs && client.query("ROLLBACK TO SAVEPOINT sender"),
+            needs.length > 0 && client.query("ROLLBACK TO SAVEPOINT sender"),
           ]);
           return {
             response,
