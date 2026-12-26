@@ -1491,7 +1491,7 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
         to_status: hold.from_status,
         reason: null,
       });
-      order.status = start.status;
+      order.status = hold.from_status;
       if (order.status === "in_progress") started.add(order.id);
       order.status_since = at;
       continue;
@@ -1515,7 +1515,7 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     });
     const held = to === "cancelled" ? openHoldOf(order.id) : undefined;
     if (held) endHold(held, "cancelled", at);
-    order.status = start.status;
+    order.status = to;
     if (order.status === "in_progress") started.add(order.id);
     order.status_since = at;
     if (command.from === "scheduled" && to === "planned")

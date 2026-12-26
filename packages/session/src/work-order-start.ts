@@ -1,36 +1,36 @@
 import type { WorkOrderStatus } from "./work-order-lifecycle.ts";
 import { permitBlocksStart, type Readiness } from "./work-order-readiness.ts";
 
-interface StartState<Status extends WorkOrderStatus> {
+export interface WorkOrderStartInput {
+  /** Null while the work order is being made. */
   from: WorkOrderStatus | null;
-  to: Status;
-  /** Evidence of an earlier entry into In progress, including queued moves. */
+  to: WorkOrderStatus;
+  /** Whether it has ever been In progress; a hold before any start doesn't count. */
   hasStarted: boolean;
   readiness: Readiness;
 }
 
-/** Status and role validation belongs to the command that proposes this move. */
-export function checkWorkOrderStart<Status extends WorkOrderStatus>({
+export type WorkOrderStartCheck =
+  /** Null when the move doesn't put it In progress. */
+  | { start: "first" | "again" | null }
+  | {
+      error: "work_order_permit_not_met";
+      reasonKey: "session.work-order-readiness.startPermit";
+    };
+
+/** Whether work may start, or carry on. Every write of In progress asks it first. */
+export function checkWorkOrderStart({
   from,
   to,
   hasStarted,
   readiness,
-}: StartState<Status>):
-  | { status: Status; hasStarted: boolean }
-  | {
-      error: "work_order_permit_not_met";
-      reasonKey: "session.work-order-readiness.startPermit";
-    } {
-  // WO rule 24: readiness holds Start, including Start after moving back.
-  // Returning from a hold, Complete or Closed has no readiness gate.
-  if (
-    to === "in_progress" &&
-    from === "scheduled" &&
-    permitBlocksStart(readiness)
-  )
+}: WorkOrderStartInput): WorkOrderStartCheck {
+  if (to !== "in_progress") return { start: null };
+  const startsScheduledWork = from === "scheduled";
+  if (startsScheduledWork && permitBlocksStart(readiness))
     return {
       error: "work_order_permit_not_met",
       reasonKey: "session.work-order-readiness.startPermit",
     };
-  return { status: to, hasStarted: hasStarted || from === "in_progress" };
+  return { start: hasStarted ? "again" : "first" };
 }

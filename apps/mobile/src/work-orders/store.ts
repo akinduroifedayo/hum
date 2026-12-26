@@ -175,17 +175,17 @@ export function workOrdersOf(
             urgency,
           )
         : null;
-    const initial = checkWorkOrderStart({
+    const startCheck = checkWorkOrderStart({
       from: null,
-      to: start ? "in_progress" : "approved",
+      to: "in_progress",
       hasStarted: false,
       readiness: [],
     });
-    if (record.version === 0 && "error" in initial) continue;
     const unsent =
-      record.version === 0 && "status" in initial
+      record.version === 0
         ? {
-            status: initial.status,
+            status:
+              start && !("error" in startCheck) ? "in_progress" : "approved",
             ...(start ? { unplanned: true, lead_id: actor.id } : {}),
             status_since: at,
             created_by: actor.id,
@@ -267,7 +267,9 @@ export function workOrdersOf(
       : [];
   });
   const startedOrders = new Set<string>();
-  for (const { site_id, data } of store.records("work_order_event"))
+  for (const { site_id, data } of commands.length > 0
+    ? store.records("work_order_event")
+    : [])
     if (
       site_id === siteId &&
       data.to_status === "in_progress" &&

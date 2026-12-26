@@ -881,7 +881,7 @@ export async function applyWorkOrderCommand(
   if (draftPending) await setDraftPending(tx, id);
   // Back to Planned takes it off its day and shift (#144), in the same entry.
   await updateRecord(tx, "work_order", id, {
-    status: start.status,
+    status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
   if (draftPending) await setDraftPending(tx, "");

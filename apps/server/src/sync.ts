@@ -874,19 +874,19 @@ export function createSyncService({
     );
     const given = await workOrderGiven(tx, change);
     if (!given) return refuse(change, "invalid", "urgency_invalid");
-    const startDecision = checkWorkOrderStart({
+    const startCheck = checkWorkOrderStart({
       from: null,
       to: "in_progress",
       hasStarted: false,
       readiness: [],
     });
-    if ("error" in startDecision) return commandRefusal(change, startDecision);
+    if ("error" in startCheck) return commandRefusal(change, startCheck);
     const order = await createRecord(tx, "work_order", {
       ...fields,
       ...given,
       id,
       site_id: site,
-      status: startDecision.status,
+      status: "in_progress",
       unplanned: true,
       lead_id: who.person_id,
     });

@@ -934,4 +934,15 @@ test("an unmet permit or lockout check still holds back Start after a hold and r
   );
   assert.equal(laterHold.body.work_order?.status, "on_hold");
   assert.equal(await hasWorkOrderStarted(s.h.pool, wo), true);
+  await s.call("Dana", "POST", `/api/work-orders/${wo}/resume`, {
+    hold_id: laterHold.body.holds?.at(-1)?.id,
+  });
+  const movedBack = await s.call(
+    "Supervisor",
+    "POST",
+    `/api/work-orders/${wo}/back`,
+    { from: "in_progress", reason: "Waiting for the line to stop" },
+  );
+  assert.equal(movedBack.body.work_order?.status, "scheduled");
+  assert.equal(await hasWorkOrderStarted(s.h.pool, wo), true);
 });
