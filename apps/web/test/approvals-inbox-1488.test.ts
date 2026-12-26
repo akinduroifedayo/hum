@@ -19,6 +19,7 @@ import { mountPart, send, settle, type } from "./drive-form.ts";
 const { ApprovalsInbox } = await import("../src/conflicts/ApprovalsInbox.tsx");
 const { ApprovalFoot } = await import("../src/conflicts/ApprovalItemView.tsx");
 const { useApprovals } = await import("../src/conflicts/useApprovals.ts");
+const { renderToStaticMarkup } = await import("react-dom/server");
 
 const page = globalThis as { document?: unknown };
 before(() => {
@@ -1013,5 +1014,63 @@ describe("the shell's copy of the queue", () => {
     await settle();
     const { failed, shown, queue: kept } = at.now();
     assert.deepEqual([failed, shown, kept?.count], [true, true, 1]);
+  });
+});
+
+describe("the heading outline", () => {
+  const checks = {
+    readiness: [{ check: "permit_or_lockout", met: false }],
+  } as never;
+  /** The page's headings under the queue's, each with its level. */
+  const outline = async (at: Inbox) => {
+    await at.settled();
+    const html = renderToStaticMarkup(
+      elements(at.tree()).filter(({ type }) =>
+        ["main", "aside"].includes(String(type)),
+      ) as never,
+    );
+    return [...html.matchAll(/<h([1-6])[^>]*>(.*?)<\/h\1>/g)].map(
+      ([, level, words]) => `${level} ${words}`,
+    );
+  };
+  const opened = async (layout: string, over: Partial<ApprovalsApi> = {}) => {
+    const at = await ready(
+      { item: async (id) => good(item(id, checks)), ...over },
+      { layout },
+    );
+    if (layout === "compact") at.row("a1").onOpen("a1", true);
+    return at;
+  };
+
+  it("puts the sections under a pushed item's title", async () => {
+    assert.deepEqual(await outline(await opened("compact")), [
+      "1 Job a1",
+      "2 Why it’s needed",
+      "2 Why you’re asked",
+      "2 Before it can start",
+    ]);
+  });
+
+  it("puts them a level lower beside the queue", async () => {
+    assert.deepEqual(await outline(await opened("wide")), [
+      "1 Approvals",
+      "2 Job a1",
+      "3 Why it’s needed",
+      "3 Why you’re asked",
+      "3 Before it can start",
+    ]);
+  });
+
+  it("gives an item that went or didn't load the title's level", async () => {
+    for (const [error, words] of [
+      ["role_refused", "You can’t decide this approval any more"],
+      ["no_connection", "Couldn’t load this approval"],
+    ]) {
+      const item = async () => fail({ error });
+      const pushed = await outline(await opened("compact", { item }));
+      assert.deepEqual(pushed, [`1 ${words}`]);
+      const wide = await outline(await opened("wide", { item }));
+      assert.deepEqual(wide, ["1 Approvals", `2 ${words}`]);
+    }
   });
 });

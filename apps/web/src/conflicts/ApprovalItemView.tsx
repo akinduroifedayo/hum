@@ -44,6 +44,7 @@ export function ApprovalItemView({
 }) {
   const { work_order, facts, asset, location } = item;
   const Title = pushed ? "h1" : "h2";
+  const Section = pushed ? "h2" : "h3";
   const titleId = `apv-title-${item.approval_id}`;
   const place = [asset?.name, location?.name].filter(Boolean).join(" · ");
   return (
@@ -95,12 +96,12 @@ export function ApprovalItemView({
         className="apv-panel"
         aria-labelledby={`apv-why-${item.approval_id}`}
       >
-        <h3
+        <Section
           id={`apv-why-${item.approval_id}`}
           className="hum-type-title-section"
         >
           {t("web.approvals.why")}
-        </h3>
+        </Section>
         <p className={facts.description ? "apv-words" : "apv-quiet"}>
           {facts.description ?? t("web.approvals.noDescription")}
         </p>
@@ -122,10 +123,14 @@ export function ApprovalItemView({
 export function ApprovalAside({
   item,
   timeZone,
+  pushed,
 }: {
   item: ApprovalItem;
   timeZone: string;
+  /** Under a pushed item's title, which is the page's own. */
+  pushed: boolean;
 }) {
+  const Section = pushed ? "h2" : "h3";
   const { you } = item;
   const asked = you.as !== null || you.barred_own_request;
   const matched = matchedLines(item);
@@ -154,9 +159,9 @@ export function ApprovalAside({
   ];
   return (
     <>
-      <h3 className="hum-type-title-section">
+      <Section className="hum-type-title-section">
         {asked ? t("web.approvals.whyAsked") : t("web.approvals.about")}
-      </h3>
+      </Section>
       <dl className="inbox-kv is-rail apv-asked">
         {rows.map(([label, value]) => (
           <div key={label}>
@@ -167,7 +172,7 @@ export function ApprovalAside({
       </dl>
       {readiness ? (
         <section className="apv-checks">
-          <h3 className="hum-type-title-section">{readiness}</h3>
+          <Section className="hum-type-title-section">{readiness}</Section>
           <ul>
             {checkRows(item.readiness, timeZone).map((row) => (
               <li key={row.check} data-met={row.met}>

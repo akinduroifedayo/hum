@@ -1448,6 +1448,10 @@ export function createApp({
     "GET /api/notifications",
     // i18n-ignore: a route
     "GET /api/notifications/waiting",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/work-order-approvals",
+    // i18n-ignore: a route
+    "GET /api/work-order-approvals/:id",
   ]);
   const isPassive = (c: Context, route: GatedRoute) =>
     passive.has(route) ||

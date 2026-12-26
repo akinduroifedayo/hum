@@ -92,7 +92,7 @@
   border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
-.apv-panel :is(h3, p) {
+.apv-panel :is(h2, h3, p) {
   margin: 0;
 }
 .apv-words {
@@ -113,7 +113,7 @@
   gap: var(--space-sm);
   margin-top: var(--space-lg);
 }
-.apv-checks h3 {
+.apv-checks :is(h2, h3) {
   margin: 0;
 }
 .apv-checks ul {
@@ -149,7 +149,7 @@
   display: grid;
   gap: var(--space-sm);
 }
-.apv-lost :is(h2, p) {
+.apv-lost :is(h1, h2, p) {
   margin: 0;
 }
 

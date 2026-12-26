@@ -33,6 +33,8 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 10. As Ada open `Reassign…` on a rule for a person and one for a role: the last sentence says who the next one still goes to. Rename the rule and change its approver: the side column keeps who this approval asked, the dialog has the rule as it is now.
 11. Take the approver's role away while their answer is on its way (hold the request, change the role, let it go). The facts go at once, one sentence says the answer wasn't recorded, focus is on it, and a typed reason can be copied. Do the same to an Admin who is reassigning and to a planner who presses `Submit again`.
 12. Note the badge and `Waiting for you`, answer the oldest and hold the queue's next read: the count drops by one and the age is the next one's.
+13. Leave the page open and set the session's `last_seen_at` two hours back. After two polls it hasn't moved; opening an item moves it. Set it 31 days back: the next poll signs the person out and no approval is left on screen.
+14. Read the heading levels at 1440, 1024 and 390 px. Beside the queue the item's title is level 2 and its sections 3; pushed, 1 and 2. An item that went or didn't load has the title's level.
 
 ## Gotchas
 

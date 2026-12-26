@@ -753,15 +753,18 @@ export function ApprovalsInbox({
   const head = (
     <SheetHead {...back} {...(position && { position })} {...mover} />
   );
-  const aside = item ? <ApprovalAside item={item} timeZone={timeZone} /> : null;
+  const aside = item ? (
+    <ApprovalAside item={item} timeZone={timeZone} pushed={compact} />
+  ) : null;
+  const Title = compact ? "h1" : "h2";
 
   const sheet = lost ? (
     <div className="inbox-sheet-body">
       {compact ? null : head}
       <div className="apv-lost">
-        <h2 ref={titleRef} tabIndex={-1} className="hum-type-title-section">
+        <Title ref={titleRef} tabIndex={-1} className="hum-type-title-section">
           {t("web.approvals.lost")}
-        </h2>
+        </Title>
         <p>{lostText}</p>
         {typed ? <UnsentReason reason={typed} /> : null}
       </div>
@@ -785,6 +788,7 @@ export function ApprovalsInbox({
       {compact ? null : head}
       <LoadFailed
         title={t("web.approvals.itemFailed")}
+        level={compact ? 1 : 2}
         body={
           unsure
             ? t("web.approvals.unknown")
