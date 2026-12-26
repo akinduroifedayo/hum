@@ -386,13 +386,14 @@ function epochOf(view: string): string {
 }
 
 function changedSinceSeenAndDiffers(
-  seenVersion: number,
+  seenVersion: number | undefined,
   serverVersion: number,
   serverValue: Json | undefined,
   clientValue: Json,
 ): boolean {
   return (
-    serverVersion > seenVersion && !isDeepStrictEqual(serverValue, clientValue)
+    (seenVersion === undefined || serverVersion > seenVersion) &&
+    !isDeepStrictEqual(serverValue, clientValue)
   );
 }
 
@@ -560,6 +561,10 @@ function needsOf(entry: WritableTable, change: Change) {
   return (
     adapterFor(change.table).push.needs(change) ?? needsFor(entry, change.op)
   );
+}
+
+function replayPayload({ before_restore: _history, ...payload }: Change) {
+  return payload;
 }
 
 /** Whether a replay must be the very change Hum stored. */
@@ -768,9 +773,12 @@ export function createSyncService({
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
       if (
-        gone
-          ? !isDeepStrictEqual(row[field], value)
-          : changedSinceSeenAndDiffers(base, server, row[field], value)
+        changedSinceSeenAndDiffers(
+          gone || change.before_restore ? undefined : base,
+          server,
+          row[field],
+          value,
+        )
       )
         clashes.push({ field, base, server });
       else if (!gone) write[field] = value;
@@ -1574,9 +1582,10 @@ export function createSyncService({
       return refuse(change, "invalid", "bad_request");
     if (!(await waitingRefusal(tx, who, change, target, formerSite)))
       return refuse(change, "invalid", "not_discardable");
-    const now = formerSite
-      ? { version: 0, field_versions: {} }
-      : await versionOf(tx, change.table, change.record_id);
+    const now =
+      formerSite || change.before_restore
+        ? { version: 0, field_versions: {} }
+        : await versionOf(tx, change.table, change.record_id);
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -1595,6 +1604,18 @@ export function createSyncService({
     target: string,
     formerSite = false,
   ): Promise<boolean> {
+    if (change.before_restore) {
+      // A phone may be the only remaining holder of a refusal. Only a
+      // person's explicit decision is sent, never the refused edit itself.
+      if (!UUID_TEXT.test(target) || target === change.change_id) return false;
+      const prior = await storedChange(tx, target);
+      if (!prior) return !formerSite;
+      if (
+        prior.device_id !== who.device_id ||
+        prior.person_id !== who.person_id
+      )
+        return false;
+    }
     const original = await tx.client.query<{ op: string }>(
       `SELECT refused.payload ->> 'op' AS op FROM sync_change refused
        WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3
@@ -2123,8 +2144,9 @@ export function createSyncService({
       // saw someone else's Complete is late (WO rule 18).
       if (
         locked?.status === "complete" &&
-        change.seen_status !== undefined &&
-        change.seen_status < locked.status_version
+        (change.before_restore ||
+          (change.seen_status !== undefined &&
+            change.seen_status !== locked.status_version))
       ) {
         const completed = await tx.client.query<{
           created_by: string;
@@ -3153,6 +3175,10 @@ export function createSyncService({
     if (!entry) return refuse(change, "unknown_table");
     if (!("needs" in entry) || !entry.ops.includes(change.op))
       return refuse(change, "op_not_allowed");
+    // Whole commands have no field merge. A matching precondition on a
+    // different history cannot authorise overwriting the restored record.
+    if (change.before_restore && change.op === "command")
+      return refuse(change, "op_not_allowed");
     if (change.op === "command")
       return entry.table === "sync_conflict"
         ? conflictCommand(tx, who, change, author)
@@ -3479,6 +3505,7 @@ export function createSyncService({
         deviceId: who.device_id,
         madeAt: deviceTime(change.made_at),
         seenStatus: change.seen_status,
+        beforeRestore: change.before_restore,
         ...(restored && { accessEndedAt: await accessEndedAt(tx, who, now) }),
       });
       if ("error" in applied) {
@@ -3554,7 +3581,10 @@ export function createSyncService({
         return stored.person_id === who.person_id &&
           stored.device_id === who.device_id &&
           (!(exactReplay(change) || exactReplay(stored.payload)) ||
-            isDeepStrictEqual(change, stored.payload))
+            isDeepStrictEqual(
+              replayPayload(change),
+              replayPayload(stored.payload),
+            ))
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
 
@@ -3814,7 +3844,10 @@ export function createSyncService({
           stored.device_id === who.device_id &&
           kept.outcome === "late" &&
           (change.table !== "part_bin_count" ||
-            isDeepStrictEqual(change, stored.payload))
+            isDeepStrictEqual(
+              replayPayload(change),
+              replayPayload(stored.payload),
+            ))
           ? { ...bareLate(kept.change_id, kept.review_id), replayed: true }
           : null;
       }

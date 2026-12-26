@@ -1505,7 +1505,11 @@ export function createPeopleService({
         },
       );
       if (typeof used !== "string") return { ok: false, error: used };
-      return { ok: true, token: used, view: await auth.view(found.person_id) };
+      return {
+        ok: true,
+        token: used,
+        view: await auth.view(found.person_id, client),
+      };
     },
   };
 }

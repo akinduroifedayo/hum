@@ -11,6 +11,7 @@ import {
 import {
   type Client,
   type GuestEndReason,
+  isSyncIdentity,
   normaliseEmail,
   normaliseSite,
   type SessionView,
@@ -55,7 +56,7 @@ export type SignInResult =
 
 export type Authenticated =
   | { ok: true; identity: Identity }
-  | { ok: false; error: "signed_out" | "session_ended" }
+  | { ok: false; error: "signed_out" | "session_ended"; restored?: true }
   | { ok: false; error: "guest_access_ended"; reason: GuestEndReason };
 
 export interface AuthService {
@@ -68,8 +69,9 @@ export interface AuthService {
   authenticate(
     token: string,
     activity?: "active" | "passive",
+    syncIdentity?: string,
   ): Promise<Authenticated>;
-  view(personId: string): Promise<SessionView>;
+  view(personId: string, client?: Client): Promise<SessionView>;
   /** Ends the token's session, if it is still open. */
   signOut(token: string): Promise<void>;
   /**
@@ -235,7 +237,18 @@ export function createAuthService({
     verifyPassword: typeof verifyPassword;
   };
 }): AuthService {
-  async function view(personId: string): Promise<SessionView> {
+  // Full exports omit sessions. Even without the old token row we can
+  // compare the phone's version without looking up any supplied person.
+  async function phoneVersion(scope: string) {
+    const { rows } = await pool.query<{ id: string }>(
+      "SELECT id FROM sync_epoch",
+    );
+    const epoch = rows[0]?.id;
+    if (!epoch) throw new Error("sync_epoch is empty");
+    return `${scope}.${hashToken(`${epoch}:${scope}`)}`;
+  }
+
+  async function view(personId: string, client?: Client): Promise<SessionView> {
     const res = await pool.query<{
       id: string;
       name: string;
@@ -259,6 +272,10 @@ export function createAuthService({
     );
     const person = res.rows[0];
     if (!person) throw new Error(`person ${personId} has no login`);
+    const phone =
+      client === "phone"
+        ? { sync_identity: await phoneVersion(hashToken(person.id)) }
+        : {};
     if (person.guest_site_id && person.guest_ends_on) {
       // A guest's one site, with no roles (#176).
       const site = await pool.query<{
@@ -272,6 +289,7 @@ export function createAuthService({
         [person.guest_site_id],
       );
       return {
+        ...phone,
         person: { id: person.id, name: person.name, email: person.email },
         organisation: {
           id: person.organisation_id,
@@ -297,6 +315,7 @@ export function createAuthService({
     );
     const held = await personRoles(pool, personId);
     return {
+      ...phone,
       person: { id: person.id, name: person.name, email: person.email },
       organisation: {
         id: person.organisation_id,
@@ -461,7 +480,7 @@ export function createAuthService({
         device_id,
       );
     });
-    return { ok: true, token, view: await view(login.person_id) };
+    return { ok: true, token, view: await view(login.person_id, client) };
   }
 
   return {
@@ -526,7 +545,7 @@ export function createAuthService({
         );
       });
       if (!token) return { ok: false, error: "already_set_up" };
-      return { ok: true, token, view: await view(personId) };
+      return { ok: true, token, view: await view(personId, request.client) };
     },
 
     async signIn({ email: typed, password, client, device_id }) {
@@ -545,9 +564,20 @@ export function createAuthService({
       return tryPassword(organisation.id, email, password, client, device_id);
     },
 
-    async authenticate(token, activity = "active") {
+    async authenticate(token, activity = "active", syncIdentity) {
+      if (syncIdentity !== undefined) {
+        if (!isSyncIdentity(syncIdentity))
+          return { ok: false, error: "signed_out" };
+        if (syncIdentity !== (await phoneVersion(syncIdentity.slice(0, 64))))
+          return { ok: false, error: "session_ended", restored: true };
+      }
       const session = await findSession(token);
-      if (!session) return { ok: false, error: "signed_out" };
+      if (
+        !session ||
+        (syncIdentity &&
+          syncIdentity.slice(0, 64) !== hashToken(session.person_id))
+      )
+        return { ok: false, error: "signed_out" };
       // A guest past their end date is ended here, before the sweep gets
       // to them, so every route sees the gate at once (#176).
       if (session.guest && session.guest_expired && !session.removed) {
