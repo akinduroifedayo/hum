@@ -193,6 +193,7 @@ import {
   codeOf,
   costRefreshKey,
   defaultOrderDisplay,
+  estimatedCostFact,
   humPriority,
   initialQueue,
   listPlanCells,
@@ -2176,6 +2177,7 @@ export function WorkOrdersPage({
             >
               {(cost) => (
                 <WorkOrderSheet
+                  currency={site.currency}
                   renderPurchase={
                     purchaseParts
                       ? (shortage, close) => (
@@ -3273,6 +3275,7 @@ function WorkOrderSheet({
   downtime,
   onOpenOrder,
   timeZone,
+  currency,
   placeText,
   assetState,
   assetPlate,
@@ -3338,6 +3341,7 @@ function WorkOrderSheet({
   downtime: ReactNode;
   onOpenOrder: (id: string) => void;
   timeZone: string;
+  currency: string;
   placeText: string;
   assetState: string | undefined;
   assetPlate: ReactNode;
@@ -3493,6 +3497,13 @@ function WorkOrderSheet({
             {block.hours}
             {mark("estimated_hours")}
             {proposedBy(["estimated_hours"])}
+          </dd>
+        </div>
+        <div className="wo-plan-duration">
+          <dt>{t("web.estimatedCost.label")}</dt>
+          <dd className="wo-mono">
+            {estimatedCostFact(order, currency)}
+            {mark("estimated_cost")}
           </dd>
         </div>
         <div className="wo-plan-duration">

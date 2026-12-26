@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/web";
 import {
   type Action,
   directPurchaseCopy,
-  estimatedCostText,
   hoursText,
   labourCopy,
   labourEstimateText,
@@ -40,6 +39,7 @@ import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   activityNote,
   codeOf,
+  estimatedCostFact,
   type planBlock,
   priorityHeader,
 } from "../work-orders-model.ts";
@@ -631,9 +631,7 @@ export function RecordDetails({
             ) : null
           }
         >
-          {order.estimated_cost == null
-            ? t("web.estimatedCost.none")
-            : estimatedCostText(currency, order.estimated_cost)}
+          {estimatedCostFact(order, currency)}
         </RailValue>
         {everything
           ? more.map((fact) => (
