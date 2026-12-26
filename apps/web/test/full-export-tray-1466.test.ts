@@ -50,7 +50,7 @@ for (const [name, load] of pages)
         createElement(Page, {
           api: {},
           session: sampleSession,
-          site: sampleSession.site,
+          site: sampleSession.sites[0],
           organisation: "Northfield Foods",
           online: true,
           layout: "wide",
