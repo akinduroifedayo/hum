@@ -203,7 +203,8 @@ describe("restoring", () => {
         ["done", "2"],
       ],
     );
-    assert.deepEqual(states(0), ["now", ...Array(5).fill("next")]);
+    // Which comes first isn't known, and one shown as under way never goes back.
+    assert.deepEqual(states(0), Array(6).fill("next"));
     assert.deepEqual(states(18), Array(6).fill("done"));
   });
 

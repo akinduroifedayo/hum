@@ -279,15 +279,12 @@ export function restoringView(progress: RestoringProgress | null): {
   const kinds = contentsRows(null);
   const groups = details?.groups ?? [];
   // They come back table by table, so several kinds can be under way at once.
-  const unfinished = groups.filter((group) => group.completed < group.total);
-  const moving = unfinished.filter((group) => group.completed > 0);
-  const now = moving.length > 0 ? moving : unfinished.slice(0, 1);
   const rows = groups.map((group): RestoringRow => {
     const name =
       kinds.find((kind) => kind.group === group.name)?.label ?? group.name;
-    if (!unfinished.includes(group))
+    if (group.completed >= group.total)
       return { name, state: "done", text: count(group.total) };
-    return now.includes(group)
+    return group.completed > 0
       ? {
           name,
           state: "now",
