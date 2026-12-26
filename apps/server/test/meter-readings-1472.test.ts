@@ -757,6 +757,88 @@ describe("meter readings from a key (#1472)", () => {
     }
   });
 
+  it("counts an earlier reading, a void and a rollover as it would a person's", async () => {
+    await addProgram("Gauge Bot", ["Technician"], "integration");
+    await grant("Gauge Bot", "recordMeterReading");
+    const settle = async (kind: "typed" | "direct") => {
+      const { meter } = await makeMeter(`Mixer ${kind}`);
+      const record = async (value: number, hours: number) => {
+        const res =
+          kind === "direct"
+            ? await send("Gauge Bot", meter, value, { recorded_at: at(hours) })
+            : await call(as("Tess"), "POST", readingsPath(meter), {
+                id: randomUUID(),
+                value,
+                source: "typed",
+                recorded_at: at(hours),
+              });
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+      };
+      const decide = async (body: object) => {
+        const res = await call(
+          as("Priya"),
+          "POST",
+          `/api/sites/${north}/meters/${meter}/decisions`,
+          { id: randomUUID(), ...body },
+        );
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+      };
+      const seen: unknown[] = [];
+      const look = async () => {
+        const h = await history(meter);
+        seen.push({
+          last: h.last_confirmed?.value,
+          average: h.average_per_day,
+          readings: h.readings.map((r: Answer) => [r.value, r.status, r.flag]),
+          confirmed: h.confirmed.map((p: Answer) => [p.value, p.adjustment]),
+        });
+      };
+      await record(1010, 0);
+      await record(1004, -12);
+      await look();
+      const latest = (await rows(meter)).at(-1).id;
+      await decide({ kind: "void", reading_id: latest, reason: "Misread" });
+      await look();
+      await decide({
+        kind: "rollover",
+        old_final: 1005,
+        new_start: 0,
+        effective_at: at(-6),
+      });
+      await record(3, -1);
+      await look();
+      return seen;
+    };
+    const typed = await settle("typed");
+    assert.deepEqual(await settle("direct"), typed);
+    assert.deepEqual(
+      typed.map((s) => (s as Answer).last),
+      [1010, 1004, 3],
+    );
+  });
+
+  it("stops a program whose person's access ended", async () => {
+    const lena = await h.person("Lena Sample");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: north,
+        person_id: lena,
+        roles: ["Technician"],
+      }),
+    );
+    await addProgram("Lena Bot", ["Technician"], "agent", lena);
+    await grant("Lena Bot", "recordMeterReading");
+    const { meter } = await makeMeter("Filler F-31");
+    assert.equal((await send("Lena Bot", meter, 1005)).status, 200);
+    const ended = await call(ada, "POST", `/api/people/${lena}/end-access`, {});
+    assert.ok(ended.status < 300, JSON.stringify(ended.body));
+    assert.equal((await send("Lena Bot", meter, 1006)).status, 401);
+    assert.deepEqual(
+      (await rows(meter)).map((r) => r.value),
+      [1000, 1005],
+    );
+  });
+
   it("keeps the new kind, grant and source from a client that hasn't said it reads them", async () => {
     const { asset, meter } = await makeMeter("Filler F-24");
     const id = await propose("Round Bot", meter, 1010);
