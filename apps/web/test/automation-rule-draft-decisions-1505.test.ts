@@ -113,6 +113,33 @@ describe("one draft at a time (#1505)", () => {
   });
 });
 
+describe("draft decision descriptions (#1505)", () => {
+  const busy = buttons({ drafted: drafted(), busy: true });
+  it("uses the sending button's label when the foot has no note", () => {
+    assert.deepEqual(
+      model.decisionDescriptions("r", busy, "reject", undefined),
+      {
+        confirm: "r-reject",
+        reject: undefined,
+      },
+    );
+    assert.deepEqual(
+      model.decisionDescriptions("r", busy, "confirm", undefined),
+      {
+        reject: "r-confirm",
+        confirm: undefined,
+      },
+    );
+  });
+  it("describes only waiting decisions with the foot's reason", () => {
+    const waiting = buttons({ drafted: drafted() });
+    assert.deepEqual(model.decisionDescriptions("r", waiting, null, "r-foot"), {
+      confirm: "r-foot",
+      reject: undefined,
+    });
+  });
+});
+
 describe("what a refused Reject does (#1505)", () => {
   const rule = { id: RULE, name: "Line 3 breakdowns" } as AutomationRule;
   const after = (

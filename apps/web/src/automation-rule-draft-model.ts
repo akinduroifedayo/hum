@@ -509,6 +509,24 @@ export function draftButtons({
   };
 }
 
+/** The busy button names the decision in progress for the other button.
+ * Otherwise a waiting button points only to a reason present in the foot. */
+export function decisionDescriptions(
+  id: string,
+  can: Pick<ReturnType<typeof draftButtons>, "confirm" | "reject">,
+  deciding: "confirm" | "reject" | null,
+  footId: string | undefined,
+) {
+  if (deciding === "confirm")
+    return { confirm: undefined, reject: `${id}-confirm` };
+  if (deciding === "reject")
+    return { confirm: `${id}-reject`, reject: undefined };
+  return {
+    confirm: can.confirm ? undefined : footId,
+    reject: can.reject ? undefined : footId,
+  };
+}
+
 /**
  * What a `Reject` Hum didn't take means. `rules` is the list as read since, or
  * null when it couldn't be: only the list says whether an earlier Confirm made
