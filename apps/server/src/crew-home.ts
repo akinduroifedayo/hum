@@ -11,6 +11,7 @@ import {
 import type { PoolClient } from "pg";
 import { type HeldRoles, heldList, mayDo } from "./access.ts";
 import { crewsOf, peopleOf, shiftsOf } from "./schedule.ts";
+import { withApprovals } from "./work-order-approvals.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
 
 async function openOrders(
@@ -30,12 +31,13 @@ async function openOrders(
      WHERE w.site_id = $1 AND w.status NOT IN ('closed', 'cancelled')`,
     [site],
   );
-  return rows.map((row) => {
+  const orders = rows.map((row) => {
     const order = workOrderOf(row);
     if (!order) throw new Error("work_order row does not read as a work order");
     const { asset_name, location_name } = row;
     return { ...order, asset_name, location_name };
   });
+  return withApprovals(db, orders);
 }
 
 /** Finished work counts too: a timer left on it means its person isn't Free. */

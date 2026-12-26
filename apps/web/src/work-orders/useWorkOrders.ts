@@ -25,6 +25,7 @@ import type {
 import {
   type DetailState,
   detailAfter,
+  listAfter,
   withOrder,
 } from "../work-orders-model.ts";
 
@@ -147,7 +148,14 @@ export function useWorkOrders({
           const now = new Date().toISOString();
           setList((was) =>
             result.ok
-              ? { kind: "loaded", view: result.value, at: now }
+              ? {
+                  kind: "loaded",
+                  view: listAfter(
+                    was.kind === "loading" ? null : was.view,
+                    result.value,
+                  ),
+                  at: now,
+                }
               : {
                   kind: "failed",
                   failure: result.error,

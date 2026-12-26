@@ -150,6 +150,7 @@ function crewOrderOf(
     priority: order.priority,
     finish_by: order.finish_by,
     scheduled_day: order.scheduled_day,
+    ...(order.approval !== undefined && { approval: order.approval }),
     asset: order.asset_name,
     location: order.location_name,
     scheduled_start_time: order.scheduled_start_time,

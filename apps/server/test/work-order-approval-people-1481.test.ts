@@ -6,18 +6,15 @@ import { approvalsWaiting } from "../src/work-order-approvals.ts";
 import {
   answer,
   approvalOf,
-  call,
-  edit,
   endAccess,
+  guestOn,
   h,
   history,
   input,
   make,
   member,
-  ok,
   rule,
   schedule,
-  send,
   setRoles,
   site,
   start,
@@ -185,50 +182,33 @@ it("looks up who can decide once for a whole list", async () => {
   assert.equal(queries, 2, "the approvals, then the site's deciders");
 });
 
-/** A contractor guest on this work order, signed in through their link. */
-async function guestOn(order: string) {
-  made += 1;
-  const invited = await ok(
-    call("Planner", "POST", `/api/sites/${site}/guests`, {
-      name: `Kai Sample ${made}`,
-      email: `kai.${made}@contractor.example`,
-      ends_on: "2099-12-31",
-    }),
-  );
-  const { body } = await send({}, "POST", `/api/links/${invited.link.token}`, {
-    password: "correct horse battery staple",
-    client: "phone",
-    device_id: randomUUID(),
-  });
-  assert.ok(body.token, JSON.stringify(body));
-  await edit(order, { assignee_ids: [invited.guest.id] });
-  const guest = h.bearer(body.token);
-  return (method: string, path: string, sent?: unknown) =>
-    send(guest, method, path, sent);
-}
-
 it("tells a guest nothing of who an approval waits for, in any answer", async () => {
   const { approver, backup, names } = await asked();
   const order = await make();
   await schedule(order);
   const guest = await guestOn(order);
   const path = `/api/work-orders/${order}`;
-  const private_ = [approver, backup, ...names, "Everything", '"approval"'];
+  const ruleId = (await approvalOf(order))?.rule.id ?? "";
+  const withheld = [approver, backup, ...names, "Everything", ruleId, '"rule"'];
+  const HELD = { state: "held" };
   const answers = async (
     method: string,
     to: string,
     body?: unknown,
     status = 200,
   ) => {
-    const sent = await guest(method, to, body);
+    const sent = await guest.call(method, to, body);
     const text = JSON.stringify(sent.body);
     assert.equal(sent.status, status, `${method} ${to} ${text}`);
-    for (const word of private_)
+    for (const word of withheld)
       assert.ok(!text.includes(word), `${method} ${to} says ${word}`);
     return sent.body;
   };
-  await answers("GET", path);
-  await answers("GET", "/api/guest/work-orders");
+  const approvals = async () => [
+    (await answers("GET", path)).work_order.approval,
+    (await answers("GET", "/api/guest/work-orders")).work_orders[0].approval,
+  ];
+  assert.deepEqual(await approvals(), [HELD, HELD]);
   await answers("POST", "/api/sync/pull", { cursors: {} });
   const refused = await answers(
     "POST",
@@ -238,7 +218,7 @@ it("tells a guest nothing of who an approval waits for, in any answer", async ()
   );
   assert.deepEqual(refused, { error: "work_order_waiting_approval" });
 
-  const start = (made_offline: boolean) =>
+  const start = (made_offline?: boolean) =>
     answers("POST", "/api/sync/push", {
       changes: [
         {
@@ -250,14 +230,19 @@ it("tells a guest nothing of who an approval waits for, in any answer", async ()
           fields: { kind: "start", from: "scheduled" },
           base: {},
           made_at: new Date().toISOString(),
-          made_offline,
+          ...(made_offline !== undefined && { made_offline }),
         },
       ],
     });
-  assert.equal((await start(false)).receipts[0].outcome, "refused");
+  for (const signal of [false, undefined])
+    assert.deepEqual(
+      [(await start(signal)).receipts[0]].map((r) => [r.outcome, r.detail]),
+      [["refused", "work_order_waiting_approval"]],
+    );
   assert.equal((await start(true)).receipts[0].outcome, "applied");
   assert.deepEqual(await history(order), ["Everything waiting started"]);
 
+  assert.deepEqual(await approvals(), [null, null], "nothing holds it now");
   const timed = await answers("POST", `${path}/time`, { kind: "start" }, 201);
   const read = await answers("GET", path);
   assert.deepEqual(timed.detail ?? timed, read, "as the guest reads it");

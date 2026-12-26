@@ -222,7 +222,7 @@ it("asks for a stale edit that crosses a rule, and refuses a start from a stale 
   const stale = await ok(
     call("Technician", "GET", `/api/work-orders/${order}`),
   );
-  assert.ok(!("approval" in stale.work_order));
+  assert.equal(stale.work_order.approval, null);
 
   await edit(order, { title: "Replace press seal and guard" });
   const late = await push(

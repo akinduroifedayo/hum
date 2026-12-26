@@ -41,6 +41,7 @@ import type { ReportRunsService } from "./report-runs.ts";
 import { crewsOf } from "./schedule.ts";
 import { recordsHere } from "./site-records.ts";
 import { stockBelowMinimum } from "./stock-below-minimum.ts";
+import { withApprovals } from "./work-order-approvals.ts";
 
 const { readablePmSite } = pmShared;
 const NOT_FOUND = { error: "not_found" } as const;
@@ -111,26 +112,24 @@ async function assignedWork(
     [site, await matchingOrders(db, site, filters)],
   );
   const { assignee } = filters;
-  return {
-    scope,
-    orders: rows
-      .filter(
-        (row) =>
-          (scope === "mine"
-            ? isAssignedTo(row, person, crews)
-            : hasAssignment(row)) &&
-          (assignee === null || isAssignedTo(row, assignee, crews)),
-      )
-      .map((row) => ({
-        id: row.id,
-        code: row.code,
-        title: row.title,
-        status: row.status,
-        priority: row.priority,
-        finish_by: row.finish_by.toISOString(),
-        scheduled_day: row.scheduled_day,
-      })),
-  };
+  const shown = rows
+    .filter(
+      (row) =>
+        (scope === "mine"
+          ? isAssignedTo(row, person, crews)
+          : hasAssignment(row)) &&
+        (assignee === null || isAssignedTo(row, assignee, crews)),
+    )
+    .map((row) => ({
+      id: row.id,
+      code: row.code,
+      title: row.title,
+      status: row.status,
+      priority: row.priority,
+      finish_by: row.finish_by.toISOString(),
+      scheduled_day: row.scheduled_day,
+    }));
+  return { scope, orders: await withApprovals(db, shown) };
 }
 
 async function lowStock(
