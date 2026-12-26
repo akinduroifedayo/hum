@@ -3,6 +3,24 @@ import type { Catalog } from "../../index.ts";
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
+  "web.estimatedCost.label": "Estimated cost",
+  "web.estimatedCost.none": "None",
+  "web.estimatedCost.edit": "Edit estimate",
+  "web.estimatedCost.optionalLabel": "Estimated cost (optional)",
+  "web.estimatedCost.visibility":
+    "One figure for the whole job. Everyone who can open the work order sees it.",
+  "web.estimatedCost.invalid":
+    "Enter 0 or more, with up to two decimals, below {limit}.",
+  "web.estimatedCost.reserved": "Reserved parts come to {amount}",
+  "web.estimatedCost.use": "Use {amount}",
+  "web.estimatedCost.noParts": "No parts reserved yet",
+  "web.estimatedCost.unpriced": {
+    one: "{count} reserved part has no price, so it isn’t counted.",
+    other: "{count} reserved parts have no price, so they aren’t counted.",
+  },
+  "web.estimatedCost.labour": "Labour hours {hours}, not in this amount",
+  "web.estimatedCost.loading": "Checking reserved parts…",
+  "web.estimatedCost.unavailable": "Couldn’t check the cost of reserved parts.",
   "web.register.preview": "Preview plan for {title}",
   "web.register.actions": "Actions for {code}",
   "web.register.open": "Open work order",
@@ -476,6 +494,8 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.changed": "Changed",
   "web.agent-proposals-copy.proposalsCopy.notChanged":
     "Not changed since the proposal",
+  "web.agent-proposals-copy.proposalsCopy.alreadyMatches":
+    "Already matches the proposal",
   "web.agent-proposals-copy.proposalsCopy.keepFor": "For {field} keep:",
   "web.agent-proposals-copy.proposalsCopy.keepNow": "{value} (now)",
   "web.agent-proposals-copy.proposalsCopy.keepProposed": "{value} (proposed)",
@@ -4405,8 +4425,8 @@ export const web = {
   "web.triage-copy.triageCopy.finishLine": "Finish within {within}, by {by}.",
   "web.triage-copy.triageCopy.openWorkNote":
     "{asset} already has open work, {code} ({status}, Priority {p}). Approving makes a second work order on it. If it is the same problem, merge instead.",
-  "web.triage-copy.triageCopy.startsApproved":
-    "The new work order starts Approved. Nothing is saved until you approve.",
+  "web.triage-copy.triageCopy.startsToPlan":
+    "The new work order starts as To plan. Nothing is saved until you approve.",
   "web.triage-copy.triageCopy.approveAndCreate":
     "Approve and create work order",
   "web.triage-copy.triageCopy.titleBlank": "Give the work order a title.",
@@ -4804,8 +4824,8 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.noFilterMatches":
     "No work orders match these filters.",
   "web.work-orders-copy.workOrdersCopy.emptyOpenTitle": "All caught up",
-  "web.work-orders-copy.workOrdersCopy.emptyOpenBody":
-    "No open work orders at {site}. New work shows up here as Approved.",
+  "web.work-orders-copy.workOrdersCopy.emptyOpenToPlan":
+    "No open work orders at {site}. New work shows up here as To plan.",
   "web.work-orders-copy.workOrdersCopy.emptyClosedTitle":
     "Nothing closed or cancelled yet",
   "web.work-orders-copy.workOrdersCopy.emptyClosedBody":
@@ -5038,8 +5058,8 @@ export const web = {
     "Follow-up of {code} {title}",
   "web.work-orders-copy.workOrdersCopy.followUpAsset":
     "Same asset as {code}. You can change it.",
-  "web.work-orders-copy.workOrdersCopy.followUpLinks":
-    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
+  "web.work-orders-copy.workOrdersCopy.followUpToPlan":
+    "Linked both ways. The new work order lands in the planner’s queue as To plan.",
   "web.work-orders-copy.workOrdersCopy.newIntro":
     "A Planner’s work order, on an asset or a location.",
   "web.work-orders-copy.workOrdersCopy.editTitle": "Edit {code}",
@@ -5091,13 +5111,13 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.changePriority": "Change priority",
   "web.work-orders-copy.workOrdersCopy.priorityChangedToast":
     "{code} is Priority {p} now.",
-  "web.work-orders-copy.workOrdersCopy.startsApproved":
-    "Starts as Approved. Open in the planner’s queue.",
+  "web.work-orders-copy.workOrdersCopy.startsToPlan":
+    "Starts as To plan. Open in the planner’s queue.",
   "web.work-orders-copy.workOrdersCopy.createWorkOrder": "Create work order",
   "web.work-orders-copy.workOrdersCopy.saveChanges": "Save changes",
   "web.work-orders-copy.workOrdersCopy.saving": "Saving…",
-  "web.work-orders-copy.workOrdersCopy.createdToast":
-    "{code} created. It’s Approved.",
+  "web.work-orders-copy.workOrdersCopy.createdToPlan":
+    "{code} created. It’s To plan.",
   "web.work-orders-copy.workOrdersCopy.saved": "{code} saved.",
   "web.work-orders-copy.workOrdersCopy.noConnectionNote":
     "No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.",
@@ -5153,7 +5173,7 @@ export const web = {
     "Couldn’t load work",
   "web.work-orders-copy.workOrdersCopy.openWorkOrder": "Open {code}",
   "web.work-orders-model.statusLabel.requested": "Requested",
-  "web.work-orders-model.statusLabel.approved": "Approved",
+  "web.work-orders-model.statusLabel.to_plan": "To plan",
   "web.work-orders-model.statusLabel.planned": "Planned",
   "web.work-orders-model.statusLabel.scheduled": "Scheduled",
   "web.work-orders-model.statusLabel.in_progress": "In progress",
@@ -9998,4 +10018,23 @@ export const web = {
   "web.import.blank": "blank",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
+  "web.similarFixes.title": "Similar past fixes",
+  "web.similarFixes.cause": "Cause",
+  "web.similarFixes.remedy": "Remedy",
+  "web.similarFixes.parts": "Parts",
+  "web.similarFixes.part": "{quantity} × {name}",
+  "web.similarFixes.time": "Time",
+  "web.similarFixes.where": "Where",
+  "web.similarFixes.thisType": "This {type}",
+  "web.similarFixes.thisAsset": "This asset",
+  "web.similarFixes.thisLocation": "This location",
+  "web.similarFixes.sameType": "{asset}, same type",
+  "web.similarFixes.noNotes": "Closed without notes",
+  "web.similarFixes.none": "No similar work finished yet",
+  "web.similarFixes.noneOfType":
+    "Nothing complete or closed on this {type}, or on another of its type at this site.",
+  "web.similarFixes.noneHere": "Nothing complete or closed here yet.",
+  "web.similarFixes.loading": "Looking for similar work",
+  "web.similarFixes.failed": "Couldn’t look for similar work",
+  "web.similarFixes.offline": "Connect to Hum to look for similar work.",
 } as const satisfies Catalog;

@@ -3,6 +3,7 @@ import type { Catalog } from "../../index.ts";
 // English words for the server surface, keyed "server.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
+  "server.audit-columns.work_order.estimatedCost": "Estimated cost",
   "server.audit.partReservation.created": "Part reservation made",
   "server.audit.partReservation.moved": "Part reservation moved here",
   "server.audit.partReservation.changed": "Part reservation changed",
@@ -33,8 +34,8 @@ export const server = {
   "server.audit.partKit.pickedQuantity": "Picked quantity",
   "server.audit.partKit.readyAt": "Kit marked ready at",
   "server.audit.partKit.readyBy": "Kit marked ready by",
-  "server.backlog.definitionWithHours":
-    "Backlog counts Approved and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
+  "server.backlog.definitionToPlan":
+    "Backlog counts To plan and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
   "server.backlog.countLimit": "Backlog limit, work orders",
   "server.backlog.countLimitValue": "At most {value}",
   "server.backlog.hoursLimit": "Backlog limit, labour hours",
@@ -228,7 +229,7 @@ export const server = {
   "server.pm-recovery-plan.notOpen": "No longer waiting to be scheduled",
   "server.pm-recovery-plan.changed": "Changed since the plan",
   "server.pm-recovery-plan.PROBLEM.notOpen": "No longer open PM work",
-  "server.pm-recovery-plan.PROBLEM.pastApproved": "Already past Approved",
+  "server.pm-recovery-plan.PROBLEM.pastToPlan": "Already past To plan",
   "server.pm-recovery-plan.PROBLEM.started":
     "Work has started, so its day and shift stay",
   "server.pm-recovery-plan.PROBLEM.onHold":
@@ -1065,6 +1066,8 @@ export const server = {
   "server.labour.timeSheet.noRate": "No rate",
   "server.labour.timeSheet.yes": "Yes",
   "server.labour.timeSheet.no": "No",
+  "server.report-numbers.recordNotHere":
+    "This chart filters by a record that isn’t at this site any more, so it has no figures.",
   "server.report-export.measure.backlog_count": "Backlog work orders",
   "server.report-export.measure.backlog_hours": "Backlog labour hours",
   "server.report-export.measure.pm_compliance": "PM compliance",
@@ -1470,4 +1473,124 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.currency":
     "Currency",
   "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.note": "Note",
+  "server.key-errors.badRequest":
+    "Hum couldn’t read this request. Check its fields and send it again.",
+  "server.key-errors.forbidden": "This key may not make this call.",
+  "server.key-errors.notFound": "There is nothing here that this key can see.",
+  "server.key-errors.methodNotAllowed":
+    "This address doesn’t take that method.",
+  "server.key-errors.conflict":
+    "This doesn’t fit what Hum holds now. Read the record again, then decide.",
+  "server.key-errors.gone": "This is no longer kept.",
+  "server.key-errors.payloadTooLarge": "This request is too large.",
+  "server.key-errors.unsupportedMediaType":
+    "Send the body as application/json.",
+  "server.key-errors.rangeNotSatisfiable":
+    "The file has no bytes in that range.",
+  "server.key-errors.unavailable":
+    "Hum can’t do this right now. Try again later.",
+  "server.key-errors.internalError":
+    "Something went wrong in Hum. Try again; a write sent with the same request ID is never made twice.",
+  "server.key-errors.requestIdRequired":
+    "Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.",
+  "server.key-errors.requestIdInvalid":
+    "A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+  "server.key-errors.requestIdReused":
+    "This request ID was already used for a different request. Send a new ID.",
+  "server.key-errors.grantEnded":
+    "The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+  "server.key-errors.pageLimitInvalid":
+    "limit is a whole number from 1 to {max}.",
+  "server.key-errors.cursorInvalid":
+    "This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.",
+  "server.key-errors.cursorExpired":
+    "This cursor has expired. Start again from the first page.",
+  "server.key-errors.invalid": "The value of {field} isn’t allowed.",
+  "server.key-errors.notAllowed": "This agent’s role doesn’t allow this.",
+  "server.key-errors.idTaken": "That id already belongs to another record.",
+  "server.key-errors.expired": "This has expired and is no longer kept.",
+  "server.key-errors.exportRunning":
+    "An export is already being prepared. Wait for it to finish.",
+  "server.key-errors.labelsMissing":
+    "Some of these records are no longer at the site, so no labels were printed.",
+  "server.key-errors.prioritySettingChanged":
+    "The site’s priority table changed. Read it again, then send the work order.",
+  "server.key-errors.codeTaken": "Another record already has that code.",
+  "server.key-errors.locationCycle": "A location can’t be inside itself.",
+  "server.key-errors.locationParentMissing":
+    "The parent location doesn’t exist.",
+  "server.key-errors.locationParentOtherSite":
+    "The parent location is at another site.",
+  "server.key-errors.assetLocationMissing":
+    "The asset’s location doesn’t exist.",
+  "server.key-errors.assetLocationOtherSite":
+    "The asset’s location is at another site.",
+  "server.key-errors.assetParentMissing": "The parent asset doesn’t exist.",
+  "server.key-errors.assetParentOtherSite":
+    "The parent asset is at another site.",
+  "server.key-errors.assetParentOtherLocation":
+    "The parent asset is at another location.",
+  "server.key-errors.assetParentRetired": "The parent asset is retired.",
+  "server.key-errors.assetRetired":
+    "This asset is retired, so it takes no changes.",
+  "server.key-errors.assetCreatedRetired":
+    "A new asset can’t start as retired.",
+  "server.key-errors.assetTypeArchived": "That asset type is archived.",
+  "server.key-errors.assetTypeOtherOrganisation":
+    "That asset type doesn’t exist.",
+  "server.key-errors.assetValueUnknownField":
+    "The asset type has no such field.",
+  "server.key-errors.assetValueFieldRemoved":
+    "That field was removed from the asset type.",
+  "server.key-errors.assetValueInvalid": "A field value doesn’t fit its field.",
+  "server.key-errors.workOrderStatusChanged":
+    "The work order’s status changed. Read it again, then decide.",
+  "server.key-errors.workOrderPriorityChanged":
+    "The work order’s priority changed. Read it again, then decide.",
+  "server.key-errors.workOrderLocked":
+    "This work order is closed or cancelled, so it takes no changes.",
+  "server.key-errors.workOrderAssetMissing":
+    "The work order’s asset doesn’t exist at this site.",
+  "server.key-errors.workOrderAssetRetired":
+    "The work order’s asset is retired.",
+  "server.key-errors.workOrderLocationMissing":
+    "The work order’s location doesn’t exist at this site.",
+  "server.key-errors.workOrderSubTypeInvalid":
+    "That sub-type doesn’t belong to the work type.",
+  "server.key-errors.workOrderPlaceFixed":
+    "A work order’s asset and location can’t change.",
+  "server.key-errors.workOrderFollowUpMissing":
+    "The work order this follows up doesn’t exist.",
+  "server.key-errors.workOrderFollowUpFixed":
+    "A work order’s follow-up link can’t change.",
+  "server.key-errors.workOrderScheduleIncomplete":
+    "A schedule needs both a day and a shift, and a start time needs them too.",
+  "server.key-errors.workOrderNeedsSchedule":
+    "A scheduled work order needs a day and a shift.",
+  "server.key-errors.workOrderShiftOff": "That shift doesn’t run on that day.",
+  "server.key-errors.workOrderShiftInvalid":
+    "That shift doesn’t exist at this site.",
+  "server.key-errors.workOrderCrewInvalid":
+    "That crew doesn’t exist at this site.",
+  "server.key-errors.workOrderPersonInvalid":
+    "One of these people can’t be assigned at this site.",
+  "server.key-errors.workOrderLeadTwice":
+    "The lead can’t also be listed as an assignee.",
+  "server.key-errors.workOrderNotAssigned":
+    "This agent isn’t assigned to the work order.",
+  "server.key-errors.requestDecided": "This request was already decided.",
+  "server.key-errors.requestReasonRequired":
+    "A reject needs a reason for the requester.",
+  "server.key-errors.requestWorkOrderMissing":
+    "The work order to merge into doesn’t exist at this site.",
+  "server.key-errors.requestWorkOrderNotNew":
+    "That work order can’t take this request.",
+  "server.key-errors.requestWorkOrderLocked":
+    "The work order to merge into is closed or cancelled.",
+  "server.key-errors.relatedRequestUnavailable":
+    "A related request is no longer available.",
+  "server.key-errors.slowDown": {
+    one: "Slow down. Try again in {count} second.",
+    other: "Slow down. Try again in {count} seconds.",
+  },
 } as const satisfies Catalog;

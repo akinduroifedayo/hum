@@ -187,6 +187,9 @@ export function parsePmComplianceCycle(value: unknown): PmComplianceCycle {
     done_on: optStr(c.done_on, "cycle.done_on"),
     window_closed_on: optStr(c.window_closed_on, "cycle.window_closed_on"),
     days_after_window: optNum(c.days_after_window, "cycle.days_after_window"),
+    ...(c.imported !== undefined && {
+      imported: c.imported === null ? null : bool(c.imported, "cycle.imported"),
+    }),
     reason: optStr(c.reason, "cycle.reason"),
     by: c.by === null ? null : person(c.by),
     at: optStr(c.at, "cycle.at"),
@@ -374,6 +377,7 @@ export type PmComplianceCycleStatus =
       by: PmCompliancePerson | null;
       at: string | null;
       reason: string | null;
+      imported?: true;
     }
   | { kind: "plain"; outcome: PmCycleOutcome };
 
@@ -425,6 +429,16 @@ function statusOf(c: PmComplianceCycle): PmComplianceCycleStatus {
     case "skipped":
     case "paused":
     case "switched_off":
+      if (c.outcome === "switched_off" && c.imported === true) {
+        return {
+          kind: "act",
+          outcome: c.outcome,
+          by: null,
+          at: c.at,
+          reason: null,
+          imported: true,
+        };
+      }
       return {
         kind: "act",
         outcome: c.outcome,

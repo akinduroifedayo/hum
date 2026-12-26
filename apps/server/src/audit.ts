@@ -1,4 +1,5 @@
 import {
+  type ActorTx,
   createRecord,
   type RecordFields,
   removeRecord,
@@ -116,6 +117,7 @@ import {
 } from "./audit-default-pms.ts";
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
+import { answerOnce, type KeyRequest, savedJson } from "./key-requests.ts";
 import { readLabourSetting } from "./labour.ts";
 import { workPhotoNumber } from "./main-photo.ts";
 
@@ -146,12 +148,19 @@ export interface AuditService {
     personId: string,
     siteId: string,
     filter: AuditFilter,
+    size?: number,
   ): Promise<AuditPage | AuditError>;
-  /** A CSV at once, or a background export over the threshold. */
+  /**
+   * A CSV at once, or a background export over the threshold. `worded` puts
+   * the job in the caller's words before its answer is saved, so the same
+   * request sent again hears the same (#1456).
+   */
   startExport(
     personId: string,
     siteId: string,
     filter: AuditFilter,
+    request?: KeyRequest,
+    worded?: (job: AuditExport) => AuditExport,
   ): Promise<{ csv: string } | { job: AuditExport } | AuditError>;
   latestExport(
     personId: string,
@@ -1467,6 +1476,9 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
         integration && column === "agent_id" && words
           ? t("server.audit.integration.named", { name: words })
           : words,
+      ...(integration && column === "agent_id"
+        ? { program: "integration" }
+        : {}),
     };
   };
   const shown = (list: AuditField[]) =>
@@ -3091,7 +3103,10 @@ function requestDecision(
   if (state !== "approved" && state !== "merged" && state !== "rejected")
     return view;
   const code = row.code ?? "";
-  const name = view.actorName;
+  const name =
+    view.source === "Integration"
+      ? t("server.audit.integration.named", { name: view.actorName })
+      : view.actorName;
   const action =
     on === "request"
       ? state === "approved"
@@ -3160,7 +3175,6 @@ function toView(
       ? row.event_company_role
       : !selfSiteRole && row.self_company_role !== null;
   const actorRole = role && isRole(role) ? role : null;
-  // A rule or a file holds no role; the person behind it is `sourceBy`.
   const named = row.source_name !== null;
   const subjectTable = SUBJECT_IS_ANOTHER_RECORD.includes(row.table_name)
     ? row.subject_table
@@ -3413,7 +3427,6 @@ export function auditCsv(
   for (const e of entries) {
     const made = siteTime.format(new Date(e.madeAt));
     const received = siteTime.format(new Date(e.receivedAt));
-    // A rule or an import is named under Run; Who says who stands behind it.
     const person = e.sourceBy ?? { role: e.actorRole, company: e.companyRole };
     const role = person.role
       ? `${roleName(person.role)}${person.company ? t("server.audit.auditCsv.role") : ""}`
@@ -3638,7 +3651,7 @@ export function createAuditService({
   }
 
   return {
-    async page(personId, siteId, filter) {
+    async page(personId, siteId, filter, size = PAGE_SIZE) {
       const viewer = await readViewer(pool, personId, siteId);
       if ("error" in viewer) return viewer;
       const { table } = filter;
@@ -3656,13 +3669,13 @@ export function createAuditService({
 
       let rows: Row[];
       try {
-        rows = await readRows(pool, viewer, filter, PAGE_SIZE + 1);
+        rows = await readRows(pool, viewer, filter, size + 1);
       } catch (err) {
         if (err instanceof BadCursor) return BAD_REQUEST;
         throw err;
       }
-      const more = rows.length > PAGE_SIZE;
-      const shown = rows.slice(0, PAGE_SIZE);
+      const more = rows.length > size;
+      const shown = rows.slice(0, size);
       const names = await readNames(pool, viewer, shown);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
@@ -3692,7 +3705,7 @@ export function createAuditService({
       };
     },
 
-    async startExport(personId, siteId, input) {
+    async startExport(personId, siteId, input, request, worded = (job) => job) {
       const filter = siteFilter(input);
       if (!filter) return BAD_REQUEST;
       const viewer = await exporter(personId, siteId);
@@ -3720,7 +3733,7 @@ export function createAuditService({
         };
 
       try {
-        const id = await withActor(pool, personId, async (tx) => {
+        const start = async (tx: ActorTx) => {
           await actAs(tx, viewer.held, "exportAuditTrail");
           const made = await createRecord<RecordFields>(tx, "audit_export", {
             site_id: siteId,
@@ -3732,14 +3745,22 @@ export function createAuditService({
             ),
             entry_count: total,
           });
-          return made.id;
-        });
-        startPreparing(id);
-        const made = await pool.query<ExportRow>(
-          `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
-          [id],
+          const row = await tx.client.query<ExportRow>(
+            `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
+            [made.id],
+          );
+          return worded(toExport(row.rows[0] as ExportRow));
+        };
+        const job = await withActor(pool, personId, (tx) =>
+          answerOnce(
+            tx,
+            request,
+            () => start(tx),
+            (made) => savedJson(202, made),
+          ),
         );
-        return { job: toExport(made.rows[0] as ExportRow) };
+        startPreparing(job.id);
+        return { job };
       } catch (err) {
         // Another request started one first (audit_export_one_running).
         if ((err as { code?: string }).code !== "23505") throw err;

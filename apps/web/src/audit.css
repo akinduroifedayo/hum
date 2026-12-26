@@ -835,6 +835,9 @@ dl.audit-dismissal > div {
   line-height: 20px;
   overflow-wrap: anywhere;
 }
+.audit-rail-record > .is-mono {
+  flex-shrink: 0;
+}
 .audit-rail-section,
 .audit-rail .audit-wasnow {
   margin: 0;
@@ -1463,7 +1466,6 @@ button.audit-activity-more {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-/* A long source name wraps beside its glyph, not under it. */
 .audit-activity-meta:has(> .shell-icon) {
   display: block;
 }

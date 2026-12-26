@@ -19,7 +19,7 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  *   redline → `--signal-redline-text`, alert circle by default
  *   focus   → `--signal-focus`, info by default (In progress, Sent)
  *   neutral → `--text-secondary` (Locked, Retired)
- *   outline → `--text-primary`, its icon in `--link-fg` (Requested, Approved, Planned, Scheduled)
+ *   outline → `--text-primary`, its icon in `--link-fg` (Requested, To plan, Planned, Scheduled)
  *   ink     → `--text-primary`, its icon too (asset state)
  *
  * The Deutan rule (DESIGN.md › The Deutan Rule): a status is never colour

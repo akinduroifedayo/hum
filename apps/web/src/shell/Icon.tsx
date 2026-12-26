@@ -98,6 +98,9 @@ const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
       <path d="M5.5 4h12l-2.5 4.5 2.5 4.5h-12" />
     </>
   ),
+  "status-to-plan": (
+    <path d="M20.3 13.85A8.5 8.5 0 0 1 17.75 18.26M14.54 20.11A8.5 8.5 0 0 1 9.46 20.11M6.25 18.26A8.5 8.5 0 0 1 3.7 13.85M3.7 10.15A8.5 8.5 0 0 1 6.25 5.74M9.46 3.89A8.5 8.5 0 0 1 14.54 3.89M17.75 5.74A8.5 8.5 0 0 1 20.3 10.15" />
+  ),
   "status-approved": (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -262,7 +265,6 @@ const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
       <path d="M11 12h2" />
     </>
   ),
-  // A plug: an integration (#1462).
   "source-integration": (
     <>
       <path d="M9 3.5V8M15 3.5V8" />
@@ -270,7 +272,6 @@ const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
       <path d="M12 17v3.5" />
     </>
   ),
-  // A dot whose line forks to two dots: an automation rule (#1462).
   "source-automation": (
     <>
       <circle cx="5" cy="12" r="1.5" />

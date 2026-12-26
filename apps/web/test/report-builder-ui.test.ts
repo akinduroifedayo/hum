@@ -384,7 +384,7 @@ describe("combined records in the builder", () => {
       overlaps: [false],
       groups: [
         {
-          label: "Approved",
+          label: "To plan",
           figures: [{ value: 3, unit: { kind: "count" }, missing: 0 }],
           assets: { count: 0, rows: [] },
           work_orders: { count: 0, rows: [] },
@@ -444,7 +444,7 @@ describe("combined records in the builder", () => {
     for (const kind of ["bar", "table"] as const) {
       const html = result(now, kind);
       assert.match(html, /<dt>Work orders<\/dt><dd><strong>3<\/strong>/);
-      assert.match(html, /<th scope="row">Approved<\/th><td[^>]*>3<\/td>/);
+      assert.match(html, /<th scope="row">To plan<\/th><td[^>]*>3<\/td>/);
       assert.match(html, /<th scope="row">Sample Dana<\/th><td>0\.75<\/td>/);
       assert.match(html, /2 of 3 work orders credited/);
       assert.match(html, /No time logged: 1 work order without credit/);

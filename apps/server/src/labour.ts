@@ -264,6 +264,7 @@ export interface LabourService {
     assetId: string,
     period: CostPeriod,
     query: AssetCostLinesQuery,
+    size?: number,
   ): Promise<AssetCostLines | LabourError>;
   /** A location's cost in a period: every work order in its tree (rule 6). */
   locationCost(
@@ -1061,7 +1062,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       });
     },
 
-    async assetCostLines(personId, assetId, period, query) {
+    async assetCostLines(personId, assetId, period, query, size) {
       const siteId = await assetSite(personId, assetId);
       const found = siteId ? await at(personId, siteId) : null;
       if (!siteId || !found) return { error: "not_found" };
@@ -1198,6 +1199,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         ],
         directParts: [...directByAsset.values()],
         query,
+        size,
       });
     },
 

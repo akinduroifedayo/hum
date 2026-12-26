@@ -8,6 +8,7 @@ import {
   type ImportPreview,
   type ImportReport,
   importTotal,
+  parseAgentWithKey,
   parseAssetsView,
   parseImportBatches,
   parseImportPreview,
@@ -15,8 +16,15 @@ import {
   type Role,
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { MCP_TOOL_NAMES } from "../src/mcp.ts";
+import { MCP_READS } from "../src/mcp-reads.ts";
 import { fixtures } from "./import-fixtures/cases.ts";
-import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  callHeaders,
+  count,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 type Headers = Record<string, string>;
 type Send = Record<string, unknown>;
@@ -276,6 +284,41 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(await noise(), before);
   });
 
+  it("raises one event, the person's own, for the next ordinary edit of an imported record", async () => {
+    await run(locationFile());
+    await run(assetFile());
+    const [fan] = (await atSite("asset")).slice(-1);
+    const events = async () =>
+      (
+        await h.pool.query(
+          "SELECT * FROM hum_event WHERE site_id = $1 ORDER BY id",
+          [site],
+        )
+      ).rows;
+    assert.deepEqual(await events(), []);
+
+    const edit = await call(ada, "PATCH", `/api/assets/${fan.id}`, {
+      name: "Quench fan 2",
+    });
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    const raised = await events();
+    assert.deepEqual(
+      raised.map((e) => [e.kind, e.record_id, e.actor_person_id, e.source]),
+      [["asset_changed", fan.id, h.admin, "person"]],
+    );
+    assert.deepEqual(raised[0].changes[0].fields, {
+      name: { before: "Quench fan", after: "Quench fan 2" },
+    });
+    const entry = await h.pool.query(
+      `SELECT source, source_id, source_name FROM audit_entry
+       WHERE record_id = $1 ORDER BY id DESC LIMIT 1`,
+      [fan.id],
+    );
+    assert.deepEqual(entry.rows, [
+      { source: "person", source_id: null, source_name: null },
+    ]);
+  });
+
   it("makes ordinary records: listed, printed as QR labels and synced to a phone", async () => {
     await run(locationFile());
     await run(assetFile());
@@ -314,6 +357,55 @@ describe("importing one CSV file by hand (#1471)", () => {
     );
     assert.equal(labels.status, 200);
     assert.equal(labels.headers.get("x-hum-labels"), "1");
+  });
+
+  it("refuses the real key of an agent or integration that is Admin, HEAD included, and has no MCP tool", async () => {
+    const send = locationFile();
+    const { digest } = await preview(send);
+    const made = await run(send);
+    const saved = () =>
+      count(h.pool, "SELECT count(*) AS n FROM import_batch_row");
+    const before = await saved();
+    for (const kind of ["agent", "integration"]) {
+      const added = await call(ada, "POST", "/api/agents", {
+        kind,
+        name: `Import ${kind} ${randomUUID().slice(0, 6)}`,
+        acts_for_id: null,
+        sites: [{ site_id: site, roles: ["Admin"] }],
+        company_role: null,
+      });
+      assert.equal(added.status, 201, JSON.stringify(added.body));
+      const { key } = parseAgentWithKey(added.body).key;
+      const ask = (method: string, path: string, body?: Send) =>
+        h.app.request(`http://hum.test${path}`, {
+          method,
+          headers: callHeaders({ authorization: `Bearer ${key}` }),
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const list = await ask("GET", `/api/sites/${site}/locations`);
+      assert.equal(list.status, 200, `the ${kind}'s key works`);
+      for (const [method, path, body] of [
+        ["GET", imports()],
+        ["HEAD", imports()],
+        ["GET", `${imports()}/${made.id}`],
+        ["HEAD", `${imports()}/${made.id}`],
+        ["POST", `${imports()}/preview`, send],
+        ["POST", imports(), { ...send, id: randomUUID(), digest }],
+      ] as [string, string, Send?][]) {
+        const res = await ask(method, path, body);
+        assert.equal(res.status, 403, `${kind} ${method} ${path}`);
+        const text = await res.text();
+        if (method === "HEAD") assert.equal(text, "");
+        else assert.equal(JSON.parse(text).error, "person_only");
+      }
+    }
+    assert.equal(await saved(), before);
+    assert.deepEqual(
+      [...MCP_TOOL_NAMES, ...MCP_READS.map((read) => read.path)].filter(
+        (name) => /import/i.test(name),
+      ),
+      [],
+    );
   });
 
   it("lets only an Admin of the site in, and gives nobody else a word about it", async () => {

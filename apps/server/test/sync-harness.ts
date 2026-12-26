@@ -6,6 +6,7 @@ import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import {
+  AGENT_KEY_PREFIX,
   type CloseOutRule,
   DEFAULT_PICK_LISTS,
   type Role,
@@ -532,6 +533,17 @@ export async function startSyncHarness(
     },
   };
   return harness;
+}
+
+/** A caller's headers for a JSON call; one made with an agent's key also carries a new request ID (#1456). */
+export function callHeaders(who: Record<string, string>) {
+  return {
+    "content-type": "application/json",
+    ...(who.authorization?.includes(AGENT_KEY_PREFIX)
+      ? { "x-hum-request-id": randomUUID() }
+      : {}),
+    ...who,
+  };
 }
 
 export type SyncHarness = Awaited<ReturnType<typeof startSyncHarness>>;

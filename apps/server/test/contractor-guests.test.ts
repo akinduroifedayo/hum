@@ -434,6 +434,29 @@ describe("what a guest sees (#176)", () => {
     assert.equal(detail.body.work_order.lead_id, null);
     assert.deepEqual(detail.body.work_order.assignee_ids, [kai.id]);
     assert.deepEqual(detail.body.events, []);
+    assert.equal(detail.body.work_order.estimated_cost, null);
+
+    const costPath = `/api/work-orders/${mine}`;
+    for (const estimated_cost of [0, 438.27]) {
+      const saved = await call(as("Planner"), "PATCH", costPath, {
+        estimated_cost,
+      });
+      assert.equal(saved.status, 200);
+      const read = await call(kai.token, "GET", costPath);
+      assert.equal(read.body.work_order.estimated_cost, estimated_cost);
+    }
+    const typed = await call(kai.token, "PATCH", costPath, {
+      estimated_cost: 5,
+    });
+    assert.equal(typed.status, 404);
+    const kept = await call(kai.token, "GET", costPath);
+    assert.equal(kept.body.work_order.estimated_cost, 438.27);
+    const offered = await call(
+      kai.token,
+      "GET",
+      `${costPath}/estimated-cost-suggestion`,
+    );
+    assert.equal(offered.status, 403);
 
     for (const path of [
       `/api/work-orders/${theirs}`,

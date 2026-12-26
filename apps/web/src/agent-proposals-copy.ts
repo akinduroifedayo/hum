@@ -51,6 +51,7 @@ export const proposalsCopy = {
   basedOn: t("web.agent-proposals-copy.proposalsCopy.basedOn"),
   changed: t("web.agent-proposals-copy.proposalsCopy.changed"),
   notChanged: t("web.agent-proposals-copy.proposalsCopy.notChanged"),
+  alreadyMatches: t("web.agent-proposals-copy.proposalsCopy.alreadyMatches"),
   keepFor: (field: string) =>
     t("web.agent-proposals-copy.proposalsCopy.keepFor", { field }),
   keepNow: (value: string) =>

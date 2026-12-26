@@ -21,7 +21,7 @@ export const workOrderStatusLabels: Record<WorkOrderStatus, string> =
     requested: t(
       "session.work-order-lifecycle.workOrderStatusLabels.requested",
     ),
-    approved: t("session.work-order-lifecycle.workOrderStatusLabels.approved"),
+    approved: t("session.work-order-lifecycle.workOrderStatusLabels.to_plan"),
     planned: t("session.work-order-lifecycle.workOrderStatusLabels.planned"),
     scheduled: t(
       "session.work-order-lifecycle.workOrderStatusLabels.scheduled",

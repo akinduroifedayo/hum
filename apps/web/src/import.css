@@ -319,7 +319,6 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  scroll-padding: 64px 0 0 168px;
 }
 .import-grid {
   border-collapse: separate;
@@ -374,11 +373,16 @@
 .import-grid .is-open {
   background: var(--signal-focus-bg);
 }
+/* Clears the header. As padding on the scroller it would move the sheet when a header control takes focus. */
+.import-grid td {
+  scroll-margin-block-start: 64px;
+}
 .import-grid td:focus-visible {
   outline-offset: -2px;
   box-shadow: none;
 }
 .import-grid .is-pinned-always {
+  inset-inline-start: var(--import-pin);
   position: sticky;
   z-index: 1;
 }
@@ -386,10 +390,8 @@
   z-index: 2;
 }
 @media (min-width: 1024px) {
-  .import-scroll {
-    scroll-padding-inline-start: 352px;
-  }
   .import-grid .is-pinned-wide {
+    inset-inline-start: var(--import-pin);
     position: sticky;
     z-index: 1;
   }
@@ -636,7 +638,6 @@
   overflow-y: auto;
   list-style: none;
 }
-/* The list around it scrolls. */
 .import-dependents .import-kept {
   max-height: none;
 }
@@ -647,7 +648,9 @@
   display: none;
 }
 
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .import-narrow {
+  position: relative;
   display: grid;
   flex: 1;
   align-content: start;
@@ -675,12 +678,16 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-lg);
-  padding-block: 10px;
+  min-height: 44px;
   border-block-end: 1px solid var(--border-hairline);
 }
 .import-facts dd {
+  display: flex;
   margin: 0;
   font-variant-numeric: tabular-nums;
+}
+.import-facts button {
+  text-align: end;
 }
 .import-columns,
 .import-list {

@@ -36,7 +36,7 @@ _Avoid_: Category
 Where a work order is in its life: Requested, To plan, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change of status keeps its own date.
 
 **To plan**:
-The status of a work order that triage has accepted and a planner has not yet planned. It was named Approved until 2026-12-24; the app changes with the M6 build.
+The status of a work order that triage has accepted and a planner has not yet planned. It was named Approved until 2026-12-24.
 _Avoid_: Approved (for a work order's status; that word is for a request's state and for an approval)
 
 **Cancelled**:

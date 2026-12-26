@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { afterEach, describe, it } from "node:test";
-import type { SiteRequest } from "@hum/session";
+import type { AgentProposalRow, SiteRequest } from "@hum/session";
 import ts from "typescript";
 import type { ReviewItem } from "../src/review-model.ts";
 import { cssRules } from "./css-rules.ts";
@@ -71,6 +71,8 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { ReviewRows, ReviewSheet } = await import(
   "../src/conflicts/ReviewQueue.tsx"
 );
+const { ProposalBlock } = await import("../src/conflicts/ProposalBlock.tsx");
+const { SheetHead } = await import("../src/conflicts/SheetParts.tsx");
 const { TriagePage } = await import("../src/requests/TriagePage.tsx");
 const { triageCopy: words } = await import("../src/triage-copy.ts");
 
@@ -316,5 +318,110 @@ describe("the Inbox and requests to decide", () => {
     assert.equal(px(inbox, 1302, 260), 300);
     assert.equal(px(details, 1400), 340);
     assert.equal(px(list, 1400), 300);
+  });
+});
+
+describe("the pushed sheet's pager", () => {
+  it("keeps its arrows at the far end with or without a position", () => {
+    const head = (position?: { at: number; total: number }) =>
+      renderToStaticMarkup(
+        createElement(SheetHead, {
+          back: { onBack() {} },
+          ...(position && { position }),
+          onMove() {},
+        }),
+      );
+    assert.match(head({ at: 4, total: 8 }), /inbox-position/);
+    assert.doesNotMatch(head(), /inbox-position/);
+    for (const html of [head(), head({ at: 4, total: 8 })])
+      assert.match(html, /^<header[^>]*><button[^>]*class="inbox-back"/);
+
+    // The free space sits after Back, which both heads show.
+    const auto = cssRules(readFileSync(new URL("conflicts.css", src), "utf8"))
+      .filter((rule) =>
+        rule.declarations.some(
+          ([name, value]) =>
+            name.startsWith("margin") && value.includes("auto"),
+        ),
+      )
+      .flatMap((rule) => rule.selectors);
+    assert.ok(auto.includes(".inbox-back"));
+    assert.ok(!auto.some((selector) => selector.includes(".inbox-position")));
+  });
+});
+
+describe("a proposal with one field that still differs", () => {
+  it("says which other fields already match and which never changed", () => {
+    const row = (
+      field: AgentProposalRow["field"],
+      [base, now, proposed]: (string | number | null)[],
+      changed_since: AgentProposalRow["changed_since"] = null,
+    ) => ({
+      field,
+      base: { value: base ?? null, names: [] },
+      now: { value: now ?? null, names: [] },
+      proposed: { value: proposed ?? null, names: [] },
+      changed_since,
+      saved: null,
+      outcome: null,
+    });
+    const at = "2026-12-09T08:12:00.000Z";
+    const html: string = renderToStaticMarkup(
+      createElement(ProposalBlock, {
+        view: {
+          id: "00000000-0000-4000-8000-0000000000a1",
+          kind: "change",
+          site_id: "00000000-0000-4000-8000-000000000d02",
+          agent: {
+            id: "00000000-0000-4000-8000-0000000000b1",
+            name: "Plant Copilot",
+            acting_role: "Planner",
+            acting_company: false,
+            site_code: "D02",
+            key_ending: "7Q2m",
+            key_revoked_at: null,
+          },
+          record: null,
+          place: null,
+          rows: [
+            row("title", ["Check oil", "Inspect oil", "Replace oil"], {
+              by_name: "Sam Kim",
+              at,
+            }),
+            row("description", [null, null, "Drain it first"]),
+            row("estimated_hours", [2, 3.5, 3.5]),
+          ],
+          reason: "The oil is dark.",
+          sources: [],
+          cited: false,
+          created_at: at,
+          may_decide: true,
+          needs: { roles: ["Planner"], site_code: "D02" },
+          waits_for: { names: [], more: 0 },
+          state: "waiting",
+          final: false,
+          decided: null,
+          undo_until: null,
+          reject_reason: null,
+          closed_as: null,
+          seen: {},
+          urgency: null,
+        },
+        online: true,
+        offlineSince: "",
+        timeZone: "UTC",
+        busy: false,
+        options: null,
+        async onConfirm() {},
+        async onReject() {},
+        onOpenSource() {},
+      }),
+    );
+    const [, title, description, estimate] = html.split("ap-tr-group");
+    assert.ok(title && description && estimate);
+    assert.match(title, /For Title keep/);
+    assert.match(description, /Not changed since the proposal/);
+    assert.match(estimate, /Already matches the proposal/);
+    assert.doesNotMatch(estimate, /Not changed|keep:/);
   });
 });

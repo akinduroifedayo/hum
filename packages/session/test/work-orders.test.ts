@@ -28,6 +28,7 @@ import {
   applyWorkOrderCommands,
   assetWork,
   assetWorkScope,
+  estimatedCostText,
   estimateProblem,
   estimateValue,
   eventKindOf,
@@ -802,5 +803,28 @@ describe("late entries on work orders (WO rule 18)", () => {
     assert.deepEqual(wasNowOf(entry), [
       { field: "Priority", was: "Priority 3", now: "Priority 1" },
     ]);
+  });
+});
+
+describe("an estimated cost as money (#1469)", () => {
+  it("shows every saved cent in any site currency, and no cents on a whole amount", () => {
+    const shown = (currency: string, amounts: number[]) =>
+      amounts.map((amount) =>
+        estimatedCostText(currency, amount).replace(/[^\d.,]/g, ""),
+      );
+    assert.deepEqual(shown("USD", [438.27, 438.5, 4850, 0, 9_999_999_999.99]), [
+      "438.27",
+      "438.50",
+      "4,850",
+      "0",
+      "9,999,999,999.99",
+    ]);
+    assert.deepEqual(shown("JPY", [438.27, 438.5, 4850, 0]), [
+      "438.27",
+      "438.5",
+      "4,850",
+      "0",
+    ]);
+    assert.deepEqual(shown("KWD", [438.27, 4850]), ["438.270", "4,850"]);
   });
 });

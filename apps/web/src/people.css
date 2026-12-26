@@ -883,8 +883,6 @@
   margin: 0 var(--filter-gutter) var(--space-sm);
 }
 
-/* Each tab takes the room its words need. In the narrow tray only the long
-   one, `Agents & integrations`, goes to two lines. */
 .people-tabs button {
   flex: 1 0 auto;
 }

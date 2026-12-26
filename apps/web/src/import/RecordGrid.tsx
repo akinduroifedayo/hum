@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -7,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { moveCell, windowOf } from "../import-model.ts";
+import { moveCell, revealShift, tabLineOf, windowOf } from "../import-model.ts";
 
 const ROW = 40;
 const HEAD = 64;
@@ -22,6 +23,30 @@ export interface GridColumn {
   cell: (line: number) => ReactNode;
   /** The whole value, for a cell too narrow to show it. */
   title?: (line: number) => string | undefined;
+}
+
+/** A pinned head, which the stylesheet draws above the others, as wide screens pin one more. */
+const isPinned = (head: Element) => getComputedStyle(head).zIndex === "2";
+
+/**
+ * Scrolls sideways until a cell or its control stands clear of the pinned
+ * columns. A browser counts what is behind them as in view.
+ */
+function reveal(scroller: HTMLElement, target: HTMLElement) {
+  const cell = target.closest("td") ?? target.closest("th");
+  if (!cell) return;
+  const heads = [...scroller.querySelectorAll("thead th")];
+  const own = heads[cell.cellIndex];
+  if (!own || isPinned(own)) return;
+  const start = scroller.getBoundingClientRect().left + scroller.clientLeft;
+  const pinned = heads
+    .filter(isPinned)
+    .map((head) => head.getBoundingClientRect().right);
+  scroller.scrollLeft += revealShift(
+    cell.getBoundingClientRect(),
+    target.getBoundingClientRect(),
+    { left: Math.max(start, ...pinned), right: start + scroller.clientWidth },
+  );
 }
 
 /**
@@ -43,6 +68,7 @@ export function RecordGrid({
   const [view, setView] = useState({ top: 0, height: 800 });
   const [active, setActive] = useState({ line: 0, column: 0 });
   const moving = useRef(false);
+  const pressed = useRef<Node | null>(null);
 
   const measure = useCallback(() => {
     const el = scroller.current;
@@ -62,6 +88,8 @@ export function RecordGrid({
     line: Math.min(active.line, Math.max(0, lines - 1)),
     column: Math.min(active.column, columns.length - 1),
   };
+
+  const tabLine = tabLineOf(at.line, view.top, { from, to }, ROW);
 
   // The cell an arrow key moved to takes focus once it is drawn.
   useLayoutEffect(() => {
@@ -98,10 +126,17 @@ export function RecordGrid({
     setActive({ line, column });
   };
 
+  // What a pointer presses is already in sight, and scrolling would close the list it opens.
+  const onAnyFocus = ({ target }: FocusEvent<HTMLElement>) => {
+    const byPointer = target.contains(pressed.current);
+    pressed.current = null;
+    if (!byPointer && scroller.current) reveal(scroller.current, target);
+  };
+
   let left = 0;
   const places = columns.map(({ width, pinned }) => {
     if (!pinned) return undefined;
-    const style = { insetInlineStart: left };
+    const style = { "--import-pin": `${left}px` } as CSSProperties;
     left += width;
     return style;
   });
@@ -110,7 +145,18 @@ export function RecordGrid({
     undefined;
 
   return (
-    <div ref={scroller} className="import-scroll" onScroll={measure}>
+    <div
+      ref={scroller}
+      className="import-scroll"
+      onScroll={measure}
+      onPointerDownCapture={(event) => {
+        pressed.current = event.target as Node;
+      }}
+      onKeyDownCapture={() => {
+        pressed.current = null;
+      }}
+      onFocusCapture={onAnyFocus}
+    >
       {/* biome-ignore lint/a11y/useSemanticElements: a table whose cells take the arrow keys is a grid */}
       <table
         className="import-grid"
@@ -150,7 +196,7 @@ export function RecordGrid({
                 <td
                   key={column.key}
                   data-cell={`${line}:${i}`}
-                  tabIndex={line === at.line && i === at.column ? 0 : -1}
+                  tabIndex={line === tabLine && i === at.column ? 0 : -1}
                   className={nameOf(column)}
                   style={places[i]}
                   title={column.title?.(line)}

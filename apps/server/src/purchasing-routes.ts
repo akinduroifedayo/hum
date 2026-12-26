@@ -6,6 +6,7 @@ import {
   type PurchaseOrderEdit,
 } from "@hum/session";
 import type { Context } from "hono";
+import { ownPage } from "./key-pages.ts";
 import { type PurchasingService, purchaseErrorStatus } from "./purchasing.ts";
 import type { RouteGate, SiteAuth } from "./route-gate.ts";
 
@@ -403,10 +404,13 @@ export function mountPurchasingRoutes(
   gate.get(
     root,
     handler(async (c, person, site) => {
-      const before = c.req.query("before");
+      const {
+        query: { before },
+        limit,
+      } = ownPage(c, "before");
       const cursor = uuid(before);
       if (before !== undefined && !cursor) return bad(c);
-      return send(c, await service.list(person, site, cursor));
+      return send(c, await service.list(person, site, cursor, limit));
     }),
   );
 
@@ -485,7 +489,16 @@ export function mountPurchasingRoutes(
     handler(async (c, person, site) => {
       const search = c.req.query("search")?.trim() ?? "";
       if (search.length > 200) return bad(c);
-      return send(c, await service.receivableOrders(person, site, search));
+      // The search picker stops at 50. Key pages need the entire matching list.
+      return send(
+        c,
+        await service.receivableOrders(
+          person,
+          site,
+          search,
+          c.get("permit").agent ? null : 50,
+        ),
+      );
     }),
   );
 

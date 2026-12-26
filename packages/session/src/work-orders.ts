@@ -57,7 +57,6 @@ import {
 import {
   applyReadiness,
   isReady,
-  permitBlocksStart,
   type ReadinessCheck,
   type ReadinessCommand,
   readinessCommandProblem,
@@ -65,6 +64,7 @@ import {
   readinessWithBoughtServices,
   readinessWithPartsStock,
 } from "./work-order-readiness.ts";
+import { checkWorkOrderStart } from "./work-order-start.ts";
 import {
   type HoldCommand,
   type HoldReason,
@@ -129,6 +129,8 @@ export interface WorkOrder extends WorkOrderPlan {
   sub_type_id: string | null;
   description: string | null;
   estimated_hours: number | null;
+  /** A typed amount in the site currency. Older records may omit the field. */
+  estimated_cost?: number | null;
   /** People the work needs, whoever is assigned (#1251). */
   planned_headcount?: number | null;
   /** A planner's labour hours, in place of duration × crew size (#1251). */
@@ -221,7 +223,8 @@ export const labourPlanFields = [
 ] as const;
 export type LabourPlanField = (typeof labourPlanFields)[number];
 export type WorkOrderChanges = Partial<
-  Pick<NewWorkOrder, EditableWorkOrderField | LabourPlanField>
+  Pick<NewWorkOrder, EditableWorkOrderField | LabourPlanField> &
+    Pick<WorkOrder, "estimated_cost">
 >;
 
 export type WorkOrderEventKind =
@@ -365,6 +368,7 @@ export type WorkOrderField =
   | "title"
   | "description"
   | "estimated_hours"
+  | "estimated_cost"
   | LabourPlanField
   | "reason"
   | "note"
@@ -379,6 +383,7 @@ export type WorkOrderProblem =
   | "too_long"
   | "not_hours"
   | "not_headcount"
+  | "not_estimated_cost"
   | "part_name_blank"
   | "quantity"
   | "too_many_parts"
@@ -472,6 +477,31 @@ export function hoursText(hours: number): string {
   return `${Number(hours.toFixed(2))} h`;
 }
 
+/** A nonnegative site-currency amount at the work order's two-decimal precision. */
+export function validEstimatedCost(amount: number): boolean {
+  return (
+    amount >= 0 &&
+    amount < 10_000_000_000 &&
+    Math.round(amount * 100) / 100 === amount
+  );
+}
+
+/** `$4,850`, or `$438.27` when the figure has cents: also where the currency has none (`¥438.27`). */
+export function estimatedCostText(currency: string, amount: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 4,
+    trailingZeroDisplay: "stripIfInteger",
+  }).format(amount);
+}
+
+export interface EstimatedCostSuggestion {
+  amount: number | null;
+  reserved_parts: number;
+  unpriced_parts: number;
+}
+
 export function workOrderFieldsProblem(
   fields: WorkOrderChanges,
 ): { field: WorkOrderField; problem: WorkOrderProblem } | null {
@@ -487,6 +517,11 @@ export function workOrderFieldsProblem(
     const problem = hoursProblem(fields.estimated_hours);
     if (problem) return { field: "estimated_hours", problem };
   }
+  if (
+    fields.estimated_cost != null &&
+    !validEstimatedCost(fields.estimated_cost)
+  )
+    return { field: "estimated_cost", problem: "not_estimated_cost" };
   if (fields.planned_headcount !== undefined) {
     const problem = headcountProblem(fields.planned_headcount);
     if (problem) return { field: "planned_headcount", problem };
@@ -671,6 +706,9 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     sub_type_id: id(row.sub_type_id),
     description: text(row.description),
     estimated_hours: hours(row.estimated_hours),
+    ...("estimated_cost" in row && {
+      estimated_cost: hours(row.estimated_cost),
+    }),
     status: row.status,
     status_since: since,
     urgency: row.urgency,
@@ -1367,8 +1405,12 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
   actor: WorkOrderActor,
   targets: TargetFinish,
   holdContext: QueuedHoldContext = { reasons: [], holds: [], personId: "" },
+  startedOrders: ReadonlySet<string> = new Set(),
 ): { orders: W[]; events: WorkOrderEvent[]; holds: WorkOrderHold[] } {
   const byId = new Map(orders.map((w) => [w.id, { ...w }]));
+  const started = new Set(startedOrders);
+  for (const order of orders)
+    if (order.status === "in_progress") started.add(order.id);
   const events: WorkOrderEvent[] = [];
   const holds = holdContext.holds.map((h) => ({ ...h }));
   const openHoldOf = (id: string) =>
@@ -1472,6 +1514,13 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     if (command.kind === "resume" || command.kind === "undo_hold") {
       const hold = openHoldOf(order.id);
       if (order.status !== "on_hold" || hold?.id !== command.hold_id) continue;
+      const start = checkWorkOrderStart({
+        from: order.status,
+        to: hold.from_status,
+        hasStarted: started.has(order.id) || hold.from_status === "in_progress",
+        readiness: order.readiness,
+      });
+      if ("error" in start) continue;
       endHold(hold, command.kind === "resume" ? "resumed" : "undone", at);
       events.push({
         ...event,
@@ -1481,14 +1530,20 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
         reason: null,
       });
       order.status = hold.from_status;
+      if (order.status === "in_progress") started.add(order.id);
       order.status_since = at;
       continue;
     }
     if (order.status !== command.from) continue;
     const to = nextStatus(order.status, command.kind)?.to;
     if (!to) continue;
-    if (command.kind === "start" && permitBlocksStart(order.readiness))
-      continue;
+    const start = checkWorkOrderStart({
+      from: order.status,
+      to,
+      hasStarted: started.has(order.id),
+      readiness: order.readiness,
+    });
+    if ("error" in start) continue;
     events.push({
       ...event,
       kind: eventKindOf(order.status, to),
@@ -1499,6 +1554,7 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     const held = to === "cancelled" ? openHoldOf(order.id) : undefined;
     if (held) endHold(held, "cancelled", at);
     order.status = to;
+    if (order.status === "in_progress") started.add(order.id);
     order.status_since = at;
     if (command.from === "scheduled" && to === "planned")
       Object.assign(order, unscheduled);

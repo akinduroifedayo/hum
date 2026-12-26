@@ -232,22 +232,23 @@ async function liveActor(
   db: PurchaseDb,
   personId: string,
   siteId: string,
-  write = false,
+  lock = false,
+  write = lock,
 ) {
   // i18n-ignore: SQL row lock clause
-  const lockClause = write ? "FOR SHARE OF s, p" : "";
+  const lockClause = lock ? "FOR SHARE OF s, p" : "";
   const site = (
     await db.query<{ currency: string; time_zone: string }>(
       `SELECT s.currency, s.time_zone FROM site s
      JOIN person p ON p.id = $1 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
      WHERE s.id = $2 AND ${siteVisibleTo("$1")}
-       AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
+       AND (NOT $3::boolean OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id))
      ${lockClause}`,
-      [personId, siteId],
+      [personId, siteId, write],
     )
   ).rows[0];
   if (!site) return null;
-  if (write) {
+  if (lock) {
     await db.query(
       `SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2
        AND deleted_at IS NULL FOR SHARE`,
@@ -1241,7 +1242,7 @@ export function createPurchasingService({
         // serialize transitions, including the move from demand to outstanding stock.
         await lockPurchasing(tx, site, write);
         const actor = requirePurchase(
-          await liveActor(tx.client, person, site, true),
+          await liveActor(tx.client, person, site, true, write),
           "not_found",
         );
         if (write) {
@@ -1816,7 +1817,7 @@ export function createPurchasingService({
       });
     },
 
-    list(person: string, site: string, before: string | null) {
+    list(person: string, site: string, before: string | null, size = 50) {
       return transact(person, site, false, async (tx, actor) => {
         authority(actor, "read", null);
         if (before !== null) {
@@ -1839,21 +1840,21 @@ export function createPurchasingService({
               `SELECT q.* FROM purchase_request q
              WHERE q.site_id = $1 AND ($2::uuid IS NULL OR (q.created_at, q.id) <
                (SELECT created_at, id FROM purchase_request WHERE site_id = $1 AND id = $2))
-             ORDER BY q.created_at DESC, q.id DESC LIMIT 50`,
-              [site, cursor],
+             ORDER BY q.created_at DESC, q.id DESC LIMIT $3`,
+              [site, cursor, size],
             )
           ).rows;
           for (const row of rows) {
             const order = (await getOrder(tx.client, site, row.id)) ?? null;
             if (!policy.authorize(actor, "read", subjectOf(row, order)))
               continue;
-            if (requests.length === 50) {
+            if (requests.length === size) {
               hasMore = true;
               break;
             }
             requests.push(await viewFor(tx.client, actor, row, order, true));
           }
-          if (hasMore || rows.length < 50) break;
+          if (hasMore || rows.length < size) break;
           cursor = rows.at(-1)?.id ?? null;
         }
         return {
@@ -2427,7 +2428,12 @@ export function createPurchasingService({
       return { receipt: result.receipts[0] };
     },
 
-    receivableOrders(person: string, site: string, search: string) {
+    receivableOrders(
+      person: string,
+      site: string,
+      search: string,
+      limit: number | null = 50,
+    ) {
       return transact(person, site, false, async ({ client }, actor) => {
         requirePurchase(
           actor.held.site.some((role) => can(role, PURCHASE_ACTIONS.receive)),
@@ -2476,7 +2482,7 @@ export function createPurchasingService({
             vendor: row.vendor,
             due: row.due,
           });
-          if (orders.length === 50) break;
+          if (orders.length === limit) break;
         }
         return { orders };
       });

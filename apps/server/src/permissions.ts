@@ -47,6 +47,10 @@ export type RouteRule =
   | { kind: "endedGuest"; why: string };
 
 const health = { kind: "public", why: "health check, no data" } as const;
+const apiDocs = {
+  kind: "public",
+  why: "the API reference built from the code, no data",
+} as const;
 const firstRun = {
   kind: "public",
   why: "first run, refused once the organisation exists",
@@ -294,6 +298,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/home-start": read,
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
+  "GET /api/sites/:siteId/reports/:id/numbers": read,
   "PUT /api/sites/:siteId/reports/:id": read,
   "GET /api/sites/:siteId/reports/:id/views": read,
   "PUT /api/sites/:siteId/reports/:id/views/:viewId": read,
@@ -394,6 +399,8 @@ export const ROUTE_RULES = {
   },
   "GET /health": health,
   "GET /api/health": health,
+  "GET /api/docs": apiDocs,
+  "GET /api/openapi.json": apiDocs,
   "GET /api/comments": { ...readAssigned, requestOwner: true },
   "POST /api/comments": {
     kind: "action",
@@ -452,6 +459,7 @@ export const ROUTE_RULES = {
   "GET /api/links/:token": link,
   "POST /api/links/:token": link,
   "GET /api/sites/:siteId/locations": read,
+  "GET /api/sites/:siteId/locations/:id": read,
   "POST /api/sites/:siteId/locations": masterData,
   "PATCH /api/locations/:id": masterData,
   "GET /api/sites/:siteId/asset-types": read,
@@ -561,6 +569,8 @@ export const ROUTE_RULES = {
     why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, issue 170)",
   },
   "GET /api/work-orders/:id": readAssigned,
+  "GET /api/work-orders/:id/similar-fixes": readAssigned,
+  "GET /api/work-orders/:id/estimated-cost-suggestion": read,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
     action: "assignGuestBinCount",
@@ -892,6 +902,7 @@ export const ROUTE_RULES = {
   "PUT /api/public/requests/:token/photos/:id/parts/:index": requestLink,
   "GET /api/public/requests/:token/photos/:id/content": requestLink,
   "GET /api/sites/:siteId/requests": { ...read, requestOwner: true },
+  "GET /api/sites/:siteId/requests/:id": { ...read, requestOwner: true },
   "GET /api/sites/:siteId/my-requests": ownRequests,
   "GET /api/sites/:siteId/my-requests/labels": ownRequests,
   // The spec has no row; DESIGN.md shows a requester's email to an Admin only.

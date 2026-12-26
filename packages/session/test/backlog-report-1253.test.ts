@@ -303,7 +303,7 @@ describe("Backlog presentations", () => {
       ]),
       [
         ["priority", "P1"],
-        ["status", "Approved"],
+        ["status", "To plan"],
         ["labour", "3 h"],
         ["asset", "AST-0001 Filler F-1"],
         ["location", "Packaging › Line 3"],

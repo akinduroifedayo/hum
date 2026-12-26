@@ -230,6 +230,30 @@ export function windowOf(
   return { from: Math.min(from, to), to };
 }
 
+interface Span {
+  left: number;
+  right: number;
+}
+
+/** How far to scroll sideways so a cell shows whole, or at least its control. */
+export function revealShift(cell: Span, control: Span, view: Span): number {
+  const fits = cell.right - cell.left <= view.right - view.left;
+  const { left, right } = fits ? cell : control;
+  if (left < view.left) return left - view.left;
+  return Math.max(0, Math.min(right - view.right, left - view.left));
+}
+
+/** The line Tab reaches: the active one, or the first in view once that isn't drawn. */
+export function tabLineOf(
+  active: number,
+  scrollTop: number,
+  drawn: { from: number; to: number },
+  rowHeight = 40,
+): number {
+  if (active >= drawn.from && active < drawn.to) return active;
+  return Math.min(Math.ceil(scrollTop / rowHeight), drawn.to - 1);
+}
+
 /** Where an arrow key goes from a cell; null when the key doesn't move. */
 export function moveCell(
   at: { line: number; column: number },
