@@ -1642,26 +1642,70 @@ export const server = {
     "An approval rule asked for approval on {day}, {time}.",
   "server.approvalBrief.fromRequest": "The work came from a request.",
   "server.approvalBrief.fromPm": "The work came from a PM.",
-  "server.approvalBrief.similarOnAsset": {
-    one: "There is {count} similar past work order, {here} on this asset.",
-    other: "There are {count} similar past work orders, {here} on this asset.",
+  "server.approvalBrief.listedAllHere": {
+    one: "Hum lists {count} similar past work order, on this asset.",
+    other: "Hum lists {count} similar past work orders, all on this asset.",
   },
-  "server.approvalBrief.similarAtLocation": {
-    one: "There is {count} similar past work order at this location.",
-    other: "There are {count} similar past work orders at this location.",
+  "server.approvalBrief.listedSomeHere":
+    "Hum lists {count} similar past work orders, {here} of them on this asset.",
+  "server.approvalBrief.listedNoneHere": {
+    one: "Hum lists {count} similar past work order, on another asset of the same type.",
+    other:
+      "Hum lists {count} similar past work orders, each on another asset of the same type.",
   },
-  "server.approvalBrief.timeOne":
-    "{count} of {of} similar work orders took {time}.",
-  "server.approvalBrief.timeRange":
-    "{count} of {of} similar work orders took {least} to {most}.",
-  "server.approvalBrief.costOne":
-    "{count} of {of} similar work orders cost {cost}.",
-  "server.approvalBrief.costRange":
-    "{count} of {of} similar work orders cost {least} to {most}.",
-  "server.approvalBrief.costOneExcludingLabour":
-    "{count} of {of} similar work orders cost {cost}, excluding labour.",
-  "server.approvalBrief.costRangeExcludingLabour":
-    "{count} of {of} similar work orders cost {least} to {most}, excluding labour.",
+  "server.approvalBrief.listedAtLocation": {
+    one: "Hum lists {count} similar past work order at this location.",
+    other: "Hum lists {count} similar past work orders at this location.",
+  },
+  "server.approvalBrief.time.all.same": {
+    one: "The similar work order took {low}.",
+    other: "All {count} similar work orders took {low} each.",
+  },
+  "server.approvalBrief.time.all.range":
+    "All {count} similar work orders took {low} to {high}.",
+  "server.approvalBrief.time.both.same":
+    "Both similar work orders took {low} each.",
+  "server.approvalBrief.time.both.range":
+    "Both similar work orders took {low} to {high}.",
+  "server.approvalBrief.time.some.same": {
+    one: "{count} of {of} similar work orders took {low}.",
+    other: "{count} of {of} similar work orders took {low} each.",
+  },
+  "server.approvalBrief.time.some.range":
+    "{count} of {of} similar work orders took {low} to {high}.",
+  "server.approvalBrief.cost.all.same": {
+    one: "The similar work order cost {low}.",
+    other: "All {count} similar work orders cost {low} each.",
+  },
+  "server.approvalBrief.cost.all.range":
+    "All {count} similar work orders cost {low} to {high}.",
+  "server.approvalBrief.cost.both.same":
+    "Both similar work orders cost {low} each.",
+  "server.approvalBrief.cost.both.range":
+    "Both similar work orders cost {low} to {high}.",
+  "server.approvalBrief.cost.some.same": {
+    one: "{count} of {of} similar work orders cost {low}.",
+    other: "{count} of {of} similar work orders cost {low} each.",
+  },
+  "server.approvalBrief.cost.some.range":
+    "{count} of {of} similar work orders cost {low} to {high}.",
+  "server.approvalBrief.costNoLabour.all.same": {
+    one: "The similar work order cost {low}, excluding labour.",
+    other: "All {count} similar work orders cost {low} each, excluding labour.",
+  },
+  "server.approvalBrief.costNoLabour.all.range":
+    "All {count} similar work orders cost {low} to {high}, excluding labour.",
+  "server.approvalBrief.costNoLabour.both.same":
+    "Both similar work orders cost {low} each, excluding labour.",
+  "server.approvalBrief.costNoLabour.both.range":
+    "Both similar work orders cost {low} to {high}, excluding labour.",
+  "server.approvalBrief.costNoLabour.some.same": {
+    one: "{count} of {of} similar work orders cost {low}, excluding labour.",
+    other:
+      "{count} of {of} similar work orders cost {low} each, excluding labour.",
+  },
+  "server.approvalBrief.costNoLabour.some.range":
+    "{count} of {of} similar work orders cost {low} to {high}, excluding labour.",
   "server.approvalBrief.priceMissing":
     "Some prices are missing, so the cost may be higher.",
   "server.approvalBrief.minutes": "{minutes} min",

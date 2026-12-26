@@ -57,6 +57,19 @@ function duration(ms: number): string {
     : t("server.approvalBrief.hoursMinutes", { hours, minutes });
 }
 
+/** What `count` of the `of` listed work orders took or cost, from `low` to `high`. */
+function spread(
+  what: "time" | "cost" | "costNoLabour",
+  words: { count: number; of: number; low: string; high: string },
+): string {
+  const { count, of, low, high } = words;
+  const who = count < of ? "some" : of === 2 ? "both" : "all";
+  return t(
+    `server.approvalBrief.${what}.${who}.${low === high ? "same" : "range"}`,
+    words,
+  );
+}
+
 /** The approval's own facts and its reader's similar work, worded in their language. */
 export function factsOf(seen: SeenApproval): Fact[] {
   const { item, similar, request, pm, time_zone } = seen;
@@ -124,28 +137,27 @@ export function factsOf(seen: SeenApproval): Fact[] {
     "similar",
     "similar_work",
     item.asset
-      ? t("server.approvalBrief.similarOnAsset", { count: of, here })
-      : t("server.approvalBrief.similarAtLocation", { count: of }),
+      ? here === of
+        ? t("server.approvalBrief.listedAllHere", { count: of })
+        : here > 0
+          ? t("server.approvalBrief.listedSomeHere", { count: of, here })
+          : t("server.approvalBrief.listedNoneHere", { count: of })
+      : t("server.approvalBrief.listedAtLocation", { count: of }),
     similar.map((fix) => fix.source),
   );
   const timed = similar.flatMap(({ worked_ms, source }) =>
     worked_ms === null ? [] : [{ worked_ms, source }],
   );
   if (timed.length > 0) {
-    const count = timed.length;
-    const short = duration(least(timed, (fix) => fix.worked_ms).worked_ms);
-    const long = duration(least(timed, (fix) => -fix.worked_ms).worked_ms);
     add(
       "similar",
       "similar_time",
-      short === long
-        ? t("server.approvalBrief.timeOne", { count, of, time: short })
-        : t("server.approvalBrief.timeRange", {
-            count,
-            of,
-            least: short,
-            most: long,
-          }),
+      spread("time", {
+        count: timed.length,
+        of,
+        low: duration(least(timed, (fix) => fix.worked_ms).worked_ms),
+        high: duration(least(timed, (fix) => -fix.worked_ms).worked_ms),
+      }),
       timed.map((fix) => fix.source),
     );
   }
@@ -154,23 +166,15 @@ export function factsOf(seen: SeenApproval): Fact[] {
   );
   const [first] = priced;
   if (first) {
-    const count = priced.length;
-    const low = money(first.currency, least(priced, (fix) => fix.total).total);
-    const high = money(
-      first.currency,
-      least(priced, (fix) => -fix.total).total,
+    const said = spread(
+      priced.some((fix) => fix.excludes_labour) ? "costNoLabour" : "cost",
+      {
+        count: priced.length,
+        of,
+        low: money(first.currency, least(priced, (fix) => fix.total).total),
+        high: money(first.currency, least(priced, (fix) => -fix.total).total),
+      },
     );
-    const one = { count, of, cost: low };
-    const range = { count, of, least: low, most: high };
-    const labourLeftOut = priced.some((fix) => fix.excludes_labour);
-    const said =
-      low === high
-        ? labourLeftOut
-          ? t("server.approvalBrief.costOneExcludingLabour", one)
-          : t("server.approvalBrief.costOne", one)
-        : labourLeftOut
-          ? t("server.approvalBrief.costRangeExcludingLabour", range)
-          : t("server.approvalBrief.costRange", range);
     add(
       "similar",
       "similar_cost",

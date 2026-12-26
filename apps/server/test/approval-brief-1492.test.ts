@@ -179,13 +179,13 @@ describe("the brief from a provider's answer", () => {
       {
         part: "similar",
         fact: "similar_cost",
-        text: "3 of 3 similar work orders cost €9.50 to €120.50.",
+        text: "All 3 similar work orders cost €9.50 to €120.50.",
         sources: three,
       },
       {
         part: "similar",
         fact: "similar_time",
-        text: "3 of 3 similar work orders took 9 min to 2 h.",
+        text: "All 3 similar work orders took 9 min to 2 h.",
         sources: three,
       },
     ]);
@@ -202,31 +202,88 @@ describe("the brief from a provider's answer", () => {
         ["An approval rule asked for approval on 22 Dec 2026, 08:05.", asked],
         ["The work came from a PM.", pm],
         [
-          "There are 3 similar past work orders, 3 on this asset.",
+          "Hum lists 3 similar past work orders, all on this asset.",
           similar(9).source,
         ],
       ],
     );
   });
 
-  it("says one time or cost once, and one work order as one", () => {
-    const one = { similar: [similar(95)] };
-    assert.deepEqual(
-      ["similar_work", "similar_time", "similar_cost"].map(
-        (fact) => lineFor(fact, one)?.text,
-      ),
-      [
-        "There is 1 similar past work order, 1 on this asset.",
-        "1 of 1 similar work orders took 1 h 35 min.",
-        "1 of 1 similar work orders cost €95.50.",
-      ],
-    );
-    const item = { ...waiting, asset: null };
-    assert.equal(
-      lineFor("similar_work", { ...one, item })?.text,
-      "There is 1 similar past work order at this location.",
-    );
-  });
+  const elsewhere = { other_asset: { code: null, name: TYPED } };
+  const nowhere = { ...waiting, asset: null };
+  for (const [item, others, text] of [
+    [waiting, [{}], "1 similar past work order, on this asset."],
+    [waiting, [{}, {}], "2 similar past work orders, all on this asset."],
+    [
+      waiting,
+      [{}, elsewhere, elsewhere],
+      "3 similar past work orders, 1 of them on this asset.",
+    ],
+    [
+      waiting,
+      [elsewhere],
+      "1 similar past work order, on another asset of the same type.",
+    ],
+    [
+      waiting,
+      [elsewhere, elsewhere],
+      "2 similar past work orders, each on another asset of the same type.",
+    ],
+    [nowhere, [{}], "1 similar past work order at this location."],
+    [nowhere, [{}, {}], "2 similar past work orders at this location."],
+  ] as const)
+    it(`says where similar work was: ${text}`, () => {
+      const list = others.map((over, n) => similar(n + 1, over));
+      assert.equal(
+        lineFor("similar_work", { item, similar: list })?.text,
+        `Hum lists ${text}`,
+      );
+    });
+
+  for (const [minutes, text] of [
+    [[95], "The similar work order took 1 h 35 min."],
+    [[40, 40], "Both similar work orders took 40 min each."],
+    [[40, 90, 60], "All 3 similar work orders took 40 min to 1 h 30 min."],
+    [[40, null, null], "1 of 3 similar work orders took 40 min."],
+    [[40, null, 40], "2 of 3 similar work orders took 40 min each."],
+    [[40, null, 90], "2 of 3 similar work orders took 40 min to 1 h 30 min."],
+  ] as const)
+    it(`says how long it took: ${text}`, () => {
+      const list = minutes.map((at, n) =>
+        similar(n + 1, { worked_ms: at && at * 60_000 }),
+      );
+      assert.equal(lineFor("similar_time", { similar: list })?.text, text);
+    });
+
+  for (const [totals, text] of [
+    [["85.00"], "The similar work order cost €85"],
+    [["85.00", "85.00"], "Both similar work orders cost €85 each"],
+    [["40.00", "9.50", "85.00"], "All 3 similar work orders cost €9.50 to €85"],
+    [["85.00", null], "1 of 2 similar work orders cost €85"],
+    [["85.00", null, "85.00"], "2 of 3 similar work orders cost €85 each"],
+    [["85.00", null, "40.00"], "2 of 3 similar work orders cost €40 to €85"],
+  ] as const)
+    it(`says what it cost, with what that leaves out: ${text}`, () => {
+      const said = (over: Partial<EvidenceCost>) =>
+        lineFor("similar_cost", {
+          similar: totals.map((total, n) =>
+            similar(n + 1, { cost: cost(total, over) }),
+          ),
+        })?.text;
+      const missing = "Some prices are missing, so the cost may be higher.";
+      assert.deepEqual(
+        [
+          said({}),
+          said({ excludes_labour: true }),
+          said({ excludes_labour: true, unpriced: ["parts"] }),
+        ],
+        [
+          `${text}.`,
+          `${text}, excluding labour.`,
+          `${text}, excluding labour. ${missing}`,
+        ],
+      );
+    });
 
   it("holds no words a person typed, whatever is chosen", () => {
     for (const fact of Object.keys(briefRequest(facts()))) {
@@ -252,7 +309,7 @@ describe("the brief from a provider's answer", () => {
         {
           part: "similar",
           fact: "similar_work",
-          text: "There are 2 similar past work orders, 1 on this asset.",
+          text: "Hum lists 2 similar past work orders, 1 of them on this asset.",
           sources: [similar(1).source, similar(2).source],
         },
         {
@@ -277,7 +334,7 @@ describe("the brief from a provider's answer", () => {
     const over = { similar: [similar(1, { cost: cost("0.00") })] };
     assert.equal(
       lineFor("similar_cost", over)?.text,
-      "1 of 1 similar work orders cost €0.",
+      "The similar work order cost €0.",
     );
   });
 

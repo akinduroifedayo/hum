@@ -98,7 +98,7 @@ describe("asking for a brief (#1492)", () => {
     assert.deepEqual(spent, {
       part: "similar",
       fact: "similar_cost",
-      text: "1 of 1 similar work orders cost €85.",
+      text: "The similar work order cost €85.",
       sources: [{ kind: "work_order", ...done }],
     });
   });
