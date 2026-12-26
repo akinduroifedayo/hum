@@ -387,7 +387,7 @@ export async function applyHoldCommand(
       madeAt,
     });
     await updateRecord(tx, "work_order_hold", open.id, { end_kind: "undone" });
-    await updateRecord(tx, "work_order", id, { status: start.status });
+    await updateRecord(tx, "work_order", id, { status: open.from_status });
     return { done: true };
   }
 
@@ -403,7 +403,7 @@ export async function applyHoldCommand(
     end_kind: "resumed",
     ended_at: endedAt,
   });
-  await updateRecord(tx, "work_order", id, { status: start.status });
+  await updateRecord(tx, "work_order", id, { status: open.from_status });
   return { done: true };
 }
 
