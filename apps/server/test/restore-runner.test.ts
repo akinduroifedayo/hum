@@ -31,7 +31,7 @@ import {
   until,
 } from "./restore-job-harness.ts";
 
-const JOBS = "0199_restore_jobs.sql";
+const JOBS = ["0199_restore_jobs.sql", "0211_restore_job_runner.sql"];
 const idle = { state: "idle" };
 const interrupted = {
   state: "stopped",
@@ -692,7 +692,7 @@ describe("carrying out a restore as the owner", {
     const old = join(dir, "old");
     await mkdir(old);
     for (const name of migrationFiles())
-      if (name !== JOBS)
+      if (!JOBS.includes(name))
         await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);
     t.after(() => earlier.close());

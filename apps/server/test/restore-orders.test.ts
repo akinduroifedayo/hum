@@ -212,12 +212,8 @@ describe("ordering a restore as the app", { timeout: 120_000 }, () => {
     assert.equal(await i.jobs.takeLogin(order.browserHash), null);
   });
 
-  it("runs its migration again beside a reader, with no lock and no change in staging", async (t) => {
+  it("runs its migrations again beside a reader, with no lock and no change in staging", async (t) => {
     const i = await install(t);
-    const sql = await readFile(
-      join(migrationsDir, "0199_restore_jobs.sql"),
-      "utf8",
-    );
     const reader = await i.h.owner.connect();
     const db = await i.h.owner.connect();
     try {
@@ -226,7 +222,11 @@ describe("ordering a restore as the app", { timeout: 120_000 }, () => {
       );
       await db.query("BEGIN; SET LOCAL lock_timeout = '1s'");
       await db.query("CREATE SCHEMA replay; SET LOCAL search_path = replay");
-      await db.query(sql);
+      for (const name of [
+        "0199_restore_jobs.sql",
+        "0211_restore_job_runner.sql",
+      ])
+        await db.query(await readFile(join(migrationsDir, name), "utf8"));
       const { rows } = await db.query(
         `SELECT
            (SELECT count(*)::int FROM pg_proc

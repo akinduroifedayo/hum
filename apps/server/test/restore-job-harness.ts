@@ -40,8 +40,8 @@ export async function until(ready: () => Promise<unknown>, what: string) {
 }
 
 /** A clean self-host install: the app's login on one side, the owner's on the other. */
-export async function install(t: TestContext) {
-  const h = await restoreDatabase();
+export async function install(t: TestContext, migrations?: string) {
+  const h = await restoreDatabase(migrations);
   const app = new pg.Pool({
     connectionString: h.url,
     statement_timeout: 2000,
