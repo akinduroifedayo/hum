@@ -1,0 +1,206 @@
+/* First run › Restore from an export (#1487), in the signed-out sheet of
+   auth.css. Its bar is the one of full-export.css. */
+.restore-title:focus {
+  outline: none;
+}
+.restore-name {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Two whole ways in, so two outlined cards and not one box of choices. */
+.restore-cards {
+  display: grid;
+  gap: var(--space-sm);
+}
+.restore-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--border-control);
+  font-size: 14px;
+  line-height: 20px;
+}
+.restore-card:has(input:checked) {
+  background: var(--signal-focus-bg);
+  box-shadow: inset 0 0 0 2px var(--link-fg);
+}
+.restore-card:has(input:enabled) {
+  cursor: pointer;
+}
+
+.restore-drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-md);
+  padding: var(--space-3xl) var(--space-lg);
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+}
+.restore-drop.is-over {
+  border-color: var(--link-fg);
+  background: var(--signal-focus-bg);
+}
+.restore-drop p,
+.restore-group p,
+.restore-points p,
+.restore-group dd {
+  margin: 0;
+}
+
+.restore-file {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+}
+.restore-file > .fx-progress {
+  width: 100%;
+}
+
+.restore-group {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  line-height: 20px;
+}
+.restore-found {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+.restore-found > .shell-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--signal-clear);
+}
+.restore-found > .restore-name {
+  flex: 1;
+  min-width: 0;
+}
+.restore-found > .auth-link {
+  position: relative;
+  flex: none;
+  font-weight: 500;
+  text-decoration: none;
+}
+.restore-found > .auth-link::before {
+  position: absolute;
+  inset: -12px;
+  content: "";
+}
+.restore-group dl {
+  margin: 0;
+}
+.restore-group dl > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-top: 1px solid var(--border-hairline);
+}
+.restore-group dt {
+  color: var(--text-secondary);
+}
+.restore-group dd {
+  font-variant-numeric: tabular-nums;
+}
+.restore-group dd > p + p {
+  color: var(--text-secondary);
+}
+
+.restore-points {
+  display: grid;
+  gap: var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.restore-points > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-md);
+}
+.restore-points .shell-icon {
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+
+.restore-files {
+  /* Ten rows of one line, then it scrolls. */
+  max-height: 449px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.restore-files > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+}
+.restore-files > li + li {
+  border-top: 1px solid var(--border-hairline);
+}
+.restore-path {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.restore-problem {
+  flex: none;
+  color: var(--signal-redline-text);
+  font-weight: 500;
+}
+.restore-more {
+  width: 100%;
+  min-height: 44px;
+  border-top: 1px solid var(--border-hairline);
+  text-decoration: none;
+}
+
+.restore-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+.restore-rows > li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-sm);
+  padding-block: var(--space-md);
+  border-top: 1px solid var(--border-hairline);
+}
+.restore-rows .shell-icon {
+  margin-top: 2px;
+}
+.restore-rows > .is-done .shell-icon {
+  color: var(--signal-clear);
+}
+.restore-rows > .is-now .shell-icon {
+  color: var(--link-fg);
+}
+.restore-count {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.restore-rows > .is-next .restore-count {
+  color: var(--text-muted);
+}
