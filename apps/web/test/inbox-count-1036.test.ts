@@ -11,7 +11,6 @@ const { Dock } = await import("../src/shell/Dock.tsx");
 const nothing = () => {};
 type InboxBadge = Parameters<typeof Dock>[0]["inboxBadge"];
 
-/** The class and text of each Inbox count, and whether the Inbox is offered. */
 function inboxOf(nav: "bar" | "sidebar", inboxBadge: InboxBadge, inbox = true) {
   const { drawn } = draw(
     createElement(Dock, {

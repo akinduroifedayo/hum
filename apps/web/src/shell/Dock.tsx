@@ -107,7 +107,6 @@ interface Destination {
   go: () => void;
 }
 
-/** Crimson Needs review, else the neutral count of agent proposals (#554). */
 interface InboxCount {
   count: number;
   alert: boolean;
