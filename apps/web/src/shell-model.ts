@@ -387,6 +387,7 @@ export type ShellPage =
   | "crews"
   | "mail-service"
   | "import"
+  | "full-export"
   | "conflicts"
   | "notifications"
   | "notification-settings"
@@ -441,6 +442,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   crews: "manage",
   "mail-service": "manage",
   import: "manage",
+  "full-export": "manage",
   "notification-defaults": "manage",
   "delivery-log": "manage",
 };

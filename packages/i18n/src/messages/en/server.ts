@@ -459,6 +459,8 @@ export const server = {
   "server.audit.loginAction.resetEmailed": "Reset link emailed",
   "server.audit.loginAction.passwordReset": "Password set from a reset link",
   "server.audit.loginAction.emailChanged": "Email changed",
+  "server.audit.fullExport.made": "Full export made",
+  "server.audit-columns.AUDIT_COLUMNS.full_export.byte_size": "Size",
   "server.audit.actionOf.53": "Sign-in locked after 10 wrong tries",
   "server.audit.actionOf.54": "AI settings changed",
   "server.audit.actionOf.55": "Work priority changed",
@@ -1376,6 +1378,13 @@ export const server = {
     "AI wrote this. Check it against the figures in the report.",
   "server.mail.report.signIn":
     "You’ll be asked to sign in. The report shows what you can see when you open it.",
+  "server.mail.fullExport.ready.subject": "The full export is ready",
+  "server.mail.fullExport.ready.line":
+    "Download it by {time}. After that Hum deletes the file.",
+  "server.mail.fullExport.failed.subject": "Couldn’t finish the full export",
+  "server.mail.fullExport.failed.line":
+    "Nothing in Hum changed, and the unfinished file was deleted. Open Hum to see what happened and try again.",
+  "server.mail.fullExport.signIn": "You’ll be asked to sign in.",
   "server.mail.requester.place": "{organisation} · {site}",
   "server.mail.requester.subject.approved":
     "Your request about {about} was approved",
