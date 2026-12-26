@@ -193,6 +193,40 @@ export const mobile = {
   "mobile.approvals.costMissing":
     "{cost}. Some prices are missing, so the cost may be higher.",
   "mobile.approvals.noNotes": "Closed without notes",
+  "mobile.similar.title": "Similar past fixes",
+  "mobile.similar.cause": "Cause",
+  "mobile.similar.remedy": "Remedy",
+  "mobile.similar.parts": "Parts",
+  "mobile.similar.partUnknown": "Part name unavailable",
+  "mobile.similar.part": "{quantity} × {name}",
+  "mobile.similar.time": "Time",
+  "mobile.similar.same": "{asset}, same type",
+  "mobile.similar.here": "This {type}",
+  "mobile.similar.asset": "asset",
+  "mobile.similar.location": "location",
+  "mobile.similar.context": "For {code}, {place}",
+  "mobile.similar.typed": "{type} {code}",
+  "mobile.similar.notes": "Closed without notes",
+  "mobile.similar.empty": "None yet",
+  "mobile.similar.none": "No similar work finished yet",
+  "mobile.similar.noneHere": "Nothing complete or closed here yet.",
+  "mobile.similar.noneType":
+    "Nothing complete or closed on this {type}, or on another of its type at this site.",
+  "mobile.similar.loading": "Looking for similar work",
+  "mobile.similar.failed": "Couldn’t look for similar work",
+  "mobile.similar.retry": "Try again",
+  "mobile.similar.waiting": "Waiting to send",
+  "mobile.similar.waitingHeld":
+    "Showing earlier work on this {type} that this phone holds. Hum looks further once this work order has synced.",
+  "mobile.similar.waitingEmpty":
+    "No earlier work on this {type} is on this phone. Hum looks again once this work order has synced.",
+  "mobile.similar.offline": "No signal",
+  "mobile.similar.held":
+    "Showing earlier work on this {type} that this phone holds. Work on others like it needs a connection.",
+  "mobile.similar.local":
+    "Showing earlier work on this {type} that this phone holds.",
+  "mobile.similar.missing":
+    "No earlier work on this {type} is on this phone. Hum looks again when you’re back.",
   "mobile.ask.hint": "Asks about the page you are on.",
   "mobile.ask.restore": "Return to {scope}",
   "mobile.ask.restoreHidden": "Return to your conversation",
