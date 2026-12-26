@@ -190,6 +190,7 @@ export * from "./transfer-view.ts";
 export * from "./triage.ts";
 export * from "./vendors.ts";
 export * from "./waveform.ts";
+export * from "./webhooks.ts";
 export * from "./week-draft.ts";
 export * from "./week-lock.ts";
 export * from "./week-pm-view.ts";
