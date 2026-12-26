@@ -20,6 +20,7 @@ const STATUS = {
   identified_by_other_column: 409,
   source_unclear: 409,
   no_shared_ids: 409,
+  identifier_unconfirmed: 409,
   preview_changed: 409,
   nothing_new: 409,
   matches_taken: 409,

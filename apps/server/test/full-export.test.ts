@@ -2016,6 +2016,7 @@ test("a full export preserves a split workbook, left-out rows, kept locations an
               columns: [null, "name", null, null, null],
             })),
             placements: [{ row: 3, target: { source, row: 2 } }],
+            continues: null,
           },
         ],
       },

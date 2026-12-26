@@ -48,6 +48,12 @@ function file(
 }
 type Upload = Omit<ReturnType<typeof file>, "sources"> & { sources: object[] };
 
+/** The same CSV, said to continue an import, or with null to be a source of its own. */
+const answer = (upload: Upload, continues: string | null): Upload => ({
+  ...upload,
+  sources: upload.sources.map((s) => ({ ...s, continues })),
+});
+
 const errorOf = ({ body }: Answered) =>
   typeof body === "object" && body !== null && "error" in body
     ? body.error
@@ -357,7 +363,7 @@ describe("confirmed values and saved matches (#1480)", () => {
     const again = [
       file("location", "ID,Name\n3,Yard", [null, "name"], { name: "a.csv" }),
       file("location", "No,Name\n4,Dock", [null, "name"], { name: "b.csv" }),
-    ];
+    ].map((upload) => answer(upload, null));
     const res = await confirm(again, await preview(...again), [
       { sources: ["a.csv"], name: first },
       { sources: ["b.csv"], name: used },
@@ -606,16 +612,28 @@ describe("confirmed values and saved matches (#1480)", () => {
     assert.equal(errorOf(await ask([send(null)])), "needs_identifying_column");
     assert.equal(errorOf(await ask([send(3)])), "identified_by_other_column");
 
-    // Under renamed columns nothing says it is the same source, so its old
-    // number alone doesn't bring the kept asset back.
+    // Under renamed columns nothing says it is the same source, so the file
+    // comes in only once the Admin says, by its old number or another one.
     const renamed = "Tag,Title,Place,Serial no\n";
-    const byNumber = await preview(send(0, renamed));
-    assert.equal(byNumber.outcomes[0]?.reason?.code, "kept_undone");
-
-    // Control: renamed columns and another identifier say nothing Hum can
-    // check, so the file is a new one.
-    const unknown = await preview(send(3, renamed));
-    assert.equal(unknown.counts.new, 1);
+    for (const identify of [0, 3])
+      assert.deepEqual(await ask([send(identify, renamed)]), {
+        status: 409,
+        body: {
+          error: "source_unclear",
+          batches: [{ id: batch.id, number: batch.number }],
+          source: "assets.csv",
+          kind: "asset",
+        },
+      });
+    const said = (identify: number, continues: string | null) =>
+      answer(send(identify, renamed), continues);
+    const back = await preview(said(0, batch.id));
+    assert.deepEqual(
+      back.outcomes.map((o) => o.reason),
+      [{ code: "refreshed", revived: true, differences: [] }],
+    );
+    assert.equal(errorOf(await ask([said(3, batch.id)])), "no_shared_ids");
+    assert.equal((await preview(said(3, null))).counts.new, 1);
   });
 
   it("knows a record by its old number in another file order, under new headings and with other matches", async () => {
@@ -643,7 +661,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       byNumber(await preview(places, east, west)),
     );
     assert.equal(first.counts.new, 4);
-    await run([west, east, places]);
+    const { id } = await run([west, east, places]);
 
     const later = file(
       "asset",
@@ -655,7 +673,7 @@ describe("confirmed values and saved matches (#1480)", () => {
         name: "later.csv",
       },
     );
-    const again = await preview(later, east, places);
+    const again = await preview(answer(later, id), east, places);
     assert.deepEqual([again.counts.new, again.counts.no_change], [0, 4]);
 
     // A match can change a value, never the number a record is known by.

@@ -340,10 +340,15 @@ describe("undoing an import (#1478)", () => {
     await load({
       files: [a, sourceFile(file("location", "ID,Name\nZ,"), "empty.csv")],
     });
-    assert.equal(
-      (await see(file("location", "ID,Name\nZ,Annex", "Name"))).status,
-      200,
+    // Judged by empty.csv it would be known by another column.
+    const annex = sourceFile(file("location", "ID,Name\nZ,Annex", "Name"));
+    const unclear = await see({ files: [annex] });
+    assert.deepEqual(
+      [unclear.status, (unclear.body as { error: string }).error],
+      [409, "source_unclear"],
     );
+    const sources = annex.sources.map((s) => ({ ...s, continues: null }));
+    assert.equal((await see({ files: [{ ...annex, sources }] })).status, 200);
   });
 
   it("removes everything the import created and leaves the rest as it was", async () => {

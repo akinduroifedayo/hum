@@ -16,6 +16,7 @@ import {
   type ImportKept,
   type ImportKind,
   type ImportMissing,
+  type ImportOutcome,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
@@ -229,30 +230,33 @@ async function planFor(
   const plan = placements.size
     ? planImportSet(file.files, site, placements)
     : initial;
-  for (const { name, mapping, continues } of file.files) {
-    if (!continues) continue;
-    const { kind } = mapping;
-    // One it has no record of the kind from says nothing about this one.
-    const shared =
-      !registers.get(kind)?.said ||
-      plan.outcomes.some(
+  for (const [kind, { answers }] of registers)
+    for (const [{ name }, { batch, unproven }] of answers) {
+      const where = { source: name, kind };
+      const isKnown = (o: ImportOutcome, i: number) =>
+        !!plan.existing[i] || o.reason?.code === "source_id_ambiguous";
+      if (!plan.outcomes.some((o, i) => o.kind === kind && isKnown(o, i)))
+        return { error: "no_shared_ids", batch, ...where };
+      if (unproven === null) continue;
+      // A number Hum doesn't have, in a column its source never named: a new
+      // record's, or a number of another sort beside a chance match.
+      const unknown = plan.outcomes.find(
         (o, i) =>
           o.kind === kind &&
-          (plan.existing[i] || o.reason?.code === "source_id_ambiguous"),
+          o.source_id !== null &&
+          o.result !== "left_out" &&
+          o.origins?.some((from) => from.source === name) &&
+          !isKnown(o, i),
       );
-    if (!shared) {
-      const { rows } = await db.query<{ number: number }>(
-        "SELECT number FROM import_batch WHERE id = $1",
-        [continues],
-      );
-      return {
-        error: "no_shared_ids",
-        batch: rows[0]?.number ?? 0,
-        source: name,
-        kind,
-      };
+      if (unknown?.source_id)
+        return {
+          error: "identifier_unconfirmed",
+          batch,
+          heading: unproven,
+          value: unknown.source_id,
+          ...where,
+        };
     }
-  }
   for (const o of file.omitted.sort((a, b) =>
     (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
   )) {

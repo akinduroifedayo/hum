@@ -1,5 +1,6 @@
 import {
   type ImportBatch,
+  type ImportBatchName,
   type ImportError,
   type ImportFileProblem,
   type ImportPreview,
@@ -26,10 +27,19 @@ export type ImportCallError =
   | { error: "signed_out" }
   | { error: "session_ended" };
 
+const isBatchName = (value: unknown): value is ImportBatchName =>
+  typeof value === "object" &&
+  value !== null &&
+  "id" in value &&
+  typeof value.id === "string" &&
+  "number" in value &&
+  typeof value.number === "number";
+
 function parseError(body: unknown): ImportCallError | null {
   if (typeof body !== "object" || body === null || !("error" in body))
     return null;
-  const { batch, column, problem, row } = body as Record<string, unknown>;
+  const { batch, batches, column, heading, value, problem, row } =
+    body as Record<string, unknown>;
   const kind =
     "kind" in body && (body.kind === "location" || body.kind === "asset")
       ? body.kind
@@ -59,9 +69,26 @@ function parseError(body: unknown): ImportCallError | null {
       return typeof batch === "number"
         ? { ...from, error: body.error, batch }
         : null;
+    case "no_shared_ids":
+      return typeof batch === "number"
+        ? { ...from, error: body.error, batch }
+        : null;
     case "identified_by_other_column":
-      return typeof batch === "number" && typeof column === "number"
-        ? { ...from, error: body.error, batch, column }
+      if (typeof batch !== "number") return null;
+      if (typeof column === "number")
+        return { ...from, error: body.error, batch, column };
+      return column === null && typeof heading === "string"
+        ? { ...from, error: body.error, batch, column, heading }
+        : null;
+    case "source_unclear":
+      return Array.isArray(batches) && batches.every(isBatchName)
+        ? { ...from, error: body.error, batches }
+        : null;
+    case "identifier_unconfirmed":
+      return typeof batch === "number" &&
+        typeof heading === "string" &&
+        typeof value === "string"
+        ? { ...from, error: body.error, batch, heading, value }
         : null;
     case "preview_changed":
       return "preview" in body

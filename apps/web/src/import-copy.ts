@@ -33,6 +33,9 @@ function orList(items: readonly string[]): string {
     : t("web.import.listOr", { rest: items.slice(0, -1).join(", "), last });
 }
 
+const headingText = (heading: string): string =>
+  heading || t("web.import.unnamedColumn");
+
 const refText = (ref: ImportRef): string =>
   ref.by === "row"
     ? [ref.source, t("web.import.ref.row", { row: number(ref.value) })]
@@ -263,21 +266,26 @@ export const importCopy = {
           : t(`web.import.needsId.${kind}`, { site });
       case "imported_without_ids":
         return (
-          label + t("web.import.withoutIds", { batch: number(refusal.batch) })
+          label + t("web.import.broughtNoIds", { batch: number(refusal.batch) })
         );
       case "identified_by_other_column":
         return (
           label +
-          t("web.import.otherColumn", {
-            batch: number(refusal.batch),
-            column: importCopy.columnName(headers, refusal.column),
-          })
+          (refusal.column === null
+            ? t("web.import.identifiedByGone", {
+                batch: number(refusal.batch),
+                heading: headingText(refusal.heading),
+              })
+            : t("web.import.identifiedBy", {
+                batch: number(refusal.batch),
+                column: importCopy.columnName(headers, refusal.column),
+              }))
         );
       case "source_unclear":
         return (
           label +
-          t("web.import.sourceUnclear", {
-            batches: andList(
+          t("web.import.sourceUndecided", {
+            batches: orList(
               refusal.batches.map((b) => importCopy.batch(b.number)),
             ),
           })
@@ -285,6 +293,15 @@ export const importCopy = {
       case "no_shared_ids":
         return (
           label + t("web.import.noSharedIds", { batch: number(refusal.batch) })
+        );
+      case "identifier_unconfirmed":
+        return (
+          label +
+          t("web.import.identifierUnconfirmed", {
+            batch: number(refusal.batch),
+            heading: headingText(refusal.heading),
+            value: refusal.value,
+          })
         );
     }
   },

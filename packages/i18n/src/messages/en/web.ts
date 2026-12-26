@@ -10073,12 +10073,17 @@ export const web = {
     "Locations came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.needsId.asset":
     "Assets came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
-  "web.import.withoutIds":
-    "Import {batch} brought in a file with these columns and no identifying column, so Hum can’t tell which records are already here.",
-  "web.import.otherColumn":
-    "Import {batch} used {column} to identify each record in a file with these columns. Use it again, so nothing comes in twice.",
-  "web.import.sourceUnclear":
-    "Its columns fit {batches}, which came from different systems. Say which one it continues.",
+  "web.import.broughtNoIds":
+    "Import {batch} had no identifying column, so Hum can’t tell which of its records are in this file.",
+  "web.import.identifiedBy":
+    "Import {batch} used {column} to identify each record. Use it again, so nothing comes in twice.",
+  "web.import.identifiedByGone":
+    "Import {batch} used {heading} to identify each record, and the column chosen here was another one. Choose the one with the same numbers, so nothing comes in twice.",
+  "web.import.sourceUndecided":
+    "Its columns don’t show which import it continues. Say if it continues {batches}, or comes from another system.",
+  "web.import.unnamedColumn": "a column with no name",
+  "web.import.identifierUnconfirmed":
+    "Import {batch} used {heading} to identify each record, and has no {value}. Hum can’t tell a new record from another kind of number. If this column holds the same numbers, name it {heading} in the file.",
   "web.import.noSharedIds":
     "None of its old numbers came in with import {batch}, so it isn’t from the same system.",
   "web.import.ref.row": "row {row}",

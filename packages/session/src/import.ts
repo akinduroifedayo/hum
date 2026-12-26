@@ -42,7 +42,8 @@ interface SourceChoices {
   /**
    * Which source the file is from, when the Admin says so: the id of an
    * earlier import from the same one, or null for a source of its own. Left
-   * out, Hum goes by the file's columns.
+   * out, Hum goes by the file's columns, and refuses one they don't tie to
+   * a single source once the kind has come in before.
    */
   continues?: string | null;
 }
@@ -235,14 +236,37 @@ export type ImportRefusal = {
   kind?: ImportKind;
 } & (
   | { error: "needs_identifying_column" }
-  /** A file with these columns came in with no identifying column. */
+  /** A file with these columns, or the source it is said to continue, came in with no identifying column. */
   | { error: "imported_without_ids"; batch: number }
-  /** A file with these columns came in by another identifying column. */
+  /**
+   * An import of its source used another identifying column: the one at
+   * `column` in this file, or one it called `heading` that isn't here.
+   */
   | { error: "identified_by_other_column"; batch: number; column: number }
-  /** Its columns fit the sources of all these imports: `continues` says which. */
+  | {
+      error: "identified_by_other_column";
+      batch: number;
+      column: null;
+      heading: string;
+    }
+  /**
+   * Its columns don't tie it to one source. These imports are one of each it
+   * could be: `continues` names one, or null for a source of its own.
+   */
   | { error: "source_unclear"; batches: ImportBatchName[] }
   /** The import it is said to continue has none of its old numbers. */
   | { error: "no_shared_ids"; batch: number }
+  /**
+   * No file of the source it continues had its identifying column, which was
+   * `heading` then, and Hum doesn't have the number `value`: a new record, or
+   * a number of another sort.
+   */
+  | {
+      error: "identifier_unconfirmed";
+      batch: number;
+      heading: string;
+      value: string;
+    }
 );
 
 export type ImportError =

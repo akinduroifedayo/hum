@@ -18,6 +18,8 @@ interface Loaded {
   number: number;
   /** Whether it made or refreshed any that are still in Hum. */
   holds: boolean;
+  /** Whether any of its rows is a record in Hum, changed by it or not: its columns are then its source's. */
+  found: boolean;
   /** Null for an import from before sources were kept: its columns say whose it is. */
   continues: string[] | null;
   headers: string[];
@@ -30,8 +32,16 @@ export interface ImportRegister {
   /** The first import of each source they continue; none for a source of its own. */
   first: string[];
   batches: ReadonlySet<string>;
-  /** Whether the Admin said which source it is, so an old number of another one is only that. */
+  /** Whether the Admin said which source each file is, so an old number of another one is only that. */
   said: boolean;
+  /** By file, the import the Admin said it continues. */
+  answers: ReadonlyMap<PlanSource, ImportAnswer>;
+}
+
+export interface ImportAnswer {
+  batch: number;
+  /** What its source called the identifying column, when no file of it had the heading this one gives. */
+  unproven: string | null;
 }
 
 export interface ImportRegisters {
@@ -69,27 +79,44 @@ function sameSource(a: Layout, b: Layout): boolean {
   });
 }
 
+const idHeading = ({ headers, identify }: Layout): string =>
+  (identify === null ? undefined : headers[identify]) ?? "";
+/** Whether two files call their identifying column the same. A blank or repeated heading names no column. */
+function sameIdColumn(a: Layout, b: Layout): boolean {
+  if (sameHeaders(a, b)) return a.identify === b.identify;
+  const id = idHeading(a);
+  return (
+    id !== "" &&
+    id === idHeading(b) &&
+    [a, b].every(
+      ({ headers }) => headers.indexOf(id) === headers.lastIndexOf(id),
+    )
+  );
+}
+
 /** One undone with nothing kept left nothing to match, so its file can come in again with other columns (rule 27). */
 async function loadedAt(
   db: Db,
   siteId: string,
   kind: ImportKind,
 ): Promise<Loaded[]> {
+  const hasRow = (results: string) => `EXISTS (
+         SELECT 1 FROM import_batch_row r
+         WHERE r.batch_id = b.id AND r.result IN (${results})
+           AND coalesce(r.kind, b.kind) = $2
+           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(
+             jsonb_build_object('source', s ->> 'name')))
+           AND (b.undone_at IS NULL OR EXISTS (
+             SELECT 1 FROM import_batch_kept k
+             WHERE k.batch_id = b.id AND k.record_id = r.record_id)))`;
   const { rows } = await db.query<Loaded>(
     `SELECT b.id, b.number, b.continues -> $2::text AS continues,
        coalesce(s -> 'headers', b.headers) AS headers,
        coalesce(s -> 'mapping' -> 'columns', b.columns) AS columns,
        CASE WHEN b.sources IS NULL THEN b.identify
          ELSE (s -> 'mapping' ->> 'identify')::int END AS identify,
-       EXISTS (
-         SELECT 1 FROM import_batch_row r
-         WHERE r.batch_id = b.id AND r.result IN ('new', 'refreshed')
-           AND coalesce(r.kind, b.kind) = $2
-           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(
-             jsonb_build_object('source', s ->> 'name')))
-           AND (b.undone_at IS NULL OR EXISTS (
-             SELECT 1 FROM import_batch_kept k
-             WHERE k.batch_id = b.id AND k.record_id = r.record_id))) AS holds
+       ${hasRow("'new', 'refreshed'")} AS holds,
+       ${hasRow("'new', 'refreshed', 'no_change', 'skipped'")} AS found
      FROM import_batch b
      LEFT JOIN LATERAL jsonb_array_elements(b.sources) s ON true
      WHERE b.site_id = $1 AND coalesce(s -> 'mapping' ->> 'kind', b.kind) = $2
@@ -127,74 +154,121 @@ function sourcesOf(loaded: readonly Loaded[]): Map<string, string> {
   return first;
 }
 
-/** What one file's columns don't allow, judged from the imports of its kind before it (rule 14). */
-function refusalOf(
-  source: PlanSource,
-  loaded: readonly Loaded[],
-  said: boolean,
+/**
+ * Why a file can't continue the source it is said to, by its identifying
+ * column (rule 14). Only what the headings prove: a new heading can be the
+ * same column renamed.
+ */
+function otherIdColumn(
+  layout: Layout,
+  source: readonly Loaded[],
 ): ImportRefusal | null {
-  const layout = layoutOf(source);
-  if (layout.identify === null)
-    return loaded.length > 0 ? { error: "needs_identifying_column" } : null;
-  if (said || loaded.some((l) => sameSource(l, layout))) return null;
-  const other = loaded.findLast((l) => sameHeaders(l, layout));
-  if (!other) return null;
-  return other.identify === null
-    ? { error: "imported_without_ids", batch: other.number }
-    : {
-        error: "identified_by_other_column",
-        batch: other.number,
-        column: other.identify,
+  if (source.some((l) => sameIdColumn(l, layout))) return null;
+  const chosen = idHeading(layout);
+  for (const l of source.toReversed()) {
+    const heading = idHeading(l);
+    if (l.identify === null) continue;
+    const error = "identified_by_other_column";
+    if (sameHeaders(l, layout))
+      return { error, batch: l.number, column: l.identify };
+    if (chosen === heading) continue;
+    if (heading && layout.headers.includes(heading))
+      return {
+        error,
+        batch: l.number,
+        column: layout.headers.indexOf(heading),
       };
+    if (chosen && l.headers.includes(chosen))
+      return { error, batch: l.number, column: null, heading };
+  }
+  const last = source.findLast((l) => l.identify === null);
+  return last && source.every((l) => l.identify === null)
+    ? { error: "imported_without_ids", batch: last.number }
+    : null;
 }
 
 /**
  * Which source each kind in the files is from: as the Admin said, or by the
- * files' columns. Or why they can't come in here at all.
+ * files' columns. A file that neither ties to one source is refused, never
+ * taken for a new one.
  */
 export async function registersOf(
   db: Db,
   siteId: string,
   files: readonly PlanSource[],
 ): Promise<ImportRegisters | ImportRefusal | { error: "bad_request" }> {
-  const registers = new Map<ImportKind, ImportRegister>();
-  const named = new Set(files.flatMap((f) => f.continues ?? []));
+  const kinds = new Map<
+    ImportKind,
+    { loaded: Loaded[]; firstOf: Map<string, string> }
+  >();
   for (const kind of new Set(files.map((f) => f.mapping.kind))) {
-    const group = files.filter((f) => f.mapping.kind === kind);
-    const all = await loadedAt(db, siteId, kind);
-    const firstOf = sourcesOf(all);
-    const loaded = all.filter((l) => l.holds);
-    const said = new Set(
-      group.flatMap(({ continues }) => {
-        if (!continues) return continues === null ? [null] : [];
-        const first = firstOf.get(continues);
-        if (first) named.delete(continues);
-        return first ?? [];
-      }),
+    const loaded = await loadedAt(db, siteId, kind);
+    kinds.set(kind, { loaded, firstOf: sourcesOf(loaded) });
+  }
+  const isHere = (id: string) =>
+    files.some(
+      (f) => f.continues === id && kinds.get(f.mapping.kind)?.firstOf.has(id),
     );
-    if (said.has(null) && said.size > 1) return { error: "bad_request" };
-    const first = new Set([...said].filter((id) => id !== null));
+  if (files.some(({ continues }) => continues && !isHere(continues)))
+    return { error: "bad_request" };
+
+  const registers = new Map<ImportKind, ImportRegister>();
+  for (const [kind, { loaded, firstOf }] of kinds) {
+    const group = files.filter((f) => f.mapping.kind === kind);
+    // An import that brought in none of this kind is no answer for it.
+    const answerOf = ({ continues }: PlanSource) =>
+      continues ? firstOf.get(continues) : continues;
+    const own = group.some((f) => answerOf(f) === null);
+    if (own && group.some(answerOf)) return { error: "bad_request" };
+    const known = loaded.filter((l) => l.found && firstOf.has(l.id));
+    const first = new Set<string>();
+    const answers = new Map<PlanSource, ImportAnswer>();
     for (const source of group) {
       const where = source.name ? { source: source.name, kind } : {};
-      if (source.mapping.identify === null && group.length > 1)
+      const layout = layoutOf(source);
+      const answer = answerOf(source);
+      if (layout.identify === null && (known.length > 0 || group.length > 1))
         return { error: "needs_identifying_column", ...where };
-      const refusal = refusalOf(source, loaded, said.size > 0);
-      if (refusal) return { ...refusal, ...where };
-      if (said.size > 0) continue;
-      const fits = new Map(
-        loaded.flatMap((l) =>
-          sameSource(l, layoutOf(source))
-            ? [[firstOf.get(l.id) ?? l.id, { id: l.id, number: l.number }]]
-            : [],
-        ),
-      );
-      if (fits.size > 1)
+      if (answer === null || known.length === 0) continue;
+      if (answer) {
+        const its = known.filter((l) => firstOf.get(l.id) === answer);
+        const refusal = otherIdColumn(layout, its);
+        if (refusal) return { ...refusal, ...where };
+        first.add(answer);
+        answers.set(source, {
+          batch: loaded.find((l) => l.id === source.continues)?.number ?? 0,
+          unproven: its.some((l) => sameIdColumn(l, layout))
+            ? null
+            : idHeading(its.at(-1) ?? layout),
+        });
+        continue;
+      }
+      const fits = known.filter((l) => sameSource(l, layout));
+      const other = known.findLast((l) => sameHeaders(l, layout));
+      if (fits.length === 0 && other)
         return {
-          error: "source_unclear",
-          batches: [...fits.values()],
+          ...(other.identify === null
+            ? { error: "imported_without_ids", batch: other.number }
+            : {
+                error: "identified_by_other_column",
+                batch: other.number,
+                column: other.identify,
+              }),
           ...where,
         };
-      for (const id of fits.keys()) first.add(id);
+      const from = new Map(
+        (fits.length > 0 ? fits : known).map((l) => [
+          firstOf.get(l.id) ?? l.id,
+          { id: l.id, number: l.number },
+        ]),
+      );
+      if (fits.length === 0 || from.size > 1 || own)
+        return {
+          error: "source_unclear",
+          batches: [...from.values()],
+          ...where,
+        };
+      for (const id of from.keys()) first.add(id);
     }
     registers.set(kind, {
       first: [...first],
@@ -203,10 +277,10 @@ export async function registersOf(
           first.has(firstOf.get(id) ?? id) ? [id] : [],
         ),
       ),
-      said: said.size > 0,
+      said: group.every((f) => answerOf(f) !== undefined),
+      answers,
     });
   }
-  if (named.size > 0) return { error: "bad_request" };
 
   const linked = new Map<ImportKind, ReadonlySet<string>>();
   for (const [kind, { batches }] of registers)

@@ -50,8 +50,10 @@ const HEADS: Readonly<Record<string, ImportField>> = {
   "Parent Asset": "parent",
   Location: "location",
   "Location Name": "location",
+  "Stands at": "location",
   "Serial Number": "serial_number",
   Serial: "serial_number",
+  "Serial no": "serial_number",
   Make: "make",
   Model: "model",
   Installed: "installed_on",
@@ -71,7 +73,7 @@ function sheet(
     leaveOut,
     ...choice
   }: Choice & {
-    identify?: number;
+    identify?: number | null;
     order?: "day" | "month";
     file_name?: string;
     /** Leaves out each record whose make is `out`. */
@@ -240,6 +242,32 @@ describe("importing again (#1497)", () => {
         [site],
       )
     ).rows;
+  /** A checksum of every table. Only the session reading it may move. */
+  const database = async () => {
+    const { rows: tables } = await h.pool.query<{ name: string }>(
+      `SELECT table_name AS name FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+         AND table_name <> 'auth_session' ORDER BY 1`,
+    );
+    const { rows } = await h.pool.query(
+      tables
+        .map(
+          ({ name }) =>
+            `SELECT '${name}' AS name, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS sum FROM "${name}" t`,
+        )
+        .join(" UNION ALL ") + " ORDER BY name",
+    );
+    return rows;
+  };
+  /** Both routes refuse the files the same way, and nothing anywhere is written. */
+  async function refused(files: Sent[], error: Values) {
+    const before = await database();
+    const seen = await see(...files);
+    assert.deepEqual([seen.status, seen.body], [409, error]);
+    const sent = await confirm(files, "0".repeat(64));
+    assert.deepEqual([sent.status, sent.body], [409, error]);
+    assert.deepEqual(await database(), before);
+  }
   const noise = () =>
     Promise.all(
       ["hum_event", "notification", "notification_item", "mail_queue"].map(
@@ -376,33 +404,66 @@ describe("importing again (#1497)", () => {
       });
     });
 
-    it("a file nothing ties to it changes no record by its number alone, until the Admin says", async () => {
+    it("a file nothing ties to it comes in only once the Admin says where it is from", async () => {
       const first = await run(sheet("location", HALLS));
-      const file = "Tag,Title\nL1,Kiln Hall\nL2,Welding shop\nL9,Annex\n";
-      const before = await everything();
-      const unsure = await preview(sheet("location", file));
-      assert.deepEqual(results(unsure.outcomes), [
-        ["L1", "no_change", null],
-        ["L2", "error", "source_unconfirmed"],
-        ["L9", "new", null],
-      ]);
-      const reason = unsure.outcomes[1]?.reason;
-      assert.ok(reason?.code === "source_unconfirmed");
-      assert.deepEqual(reason.batch, { id: first.id, number: 1 });
-      assert.deepEqual(unsure.missing, []);
-      assert.deepEqual(await everything(), before);
+      const file = "Tag,Title\nL1,Kiln Hall\nL2,Welding shop\n";
+      const more = `${file}L9,Annex\n`;
+      for (const csv of [file, more])
+        await refused([sheet("location", csv)], {
+          error: "source_unclear",
+          batches: [{ id: first.id, number: 1 }],
+          source: "locations.csv",
+          kind: "location",
+        });
 
-      const said = await preview(
-        sheet("location", file, { continues: first.id }),
-      );
+      const continues = first.id;
+      const said = await preview(sheet("location", file, { continues }));
       assert.deepEqual(results(said.outcomes), [
+        ["L1", "no_change", null],
+        ["L2", "refreshed", "refreshed"],
+      ]);
+      // L9 is a new record only if Tag holds what ID did. Its old heading says so.
+      await refused([sheet("location", more, { continues })], {
+        error: "identifier_unconfirmed",
+        batch: 1,
+        heading: "ID",
+        value: "L9",
+        source: "locations.csv",
+        kind: "location",
+      });
+      const under = await preview(
+        sheet("location", more.replace("Tag", "ID"), { continues }),
+      );
+      assert.deepEqual(results(under.outcomes), [
         ["L1", "no_change", null],
         ["L2", "refreshed", "refreshed"],
         ["L9", "new", null],
       ]);
-      const other = await preview(sheet("location", file, { continues: null }));
+      const other = await preview(sheet("location", more, { continues: null }));
       assert.deepEqual(other.counts.new, 3);
       assert.deepEqual(other.missing, []);
+    });
+
+    it("a number only another source gave changes no record in a file that fits its own source", async () => {
+      await run(sheet("location", HALLS));
+      const other = await run(
+        sheet("location", "Tag,Title\nT1,Annex\nT2,Yard\n", {
+          continues: null,
+        }),
+      );
+      const before = await everything();
+      const unsure = await preview(
+        sheet("location", "ID,Name\nL1,Kiln Hall\nT1,Shed\nT2,Yard\n"),
+      );
+      assert.deepEqual(results(unsure.outcomes), [
+        ["L1", "no_change", null],
+        ["T1", "error", "source_unconfirmed"],
+        ["T2", "no_change", null],
+      ]);
+      const reason = unsure.outcomes[1]?.reason;
+      assert.ok(reason?.code === "source_unconfirmed");
+      assert.deepEqual(reason.batch, { id: other.id, number: 2 });
+      assert.deepEqual(await everything(), before);
     });
 
     it("two sources with the same numbers and names never touch each other's records", async () => {
@@ -585,6 +646,332 @@ describe("importing again (#1497)", () => {
       assert.equal(there.counts.new, 3);
       site = here;
       assert.equal((await rowOf("location", idOf(first, "L3"))).name, "Dock");
+    });
+  });
+
+  describe("a second file under other columns", () => {
+    it("never brings back a record that another source gave and an undo hid", async () => {
+      await run(sheet("location", HALLS), sheet("asset", PUMPS));
+      const other = await run(
+        sheet("asset", "Tag,Title,Stands at\nT1,Hoist,L2\n", {
+          continues: null,
+        }),
+      );
+      await retire(idOf(other, "T1"));
+      await undo(other);
+      const seen = await preview(
+        sheet("asset", "ID,Name,Location\nT1,Hoist,L2\n"),
+      );
+      assert.deepEqual(results(seen.outcomes), [
+        ["T1", "error", "kept_undone"],
+      ]);
+    });
+
+    const from = (kind: Kind) => ({ source: `${kind}s.csv`, kind });
+    const named = ({ id, number }: ImportReport) => ({ id, number });
+    const total = async (kind: Kind) =>
+      count(h.pool, `SELECT count(*) AS n FROM ${kind} WHERE site_id = $1`, [
+        site,
+      ]);
+
+    it("with another identifying column, is never taken for new records or matched by name", async () => {
+      // No number of the old system's: the Admin picks the serial number.
+      const [, first] = [
+        await run(sheet("location", HALLS)),
+        await run(
+          sheet(
+            "asset",
+            "Name,Location,Serial\nCoil press,L2,S1\nCoil pump,L2,S2\n",
+            { identify: 2 },
+          ),
+        ),
+      ];
+      const continues = first.id;
+      const other = (numbers: [string, string], choice: Choice = {}) =>
+        sheet(
+          "asset",
+          `Title,Stands at,Nr\nCoil press,L2,${numbers[0]}\nCoil pump II,L2,${numbers[1]}\n`,
+          { identify: 2, ...choice },
+        );
+      await refused([other(["N1", "N2"])], {
+        error: "source_unclear",
+        batches: [named(first)],
+        ...from("asset"),
+      });
+      // Not even when a number happens to be one Hum has.
+      await refused([other(["S1", "N2"])], {
+        error: "source_unclear",
+        batches: [named(first)],
+        ...from("asset"),
+      });
+      await refused([other(["N1", "N2"], { continues })], {
+        error: "no_shared_ids",
+        batch: 2,
+        ...from("asset"),
+      });
+      // The same numbers and a new record, or other numbers and a chance match?
+      await refused([other(["S1", "N2"], { continues })], {
+        error: "identifier_unconfirmed",
+        batch: 2,
+        heading: "Serial",
+        value: "N2",
+        ...from("asset"),
+      });
+      await refused(
+        [
+          sheet(
+            "asset",
+            "Title,Stands at,Serial,Nr\nCoil press,L2,S1,S1\nCoil pump,L2,S2,N2\n",
+            { identify: 3, continues },
+          ),
+        ],
+        {
+          error: "identified_by_other_column",
+          batch: 2,
+          column: 2,
+          ...from("asset"),
+        },
+      );
+    });
+
+    it("with only its headings renamed, is matched by number once the Admin says so", async () => {
+      const first = await run(sheet("location", HALLS), sheet("asset", PUMPS));
+      await rename(idOf(first, "A2"), "Coil pump, rebuilt");
+      const halls = (choice: Choice = {}) =>
+        sheet("location", "Tag,Title\nL1,Kiln Hall II\nL3,Dock\n", choice);
+      const pumps = (choice: Choice = {}, more = "") =>
+        sheet(
+          "asset",
+          `Tag,Title,Stands at,Serial no\nA1,Coil press II,L2,S1\nA2,Coil pump II,L2,S2\n${more}`,
+          choice,
+        );
+      const unclear = { error: "source_unclear", batches: [named(first)] };
+      await refused([halls()], { ...unclear, ...from("location") });
+      await refused([pumps()], { ...unclear, ...from("asset") });
+
+      const said = { continues: first.id };
+      const again = await run(halls(said), pumps(said));
+      assert.deepEqual(results(again.outcomes), [
+        ["L1", "refreshed", "refreshed"],
+        ["L3", "no_change", null],
+        ["A1", "refreshed", "refreshed"],
+        ["A2", "skipped", "edited"],
+      ]);
+      assert.deepEqual(
+        again.missing.map((m) => [m.id, m.source_id]),
+        [
+          [idOf(first, "L2"), "L2"],
+          [idOf(first, "A3"), "A3"],
+        ],
+      );
+      assert.deepEqual([await total("location"), await total("asset")], [3, 3]);
+      const names = async (id: string) =>
+        (await rowOf("asset", idOf(first, id))).name;
+      assert.deepEqual(
+        [await names("A1"), await names("A2"), await names("A3")],
+        ["Coil press II", "Coil pump, rebuilt", "Quench fan"],
+      );
+
+      // The source has used these columns now, so they need no answer.
+      const later = await run(pumps({}, "A9,Hoist,L3,S9\n"));
+      assert.deepEqual(results(later.outcomes), [
+        ["A1", "no_change", null],
+        ["A2", "skipped", "edited"],
+        ["A9", "new", null],
+      ]);
+      assert.equal(await total("asset"), 4);
+    });
+
+    it("as a source of its own, has its own records, and finds them again", async () => {
+      const first = await run(sheet("location", HALLS), sheet("asset", PUMPS));
+      const before = [
+        await rowOf("asset", idOf(first, "A1")),
+        await rowOf("asset", idOf(first, "A2")),
+      ];
+      const file = (name: string, choice: Choice = {}) =>
+        sheet(
+          "asset",
+          `Tag,Title,Stands at,Serial no\nA1,${name},L2,S1\nA2,Coil pump,L2,S2\n`,
+          choice,
+        );
+      const own = await run(file("Coil press", { continues: null }));
+      assert.equal(own.counts.new, 2);
+      assert.equal(await total("asset"), 5);
+      const same = await preview(file("Coil press"));
+      assert.deepEqual(
+        same.outcomes.map((o) => o.result),
+        ["no_change", "no_change"],
+      );
+      const again = await run(file("Coil press II"));
+      assert.deepEqual(results(again.outcomes), [
+        ["A1", "refreshed", "refreshed"],
+        ["A2", "no_change", null],
+      ]);
+      assert.equal(idOf(again, "A1"), idOf(own, "A1"));
+      assert.equal(await total("asset"), 5);
+      assert.deepEqual(
+        [
+          await rowOf("asset", idOf(first, "A1")),
+          await rowOf("asset", idOf(first, "A2")),
+        ],
+        before,
+      );
+    });
+
+    it("needs its identifying column, and leaves out only the rows that have no number", async () => {
+      const first = await run(sheet("location", HALLS), sheet("asset", PUMPS));
+      const same = "ID,Name,Location,Parent,Serial\n";
+      const renamed = "Tag,Title,Stands at,Parent,Serial no\n";
+      const rows = "A1,Coil press II,L2,,S1\n,Coil pump,L2,,S2\n";
+      for (const [heads, choice] of [
+        [same, {}],
+        [renamed, {}],
+        [renamed, { continues: first.id }],
+        [renamed, { continues: null }],
+      ] as const)
+        await refused(
+          [sheet("asset", heads + rows, { identify: null, ...choice })],
+          { error: "needs_identifying_column", ...from("asset") },
+        );
+      for (const [heads, choice, name] of [
+        [same, {}, "Coil press II"],
+        [renamed, { continues: first.id }, "Coil press III"],
+      ] as const) {
+        const again = await run(
+          sheet("asset", heads + rows.replace("Coil press II", name), choice),
+        );
+        assert.deepEqual(results(again.outcomes), [
+          ["A1", "refreshed", "refreshed"],
+          [null, "error", "source_id_missing"],
+        ]);
+        assert.equal((await rowOf("asset", idOf(first, "A1"))).name, name);
+        assert.equal(await total("asset"), 3);
+      }
+    });
+
+    it("said to continue a source, is refused when its identifying column is plainly another one", async () => {
+      await run(sheet("location", HALLS));
+      const first = await run(
+        sheet(
+          "asset",
+          "ID,Name,Location,Nr\n1,Coil press,L2,7\n2,Coil pump,L2,1\n",
+        ),
+      );
+      const second = await run(
+        sheet("asset", "Tag,Title,Stands at\n1,Coil press II,L2\n", {
+          continues: first.id,
+        }),
+      );
+      const error = "identified_by_other_column";
+      for (const { id: continues } of [first, second]) {
+        // The same columns, and another one chosen. Its "1" is a chance match.
+        await refused(
+          [
+            sheet(
+              "asset",
+              "ID,Name,Location,Nr\n1,Coil press,L2,7\n2,Coil pump,L2,1\n",
+              { identify: 3, continues },
+            ),
+          ],
+          { error, batch: 2, column: 0, ...from("asset") },
+        );
+        // The old identifying column is still there.
+        await refused(
+          [
+            sheet("asset", "Key,Title,Stands at,ID\n1,Coil pump,L2,2\n", {
+              continues,
+            }),
+          ],
+          { error, batch: 2, column: 3, ...from("asset") },
+        );
+        // The column chosen was another one then.
+        await refused(
+          [
+            sheet("asset", "Nr,Title,Stands at\n1,Coil pump,L2\n8,Saw,L2\n", {
+              continues,
+            }),
+          ],
+          {
+            error,
+            batch: 2,
+            column: null,
+            heading: "ID",
+            ...from("asset"),
+          },
+        );
+        // Either heading the source has used is its own, new records too.
+        for (const heading of ["ID", "Tag"]) {
+          const seen = await preview(
+            sheet(
+              "asset",
+              `${heading},Title,Stands at\n1,Coil press II,L2\n9,Saw,L2\n`,
+              { continues },
+            ),
+          );
+          assert.deepEqual(results(seen.outcomes), [
+            ["1", "no_change", null],
+            ["9", "new", null],
+          ]);
+        }
+      }
+    });
+
+    it("can't continue an import that had no identifying column", async () => {
+      const plain = sheet("location", "Name,Ref\nHall,1\nBay,2\n", {
+        identify: null,
+      });
+      const first = await run(plain);
+      const renamed = (choice: Choice = {}) =>
+        sheet("location", "Title,Tag\nHall,1\nBay,2\n", {
+          identify: 1,
+          ...choice,
+        });
+      await refused([renamed()], {
+        error: "source_unclear",
+        batches: [named(first)],
+        ...from("location"),
+      });
+      for (const file of [
+        renamed({ continues: first.id }),
+        sheet("location", "Name,Ref\nHall,1\nBay,2\n", {
+          identify: 1,
+          continues: first.id,
+        }),
+      ])
+        await refused([file], {
+          error: "imported_without_ids",
+          batch: 1,
+          ...from("location"),
+        });
+      assert.equal((await preview(renamed({ continues: null }))).counts.new, 2);
+    });
+
+    it("beside a file that has its answer, still needs its own", async () => {
+      const first = await run(sheet("location", HALLS));
+      const beside = { file_name: "beside.csv" };
+      const unclear = {
+        error: "source_unclear",
+        batches: [named(first)],
+        source: "beside.csv",
+        kind: "location",
+      };
+      const unknown = "Tag,Title\nX1,Annex\n";
+      for (const continues of [first.id, null])
+        await refused(
+          [
+            sheet("location", "Nr,Title\nL1,Kiln Hall\n", { continues }),
+            sheet("location", unknown, beside),
+          ],
+          unclear,
+        );
+      // One that fits the source can't come in as new beside a new source.
+      await refused(
+        [
+          sheet("location", unknown, { continues: null }),
+          sheet("location", HALLS, beside),
+        ],
+        unclear,
+      );
     });
   });
 

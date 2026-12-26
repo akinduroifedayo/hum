@@ -142,10 +142,15 @@ describe("importing one CSV file by hand (#1471)", () => {
     request("location", fixture("atlas-location.csv"), "ID", "atlas.csv");
   const assetFile = () => request("asset", fixture("atlas-asset.csv"));
 
-  const part = (name: string, send: Send, header_row = 1) => ({
+  const part = (
+    name: string,
+    send: Send,
+    header_row = 1,
+    answer: { continues?: string | null } = {},
+  ) => ({
     file_name: name,
     file: send.file,
-    sources: [{ sheet: null, header_row, mappings: [send.mapping] }],
+    sources: [{ sheet: null, header_row, mappings: [send.mapping], ...answer }],
   });
   const bundle = () => ({
     files: [
@@ -254,19 +259,34 @@ describe("importing one CSV file by hand (#1471)", () => {
         },
       ],
     };
-    const withDock = (id: string) => ({
-      files: [
-        ...send.files,
-        part("rooms.csv", request("location", `ID,Name\n${id},Dock`)),
-      ],
+    const rooms = (id: string, answer?: { continues: string | null }) =>
+      part("rooms.csv", request("location", `ID,Name\n${id},Dock`), 1, answer);
+    const withDock = (id: string, answer?: { continues: string | null }) => ({
+      files: [...send.files, rooms(id, answer)],
     });
     assert.equal((await preview(withDock("Dock"))).counts.new, 3);
     assert.equal((await preview(withDock("L1"))).counts.new, 4);
     const report = await run(send);
     assert.equal(report.counts.new, 3);
     assert.deepEqual(report.outcomes[0]?.rows, [4, 5]);
-    assert.equal((await preview(withDock("Dock"))).counts.no_change, 3);
-    assert.equal((await preview(withDock("L1"))).counts.new, 1);
+    const same = { continues: report.id };
+    assert.equal((await preview(withDock("Dock", same))).counts.no_change, 3);
+    // Beside a file of the first source, one of a new source has no answer:
+    // the two would be one source. It comes in as an import of its own.
+    for (const answer of [undefined, { continues: null }])
+      assert.equal(
+        refused(
+          await call(
+            ada,
+            "POST",
+            `${imports()}/preview`,
+            withDock("L1", answer),
+          ),
+        ).error,
+        "source_unclear",
+      );
+    const alone = { files: [rooms("L1", { continues: null })] };
+    assert.equal((await preview(alone)).counts.new, 1);
     const [dock] = await atSite("location");
     assert.deepEqual(
       (await atSite("asset")).map((a) => a.location_id),
@@ -297,7 +317,7 @@ describe("importing one CSV file by hand (#1471)", () => {
   });
 
   const source = "plant-review.xlsx › Mixed";
-  const mixed = (target?: unknown) => {
+  const mixed = (target?: unknown, answer: { continues?: null } = {}) => {
     const choices = [
       ["Location", "location"],
       ["Asset", "asset"],
@@ -318,6 +338,7 @@ describe("importing one CSV file by hand (#1471)", () => {
             columns: [null, "name", null, null, null],
           })),
           ...(target ? { placements: [{ row: 3, target }] } : {}),
+          ...answer,
         },
       ],
     };
@@ -543,7 +564,7 @@ describe("importing one CSV file by hand (#1471)", () => {
   it("a placement uses this site's exact id and a vanished target cancels confirmation", async () => {
     await run(request("location", "ID,Name\n1,Hall"));
     const [hall] = await atSite("location");
-    const send = { files: [mixed({ id: hall.id })] };
+    const send = { files: [mixed({ id: hall.id }, { continues: null })] };
     const p = await preview(send);
     assert.equal(p.outcomes[1]?.location, "Hall");
     await withActor(h.pool, h.admin, async (tx) => {
@@ -1045,13 +1066,15 @@ describe("importing one CSV file by hand (#1471)", () => {
             )
           : {
               files: [
-                mixed({ source, row: 2 }),
+                mixed({ source, row: 2 }, { continues: null }),
                 part(
                   "one.csv",
                   request(
                     "asset",
                     "ID,Name,Location Name\nQ2,Guard,Coil Bay\n",
                   ),
+                  1,
+                  { continues: null },
                 ),
                 part(
                   "two.csv",
@@ -1059,6 +1082,8 @@ describe("importing one CSV file by hand (#1471)", () => {
                     "asset",
                     "ID,Name,Location Name,Parent Asset\nQ3,Ram,Coil Bay,Press\n",
                   ),
+                  1,
+                  { continues: null },
                 ),
               ],
             };
@@ -1206,7 +1231,8 @@ describe("importing one CSV file by hand (#1471)", () => {
       error: "imported_without_ids",
       batch: 1,
     });
-    await run(send("ID,Name,Ref\n1,Dock,D1\n", "ID"));
+    const docks = send("ID,Name,Ref\n1,Dock,D1\n", "ID");
+    await run({ files: [part("docks.csv", docks, 1, { continues: null })] });
     assert.deepEqual(await refusal(send("ID,Name,Ref\n1,Dock,D1\n", "Ref")), {
       error: "identified_by_other_column",
       batch: 2,
