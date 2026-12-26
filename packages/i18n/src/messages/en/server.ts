@@ -1577,6 +1577,16 @@ export const server = {
     "This agent isn’t assigned to the work order.",
   "server.key-errors.meterInputInvalid":
     "Send only a number in value, and the date, time and time zone it was read in recorded_at.",
+  "server.key-errors.commentInputInvalid":
+    "Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.",
+  "server.key-errors.mentionRefused":
+    "Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.",
+  "server.key-errors.commentNotAuthor":
+    "Only its author can edit or withdraw a comment.",
+  "server.key-errors.commentEditWindow":
+    "A comment can be edited for 15 minutes after it was posted. You can still withdraw it.",
+  "server.key-errors.commentWithdrawn":
+    "This comment was withdrawn, so it can’t change.",
   "server.key-errors.requestDecided": "This request was already decided.",
   "server.key-errors.requestReasonRequired":
     "A reject needs a reason for the requester.",

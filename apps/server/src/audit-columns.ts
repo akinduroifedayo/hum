@@ -582,6 +582,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "location_id",
           "request_id",
           "meter_id",
+          "comment_id",
           "returned_as",
           "base_versions",
           "sources",

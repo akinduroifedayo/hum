@@ -50,6 +50,12 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "POST /api/requests/:id/decision",
   // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, saves the reading (#1472)
   "POST /api/sites/:siteId/meters/:id/readings",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, posts the comment (#1473)
+  "POST /api/work-orders/:id/comments",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, edits its own comment (#1473)
+  "PATCH /api/work-orders/:id/comments/:commentId",
+  // i18n-ignore: a route; with an agent's key it withdraws its own comment (#1473)
+  "POST /api/work-orders/:id/comments/:commentId/withdraw",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
 ]);

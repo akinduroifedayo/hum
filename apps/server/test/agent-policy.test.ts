@@ -121,7 +121,8 @@ function servedRoutes(app: ReturnType<typeof createApp>) {
 const concrete = (pattern: string) =>
   pattern.replace(/:[A-Za-z]+/g, () => randomUUID());
 
-// Eight of these answer an agent with a proposal for a person (#572, #575);
+// Most of these answer an agent with a proposal for a person (#572, #575,
+// #1472, #1473), and a program withdraws only its own comment;
 // the MCP endpoint judges each tool call inside it as its own call (#574).
 const ALLOWED = [
   "POST /api/sites/:siteId/audit/exports",
@@ -136,11 +137,14 @@ const ALLOWED = [
   "PATCH /api/locations/:id",
   "POST /api/requests/:id/decision",
   "POST /api/sites/:siteId/meters/:id/readings",
+  "POST /api/work-orders/:id/comments",
+  "PATCH /api/work-orders/:id/comments/:commentId",
+  "POST /api/work-orders/:id/comments/:commentId/withdraw",
   "POST /api/mcp",
 ];
 
 describe("what a call made with an agent's key may do (#571, AI rule 7)", () => {
-  it("refuses every registered write but the thirteen, through the app, before any service runs", async () => {
+  it("refuses every registered write but the sixteen, through the app, before any service runs", async () => {
     const app = fullApp();
     const writes = servedRoutes(app).filter((r) => r.method !== "GET");
     assert.ok(writes.length > 100, "the walk saw the whole app");

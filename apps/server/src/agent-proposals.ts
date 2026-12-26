@@ -35,11 +35,15 @@ import {
   type AssetState,
   agentProposeReason,
   agentTextFields,
+  COMMENT_EDIT_CONFIRM_MS,
+  type CommentRefusal,
   closedLine,
   confirmedState,
   formatAssetValue,
   GRANT_ACTIONS,
   type GrantAction,
+  grantNeeds,
+  isCommentProposal,
   isCreateProposal,
   isLocked,
   isPriority,
@@ -74,6 +78,7 @@ import {
   readsProposalKind,
   rolesThatConfirm,
   sameProposalValue,
+  seesCommentHistory,
   sortProposalFields,
   type TriageDecision,
   type TriageError,
@@ -92,12 +97,25 @@ import {
   actingRole,
   type HeldRoles,
   heldAt,
+  heldList,
   mayDo,
   personRoles,
   rolesAt,
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type CommentNow,
+  commentRefusal,
+  commentValues,
+  commentWordsOf,
+  type ProgramComment,
+  type ProgramWords,
+  readCommentNow,
+  tells,
+  trimWords,
+  writeProgramComment,
+} from "./agent-comments.ts";
 import { proposalNames } from "./agent-fields.ts";
 import {
   lockedReadingContext,
@@ -178,7 +196,12 @@ interface Decision {
 /** The record a proposal links, by its column (#575). */
 type Links = Partial<
   Record<
-    "work_order_id" | "asset_id" | "location_id" | "request_id" | "meter_id",
+    | "work_order_id"
+    | "asset_id"
+    | "location_id"
+    | "request_id"
+    | "meter_id"
+    | "comment_id",
     string
   >
 >;
@@ -196,6 +219,7 @@ interface ProposalRow {
   location_id: string | null;
   request_id: string | null;
   meter_id: string | null;
+  comment_id: string | null;
   proposed: Record<string, ProposalFieldValue>;
   base: Record<string, ProposalFieldValue>;
   base_versions: Record<string, number>;
@@ -471,13 +495,16 @@ export interface ConfirmSites {
   triage: string[];
   /** Where they may record meter readings (#1472). */
   readings: string[];
+  /** Where they may comment (#1473). */
+  comments: string[];
 }
 
 /**
  * SQL: proposal `p` is one a person could confirm at sites `$plan`,
- * `$edit`, `$override`, `$assets`, `$triage` and `$readings` (uuid arrays
- * where they hold each row), as `proposalActions` decides. A triage proposal whose
- * request is no longer Sent counts as closed from that moment (#575).
+ * `$edit`, `$override`, `$assets`, `$triage`, `$readings` and `$comments`
+ * (uuid arrays where they hold each row), as `proposalActions` decides. A
+ * triage proposal whose request is no longer Sent counts as closed from that
+ * moment (#575).
  */
 export function confirmableSql(
   plan: string,
@@ -486,6 +513,7 @@ export function confirmableSql(
   assets: string,
   triage: string,
   readings: string,
+  comments: string,
 ): string {
   return `(
     (p.kind = 'create' AND p.site_id = ANY(${plan}))
@@ -499,7 +527,8 @@ export function confirmableSql(
         AND p.site_id = ANY(${assets}))
     OR (p.kind = 'triage' AND p.site_id = ANY(${triage})
         AND EXISTS (SELECT 1 FROM request q WHERE q.id = p.request_id AND q.state = 'sent'))
-    OR (p.kind = 'meter_reading' AND p.site_id = ANY(${readings})))`;
+    OR (p.kind = 'meter_reading' AND p.site_id = ANY(${readings}))
+    OR (p.kind IN ('comment', 'comment_edit') AND p.site_id = ANY(${comments})))`;
 }
 
 /**
@@ -511,14 +540,14 @@ export async function waitingProposals(
   db: Db,
   sites: ConfirmSites,
 ): Promise<{ count: number; oldest: Date | null } | null> {
-  const { plan, edit, override, assets, triage, readings } = sites;
-  const lists = [plan, edit, override, assets, triage, readings];
+  const { plan, edit, override, assets, triage, readings, comments } = sites;
+  const lists = [plan, edit, override, assets, triage, readings, comments];
   if (lists.every((l) => l.length === 0)) return null;
   const res = await db.query<{ count: number; oldest: Date | null }>(
     `SELECT count(*)::int AS count, min(p.created_at) AS oldest
      FROM agent_proposal p
      WHERE p.status = 'waiting' AND p.pending IS NULL
-       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]")}`,
+       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]")}`,
     lists,
   );
   return res.rows[0] ?? { count: 0, oldest: null };
@@ -1110,6 +1139,9 @@ async function viewOf(
       ? { request_decision: requestDecisionOf(row) }
       : {}),
     ...(row.kind === "meter_reading" ? await readingView(db, row) : {}),
+    ...(isCommentProposal(row.kind)
+      ? await commentView(db, row, access, mine)
+      : {}),
     ...(row.returned_as ? { returned_as: row.returned_as } : {}),
   };
 }
@@ -1141,6 +1173,88 @@ function lastWhenProposed(
   return typeof value === "number" && typeof recorded_at === "string"
     ? { value, at: recorded_at }
     : null;
+}
+
+/**
+ * A comment proposal's words (#1473). Someone who doesn't see a comment's
+ * earlier versions (Comments rule 6) reads only the words on the work order
+ * now, never those an edit replaced or the program withdrew.
+ */
+async function commentView(
+  db: Db,
+  row: ProposalRow,
+  access: Access,
+  mine: boolean,
+): Promise<Pick<AgentProposalView, "rows" | "comment" | "seen">> {
+  const confirmed = row.status === "confirmed";
+  const id = row.kind === "comment" ? row.id : row.comment_id;
+  const at =
+    id && (row.kind === "comment_edit" || confirmed)
+      ? await readCommentNow(db, id)
+      : null;
+  const history = seesCommentHistory({
+    roles: heldList(access.held),
+    guest: access.held.guest,
+  });
+  const replaced =
+    at !== null && (at.withdrawn || (confirmed && at.version_id !== row.id));
+  const edited = row.kind === "comment_edit" && at ? at : null;
+  const now = edited && {
+    seen: { comment: edited.version },
+    until: edited.confirm_until.toISOString(),
+  };
+  if (replaced && !history)
+    return {
+      rows: [],
+      comment: {
+        mentions: [],
+        now_mentions: null,
+        tells: [],
+        confirm_until: now?.until ?? null,
+      },
+      seen: now?.seen ?? {},
+    };
+  const { decision } = row;
+  const saved =
+    decision && (confirmed || mine) ? commentWordsOf(decision.values) : null;
+  const proposed =
+    confirmed && saved && !history ? saved : commentWordsOf(row.proposed);
+  const base = edited && commentWordsOf(row.base);
+  let before = edited?.words ?? null;
+  if (edited && (confirmed || edited.withdrawn)) before = history ? base : null;
+  const show = (words: ProgramWords | null) =>
+    words && { value: words.body, names: [] };
+  const words = saved ?? proposed;
+  const shownState = row.status === "waiting" || confirmed;
+  return {
+    rows: [
+      {
+        field: "comment",
+        base: show(before),
+        now: show(before),
+        proposed: { value: proposed.body, names: [] },
+        changed_since: null,
+        saved: show(saved),
+        outcome: saved ? (decision?.outcomes.comment ?? null) : null,
+      },
+    ],
+    comment: {
+      mentions: words.mentions,
+      now_mentions: before?.mentions ?? null,
+      tells: shownState ? tells(words, confirmed ? base : before) : [],
+      confirm_until: now?.until ?? null,
+    },
+    seen: now?.seen ?? {},
+  };
+}
+
+/** Why an edit of a comment can't be confirmed any more; null while it can. */
+function lapsedAs(
+  comment: CommentNow,
+  now: number,
+): "comment_withdrawn" | "comment_edit_window" | null {
+  if (comment.withdrawn) return "comment_withdrawn";
+  return now >= comment.confirm_until.getTime() ? "comment_edit_window" : null;
 }
 
 /** How a person decided the request while its triage proposal waited; null otherwise. */
@@ -1191,6 +1305,9 @@ function ownOf(stored: ProposalRow): AgentOwnProposal {
     record,
     work_order_id: row.work_order_id,
     work_order_code: row.wo_code,
+    ...(isCommentProposal(row.kind)
+      ? { comment_id: row.comment_id ?? (confirmed ? row.id : null) }
+      : {}),
     state: stateOf(row),
     created_at: row.created_at.toISOString(),
     reason: row.reason,
@@ -1226,6 +1343,7 @@ function linksOf(row: ProposalRow): Links {
     "location_id",
     "request_id",
     "meter_id",
+    "comment_id",
   ] as const) {
     const id = row[column];
     if (id) links[column] = id;
@@ -1251,6 +1369,13 @@ export type ProposeCall = {
   | { kind: "location_change"; locationId: string; changes: LocationChanges }
   | { kind: "triage"; requestId: string; triage: AgentTriageProposal }
   | { kind: "meter_reading"; siteId: string; reading: ProposedReading }
+  | { kind: "comment"; workOrderId: string; words: ProgramWords }
+  | {
+      kind: "comment_edit";
+      workOrderId: string;
+      commentId: string;
+      words: ProgramWords;
+    }
 );
 
 /** What the record's own rules refuse, for any kind of proposal. */
@@ -1259,6 +1384,7 @@ export type TargetError =
   | AssetError
   | LocationError
   | TriageError
+  | CommentRefusal
   | { error: "meter_input_invalid" };
 
 /** An agent's requester reason that breaks the rule: named apart from its own `reason`. */
@@ -1280,6 +1406,15 @@ export type UndoHold = { left_ms: number; held: boolean };
 export interface AgentProposalsService {
   /** A program's write: never a change to the record, unless granted. */
   propose(caller: AgentCaller, call: ProposeCall): Promise<ProposeResult>;
+  /**
+   * Withdraws a program's own comment at once (#1473), with or without a
+   * grant, and closes each waiting edit of it.
+   */
+  withdrawComment(
+    caller: AgentCaller,
+    workOrderId: string,
+    commentId: string,
+  ): Promise<ProposeResult>;
   mine(
     agentId: string,
     before: string | null,
@@ -1322,7 +1457,11 @@ export interface AgentProposalsService {
     id: string,
     hold: boolean,
   ): Promise<UndoHold | AgentProposalError>;
-  /** Writes each decision whose Undo has closed, and closes each triage proposal whose request was decided; the count. */
+  /**
+   * Writes each decision whose Undo has closed, and closes each triage
+   * proposal whose request was decided and each edit of a comment that was
+   * withdrawn or ran out of time; the count.
+   */
   finalizeDue(): Promise<number>;
 }
 
@@ -1337,6 +1476,8 @@ class Refused extends Error {
 
 /** A rule the database refused, for whichever record it was. */
 function refusalOf(err: unknown): TargetError | null {
+  const comment = commentRefusal(err);
+  if (comment) return comment;
   const order = refusal(err);
   if (order) return order;
   const asset = assetRefusal(err);
@@ -1476,7 +1617,7 @@ async function liveGrants(
   db: Db,
   agentId: string,
   siteId: string,
-  actions: readonly Action[],
+  actions: readonly (Action | GrantAction)[],
 ): Promise<GrantAction[]> {
   const res = await db.query<{ action: string }>(
     `SELECT action FROM agent_grant
@@ -1534,7 +1675,13 @@ function savedAnswer(
     return savedJson(
       200,
       { written },
-      { actions: written.under_grants, grants: written.under_grants },
+      {
+        // A withdrawal needs no grant, only the role that comments.
+        actions: written.comment
+          ? ["commentOnRecords"]
+          : written.under_grants.map(grantNeeds),
+        grants: written.under_grants,
+      },
     );
   }
   const row = result as ProposalRow;
@@ -3220,6 +3367,347 @@ export function createAgentProposalsService({
     return true;
   }
 
+  /** Who wrote a comment a person is confirming. */
+  const programOf = (row: ProposalRow) => ({
+    id: row.agent_id,
+    role: row.acting_role,
+    company: row.acting_company,
+  });
+
+  const orderOf = (row: ProposalRow) => ({
+    id: row.work_order_id as string,
+    site_id: row.site_id,
+  });
+
+  const commentCall = (
+    commentId: string | null,
+    words: ProgramWords,
+  ): ProgramComment =>
+    commentId === null
+      ? { kind: "post", commentId, ...words }
+      : { kind: "edit", commentId, ...words };
+
+  /**
+   * A program's comment on a work order, or an edit of its own (#1473): tried
+   * as the program exactly as a person's, then posted under a live grant or
+   * kept for a person. The comment or version gets the proposal's id.
+   */
+  async function proposeComment(
+    caller: AgentCaller,
+    call: Extract<ProposeCall, { kind: "comment" | "comment_edit" }>,
+  ): Promise<ProposeResult> {
+    const id = randomUUID();
+    const commentId = call.kind === "comment_edit" ? call.commentId : null;
+    const result = await writeOnce(caller, async (tx) => {
+      const readOnly = await lockAgent(tx, caller.agentId);
+      const order = await readOrder(tx.client, call.workOrderId);
+      if (!order) return { error: "not_found" } as const;
+      const comment = commentId
+        ? await readCommentNow(tx.client, commentId, true)
+        : null;
+      if (commentId && comment?.work_order_id !== order.id)
+        return { error: "not_found" } as const;
+      const save = () =>
+        writeProgramComment(tx, order, id, commentCall(commentId, call.words));
+      const tried = await dryRun(tx, save);
+      if ("error" in tried) return tried;
+      if (comment && now() > comment.edit_until.getTime())
+        return { error: "comment_edit_window" } as const;
+      if (readOnly) return readOnlyRefusal();
+      const source = await checkSources(
+        tx.client,
+        caller.agentId,
+        call.sources,
+      );
+      if (source) return source;
+      const granted = await liveGrants(
+        tx.client,
+        caller.agentId,
+        order.site_id,
+        ["commentOnWorkOrders"],
+      );
+      if (granted.length > 0) {
+        const done = await underGrant(tx, granted, save);
+        if ("error" in done) return done;
+        return {
+          written: {
+            target: "work_order" as const,
+            record_id: order.id,
+            work_order_id: order.id,
+            code: order.code,
+            fields: ["comment" as const],
+            under_grants: granted,
+            comment: { id: commentId ?? id, withdrawn: false },
+          },
+        };
+      }
+      const lapsed = comment && lapsedAs(comment, now());
+      if (lapsed) return { error: lapsed };
+      const held = await rolesAt(tx.client, caller.agentId, order.site_id);
+      return insertProposal(tx, caller, held, {
+        id,
+        site_id: order.site_id,
+        kind: call.kind,
+        links: {
+          work_order_id: order.id,
+          ...(commentId ? { comment_id: commentId } : {}),
+        },
+        proposed: commentValues(call.words),
+        base: comment ? commentValues(comment.words) : {},
+        base_versions: comment ? { comment: comment.version } : {},
+        reason: call.reason,
+        sources: call.sources,
+        action: "commentOnRecords",
+      });
+    });
+    if ("error" in result) return result as ProposeResult;
+    if ("written" in result) return result;
+    return { proposal: ownOf(result), created: true };
+  }
+
+  async function withdrawComment(
+    caller: AgentCaller,
+    workOrderId: string,
+    commentId: string,
+  ): Promise<ProposeResult> {
+    const result = await writeOnce(caller, async (tx) => {
+      const readOnly = await lockAgent(tx, caller.agentId);
+      // The proposals before the comment, as a confirm's save locks them.
+      const waiting = await tx.client.query<{ id: string }>(
+        `SELECT id FROM agent_proposal
+         WHERE comment_id = $1 AND agent_id = $2 AND status = 'waiting'
+         ORDER BY id FOR UPDATE`,
+        [commentId, caller.agentId],
+      );
+      const order = await readOrder(tx.client, workOrderId);
+      const comment = await readCommentNow(tx.client, commentId, true);
+      if (!order || comment?.work_order_id !== order.id)
+        return { error: "not_found" } as const;
+      const save = () =>
+        writeProgramComment(tx, order, randomUUID(), {
+          kind: "withdraw",
+          commentId,
+        });
+      const tried = await dryRun(tx, save);
+      if ("error" in tried) return tried;
+      if (readOnly) return readOnlyRefusal();
+      const done = await save();
+      if ("error" in done) return done;
+      for (const { id } of waiting.rows) {
+        const row = await readProposal(tx.client, id);
+        // A person's reject inside its Undo stands.
+        if (row?.status === "waiting" && row.pending !== "reject")
+          await closeProposal(tx, row, "comment_withdrawn", {
+            id: caller.agentId,
+            at: new Date(now()),
+          });
+      }
+      return {
+        written: {
+          target: "work_order" as const,
+          record_id: order.id,
+          work_order_id: order.id,
+          code: order.code,
+          fields: [],
+          under_grants: [],
+          comment: { id: commentId, withdrawn: true },
+        },
+      };
+    });
+    return result as ProposeResult;
+  }
+
+  /**
+   * Records a confirm of a program's comment (#1473); it is posted, as the
+   * program's, when its Undo closes. Nobody is told before. A new comment's
+   * words may be edited; an edit of one is confirmed as it stands.
+   */
+  async function confirmComment(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+    body: AgentProposalConfirm,
+  ): Promise<AgentProposalDecision | AgentProposalError> {
+    const { comment: edit, ...otherEdits } = body.edits ?? {};
+    if (
+      Object.keys(otherEdits).length > 0 ||
+      body.choices ||
+      (edit === undefined
+        ? body.mentions !== undefined
+        : row.kind === "comment_edit" || typeof edit !== "string")
+    )
+      throw new Refused({ error: "bad_request" });
+    const comment = row.comment_id
+      ? await readCommentNow(tx.client, row.comment_id, true)
+      : null;
+    const lapsed = comment && lapsedAs(comment, now());
+    if (lapsed) {
+      await actAs(tx, access.held, actionsOf(row));
+      await closeProposal(tx, row, lapsed, {
+        id: row.agent_id,
+        at: new Date(now()),
+      });
+      // Answered, not thrown: the proposal stays closed.
+      return {
+        error: lapsed,
+        proposal: await freshView(tx.client, personId, row.id),
+      };
+    }
+    const versions: Record<string, number> = comment
+      ? { comment: comment.version }
+      : {};
+    if (!isDeepStrictEqual(versions, body.seen))
+      throw new Refused({
+        error: "proposal_changed",
+        proposal: await viewOf(tx.client, personId, row, access),
+      });
+    const proposed = commentWordsOf(row.proposed);
+    const words =
+      typeof edit === "string"
+        ? trimWords({ body: edit, mentions: body.mentions ?? [] })
+        : proposed;
+    const tried = await dryRun(tx, () => saveConfirmed(tx, row, words));
+    if ("error" in tried) throw new Refused(tried);
+    await actAs(tx, access.held, actionsOf(row));
+    const decision: Decision = {
+      values: commentValues(words),
+      outcomes: {
+        comment: isDeepStrictEqual(words, proposed) ? "unchanged" : "edited",
+      },
+      versions,
+    };
+    await updateRecord(tx, "agent_proposal", row.id, {
+      pending: "confirm",
+      decided_by: personId,
+      decided_at: new Date(now()),
+      decision: JSON.stringify(decision),
+      undo_until: new Date(now() + REVIEW_UNDO_GRACE_MS),
+      returned_as: null,
+    });
+    return decisionAnswer(tx.client, personId, row.id);
+  }
+
+  /** Posts confirmed words as the program's, with the proposal's id; `tx.actor` is the person confirming. */
+  const saveConfirmed = (tx: ActorTx, row: ProposalRow, words: ProgramWords) =>
+    writeProgramComment(
+      tx,
+      orderOf(row),
+      row.id,
+      commentCall(row.comment_id, words),
+      programOf(row),
+    );
+
+  /**
+   * Posts a confirmed comment whose Undo closed (#1473). Every check runs
+   * again: one that fails now sends it back with why, or closes an edit whose
+   * comment was withdrawn or ran out of time.
+   */
+  async function finalizeComment(
+    tx: ActorTx,
+    row: ProposalRow,
+    held: HeldRoles,
+    holds: boolean,
+  ): Promise<boolean> {
+    if (!holds) {
+      await backToWaiting(tx, row.id, "role_refused");
+      return true;
+    }
+    await actAs(tx, held, actionsOf(row));
+    const decision = row.decision as Decision;
+    const comment = row.comment_id
+      ? await readCommentNow(tx.client, row.comment_id, true)
+      : null;
+    let refused: string | null = null;
+    if (comment?.withdrawn) refused = "comment_withdrawn";
+    else if (comment && now() > comment.edit_until.getTime())
+      refused = "comment_edit_window";
+    else if (comment && comment.version !== decision.versions.comment)
+      refused = "not_saved";
+    const done =
+      refused === null &&
+      (await attempt<{ ok: true }>(tx, async () => {
+        try {
+          const saved = await saveConfirmed(
+            tx,
+            row,
+            commentWordsOf(decision.values),
+          );
+          if ("error" in saved) refused = saved.error;
+          return saved;
+        } catch (err) {
+          refused = refusalOf(err)?.error ?? null;
+          throw err;
+        }
+      }));
+    if (!done) {
+      if (refused === "comment_withdrawn" || refused === "comment_edit_window")
+        await closeProposal(tx, row, refused, {
+          id: row.agent_id,
+          at: new Date(now()),
+        });
+      else
+        await backToWaiting(
+          tx,
+          row.id,
+          refused === "mention_refused" || refused === "role_refused"
+            ? refused
+            : "not_saved",
+        );
+      return true;
+    }
+    await updateRecord(tx, "agent_proposal", row.id, {
+      status: "confirmed",
+      pending: null,
+      undo_until: null,
+      undo_held_until: null,
+    });
+    await emitEvent(tx, {
+      kind: "agent_proposal_decided",
+      siteId: row.site_id,
+      recordId: row.id,
+      payload: linksOf(row),
+    });
+    return true;
+  }
+
+  /** Closes waiting edits whose comment was withdrawn or ran out of time (#1473), as the system; the count. */
+  async function closeLapsedEdits(): Promise<number> {
+    const due = await pool.query<{ id: string }>(
+      `SELECT p.id FROM agent_proposal p JOIN comment c ON c.id = p.comment_id
+       WHERE p.status = 'waiting' AND p.pending IS NULL
+         AND (c.created_at <= $1 OR EXISTS (SELECT 1 FROM comment_version v
+           WHERE v.comment_id = c.id AND v.kind = 'withdraw'))
+       ORDER BY p.created_at, p.id LIMIT $2`,
+      [new Date(now() - COMMENT_EDIT_CONFIRM_MS), FINALIZE_BATCH],
+    );
+    let done = 0;
+    for (const { id } of due.rows) {
+      const closed = await withActor(
+        pool,
+        AGENT_PROPOSALS_ACTOR,
+        async (tx) => {
+          const row = await lockProposal(tx.client, id);
+          if (row?.status !== "waiting" || row.pending || !row.comment_id)
+            return false;
+          const comment = await readCommentNow(tx.client, row.comment_id);
+          const lapsed = comment && lapsedAs(comment, now());
+          if (!lapsed) return false;
+          await closeProposal(tx, row, lapsed, {
+            id: row.agent_id,
+            at: new Date(now()),
+          });
+          return true;
+        },
+      ).catch((err: unknown) => {
+        console.error(`could not close agent proposal ${id}:`, err);
+        return false;
+      });
+      if (closed) done++;
+    }
+    return done;
+  }
+
   async function backToWaiting(
     tx: ActorTx,
     id: string,
@@ -3439,6 +3927,8 @@ export function createAgentProposalsService({
       if (row.kind === "triage") return finalizeTriage(tx, row, decider, holds);
       if (row.kind === "meter_reading")
         return finalizeReading(tx, row, held, holds);
+      if (isCommentProposal(row.kind))
+        return finalizeComment(tx, row, held, holds);
       if (proposalTarget(row.kind) !== "work_order")
         return finalizeRecord(tx, row, decider, holds);
       const order = (await readOrder(
@@ -3514,11 +4004,12 @@ export function createAgentProposalsService({
       });
       if (final) done++;
     }
-    return done + (await closeDecidedRequests());
+    return done + (await closeDecidedRequests()) + (await closeLapsedEdits());
   }
 
   return {
     finalizeDue,
+    withdrawComment,
 
     propose(caller, call) {
       switch (call.kind) {
@@ -3537,6 +4028,9 @@ export function createAgentProposalsService({
           return proposeTriage(caller, call);
         case "meter_reading":
           return proposeReading(caller, call);
+        case "comment":
+        case "comment_edit":
+          return proposeComment(caller, call);
       }
     },
 
@@ -3571,9 +4065,13 @@ export function createAgentProposalsService({
       const readings = readsProposalKind(reads, "meter_reading")
         ? may("recordMeterReading")
         : [];
+      const comments = readsProposalKind(reads, "comment")
+        ? may("commentOnRecords")
+        : [];
       if (
         (await isAgent(pool, personId)) ||
         (readings.length === 0 &&
+          comments.length === 0 &&
           !mayDo(held, [
             "planWorkOrders",
             "editWorkOrders",
@@ -3588,7 +4086,7 @@ export function createAgentProposalsService({
         `${PROPOSAL_SQL}
          WHERE p.site_id = $1 AND p.status = 'waiting'
            AND p.pending IS NULL
-           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]")}
+           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]")}
          ORDER BY p.created_at, p.id`,
         [
           siteId,
@@ -3598,6 +4096,7 @@ export function createAgentProposalsService({
           may("editAssetsAndLocations"),
           may("triageRequests"),
           readings,
+          comments,
         ],
       );
       const proposals = [];
@@ -3715,6 +4214,9 @@ export function createAgentProposalsService({
               : confirmTriageDecision(tx, personId, row, access, body);
           case "meter_reading":
             return confirmReading(tx, personId, row, access, body);
+          case "comment":
+          case "comment_edit":
+            return confirmComment(tx, personId, row, access, body);
         }
       });
     },

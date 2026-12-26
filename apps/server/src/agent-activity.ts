@@ -6,6 +6,7 @@ import {
   type AgentProposalKind,
   agentWrites,
   assetProposalFields,
+  commentProposalFields,
   isProposalFieldOf,
   type LaterWrite,
   locationProposalFields,
@@ -49,11 +50,21 @@ const FIELDS: Record<
   location: locationProposalFields,
 };
 
+type WroteTable = ProposalTarget | "meter_reading" | "comment_version";
+
+/** The record a granted write shows on: a reading's is its meter's asset. */
+function wroteOn(table: WroteTable): ProposalTarget {
+  if (table === "meter_reading") return "asset";
+  return table === "comment_version" ? "work_order" : table;
+}
+
 /** A granted write's changed columns, as the fields its record shows. */
 function wroteFields(
-  target: ProposalTarget,
+  target: WroteTable,
   keys: readonly string[],
 ): AgentProposalField[] {
+  if (target === "meter_reading") return [...readingProposalFields];
+  if (target === "comment_version") return [...commentProposalFields];
   // A request changes as one decision: what it carries is named beside it.
   if (target === "request")
     return [
@@ -171,18 +182,21 @@ export async function agentActivity(
   // on the way, such as an asset's copied PMs.
   const wrote = await db.query<{
     id: string;
-    table_name: ProposalTarget | "meter_reading";
+    table_name: WroteTable;
     record_id: string;
     code: string | null;
     at: Date;
     changed: string[] | null;
   }>(
     `SELECT g.id::text, g.table_name, g.record_id, g.code, g.at, g.changed FROM (
-       SELECT min(e.id) AS id, e.table_name, coalesce(m.asset_id, e.record_id) AS record_id,
+       SELECT min(e.id) AS id, e.table_name, coalesce(m.asset_id, c.work_order_id, e.record_id) AS record_id,
               coalesce(w.code, a.code, l.code) AS code, min(e.created_at) AS at,
               array_agg(DISTINCT k.key) FILTER (WHERE k.key IS NOT NULL) AS changed
        FROM audit_entry e
-       LEFT JOIN work_order w ON e.table_name = 'work_order' AND w.id = e.record_id
+       LEFT JOIN comment_version cv ON e.table_name = 'comment_version' AND cv.id = e.record_id
+       LEFT JOIN comment c ON c.id = cv.comment_id
+       LEFT JOIN work_order w ON w.id = CASE e.table_name
+         WHEN 'work_order' THEN e.record_id WHEN 'comment_version' THEN c.work_order_id END
        LEFT JOIN meter_reading mr ON e.table_name = 'meter_reading' AND mr.id = e.record_id
        LEFT JOIN meter m ON m.id = mr.meter_id
        LEFT JOIN asset a ON a.id = CASE e.table_name
@@ -197,7 +211,7 @@ export async function agentActivity(
          AND coalesce(w.deleted_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
          AND s.deleted_at IS NULL
          AND ($2::boolean OR s.id = ANY($3::uuid[]))
-       GROUP BY e.sync_txid, e.table_name, e.record_id, m.asset_id, w.code, a.code, l.code
+       GROUP BY e.sync_txid, e.table_name, e.record_id, m.asset_id, c.work_order_id, w.code, a.code, l.code
      ) g
      ORDER BY g.at DESC, g.id DESC LIMIT ${RECENT}`,
     [
@@ -210,6 +224,7 @@ export async function agentActivity(
         "location",
         "request",
         ...(reads.includes("meter_reading") ? ["meter_reading"] : []),
+        ...(reads.includes("comment") ? ["comment_version"] : []),
       ],
     ],
   );
@@ -239,15 +254,12 @@ export async function agentActivity(
       (r): AgentActivityItem => ({
         kind: "wrote",
         id: r.id,
-        // A reading shows on its meter's asset.
-        target: r.table_name === "meter_reading" ? "asset" : r.table_name,
+        target: wroteOn(r.table_name),
         record_id: r.record_id,
-        work_order_id: r.table_name === "work_order" ? r.record_id : null,
+        work_order_id:
+          wroteOn(r.table_name) === "work_order" ? r.record_id : null,
         code: r.code,
-        fields:
-          r.table_name === "meter_reading"
-            ? [...readingProposalFields]
-            : wroteFields(r.table_name, r.changed ?? []),
+        fields: wroteFields(r.table_name, r.changed ?? []),
         at: r.at.toISOString(),
         outcome: null,
       }),

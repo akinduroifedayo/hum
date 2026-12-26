@@ -1,4 +1,9 @@
-import { commentId, commentOwner, latestCommentVersion } from "../comments.ts";
+import {
+  commentId,
+  commentOwner,
+  latestCommentVersion,
+  programFields,
+} from "../comments.ts";
 import { GUEST_ASSIGNED, guestCreatesOn, idField } from "./shared.ts";
 import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
 
@@ -13,8 +18,10 @@ export const COMMENT_ADAPTERS = {
     pull: {
       where: (sql) =>
         ` AND (x.purchase_order_id IS NULL OR x.purchase_order_id = ANY(${sql.purchaseOrders}::uuid[]))`,
+      more: () => ` || ${programFields("x")}`,
       guest: {
         where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+        row: programFields("x"),
       },
       requester: { where: `x.site_id = $1 AND ${requesterComments("x")}` },
     },
@@ -32,12 +39,12 @@ export const COMMENT_ADAPTERS = {
         ` AND (${sql.commentHistory}::boolean OR ${latestCommentVersion("x")}) AND EXISTS (SELECT 1 FROM comment c WHERE c.id = x.comment_id
                        AND (c.purchase_order_id IS NULL OR c.purchase_order_id = ANY(${sql.purchaseOrders}::uuid[])))`,
       more: (sql) =>
-        ` || jsonb_build_object('comment_current', NOT ${sql.commentHistory}::boolean)`,
+        ` || jsonb_build_object('comment_current', NOT ${sql.commentHistory}::boolean) || ${programFields("x", true)}`,
       guest: {
         where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
     WHERE c.id = x.comment_id AND c.work_order_id IN ${GUEST_ASSIGNED})
     AND ${latestCommentVersion("x")}`,
-        row: "jsonb_build_object('comment_current', true)",
+        row: `jsonb_build_object('comment_current', true) || ${programFields("x", true)}`,
       },
       // Send the body-free latest withdrawal too, to clear a previously cached message.
       requester: {

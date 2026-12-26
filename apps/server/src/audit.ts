@@ -45,6 +45,7 @@ import {
   type HoldReason,
   isAgentListAction,
   isApprovalHold,
+  isCommentProposal,
   isCreateProposal,
   isProposalFieldOf,
   isRole,
@@ -369,7 +370,8 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
+  WHEN e.table_name IN ('comment', 'comment_version')
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
@@ -692,7 +694,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                      OR coalesce(e.after_value ->> 'work_order_id', e.after_value ->> 'asset_id',
                                  e.after_value ->> 'location_id') IS NOT NULL
                      OR (e.after_value ->> 'kind' = 'create' AND ${plans}::boolean)
-                     OR (e.after_value ->> 'kind' <> 'create' AND ${editsRecords}::boolean)))
+                     OR (e.after_value ->> 'kind' <> 'create' AND ${editsRecords}::boolean))
+                -- A comment's words: whoever its own entries are for (issue 1473).
+                AND (e.after_value ->> 'kind' NOT IN ('comment', 'comment_edit') OR ${comments}::boolean))
             -- An AI draft shows only when a person dismisses it (issue 165): its
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
@@ -943,7 +947,8 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     JOIN agent ag ON ag.id = p.agent_id
     WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
     LIMIT 1) END AS proposed_by,
-  CASE WHEN e.table_name = 'meter_reading' AND e.after_value ->> 'source' = 'api' THEN (
+  CASE WHEN e.table_name = 'meter_reading' AND e.after_value ->> 'source' = 'api'
+         OR e.table_name IN ('comment', 'comment_version') THEN (
     SELECT jsonb_build_object('name', d.name, 'edited', EXISTS (
       SELECT 1 FROM jsonb_each_text(p.decision -> 'outcomes') o WHERE o.value <> 'unchanged'))
     FROM agent_proposal p JOIN person d ON d.id = p.decided_by
@@ -1439,6 +1444,8 @@ function proposalColumn(
   value: unknown,
 ): { table: string; column: string; value: unknown } {
   if (kind === "meter_reading") return { table: kind, column: field, value };
+  if (isCommentProposal(kind))
+    return { table: "comment_version", column: "body", value };
   const target = proposalTarget(kind);
   if (target !== "request") return { table: target, column: field, value };
   switch (field) {

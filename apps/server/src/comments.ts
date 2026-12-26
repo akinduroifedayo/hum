@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, withActor } from "@hum/db";
 import {
+  type AgentKind,
   COMMENT_TABLES,
   type CommentMention,
   type CommentRecordRef,
@@ -9,12 +10,14 @@ import {
   commentProblem,
   isRole,
   mentionable,
+  programInText,
   type RequestMessage,
   requesterReach,
   seesCommentHistory,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
+import { asSystem } from "./close-out.ts";
 import { crewMembers, emitEvent } from "./events.ts";
 import type { PurchaseOrderRead } from "./purchasing.ts";
 import { emailUpdatesOf, type SiteCanEmail } from "./request-email.ts";
@@ -27,7 +30,13 @@ type ErrorCode =
   | "role_refused"
   | "invalid"
   | "comment_edit_window";
-type CommentError = { error: ErrorCode; detail?: string };
+export type CommentError = { error: ErrorCode; detail?: string };
+/** The agent or integration whose comment `tx.actor` confirms, with the role it asked in. */
+export interface CommentAuthor {
+  id: string;
+  role: string;
+  company: boolean;
+}
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 export function commentId(value: unknown): string | null {
@@ -178,6 +187,31 @@ export function latestCommentVersion(row: string): string {
     WHERE later.comment_id = ${row}.comment_id AND later.number > ${row}.number)`;
 }
 
+/**
+ * SQL: what a comment (or its version, with `version`) adds to its row when
+ * an agent or integration wrote it (#1473): the program, and who confirmed a
+ * version's words. Its author's name says what it is, for a client that
+ * doesn't know `program`.
+ */
+export function programFields(row: string, version = false): string {
+  const named = (kind: AgentKind) =>
+    // i18n-ignore: the place SQL puts the name
+    pg.escapeLiteral(programInText({ kind, name: "{name}" }));
+  return `coalesce((SELECT jsonb_build_object(
+      'author_name', replace(CASE ag.kind WHEN 'integration' THEN ${named("integration")}
+        ELSE ${named("agent")} END, '{name}', ${row}.author_name)
+      ${version ? "" : `, 'program', jsonb_build_object('name', ${row}.author_name, 'kind', ag.kind)`})
+      ${
+        version
+          ? `|| coalesce((SELECT jsonb_build_object('confirmed', jsonb_build_object(
+              'by_name', d.name, 'edited', p.decision -> 'outcomes' ->> 'comment' = 'edited'))
+            FROM agent_proposal p JOIN person d ON d.id = p.decided_by
+            WHERE p.id = ${row}.id AND p.status = 'confirmed'), '{}')`
+          : ""
+      }
+    FROM agent ag WHERE ag.id::text = ${row}.created_by), '{}')`;
+}
+
 /** The messages each request's sender reads, in their current words. */
 export async function requesterMessagesOf(
   db: Db,
@@ -282,8 +316,8 @@ export async function readThread(
     versions: Fields[];
     media: Fields[];
   }>(
-    `SELECT to_jsonb(c) - 'sync_txid' AS comment,
-        (SELECT jsonb_agg(to_jsonb(v) - 'sync_txid' ORDER BY v.number)
+    `SELECT to_jsonb(c) - 'sync_txid' || ${programFields("c")} AS comment,
+        (SELECT jsonb_agg(to_jsonb(v) - 'sync_txid' || ${programFields("v", true)} ORDER BY v.number)
          FROM comment_version v WHERE v.comment_id = c.id
          AND (${history ? "true" : latestCommentVersion("v")})) AS versions,
         coalesce((SELECT jsonb_agg(to_jsonb(m) - 'sync_txid' - 'peaks' ORDER BY m.created_at, m.id)
@@ -391,9 +425,14 @@ async function applyEntry(
     offline: boolean;
     photos?: CommentAttachment[];
     purchaseOrderRead?: PurchaseOrderRead;
+    /** Whose it is, when that isn't `tx.actor`: a program's, which this person confirms (#1473). */
+    author?: CommentAuthor;
+    /** Refuses a mention of someone who can't read the record, instead of leaving it out. */
+    exactMentions?: boolean;
   },
 ): Promise<(CommentRecordRef & { number: number }) | CommentError> {
   const { id, site, fields, madeAt, offline, photos = [] } = input;
+  const authorId = input.author?.id ?? tx.actor;
   const problem = commentProblem(table, fields);
   if (problem) return { error: "invalid", detail: problem };
   const posted = table === "comment";
@@ -427,7 +466,7 @@ async function applyEntry(
       : "commentOnRecords";
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   if (!mayDo(held, action)) return { error: "role_refused" };
-  if (owner && owner.created_by !== tx.actor)
+  if (owner && owner.created_by !== authorId)
     return { error: "role_refused", detail: "comment_not_author" };
   if (
     photos.length &&
@@ -459,6 +498,12 @@ async function applyEntry(
           fields.mentions,
           input.purchaseOrderRead,
         );
+  if (
+    input.exactMentions &&
+    kind !== "withdraw" &&
+    mentions.length !== (commentMentionsOf(fields.mentions) ?? []).length
+  )
+    return { error: "invalid", detail: "mention_refused" };
   const existing = await tx.client.query<{
     comment_id: string;
     number: number;
@@ -477,7 +522,7 @@ async function applyEntry(
     if (
       version?.comment_id !== commentKey ||
       version.site_id !== site ||
-      version.created_by !== tx.actor ||
+      version.created_by !== authorId ||
       version.kind !== kind ||
       version.body !== body ||
       !isDeepStrictEqual(version.mentions, mentions) ||
@@ -502,117 +547,129 @@ async function applyEntry(
     }
     return { ...ref, number: version.number };
   }
+  /** Writes it and tells its people, as whoever the transaction acts as. */
+  const save = async (tx: ActorTx) => {
+    const before =
+      kind === "edit"
+        ? await tx.client.query<{ id: string; mentions: CommentMention[] }>(
+            "SELECT id, mentions FROM comment_version WHERE comment_id = $1 ORDER BY number DESC LIMIT 1",
+            [commentKey],
+          )
+        : null;
+    if (posted) {
+      await tx.client.query(
+        `INSERT INTO comment (id, site_id, ${ref.table}_id, to_requester, made_at, made_offline)
+      VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, site, ref.id, toRequester, madeAt, offline],
+      );
+    }
+    const inserted = await tx.client.query<{ number: number }>(
+      `INSERT INTO comment_version (id, site_id, comment_id, kind, body, mentions, made_at, made_offline)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING number`,
+      [
+        id,
+        site,
+        commentKey,
+        kind,
+        body,
+        JSON.stringify(mentions),
+        madeAt,
+        offline,
+      ],
+    );
+    const replaces = before?.rows[0]?.id;
+    const changed = [
+      { table: "comment", id: commentKey },
+      { table: "comment_version", id, ...(replaces && { replaces }) },
+    ];
+    if (ref.table === "request" && toRequester && kind !== "withdraw") {
+      await emitEvent(tx, {
+        kind: "requester_message",
+        siteId: site,
+        recordId: ref.id,
+        payload: { version_id: id },
+        changed,
+      });
+    }
+    // Comments rule 3 and Notifications rule 3: a mention tells who it names,
+    // an edit only those it adds; a post on work tells the rest of its people.
+    // A message to the requester tells no staff (ids only, never the words).
+    if (!toRequester && (kind === "post" || kind === "edit")) {
+      const had = new Set(
+        (before?.rows[0]?.mentions ?? []).map((m) => `${m.kind}:${m.id}`),
+      );
+      const added = mentions.filter((m) => !had.has(`${m.kind}:${m.id}`));
+      const named = (of: CommentMention["kind"]) =>
+        added.filter((m) => m.kind === of).map((m) => m.id);
+      const personIds = named("person");
+      const crewIds = named("crew");
+      if (added.length > 0) {
+        await emitEvent(tx, {
+          kind: "mentioned",
+          recordTable: ref.table,
+          siteId: site,
+          recordId: ref.id,
+          payload: {
+            comment_id: commentKey,
+            person_ids: personIds,
+            crew_ids: crewIds,
+          },
+          changed,
+        });
+      }
+      if (kind === "post" && ref.table === "work_order") {
+        const skip = [
+          ...personIds,
+          ...(await crewMembers(tx.client, site, crewIds)),
+        ];
+        await emitEvent(tx, {
+          kind: "work_commented",
+          siteId: site,
+          recordId: ref.id,
+          payload: {
+            comment_id: commentKey,
+            skip_person_ids: [...new Set(skip)],
+          },
+          changed,
+        });
+      }
+    }
+    for (const photo of photos) {
+      await tx.client.query(
+        `INSERT INTO media (id, site_id, work_order_id, comment_id, kind, mime_type,
+      byte_size, part_size, part_count, digest, duration_ms)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          photo.id,
+          site,
+          ref.table === "work_order" ? ref.id : null,
+          id,
+          photo.mime_type === "audio/mp4" ? "recording" : "photo",
+          photo.mime_type,
+          photo.byte_size,
+          photo.part_size,
+          photo.part_count,
+          photo.digest,
+          photo.duration_ms,
+        ],
+      );
+    }
+    return { ...ref, number: inserted.rows[0]?.number ?? 1 };
+  };
+  const { author } = input;
+  if (author)
+    return asSystem(
+      tx,
+      "program_comment",
+      [author.id, author.role, String(author.company)],
+      (program) => save(program),
+    );
   if (held.guest)
     await tx.client.query(
       "SELECT set_config('hum.actor_role', '', true), set_config('hum.actor_company_role', '', true)",
     );
   else await actAs(tx, held, action, { siteId: site, madeAt });
-  const before =
-    kind === "edit"
-      ? await tx.client.query<{ id: string; mentions: CommentMention[] }>(
-          "SELECT id, mentions FROM comment_version WHERE comment_id = $1 ORDER BY number DESC LIMIT 1",
-          [commentKey],
-        )
-      : null;
-  if (posted) {
-    await tx.client.query(
-      `INSERT INTO comment (id, site_id, ${ref.table}_id, to_requester, made_at, made_offline)
-      VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, site, ref.id, toRequester, madeAt, offline],
-    );
-  }
-  const inserted = await tx.client.query<{ number: number }>(
-    `INSERT INTO comment_version (id, site_id, comment_id, kind, body, mentions, made_at, made_offline)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING number`,
-    [
-      id,
-      site,
-      commentKey,
-      kind,
-      body,
-      JSON.stringify(mentions),
-      madeAt,
-      offline,
-    ],
-  );
-  const replaces = before?.rows[0]?.id;
-  const changed = [
-    { table: "comment", id: commentKey },
-    { table: "comment_version", id, ...(replaces && { replaces }) },
-  ];
-  if (ref.table === "request" && toRequester && kind !== "withdraw") {
-    await emitEvent(tx, {
-      kind: "requester_message",
-      siteId: site,
-      recordId: ref.id,
-      payload: { version_id: id },
-      changed,
-    });
-  }
-  // Comments rule 3 and Notifications rule 3: a mention tells who it names,
-  // an edit only those it adds; a post on work tells the rest of its people.
-  // A message to the requester tells no staff (ids only, never the words).
-  if (!toRequester && (kind === "post" || kind === "edit")) {
-    const had = new Set(
-      (before?.rows[0]?.mentions ?? []).map((m) => `${m.kind}:${m.id}`),
-    );
-    const added = mentions.filter((m) => !had.has(`${m.kind}:${m.id}`));
-    const named = (of: CommentMention["kind"]) =>
-      added.filter((m) => m.kind === of).map((m) => m.id);
-    const personIds = named("person");
-    const crewIds = named("crew");
-    if (added.length > 0) {
-      await emitEvent(tx, {
-        kind: "mentioned",
-        recordTable: ref.table,
-        siteId: site,
-        recordId: ref.id,
-        payload: {
-          comment_id: commentKey,
-          person_ids: personIds,
-          crew_ids: crewIds,
-        },
-        changed,
-      });
-    }
-    if (kind === "post" && ref.table === "work_order") {
-      const skip = [
-        ...personIds,
-        ...(await crewMembers(tx.client, site, crewIds)),
-      ];
-      await emitEvent(tx, {
-        kind: "work_commented",
-        siteId: site,
-        recordId: ref.id,
-        payload: {
-          comment_id: commentKey,
-          skip_person_ids: [...new Set(skip)],
-        },
-        changed,
-      });
-    }
-  }
-  for (const photo of photos) {
-    await tx.client.query(
-      `INSERT INTO media (id, site_id, work_order_id, comment_id, kind, mime_type,
-      byte_size, part_size, part_count, digest, duration_ms)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [
-        photo.id,
-        site,
-        ref.table === "work_order" ? ref.id : null,
-        id,
-        photo.mime_type === "audio/mp4" ? "recording" : "photo",
-        photo.mime_type,
-        photo.byte_size,
-        photo.part_size,
-        photo.part_count,
-        photo.digest,
-        photo.duration_ms,
-      ],
-    );
-  }
-  return { ...ref, number: inserted.rows[0]?.number ?? 1 };
+  return save(tx);
 }
 
 type EntryInput = Parameters<typeof applyEntry>[2];

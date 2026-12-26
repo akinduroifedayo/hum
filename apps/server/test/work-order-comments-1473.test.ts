@@ -1,0 +1,1054 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, beforeEach, describe, it } from "node:test";
+import {
+  createRecord,
+  type RecordFields,
+  removeRecord,
+  withActor,
+} from "@hum/db";
+import {
+  type AddAgentRequest,
+  AGENT_WRITES_HEADER,
+  type AgentKind,
+  agentWrites,
+  COMMENT_EDIT_CONFIRM_MS,
+  type CommentMention,
+  commentRowOf,
+  commentThread,
+  commentVersionRowOf,
+  parseAgentOwnProposals,
+  parseAgentProposalDetail,
+  parseAgentProposalError,
+  parseAgentProposalQueue,
+  parseAgentWithKey,
+  parseAgentWrittenAnswer,
+  parseNotificationPage,
+  type Role,
+} from "@hum/session";
+import { createAgentsService } from "../src/agents.ts";
+import { createApp } from "../src/app.ts";
+import { dispatchEvents } from "../src/notifications.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import {
+  callHeaders,
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// Agents and integrations comment on work orders (#1473): a proposal a
+// person confirms, or posted at once under its own grant, and always the
+// program's own words. Undo runs on an injected clock; the database's clock
+// also keeps the 15 minutes of an edit. Keys are never printed.
+
+type Headers = Record<string, string>;
+// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
+type Answer = any;
+
+const MINUTE = 60_000;
+const ENV = { incoming: { socket: { remoteAddress: "192.0.2.10" } } };
+const NEW_CLIENT = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
+/** What a client from #1472 says it reads. */
+const READINGS_CLIENT = { [AGENT_WRITES_HEADER]: "meter_reading" };
+const GRANT = "commentOnWorkOrders";
+
+describe("comments on work orders from a key (#1473)", () => {
+  let h: SyncHarness;
+  let app: ReturnType<typeof createApp>;
+  let proposals: ReturnType<typeof services>["agentProposals"];
+  let clock = Date.now();
+  let ada: Headers;
+  let north: string;
+  let south: string;
+  let bay: string;
+  let southBay: string;
+  const people = new Map<string, string>();
+  const members = new Map<string, string>();
+  const who = new Map<string, Headers>();
+  const programs = new Map<string, string>();
+
+  const as = (name: string) => who.get(name) as Headers;
+  const why = { reason: "The run log shows the same fault twice" };
+
+  async function call(
+    headers: Headers,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) {
+    const res = await app.request(
+      `http://hum.test${path}`,
+      {
+        method,
+        headers: callHeaders(headers),
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      ENV,
+    );
+    const text = await res.text();
+    return {
+      status: res.status,
+      body: (text ? JSON.parse(text) : null) as Answer,
+    };
+  }
+
+  async function addProgram(
+    name: string,
+    roles: Role[],
+    kind: AgentKind = "agent",
+    acts_for_id: string | null = null,
+  ) {
+    const sites: AddAgentRequest["sites"] = [{ site_id: north, roles }];
+    const res = await app.request("http://hum.test/api/agents", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...ada },
+      body: JSON.stringify({
+        name,
+        kind,
+        acts_for_id,
+        sites,
+        company_role: null,
+      }),
+    });
+    assert.equal(res.status, 201, `adding ${name}`);
+    const added = parseAgentWithKey(await res.json());
+    programs.set(name, added.agent.id);
+    who.set(name, { authorization: `Bearer ${added.key.key}` });
+  }
+
+  const grant = (program: string, action: string, on = true) =>
+    call(ada, "PUT", `/api/agents/${programs.get(program)}/grants`, {
+      site_id: north,
+      action,
+      on,
+    });
+
+  /** One JSON-RPC tool call over the MCP endpoint. */
+  async function tool(name: string, args: object, headers: Headers) {
+    const res = await app.request(
+      "http://hum.test/api/mcp",
+      {
+        method: "POST",
+        headers: {
+          ...headers,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-11-25",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      },
+      ENV,
+    );
+    const data = (await res.text())
+      .split("\n")
+      .find((line) => line.startsWith("data: {"));
+    assert.ok(data, `no MCP answer, status ${res.status}`);
+    const { result } = JSON.parse(data.slice(6));
+    return {
+      isError: result.isError as boolean,
+      body: JSON.parse(result.content[0].text) as Answer,
+    };
+  }
+
+  async function view(id: string, name = "Tess") {
+    const res = await call(
+      { ...as(name), ...NEW_CLIENT },
+      "GET",
+      `/api/agent-proposals/${id}`,
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseAgentProposalDetail(res.body).proposal;
+  }
+
+  const confirm = async (id: string, body: object = {}, name = "Tess") =>
+    call(
+      { ...as(name), ...NEW_CLIENT },
+      "POST",
+      `/api/agent-proposals/${id}/confirm`,
+      { seen: (await view(id, name)).seen, ...body },
+    );
+
+  const pastUndo = async () => {
+    clock += REVIEW_UNDO_GRACE_MS + 1;
+    return proposals.finalizeDue();
+  };
+
+  async function makeOrder(title: string, site = north) {
+    const made = await call(
+      as("Priya"),
+      "POST",
+      `/api/sites/${site}/work-orders`,
+      {
+        asset_id: null,
+        location_id: site === north ? bay : southBay,
+        title,
+        work_type: "corrective",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: null,
+        urgency: "normal",
+      },
+    );
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.work_order as { id: string; code: string };
+  }
+
+  /** Each `@Name Sample` in the words, as the API takes it. */
+  const mentionsIn = (body: string): CommentMention[] =>
+    [...body.matchAll(/@(\w+) Sample/g)].map((m) => ({
+      kind: "person",
+      id: people.get(m[1] as string) as string,
+      label: m[0].slice(1),
+      at: m.index,
+    }));
+  const words = (body: string) => ({ body, mentions: mentionsIn(body) });
+  const path = (order: string, comment?: string) =>
+    `/api/work-orders/${order}/comments${comment ? `/${comment}` : ""}`;
+  const send = (program: string, order: string, body: string, more = {}) =>
+    call(as(program), "POST", path(order), { ...words(body), ...why, ...more });
+  const edit = (
+    program: string,
+    order: string,
+    comment: string,
+    body: string,
+  ) =>
+    call(as(program), "PATCH", path(order, comment), {
+      ...words(body),
+      ...why,
+    });
+  const withdraw = (program: string, order: string, comment: string) =>
+    call(as(program), "POST", `${path(order, comment)}/withdraw`);
+
+  const proposed = (res: { status: number; body: Answer }) => {
+    assert.equal(res.status, 202, JSON.stringify(res.body));
+    return res.body.proposal.id as string;
+  };
+  const written = (res: { status: number; body: Answer }) => {
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseAgentWrittenAnswer(res.body).written;
+  };
+
+  /** Posts one under a grant given just for it. */
+  async function posted(program: string, order: string, body: string) {
+    await grant(program, GRANT);
+    const { comment } = written(await send(program, order, body));
+    await grant(program, GRANT, false);
+    return comment?.id as string;
+  }
+
+  /** The thread as the app builds it from the API's answer, for one reader. */
+  async function thread(order: string, name = "Sam") {
+    const res = await call(
+      as(name),
+      "GET",
+      `/api/comments?table=work_order&record=${order}`,
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const roles: Role[] = name === "Sam" ? ["Supervisor"] : ["Technician"];
+    return commentThread({
+      comments: res.body.comments.map(commentRowOf),
+      versions: res.body.versions.map(commentVersionRowOf),
+      media: [],
+      viewer: { id: people.get(name) as string, name, roles },
+      now: Date.now(),
+    });
+  }
+
+  const versions = async (order: string) =>
+    (
+      await h.pool.query(
+        `SELECT v.id, v.kind, v.body, v.created_by, c.author_role FROM comment_version v
+         JOIN comment c ON c.id = v.comment_id
+         WHERE c.work_order_id = $1 ORDER BY v.sync_seq`,
+        [order],
+      )
+    ).rows;
+
+  const events = async (order: string) =>
+    (
+      await h.pool.query(
+        `SELECT kind, actor, source, payload FROM hum_event
+         WHERE record_id = $1 AND kind IN ('mentioned', 'work_commented') ORDER BY created_at, kind`,
+        [order],
+      )
+    ).rows;
+
+  const told = async (order: string) =>
+    (await events(order)).flatMap((e) => e.payload.person_ids ?? []);
+
+  before(async () => {
+    const now = () => clock;
+    h = await startSyncHarness({ now });
+    const svc = services(h.appPool, undefined, undefined, now);
+    proposals = svc.agentProposals;
+    const { relay: _, ...rest } = svc;
+    app = createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: {
+        ...rest,
+        agents: createAgentsService({
+          pool: h.appPool,
+          callsPerMinute: 10_000,
+        }),
+      },
+    });
+    ada = h.bearer((await h.signIn(h.admin)).token);
+    north = (await h.createSite("North Works", [])).id;
+    south = (await h.createSite("South Works", [])).id;
+    const staff: [string, Role[]][] = [
+      ["Tess", ["Technician"]],
+      ["Marco", ["Technician"]],
+      ["Dana", ["Technician"]],
+      ["Owen", ["Technician"]],
+      ["Sam", ["Supervisor"]],
+      ["Priya", ["Planner"]],
+      ["Vic", ["Viewer"]],
+    ];
+    for (const [name, roles] of staff) {
+      const person = await h.person(`${name} Sample`);
+      people.set(name, person);
+      who.set(name, h.bearer((await h.signIn(person)).token));
+      await withActor(h.pool, h.admin, async (tx) => {
+        const at = (site_id: string) =>
+          createRecord(tx, "site_member", {
+            site_id,
+            person_id: person,
+            roles,
+          });
+        members.set(name, (await at(north)).id);
+        if (name === "Priya") await at(south);
+      });
+    }
+    const outside = await h.person("Olga Sample");
+    people.set("Olga", outside);
+    await withActor(h.pool, h.admin, async (tx) => {
+      const place = (site_id: string) =>
+        createRecord(tx, "location", { site_id, name: "Bay 2" });
+      bay = (await place(north)).id;
+      southBay = (await place(south)).id;
+    });
+    await addProgram("Plant Copilot", ["Technician"]);
+    await addProgram("Line Watch", ["Technician"], "integration");
+    await addProgram("Report Bot", ["Viewer"]);
+  });
+  beforeEach(() => {
+    clock = Date.now();
+  });
+  after(() => h?.close());
+
+  it("keeps a comment waiting, then posts it as the program's once a person's Undo closes", async () => {
+    const order = await makeOrder("Belt slips on start");
+    const text = "The same fault came back. @Dana Sample can you look?";
+    const id = proposed(await send("Plant Copilot", order.id, text));
+
+    const seen = await view(id);
+    assert.equal(seen.kind, "comment");
+    assert.equal(seen.may_decide, true);
+    assert.equal(seen.rows[0]?.proposed.value, text);
+    assert.deepEqual(seen.comment?.tells, ["Dana Sample"]);
+    assert.equal(seen.comment?.confirm_until, null);
+    assert.equal((await view(id, "Vic")).may_decide, false);
+    const queue = await call(
+      { ...as("Tess"), ...NEW_CLIENT },
+      "GET",
+      `/api/sites/${north}/agent-proposals`,
+    );
+    assert.ok(
+      parseAgentProposalQueue(queue.body).proposals.some((r) => r.id === id),
+    );
+
+    const done = await confirm(id);
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.deepEqual(
+      await versions(order.id),
+      [],
+      "not before its Undo closes",
+    );
+    assert.deepEqual(await events(order.id), [], "and nobody is told");
+    assert.equal(await pastUndo(), 1);
+
+    const agent = programs.get("Plant Copilot") as string;
+    assert.deepEqual(await versions(order.id), [
+      {
+        id,
+        kind: "post",
+        body: text,
+        created_by: agent,
+        author_role: "Technician",
+      },
+    ]);
+    const [entry] = await thread(order.id);
+    assert.equal(entry?.author.name, "Plant Copilot");
+    assert.deepEqual(entry?.program, {
+      kind: "agent",
+      confirmed: { by_name: "Tess Sample", edited: false },
+    });
+    const made = await events(order.id);
+    assert.deepEqual(
+      made.map((e) => [e.kind, e.actor, e.source]),
+      [
+        ["mentioned", agent, "agent"],
+        ["work_commented", agent, "agent"],
+      ],
+    );
+    assert.deepEqual(made[0].payload.person_ids, [people.get("Dana")]);
+
+    const mine = await call(
+      as("Plant Copilot"),
+      "GET",
+      "/api/agent-proposals/mine",
+    );
+    const own = parseAgentOwnProposals(mine.body).proposals.find(
+      (p) => p.id === id,
+    );
+    assert.equal(own?.state, "confirmed");
+    assert.equal(own?.comment_id, id);
+  });
+
+  it("tells who it mentions with the program's name, and says so where no badge can", async () => {
+    const order = await makeOrder("Guard sensor trips");
+    await posted("Line Watch", order.id, "Third trip today. @Dana Sample");
+    await dispatchEvents(h.appPool, {
+      now: () => new Date(Date.now() + MINUTE),
+    } as never);
+    const inbox = await call(as("Dana"), "GET", "/api/notifications");
+    const row = parseNotificationPage(inbox.body).notifications.find(
+      (n) => n.record_id === order.id,
+    );
+    assert.equal(row?.kind, "mentioned");
+    assert.equal(row?.actor?.name, "Integration Line Watch");
+    assert.deepEqual(row?.actor?.program, {
+      name: "Line Watch",
+      kind: "integration",
+    });
+  });
+
+  it("saves nothing when the person undoes it, and can confirm it again", async () => {
+    const order = await makeOrder("Oil on the floor");
+    const id = proposed(
+      await send(
+        "Plant Copilot",
+        order.id,
+        "Oil under the gearbox. @Dana Sample",
+      ),
+    );
+    await confirm(id);
+    const undone = await call(
+      as("Tess"),
+      "POST",
+      `/api/agent-proposals/${id}/undo`,
+    );
+    assert.equal(undone.status, 200, JSON.stringify(undone.body));
+    assert.equal(await pastUndo(), 0);
+    assert.deepEqual(await versions(order.id), []);
+    assert.deepEqual(await events(order.id), []);
+    await confirm(id, {}, "Marco");
+    await pastUndo();
+    assert.equal((await versions(order.id)).length, 1);
+  });
+
+  it("stays the program's when a person edits its words before confirming", async () => {
+    const order = await makeOrder("Pump runs hot");
+    const id = proposed(
+      await send("Plant Copilot", order.id, "Bearing is gone. @Dana Sample"),
+    );
+    const text = "Bearing may be worn. @Owen Sample";
+    const { body, mentions } = words(`  ${text}\n`);
+    const done = await confirm(id, { edits: { comment: body }, mentions });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    await pastUndo();
+    const [version] = await versions(order.id);
+    assert.equal(version.body, text);
+    assert.equal(version.created_by, programs.get("Plant Copilot"));
+    assert.deepEqual(await told(order.id), [people.get("Owen")]);
+    assert.deepEqual((await thread(order.id))[0]?.program?.confirmed, {
+      by_name: "Tess Sample",
+      edited: true,
+    });
+  });
+
+  it("posts directly only under its own grant, which no other grant stands in for", async () => {
+    await addProgram("Grant Bot", ["Planner"]);
+    const order = await makeOrder("Valve leaks");
+    for (const action of [
+      "planWorkOrders",
+      "editWorkOrders",
+      "overridePriority",
+    ])
+      assert.equal((await grant("Grant Bot", action)).status, 200, action);
+    proposed(await send("Grant Bot", order.id, "Waits for a person"));
+
+    const given = await call(
+      { ...ada, ...NEW_CLIENT },
+      "PUT",
+      `/api/agents/${programs.get("Grant Bot")}/grants`,
+      {
+        site_id: north,
+        action: GRANT,
+        on: true,
+      },
+    );
+    assert.equal(given.status, 200, JSON.stringify(given.body));
+    const answer = written(
+      await send("Grant Bot", order.id, "Leak is at the flange. @Dana Sample"),
+    );
+    assert.deepEqual(answer.under_grants, [GRANT]);
+    assert.equal(answer.code, order.code);
+    assert.deepEqual(await told(order.id), [people.get("Dana")]);
+    const [entry] = await thread(order.id);
+    assert.equal(entry?.id, answer.comment?.id);
+    assert.deepEqual(entry?.program, { kind: "agent", confirmed: null });
+
+    await grant("Grant Bot", GRANT, false);
+    proposed(await send("Grant Bot", order.id, "Waits again"));
+    assert.equal((await versions(order.id)).length, 1);
+  });
+
+  it("never comments anywhere else, with or without the grant", async () => {
+    await addProgram("Wide Bot", ["Supervisor"]);
+    await grant("Wide Bot", GRANT);
+    const order = await makeOrder("Motor hums");
+    for (const [table, record] of [
+      ["asset", randomUUID()],
+      ["request", randomUUID()],
+      ["purchase_order", randomUUID()],
+      ["work_order", order.id],
+    ]) {
+      const res = await call(as("Wide Bot"), "POST", "/api/comments", {
+        id: randomUUID(),
+        table,
+        record,
+        body: "Hello",
+        mentions: [],
+      });
+      assert.equal(res.status, 403, table);
+      assert.equal(res.body.error, "person_only");
+    }
+    const refused = await grant("Wide Bot", "commentOnRecords");
+    assert.equal(refused.status, 403, JSON.stringify(refused.body));
+    assert.equal(refused.body.error, "never_for_agents");
+
+    const extra = await send("Wide Bot", order.id, "Hello", {
+      to_requester: true,
+    });
+    assert.equal(extra.status, 400);
+    assert.equal(extra.body.error, "comment_input_invalid");
+    // The database keeps it too, whatever a route does.
+    await assert.rejects(
+      withActor(h.appPool, programs.get("Wide Bot") as string, async (tx) => {
+        const id = randomUUID();
+        await tx.client.query(
+          `INSERT INTO comment (id, site_id, asset_id, to_requester) VALUES ($1, $2, $3, false)`,
+          [id, north, (await asset(tx)).id],
+        );
+      }),
+      /comment_needs_person/,
+    );
+  });
+
+  const asset = (tx: Parameters<Parameters<typeof withActor>[2]>[0]) =>
+    createRecord<RecordFields>(tx, "asset", {
+      site_id: north,
+      location_id: bay,
+      name: `Motor ${randomUUID().slice(0, 4)}`,
+    });
+
+  it("refuses a mention of someone who can't read the work order, never drops it", async () => {
+    const order = await makeOrder("Chain is slack");
+    const misplaced = mentionsIn("Ask @Dana Sample").map((m) => ({
+      ...m,
+      at: 0,
+    }));
+    const outsider = await send("Plant Copilot", order.id, "Ask @Olga Sample");
+    assert.equal(outsider.status, 409, JSON.stringify(outsider.body));
+    assert.equal(outsider.body.error, "mention_refused");
+    assert.ok(outsider.body.message);
+    const elsewhere = await send(
+      "Plant Copilot",
+      order.id,
+      "Ask @Dana Sample",
+      {
+        mentions: misplaced,
+      },
+    );
+    assert.equal(elsewhere.status, 400);
+    assert.equal(elsewhere.body.error, "comment_input_invalid");
+    const id = proposed(await send("Plant Copilot", order.id, "Ask the crew"));
+    const { body, mentions } = words("Ask @Olga Sample");
+    const edited = await confirm(id, { edits: { comment: body }, mentions });
+    assert.equal(edited.status, 409);
+    assert.equal(edited.body.error, "mention_refused");
+    assert.deepEqual(await versions(order.id), []);
+  });
+
+  it("sends it back with why when a mentioned person or the decider lost access inside Undo", async () => {
+    const order = await makeOrder("Nozzle is blocked");
+    const guestOf = async (name: string) => {
+      const person = await h.person(`${name} Sample`);
+      people.set(name, person);
+      who.set(name, h.bearer((await h.signIn(person)).token));
+      return withActor(h.pool, h.admin, async (tx) =>
+        createRecord(tx, "site_member", {
+          site_id: north,
+          person_id: person,
+          roles: ["Technician"],
+        }),
+      );
+    };
+    const leave = (id: string) =>
+      withActor(h.pool, h.admin, (tx) => removeRecord(tx, "site_member", id));
+    const lee = await guestOf("Lee");
+    const id = proposed(
+      await send("Plant Copilot", order.id, "Ask @Lee Sample"),
+    );
+    await confirm(id);
+    await leave(lee.id);
+    assert.equal(await pastUndo(), 1);
+    const back = await view(id);
+    assert.equal(back.state, "waiting");
+    assert.equal(back.returned_as, "mention_refused");
+
+    const kai = await guestOf("Kai");
+    const other = proposed(
+      await send("Plant Copilot", order.id, "Check the filter"),
+    );
+    assert.equal((await confirm(other, {}, "Kai")).status, 200);
+    await leave(kai.id);
+    await pastUndo();
+    assert.equal((await view(other)).returned_as, "role_refused");
+    assert.deepEqual(await versions(order.id), []);
+    assert.deepEqual(await events(order.id), []);
+  });
+
+  it("can still be confirmed on a cancelled work order", async () => {
+    const order = await makeOrder("Noise in the fan");
+    const id = proposed(
+      await send("Plant Copilot", order.id, "Fan was swapped"),
+    );
+    const res = await call(
+      as("Priya"),
+      "POST",
+      `/api/work-orders/${order.id}/cancel`,
+      {
+        from: "approved",
+        reason: "Raised twice",
+      },
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await confirm(id)).status, 200);
+    await pastUndo();
+    assert.equal((await versions(order.id)).length, 1);
+  });
+
+  it("holds a program to its role, its site and its own comments", async () => {
+    const order = await makeOrder("Filter is due");
+    const away = await makeOrder("Boiler is cold", south);
+    const viewer = await send("Report Bot", order.id, "Hello");
+    assert.equal(viewer.status, 403);
+    assert.equal(viewer.body.error, "role_refused");
+    assert.equal((await send("Plant Copilot", away.id, "Hello")).status, 404);
+    assert.equal(
+      (await send("Plant Copilot", randomUUID(), "Hello")).status,
+      404,
+    );
+    assert.equal(
+      (await call(as("Tess"), "POST", path(order.id), { body: "Hi" })).status,
+      404,
+    );
+
+    const mine = randomUUID();
+    await call(as("Tess"), "POST", "/api/comments", {
+      id: mine,
+      table: "work_order",
+      record: order.id,
+      body: "A person's",
+      mentions: [],
+    });
+    const theirs = await posted("Line Watch", order.id, "Another program's");
+    for (const id of [mine, theirs])
+      for (const res of [
+        await edit("Plant Copilot", order.id, id, "Changed"),
+        await withdraw("Plant Copilot", order.id, id),
+      ]) {
+        assert.equal(res.status, 403, JSON.stringify(res.body));
+        assert.equal(res.body.error, "comment_not_author");
+      }
+    const second = await makeOrder("Filter is late");
+    assert.equal((await withdraw("Line Watch", second.id, theirs)).status, 404);
+    assert.equal((await versions(order.id)).length, 2);
+  });
+
+  it("proposes an edit a person confirms or rejects as it stands, and tells only those it adds", async () => {
+    const order = await makeOrder("Label is missing");
+    const first = "Label is gone. @Dana Sample";
+    const comment = await posted("Plant Copilot", order.id, first);
+    const next = "Label is torn. @Dana Sample @Owen Sample";
+    const id = proposed(await edit("Plant Copilot", order.id, comment, next));
+    const seen = await view(id);
+    assert.equal(seen.kind, "comment_edit");
+    assert.equal(seen.rows[0]?.now?.value, first);
+    assert.equal(seen.rows[0]?.proposed.value, next);
+    assert.deepEqual(seen.comment?.tells, ["Owen Sample"]);
+    const { rows } = await h.pool.query(
+      "SELECT created_at FROM comment WHERE id = $1",
+      [comment],
+    );
+    assert.equal(
+      Date.parse(seen.comment?.confirm_until ?? ""),
+      rows[0].created_at.getTime() + COMMENT_EDIT_CONFIRM_MS,
+    );
+    const changed = await confirm(id, {
+      edits: { comment: "Mine" },
+      mentions: [],
+    });
+    assert.equal(changed.status, 400, "no Edit on an edit");
+    assert.equal((await confirm(id)).status, 200);
+    assert.equal((await versions(order.id)).length, 1);
+    await pastUndo();
+    assert.deepEqual(
+      (await versions(order.id)).map((v) => [v.kind, v.body, v.created_by]),
+      [
+        ["post", first, programs.get("Plant Copilot")],
+        ["edit", next, programs.get("Plant Copilot")],
+      ],
+    );
+    assert.deepEqual(await told(order.id), [
+      people.get("Dana"),
+      people.get("Owen"),
+    ]);
+    const [entry] = await thread(order.id);
+    assert.deepEqual(entry?.program?.confirmed, {
+      by_name: "Tess Sample",
+      edited: false,
+    });
+
+    await grant("Plant Copilot", GRANT);
+    written(await edit("Plant Copilot", order.id, comment, "Label is new."));
+    await grant("Plant Copilot", GRANT, false);
+    assert.equal((await thread(order.id))[0]?.program?.confirmed, null);
+  });
+
+  it("closes an edit when its 15 minutes run out, waiting or inside Undo, with the reason", async () => {
+    const order = await makeOrder("Hose is cracked");
+    const comment = await posted("Plant Copilot", order.id, "Hose is cracked");
+    const waits = proposed(
+      await edit("Plant Copilot", order.id, comment, "Hose A is cracked"),
+    );
+    const late = proposed(
+      await edit("Plant Copilot", order.id, comment, "Hose B is cracked"),
+    );
+    clock += COMMENT_EDIT_CONFIRM_MS - 5000;
+    assert.equal((await confirm(late)).status, 200);
+    clock += MINUTE;
+    await proposals.finalizeDue();
+    for (const id of [waits, late])
+      assert.equal((await view(id)).closed_as, "comment_edit_window", id);
+    assert.equal((await versions(order.id)).length, 1);
+    const mine = await call(
+      as("Plant Copilot"),
+      "GET",
+      "/api/agent-proposals/mine",
+    );
+    const own = parseAgentOwnProposals(mine.body).proposals.find(
+      (p) => p.id === waits,
+    );
+    assert.match(own?.closed_reason ?? "", /15 minutes/);
+    for (const on of [false, true]) {
+      await grant("Plant Copilot", GRANT, on);
+      const res = await edit("Plant Copilot", order.id, comment, "Too late");
+      assert.equal(res.status, 409);
+      assert.equal(res.body.error, "comment_edit_window");
+    }
+    await grant("Plant Copilot", GRANT, false);
+    written(await withdraw("Plant Copilot", order.id, comment));
+  });
+
+  it("answers a confirm that comes too late with the closed proposal", async () => {
+    const order = await makeOrder("Clamp is loose");
+    const comment = await posted("Plant Copilot", order.id, "Clamp is loose");
+    const id = proposed(
+      await edit("Plant Copilot", order.id, comment, "Clamp 2 is loose"),
+    );
+    clock += COMMENT_EDIT_CONFIRM_MS + 1000;
+    const res = await call(
+      as("Tess"),
+      "POST",
+      `/api/agent-proposals/${id}/confirm`,
+      {
+        seen: { comment: 1 },
+      },
+    );
+    assert.equal(res.status, 409);
+    const error = parseAgentProposalError(res.body);
+    assert.ok(error?.error === "comment_edit_window" && "proposal" in error);
+    assert.equal(error.proposal?.state, "closed");
+  });
+
+  it("withdraws its own comment at once with no grant, and closes every waiting edit", async () => {
+    const order = await makeOrder("Bolt is missing");
+    const comment = await posted("Plant Copilot", order.id, "Bolt is missing");
+    const waits = proposed(
+      await edit("Plant Copilot", order.id, comment, "Two bolts are missing"),
+    );
+    const inUndo = proposed(
+      await edit("Plant Copilot", order.id, comment, "All bolts are missing"),
+    );
+    assert.equal((await confirm(inUndo)).status, 200);
+    const done = written(await withdraw("Plant Copilot", order.id, comment));
+    assert.deepEqual(done.comment, { id: comment, withdrawn: true });
+    assert.deepEqual(done.under_grants, []);
+    await pastUndo();
+    assert.deepEqual(
+      (await versions(order.id)).map((v) => v.kind),
+      ["post", "withdraw"],
+    );
+    for (const id of [waits, inUndo])
+      assert.equal((await view(id, "Sam")).closed_as, "comment_withdrawn");
+    const again = await withdraw("Plant Copilot", order.id, comment);
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error, "comment_withdrawn");
+  });
+
+  it("shows earlier words only to those who read a comment's history", async () => {
+    const order = await makeOrder("Seal weeps");
+    const comment = await posted("Plant Copilot", order.id, "First wording");
+    const id = proposed(
+      await edit("Plant Copilot", order.id, comment, "Second wording"),
+    );
+    await confirm(id);
+    await pastUndo();
+    const read = async (name: string) =>
+      JSON.stringify([await view(id, name), await thread(order.id, name)]);
+    assert.match(await read("Sam"), /First wording/);
+    const tech = await read("Marco");
+    assert.doesNotMatch(tech, /First wording/);
+    assert.match(tech, /Second wording/);
+    written(await withdraw("Plant Copilot", order.id, comment));
+    assert.doesNotMatch(await read("Marco"), /First wording|Second wording/);
+  });
+
+  it("records the comment as the program's and the decision as the person's in the audit trail", async () => {
+    const order = await makeOrder("Drive belt squeals");
+    const id = proposed(await send("Plant Copilot", order.id, "Belt squeals"));
+    await confirm(id);
+    await pastUndo();
+    await posted("Line Watch", order.id, "Speed dropped");
+    const res = await call(
+      {
+        ...ada,
+        "x-hum-audit-sources":
+          "Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum",
+      },
+      "GET",
+      `/api/sites/${north}/audit`,
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const entries = res.body.entries as Answer[];
+    const about = (text: string, by: string) =>
+      entries.find(
+        (e) => e.actorName === by && JSON.stringify(e).includes(text),
+      );
+    const comment = about("Belt squeals", "Plant Copilot");
+    assert.equal(comment?.source, "Agent");
+    assert.ok(
+      entries.some(
+        (e) =>
+          e.actorName === "Plant Copilot" &&
+          e.fields.some(
+            (f: Answer) =>
+              f.name === "Confirmed by" && f.after === "Tess Sample",
+          ),
+      ),
+      JSON.stringify(entries),
+    );
+    assert.ok(about("Belt squeals", "Tess Sample"), "the decision is Tess's");
+    const direct = entries.filter((e) => e.actorName === "Line Watch");
+    assert.ok(direct.some((e) => e.source === "Integration"));
+    assert.ok(
+      direct.some((e) => e.underGrant?.includes("Comment on work orders")),
+    );
+    assert.ok(
+      direct.every(
+        (e) => !e.fields.some((f: Answer) => f.name === "Confirmed by"),
+      ),
+    );
+  });
+
+  it("stops a read-only or revoked program, while a person can still confirm its comment", async () => {
+    await addProgram("Night Bot", ["Technician"]);
+    const order = await makeOrder("Lamp flickers");
+    const comment = await posted("Night Bot", order.id, "Lamp flickers");
+    const id = proposed(await send("Night Bot", order.id, "Lamp is out"));
+    const agentPath = `/api/agents/${programs.get("Night Bot")}`;
+    await call(ada, "PUT", `${agentPath}/read-only`, { on: true });
+    for (const res of [
+      await send("Night Bot", order.id, "More"),
+      await edit("Night Bot", order.id, comment, "More"),
+      await withdraw("Night Bot", order.id, comment),
+    ]) {
+      assert.equal(res.status, 403);
+      assert.equal(res.body.error, "agent_read_only");
+    }
+    const detail = await call(ada, "GET", agentPath);
+    const key = detail.body.keys.find((k: Answer) => !k.revoked_at);
+    await call(ada, "POST", `${agentPath}/keys/${key.id}/revoke`);
+    assert.equal((await send("Night Bot", order.id, "More")).status, 401);
+    assert.equal((await confirm(id)).status, 200);
+    await pastUndo();
+    assert.deepEqual(
+      (await versions(order.id)).map((v) => v.body),
+      ["Lamp flickers", "Lamp is out"],
+    );
+  });
+
+  it("posts one comment for a repeat, over the API and MCP, even at the same moment", async () => {
+    await addProgram("Repeat Bot", ["Technician"], "integration");
+    await grant("Repeat Bot", GRANT);
+    const order = await makeOrder("Counter jumped");
+    const body = { ...words("Counter jumped. @Dana Sample"), ...why };
+    const headers = { ...as("Repeat Bot"), "x-hum-request-id": randomUUID() };
+    const post = () => call(headers, "POST", path(order.id), body);
+    const [a, b] = await Promise.all([post(), post()]);
+    assert.equal(a.status, 200, JSON.stringify(a.body));
+    assert.deepEqual(b.body, a.body);
+    assert.deepEqual((await post()).body, a.body);
+    assert.equal((await versions(order.id)).length, 1);
+    assert.equal((await told(order.id)).length, 1);
+
+    const args = {
+      call_id: randomUUID(),
+      work_order_id: order.id,
+      ...words("Counter reset"),
+      ...why,
+    };
+    const run = () =>
+      tool("propose_work_order_comment", args, as("Repeat Bot"));
+    const [first, second] = [await run(), await run()];
+    assert.equal(first.isError, false, JSON.stringify(first.body));
+    assert.deepEqual(second.body, first.body);
+    const comment = first.body.written.comment.id;
+    const undo = {
+      call_id: randomUUID(),
+      work_order_id: order.id,
+      comment_id: comment,
+    };
+    const gone = () =>
+      tool("withdraw_work_order_comment", undo, as("Repeat Bot"));
+    const withdrawn = await gone();
+    assert.equal(withdrawn.isError, false, JSON.stringify(withdrawn.body));
+    assert.deepEqual((await gone()).body, withdrawn.body);
+    assert.equal((await versions(order.id)).length, 3);
+
+    await grant("Repeat Bot", GRANT, false);
+    const waits = { ...args, call_id: randomUUID() };
+    const kept = [
+      await tool("propose_work_order_comment", waits, as("Repeat Bot")),
+      await tool("propose_work_order_comment", waits, as("Repeat Bot")),
+    ];
+    assert.equal(kept[0]?.body.proposal.id, kept[1]?.body.proposal.id);
+    const change = await tool(
+      "propose_work_order_comment_edit",
+      {
+        call_id: randomUUID(),
+        work_order_id: order.id,
+        comment_id: a.body.written.comment.id,
+        ...words("Counter jumped twice"),
+        ...why,
+      },
+      as("Repeat Bot"),
+    );
+    assert.equal(
+      change.body.proposal?.kind,
+      "comment_edit",
+      JSON.stringify(change.body),
+    );
+  });
+
+  it("posts once when two finalizers and two people meet, and refuses a stale edit", async () => {
+    const order = await makeOrder("Gauge sticks");
+    const id = proposed(await send("Plant Copilot", order.id, "Gauge sticks"));
+    const both = await Promise.all([confirm(id), confirm(id, {}, "Marco")]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+    clock += REVIEW_UNDO_GRACE_MS + 1;
+    await Promise.all([proposals.finalizeDue(), proposals.finalizeDue()]);
+    assert.equal((await versions(order.id)).length, 1);
+
+    const one = proposed(
+      await edit("Plant Copilot", order.id, id, "Gauge 1 sticks"),
+    );
+    const two = proposed(
+      await edit("Plant Copilot", order.id, id, "Gauge 2 sticks"),
+    );
+    const stale = (await view(two)).seen;
+    await confirm(one);
+    await confirm(two, {}, "Marco");
+    await pastUndo();
+    const states = [await view(one), await view(two)];
+    assert.deepEqual(states.map((v) => v.state).sort(), [
+      "confirmed",
+      "waiting",
+    ]);
+    assert.equal(
+      states.find((v) => v.state === "waiting")?.returned_as,
+      "not_saved",
+    );
+    const left = states.find((v) => v.state === "waiting")?.id as string;
+    const old = await call(
+      as("Tess"),
+      "POST",
+      `/api/agent-proposals/${left}/confirm`,
+      { seen: stale },
+    );
+    assert.equal(old.body.error, "proposal_changed");
+  });
+
+  it("keeps the kinds, the grant and the counts from a client that reads only meter readings", async () => {
+    const order = await makeOrder("Screen is dark");
+    const id = proposed(
+      await send("Plant Copilot", order.id, "Screen is dark"),
+    );
+    await grant("Plant Copilot", GRANT);
+    const direct = written(
+      await send("Plant Copilot", order.id, "Screen is back"),
+    );
+    const agent = `/api/agents/${programs.get("Plant Copilot")}`;
+    for (const reads of [{}, READINGS_CLIENT] as Headers[]) {
+      const get = (at: string, headers = as("Sam")) =>
+        call({ ...headers, ...reads }, "GET", at);
+      assert.equal((await get(`/api/agent-proposals/${id}`)).status, 404);
+      const queue = await get(`/api/sites/${north}/agent-proposals`);
+      assert.ok(!JSON.stringify(queue.body).includes('"comment'));
+      assert.deepEqual(
+        (await get(`/api/work-orders/${order.id}/agent-proposals`)).body
+          .proposals,
+        [],
+      );
+      const page = JSON.stringify((await get(agent, ada)).body);
+      assert.ok(!page.includes(GRANT) && !page.includes('"comment"'), page);
+    }
+    const now = await call({ ...ada, ...NEW_CLIENT }, "GET", agent);
+    assert.ok(JSON.stringify(now.body).includes(GRANT));
+    assert.ok(
+      JSON.stringify(now.body.activity ?? now.body).includes('"comment"'),
+    );
+    await grant("Plant Copilot", GRANT, false);
+
+    // An installed phone shows only the author's name: it says what wrote it.
+    const phone = await h.device(people.get("Tess") as string, "tess-phone");
+    await phone.engine.syncUntilDrained();
+    const row = phone.store
+      .records("comment")
+      .find((r) => r.id === direct.comment?.id);
+    assert.equal(row?.data.author_name, "Agent Plant Copilot");
+    assert.deepEqual(row?.data.program, {
+      name: "Plant Copilot",
+      kind: "agent",
+    });
+  });
+});

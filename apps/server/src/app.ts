@@ -151,6 +151,7 @@ import { csrf } from "hono/csrf";
 import { matchedRoutes } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
+import { parseProgramWords } from "./agent-comments.ts";
 import { agentCall, needsRequestId } from "./agent-policy.ts";
 import type {
   AgentProposalsService,
@@ -668,6 +669,11 @@ const AGENT_PROPOSAL_STATUS = {
   request_decided: 409,
   person_only: 403,
   meter_input_invalid: 400,
+  comment_input_invalid: 400,
+  mention_refused: 409,
+  comment_not_author: 403,
+  comment_edit_window: 409,
+  comment_withdrawn: 409,
 } as const satisfies Record<AgentProposalError["error"], ContentfulStatusCode>;
 
 const AGENT_PROPOSE_STATUS = {
@@ -2449,6 +2455,52 @@ export function createApp({
       });
     });
     app.post(`${detail}/decisions`, meterRoute(meters.decide));
+  }
+
+  if (agentProposals) {
+    // A key's own comments on a work order (#1473). A person's are `/api/comments`.
+    const list = "/api/work-orders/:id/comments";
+    const words = (
+      c: Context,
+      rest: Record<string, unknown>,
+      why: Pick<ProposeCall, "reason" | "sources">,
+    ): ProposeCall | ProposeRefusal => {
+      const { id = "", commentId: key } = c.req.param();
+      if (!UUID.test(id) || (key !== undefined && !UUID.test(key)))
+        return { error: "not_found" };
+      const read = parseProgramWords(rest);
+      if (!read) return { error: "comment_input_invalid" };
+      const call = { workOrderId: id.toLowerCase(), words: read, ...why };
+      return key === undefined
+        ? { kind: "comment", ...call }
+        : { kind: "comment_edit", commentId: key.toLowerCase(), ...call };
+    };
+    const write = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const caller = agentCallers.get(c.req.raw);
+      return caller
+        ? propose(c, caller, (rest, why) => words(c, rest, why))
+        : proposeError(c, { error: "not_found" });
+    };
+    app.post(list, write);
+    // i18n-ignore: a route
+    app.patch(`${list}/:commentId`, write);
+    // i18n-ignore: a route
+    app.post(`${list}/:commentId/withdraw`, async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const caller = agentCallers.get(c.req.raw);
+      const { id, commentId: key } = c.req.param();
+      if (!caller || !UUID.test(id) || !UUID.test(key))
+        return proposeError(c, { error: "not_found" });
+      const result = await agentProposals.withdrawComment(
+        caller,
+        id.toLowerCase(),
+        key.toLowerCase(),
+      );
+      return "error" in result ? proposeError(c, result) : c.json(result, 200);
+    });
   }
 
   if (assets) {
