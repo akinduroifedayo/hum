@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -19,7 +20,7 @@ import {
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
-import type { OpenFiles } from "../import-model.ts";
+import type { MatchLoad, OpenFiles } from "../import-model.ts";
 import { importFileName, sourceProblem, toBase64 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
@@ -32,6 +33,7 @@ import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
 import { OpenImport } from "./OpenImport.tsx";
+import { SavedList } from "./SavedList.tsx";
 import { UndoImport } from "./UndoImport.tsx";
 
 type View =
@@ -75,6 +77,7 @@ export function ImportPage({
 }) {
   const site = currentSite(session);
   const [view, setView] = useState<View>({ kind: "start" });
+  const [sets, setSets] = useState<MatchLoad>("loading");
   const [past, setPast] = useState<Past>({ kind: "loading" });
   const [reading, setReading] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ file: string; text: string } | null>(
@@ -106,7 +109,24 @@ export function ImportPage({
       }
     });
   }, [api, site.id, refuse]);
+  const latest = useRef(0);
+  const readSets = useCallback(() => {
+    const request = ++latest.current;
+    setSets("loading");
+    void api.matches(site.id).then((result) => {
+      if (request !== latest.current) return;
+      if (result.ok) setSets(result.value);
+      else {
+        refuse(result.error.error);
+        setSets("failed");
+      }
+    });
+  }, [api, site.id, refuse]);
   useEffect(readPast, [readPast]);
+  const loadInitialSets = useEffectEvent(readSets);
+  useEffect(() => {
+    loadInitialSets();
+  }, []);
 
   const dirty = view.kind === "file" && !refused;
   useEffect(() => {
@@ -134,6 +154,7 @@ export function ImportPage({
     setView({ kind: "start" });
     setProblem(null);
     readPast();
+    readSets();
   };
   const leave = useLeaveAsk({
     dirty,
@@ -206,6 +227,17 @@ export function ImportPage({
     });
   };
 
+  const matchStatus =
+    sets === "loading" ? (
+      <SkeletonLines rows={2} label={t("web.import.matches")} />
+    ) : sets === "failed" ? (
+      <LoadFailed
+        title={t("web.import.matchesFailed")}
+        body={t("web.import.matchesRetry")}
+        offline={!online}
+        onRetry={readSets}
+      />
+    ) : null;
   const when = (iso: string) => shortWhen(iso, site.time_zone, new Date());
   const compact = layout === "compact";
   // The sheet takes the page from edge to edge, so the sections move to a drawer.
@@ -323,6 +355,22 @@ export function ImportPage({
           </div>
         ) : view.kind === "start" ? (
           <ImportStart
+            saved={
+              typeof sets === "string" ? (
+                matchStatus
+              ) : (
+                <SavedList
+                  sets={sets}
+                  when={when}
+                  edit={async (id, name) => {
+                    const result = await api.matches(site.id, { id, name });
+                    if (result.ok) setSets(result.value);
+                    else refuse(result.error.error);
+                    return result.ok ? null : result.error.error;
+                  }}
+                />
+              )
+            }
             siteName={site.name}
             problem={problem}
             reading={reading}
@@ -338,32 +386,46 @@ export function ImportPage({
             }}
           />
         ) : view.kind === "file" ? (
-          <OpenImport
-            siteId={site.id}
-            siteName={site.name}
-            open={view.open}
-            api={api}
-            online={online}
-            compact={compact}
-            narrow={narrow}
-            heading={heading}
-            onAnother={leave.close}
-            onLost={refuse}
-            onDone={(report, singleKind) => {
-              setView({ kind: "report", batch: report, report });
-              notify(
-                singleKind
-                  ? words.doneToast(singleKind, report.counts.new, site.name)
-                  : t("web.import.setDone", {
-                      site: site.name,
-                      count: report.counts.new,
-                      n: words.number(report.counts.new),
-                    }),
-                true,
-              );
-              onImported();
-            }}
-          />
+          typeof sets === "string" ? (
+            <div className="sites-body import-ask">
+              {matchStatus}
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={leave.close}
+              >
+                {t("web.import.otherFiles")}
+              </button>
+            </div>
+          ) : (
+            <OpenImport
+              sets={sets}
+              siteId={site.id}
+              siteName={site.name}
+              open={view.open}
+              api={api}
+              online={online}
+              compact={compact}
+              narrow={narrow}
+              heading={heading}
+              onAnother={leave.close}
+              onLost={refuse}
+              onDone={(report, singleKind) => {
+                setView({ kind: "report", batch: report, report });
+                notify(
+                  singleKind
+                    ? words.doneToast(singleKind, report.counts.new, site.name)
+                    : t("web.import.setDone", {
+                        site: site.name,
+                        count: report.counts.new,
+                        n: words.number(report.counts.new),
+                      }),
+                  true,
+                );
+                onImported();
+              }}
+            />
+          )
         ) : view.report === null ? (
           <div className="sites-body import-ask" aria-busy="true">
             <SkeletonLines rows={6} label={words.batch(view.batch.number)} />

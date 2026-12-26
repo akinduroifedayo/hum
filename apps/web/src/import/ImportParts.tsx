@@ -32,6 +32,7 @@ import { Select } from "@/select.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import {
   importFieldName,
+  importReason,
   importReasonParts,
   importCopy as words,
 } from "../import-copy.ts";
@@ -363,7 +364,9 @@ export function ImportCountsTable({
                 <span className="import-file">
                   {o.origins?.map((r) => originLabel("", r)).join(", ")}
                 </span>
-                <span>{t("web.import.reason.left_out")}</span>
+                <span>
+                  {o.reason && importReason(o.reason, o.kind ?? "location")}
+                </span>
               </li>
             ))}
           </ul>
@@ -408,7 +411,9 @@ export function ImportCountsTable({
               <tr key={JSON.stringify(o.origins)}>
                 <th scope="row">{o.name || t("web.import.blank")}</th>
                 <td>{o.origins?.map((r) => originLabel("", r)).join(", ")}</td>
-                <td>{t("web.import.reason.left_out")}</td>
+                <td>
+                  {o.reason && importReason(o.reason, o.kind ?? "location")}
+                </td>
               </tr>
             ))}
           </tbody>
