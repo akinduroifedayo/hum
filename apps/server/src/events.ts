@@ -29,7 +29,6 @@ export type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-/** Raised by the database from the audit trail (migration 0164), never here. */
 type RecordEventKind =
   | "work_order_created"
   | "work_order_status_moved"

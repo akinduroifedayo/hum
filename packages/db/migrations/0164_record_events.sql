@@ -13,15 +13,15 @@ $$;
 
 -- Runs at commit, so a record's writes in one transaction make one created or
 -- changed event, from the first values to the last, under who wrote first.
--- Each status move is its own event. None of these kinds has an inbox, so each
--- is written as dispatched: a large change never holds up a notification.
+-- Each status move is its own event, so a created event keeps its first status.
+-- None of these kinds has an inbox, so each is written as dispatched: a large
+-- change never holds up a notification.
 CREATE FUNCTION hum_record_event() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   event_kind text := NEW.table_name || CASE
     WHEN NEW.action = 'create' THEN '_created'
     WHEN NEW.table_name = 'work_order' THEN '_status_moved'
     ELSE '_changed' END;
-  -- Hum's own workings of a PM's schedule, not details of the PM.
   inner_columns text[] := CASE WHEN NEW.table_name = 'pm' THEN
     ARRAY['schedule', 'next_check_on', 'meter_adjustment', 'last_completed_at', 'cycle_index']
     ELSE '{}' END;
@@ -39,7 +39,6 @@ BEGIN
     WHERE a.table_name = NEW.table_name AND a.record_id = NEW.record_id
     ORDER BY a.id DESC LIMIT 1;
   END IF;
-  -- A later move in the same transaction tells of the later status.
   IF event_kind = 'work_order_created' THEN
     last_value := last_value || jsonb_build_object('status', NEW.after_value -> 'status');
   END IF;

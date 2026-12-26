@@ -11,11 +11,17 @@ import {
 import {
   type GrantAction,
   makesNotification,
+  parseAgentCallError,
+  parseAgentProposalAnswer,
   parseAgentProposalDetail,
   parseAgentWithKey,
+  parseAgentWrittenAnswer,
+  parseLocationRow,
+  parseWorkOrderDetail,
   type Role,
+  readPm,
 } from "@hum/session";
-import type { Change, Receipt } from "@hum/sync";
+import type { Change } from "@hum/sync";
 import { copyDefaultPms } from "../src/default-pm-copies.ts";
 import { type ReadEvent, readEvents } from "../src/event-readers.ts";
 import { dispatchEvents } from "../src/notifications.ts";
@@ -30,12 +36,6 @@ import {
   services,
   startSyncHarness,
 } from "./sync-harness.ts";
-
-// The events of work orders, assets, locations and PMs (#1463; Event rules 2
-// to 7), raised by every way the change can happen.
-
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
 
 const RECORD_KINDS = [
   "work_order_created",
@@ -58,6 +58,23 @@ const people = new Map<Role, { id: string; token: string }>();
 
 const id = (role: Role) => people.get(role)?.id as string;
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function part(answer: unknown, key: string): unknown {
+  assert.ok(
+    isObject(answer) && key in answer,
+    `no ${key} in ${JSON.stringify(answer)}`,
+  );
+  return answer[key];
+}
+
+function orderIn(answer: unknown) {
+  const detail = parseWorkOrderDetail(answer);
+  assert.ok(detail, `not a work order: ${JSON.stringify(answer)}`);
+  return detail;
+}
+
 async function call(token: string, method: string, path: string, body: object) {
   const res = await h.app.request(
     `http://hum.test${path}`,
@@ -68,7 +85,8 @@ async function call(token: string, method: string, path: string, body: object) {
     },
     { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
   );
-  return { status: res.status, answer: (await res.json()) as Answer };
+  const answer: unknown = await res.json();
+  return { status: res.status, answer };
 }
 async function send(token: string, method: string, path: string, body: object) {
   const { status, answer } = await call(token, method, path, body);
@@ -100,7 +118,7 @@ async function createOrder(title: string, work_type = "corrective") {
     title,
     work_type,
   });
-  return made.work_order.id as string;
+  return orderIn(made).work_order.id;
 }
 
 async function startOrder(order: string) {
@@ -113,24 +131,28 @@ async function startOrder(order: string) {
 async function push(
   role: Role,
   change: Partial<Change> & Pick<Change, "table" | "record_id" | "op">,
-): Promise<Receipt> {
-  const sent = await api(role, "POST", "/api/sync/push", {
-    changes: [
-      {
-        change_id: randomUUID(),
-        site_id: site,
-        fields: {},
-        base: {},
-        made_at: new Date(clock).toISOString(),
-        made_offline: true,
-        ...change,
-      },
-    ],
-  });
-  return sent.receipts[0];
+): Promise<Record<string, unknown>> {
+  const sent = {
+    change_id: randomUUID(),
+    site_id: site,
+    fields: {},
+    base: {},
+    made_at: new Date(clock).toISOString(),
+    made_offline: true,
+    ...change,
+  };
+  const answer = await api(role, "POST", "/api/sync/push", { changes: [sent] });
+  const receipts = part(answer, "receipts");
+  const receipt: unknown = Array.isArray(receipts) ? receipts[0] : undefined;
+  assert.ok(
+    isObject(receipt) &&
+      receipt.change_id === sent.change_id &&
+      typeof receipt.outcome === "string",
+    `no receipt for the change in ${JSON.stringify(answer)}`,
+  );
+  return receipt;
 }
 
-/** The events of the four record tables, oldest first. */
 async function events(...records: string[]): Promise<ReadEvent[]> {
   const res = await h.pool.query<ReadEvent>(
     `SELECT * FROM hum_event WHERE record_id = ANY($1::uuid[]) AND kind = ANY($2)
@@ -224,24 +246,22 @@ test("a work order made on the web raises one created event, and each move of it
   await move(order, "plan", "approved", "Planner");
   await move(order, "back", "planned", "Supervisor");
   await startOrder(order);
-  const hold = { from: "in_progress", reason_key: "parts" };
-  const held = await api(
-    "Technician",
-    "POST",
-    `/api/work-orders/${order}/hold`,
-    hold,
-  );
+  const hold = async () => {
+    const answer = await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${order}/hold`,
+      { from: "in_progress", reason_key: "parts" },
+    );
+    const held = orderIn(answer).holds.at(-1);
+    assert.ok(held, `no hold in ${JSON.stringify(answer)}`);
+    return held.id;
+  };
   await api("Technician", "POST", `/api/work-orders/${order}/undo-hold`, {
-    hold_id: held.holds.at(-1).id,
+    hold_id: await hold(),
   });
-  const again = await api(
-    "Technician",
-    "POST",
-    `/api/work-orders/${order}/hold`,
-    hold,
-  );
   await api("Technician", "POST", `/api/work-orders/${order}/resume`, {
-    hold_id: again.holds.at(-1).id,
+    hold_id: await hold(),
   });
   await move(order, "complete", "in_progress", "Technician");
   await move(order, "back", "complete", "Supervisor");
@@ -293,12 +313,12 @@ test("two moves in one transaction are two events, each under who made it", asyn
 });
 
 test("assets, locations and PMs raise one event for each save, with what it changed", async () => {
-  const { location } = await api(
-    "Manager",
-    "POST",
-    `/api/sites/${site}/locations`,
-    { id: randomUUID(), name: "Line 4", parent_id: line },
-  );
+  const added = await api("Manager", "POST", `/api/sites/${site}/locations`, {
+    id: randomUUID(),
+    name: "Line 4",
+    parent_id: line,
+  });
+  const location = parseLocationRow(part(added, "location"));
   await api("Manager", "PATCH", `/api/locations/${location.id}`, {
     name: "Line 5",
   });
@@ -358,13 +378,15 @@ test("assets, locations and PMs raise one event for each save, with what it chan
 
 test("a PM raises created once with its due day, then its work order, and never its inner schedule", async () => {
   const today = new Date(clock).toISOString().slice(0, 10);
-  const { pm } = await api("Planner", "POST", `/api/sites/${site}/pms`, {
+  const added = await api("Planner", "POST", `/api/sites/${site}/pms`, {
     asset_id: motor,
     title: "Inspect seals",
     interval_days: 10,
     start_on: today,
     lead_days: 4,
   });
+  const pm = readPm(part(added, "pm"));
+  assert.ok(pm, `not a PM: ${JSON.stringify(added)}`);
   await api("Planner", "PATCH", `/api/sites/${site}/pms/${pm.id}`, {
     asset_id: motor,
     title: "Inspect seals and guards",
@@ -512,7 +534,6 @@ test("a phone's queued and on-the-spot work raises the same events once, with th
 
 const why = { reason: "Bearing noise rose on the last three rounds" };
 
-/** A Planner agent holding `grants` at the site: its id and its key. */
 async function addAgent(name: string, ...grants: GrantAction[]) {
   const admin = (await h.signIn(h.admin)).token;
   const { agent, key } = parseAgentWithKey(
@@ -535,7 +556,9 @@ async function addAgent(name: string, ...grants: GrantAction[]) {
 test("a confirmed proposal raises what the person's own change would", async () => {
   const { key } = await addAgent("Plant Copilot");
   const propose = async (method: string, path: string, body: object) => {
-    const { proposal } = await send(key, method, path, { ...why, ...body });
+    const { proposal } = parseAgentProposalAnswer(
+      await send(key, method, path, { ...why, ...body }),
+    );
     const view = await api(
       "Planner",
       "GET",
@@ -628,7 +651,7 @@ test("a granted key's own calls raise one event for each asset and location it m
     const list = `/api/sites/${site}/${table}s`;
     const written = async (method: string, path: string, body: object) => {
       const answer = await send(agent.key, method, path, { ...why, ...body });
-      assert.equal(answer.written?.record_id, record, JSON.stringify(answer));
+      assert.equal(parseAgentWrittenAnswer(answer).written.record_id, record);
     };
     await written("POST", list, create);
     await written("POST", list, create);
@@ -682,7 +705,7 @@ test("no grant lets a key make or move a work order, or write a PM; written as a
     ...why,
     estimated_hours: 3,
   });
-  assert.equal(edited.written?.record_id, order, JSON.stringify(edited));
+  assert.equal(parseAgentWrittenAnswer(edited).written.record_id, order);
   const proposed = randomUUID();
   const create = await call(
     agent.key,
@@ -699,7 +722,7 @@ test("no grant lets a key make or move a work order, or write a PM; written as a
     },
   );
   assert.deepEqual(
-    [create.status, create.answer.proposal?.id],
+    [create.status, parseAgentProposalAnswer(create.answer).proposal.id],
     [202, proposed],
   );
   for (const [method, path] of [
@@ -709,7 +732,7 @@ test("no grant lets a key make or move a work order, or write a PM; written as a
   ] as const) {
     const refused = await call(agent.key, method, path, why);
     assert.deepEqual(
-      [refused.status, refused.answer.error],
+      [refused.status, parseAgentCallError(refused.answer)?.error],
       [403, "not_yet_for_agents"],
       path,
     );
