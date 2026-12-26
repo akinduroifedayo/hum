@@ -7,6 +7,16 @@ import type {
   RuleAction,
 } from "@hum/session";
 import {
+  activity,
+  approve,
+  fromRequestBy,
+  good,
+  item,
+  queue,
+  reassign,
+  said,
+} from "./approval-calls.ts";
+import {
   answer,
   approvalOf,
   call,
@@ -16,11 +26,13 @@ import {
   input,
   line,
   make,
+  NAMES,
   objectAt,
   press,
   rule,
   ruleOf,
   schedule,
+  setRoles,
   site,
   start,
   WAITING,
@@ -103,7 +115,7 @@ test("Emergency work a rule raises still asks", async () => {
   assert.deepEqual(await history(order), ["Corrective work waiting"]);
 });
 
-// Today's answer, for a decision: Approval rule 12 says such work waits like any other.
+// Approval rule 6 lets Emergency work start while the approver is still asked.
 test("Emergency work a rule raised can start before anyone approves it, and is recorded so", async () => {
   await rule("Corrective work", { work_type: "corrective" });
   const { order } = await raised({ urgency: "emergency" });
@@ -169,7 +181,40 @@ test("filling in a crew leaves work that waits, or needs no approval, as it was"
   await steps().pause(id("Planner"), site, automation);
 });
 
-// Today's answer, for a decision: the rule's author isn't one of the people who asked.
+async function decideAsAuthor(
+  order: string,
+  as: "approver" | "backup" = "approver",
+) {
+  const mine = (await queue("Planner")).items.find(
+    (i) => i.work_order.id === order,
+  );
+  assert.equal(mine?.waits_for_me, true);
+  assert.deepEqual((await item(order, "Planner")).you, {
+    may_decide: true,
+    as,
+    own_request: false,
+    barred_own_request: false,
+  });
+  const { body } = await good(approve("Planner", order));
+  const result = objectAt(body, "decided");
+  assert.equal(result.own_request, false);
+  assert.equal(result.decided_as, as);
+  assert.equal(
+    (await activity(order))[0]?.action,
+    `${NAMES.Planner} approved this`,
+  );
+}
+
+async function backupDecides(order: string, who: "Manager" | "Planner") {
+  assert.deepEqual(await said(approve(who, order)), [
+    403,
+    "approval_own_request",
+  ]);
+  const { body } = await good(approve("Supervisor", order));
+  assert.equal(objectAt(body, "decided").decided_as, "backup");
+}
+
+// Approval rule 11 counts the person who asked for work, not the author of a rule that raised it.
 test("a rule against approving one's own request bars who raised the work by hand, and not the author of the rule that raised it", async () => {
   await rule("Corrective work", {
     work_type: "corrective",
@@ -181,6 +226,131 @@ test("a rule against approving one's own request bars who raised the work by han
   const asked = async (of: string) => (await approvalOf(of))?.waits_for;
   assert.equal(objectAt(await asked(byHand)).id, id("Supervisor"));
   assert.equal(objectAt(await asked(order)).id, id("Planner"));
+  await decideAsAuthor(order);
+  await backupDecides(byHand, "Planner");
+});
+
+for (const route of ["role", "backup", "reassigned", "edited"] as const)
+  test(`the author can approve the rule's work: ${route}`, async () => {
+    await rule("Strict", {
+      forbid_own_request: true,
+      ...(route === "role"
+        ? { approver_person_id: null, approver_role: "Planner" }
+        : route === "backup"
+          ? { backup_person_id: id("Planner") }
+          : route === "edited"
+            ? { approver_person_id: id("Planner") }
+            : {}),
+    });
+    const { order, automation } = await raised();
+    if (route === "reassigned")
+      await good(reassign("Admin", order, id("Planner")));
+    if (route === "edited")
+      await steps().edit(id("Planner"), site, automation, {
+        actions: [raises({ title: "New title" })],
+      });
+    await decideAsAuthor(order, route === "backup" ? "backup" : "approver");
+  });
+
+test("an author who was not asked has no special right to decide", async () => {
+  await rule("Strict", { forbid_own_request: true });
+  const { order, automation } = await raised();
+  for (const who of ["Planner", "Technician"] as const)
+    assert.deepEqual(await said(approve(who, order)), [
+      403,
+      "approval_not_asked",
+    ]);
+  assert.ok(
+    !(await queue("Planner")).items.some((i) => i.work_order.id === order),
+  );
+  await good(approve("Manager", order));
+  const { rows } = await h.pool.query(
+    `SELECT table_name,created_by,source_id,source_name,source_by_id,source_by_name
+     FROM audit_entry WHERE action='create' AND
+     ((table_name='work_order' AND record_id=$1) OR
+      (table_name='work_order_approval_decision' AND after_value->>'work_order_id'=$1::text)) ORDER BY id`,
+    [order],
+  );
+  assert.equal(rows.length, 2);
+  const [raisedEntry, decision] = rows;
+  assert.equal(raisedEntry.table_name, "work_order");
+  assert.equal(raisedEntry.created_by, "system:automation");
+  assert.equal(raisedEntry.source_id, automation);
+  assert.match(raisedEntry.source_name, /^Press watch /);
+  assert.equal(raisedEntry.source_by_id, id("Planner"));
+  assert.equal(raisedEntry.source_by_name, NAMES.Planner);
+  assert.equal(decision.table_name, "work_order_approval_decision");
+  assert.equal(decision.created_by, id("Manager"));
+  assert.equal(decision.source_id, null);
+});
+
+test("a named author who becomes a Viewer cannot decide", async () => {
+  await rule("Strict", {
+    forbid_own_request: true,
+    approver_person_id: id("Planner"),
+  });
+  const { order } = await raised();
+  await setRoles(id("Planner"), "Viewer");
+  try {
+    assert.deepEqual(await said(approve("Planner", order)), [
+      403,
+      "role_refused",
+    ]);
+    await good(approve("Supervisor", order));
+  } finally {
+    await setRoles(id("Planner"), "Planner");
+  }
+});
+
+for (const fills of [false, true])
+  test(`the sender of an accepted request is barred, crew filled by automation: ${fills}`, async () => {
+    await rule("Strict", { forbid_own_request: true });
+    const crew = fills
+      ? await writeAs(
+          h.admin,
+          async (tx) =>
+            (
+              await createRecord(tx, "site_crew", {
+                site_id: site,
+                name: "Review crew",
+              })
+            ).id,
+        )
+      : null;
+    const automation = crew
+      ? await ruleOn({
+          event: "work_order_created",
+          actions: [{ kind: "fill_crew", value: crew }],
+        })
+      : null;
+    const order = await fromRequestBy(id("Manager"));
+    if (automation) {
+      await steps().deliver([await eventOf(order, "work_order_created")]);
+      await steps().pause(id("Planner"), site, automation);
+      assert.equal(
+        (
+          await h.pool.query("SELECT crew_id FROM work_order WHERE id=$1", [
+            order,
+          ])
+        ).rows[0].crew_id,
+        crew,
+      );
+    }
+    await backupDecides(order, "Manager");
+  });
+
+test("allowing approval of a hand-raised order keeps the own-request audit line", async () => {
+  await rule("Open", {
+    approver_person_id: id("Planner"),
+    forbid_own_request: false,
+  });
+  const order = await make();
+  const { body } = await good(approve("Planner", order));
+  assert.equal(objectAt(body, "decided").own_request, true);
+  assert.equal(
+    (await activity(order))[0]?.action,
+    `${NAMES.Planner} approved this, their own request`,
+  );
 });
 
 test("a Manager can't make or plan work by hand, and a rule a Manager built does both until the Manager loses the role", async () => {
