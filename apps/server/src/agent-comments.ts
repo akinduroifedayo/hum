@@ -1,7 +1,6 @@
 import type { ActorTx } from "@hum/db";
 import {
   type AgentProposalComment,
-  COMMENT_EDIT_CONFIRM_MS,
   COMMENT_EDIT_MS,
   type CommentMention,
   type CommentRefusal,
@@ -80,7 +79,7 @@ export function commentWordsOf(
   };
 }
 
-/** A program's comment as it stands: its latest version, and until when a person may confirm an edit. */
+/** A program's comment as it stands: its latest version, and until when it may be edited. */
 export interface CommentNow {
   id: string;
   work_order_id: string | null;
@@ -89,9 +88,11 @@ export interface CommentNow {
   version_id: string;
   withdrawn: boolean;
   words: ProgramWords;
-  /** The end of the author's 15 minutes (Comments rule 6), as the database counts them. */
+  /**
+   * The end of the author's 15 minutes (Comments rule 6), as the database
+   * counts them: an edit, or a person's confirm of one, reaches Hum by then.
+   */
   edit_until: Date;
-  confirm_until: Date;
 }
 
 export async function readCommentNow(
@@ -133,7 +134,6 @@ export async function readCommentNow(
       mentions: commentMentionsOf(row.mentions) ?? [],
     },
     edit_until: new Date(row.created_at.getTime() + COMMENT_EDIT_MS),
-    confirm_until: new Date(row.created_at.getTime() + COMMENT_EDIT_CONFIRM_MS),
   };
 }
 

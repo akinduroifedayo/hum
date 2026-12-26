@@ -73,7 +73,7 @@ To add or edit, send `body`, `reason` and, optionally, `mentions` and `sources`.
 
 - **Mentions.** Each is `{ "kind", "id", "label", "at" }`: a `person` or `crew` from `mentionable` in `GET /api/comments`, the name as `body` writes it after the `@`, and the place of that `@` in `body`, counted in UTF-16 units from 0. A mention of anyone not in `mentionable` is refused with `mention_refused`, never left out. The people are told only once the comment is posted.
 - **Answer.** A `proposal` that a person confirms or, under the *Comment on work orders* grant, `written` with `comment.id`. No earlier grant covers comments. Once a proposal is confirmed, its `comment_id` in `GET /api/agent-proposals/mine` is the comment's.
-- **Editing.** For 15 minutes after the comment was posted. Without the grant, a person must also confirm in that time, less 15 seconds for Hum to save it. After that the proposal closes, and its `closed_reason` says why.
+- **Editing.** For 15 minutes after the comment was posted. Without the grant, a person's confirm must also reach Hum in that time; Hum may post the edit a few seconds later, once the person's Undo is over. After that the proposal closes, and its `closed_reason` says why.
 - **Withdrawing.** At any time and at once, with no grant or proposal, unless the program is read-only. Send `{}` as JSON. It closes any waiting edit of that comment.
 
 ## Later kinds of agent write

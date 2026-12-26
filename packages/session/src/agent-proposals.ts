@@ -9,11 +9,7 @@ import {
   assetStates,
   isAssetRefusal,
 } from "./assets.ts";
-import {
-  COMMENT_EDIT_MS,
-  type CommentMention,
-  commentMentionsOf,
-} from "./comments.ts";
+import { type CommentMention, commentMentionsOf } from "./comments.ts";
 import { type LocationError, TREE_REFUSALS } from "./locations.ts";
 import type { MeterPoint, MeterSummary } from "./meters.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
@@ -136,13 +132,6 @@ export function isCommentProposal(
 ): kind is "comment" | "comment_edit" {
   return kind === "comment" || kind === "comment_edit";
 }
-
-/**
- * How long after a comment was posted a person may confirm the program's
- * edit of it: the author's 15 minutes (Comments rule 6), less the time the
- * confirm's Undo needs before Hum saves the edit.
- */
-export const COMMENT_EDIT_CONFIRM_MS = COMMENT_EDIT_MS - 15_000;
 
 /** The record a proposal is about (#575). */
 export type ProposalTarget = "work_order" | "asset" | "location" | "request";
