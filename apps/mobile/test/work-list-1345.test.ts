@@ -307,7 +307,7 @@ describe("a row's one state", () => {
       "amber",
     ],
     ["approved", [check("machine_available")], "Machine", "amber"],
-    ["approved", [check("machine_available", true)], "Approved", "quiet"],
+    ["approved", [check("machine_available", true)], "To plan", "quiet"],
     ["cancelled", [check("machine_available")], "Cancelled", "quiet"],
   ];
   for (const [status, readiness, label, tone] of table)
