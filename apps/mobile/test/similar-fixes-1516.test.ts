@@ -184,9 +184,6 @@ function screen() {
       AbortController,
       FactBox: "Press",
       Lane: "Icon",
-      FullScreenTask: function Task(props: Record<string, unknown>) {
-        return h("View", props);
-      },
       Screen: function InsetScreen(props: Record<string, unknown>) {
         return h("View", props);
       },
@@ -195,11 +192,12 @@ function screen() {
       StepButton: "Press",
       StepBones: "View",
       useBottomInset: () => 0,
-      Layer: "View",
+      Layer: function PageLayer(props: Record<string, unknown>) {
+        return h("View", props);
+      },
       goBack: () => {},
       useBack: () => {},
       useArrivalFocus: () => ({ title: null }),
-      useWindowLeave: () => ({ modal: {}, leave: () => false }),
     },
     [probe, file],
   );
@@ -209,7 +207,6 @@ function screen() {
         data: source(),
         order: current,
         online: true,
-        layered: false,
         ...props,
       }))
       .at(-1) as Drawn;
@@ -388,7 +385,7 @@ it("keeps the open list across rebuilt orders and version bumps, then reloads on
   assert.equal(calls, 2);
 });
 
-it("opens the earlier record inside the task but outside the screen that consumes the top inset", async () => {
+it("opens the earlier record inside the layer but outside the screen that consumes the top inset", async () => {
   const draw = screen();
   const f = fix(job(1));
   const props = {
@@ -402,7 +399,7 @@ it("opens the earlier record inside the task but outside the screen that consume
     (p) => p.props.testID === "earlier",
   )?.path;
   assert.ok(path);
-  assert.match(path, /\/Task/);
+  assert.match(path, /\/PageLayer/);
   assert.doesNotMatch(path, /\/InsetScreen/);
 });
 
@@ -531,28 +528,22 @@ async function records(
   return { screen, shell, data };
 }
 
-/** The phone's windows. One that is closing has gone once `gone` says so. */
+/** The phone's windows, and its Back. */
 function windowsUp() {
   let up = 0;
   let most = 0;
-  let leaving: (() => void) | undefined;
   let back = () => {};
   const Modal = ({
     visible = true,
-    onDismiss,
     onRequestClose,
     children,
   }: {
     visible?: boolean;
-    onDismiss?: () => void;
     onRequestClose?: () => void;
     children?: unknown;
   }) => {
     standInHooks.useEffect(() => {
-      if (!visible) {
-        leaving = onDismiss;
-        return;
-      }
+      if (!visible) return;
       most = Math.max(most, ++up);
       return () => {
         up--;
@@ -578,11 +569,6 @@ function windowsUp() {
     back: () => back(),
     up: () => up,
     most: () => most,
-    gone: () => {
-      const then = leaving;
-      leaving = undefined;
-      then?.();
-    },
   };
 }
 
@@ -598,14 +584,14 @@ async function openRecords(
 }
 
 for (const platform of ["ios", "android"] as const) {
-  // An iPhone that closes more than two at once stops answering touches.
-  it(`keeps every earlier record in one window over the page on ${platform}`, async (t) => {
+  // An iPhone that closes several at once can stop answering touches.
+  it(`keeps every earlier record in the page's own window on ${platform}`, async (t) => {
     t.mock.timers.enable({ apis: ["setInterval"] });
     const windows = windowsUp();
     const { screen } = await records(platform, 2, windows);
     await openRecords(screen, 2);
     assert.equal(screen.drawn().parts.filter(isRecordBar).length, 3);
-    assert.deepEqual([windows.up(), windows.most()], [2, 2]);
+    assert.deepEqual([windows.up(), windows.most()], [1, 1]);
   });
 
   it(`drops only the layers over a record taken away on ${platform}`, async (t) => {
@@ -616,27 +602,17 @@ for (const platform of ["ios", "android"] as const) {
     const orders = data.orders.filter((w) => w.id !== job(2).id);
     await screen.with({ data: { ...data, orders } });
     assert.equal(screen.drawn().parts.filter(isRecordBar).length, 1);
-    assert.equal(windows.up(), 2);
+    assert.equal(windows.up(), 1);
   });
 }
 
-for (const depth of [1, 2])
-  it(`opens another work order from ${depth} deep once the iPhone's list has gone`, async (t) => {
-    t.mock.timers.enable({ apis: ["setInterval"] });
-    const windows = windowsUp();
-    const { screen, shell } = await records("ios", 2, windows);
-    await openRecords(screen, depth);
-    await screen.last(
-      depth === 1
-        ? `Follow-up of WO-1 ${job(1).title}`
-        : `WO-3 · ${job(3).title}`,
-    );
-    assert.deepEqual([windows.up(), shell], [1, []]);
-    windows.gone();
-    assert.deepEqual(shell, [
-      { kind: "page", id: job(depth === 1 ? 1 : 3).id },
-    ]);
-  });
+it("opens another work order from an earlier record's follow-up link", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { screen, shell } = await records("ios", 2);
+  await openRecords(screen, 1);
+  await screen.last(`Follow-up of WO-1 ${job(1).title}`);
+  assert.deepEqual(shell, [{ kind: "page", id: job(1).id }]);
+});
 
 it("gives Android's Back to the top layer, one at a time", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
@@ -670,11 +646,9 @@ for (const platform of ["ios", "android"] as const)
   ] as const) {
     it(`returns through ${depth} earlier records to WO-${target} on ${platform}`, async (t) => {
       t.mock.timers.enable({ apis: ["setInterval"] });
-      const windows = windowsUp();
       const { screen, shell } = await records(
         platform,
         depth === 2 && target === 7 ? 1 : 2,
-        windows,
       );
       for (const n of depth === 1 ? [2] : [2, 1]) {
         if (n === (target === 7 ? 2 : 1) && target !== 3) {
@@ -693,7 +667,6 @@ for (const platform of ["ios", "android"] as const)
         );
       }
       await screen.last(`WO-${target} · ${job(target).title}`);
-      windows.gone();
       assert.deepEqual(
         shell,
         target === 3 ? [{ kind: "page", id: job(3).id }] : [],

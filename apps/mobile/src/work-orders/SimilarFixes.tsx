@@ -11,12 +11,11 @@ import {
 } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Layer } from "../pms/PmPages";
-import { goBack, useBack } from "../shell/back-handler.ts";
+import { useBack } from "../shell/back-handler.ts";
 import { SheetScrollView } from "../shell/DetentSheet";
-import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
+import { Screen, useBottomInset } from "../shell/frame";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { useWindowLeave } from "../shell/window-leave.ts";
 import { SheetHeader, useArrivalFocus } from "../sites/ui";
 import { codeOf } from "./model.ts";
 import { FactBox } from "./RecordTop";
@@ -119,31 +118,28 @@ function useFixes(
 }
 
 /**
- * The row on a work order, and the list it opens. The list is a window of its
- * own; earlier records, and the lists those open, are layers inside it. An
- * iPhone can't close a deep stack of windows in one step, as losing access or
- * signing out does, and stops answering touches.
+ * The row on a work order, and the list it opens. The list, earlier records and
+ * the lists those open are layers in the work order's own window: an iPhone
+ * that has to close several windows in one step, as when access ends, can stop
+ * answering touches.
  */
 export function useSimilarFixes({
   data,
   order,
   online,
-  layered,
   record,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   online: boolean;
-  /** This work order is an earlier record, already inside that window. */
-  layered: boolean;
   record: (
     id: string,
     close: () => void,
-    /** Closes everything over this work order, then runs `then`, if any. */
-    leave: (then: (() => void) | null) => void,
+    /** Closes everything over this work order. */
+    closeAll: () => void,
   ) => ReactNode;
 }) {
-  const { colors, type, reduceMotion } = useShell();
+  const { colors, type } = useShell();
   const reader = data.similar?.reader;
   const [open, setOpen] = useState(false);
   const [selected, select] = useState<string | null>(null);
@@ -175,18 +171,7 @@ export function useSimilarFixes({
   // Someone else, or another role or site, starts from the work order.
   useEffect(() => close, [viewer, order.site_id]);
   useBack(close, shown);
-  const { modal, leave } = useWindowLeave(close);
-  const leaveThen = (then: (() => void) | null) => {
-    // Another window can't open while this one is still closing.
-    if (then && !layered && leave(then)) return;
-    close();
-    then?.();
-  };
-  const listTitle = useArrivalFocus(
-    layered && shown ? order.id : undefined,
-    false,
-    null,
-  );
+  const listTitle = useArrivalFocus(shown ? order.id : undefined, false, null);
   const title = t("mobile.similar.title");
   const count =
     fixes === undefined
@@ -222,8 +207,8 @@ export function useSimilarFixes({
       <Lane icon="chevron-right" line={type.fact.lineHeight} />
     </FactBox>
   ) : null;
-  const list = (
-    <>
+  const list = shown ? (
+    <Layer covered={false}>
       <Screen
         style={{ flex: 1, backgroundColor: colors.canvas }}
         accessibilityElementsHidden={!!nested}
@@ -251,23 +236,12 @@ export function useSimilarFixes({
           select={select}
         />
       </Screen>
-      {nested ? record(nested, () => select(null), leaveThen) : null}
-    </>
-  );
+      {nested ? record(nested, () => select(null), close) : null}
+    </Layer>
+  ) : null;
   return {
     row,
-    list: !shown ? null : layered ? (
-      <Layer covered={false}>{list}</Layer>
-    ) : (
-      <FullScreenTask
-        // Android asks the window for Back; the layer on top answers.
-        onRequestClose={goBack}
-        animationType={reduceMotion ? "none" : "slide"}
-        modal={modal}
-      >
-        {list}
-      </FullScreenTask>
-    ),
+    list,
     /** The list, or an earlier record in it, is over this work order. */
     open: shown,
     recordOpen: nested !== null,

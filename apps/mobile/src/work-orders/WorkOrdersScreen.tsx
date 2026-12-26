@@ -170,7 +170,7 @@ import { orderFlag } from "../pms/state-controls.ts";
 import { choiceLook, dottedText } from "../primitives.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
-import { useBack } from "../shell/back-handler.ts";
+import { goBack, useBack } from "../shell/back-handler.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -707,7 +707,7 @@ export function WorkOrderScreens({
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
-  /** A layer in the window that is open, not a window of its own. */
+  /** An earlier record: a layer in the open window, not one of its own. */
   layered?: boolean;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
@@ -1020,8 +1020,7 @@ function WorkOrderPage({
     data,
     order,
     online: status.connection === "online",
-    layered,
-    record: (id, close, leave) => (
+    record: (id, close, closeAll) => (
       <WorkOrderScreens
         layered
         data={data}
@@ -1032,13 +1031,14 @@ function WorkOrderPage({
         renderPurchase={renderPurchase}
         onOpen={(next) => {
           if (!next) return close();
-          const here = next.kind === "page" && next.id === order.id;
-          if (layered && !here) return onOpen(next);
-          const bare = Object.keys(next).every(
-            (key) => key === "kind" || key === "id",
-          );
-          if (here && bare) return leave(null);
-          leave(() => onOpen(next));
+          if (next.kind === "page" && next.id === order.id) {
+            closeAll();
+            if (
+              Object.keys(next).every((key) => key === "kind" || key === "id")
+            )
+              return;
+          }
+          onOpen(next);
         }}
         onClose={close}
         onMessage={onMessage}
@@ -2551,7 +2551,7 @@ function WorkOrderPage({
     );
   };
   const covered =
-    (layered && similar.open) ||
+    similar.open ||
     (step.kind !== "page" &&
       step.kind !== "activity" &&
       (step.kind !== "estimate" || costOpen) &&
@@ -2569,7 +2569,8 @@ function WorkOrderPage({
       animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
-      onRequestClose={back}
+      // Android asks the window for Back; the layer on top answers.
+      onRequestClose={similar.open ? goBack : back}
     >
       <View
         accessibilityElementsHidden={covered}
