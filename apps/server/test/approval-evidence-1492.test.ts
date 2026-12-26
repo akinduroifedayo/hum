@@ -10,9 +10,9 @@ import {
   good,
   item,
   latest,
+  peopleTold,
   reject,
   someone,
-  told,
 } from "./approval-calls.ts";
 import {
   bought,
@@ -572,9 +572,9 @@ describe("who may read it", () => {
     for (const [name, open] of Object.entries(calls)) {
       const { order, approval } = await waiting();
       await open("Supervisor", approval);
-      const seen = [await told(approval)];
+      const seen = [await peopleTold(approval)];
       await good(reject("Manager", order));
-      seen.push(await told(approval));
+      seen.push(await peopleTold(approval));
       for (const who of ["Technician", "Supervisor", "Supervisor", "Admin"]) {
         await open(
           who === "Admin"
@@ -584,7 +584,7 @@ describe("who may read it", () => {
               : "Supervisor",
           approval,
         );
-        seen.push(await told(approval));
+        seen.push(await peopleTold(approval));
       }
       rows[name] = seen;
     }

@@ -20,7 +20,6 @@ import { reservedParts } from "./reserved-parts.ts";
 
 type Db = Pool | PoolClient;
 
-/** Someone reading approvals, with the roles they hold at the site. */
 export interface ApprovalReader {
   id: string;
   held: HeldRoles;
@@ -169,30 +168,34 @@ export const approvalRefusedStart = (error: string | undefined): boolean =>
   error === "work_order_approval_rejected" ||
   error === "work_order_waiting_approval";
 
-/** `tellRejections`, for an answer that says a work order is stopped without its approval. */
+/**
+ * `tellRejections`, for an answer that says a work order is stopped without
+ * its approval. With `by` "id", `ids` are the approvals the answer showed: one
+ * that a later approval replaced tells nothing of the later one.
+ */
 export async function toldOf(
   db: Db,
   person: string,
-  orders: readonly string[],
+  ids: readonly string[],
+  by: "work_order_id" | "id" = "work_order_id",
 ): Promise<void> {
   await db.query(
     `INSERT INTO work_order_approval_told (approval_id, person_id)
      SELECT a.id, $2::uuid FROM work_order_approval a
-     WHERE a.work_order_id = ANY ($1::uuid[]) AND a.state = 'rejected'
+     WHERE a.${by} = ANY ($1::uuid[]) AND a.state = 'rejected'
        AND a.started_event_id IS NULL AND ${LATEST} AND NOT hum_is_agent($2::text)
        AND NOT EXISTS (SELECT 1 FROM work_order_approval_told t
                        WHERE t.approval_id = a.id AND t.person_id = $2::uuid)
      ORDER BY a.id
      FOR KEY SHARE OF a
      ON CONFLICT DO NOTHING`,
-    [orders, person],
+    [ids, person],
   );
 }
 
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 
-/** The columns behind each fact on the work order's own row. */
 const COLUMNS = {
   // i18n-ignore: a column
   title: ["title"],
@@ -215,8 +218,12 @@ const COLUMNS = {
   readonly string[]
 >;
 
+const changedAt = (
+  versions: Record<string, number>,
+  columns: readonly string[],
+) => Math.max(...columns.map((column) => versions[column] ?? 1));
+
 export interface FactsNow {
-  version: number;
   field_versions: Record<string, number>;
   facts: ApprovalItem["facts"];
 }
@@ -227,7 +234,7 @@ export async function factsNow(
   order: string,
 ): Promise<FactsNow> {
   const { rows } = await db.query<
-    Pick<FactsNow, "version" | "field_versions"> &
+    Pick<FactsNow, "field_versions"> &
       Omit<
         ApprovalItem["facts"],
         "labour_hours" | "reserved_parts" | "finish_by"
@@ -238,7 +245,7 @@ export async function factsNow(
         labour_hours_override: number | null;
       }
   >(
-    `SELECT version, field_versions, description, work_type, priority, urgency, finish_by,
+    `SELECT field_versions, description, work_type, priority, urgency, finish_by,
             estimated_cost::float8 AS estimated_cost, estimated_hours::float8 AS estimated_hours,
             planned_headcount, labour_hours_override::float8 AS labour_hours_override
      FROM work_order WHERE id = $1`,
@@ -247,7 +254,6 @@ export async function factsNow(
   const work = rows[0];
   if (!work) throw new Error(`no work order ${order}`);
   const {
-    version,
     field_versions,
     finish_by,
     estimated_hours,
@@ -256,7 +262,6 @@ export async function factsNow(
     ...facts
   } = work;
   return {
-    version,
     field_versions,
     facts: {
       ...facts,
@@ -271,18 +276,21 @@ export async function factsNow(
   };
 }
 
-/** The work order's version, then its reserved parts, then what they come to. */
+/**
+ * When a fact on the work order last changed, then its reserved parts, then
+ * what they come to. Not the work order's own version: a readiness check or a
+ * new lead moves that, and is nothing the approver decides on.
+ */
 export const factsVersion = ({
-  version,
+  field_versions,
   facts: { reserved_parts: parts },
 }: FactsNow) =>
   [
-    version,
+    changedAt(field_versions, Object.values(COLUMNS).flat()),
     hash(parts.lines.map((l) => [l.part_id, l.name, l.quantity, l.unit])),
     hash([parts.amount, parts.unpriced]),
   ].join(".");
 
-/** A `facts_version` this server gave, or null for any other text. */
 function readFactsVersion(sent: string) {
   const [, version, lines, cost] =
     /^([1-9]\d{0,8})\.([0-9a-f]{24})\.([0-9a-f]{24})$/.exec(sent) ?? [];
@@ -306,7 +314,7 @@ export async function changedFacts(
   const now = await factsNow(db, site, order);
   const [, lines, cost] = factsVersion(now).split(".");
   const latest = Object.entries(COLUMNS).flatMap(([field, columns]) => {
-    const version = Math.max(...columns.map((c) => now.field_versions[c] ?? 1));
+    const version = changedAt(now.field_versions, columns);
     return version > seen.version
       ? [{ field: field as ApprovalFact, version }]
       : [];

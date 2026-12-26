@@ -87,6 +87,8 @@ const waiting: ApprovalItem = {
   decided: null,
   ended: null,
   history: [],
+  matched: null,
+  readiness: [],
 };
 const seen = (over: Partial<SeenApproval> = {}): SeenApproval => ({
   item: waiting,

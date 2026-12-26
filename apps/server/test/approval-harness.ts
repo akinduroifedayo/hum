@@ -12,10 +12,12 @@ import {
 import {
   parseAgentWithKey,
   parseApprovalRules,
+  parseIssuedLink,
+  parseSiteGuest,
+  parseWorkOrderDetail,
   type Role,
   type WaitingApproval,
   type WorkOrderDetail,
-  workOrderOf,
 } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import {
@@ -51,27 +53,121 @@ export let agent = "";
 export let agentKey = "";
 export const people = new Map<Who, string>();
 export const tokens = new Map<Who, string>();
-export const id = (who: Who) => people.get(who) as string;
+export function id(who: Who): string {
+  const person = people.get(who);
+  assert.ok(person, `${who} is not at the site yet`);
+  return person;
+}
+
+type Sent = Record<string, unknown>;
+const isSent = (value: unknown): value is Sent =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * What an answer holds at `path`, exactly as it was sent. A parser drops what
+ * it doesn't know and reads an unclear approval as held, so a test of what is
+ * sent, or left out, reads it here.
+ */
+export function at(body: unknown, ...path: (string | number)[]): unknown {
+  let value = body;
+  for (const key of path) {
+    const held: unknown = Array.isArray(value)
+      ? Object.fromEntries(value.entries())
+      : value;
+    assert.ok(
+      isSent(held) && key in held,
+      `no ${path.join(".")} in ${JSON.stringify(body)}`,
+    );
+    value = held[key];
+  }
+  return value;
+}
+export function objectAt(body: unknown, ...path: (string | number)[]): Sent {
+  const value = at(body, ...path);
+  assert.ok(
+    isSent(value),
+    `${path.join(".")} is no object in ${JSON.stringify(body)}`,
+  );
+  return value;
+}
+export function listAt(body: unknown, ...path: (string | number)[]): Sent[] {
+  const value = at(body, ...path);
+  assert.ok(
+    Array.isArray(value) && value.every(isSent),
+    `${path.join(".")} is no list of objects in ${JSON.stringify(body)}`,
+  );
+  return value;
+}
+export function textAt(body: unknown, ...path: (string | number)[]): string {
+  const value = at(body, ...path);
+  assert.ok(
+    typeof value === "string",
+    `${path.join(".")} is no text in ${JSON.stringify(body)}`,
+  );
+  return value;
+}
+export const errorOf = (body: unknown) => textAt(body, "error");
+/** A record's row among those sent. */
+export function rowOf(rows: Sent[], record: string): Sent {
+  const row = rows.find((sent) => sent.id === record);
+  assert.ok(row, `no ${record} in ${JSON.stringify(rows)}`);
+  return row;
+}
+
+/** A work order as the apps read it. */
+export function detailOf(body: unknown): WorkOrderDetail {
+  const detail = parseWorkOrderDetail(body);
+  assert.ok(detail, `no work order reads from ${JSON.stringify(body)}`);
+  return detail;
+}
+
+function isReceipt(value: unknown): value is Receipt {
+  if (!isSent(value) || typeof value.change_id !== "string") return false;
+  if (value.outcome === "refused")
+    return (
+      typeof value.reason === "string" &&
+      ["string", "undefined"].includes(typeof value.detail)
+    );
+  return (
+    typeof value.record_version === "number" &&
+    isSent(value.field_versions) &&
+    Array.isArray(value.conflicts) &&
+    value.conflicts.every((c) => isSent(c) && typeof c.id === "string") &&
+    (value.outcome === "late"
+      ? typeof value.review_id === "string"
+      : ["applied", "merged", "conflict"].includes(String(value.outcome)))
+  );
+}
+/** The receipt for the one change that was pushed. */
+export function receiptOf(body: unknown): Receipt {
+  const receipt = at(body, "receipts", 0);
+  assert.ok(isReceipt(receipt), `no receipt in ${JSON.stringify(body)}`);
+  return receipt;
+}
+/** How a change went, and why when it was refused. */
+export const outcomeOf = (receipt: Receipt) => [
+  receipt.outcome,
+  receipt.outcome === "refused" ? receipt.detail : undefined,
+];
 
 export async function send(
   headers: Record<string, string>,
   method: string,
   path: string,
   body?: unknown,
-) {
+): Promise<{ status: number; body: unknown }> {
   const res = await h.app.request(`http://hum.test${path}`, {
     method,
     headers: callHeaders(headers),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  // biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-  return { status: res.status, body: (await res.json()) as any };
+  return { status: res.status, body: await res.json() };
 }
 export const as = (who: Who) => h.bearer(tokens.get(who) ?? "");
 export const byKey = () => ({ authorization: `Bearer ${agentKey}` });
 export const call = (who: Who, method: string, path: string, body?: unknown) =>
   send(as(who), method, path, body);
-export async function ok(sent: ReturnType<typeof call>) {
+export async function ok(sent: ReturnType<typeof call>): Promise<unknown> {
   const { status, body } = await sent;
   assert.ok(status < 300, `${status} ${JSON.stringify(body)}`);
   return body;
@@ -111,10 +207,10 @@ export const input = (over: object = {}) => ({
   ...over,
 });
 export async function make(over: object = {}): Promise<string> {
-  const made: WorkOrderDetail = await ok(
+  const made = await ok(
     call("Planner", "POST", `/api/sites/${site}/work-orders`, input(over)),
   );
-  return made.work_order.id;
+  return detailOf(made).work_order.id;
 }
 export const edit = (order: string, changes: object) =>
   ok(call("Planner", "PATCH", `/api/work-orders/${order}`, changes));
@@ -127,7 +223,7 @@ export async function approvalOf(
   who: Who = "Technician",
 ): Promise<WaitingApproval | null> {
   const detail = await ok(call(who, "GET", `/api/work-orders/${order}`));
-  const approval = workOrderOf(detail.work_order)?.approval;
+  const { approval } = detailOf(detail).work_order;
   assert.ok(approval !== undefined, "a staff answer says it");
   if (approval !== null && approval.state !== "waiting")
     assert.fail(`staff read all of it: ${JSON.stringify(approval)}`);
@@ -168,7 +264,10 @@ export const start = (order: string, who: Who = "Technician") =>
 export const WAITING = [409, "work_order_waiting_approval"];
 export const answer = async (sent: ReturnType<typeof call>) => {
   const { status, body } = await sent;
-  return [status, body.error ?? body.work_order.status];
+  return [
+    status,
+    status < 300 ? detailOf(body).work_order.status : errorOf(body),
+  ];
 };
 
 export const statusOf = async (order: string) =>
@@ -196,7 +295,7 @@ export async function push(over: Partial<Change>, who: Who = "Technician") {
       ],
     }),
   );
-  return (body.receipts as Receipt[])[0] as Receipt;
+  return receiptOf(body);
 }
 
 export const writeAs = <T>(who: string, fn: (tx: ActorTx) => Promise<T>) =>
@@ -307,15 +406,16 @@ export async function guestOn(order: string) {
       ends_on: "2099-12-31",
     }),
   );
-  const { body } = await send({}, "POST", `/api/links/${invited.link.token}`, {
+  const link = parseIssuedLink(at(invited, "link"));
+  const { body } = await send({}, "POST", `/api/links/${link.token}`, {
     password: "correct horse battery staple",
     client: "phone",
     device_id: randomUUID(),
   });
-  assert.ok(body.token, JSON.stringify(body));
-  const person = invited.guest.id as string;
+  const token = textAt(body, "token");
+  const person = parseSiteGuest(at(invited, "guest")).id;
   await edit(order, { assignee_ids: [person] });
-  const guest = h.bearer(body.token);
+  const guest = h.bearer(token);
   return {
     person,
     by: guest,

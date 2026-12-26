@@ -10,7 +10,7 @@ import { mayDo, siteVisibleTo } from "./access.ts";
 import {
   ASKERS,
   type AskedOf,
-  barredFrom,
+  barredAsAsker,
   type Decider,
   decidersOf,
   EMERGENCY,
@@ -24,6 +24,7 @@ import {
   factsNow,
   factsVersion,
 } from "./work-order-approval-reads.ts";
+import { readRow } from "./work-orders.ts";
 
 type Db = Pool | PoolClient;
 
@@ -36,6 +37,7 @@ interface SummaryRow extends AskedOf {
   updated_at: Date;
   rule_id: string;
   rule_name: string;
+  matched: ApprovalItem["matched"];
   asked_at: Date;
   asked_order: string;
   order_id: string;
@@ -63,7 +65,7 @@ async function summaries(
 ): Promise<SummaryRow[]> {
   const { rows } = await db.query<SummaryRow>(
     `SELECT a.id, a.site_id, a.version, a.state, a.end_cause, a.updated_at,
-            a.rule_id, a.rule_name, a.created_at AS asked_at, a.asked_order,
+            a.rule_id, a.rule_name, a.matched, a.created_at AS asked_at, a.asked_order,
             a.approver_person_id, a.approver_role, a.backup_person_id, a.forbid_own_request,
             ${ASKERS} AS askers, w.id AS order_id, w.code, w.title,
             asset.id AS asset_id, asset.code AS asset_code, asset.name AS asset_name,
@@ -142,7 +144,6 @@ async function canBeAsked(
   return rows.length > 0;
 }
 
-/** The approvals that wait at the site, for this reader (rule 10). */
 export function approvalQueue(
   pool: Pool,
   site: string,
@@ -191,7 +192,6 @@ export function approvalQueue(
   });
 }
 
-/** One approval with everything the person deciding it goes by (rule 10). */
 export function approvalItem(
   pool: Pool,
   id: string,
@@ -237,11 +237,13 @@ export function approvalItem(
       waits_for_me: mayDecide,
       facts: read.facts,
       rule: { id: row.rule_id, name: row.rule_name },
+      matched: row.matched,
+      readiness: (await readRow(db, row.order_id)).readiness,
       you: {
         may_decide: mayDecide,
         as,
         own_request: row.askers.includes(reader.id),
-        barred_own_request: as !== null && barredFrom(row, reader.id),
+        barred_own_request: as !== null && barredAsAsker(row, reader.id),
       },
       reassign:
         admin && waits
@@ -264,13 +266,11 @@ export function approvalItem(
   });
 }
 
-/** Whether an Admin can hand it to this person: not one who can already decide, or whom the rule bars. */
 const mayTakeOver = (asked: AskedOf, person: Decider) =>
   !isApprover(asked, person) &&
   person.id !== asked.backup_person_id &&
-  !barredFrom(asked, person.id);
+  !barredAsAsker(asked, person.id);
 
-/** The site an approval is at, for someone who may reach that site. */
 export async function approvalSite(
   db: Db,
   person: string,

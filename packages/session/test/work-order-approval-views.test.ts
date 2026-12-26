@@ -19,6 +19,7 @@ import {
   parseApprovalQueue,
   parseApprovalSubmitOutcome,
 } from "../src/work-order-approval-views.ts";
+import { readinessOf } from "../src/work-order-readiness.ts";
 
 // What the approval routes send and take (#1488). All names are invented.
 
@@ -92,6 +93,18 @@ const item: ApprovalItem = {
     },
   },
   rule,
+  matched: {
+    work_type: null,
+    cost_over: 2500,
+    place: { kind: "location", id: "l1", code: null, name: "Packing hall" },
+    work: {
+      work_type: "corrective",
+      estimated_cost: 4850,
+      asset: { id: "m1", code: "C-14", name: "Conveyor" },
+      location: { id: "l1", name: "Packing hall" },
+    },
+  },
+  readiness: readinessOf({ permit_or_lockout: { met: true } }),
   you: {
     may_decide: false,
     as: "backup",
@@ -144,6 +157,17 @@ test("the queue and the item read back as sent, and refuse what they can't read"
       parseApprovalItem({ ...item, asked_by }).asked_by,
       asked_by,
     );
+  assert.equal(parseApprovalItem({ ...item, matched: null }).matched, null);
+  for (const odd of [
+    { matched: { ...item.matched, work: null } },
+    { matched: { ...item.matched, work_type: "unknown" } },
+    // No list isn't the same as nothing left to do.
+    { readiness: undefined },
+  ])
+    assert.throws(
+      () => parseApprovalItem({ ...item, ...odd }),
+      SessionViewError,
+    );
   assert.throws(
     () => parseApprovalQueue({ ...queue, scope: "all" }),
     SessionViewError,
@@ -152,6 +176,35 @@ test("the queue and the item read back as sent, and refuse what they can't read"
     () => parseApprovalItem({ ...item, state: "undecided" }),
     SessionViewError,
   );
+});
+
+test("how the work started and whom you decide as are null or a known word", () => {
+  for (const started of [null, "emergency", "started"] as const)
+    assert.equal(parseApprovalItem({ ...item, started }).started, started);
+  for (const as of [null, "approver", "backup"] as const)
+    assert.equal(
+      parseApprovalItem({ ...item, you: { ...item.you, as } }).you.as,
+      as,
+    );
+  for (const [odd, path] of [
+    [{ started: "planned" }, "started"],
+    [{ started: undefined }, "started"],
+    [{ you: { ...item.you, as: "planner" } }, "you.as"],
+    [{ you: { ...item.you, as: undefined } }, "you.as"],
+    [
+      {
+        matched: {
+          ...item.matched,
+          place: { ...grace, code: null, kind: "site" },
+        },
+      },
+      "matched.place.kind",
+    ],
+  ] as const)
+    assert.throws(
+      () => parseApprovalItem({ ...item, ...odd }),
+      new SessionViewError(`${path} is not readable`),
+    );
 });
 
 test("a decision and a submit read only what they need, and a rejection its reason", () => {

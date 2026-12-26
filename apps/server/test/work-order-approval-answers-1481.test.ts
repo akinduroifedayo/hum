@@ -6,9 +6,11 @@ import { applyWorkOrderUpdate, insertWorkOrder } from "../src/work-orders.ts";
 import {
   answer,
   approvalOf,
+  at,
   byKey,
   call,
   cost,
+  detailOf,
   edit,
   guestOn,
   h,
@@ -16,11 +18,16 @@ import {
   id,
   input,
   line,
+  listAt,
   make,
   move,
+  objectAt,
   ok,
+  outcomeOf,
   press,
   push,
+  receiptOf,
+  rowOf,
   rule,
   rules,
   schedule,
@@ -28,6 +35,7 @@ import {
   site,
   start,
   statusOf,
+  textAt,
   WAITING,
   writeAs,
 } from "./approval-harness.ts";
@@ -36,41 +44,48 @@ import {
 // none waits, no key where it didn't look, and only that it holds to a guest.
 
 type Answered = Record<string, unknown>;
-const find = (list: Answered[], order: string) =>
-  list.find((row) => row.id === order) as Answered;
 
 /** Every staff answer whose rows are work orders with a status or a start. */
 const says: Record<string, (order: string) => Promise<Answered>> = {
   detail: async (order) =>
-    (await ok(call("Technician", "GET", `/api/work-orders/${order}`)))
-      .work_order,
+    objectAt(
+      await ok(call("Technician", "GET", `/api/work-orders/${order}`)),
+      "work_order",
+    ),
   list: async (order) =>
-    find(
-      (await ok(call("Planner", "GET", `/api/sites/${site}/work-orders`)))
-        .work_orders,
+    rowOf(
+      listAt(
+        await ok(call("Planner", "GET", `/api/sites/${site}/work-orders`)),
+        "work_orders",
+      ),
       order,
     ),
   "the asset's work": async (order) =>
-    find(
-      (await ok(call("Planner", "GET", `/api/assets/${press}/work-orders`)))
-        .work_orders,
+    rowOf(
+      listAt(
+        await ok(call("Planner", "GET", `/api/assets/${press}/work-orders`)),
+        "work_orders",
+      ),
       order,
     ),
   "an edit's": async (order) =>
-    (
+    objectAt(
       await ok(
         call("Planner", "PATCH", `/api/work-orders/${order}`, {
           description: `Seen ${randomUUID()}`,
         }),
-      )
-    ).work_order,
+      ),
+      "work_order",
+    ),
   "Home's site work": async (order) =>
-    find(
-      (
+    rowOf(
+      listAt(
         await ok(
           call("Manager", "GET", `/api/sites/${site}/monitor/assigned_work`),
-        )
-      ).data.orders,
+        ),
+        "data",
+        "orders",
+      ),
       order,
     ),
 };
@@ -78,31 +93,41 @@ const says: Record<string, (order: string) => Promise<Answered>> = {
 /** Answers that don't look: a key's, a phone's rows, and lists that read no approval. */
 const silent: Record<string, (order: string) => Promise<Answered>> = {
   "a key's detail": async (order) =>
-    (await send(byKey(), "GET", `/api/work-orders/${order}`)).body.work_order,
+    objectAt(
+      (await send(byKey(), "GET", `/api/work-orders/${order}`)).body,
+      "work_order",
+    ),
   "a key's list": async (order) =>
-    find(
-      (await send(byKey(), "GET", `/api/sites/${site}/work-orders`)).body
-        .work_orders,
+    rowOf(
+      listAt(
+        (await send(byKey(), "GET", `/api/sites/${site}/work-orders`)).body,
+        "work_orders",
+      ),
       order,
     ),
   "a key's list for an asset": async (order) =>
-    find(
-      (await send(byKey(), "GET", `/api/assets/${press}/work-orders`)).body
-        .work_orders,
+    rowOf(
+      listAt(
+        (await send(byKey(), "GET", `/api/assets/${press}/work-orders`)).body,
+        "work_orders",
+      ),
       order,
     ),
   "a sync pull": async (order) => {
-    const { pages } = await ok(
+    const pulled = await ok(
       call("Technician", "POST", "/api/sync/pull", { cursors: {} }),
     );
-    const rows = (pages as { rows: { row: Answered }[] }[]).flatMap((page) =>
-      page.rows.map(({ row }) => row),
+    const rows = listAt(pulled, "pages").flatMap((page) =>
+      listAt(page, "rows").map((sent) => objectAt(sent, "row")),
     );
-    return find(rows, order);
+    return rowOf(rows, order);
   },
   backlog: async (order) =>
-    find(
-      (await ok(call("Planner", "GET", `/api/sites/${site}/backlog`))).orders,
+    rowOf(
+      listAt(
+        await ok(call("Planner", "GET", `/api/sites/${site}/backlog`)),
+        "orders",
+      ),
       order,
     ),
 };
@@ -127,7 +152,6 @@ it("says null where it looked and none waits, and leaves out what it didn't read
       name === "backlog" ? [unplanned, unplannedWaiting] : [free, waiting];
     for (const order of [none, some]) {
       const row = await read(order);
-      assert.ok(row, name);
       assert.ok(!("approval" in row), name);
     }
   }
@@ -140,10 +164,11 @@ it("says it in crew home and in every command's answer", async () => {
   const made = await ok(
     call("Planner", "POST", `/api/sites/${site}/work-orders`, input()),
   );
-  assert.equal(made.work_order.approval, null);
+  assert.equal(at(made, "work_order", "approval"), null);
 
   const begun = await ok(start(order));
-  assert.equal(begun.work_order.approval.started_before, true);
+  const asked = objectAt(begun, "work_order", "approval");
+  assert.equal(asked.started_before, true);
   const path = `/api/work-orders/${order}`;
   const hold = () =>
     ok(
@@ -157,10 +182,14 @@ it("says it in crew home and in every command's answer", async () => {
   const answers = [
     held,
     await ok(
-      move("Technician", order, "resume", { hold_id: held.holds.at(-1).id }),
+      move("Technician", order, "resume", {
+        hold_id: detailOf(held).holds.at(-1)?.id,
+      }),
     ),
-    (await ok(call("Technician", "POST", `${path}/time`, { kind: "start" })))
-      .detail,
+    at(
+      await ok(call("Technician", "POST", `${path}/time`, { kind: "start" })),
+      "detail",
+    ),
     await ok(
       call("Technician", "PATCH", `${path}/close-out`, { note: "Done" }),
     ),
@@ -171,14 +200,11 @@ it("says it in crew home and in every command's answer", async () => {
     call("Supervisor", "GET", `/api/sites/${site}/monitor/crew`),
   );
   assert.deepEqual(
-    find(home.data.orders, order).approval,
-    begun.work_order.approval,
+    rowOf(listAt(home, "data", "orders"), order).approval,
+    asked,
   );
   for (const sent of answers)
-    assert.deepEqual(
-      (sent.work_order ?? sent.detail.work_order).approval,
-      begun.work_order.approval,
-    );
+    assert.deepEqual(at(sent, "work_order", "approval"), asked);
 });
 
 it("tells a guest only that a start is held, on their own work", async () => {
@@ -188,7 +214,11 @@ it("tells a guest only that a start is held, on their own work", async () => {
   await schedule(urgent);
   const guest = await guestOn(urgent);
   const read = await guest.call("GET", `/api/work-orders/${urgent}`);
-  assert.equal(read.body.work_order.approval, null, "emergency holds nothing");
+  assert.equal(
+    at(read.body, "work_order", "approval"),
+    null,
+    "emergency holds nothing",
+  );
   const other = await guest.call("GET", `/api/work-orders/${theirs}`);
   assert.deepEqual([other.status, other.body], [404, { error: "not_found" }]);
   const tried = await guest.call("POST", `/api/work-orders/${theirs}/start`, {
@@ -203,10 +233,10 @@ it("refuses a guest whose screen still said nothing holds it", async () => {
   await schedule(order);
   const guest = await guestOn(order);
   const seen = await guest.call("GET", `/api/work-orders/${order}`);
-  assert.equal(seen.body.work_order.approval, null);
+  assert.equal(at(seen.body, "work_order", "approval"), null);
   await cost(order, 3000);
   const sent = await guest.call("POST", `/api/work-orders/${order}/start`, {
-    from: seen.body.work_order.status,
+    from: textAt(seen.body, "work_order", "status"),
   });
   assert.deepEqual(
     [sent.status, sent.body],
@@ -246,15 +276,15 @@ it("never starts waiting work from an ended guest's queue without marking it", a
         },
       ],
     });
-    const receipt = queued.body.receipts?.[0];
-    assert.equal(receipt?.outcome, "late", JSON.stringify(queued.body));
+    const receipt = receiptOf(queued.body);
+    assert.ok(receipt.outcome === "late", JSON.stringify(queued.body));
     assert.deepEqual(
       [await statusOf(order), await history(order)],
       ["scheduled", ["Everything waiting"]],
       "it waits for a Supervisor",
     );
 
-    const review = receipt.review_id as string;
+    const review = receipt.review_id;
     const accepted = await push(
       {
         table: "sync_conflict",
@@ -264,7 +294,7 @@ it("never starts waiting work from an ended guest's queue without marking it", a
       "Supervisor",
     );
     assert.deepEqual(
-      [accepted.outcome, (accepted as { detail?: string }).detail],
+      outcomeOf(accepted),
       made_offline
         ? ["applied", undefined]
         : ["refused", "work_order_waiting_approval"],

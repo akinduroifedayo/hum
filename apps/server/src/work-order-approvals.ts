@@ -4,7 +4,9 @@ import {
   type RecordFields,
   updateRecord,
 } from "@hum/db";
+import { t as sessionText } from "@hum/i18n/session";
 import {
+  type ApprovalMatch,
   type ApprovalRule,
   approvalStopsStart,
   type StartApproval,
@@ -92,7 +94,6 @@ interface Latest {
   state: "waiting" | "approved" | "rejected" | "ended";
 }
 
-/** The approval its work order was last asked about in, whatever came of it. */
 async function latestOn(
   tx: ActorTx,
   order: string,
@@ -104,11 +105,6 @@ async function latestOn(
   );
   return rows[0];
 }
-
-const waitingOn = async (tx: ActorTx, order: string) => {
-  const latest = await latestOn(tx, order);
-  return latest?.state === "waiting" ? latest : undefined;
-};
 
 /** Its first start, or null while it hasn't been In progress. */
 async function firstStart(tx: ActorTx, order: string): Promise<string | null> {
@@ -129,7 +125,8 @@ export const hasStarted = async (tx: ActorTx, order: string) =>
  * changes what the rules read of one, and asks the approver when one now
  * matches (rules 3, 4 and 9). `before` is the work order as it was, or null
  * for a new one. Work already started carries on, recorded as Started before
- * approval. The caller holds the work order's row.
+ * approval. Work rejected before it started waits for a Planner to submit it
+ * again (rule 8). The caller holds the work order's row.
  */
 export async function askForApproval(
   tx: ActorTx,
@@ -151,6 +148,8 @@ export async function askForApproval(
   // An import asks nobody, for work it brings or changes (rule 4).
   if (row.imported || (before && sameWork(before, work))) return;
   await lockApprovals(tx, row.site_id, "work_order");
+  const latest = await latestOn(tx, order);
+  if (latest?.state === "rejected" && !(await hasStarted(tx, order))) return;
   const rule = await firstApprovalRule(
     tx.client,
     row.site_id,
@@ -158,21 +157,54 @@ export async function askForApproval(
     before ?? undefined,
   );
   if (!rule) return;
-  const waiting = await waitingOn(tx, order);
+  const waiting = latest?.state === "waiting" ? latest : undefined;
   if (waiting?.rule_id === rule.id) return;
   if (waiting)
     await updateRecord(tx, "work_order_approval", waiting.id, {
       state: "ended",
       end_cause: "replaced",
     });
-  await ask(tx, row.site_id, order, rule);
+  await ask(tx, row.site_id, order, work, rule);
 }
 
-/** Asks whoever this rule names, and records a start that came first. */
+/** The names as they are now, because the rule, the asset and the location can all be renamed. */
+async function matchOf(
+  tx: ActorTx,
+  { work_type, cost_over, place }: ApprovalRule,
+  work: RuledWork,
+): Promise<ApprovalMatch> {
+  const { rows } = await tx.client.query<
+    Pick<ApprovalMatch["work"], "asset" | "location">
+  >(
+    `SELECT (SELECT jsonb_build_object('id', a.id, 'code', a.code, 'name', a.name)
+             FROM asset a WHERE a.id = $1) AS asset,
+            (SELECT jsonb_build_object('id', l.id, 'name', hum_location_name(l, $3))
+             FROM location l WHERE l.id = $2) AS location`,
+    [
+      work.asset_id,
+      work.location_id,
+      sessionText("session.records.unplacedAssets"),
+    ],
+  );
+  const { asset = null, location = null } = rows[0] ?? {};
+  return {
+    work_type,
+    cost_over,
+    place: place && { ...place, code: place.code || null },
+    work: {
+      work_type: work.work_type,
+      estimated_cost: work.estimated_cost,
+      asset,
+      location,
+    },
+  };
+}
+
 async function ask(
   tx: ActorTx,
   site: string,
   order: string,
+  work: RuledWork,
   rule: ApprovalRule,
   resubmittedFrom: string | null = null,
 ): Promise<void> {
@@ -187,6 +219,7 @@ async function ask(
     backup_person_id: rule.backup.id,
     forbid_own_request: rule.forbid_own_request,
     resubmitted_from: resubmittedFrom,
+    matched: JSON.stringify(await matchOf(tx, rule, work)),
   });
   if (await firstStart(tx, order))
     await recordStartedBefore(tx, asked.id, order);
@@ -207,13 +240,10 @@ export async function askAgain(
     "SELECT work_type, estimated_cost, location_id, asset_id FROM work_order WHERE id = $1",
     [order],
   );
-  const rule = await firstApprovalRule(
-    tx.client,
-    site,
-    ruledWorkOf(rows[0] ?? {}),
-  );
+  const work = ruledWorkOf(rows[0] ?? {});
+  const rule = await firstApprovalRule(tx.client, site, work);
   if (rule) {
-    await ask(tx, site, order, rule, rejected);
+    await ask(tx, site, order, work, rule, rejected);
     return "asked";
   }
   await updateRecord(tx, "work_order_approval", rejected, {
