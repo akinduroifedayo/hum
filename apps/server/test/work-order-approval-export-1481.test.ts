@@ -9,11 +9,13 @@ import { dropDatabase } from "@hum/db/testing";
 import pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
 import { createApp } from "../src/app.ts";
+import { approve, good, REJECTED, reject } from "./approval-calls.ts";
 import {
   agentKey,
   answer,
   as,
   call,
+  cost,
   detailOf,
   errorOf,
   h,
@@ -51,13 +53,16 @@ function temporary(t: TestContext, name: string): string {
 /** One work order for each way an approval can stand. */
 async function everyKind() {
   const big = await rule("Everything");
-  const [waiting, cancelled, urgent, off] = [
+  await rule("Big jobs", { cost_over: 2500 });
+  const [waiting, cancelled, urgent, off, again, rejected] = [
     await make(),
     await make(),
     await make({ urgency: "emergency" }),
     await make({ work_type: "safety" }),
+    await make(),
+    await make(),
   ];
-  for (const order of [waiting, urgent]) await schedule(order);
+  for (const order of [waiting, urgent, rejected]) await schedule(order);
   await ok(
     move("Supervisor", cancelled, "cancel", {
       from: "approved",
@@ -66,20 +71,44 @@ async function everyKind() {
   );
   await ok(start(urgent));
   assert.deepEqual(await answer(start(waiting)), WAITING);
-  return { big, waiting, cancelled, urgent, off };
+  // Approved, then asked again by an edit that crossed the second rule.
+  await cost(again, 2400);
+  await good(approve("Manager", again));
+  await cost(again, 4850);
+  await good(reject("Manager", rejected));
+  assert.deepEqual(await answer(start(rejected)), [...REJECTED]);
+  return { big, waiting, cancelled, urgent, off, again, rejected };
 }
 
-/** Each approval, column by column, as PostgreSQL writes it. */
-const stored = async (pool: pg.Pool) =>
+const TABLES = {
+  work_order_approval: "id",
+  work_order_approval_decision: "id",
+  work_order_approval_told: "approval_id, person_id",
+} as const;
+type Table = keyof typeof TABLES;
+/** Each row of these tables, column by column, as PostgreSQL writes it. */
+const stored = async (pool: pg.Pool, table: Table = "work_order_approval") =>
   (
     await pool.query<{ row: Record<string, unknown> }>(
-      "SELECT to_jsonb(a) AS row FROM work_order_approval a ORDER BY id",
+      `SELECT to_jsonb(a) AS row FROM ${table} a ORDER BY ${TABLES[table]}`,
     )
   ).rows.map(({ row }) => row);
+const allStored = async (pool: pg.Pool) => ({
+  approvals: await stored(pool),
+  decisions: await stored(pool, "work_order_approval_decision"),
+  told: await stored(pool, "work_order_approval_told"),
+});
 
 it("holds a waiting, an ended and a started approval whole in a full export, and their history", async (t) => {
   const zip = temporary(t, "package.zip");
-  const { waiting, cancelled, urgent } = await everyKind();
+  // Two first asks, one by an edit that crossed the rule and one that didn't.
+  const firsts = [await make(), await make()] as const;
+  await cost(firsts[0], 2400);
+  await cost(firsts[1], 3000);
+  await rule("Dear jobs", { cost_over: 2500 });
+  await cost(firsts[0], 4850);
+  await cost(firsts[1], 4000);
+  const { waiting, cancelled, urgent, again, rejected } = await everyKind();
   await ok(
     call("Admin", "POST", "/api/full-exports", { site_id: null, after: null }),
   );
@@ -103,11 +132,6 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
       .map((line) => JSON.parse(line));
 
   const rows = records("work_order_approval");
-  const wanted = await stored(h.pool);
-  assert.deepEqual(
-    rows.map((row) => Object.keys(row).sort()),
-    wanted.map((row) => Object.keys(row).sort()),
-  );
   // Times and 64-bit numbers are written as text; the rest is the row itself.
   const plain = (row: Record<string, unknown>) =>
     Object.fromEntries(
@@ -115,12 +139,26 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
         column,
         /_at$/.test(column) && value !== null
           ? Date.parse(String(value))
-          : column.startsWith("sync_")
-            ? String(value)
+          : column.startsWith("sync_") ||
+              /^(asked_order|estimated_cost)$/.test(column)
+            ? value && String(value)
             : value,
       ]),
     );
-  assert.deepEqual(rows.map(plain), wanted.map(plain));
+  const wanted = {
+    work_order_approval: 9,
+    work_order_approval_decision: 2,
+    work_order_approval_told: 2,
+  };
+  const about: unknown = JSON.parse(read("about.json"));
+  for (const table of Object.keys(TABLES) as Table[]) {
+    const [sent, held] = [records(table), await stored(h.pool, table)];
+    assert.equal(sent.length, wanted[table], table);
+    assert.deepEqual(sent.map(plain), held.map(plain), table);
+    const type = objectAt(about, "records", table);
+    assert.equal(type.count, sent.length, table);
+    assert.ok(!("withheld" in type), table);
+  }
 
   const of = (order: string) => {
     const [row, ...others] = rows.filter((r) => r.work_order_id === order);
@@ -157,18 +195,44 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
   assert.equal(of(urgent).started_event_id, first.id);
   assert.equal(of(waiting).started_event_id, null);
 
-  const about: unknown = JSON.parse(read("about.json"));
-  const type = objectAt(about, "records", "work_order_approval");
-  assert.equal(type.count, rows.length);
-  assert.ok(!("withheld" in type));
+  // The decisions, and why one was asked again, as they were made.
+  const decisions = records("work_order_approval_decision").map((d) => [
+    d.work_order_id,
+    d.decision,
+    d.reason,
+    d.estimated_cost,
+    d.created_by,
+  ]);
+  assert.deepEqual(
+    decisions.toSorted((a, b) => String(a[1]).localeCompare(String(b[1]))),
+    [
+      [again, "approved", null, "2400", id("Manager")],
+      [rejected, "rejected", "Too dear this month", null, id("Manager")],
+    ],
+  );
+  const reasons = rows
+    .filter((row) => row.work_order_id === again)
+    .toSorted((a, b) => Number(a.asked_order) - Number(b.asked_order))
+    .map((row) => [row.state, objectAt(row, "matched").asked_again]);
+  assert.deepEqual(reasons, [
+    ["approved", undefined],
+    ["waiting", { estimated_cost: { from: 2400, to: 4850 } }],
+  ]);
+  const unexplained = rows.filter(
+    (row) => !("asked_again" in objectAt(row, "matched")),
+  );
+  assert.equal(unexplained.length, 8, "every other one is a first ask");
+  for (const order of firsts)
+    assert.ok(unexplained.some((row) => row.work_order_id === order));
 
   // The trail's copies are whole too: nothing in an approval is a secret.
-  const trail = records("audit_entry").filter(
-    (entry) => entry.table_name === "work_order_approval",
+  const trail = records("audit_entry").filter((entry) =>
+    /^work_order_approval(_decision)?$/.test(String(entry.table_name)),
   );
   const { rows: entries } = await h.pool.query(
     `SELECT id::text, action, before_value, after_value FROM audit_entry
-     WHERE table_name = 'work_order_approval' ORDER BY id`,
+     WHERE table_name IN ('work_order_approval', 'work_order_approval_decision')
+     ORDER BY audit_entry.id`,
   );
   assert.deepEqual(
     trail.map(({ id, action, before_value, after_value }) => ({
@@ -190,7 +254,8 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
 it("comes back from a backup with its history, and still holds the start", async (t) => {
   const dump = temporary(t, "hum.dump");
   const name = `hum_db_test_${randomBytes(6).toString("hex")}`;
-  const { big, waiting, cancelled, urgent, off } = await everyKind();
+  const { big, waiting, cancelled, urgent, off, again, rejected } =
+    await everyKind();
   await rules("PATCH", `/${big}`, { enabled: false });
   const safety = await rule("Safety work", { work_type: "safety" });
   const { holds } = detailOf(
@@ -211,13 +276,18 @@ it("comes back from a backup with its history, and still holds the start", async
     "Everything ended rule_off",
     "Safety work waiting",
   ]);
-  const orders = [waiting, cancelled, urgent, off];
+  assert.deepEqual(await history(again), [
+    "Everything approved",
+    "Everything ended rule_off",
+  ]);
+  const orders = [waiting, cancelled, urgent, off, again, rejected];
   const trailOf = (order: string) =>
     `/api/sites/${site}/audit?record=${order}&table=work_order`;
   const trail = await Promise.all(
     orders.map((order) => ok(call("Planner", "GET", trailOf(order)))),
   );
-  const rows = await stored(h.pool);
+  const rows = await allStored(h.pool);
+  assert.ok(JSON.stringify(trail).includes("Asked again because"));
 
   const bin = (tool: string) => path.join(findPostgresBin() ?? "", tool);
   const urlOf = (pool: pg.Pool, database?: string) => {
@@ -240,7 +310,7 @@ it("comes back from a backup with its history, and still holds the start", async
     { stdio: ["ignore", "pipe", "pipe"] },
   );
   assert.equal(said.toString(), "");
-  assert.deepEqual(await stored(copy), rows);
+  assert.deepEqual(await allStored(copy), rows);
   await copy.query("UPDATE sync_epoch SET id = gen_random_uuid()");
 
   const { relay: _, ...rest } = services(copyApp);
@@ -268,6 +338,16 @@ it("comes back from a backup with its history, and still holds the start", async
       trail[index],
     );
 
+  const refusedStart = await there(
+    "Technician",
+    "POST",
+    `/api/work-orders/${rejected}/start`,
+    { from: "scheduled" },
+  );
+  assert.deepEqual(
+    [refusedStart.status, errorOf(refusedStart.body)],
+    [...REJECTED],
+  );
   const resume = () =>
     there("Technician", "POST", `/api/work-orders/${waiting}/resume`, {
       hold_id: holds.at(-1)?.id,

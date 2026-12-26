@@ -355,6 +355,8 @@ export async function ensureAppLogin(adminUrl, role, password) {
       GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${name};
       ALTER DEFAULT PRIVILEGES IN SCHEMA public
         GRANT SELECT, INSERT, UPDATE ON TABLES TO ${name};
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT USAGE, SELECT ON SEQUENCES TO ${name};
     `);
   } finally {
     await client.end();

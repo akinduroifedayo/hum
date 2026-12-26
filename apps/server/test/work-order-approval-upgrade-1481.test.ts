@@ -13,7 +13,11 @@ import {
   withActor,
 } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
-import { parseWorkOrderDetail, type Role } from "@hum/session";
+import {
+  parseApprovalItem,
+  parseWorkOrderDetail,
+  type Role,
+} from "@hum/session";
 import type pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
 import { insertWorkOrder } from "../src/work-orders.ts";
@@ -23,10 +27,15 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// 0177 landed after 0178, 0185, 0195 and 0209, so an install that already has
-// those takes it last, over its own work (#1481). Invented sample data only.
+// 0177, 0186 and 0197 landed after 0178, 0185, 0195 and 0209, so an install
+// that already has those takes the three last, over its own work (#1481,
+// #1488). Invented sample data only.
 
-const APPROVALS = "0177_work_order_approvals.sql";
+const APPROVALS = [
+  "0177_work_order_approvals.sql",
+  "0186_work_order_approval_decisions.sql",
+  "0197_work_order_approval_answers.sql",
+];
 const BASE = "0209_work_order_status_from_keys.sql";
 
 /** The schema as pg_dump writes it. Newer ones put a random word around it. */
@@ -46,13 +55,13 @@ const schemaOf = (pool: pg.Pool) =>
     .split("\n")
     .filter((line) => !/^\\(?:un)?restrict /.test(line));
 
-it("applies 0177 last to an install with work, rules, grants and proposals, and asks for none of it", async (t) => {
+it("applies 0177, 0186 and 0197 last to an install with work, rules, grants and proposals, and asks for none of it", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-approvals-late-"));
   const files = fs
     .readdirSync(migrationsDir)
     .filter((file) => file.endsWith(".sql"));
   for (const file of files)
-    if (file <= BASE && file !== APPROVALS)
+    if (file <= BASE && !APPROVALS.includes(file))
       fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
   const h = await startSyncHarness({ migrationDirectory: dir });
   const fresh = await freshDatabase(migrationsDir);
@@ -72,7 +81,7 @@ it("applies 0177 last to an install with work, rules, grants and proposals, and 
       had.some((file) => file.startsWith(number)),
       number,
     );
-  assert.ok(!had.includes(APPROVALS));
+  assert.ok(!had.some((file) => APPROVALS.includes(file)));
 
   const { id: site, organisation_id } = await h.createSite("North Hall", []);
   const as = <T>(fn: Parameters<typeof withActor<T>>[2]) =>
@@ -189,7 +198,7 @@ it("applies 0177 last to an install with work, rules, grants and proposals, and 
   const before = await data();
 
   assert.deepEqual(await migrate(pool), [
-    APPROVALS,
+    ...APPROVALS,
     ...files.filter((file) => file > BASE).sort(),
   ]);
   assert.deepEqual(await migrate(pool), []);
@@ -240,4 +249,43 @@ it("applies 0177 last to an install with work, rules, grants and proposals, and 
   assert.deepEqual(await approvals(), [
     { rule_name: "Big jobs", work_order_id: urgent.id },
   ]);
+
+  // And a decision there stands until an edit crosses the rule again.
+  const waits = async () => {
+    const read = await send(planner, "GET", `/api/work-orders/${urgent.id}`);
+    return read?.work_order.approval;
+  };
+  const asked = await waits();
+  assert.ok(asked?.state === "waiting");
+  const at = `/api/work-order-approvals/${asked.id}`;
+  const answered = async (method: string, path: string, body?: object) => {
+    const res = await h.app.request(`http://hum.test${path}`, {
+      method,
+      headers: callHeaders(manager.headers),
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    const answer: unknown = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(answer));
+    return answer;
+  };
+  const item = parseApprovalItem(await answered("GET", at));
+  assert.ok(item);
+  await answered("POST", `${at}/decision`, {
+    decision: "approved",
+    facts_version: item.facts_version,
+  });
+  for (const estimated_cost of [2700, 2400]) {
+    await send(planner, "PATCH", `/api/work-orders/${urgent.id}`, {
+      estimated_cost,
+    });
+    assert.equal((await waits())?.state, "approved");
+  }
+  await send(planner, "PATCH", `/api/work-orders/${urgent.id}`, {
+    estimated_cost: 4850,
+  });
+  const again = await waits();
+  assert.ok(again?.state === "waiting");
+  assert.deepEqual(again.asked_again, {
+    estimated_cost: { from: 2400, to: 4850 },
+  });
 });
