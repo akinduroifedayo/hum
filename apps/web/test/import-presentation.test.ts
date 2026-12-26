@@ -311,6 +311,17 @@ describe("where a question stands", () => {
     assert.ok((place.top ?? 0) + place.maxHeight <= wide.height);
   });
 
+  it("fits the identifier question beside the source on a 768px screen", () => {
+    const source = { ...at(168, 352), identifier: true, keep: 0 };
+    const view = { ...wide, width: 768 - 76 };
+    const place = questionPlace(source, view);
+    assert.equal(place.left, source.column.right + 8);
+    assert.equal(place.top, 70);
+    assert.equal(place.width, 324);
+    assert.equal(place.left + place.width + 8, view.width);
+    assert.equal(questionPlace(source, wide).width, QUESTION_WIDTH);
+  });
+
   it("is left of a column that has no room on its right", () => {
     const { left, top } = questionPlace(at(900, 1100), wide);
     assert.equal(left + QUESTION_WIDTH + 8, 900);

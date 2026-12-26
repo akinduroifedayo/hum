@@ -17,6 +17,8 @@ export interface SheetView {
 /** The column in question, and where the columns that stay over it end. */
 export interface Subject {
   column: Span;
+  /** The identifier choices can wrap beside the old system number. */
+  identifier?: boolean;
   /** Whether the column itself stays in place while the rest scrolls. */
   pinned: boolean;
   /** Where the pinned columns before it end. */
@@ -26,6 +28,7 @@ export interface Subject {
 }
 
 export interface QuestionPlace {
+  width: number;
   left: number;
   /** From the top under the column head, or null when it stands at the foot. */
   top: number | null;
@@ -62,17 +65,26 @@ export function questionPlace(
   view: SheetView,
 ): QuestionPlace {
   const top = HEAD + UNDER_HEAD;
-  const under = { top, bottom: null, maxHeight: view.height - top - FOOT };
+  const under = {
+    width: QUESTION_WIDTH,
+    top,
+    bottom: null,
+    maxHeight: view.height - top - FOOT,
+  };
   if (subject) {
     const { left, right } = inView(subject, view);
     if (fitsRight(right, view)) return { left: right + GAP, ...under };
     if (fitsLeft(left, subject.keep))
       return { left: left - GAP - QUESTION_WIDTH, ...under };
+    const width = view.width - right - GAP - EDGE;
+    if (subject.identifier && width >= 300)
+      return { ...under, left: right + GAP, width };
   }
   const room = [3, 2, 1]
     .map((rows) => view.height - HEAD - rows * ROW - GAP - FOOT)
     .find((height) => height >= LEAST);
   return {
+    width: QUESTION_WIDTH,
     left: Math.max(EDGE, view.width - QUESTION_WIDTH - FOOT),
     top: null,
     bottom: FOOT,

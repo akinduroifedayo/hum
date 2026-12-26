@@ -40,6 +40,7 @@ function measure(sheet: HTMLElement, subjects: readonly string[]) {
   const subject: Subject | null = own
     ? {
         column: own.column,
+        identifier: own.key === "source",
         pinned: own.pinned,
         after: end(heads),
         keep: end(heads.filter((h) => h !== own && subjects.includes(h.key))),
@@ -70,6 +71,7 @@ export function QuestionPlace({
     const at = questionPlace(found.subject, found.view);
     const px = (value: number | null) =>
       value === null ? "auto" : `${value}px`;
+    element.style.width = px(at.width);
     element.style.left = px(at.left);
     element.style.top = px(at.top);
     element.style.bottom = px(at.bottom);

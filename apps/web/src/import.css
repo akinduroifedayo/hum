@@ -557,7 +557,6 @@
   position: absolute;
   z-index: 3;
   display: flex;
-  width: 424px;
 }
 .import-question {
   display: flex;
@@ -747,6 +746,10 @@
 .import-facts {
   display: grid;
   margin: var(--space-md) 0 0;
+}
+/* Records, decisions and room for both new records and errors as counts change. */
+.import-narrow .import-whole:has(> [role="status"]) .import-facts {
+  grid-template-rows: repeat(4, minmax(45px, auto));
 }
 .import-facts > div {
   display: flex;
@@ -951,6 +954,14 @@
 .import-table .import-source-name:focus-visible {
   outline-offset: -2px;
   white-space: normal;
+}
+
+.is-narrow .import-ask:has(> .import-kind) > button,
+.is-narrow .import-kind :is([role="radiogroup"] label, .hum-btn) {
+  min-height: 44px;
+}
+.is-narrow .import-kind [role="radiogroup"] label {
+  align-items: center;
 }
 
 .import-page .import-crumb {
