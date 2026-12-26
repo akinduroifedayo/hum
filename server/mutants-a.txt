@@ -1,0 +1,5 @@
+KILLED  install guard off for skip, put back, hide, show: 1 failing (changes nothing for a press made before Hum was restored, on the same list)
+KILLED  install guard off for a report opened: 1 failing (changes nothing for a press made before Hum was restored, on the same list)
+KILLED  install guard off for keeping found steps: 1 failing (reads one moment, and keeps nothing it found once Hum was restored meanwhile)
+KILLED  install guard off for the completed list: 1 failing (changes nothing for a press made before Hum was restored, on the same list)
+KILLED  invitation query without the sync era: 1 failing (doesn't take a new membership for part of an old invitation whose transaction ID it got)

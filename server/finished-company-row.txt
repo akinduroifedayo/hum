@@ -1,0 +1,39 @@
+-[ RECORD 1 ]---+------------------------------------------------------------
+skipped         | {}
+hidden          | f
+completion_seen | t
+done            | {                                                          +
+                |     "pms": {                                               +
+                |         "at": "2026-12-26T12:42:51.554Z",                  +
+                |         "by_name": "Ada Admin",                            +
+                |         "record_id": "2946ad85-8f42-4d4d-907b-4a5979ab4197"+
+                |     },                                                     +
+                |     "data": {                                              +
+                |         "at": "2026-12-26T12:39:10.609Z",                  +
+                |         "by_name": "Ada Admin",                            +
+                |         "record_id": "4719eba4-1972-4b1e-95c1-76c7da60be21"+
+                |     },                                                     +
+                |     "close": {                                             +
+                |         "at": "2026-12-26T12:45:56.071Z",                  +
+                |         "by_name": "Sam Sample",                           +
+                |         "record_id": "6745af58-0589-40c2-8856-8d1fc659b49d"+
+                |     },                                                     +
+                |     "labels": {                                            +
+                |         "at": "2026-12-26T12:39:58.719Z",                  +
+                |         "by_name": "Ada Admin",                            +
+                |         "record_id": "1bf08ccc-5fa3-4393-a5d2-935857e03e5f"+
+                |     },                                                     +
+                |     "people": {                                            +
+                |         "at": "2026-12-26T12:40:13.096Z",                  +
+                |         "by_name": "Ada Admin",                            +
+                |         "record_id": "25f598b7-07a7-483f-ba86-9a8679a555e5"+
+                |     },                                                     +
+                |     "report": {                                            +
+                |         "at": "2026-12-26T12:46:36.485Z",                  +
+                |         "by_name": "Ada Admin",                            +
+                |         "record_id": null                                  +
+                |     }                                                      +
+                | }
+version         | 8
+updated_by      | 26f9df02-4891-46af-afed-39d32fb03414
+

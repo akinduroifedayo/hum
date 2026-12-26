@@ -1,0 +1,14 @@
+first-home-before-390-light {"scrollWidth":390,"viewport":390,"panelOutside":0,"cut":[]}
+first-home-before-1440-dark {"scrollWidth":1440,"viewport":1440,"panelOutside":0,"cut":[]}
+first-home-before-1440-light {"scrollWidth":1440,"viewport":1440,"panelOutside":0,"cut":[]}
+first-home-after-1440-dark {"scrollWidth":1440,"viewport":1440,"panelOutside":0,"cut":[]}
+first-home-before-390-dark {"scrollWidth":390,"viewport":390,"panelOutside":0,"cut":[]}
+first-home-after-1440-light {"scrollWidth":1440,"viewport":1440,"panelOutside":0,"cut":[]}
+1280 {"scrollWidth":1280,"viewport":1280,"panelOutside":0,"cut":[]}
+first-home-after-390-dark {"scrollWidth":390,"viewport":390,"panelOutside":0,"cut":[]}
+first-home-after-390-light {"scrollWidth":390,"viewport":390,"panelOutside":0,"cut":[]}
+1280 text 200% {"scrollWidth":1280,"viewport":1280,"panelOutside":0,"cut":[]}
+768 {"scrollWidth":768,"viewport":768,"panelOutside":0,"cut":[]}
+1024 {"scrollWidth":1024,"viewport":1024,"panelOutside":0,"cut":[]}
+640 {"scrollWidth":640,"viewport":640,"panelOutside":0,"cut":[]}
+390 text 200% {"scrollWidth":390,"viewport":390,"panelOutside":0,"cut":[]}

@@ -1,0 +1,6 @@
+first-home after 1280, every text size doubled: {"scrollWidth":1280,"mainScroll":[],"panelOutside":[]}
+first-home after 390, every text size doubled: {"scrollWidth":390,"mainScroll":[],"panelOutside":[]}
+first-home after 768, every text size doubled: {"scrollWidth":768,"mainScroll":[],"panelOutside":[]}
+first-home before 1280, every text size doubled: {"scrollWidth":1280,"mainScroll":[],"panelOutside":[]}
+first-home before 390, every text size doubled: {"scrollWidth":390,"mainScroll":[],"panelOutside":[]}
+first-home before 768, every text size doubled: {"scrollWidth":768,"mainScroll":[],"panelOutside":[]}

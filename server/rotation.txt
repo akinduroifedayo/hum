@@ -1,0 +1,9 @@
+tab open: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done | db: {}|f|0|9
+identity changed with Hum stopped: true
+still the same tab
+pressed Skip on step 6: PUT /api/first-week/steps/report 409 {"error":"install_changed"} -> GET /api/first-week 200
+list: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done | db: {}|f|0|9
+the same tab
+says: That didn’t save. Try again.
+Dismiss
+pressed again on the list just read: PUT /api/first-week/steps/report 200 -> GET /api/first-week 200 | db: {report}|f|0|10

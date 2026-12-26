@@ -1,0 +1,5 @@
+rows in first_week_list: 0
+panel: null
+GET /api/first-week: [404,{"error":"not_found"}]
+account menu: Your profile / Notifications / Sign out
+filled buttons: []

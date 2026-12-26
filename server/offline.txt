@@ -1,0 +1,9 @@
+OFFLINE db before: {}|f|0
+buttons offline: [{"label":"Step 1 of 6, Bring in your data, not done, next","fact":"Nothing here yet. Import from the system you use now, or add your first assets by hand.","buttons":["Skip [off]","Import [filled] [off]","Add an asset [off]"]},{"label":"Step 2 of 6, Print QR labels, not done","fact":"Anyone can scan one to report a problem","buttons":["Skip [off]"]}]
+Skip offline: Your first week | 0 of 6 done | as of 06:51 :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done | says: Sync status:
+No connection | db: {}|f|0
+back online: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done | db: {}|f|0
+Undo offline: no list | says: Sync status:
+No connection // That didn’t save. Try again.
+Dismiss // That didn’t save. Try again. // Dismiss | db: {}|t|0
+brought back online: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done | db: {}|f|0

@@ -1,0 +1,107 @@
+GET /api/first-week as ada: 200
+{
+ "install": "<install mark>",
+ "site_id": "1cddf68b-2b46-485b-bda3-e0e81169a843",
+ "hidden": false,
+ "completion_seen": true,
+ "steps": [
+  {
+   "step": "data",
+   "known": true,
+   "done": {
+    "at": "2026-12-26T12:39:10.609Z",
+    "by_name": "Ada Admin",
+    "record": null
+   },
+   "skipped": false,
+   "counts": {
+    "assets": 4,
+    "parts": 0,
+    "imports": 2
+   }
+  },
+  {
+   "step": "labels",
+   "known": true,
+   "done": {
+    "at": "2026-12-26T12:39:58.719Z",
+    "by_name": "Ada Admin",
+    "record": null
+   },
+   "skipped": false,
+   "counts": {
+    "assets": 4,
+    "labelled": 1
+   }
+  },
+  {
+   "step": "people",
+   "known": true,
+   "done": {
+    "at": "2026-12-26T12:40:13.096Z",
+    "by_name": "Ada Admin",
+    "record": null
+   },
+   "skipped": false,
+   "counts": {
+    "others": 2,
+    "invited": 2,
+    "joined": 2
+   }
+  },
+  {
+   "step": "pms",
+   "known": true,
+   "done": {
+    "at": "2026-12-26T12:42:51.554Z",
+    "by_name": "Ada Admin",
+    "record": null
+   },
+   "skipped": false,
+   "counts": {
+    "pms": 2,
+    "on": 1,
+    "imported_off": 0
+   }
+  },
+  {
+   "step": "close",
+   "known": true,
+   "done": {
+    "at": "2026-12-26T12:45:56.071Z",
+    "by_name": "Sam Sample",
+    "record": "WO-0002"
+   },
+   "skipped": false,
+   "counts": {
+    "work_orders": 3,
+    "complete": 1,
+    "closed": 2
+   }
+  },
+  {
+   "step": "report",
+   "known": true,
+   "done": {
+    "at": "2026-12-26T12:46:36.485Z",
+    "by_name": "Ada Admin",
+    "record": null
+   },
+   "skipped": false,
+   "counts": {
+    "closed_this_week": 2
+   }
+  }
+ ]
+}
+
+GET /api/first-week as bea: 404
+{
+ "error": "not_found"
+}
+
+GET /api/first-week as sam: 404
+{
+ "error": "not_found"
+}
+

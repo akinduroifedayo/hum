@@ -1,0 +1,32 @@
+start: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done
+filled buttons: ["Import <hum-btn>","Ask Hum <hum-btn ask-trigger>"]
+Tab order after Customize:
+  Your first week options [ring]
+  Step 1 of 6, Bring in your data, not done, next [ring]
+  Skip Bring in your data [ring]
+  Import [ring]
+  Add an asset [ring]
+  Step 2 of 6, Print QR labels, not done [ring]
+  Skip Print QR labels [ring]
+  Step 3 of 6, Invite your people, not done [ring]
+  Skip Invite your people [ring]
+  Step 4 of 6, Review and switch on your PMs, not done [ring]
+  Skip Review and switch on your PMs [ring]
+  Step 5 of 6, Close a work order from a phone, not done [ring]
+  Skip Close a work order from a phone [ring]
+  Step 6 of 6, Look at your first report, not done [ring]
+  Skip Look at your first report [ring]
+  Review work orders [ring]
+on: Skip Bring in your data [ring]
+after Enter on Skip: Your first week | 0 of 6 done, 1 skipped :: 1 skipped; 2 not done, next; 3 not done; 4 not done; 5 not done; 6 not done
+focus: Put it back: Bring in your data [ring]
+after Enter again: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done
+focus: Skip Bring in your data [ring]
+after reload: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done
+menu: Hide this list focus: Hide this list [ring]
+after hide: no list focus: Site summary [ring]
+after Undo: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done focus: Your first week
+hidden, reloaded: no list
+filled with no list: ["Ask Hum <hum-btn ask-trigger>"]
+from the account menu: Your first week | 0 of 6 done :: 1 not done, next; 2 not done; 3 not done; 4 not done; 5 not done; 6 not done focus: Your first week [ring]
+customizing, filled: ["Save <hum-btn>","Ask Hum <hum-btn ask-trigger>"]
