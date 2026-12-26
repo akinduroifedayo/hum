@@ -42,7 +42,7 @@ import {
   ruleSentence,
   stateText,
 } from "../automation-rules-model.ts";
-import { pageHeading } from "../focus-return.ts";
+import { pageHeading, restoreFocus } from "../focus-return.ts";
 import { leaveIntro } from "../leave-guard.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -299,6 +299,16 @@ export function AutomationRulesPage({
       pageHeading()
     )?.focus();
   }, [editing, id]);
+
+  // What had focus may have gone with the role: a field, a button or a dialog.
+  const built = useRef(mayBuild);
+  useEffect(() => {
+    const lost = built.current && !mayBuild;
+    built.current = mayBuild;
+    if (!lost) return;
+    setDialog(null);
+    restoreFocus(null, document, () => pageHeading());
+  }, [mayBuild]);
 
   const closeDrawer = () => {
     setDrawerOpen(false);
