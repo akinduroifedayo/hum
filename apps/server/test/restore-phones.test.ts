@@ -22,7 +22,12 @@ import { databaseLoginProblem } from "../src/database-login.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
+import {
+  claimedUploadSource,
+  finishClaimedUpload,
+} from "../src/restore-upload.ts";
 import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
+import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase } from "./restore-db.ts";
 import {
   editArchive,
@@ -40,6 +45,7 @@ type Db = Awaited<ReturnType<typeof restoreDatabase>>;
 const pageSize = PHOTO_PAGE_LIMIT + 4;
 const old = join(dir, "old");
 const current = join(dir, "current.zip");
+const epochPackage = join(dir, "0178.zip");
 const password = "New sample access 42!";
 const hash = await hashPassword(password);
 let admin: string, site: string, earlier: string, source: Db;
@@ -237,7 +243,15 @@ before(async () => {
     const repeat = await api.pull(token, first.cursor);
     assert.equal(repeat.ids.length, first.ids.length, role);
   }
-  earlier = await editArchive(await readArchive(current), dir, (m, files) => {
+  const archive = await readArchive(current);
+  await copyFile(
+    await editArchive(archive, dir, (m) => {
+      m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
+      delete m.left_out.restore_completion;
+    }),
+    epochPackage,
+  );
+  earlier = await editArchive(archive, dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
     for (const table of ["import_batch", "import_batch_row"]) {
@@ -464,19 +478,24 @@ async function roundTrip(
   }
 }
 
-for (const kind of ["current", "earlier", "dump", "early dump"]) {
+for (const kind of ["current", "0178", "earlier", "dump", "early dump"]) {
   test(`phones after ${kind}`, async (t) => {
     if (kind === "early dump")
       return roundTrip(t, source, join(dir, "early.dump"), false);
     const h = await restoreDatabase();
     t.after(() => h.close());
+    const upload = await sendExport(
+      h.app,
+      kind === "earlier" ? earlier : kind === "0178" ? epochPackage : current,
+    );
+    const claimId = await upload.claim();
     const check = await checkRestore(
-      kind === "earlier" ? earlier : current,
+      await claimedUploadSource(h.owner, claimId),
       server,
       limits,
     );
     assert.ok(check.ok);
-    assert.equal(check.older, kind === "earlier");
+    assert.equal(check.older, kind === "earlier" || kind === "0178");
     const client = await h.owner.connect();
     try {
       const result = await loadRestore({
@@ -484,6 +503,7 @@ for (const kind of ["current", "earlier", "dump", "early dump"]) {
         client,
         admin: { personId: admin, passwordHash: hash },
         restoreId: randomUUID(),
+        beforeCommit: (c) => finishClaimedUpload(c, claimId),
       });
       assert.ok(result.ok);
     } finally {

@@ -6,10 +6,14 @@ import pg from "pg";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore, restoreCompleted } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
+import {
+  claimedUploadSource,
+  finishClaimedUpload,
+} from "../src/restore-upload.ts";
 import { limits } from "./restore-fixture.ts";
 
-const [url, path, restoreId, point] = process.argv.slice(2);
-assert.ok(url && path && restoreId);
+const [url, claimId, restoreId, point] = process.argv.slice(2);
+assert.ok(url && claimId && restoreId);
 const pool = new pg.Pool({ connectionString: url });
 const client = await pool.connect();
 try {
@@ -20,7 +24,7 @@ try {
   const done = await restoreCompleted(client, restoreId);
   if (!done) {
     const check = await checkRestore(
-      path,
+      await claimedUploadSource(pool, claimId),
       { version: "1.9", migrations: migrationFiles() },
       limits,
     );
@@ -69,6 +73,7 @@ try {
           1,
         );
         await c.query("INSERT INTO jobs.finished VALUES($1)", [restoreId]);
+        await finishClaimedUpload(c, claimId);
         stop("job");
       },
     });

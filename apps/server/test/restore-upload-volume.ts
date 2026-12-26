@@ -220,10 +220,9 @@ async function run() {
                     ...consumer,
                     async file(f, chunk) {
                       await consumer.file(f, chunk);
-                      if (
-                        f.path === last?.path &&
-                        (received += chunk.length) === f.bytes
-                      ) {
+                      if (f.path !== last?.path) return;
+                      received += chunk.length;
+                      if (received === f.bytes) {
                         await space("last file");
                         failedAt = Date.now();
                         throw error;

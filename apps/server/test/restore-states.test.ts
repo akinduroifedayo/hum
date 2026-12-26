@@ -242,3 +242,55 @@ test("imports are history, record events stay quiet and the receiving install ow
     false,
   );
 });
+
+test("0180 keeps staging private and exposes only the upload operations", async (t) => {
+  const h = await restoreDatabase();
+  t.after(() => h.close());
+  const ops = await h.app.query<{
+    name: string;
+    private: boolean;
+    definer: boolean;
+    fixed: boolean;
+  }>(`
+    SELECT proname AS name,nspname='restore_staging' AS private,prosecdef AS definer,
+      'search_path=pg_catalog, pg_temp'=ANY(proconfig) AS fixed
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE nspname='restore_staging' OR (nspname='public' AND proname LIKE 'hum%restore_upload%')`);
+  const outside = ops.rows.filter((r) => !r.private);
+  assert.deepEqual(outside.map((r) => r.name).sort(), [
+    "hum_append_restore_upload",
+    "hum_claim_restore_upload",
+    "hum_enter_restore_upload",
+    "hum_read_restore_upload",
+    "hum_restore_upload_status",
+    "hum_start_restore_upload",
+    "hum_stop_restore_upload",
+    "hum_sweep_restore_uploads",
+  ]);
+  assert.ok(outside.every((r) => r.definer && r.fixed));
+  assert.deepEqual(
+    ops.rows
+      .filter((r) => r.private)
+      .map((r) => r.name)
+      .sort(),
+    [
+      "answer",
+      "closed",
+      "ended",
+      "enter",
+      "finish",
+      "piece",
+      "read",
+      "release",
+      "room",
+    ],
+  );
+  assert.equal(
+    (
+      await h.app.query(
+        "SELECT has_schema_privilege('restore_staging','USAGE') AS access",
+      )
+    ).rows[0].access,
+    false,
+  );
+});

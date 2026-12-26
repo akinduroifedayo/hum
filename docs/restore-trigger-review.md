@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 799 user triggers on 153 tables through migration 0179. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
+This list covers all 799 user triggers on 153 tables through migration 0180. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
 
 ## Safety boundary
 
@@ -13,6 +13,12 @@ The loader keeps primary keys, unique indexes, CHECK constraints and generated c
 - **Record** covers `hum_record_stamp`, `hum_record_audit`, `hum_record_no_delete` and `hum_record_no_truncate`. Reissuing stamps and audits would change the original versions, times and authors. Replay never deletes or truncates records.
 - **Append** covers `hum_add_only_stamp`, `hum_add_only_no_change` and `hum_add_only_no_truncate`. Keep the original stamp. No prior fact is edited or removed by a user. Restore substitutes withheld bytes and settles interrupted work separately.
 - Other audit and version triggers would duplicate the exported history. Hooks reacting to a change of ownership, membership, status or settings would process a change that already happened.
+
+## Upload functions (0180)
+
+There are no new triggers. The private `restore_staging.upload` and `upload_part` tables are outside `public`. Never replay them. Reapplying 0180 leaves an existing store untouched. The public functions for entering, starting, checking, appending, stopping, claiming, reading and sweeping uploads run with a fixed search path. The app can call these functions but cannot open the staging schema.
+
+The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `read` check space, coordinate first run and serve parts. Only the owner calls `finish` in the restore transaction or `release` outside it. The sweep leaves a claim alone. After success other browsers can have expired status rows for a day, with no parts.
 
 ## By table
 

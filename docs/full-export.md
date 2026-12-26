@@ -69,16 +69,19 @@ After restore, reconnect mail and own-key AI, issue new keys and send new invita
 - Review pending late entries and agent proposals again. Hum cancels decisions still awaiting finalization, including those inside Undo time.
 - Hum skips the PM interval AI check or retry due at restore. No switch is needed. Future retries and later completed cycles follow the usual schedule.
 
-This is a server library. Upload storage, the isolated process, first-run screens, phone recovery and import Undo integration are separate work.
+This is a server library. The upload store is available. The isolated process, first-run screens, phone recovery and import Undo integration are separate work.
 
 ### For the owner process
 
-Use `beforeCommit(client)` only to update the restore job outside `public`. Use that same owner connection and transaction. Replay, migration, validation, settlement, sequence repair, the password, audit entry and receipt are complete but uncommitted. The job update commits or rolls back with them. A throw rolls everything back. Do not change public records or structure, rotate the identity, end the transaction, send anything or wait on this transaction from another connection.
+Claim the upload and record the job in one READ COMMITTED transaction. Give `checkRestore` a `claimedUploadSource(ownerPool, claimId)` with a separate connection available to read parts.
+
+In `beforeCommit(client)`, await `finishClaimedUpload(client, claimId)` and update the job outside `public`. Use that same owner connection and transaction. Replay, migration, validation, settlement, sequence repair, the password, audit entry and receipt are complete but uncommitted. Deleting the claimed upload, expiring other browsers’ uploads and updating the job commit or roll back with them. An ended claim must fail the restore. A throw rolls everything back. Do not change public records or structure, rotate the identity, end the transaction, send anything or wait on this transaction from another connection.
 
 - On success, show the record and file counts. On `busy`, clear competing writes and retry. On `not_clean`, stop. Fix migration, owner or grant refusals before retrying.
 - For `admin_not_eligible`, choose an eligible Admin again. For a reader refusal or `invalid_data`, check the package and inputs. Show safe reasons only.
 - Treat an abort as cancelled. For other throws, discard the connection and handle the infrastructure failure without exposing error details.
 - On `RestoreCommitUnknown` or restart, use `restoreCompleted` on a fresh idle owner connection with the same restore UUID. True means finished. Retry only after false. If the lookup fails, repeat the lookup.
+- After rollback, call `releaseClaimedUpload(ownerPool, claimId)` outside the transaction. It waits for the restore. On `released`, the browser can reclaim the same file for 24 hours. On `gone`, check the receipt. A newer claim can also make an older claim disappear.
 
 ## Limits and room
 

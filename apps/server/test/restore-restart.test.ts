@@ -8,6 +8,8 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import pg from "pg";
+import { releaseClaimedUpload } from "../src/restore-upload.ts";
+import { sendExport } from "./restore-claimed.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { editArchive, fixture, readArchive } from "./restore-fixture.ts";
 
@@ -33,13 +35,15 @@ for (const point of ["stage", "load", "migrate", "job", "before", "after"]) {
     const owner = new URL(h.url);
     owner.username = "hum_owner";
     const id = randomUUID();
+    const upload = await sendExport(h.app, path);
+    let claimId = await upload.claim();
     const run = (cut: string) =>
       promisify(execFile)(
         process.execPath,
         [
           fileURLToPath(new URL("./restore-owner.ts", import.meta.url)),
           owner.href,
-          path,
+          claimId,
           id,
           cut,
         ],
@@ -55,9 +59,16 @@ for (const point of ["stage", "load", "migrate", "job", "before", "after"]) {
     const initial = await state();
     await assert.rejects(run(point), { signal: "SIGKILL" });
     const committed = point === "after";
+    assert.equal(
+      await releaseClaimedUpload(h.owner, claimId),
+      committed ? "gone" : "released",
+    );
     const prior = await state();
     if (!committed) {
       assert.deepEqual(prior, initial);
+      const status = await upload.uploads.status(upload.token);
+      assert.ok(status.ok && status.state === "finalized");
+      claimId = await upload.claim();
       const tables = await h.owner.query<{ tablename: string }>(
         "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migration','sync_epoch')",
       );
@@ -75,6 +86,14 @@ for (const point of ["stage", "load", "migrate", "job", "before", "after"]) {
     assert.equal(
       (await run("recover")).stdout,
       committed ? "found" : "retried",
+    );
+    assert.equal(
+      (await h.owner.query("SELECT FROM restore_staging.upload")).rowCount,
+      0,
+    );
+    assert.equal(
+      (await h.owner.query("SELECT FROM restore_staging.upload_part")).rowCount,
+      0,
     );
     const final = await state();
     if (committed) assert.deepEqual(final, prior);
