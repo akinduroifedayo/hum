@@ -136,29 +136,26 @@ async function refusalOf(
 interface Planned {
   plan: ImportPlan;
   preview: ImportPreview;
-  stale: boolean;
 }
 
 // Only a missing asset in the unmodified plan is eligible. The second pass
 // then settles its dependants in the same order as any other asset.
-function resolvePlacements(
-  file: ReadSet,
-  site: SiteRecords,
-  plan: ImportPlan,
-  confirming: boolean,
-) {
+function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
   const answers = new Map<string, ManualLocation>();
   const sources = file.sources?.filter((s) => s.placements?.length);
   if (!sources?.length) return answers;
-  const missing = new Map<string, string>();
+  const assets = new Map<string, { key: string; missing: boolean }>();
   const locations = new Map<string, ManualLocation>();
   const ids = new Set(site.locations.map((l) => l.id));
   for (const [i, o] of plan.outcomes.entries()) {
     const first = o.origins?.[0];
     if (!first) continue;
     for (const origin of o.origins ?? []) {
-      if (o.kind === "asset" && o.reason?.code === "location_missing")
-        missing.set(originKey(origin), originKey(first));
+      if (o.kind === "asset")
+        assets.set(originKey(origin), {
+          key: originKey(first),
+          missing: o.reason?.code === "location_missing",
+        });
       if (o.kind === "location")
         locations.set(originKey(origin), { id: plan.existing[i] ?? `@${i}` });
     }
@@ -168,26 +165,26 @@ function resolvePlacements(
   );
   for (const source of sources)
     for (const { row, target } of source.placements ?? []) {
-      const key = missing.get(originKey({ source: source.name, row }));
-      if (!key || answers.has(key)) return null;
-      if (target === "left_out") answers.set(key, target);
+      const asset = assets.get(originKey({ source: source.name, row }));
+      if (!asset || answers.has(asset.key)) return null;
+      let placement: ManualLocation;
+      if (target === "left_out") placement = target;
       else if ("id" in target) {
-        if (ids.has(target.id)) answers.set(key, target);
-        else if (!confirming) return null;
+        if (!ids.has(target.id)) continue;
+        placement = target;
       } else {
         const where = originKey(target);
         const location = locations.get(where);
-        if (location) answers.set(key, location);
-        else if (omitted.has(where))
-          answers.set(key, {
-            error: {
-              code: "parent_error",
-              value: "",
-              parent: { by: "row", source: target.source, value: target.row },
-            },
-          });
-        else return null;
+        if (!location && !omitted.has(where)) return null;
+        placement = location ?? {
+          error: {
+            code: "parent_error",
+            value: "",
+            parent: { by: "row", source: target.source, value: target.row },
+          },
+        };
       }
+      if (asset.missing) answers.set(asset.key, placement);
     }
   return answers;
 }
@@ -196,7 +193,6 @@ async function planFor(
   db: Db,
   siteId: string,
   file: ReadSet,
-  confirming = false,
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
   for (const source of file.files) {
     const refusal = await refusalOf(db, siteId, source);
@@ -211,7 +207,7 @@ async function planFor(
     file.files.some((f) => f.mapping.kind === "asset") ? "asset" : "location",
   );
   const initial = planImportSet(file.files, site);
-  const placements = resolvePlacements(file, site, initial, confirming);
+  const placements = resolvePlacements(file, site, initial);
   if (!placements) return { error: "bad_request" };
   const plan = placements.size
     ? planImportSet(file.files, site, placements)
@@ -235,9 +231,6 @@ async function planFor(
     .digest("hex");
   return {
     plan,
-    stale:
-      placements.size !==
-      (file.sources ?? []).reduce((n, s) => n + (s.placements?.length ?? 0), 0),
     preview: {
       ...(plan.outcomes.some((o) => o.reason?.code === "location_missing")
         ? {
@@ -523,9 +516,9 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return report ?? { error: "id_taken" };
           }
 
-          const planned = await planFor(tx.client, siteId, file, true);
+          const planned = await planFor(tx.client, siteId, file);
           if ("error" in planned) return planned;
-          if (planned.stale || planned.preview.digest !== digest)
+          if (planned.preview.digest !== digest)
             return { error: "preview_changed", preview: planned.preview };
           if (planned.plan.records.length === 0)
             return { error: "nothing_new" };
@@ -540,7 +533,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         )
           throw err;
         // Someone changed the site while the import ran, and nothing was saved.
-        const planned = await planFor(pool, siteId, file, true);
+        const planned = await planFor(pool, siteId, file);
         if ("error" in planned) return planned;
         if (planned.preview.digest === digest) throw err;
         return { error: "preview_changed", preview: planned.preview };

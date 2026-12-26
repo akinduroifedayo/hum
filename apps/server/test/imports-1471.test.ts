@@ -369,8 +369,6 @@ describe("importing one CSV file by hand (#1471)", () => {
       (s: Answer) => (s.split.column = 8),
       (s: Answer) => (s.placements = [{ row: 2, target: "left_out" }]),
       (s: Answer) => (s.placements = [{ row: 3, target: { source, row: 3 } }]),
-      (s: Answer) =>
-        (s.placements = [{ row: 3, target: { id: randomUUID() } }]),
     ]) {
       const f = mixed();
       edit(f.sources[0]);
@@ -419,23 +417,96 @@ describe("importing one CSV file by hand (#1471)", () => {
         assert.deepEqual(actual.outcomes, expected.outcomes);
       }
     }
-    assert.deepEqual(
-      (
-        await call(ada, "POST", imports() + "/preview", {
-          files: [
-            hall,
-            {
-              ...fan,
-              sources: fan.sources.map((s) => ({
-                ...s,
-                placements: [{ row: 2, target: "left_out" }],
-              })),
-            },
-          ],
-        })
-      ).body,
-      { error: "bad_request" },
+  });
+
+  it("ignores placements on an asset with its own location but still validates target rows", async () => {
+    const hall = part("rooms.csv", request("location", "ID,Name\nQ1,Quay"));
+    const fan = part(
+      "fans.csv",
+      request("asset", "ID,Name,Location Name\nQ2,Fan,Quay"),
     );
+    const placed = (target: unknown) => ({
+      files: [
+        hall,
+        {
+          ...fan,
+          sources: fan.sources.map((s) => ({
+            ...s,
+            placements: [{ row: 2, target }],
+          })),
+        },
+      ],
+    });
+    const p = await preview(placed("left_out"));
+    assert.deepEqual(
+      p.outcomes,
+      (await preview({ files: [hall, fan] })).outcomes,
+    );
+    assert.equal(p.outcomes[1]?.location, "Quay");
+    assert.equal(
+      (
+        await call(
+          ada,
+          "POST",
+          `${imports()}/preview`,
+          placed({ source: "fans.csv", row: 2 }),
+        )
+      ).body.error,
+      "bad_request",
+    );
+  });
+
+  it("a location from another site is indistinguishable from an unknown id", async () => {
+    const other = (await h.createSite("Other quay", [])).id;
+    await run(locationFile(), other);
+    const [away] = await atSite("location", other);
+    const unknown = await preview({ files: [mixed({ id: randomUUID() })] });
+    const foreign = await preview({ files: [mixed({ id: away.id })] });
+    assert.equal(unknown.outcomes[1]?.reason?.code, "location_missing");
+    assert.deepEqual(foreign.outcomes, unknown.outcomes);
+    assert.deepEqual(foreign.locations, []);
+    assert.deepEqual(foreign.counts, unknown.counts);
+  });
+
+  it("replans a placement after another import creates the same asset", async () => {
+    await run(request("location", "ID,Name\nL1,Hall"));
+    const [hall] = await atSite("location");
+    const upload = part(
+      "press.csv",
+      request("asset", "ID,Name,Location Name\nA1,Press,\nA2,Fan,Hall"),
+    );
+    const send = {
+      files: [
+        {
+          ...upload,
+          sources: upload.sources.map((s) => ({
+            ...s,
+            placements: [{ row: 2, target: { id: hall.id } }],
+          })),
+        },
+      ],
+    };
+    const first = await preview(send);
+    assert.equal(first.counts.new, 2);
+    assert.equal(first.outcomes[0]?.location, "Hall");
+    await run(request("asset", "ID,Name,Location Name\nA1,Press,Hall"));
+    const before = await written();
+    const id = randomUUID();
+    const stale = await confirm(send, first.digest, { id });
+    assert.equal(
+      stale.body.error,
+      "preview_changed",
+      JSON.stringify(stale.body),
+    );
+    assert.deepEqual(await written(), before);
+    const next = await preview(send);
+    assert.deepEqual(parseImportPreview(stale.body.preview), next);
+    assert.equal(next.counts.new, 1);
+    assert.equal(next.counts.no_change, 1);
+    const saved = await confirm(send, next.digest, { id });
+    assert.equal(saved.status, 201);
+    assert.deepEqual(parseImportReport(saved.body).counts, next.counts);
+    assert.equal((await atSite("asset")).length, 2);
   });
 
   it("a placement uses this site's exact id and a vanished target cancels confirmation", async () => {
@@ -455,6 +526,9 @@ describe("importing one CSV file by hand (#1471)", () => {
       "location_missing",
     );
     assert.deepEqual(await written(), before);
+    const again = await preview(send);
+    assert.equal(again.digest, stale.body.preview.digest);
+    assert.equal((await confirm(send, again.digest)).status, 201);
   });
   it("previews every Mixed row as the chosen kind regardless of Record kind", async () => {
     const before = await written();
