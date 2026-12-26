@@ -1186,6 +1186,74 @@ describe("the first week list Hum keeps (#1493)", () => {
   });
 });
 
+describe("the first week list after a restore (#1493, #1487)", () => {
+  let h: SyncHarness;
+
+  beforeEach(async () => {
+    h = await startSyncHarness();
+  });
+  afterEach(() => h?.close());
+
+  it("doesn't take a new membership for part of an old invitation whose transaction ID it got", async () => {
+    const service = createFirstWeekService({ pool: h.appPool });
+    const people = async () =>
+      stepOf(await listOf(service, h.admin), "people");
+    const home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
+    const depot = (await h.createSite("Example Depot", [])).id;
+    const ada = await signInTo(h, "ada@example.test", "web");
+    const invite = async (name: string, site_id: string) => {
+      const made = await callOn(
+        h,
+        ada,
+        "POST",
+        "/api/people",
+        {
+          name,
+          email: `${name.toLowerCase().replaceAll(" ", ".")}@example.test`,
+          sites: [{ site_id, roles: ["Technician"] }],
+          company_role: null,
+        },
+        201,
+      );
+      return made.person.id as string;
+    };
+    const person = await invite("Depot Person", depot);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    await callOn(h, ada, "PATCH", `/api/people/${person}/roles`, {
+      scope: "site",
+      site_id: home,
+      from: [],
+      roles: ["Technician"],
+    });
+    // The restored server's next transaction happened to get the old one's ID.
+    const loader = await h.pool.connect();
+    try {
+      await loader.query("BEGIN");
+      await loader.query("SET LOCAL session_replication_role = replica");
+      const { rowCount } = await loader.query(
+        `UPDATE audit_entry m SET sync_txid = l.sync_txid FROM audit_entry l
+         WHERE m.table_name = 'site_member' AND m.site_id = $1
+           AND m.after_value ->> 'person_id' = $2
+           AND l.table_name = 'login' AND l.after_value ->> 'person_id' = $2`,
+        [home, person],
+      );
+      assert.equal(rowCount, 1);
+      await loader.query("COMMIT");
+    } finally {
+      loader.release();
+    }
+    assert.deepEqual(await people(), {
+      done: null,
+      counts: { others: 1, invited: 0, joined: 0 },
+    });
+
+    await invite("Home Person", home);
+    const invited = await people();
+    assert.ok(invited.done?.at);
+    assert.deepEqual(invited.counts, { others: 2, invited: 1, joined: 0 });
+  });
+});
+
 describe("the first week list and finished imports (#1493, #1471)", () => {
   let h: SyncHarness;
   let home: string;

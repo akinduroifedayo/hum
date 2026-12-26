@@ -311,12 +311,7 @@ test("the stock target upgrade preserves purchases and each lifecycle stage cont
   t.after(() => rm(previous, { recursive: true, force: true }));
   await Promise.all(
     (await readdir(migrationsDir))
-      .filter(
-        (name) =>
-          name.endsWith(".sql") &&
-          // Today's first run also writes its first-week list.
-          (name < migration || name === "0181_first_week.sql"),
-      )
+      .filter((name) => name.endsWith(".sql") && name < migration)
       .map((name) => copyFile(join(migrationsDir, name), join(previous, name))),
   );
   const { h, site, other, buyer, reviewer, fixture } = await purchasePhoneData(

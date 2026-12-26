@@ -81,7 +81,8 @@ const then = (table: string, match: string, holds: string) =>
   // i18n-ignore: SQL syntax
   `coalesce((SELECT ${holds} FROM audit_entry c
     WHERE c.table_name = '${table}' AND ${match}
-      AND (c.id < e.id OR c.sync_txid = e.sync_txid)
+      AND (c.id < e.id OR (c.sync_txid = e.sync_txid
+        AND hum_sync_era(c.sync_seq) = hum_sync_era(e.sync_seq)))
     ORDER BY c.id DESC LIMIT 1), false)`;
 
 /**
