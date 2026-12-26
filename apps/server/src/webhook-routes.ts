@@ -113,7 +113,6 @@ const limit = bodyLimit({
   onError: (c) => answer(c, { error: "bad_request" }),
 });
 
-/** Runs `run` with the body the request sent, or refuses one of another shape. */
 async function withBody<T>(
   c: Context,
   is: Is<T>,
