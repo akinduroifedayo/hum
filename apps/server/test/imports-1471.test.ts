@@ -8,6 +8,7 @@ import {
   type ImportPreview,
   type ImportReport,
   importTotal,
+  parseAgentWithKey,
   parseAssetsView,
   parseImportBatches,
   parseImportPreview,
@@ -15,8 +16,15 @@ import {
   type Role,
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { MCP_TOOL_NAMES } from "../src/mcp.ts";
+import { MCP_READS } from "../src/mcp-reads.ts";
 import { fixtures } from "./import-fixtures/cases.ts";
-import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  callHeaders,
+  count,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 type Headers = Record<string, string>;
 type Send = Record<string, unknown>;
@@ -348,6 +356,55 @@ describe("importing one CSV file by hand (#1471)", () => {
     );
     assert.equal(labels.status, 200);
     assert.equal(labels.headers.get("x-hum-labels"), "1");
+  });
+
+  it("refuses the real key of an agent or integration that is Admin, HEAD included, and has no MCP tool", async () => {
+    const send = locationFile();
+    const { digest } = await preview(send);
+    const made = await run(send);
+    const saved = () =>
+      count(h.pool, "SELECT count(*) AS n FROM import_batch_row");
+    const before = await saved();
+    for (const kind of ["agent", "integration"]) {
+      const added = await call(ada, "POST", "/api/agents", {
+        kind,
+        name: `Import ${kind} ${randomUUID().slice(0, 6)}`,
+        acts_for_id: null,
+        sites: [{ site_id: site, roles: ["Admin"] }],
+        company_role: null,
+      });
+      assert.equal(added.status, 201, JSON.stringify(added.body));
+      const { key } = parseAgentWithKey(added.body).key;
+      const ask = (method: string, path: string, body?: Send) =>
+        h.app.request(`http://hum.test${path}`, {
+          method,
+          headers: callHeaders({ authorization: `Bearer ${key}` }),
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const list = await ask("GET", `/api/sites/${site}/locations`);
+      assert.equal(list.status, 200, `the ${kind}'s key works`);
+      for (const [method, path, body] of [
+        ["GET", imports()],
+        ["HEAD", imports()],
+        ["GET", `${imports()}/${made.id}`],
+        ["HEAD", `${imports()}/${made.id}`],
+        ["POST", `${imports()}/preview`, send],
+        ["POST", imports(), { ...send, id: randomUUID(), digest }],
+      ] as [string, string, Send?][]) {
+        const res = await ask(method, path, body);
+        assert.equal(res.status, 403, `${kind} ${method} ${path}`);
+        const text = await res.text();
+        if (method === "HEAD") assert.equal(text, "");
+        else assert.equal(JSON.parse(text).error, "person_only");
+      }
+    }
+    assert.equal(await saved(), before);
+    assert.deepEqual(
+      [...MCP_TOOL_NAMES, ...MCP_READS.map((read) => read.path)].filter(
+        (name) => /import/i.test(name),
+      ),
+      [],
+    );
   });
 
   it("lets only an Admin of the site in, and gives nobody else a word about it", async () => {
