@@ -38,6 +38,7 @@ describe("notification events (#413)", () => {
   it("pushes work changes and urgent work, and keeps the rest inbox only", () => {
     const pushed = kinds.filter((k) => NOTIFICATION_EVENTS[k].channels.push);
     assert.deepEqual(pushed.sort(), [
+      "automation_rule_notice",
       "breakdown_on_the_spot",
       "mentioned",
       "priority_one_created",
@@ -81,6 +82,7 @@ describe("notification events (#413)", () => {
       "mentioned",
       "part_fit_linked",
       "part_fit_removed",
+      "automation_rule_notice",
     ]);
     for (const kind of ["part_fit_linked", "part_fit_removed"] as const) {
       assert.deepEqual(NOTIFICATION_EVENTS[kind].record, ["asset", "part"]);
@@ -91,6 +93,12 @@ describe("notification events (#413)", () => {
       "request",
       "asset",
       "purchase_order",
+    ]);
+    assert.deepEqual(NOTIFICATION_EVENTS.automation_rule_notice.record, [
+      "work_order",
+      "asset",
+      "location",
+      "pm",
     ]);
     assert.equal(NOTIFICATION_EVENTS.work_commented.record, "work_order");
   });

@@ -23,12 +23,12 @@ import { type HeldRoles, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
  */
 
 /** What keeps an event's facts, so a preview reaches no further back. */
-export const FACTS_SINCE = "0184_automation_rules.sql";
+export const FACTS_SINCE = "0189_automation_rules.sql";
 
 type Values = Record<string, unknown>;
 
 /**
- * What an event's record was when it happened, as migration 0184's
+ * What an event's record was when it happened, as migration 0189's
  * `hum_event_seen` keeps it in `hum_event.facts`. A column missing from
  * `Values` is unknown; null is none.
  */

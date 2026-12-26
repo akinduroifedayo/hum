@@ -1059,4 +1059,5 @@ export const EVENTS = {
   location_changed: "A location's details changed.",
   pm_created: "A preventive maintenance plan was created.",
   pm_changed: "A preventive maintenance plan's details changed.",
+  automation_rule_notice: "An automation rule told people about a record.",
 };

@@ -525,6 +525,52 @@ describe("a write whose transaction ID restored rows already carry (#1487)", () 
     );
   });
 
+  it("a rule's write after a restored one with its ID is an event of its own, under its own cause", async () => {
+    const [rule, other] = [randomUUID(), randomUUID()];
+    // The restored row was written by `was`; then `writers` write in turn.
+    for (const [was, writers] of [
+      [null, [rule]],
+      [rule, [rule]],
+      [rule, [null, rule]],
+      [other, [rule, other]],
+    ] as const) {
+      const pump = await makeAsset("Feed Pump P-1");
+      const write = async (tx: ActorTx, by: string | null, name: string) => {
+        await tx.client.query(
+          "SELECT set_config('hum.caused_by_rule', $1, true)",
+          [by ?? ""],
+        );
+        await updateRecord(tx, "asset", pump.id, { name });
+      };
+      await withActor(h.appPool, h.admin, (tx) => write(tx, was, "Restored"));
+      const { rows: old } = await h.pool.query<{ id: string }>(
+        "SELECT id FROM hum_event WHERE record_id = $1",
+        [pump.id],
+      );
+      await withActor(h.appPool, h.admin, async (tx) => {
+        await restoreCarrying(tx, pump.id);
+        for (const [i, by] of writers.entries())
+          await write(tx, by, `Write ${i}`);
+      });
+      const { rows } = await h.pool.query(
+        `SELECT caused_by_rule AS by, changes -> 0 -> 'fields' -> 'name' AS name
+         FROM hum_event WHERE record_id = $1 AND id <> ALL ($2) 
+         ORDER BY changes -> 0 -> 'audit_entry_id'`,
+        [pump.id, old.map((event) => event.id)],
+      );
+      assert.deepEqual(
+        rows,
+        writers.map((by, i) => ({
+          by,
+          name: {
+            before: i === 0 ? "Restored" : `Write ${i - 1}`,
+            after: `Write ${i}`,
+          },
+        })),
+      );
+    }
+  });
+
   it("a request is approved only into a work order made with the decision, not a restored one", async () => {
     const order = await makeOrder();
     const { rows } = await h.pool.query<{ asset_id: string }>(

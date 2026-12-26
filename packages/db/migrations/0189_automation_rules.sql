@@ -13,7 +13,7 @@ ALTER TABLE audit_entry ALTER COLUMN caused_by_rule SET DEFAULT hum_caused_by_ru
 ALTER TABLE hum_event ADD COLUMN caused_by_rule uuid;
 ALTER TABLE hum_event ALTER COLUMN caused_by_rule SET DEFAULT hum_caused_by_rule();
 
--- As in 0164, and each unbroken run of writes with one cause is its own event,
+-- As in 0185, and each unbroken run of writes with one cause is its own event,
 -- so a rule's change is never part of anyone else's. The cause comes from the
 -- audit entry: this runs at commit, when the setting may be another rule's.
 CREATE OR REPLACE FUNCTION hum_record_event() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -30,7 +30,7 @@ DECLARE
   changed jsonb;
 BEGIN
   IF event_kind <> 'work_order_status_moved' THEN
-    IF (SELECT a.sync_txid = NEW.sync_txid
+    IF (SELECT a.sync_txid = NEW.sync_txid AND a.sync_seq > (SELECT base_seq FROM sync_epoch)
                AND a.caused_by_rule IS NOT DISTINCT FROM NEW.caused_by_rule
         FROM audit_entry a
         WHERE a.table_name = NEW.table_name AND a.record_id = NEW.record_id AND a.id < NEW.id

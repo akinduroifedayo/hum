@@ -47531,6 +47531,7 @@
        "agent_read_only_on",
        "asset_changed",
        "asset_created",
+       "automation_rule_notice",
        "breakdown_on_the_spot",
        "conflict_waiting",
        "document_needs_update",
@@ -55298,6 +55299,7 @@
        "agent_read_only_on",
        "asset_changed",
        "asset_created",
+       "automation_rule_notice",
        "breakdown_on_the_spot",
        "conflict_waiting",
        "document_needs_update",
@@ -61016,6 +61018,7 @@
           "agent_read_only_on",
           "asset_changed",
           "asset_created",
+          "automation_rule_notice",
           "breakdown_on_the_spot",
           "conflict_waiting",
           "document_needs_update",
@@ -70904,6 +70907,16 @@
    "name": "pm_changed",
    "description": "A preventive maintenance plan's details changed.",
    "record": [
+    "pm"
+   ]
+  },
+  {
+   "name": "automation_rule_notice",
+   "description": "An automation rule told people about a record.",
+   "record": [
+    "work_order",
+    "asset",
+    "location",
     "pm"
    ]
   }
