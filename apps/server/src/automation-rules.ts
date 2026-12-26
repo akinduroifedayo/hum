@@ -594,15 +594,17 @@ export interface UnreadableRule
 
 /** The planning side of the rules that are on above `id`, or of all of them when it isn't in the list. */
 async function rulesAbove(db: Db, site: string, id: string | null) {
-  const order = (await rowsOf(db, site)).map((row) => row.id);
-  const at = id === null ? -1 : order.indexOf(id);
-  return (await runnableRules(db, site))
-    .filter((rule) => at < 0 || order.indexOf(rule.id) < at)
-    .map(({ event, conditions, actions }) => ({
-      event,
-      conditions,
-      actions: actions.filter(isPlanningAction),
-    }));
+  const above = [];
+  for (const row of await storedOf(db, site)) {
+    if (row.id === id) break;
+    if (stateOf(row).kind !== "on" || !row.switch_id) continue;
+    const read = readAutomationRuleInput(row);
+    if ("field" in read) continue;
+    const { event, conditions } = read.rule;
+    const actions = read.rule.actions.filter(isPlanningAction);
+    if (actions.length) above.push({ event, conditions, actions });
+  }
+  return above;
 }
 
 /**
