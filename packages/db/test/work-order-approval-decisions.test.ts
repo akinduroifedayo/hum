@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import pg from "pg";
+import { migrate, migrationsDir } from "../src/migrate.ts";
 import {
   type ActorTx,
   createRecord,
@@ -344,4 +348,117 @@ describe("work order approval decisions in the database (#1488)", () => {
       refusedWith("work_order_approval_over"),
     );
   });
+
+  const orderOf = async (approval: string) =>
+    (
+      await pool.query<{ id: string }>(
+        "SELECT work_order_id AS id FROM work_order_approval WHERE id = $1",
+        [approval],
+      )
+    ).rows[0]?.id ?? "";
+  const askAgain = (order: string, from: string) =>
+    as(people.other, (tx) =>
+      createRecord<RecordFields>(tx, "work_order_approval", {
+        site_id: site,
+        work_order_id: order,
+        rule_id: rule,
+        rule_name: "Big jobs",
+        approver_person_id: people.approver,
+        backup_person_id: people.backup,
+        forbid_own_request: false,
+        resubmitted_from: from,
+      }),
+    );
+
+  it("submits a rejection again once, on its own work order, and never moves it", async () => {
+    const approval = await asked();
+    const order = await orderOf(approval);
+    await assert.rejects(
+      askAgain(order, approval),
+      refusedWith("work_order_approval_not_rejected"),
+    );
+    await as(people.approver, (tx) =>
+      decide(tx, approval, { decision: "rejected", reason: "Too dear" }),
+    );
+    await assert.rejects(
+      askAgain(await orderOf(await asked()), approval),
+      refusedWith("work_order_approval_not_rejected"),
+    );
+    const next = await askAgain(order, approval);
+    await as(people.approver, (tx) => decide(tx, next.id));
+    await assert.rejects(askAgain(order, approval), /resubmitted_from/);
+    for (const changes of [{ asked_order: 1 }, { resubmitted_from: null }]) {
+      const waiting = await asked();
+      await assert.rejects(
+        change(waiting, { ...changes, resubmitted_from: approval }),
+        refusedWith("work_order_approval_fixed"),
+      );
+    }
+  });
+
+  it("keeps what each decision was made on, whatever the writer says", async () => {
+    const approval = await asked();
+    const order = await orderOf(approval);
+    const made = await as(people.approver, (tx) =>
+      decide(tx, approval, { decided_on: {} }),
+    );
+    const same = async () =>
+      (
+        await pool.query<{ same: boolean }>(
+          `SELECT decided_on = hum_work_order_decided_on($1) AS same
+           FROM work_order_approval_decision WHERE id = $2`,
+          [order, made.id],
+        )
+      ).rows[0]?.same;
+    const edit = (changes: Record<string, unknown>) =>
+      as(people.other, (tx) => updateRecord(tx, "work_order", order, changes));
+    assert.equal(await same(), true);
+    await edit({ estimated_hours: 3 });
+    assert.equal(await same(), true, "hours aren't one of them");
+    await edit({ title: "Refit press seal" });
+    assert.equal(await same(), false);
+    await edit({ title: "Replace press seal" });
+    assert.equal(await same(), true);
+  });
+});
+
+it("orders the approvals an older database holds by when they were asked", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
+  const next = "0197_work_order_approval_answers.sql";
+  for (const file of fs.readdirSync(migrationsDir))
+    if (file < next)
+      fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+  const old = await freshDatabase(dir);
+  try {
+    await old.pool.query(`
+      SET session_replication_role = replica;
+      INSERT INTO work_order_approval (id, site_id, work_order_id, rule_id, rule_name,
+          approver_person_id, backup_person_id, forbid_own_request, state, created_at)
+        SELECT ('00000000-0000-4000-8000-00000000000' || n)::uuid, gen_random_uuid(),
+               '00000000-0000-4000-8000-0000000000aa', gen_random_uuid(), 'Big jobs',
+               gen_random_uuid(), gen_random_uuid(), false, 'approved',
+               '2026-12-10T08:00:00Z'::timestamptz - n * interval '1 day'
+        FROM generate_series(1, 3) n;
+      SET session_replication_role = DEFAULT;`);
+    fs.copyFileSync(path.join(migrationsDir, next), path.join(dir, next));
+    assert.deepEqual(await migrate(old.pool, dir), [next]);
+    const { rows } = await old.pool.query<{ n: string; version: number }>(
+      `SELECT right(id::text, 1) AS n, version FROM work_order_approval ORDER BY asked_order`,
+    );
+    assert.deepEqual(
+      rows.map((row) => row.n),
+      ["3", "2", "1"],
+    );
+    assert.ok(
+      rows.every((row) => row.version === rows[0]?.version),
+      "no record's version moved",
+    );
+    const { rows: seq } = await old.pool.query<{ next: string }>(
+      "SELECT nextval('work_order_approval_asked_order') AS next",
+    );
+    assert.equal(seq[0]?.next, "4");
+  } finally {
+    await old.close();
+    fs.rmSync(dir, { recursive: true });
+  }
 });
