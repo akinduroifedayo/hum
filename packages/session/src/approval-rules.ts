@@ -110,7 +110,7 @@ export type ApprovalRulesError =
   | { error: "invalid"; field: ApprovalRuleField }
   /** Someone else changed what this save would overwrite. */
   | { error: "approval_rule_changed"; by: string | null; at: string }
-  /** The list isn't in the order the move was made from. */
+  /** The list isn't in the order the move was made from, or the rule to go above is gone. */
   | { error: "approval_order_changed" };
 
 const uuidOrNull = (value: unknown) => value === null || isUuid(value);

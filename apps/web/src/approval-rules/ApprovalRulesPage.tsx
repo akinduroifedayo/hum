@@ -177,27 +177,23 @@ export function ApprovalRulesPage({
   const save = async (
     rule: ApprovalRule | null,
     input: ApprovalRuleInput,
-    index: number | null,
+    above: string | null,
   ): Promise<Refused | null> => {
     const answer = await ask(
       rule ? `/${rule.id}` : "",
       rule
-        ? { method: "PUT", body: { ...input, version: rule.version } }
-        : { method: "POST", body: input },
+        ? { method: "PUT", body: { ...input, version: rule.version, above } }
+        : { method: "POST", body: { ...input, above } },
     );
     if ("refused" in answer) {
-      if (answer.refused.error === "invalid") await ask("", { method: "GET" });
+      const { error } = answer.refused;
+      if (error === "invalid" || error === "approval_order_changed")
+        await ask("", { method: "GET" });
       return answer.refused;
     }
     setSheet(null);
     setProblem(null);
     notify(t("web.approvalRules.saved", { name: input.name }), true);
-    const saved = rule?.id ?? answer.view.rules.at(-1)?.id;
-    if (index !== null && saved)
-      await send(saved, "/order", {
-        method: "PUT",
-        body: movedTo(answer.view.rules, saved, index),
-      });
     return null;
   };
 

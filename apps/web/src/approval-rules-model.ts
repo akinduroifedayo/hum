@@ -114,7 +114,8 @@ export interface RuleDraft {
   name: string;
   work_type: WorkType | "";
   cost: string;
-  place: string | null;
+  /** Kept whole, so a place that leaves the list is still what was chosen. */
+  place: ApprovalRule["place"];
   /** What is typed in the place field, or null while it shows `place`. */
   placeText: string | null;
   by: "person" | "role";
@@ -131,7 +132,7 @@ export function draftOfRule(rule: ApprovalRule | null): RuleDraft {
     name: rule?.name ?? "",
     work_type: rule?.work_type ?? "",
     cost: String(rule?.cost_over ?? ""),
-    place: rule?.place?.id ?? null,
+    place: rule?.place ?? null,
     placeText: null,
     by: rule?.approver.kind ?? "person",
     person: person?.can_decide ? person.id : "",
@@ -149,40 +150,45 @@ export const typedPlace = (text: string): Partial<RuleDraft> =>
  * What the list reports: a place picked, or on leaving the field the one
  * already chosen, whose name comes back. With none chosen the text stays.
  */
-export const pickedPlace = (place: string | null): Partial<RuleDraft> =>
-  place === null ? {} : { place, placeText: null };
+export const pickedPlace = (
+  place: ApprovalRule["place"],
+): Partial<RuleDraft> => (place === null ? {} : { place, placeText: null });
 
 const placeUnchosen = ({ place, placeText }: RuleDraft) =>
   place === null && placeText !== null;
 
-type Places = readonly NonNullable<ApprovalRule["place"]>[];
-
-/** A typed limit, which may be written as the empty field shows it: $2,500. */
-const typedLimit = (text: string) =>
-  typedCost(
-    text
-      .trim()
-      .replace(/^[A-Z]{0,3}\p{Sc}\s*/u, "")
-      .replace(/^\d{1,3}(?:,\d{3})+(?=\.|$)/, (n) => n.replaceAll(",", "")),
-  );
+/**
+ * A typed limit, which may be written as the empty field shows it: $2,500.
+ * Null only when nothing is typed: a currency sign alone is a mistake.
+ */
+function typedLimit(text: string): number | null | undefined {
+  const typed = text.trim();
+  if (typed === "") return null;
+  const amount = typed
+    .replace(/^[A-Z]{0,3}\p{Sc}\s*/u, "")
+    .replace(/^\d{1,3}(?:,\d{3})+(?=\.|$)/, (n) => n.replaceAll(",", ""));
+  return typedCost(amount) ?? undefined;
+}
 
 /** What the draft matches as typed so far, or null while part of that is wrong. */
-export function draftConditions(
-  draft: RuleDraft,
-  places: Places,
-): Conditions | null {
+export function draftConditions(draft: RuleDraft): Conditions | null {
   const cost_over = typedLimit(draft.cost);
   if (cost_over === undefined || placeUnchosen(draft)) return null;
   return {
     work_type: draft.work_type || null,
     cost_over,
-    place: places.find((p) => p.id === draft.place) ?? null,
+    place: draft.place,
   };
 }
 
 export type RuleProblems = Partial<Record<ApprovalRuleField, string>>;
 
-export function ruleProblems(draft: RuleDraft, currency: string): RuleProblems {
+/** `places`: every place the site has now, retired ones too. */
+export function ruleProblems(
+  draft: RuleDraft,
+  currency: string,
+  places: ApprovalChoices["places"],
+): RuleProblems {
   const problems: RuleProblems = {};
   const name = draft.name.trim();
   if (!name) problems.name = t("web.approvalRules.noName");
@@ -194,7 +200,10 @@ export function ruleProblems(draft: RuleDraft, currency: string): RuleProblems {
     problems.cost_over = t("web.estimatedCost.invalid", {
       limit: estimatedCostText(currency, 10_000_000_000),
     });
+  const { place } = draft;
   if (placeUnchosen(draft)) problems.place = t("web.approvalRules.choosePlace");
+  else if (place && !places.some((p) => p.id === place.id))
+    problems.place = t("web.approvalRules.noPlace");
   if (!(draft.by === "role" ? draft.role : draft.person))
     problems.approver = t("web.approvalRules.noApprover");
   if (!draft.backup) problems.backup = t("web.approvalRules.noBackup");
@@ -204,13 +213,12 @@ export function ruleProblems(draft: RuleDraft, currency: string): RuleProblems {
 }
 
 /** The rule to send, once `ruleProblems` finds nothing. */
-export function ruleInput(draft: RuleDraft, places: Places): ApprovalRuleInput {
-  const conditions = draftConditions(draft, places);
-  const place = conditions?.place;
+export function ruleInput(draft: RuleDraft): ApprovalRuleInput {
+  const { place } = draft;
   return {
     name: draft.name.trim(),
-    work_type: conditions?.work_type ?? null,
-    cost_over: conditions?.cost_over ?? null,
+    work_type: draft.work_type || null,
+    cost_over: typedLimit(draft.cost) ?? null,
     location_id: place?.kind === "location" ? place.id : null,
     asset_id: place?.kind === "asset" ? place.id : null,
     approver_person_id: draft.by === "person" ? draft.person : null,

@@ -9744,6 +9744,8 @@ export const web = {
   "web.approvalRules.ruleGone": "Someone removed this rule.",
   "web.approvalRules.orderChanged":
     "Someone else changed the rules. This is the list now.",
+  "web.approvalRules.targetGone":
+    "The rule you moved this one above was removed. Nothing was saved. Check the order, then save again.",
   "web.approvalRules.noAnswer": "Couldn’t reach Hum. Try again.",
   "web.approvalRules.failed": "Couldn’t save that. Try again.",
   "web.approvalRules.holders": {

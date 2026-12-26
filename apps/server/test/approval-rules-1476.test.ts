@@ -442,6 +442,59 @@ it("keeps one order through moves made at the same time", async () => {
   );
 });
 
+it("puts a saved rule above the one named, wherever that one is by then", async () => {
+  const [inspection, all] = (await add("Inspection", "All")).rules;
+  // Someone else moves All to the top while a new rule is being typed.
+  await ok(
+    rules("PUT", "/order", {
+      from: [inspection?.id, all?.id],
+      to: [all?.id, inspection?.id],
+    }),
+  );
+  const added = await ok(
+    rules("POST", "", { ...rule({ name: "Safety" }), above: all?.id }),
+  );
+  assert.deepEqual(namesOf(added), ["Safety", "All", "Inspection"]);
+
+  const safety = added.rules[0];
+  const save = (of: typeof safety, above: string | undefined, over = {}) =>
+    rules("PUT", `/${of?.id}`, {
+      ...rule({ name: of?.name, ...over }),
+      version: of?.version,
+      above,
+    });
+  const kept = await ok(save(safety, inspection?.id));
+  assert.deepEqual(
+    namesOf(kept),
+    ["Safety", "All", "Inspection"],
+    "a rule already above it stays where it is",
+  );
+  const moved = await ok(save(kept.rules[2], all?.id, { cost_over: 50 }));
+  assert.deepEqual(namesOf(moved), ["Safety", "Inspection", "All"]);
+  assert.equal(moved.rules[1]?.cost_over, 50);
+});
+
+it("changes nothing when the rule to go above is gone", async () => {
+  const [kept, gone] = (await add("Kept", "Gone")).rules;
+  await ok(rules("DELETE", `/${gone?.id}`));
+  const before = await ok(rules("GET"));
+  for (const sent of [
+    rules("POST", "", { ...rule({ name: "New" }), above: gone?.id }),
+    rules("PUT", `/${kept?.id}`, {
+      ...rule({ name: "Renamed" }),
+      version: kept?.version,
+      above: gone?.id,
+    }),
+  ]) {
+    const { status, data } = await sent;
+    assert.equal(status, 409, JSON.stringify(data));
+    assert.deepEqual(data, { error: "approval_order_changed" });
+  }
+  const wrong = await rules("POST", "", { ...rule(), above: 1 });
+  assert.equal(wrong.status, 400);
+  assert.deepEqual(await ok(rules("GET")), before);
+});
+
 it("refuses a save over someone else's change, but not over a move", async () => {
   const [one, two] = (await add("One", "Two")).rules;
   const path = `/${two?.id}`;

@@ -62,11 +62,11 @@ export function RuleSheet({
   choices: ApprovalChoices;
   site: { name: string; time_zone: string };
   online: boolean;
-  /** `index` is where Move up put it, or null. Resolves to what refused it. */
+  /** `above` is the rule Move up put it above, or null. Resolves to what refused it. */
   onSave: (
     rule: ApprovalRule | null,
     input: ApprovalRuleInput,
-    index: number | null,
+    above: string | null,
   ) => Promise<Refused | null>;
   onReload: () => Promise<ApprovalRulesView | null>;
   onClose: () => void;
@@ -85,32 +85,34 @@ export function RuleSheet({
     setDraft((was) => ({ ...was, ...patch }));
     if (refused?.error === "invalid") setRefused(null);
   };
-  const own = tried ? ruleProblems(draft, currency) : {};
+  const own = tried ? ruleProblems(draft, currency, choices.places) : {};
   const problems: RuleProblems =
     refused?.error === "invalid"
       ? { ...own, ...refusedText(refused.field) }
       : own;
   const alert =
     refused && !(refused.error === "invalid" && problems[refused.field])
-      ? failureText(refused, site.time_zone)
+      ? refused.error === "approval_order_changed"
+        ? t("web.approvalRules.targetGone")
+        : failureText(refused, site.time_zone)
       : null;
 
-  // A place that was removed stays in the list while the rule still names it.
+  // A place that was removed stays in the list while it is still chosen.
+  const chosen = draft.place;
   const places = useMemo(() => {
-    const kept = rule?.place;
     const offered = choices.places.filter(
-      (p) => !p.retired || p.id === kept?.id,
+      (p) => !p.retired || p.id === rule?.place?.id || p.id === chosen?.id,
     );
-    return kept && !offered.some((p) => p.id === kept.id)
-      ? [kept, ...offered]
+    return chosen && !offered.some((p) => p.id === chosen.id)
+      ? [chosen, ...offered]
       : offered;
-  }, [choices.places, rule]);
+  }, [choices.places, rule, chosen]);
 
   const position = rule
     ? rules.findIndex((r) => r.id === rule.id)
     : rules.length;
   const target = rules.findIndex((r) => r.id === above);
-  const conditions = draftConditions(draft, places);
+  const conditions = draftConditions(draft);
   // A new rule matches everything until something is typed.
   const higher =
     conditions &&
@@ -118,7 +120,7 @@ export function RuleSheet({
     overlapAbove(
       rules,
       { ...conditions, id: rule?.id, enabled: rule?.enabled ?? true },
-      target < 0 ? position : target,
+      target < 0 ? position : Math.min(position, target),
       choices.places,
     );
   const holders = choices.people.filter((p) =>
@@ -128,21 +130,20 @@ export function RuleSheet({
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (busy || !online) return;
-    if (Object.keys(ruleProblems(draft, currency)).length > 0) {
+    if (Object.keys(ruleProblems(draft, currency, choices.places)).length > 0) {
       flushSync(() => setTried(true));
       focusFirstWrong(form.current);
       return;
     }
+    setTried(true);
     setBusy(true);
     setRefused(null);
-    const failure = await onSave(
-      rule,
-      ruleInput(draft, places),
-      target < 0 ? null : target,
-    );
+    const failure = await onSave(rule, ruleInput(draft), above);
     if (!failure) return;
     flushSync(() => {
       setBusy(false);
+      // The overlap notice then reads from where the rule really is.
+      if (failure.error === "approval_order_changed") setAbove(null);
       setRefused(failure);
     });
     focusFirstWrong(form.current);
@@ -290,11 +291,13 @@ export function RuleSheet({
             hint={draft.place ? t("web.approvalRules.placeHelp") : undefined}
             error={problems.place}
             options={places}
-            value={draft.place}
+            value={draft.place?.id ?? null}
             disabled={busy}
             typed={draft.placeText}
             onType={(text) => set(typedPlace(text))}
-            onChange={(place) => set(pickedPlace(place))}
+            onChange={(id) =>
+              set(pickedPlace(places.find((p) => p.id === id) ?? null))
+            }
           />
         </fieldset>
 

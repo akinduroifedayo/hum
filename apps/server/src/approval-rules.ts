@@ -29,6 +29,7 @@ type Answer = ApprovalRulesView | ApprovalRulesError;
 const NOT_FOUND = { error: "not_found" } as const;
 const ROLE_REFUSED = { error: "role_refused" } as const;
 const BAD_REQUEST = { error: "bad_request" } as const;
+const ORDER_CHANGED = { error: "approval_order_changed" } as const;
 
 const FIELDS = [
   "name",
@@ -231,6 +232,27 @@ async function place(tx: ActorTx, rules: readonly Row[]): Promise<void> {
       await updateRecord(tx, "approval_rule", rule.id, { position: index + 1 });
 }
 
+/** The rule a save asks to go above: null when none is, undefined when it isn't an id. */
+function aboveIn(body: unknown): string | null | undefined {
+  const above = (body as { above?: unknown } | null)?.above ?? null;
+  return above === null || typeof above === "string" ? above : undefined;
+}
+
+/** Puts rule `id` just above rule `above`, unless it is above it already. */
+async function placeAbove(
+  tx: ActorTx,
+  site: string,
+  id: string,
+  above: string,
+): Promise<void> {
+  const rules = await rowsOf(tx.client, site);
+  const at = rules.findIndex((r) => r.id === id);
+  const target = rules.findIndex((r) => r.id === above);
+  if (at <= target) return;
+  rules.splice(target, 0, ...rules.splice(at, 1));
+  await place(tx, rules);
+}
+
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -337,23 +359,30 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
       });
     },
 
-    /** Adds a rule at the end of the list, switched on. */
+    /** Adds a rule, switched on, at the end of the list or above the rule named. */
     async add(actor: string, site: string, body: unknown): Promise<Answer> {
+      const above = aboveIn(body);
+      if (above === undefined) return BAD_REQUEST;
       const read = readApprovalRuleInput(body);
       if ("field" in read) return { error: "invalid", field: read.field };
       return change(actor, site, async (tx, rules) => {
         const field = await refusedField(tx.client, site, read.rule);
         if (field) return { error: "invalid", field };
-        await createRecord<RecordFields>(tx, "approval_rule", {
+        if (above && !rules.some((r) => r.id === above)) return ORDER_CHANGED;
+        const { id } = await createRecord<RecordFields>(tx, "approval_rule", {
           ...read.rule,
           site_id: site,
           position: rules.length + 1,
         });
+        if (above) await placeAbove(tx, site, id, above);
         return undefined;
       });
     },
 
-    /** Saves the whole rule over the `version` the person was shown. */
+    /**
+     * Saves the whole rule over the `version` the person was shown, and moves
+     * it above the rule named, if any: both happen or neither does.
+     */
     async save(
       actor: string,
       site: string,
@@ -361,21 +390,26 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
       body: unknown,
     ): Promise<Answer> {
       const version = (body as { version?: unknown } | null)?.version;
-      if (!Number.isInteger(version)) return BAD_REQUEST;
+      const above = aboveIn(body);
+      if (!Number.isInteger(version) || above === undefined) return BAD_REQUEST;
       const read = readApprovalRuleInput(body);
       if ("field" in read) return { error: "invalid", field: read.field };
-      return changeRule(actor, site, id, async (tx, rule) => {
+      return changeRule(actor, site, id, async (tx, rule, rules) => {
         const changes = Object.fromEntries(
           FIELDS.filter((field) => read.rule[field] !== rule[field]).map(
             (field) => [field, read.rule[field]],
           ),
         );
-        if (Object.keys(changes).length === 0) return undefined;
-        const clash = await overwritten(tx.client, rule, version as number);
-        if (clash) return clash;
-        const field = await refusedField(tx.client, site, read.rule);
-        if (field) return { error: "invalid", field };
-        await updateRecord(tx, "approval_rule", id, changes);
+        const edited = Object.keys(changes).length > 0;
+        if (edited) {
+          const clash = await overwritten(tx.client, rule, version as number);
+          if (clash) return clash;
+          const field = await refusedField(tx.client, site, read.rule);
+          if (field) return { error: "invalid", field };
+        }
+        if (above && !rules.some((r) => r.id === above)) return ORDER_CHANGED;
+        if (edited) await updateRecord(tx, "approval_rule", id, changes);
+        if (above) await placeAbove(tx, site, id, above);
         return undefined;
       });
     },
@@ -415,7 +449,7 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
         return BAD_REQUEST;
       return change(actor, site, async (tx, rules) => {
         const now = rules.map((r) => r.id);
-        if (!sameIds(now, from)) return { error: "approval_order_changed" };
+        if (!sameIds(now, from)) return ORDER_CHANGED;
         await place(
           tx,
           to.flatMap((id) => rules.filter((r) => r.id === id)),

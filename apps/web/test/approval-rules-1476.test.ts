@@ -123,21 +123,21 @@ it("moves one rule and sends the order it moved from", () => {
 
 it("blocks a save until the rule has a name, an approver and another backup", () => {
   const empty = draftOfRule(null);
-  assert.deepEqual(ruleProblems(empty, "USD"), {
+  assert.deepEqual(ruleProblems(empty, "USD", PLACES), {
     name: "Give the rule a name.",
     approver: "Choose who decides.",
     backup: "Choose a backup.",
   });
   const draft = draftOfRule(rule({ cost_over: 2500, place: LINE }));
-  assert.deepEqual(ruleProblems(draft, "USD"), {});
-  assert.deepEqual(ruleProblems({ ...draft, backup: "grace" }, "USD"), {
+  assert.deepEqual(ruleProblems(draft, "USD", PLACES), {});
+  assert.deepEqual(ruleProblems({ ...draft, backup: "grace" }, "USD", PLACES), {
     backup: "Choose someone other than the approver.",
   });
   assert.match(
-    ruleProblems({ ...draft, cost: "lots" }, "USD").cost_over ?? "",
+    ruleProblems({ ...draft, cost: "lots" }, "USD", PLACES).cost_over ?? "",
     /up to two decimals/,
   );
-  assert.deepEqual(ruleInput(draft, PLACES), {
+  assert.deepEqual(ruleInput(draft), {
     name: "Big jobs",
     work_type: null,
     cost_over: 2500,
@@ -152,11 +152,19 @@ it("blocks a save until the rule has a name, an approver and another backup", ()
 
 it("reads a limit written the way the empty field shows it", () => {
   const limit = (cost: string) =>
-    draftConditions({ ...draftOfRule(null), cost }, PLACES)?.cost_over;
+    draftConditions({ ...draftOfRule(null), cost })?.cost_over;
   assert.equal(limit("$2,500"), 2500);
   assert.equal(limit("CA$1,250,000.50"), 1250000.5);
   assert.equal(limit("2500"), 2500);
+  assert.equal(limit("$0"), 0);
+  assert.equal(limit("0"), 0);
   assert.equal(limit(""), null);
+  assert.equal(limit("  "), null);
+  for (const symbol of ["$", "£", " $ ", "CA$"]) {
+    assert.equal(limit(symbol), undefined, symbol);
+    const draft = { ...draftOfRule(rule()), cost: symbol };
+    assert.ok(ruleProblems(draft, "USD", PLACES).cost_over, symbol);
+  }
   for (const wrong of ["2,5", "2,50", "25,00", "1,2345"])
     assert.equal(limit(wrong), undefined, wrong);
 });
@@ -167,21 +175,21 @@ describe("the place, as it is typed", () => {
     "Choose an asset or location from the list, or empty this field.";
   const after = (draft: RuleDraft, ...steps: Partial<RuleDraft>[]): RuleDraft =>
     Object.assign({}, draft, ...steps);
-  const saved = (draft: RuleDraft) => ruleInput(draft, PLACES).location_id;
+  const saved = (draft: RuleDraft) => ruleInput(draft).location_id;
 
   it("stays chosen while it is typed over, and comes back on leaving", () => {
     const typing = after(start, typedPlace("Lin"));
     assert.equal(typing.placeText, "Lin");
-    assert.equal(ruleProblems(typing, "USD").place, undefined);
+    assert.equal(ruleProblems(typing, "USD", PLACES).place, undefined);
     assert.equal(saved(typing), "line");
-    const gone = after(typing, pickedPlace("line"));
+    const gone = after(typing, pickedPlace(LINE));
     assert.equal(gone.placeText, null);
     assert.equal(saved(gone), "line");
   });
 
   it("is any place once the field is emptied on purpose", () => {
     const emptied = after(start, typedPlace("L"), typedPlace(""));
-    assert.deepEqual(ruleProblems(emptied, "USD"), {});
+    assert.deepEqual(ruleProblems(emptied, "USD", PLACES), {});
     assert.equal(emptied.placeText, null);
     assert.equal(saved(emptied), null);
     assert.deepEqual(typedPlace("  "), typedPlace(""));
@@ -191,20 +199,43 @@ describe("the place, as it is typed", () => {
     const text = after(start, typedPlace(""), typedPlace("Lin"));
     const gone = after(text, pickedPlace(null));
     assert.equal(gone.placeText, "Lin");
-    assert.deepEqual(ruleProblems(gone, "USD"), { place: left });
-    assert.equal(draftConditions(gone, PLACES), null);
-    assert.deepEqual(ruleProblems(after(gone, typedPlace("")), "USD"), {});
-    const picked = after(gone, pickedPlace("line"));
-    assert.deepEqual(ruleProblems(picked, "USD"), {});
+    assert.deepEqual(ruleProblems(gone, "USD", PLACES), { place: left });
+    assert.equal(draftConditions(gone), null);
+    assert.deepEqual(
+      ruleProblems(after(gone, typedPlace("")), "USD", PLACES),
+      {},
+    );
+    const picked = after(gone, pickedPlace(LINE));
+    assert.deepEqual(ruleProblems(picked, "USD", PLACES), {});
     assert.equal(saved(picked), "line");
   });
+});
+
+it("keeps a chosen place that was removed, until it is cleared or replaced", () => {
+  const draft = { ...draftOfRule(rule()), ...pickedPlace(LINE) };
+  const left = PLACES.filter((p) => p.id !== "line");
+  const problems = (d: RuleDraft) => ruleProblems(d, "USD", left);
+  assert.deepEqual(problems(draft), {
+    place: "This asset or location was removed. Choose another.",
+  });
+  assert.equal(ruleInput(draft).location_id, "line");
+  const typing = { ...draft, ...typedPlace("Li") };
+  assert.ok(problems(typing).place);
+  assert.deepEqual(problems({ ...draft, ...typedPlace("") }), {});
+  const store = PLACES[2] as ApprovalPlace;
+  const replaced = { ...draft, ...pickedPlace(store) };
+  assert.deepEqual(problems(replaced), {});
+  assert.equal(ruleInput(replaced).location_id, "store");
 });
 
 it("asks again for a person who can no longer decide", () => {
   const draft = draftOfRule(
     rule({ approver: { kind: "person", ...GRACE, can_decide: false } }),
   );
-  assert.equal(ruleProblems(draft, "USD").approver, "Choose who decides.");
+  assert.equal(
+    ruleProblems(draft, "USD", PLACES).approver,
+    "Choose who decides.",
+  );
 });
 
 it("names who changed the rule, at the site's own time", () => {
