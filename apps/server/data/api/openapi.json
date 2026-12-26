@@ -43329,7 +43329,7 @@
      "Site settings and notifications"
     ],
     "summary": "A site's automation rules, in the order they run.",
-    "description": "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
+    "description": "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. An unavailable rule still off since the restore includes restored_on, the site date or null when unknown. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
     "parameters": [
      {
       "name": "siteId",
@@ -69756,6 +69756,13 @@
    "UnavailableRule": {
     "type": "object",
     "properties": {
+     "restored_on": {
+      "description": "Present only while off since this restore. Null when its date is unknown.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
      "id": {
       "type": "string"
      },
@@ -79176,7 +79183,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "The automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "The automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

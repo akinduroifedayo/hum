@@ -253,11 +253,21 @@ async function restoredOn(db: Db, timeZone: string): Promise<string | null> {
 async function viewOf(db: Db, site: string): Promise<AutomationRulesView> {
   const rows: Row[] = [];
   const unavailable: UnavailableRule[] = [];
-  for (const stored of await storedOf(db, site)) {
+  const storedRows = await storedOf(db, site);
+  const { rows: zones } = await db.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id = $1",
+    [site],
+  );
+  const timeZone = zones[0]?.time_zone ?? "UTC";
+  const restored = storedRows.some((row) => !row.set_here)
+    ? await restoredOn(db, timeZone)
+    : null;
+  for (const stored of storedRows) {
     const read = readAutomationRuleInput(stored);
     if ("field" in read) {
       const { id, version, name, position } = stored;
       unavailable.push({
+        ...(!stored.set_here ? { restored_on: restored } : {}),
         id,
         version,
         position,
@@ -265,19 +275,11 @@ async function viewOf(db: Db, site: string): Promise<AutomationRulesView> {
       });
     } else rows.push({ ...stored, ...read.rule });
   }
-  const { rows: zones } = await db.query<{ time_zone: string }>(
-    "SELECT time_zone FROM site WHERE id = $1",
-    [site],
-  );
-  const timeZone = zones[0]?.time_zone ?? "UTC";
   const runs = await runsOf(
     db,
     rows.map((row) => row.id),
     timeZone,
   );
-  const restored = rows.some((row) => !row.set_here)
-    ? await restoredOn(db, timeZone)
-    : null;
   const things = await thingsAt(
     db,
     site,

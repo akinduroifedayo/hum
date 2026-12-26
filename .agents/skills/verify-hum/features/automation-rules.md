@@ -69,6 +69,10 @@ UPDATE automation_rule SET actions = '[{"kind":"future"}]' WHERE position = 2;
 COMMIT;
 ```
 
-As Priya, open Automation rules. At wide and narrow widths in light and dark, check that the long second name wraps above `Hum can’t read this rule`. Its only control is More with just Remove. Compare the list response with the page. The unavailable row carries only id, name, position and version. Check that the adjacent rules still open.
+As Priya, open Automation rules. At wide and narrow widths in light and dark, check that the long second name wraps above `Hum can’t read this rule`. Its only control is More with just Remove. Compare the list response with the page. Before a restore, the unavailable row carries only id, name, position and version. Check that the adjacent rules still open.
 
-With the keyboard, choose Remove and press Escape. Focus returns to that row’s More. Repeat and confirm Remove rule. The next rule takes its place and its More gets focus. Reload to verify the removal. Check the Audit trail for Priya’s change. Dana still has no Automation rules page.
+With the keyboard, choose Remove and press Escape. Focus returns to that row’s More. Repeat and confirm Remove rule. The next rule takes its place and its More gets focus. Reload to verify the removal. As Ada Admin, check the Audit trail for Priya’s removal by action and actor. The entry belongs to the site. Priya cannot read the trail (403). Dana still has no Automation rules page.
+
+For the pause link, use the same fixture SQL with `WHERE name = 'Wash Yard changes'`. As Priya, open the pause from Notifications with Enter at 390px and enlarged text. The rule’s More comes into view with focus. Escape from its menu returns there. If someone removed it before the link opened, the list explains that it is gone. Dana cannot open the rule.
+
+After the restore step above, confirm that the unavailable row includes `restored_on` with the same site date as the other restored rules, or null if the date is unavailable. Check that the notice stays above the list even when every remaining restored rule is unreadable. Remove the last one and check that the notice goes away.
