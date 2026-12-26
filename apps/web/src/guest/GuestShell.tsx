@@ -22,6 +22,7 @@ import { draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
 import { GuestCommentActivity } from "../comments/Thread.tsx";
 import { conflictsCopy } from "../conflicts-copy.ts";
+import { pageHeading, restoreFocus } from "../focus-return.ts";
 import type { GuestsApi } from "../guest-api.ts";
 import { guestCopy } from "../guest-copy.ts";
 import {
@@ -31,6 +32,7 @@ import {
   guestToday,
 } from "../guest-model.ts";
 import { emailLink } from "../links.ts";
+import { clearAddress } from "../order-address.ts";
 import { BinCountDialog } from "../parts/BinCountDialog.tsx";
 import { partsCopy } from "../parts-copy.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
@@ -115,6 +117,15 @@ export function GuestShell({
       setRequestLink(false);
     }, []),
   );
+  // Back to Today takes the pressed button with it, so focus would fall to the
+  // page. It goes to Today's heading then, and never on first load.
+  const onToday = page === "today" && !requestLink && !open;
+  const wasOnToday = useRef(onToday);
+  useEffect(() => {
+    if (onToday && !wasOnToday.current)
+      restoreFocus(null, document, pageHeading);
+    wasOnToday.current = onToday;
+  }, [onToday]);
   const [pendingPhotos, setPendingPhotos] = useState(
     new Map<string, DraftPhoto>(),
   );
@@ -366,9 +377,9 @@ function Work({
   onFollow: (id: string) => void;
 }) {
   const site = currentSite(session);
-  const [detail, setDetail] = useState<Load<WorkOrderDetail>>({
-    kind: "loading",
-  });
+  const [detail, setDetail] = useState<
+    Load<WorkOrderDetail> | { kind: "refused" }
+  >({ kind: "loading" });
   const [setting, setSetting] = useState<CloseOutSettingState>({
     kind: "loading",
   });
@@ -382,8 +393,11 @@ function Work({
   const load = useCallback(async () => {
     const got = await works.detail(id);
     setDetail(
-      got.ok ? { kind: "ready", value: got.value } : { kind: "failed" },
+      got.ok
+        ? { kind: "ready", value: got.value }
+        : { kind: got.error.error === "not_found" ? "refused" : "failed" },
     );
+    return got;
   }, [works, id]);
   const loadSetting = useCallback(async () => {
     setSetting({ kind: "loading" });
@@ -396,7 +410,14 @@ function Work({
     void load();
     void loadSetting();
   }, [load, loadSetting]);
+  // Trying a refused link again can't help, so reload, Back and Forward pass it.
+  const refused = detail.kind === "refused";
+  useEffect(() => {
+    if (refused) clearAddress();
+  }, [refused]);
 
+  // Not theirs, or no such work order: S5 says the same for both (#706).
+  if (refused) return <RequestRefused onBack={onBack} onOpenMySite={onBack} />;
   const back = (
     <button type="button" className="guest-link" onClick={onBack}>
       {guestCopy.back}
@@ -433,13 +454,8 @@ function Work({
   const openCount = async () => {
     setOpeningCount(true);
     try {
-      const got = await works.detail(id);
-      if (!got.ok) {
-        setDetail({ kind: "failed" });
-        return;
-      }
-      setDetail({ kind: "ready", value: got.value });
-      const fresh = got.value.assigned_bin_count;
+      const got = await load();
+      const fresh = got.ok ? got.value.assigned_bin_count : undefined;
       if (fresh?.state === "ready") setCountForm(fresh);
     } finally {
       setOpeningCount(false);

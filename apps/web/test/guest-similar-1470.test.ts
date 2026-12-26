@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import type { SimilarFix } from "@hum/session";
+import { partsCopy } from "../src/parts-copy.ts";
+import { statesCopy } from "../src/states-copy.ts";
 import {
+  button,
   type Drawn,
+  deep,
   elements,
   mount,
   nameOf,
@@ -34,8 +38,10 @@ function guestOn(
   fixes: SimilarFix[] = [],
 ) {
   const asked: string[] = [];
+  /** What the server answers next: `fails` for any order, `count` on A and B. */
+  const server: { fails?: Props; count?: Props } = {};
   const detail = async (id: string) =>
-    id === A || id === B
+    !server.fails && (id === A || id === B)
       ? {
           ok: true,
           value: {
@@ -53,9 +59,10 @@ function guestOn(
             holds: [],
             late_closeout: [],
             closeout: null,
+            assigned_bin_count: server.count,
           },
         }
-      : { ok: false, error: { error: "not_found" } };
+      : { ok: false, error: server.fails ?? { error: "not_found" } };
   const props = {
     session: {
       guest: { ends_on: "2027-01-15" },
@@ -95,6 +102,7 @@ function guestOn(
     elements(page.tree()).find((e) => nameOf(e) === name);
   return {
     asked,
+    server,
     tree: () => page.tree(),
     today: (id: string) => one(page.tree(), "Today").props.onOpen(id),
     dock: (to: string) => one(page.tree(), "GuestDock").props.onPage(to),
@@ -117,6 +125,37 @@ function guestOn(
       work.tree();
       await land();
       return work.tree();
+    },
+    /** The open work order's own page, kept so a test can press on it. */
+    async opened(online = true) {
+      const { type, props } = one(page.tree(), "Work");
+      const work = mount(type, { ...props, online });
+      work.tree();
+      await land();
+      work.tree();
+      /** Its `Retry`, drawn, with the connection as it is now. */
+      const retry = () => {
+        const { type, props } = one(work.tree(), "Retry");
+        const failed = one(mount(type, props).tree(), "LoadFailed");
+        const view = mount(failed.type, failed.props);
+        view.tree();
+        return {
+          tryAgain: () =>
+            elements(view.tree()).find((e) => nameOf(e) === "TryAgain"),
+          async reconnect() {
+            work.update({ ...one(page.tree(), "Work").props, online: true });
+            work.tree();
+            view.update({ ...failed.props, offline: false });
+            view.tree();
+            await land();
+          },
+        };
+      };
+      return {
+        retry,
+        tree: () => work.tree(),
+        names: () => elements(work.tree()).map(nameOf),
+      };
     },
     leaving() {
       return drawn("LeaveDialog")?.props ?? null;
@@ -167,14 +206,188 @@ describe("Similar past fixes on a guest's work order", () => {
     }
   });
 
-  it("shows the load failure for a work order not assigned to them, and looks nothing up", async () => {
+  it("looks nothing up for a work order not assigned to them", async () => {
     const guest = guestOn(fakeTab({ start: at(NOT_THEIRS) }));
     assert.equal(guest.order, NOT_THEIRS);
     const drawn = elements(await guest.work()).map(nameOf);
-    assert.ok(drawn.includes("Retry"));
     assert.ok(!drawn.includes("SimilarFixes"));
     assert.ok(!drawn.includes("header"));
     assert.deepEqual(guest.asked, []);
+  });
+});
+
+describe("a guest's link to a work order", () => {
+  afterEach(unmountAll);
+  const COUNT = {
+    id: "d0000000-0000-4000-8000-00000000000d",
+    bin_id: "e0000000-0000-4000-8000-00000000000e",
+    part_name: "Guard bolt",
+    storeroom_name: "Store",
+    bin_name: "Shelf 3",
+    balance_version: 0,
+    state: "ready",
+  };
+  const SERVER_ERROR = { error: "server_error", status: 500 };
+
+  it("shows the refusal when it isn't theirs: no Try again, no ID", async () => {
+    const work = await guestOn(fakeTab({ start: at(NOT_THEIRS) })).opened();
+    assert.deepEqual(work.names(), ["RequestRefused"]);
+    const { type, props } = one(work.tree(), "RequestRefused");
+    const said = JSON.stringify(
+      deep(type as (props: never) => unknown, props).map((e) => e.props),
+    );
+    assert.match(said, /Back/);
+    assert.ok(!said.includes(statesCopy.tryAgain));
+    for (const id of [NOT_THEIRS, SITE]) assert.ok(!said.includes(id));
+  });
+
+  for (const way of ["onBack", "onOpenMySite"])
+    it(`${way} on the refusal opens Today, and nothing leads back to the link`, async () => {
+      const tab = fakeTab({ start: at(NOT_THEIRS) });
+      const guest = guestOn(tab);
+      const work = await guest.opened();
+      assert.deepEqual(tab.urls, [">/"], "plain once it is refused");
+      one(work.tree(), "RequestRefused").props[way]();
+      assert.equal(guest.order, null);
+      assert.deepEqual(tab.urls, [">/"]);
+      guest.reload();
+      assert.equal(guest.order, null);
+      assert.ok(one(guest.tree(), "Today"));
+    });
+
+  it("Back and Forward pass a refused link without opening it again", async () => {
+    const tab = fakeTab();
+    const guest = guestOn(tab);
+    guest.today(A);
+    await guest.follow(NOT_THEIRS);
+    await guest.opened();
+    assert.deepEqual(tab.urls, [at(A), ">/"]);
+    guest.go(-1);
+    assert.equal(guest.order, A);
+    guest.go(1);
+    assert.equal(guest.order, null);
+  });
+
+  it("offline with nothing loaded has no button, and loads on reconnect", async () => {
+    for (const [id, shows] of [
+      [A, "SimilarFixes"],
+      [NOT_THEIRS, "RequestRefused"],
+    ] as const) {
+      const guest = guestOn(fakeTab({ start: at(id) }));
+      guest.server.fails = { error: "no_connection" };
+      const work = await guest.opened(false);
+      const retry = work.retry();
+      assert.equal(retry.tryAgain(), undefined);
+      delete guest.server.fails;
+      await retry.reconnect();
+      assert.ok(work.names().includes(shows), shows);
+      assert.ok(!work.names().includes("Retry"));
+    }
+  });
+
+  it("a server error keeps Try again and the address, and recovers", async () => {
+    const tab = fakeTab({ start: at(A) });
+    const guest = guestOn(tab);
+    guest.server.fails = SERVER_ERROR;
+    const work = await guest.opened();
+    assert.ok(!work.names().includes("RequestRefused"));
+    assert.deepEqual(tab.urls, [`>${at(A)}`]);
+    const again = work.retry().tryAgain();
+    delete guest.server.fails;
+    again?.props.onClick();
+    await land();
+    assert.ok(work.names().includes("SimilarFixes"));
+  });
+
+  it("access lost before a bin count opens is the refusal; a server error isn't", async () => {
+    for (const [fails, shows] of [
+      [{ error: "not_found" }, "RequestRefused"],
+      [SERVER_ERROR, "Retry"],
+    ] as const) {
+      const tab = fakeTab({ start: at(A) });
+      const guest = guestOn(tab);
+      guest.server.count = COUNT;
+      const work = await guest.opened();
+      guest.server.fails = fails;
+      button(work.tree(), partsCopy.binCount.action).props.onClick();
+      await land();
+      assert.ok(work.names().includes(shows), shows);
+      assert.ok(!work.names().includes("BinCountDialog"));
+      assert.deepEqual(tab.urls, [shows === "Retry" ? `>${at(A)}` : ">/"]);
+    }
+  });
+
+  it("opens an assigned order and keeps its address", async () => {
+    const tab = fakeTab({ start: at(A) });
+    const work = await guestOn(tab).opened();
+    assert.ok(work.names().includes("SimilarFixes"));
+    assert.deepEqual(tab.urls, [`>${at(A)}`]);
+  });
+});
+
+describe("where focus lands on a guest's Today", () => {
+  type Node = { isConnected: boolean };
+  let body: Node;
+  let heading: Node;
+  let page: EventTarget & { activeElement: Node };
+  const drawnOn = (start?: string) => {
+    body = { isConnected: true };
+    heading = Object.assign(
+      { isConnected: true },
+      {
+        closest: () => null,
+        hasAttribute: () => true,
+        focus: () => {
+          page.activeElement = heading;
+        },
+      },
+    );
+    page = Object.assign(new EventTarget(), {
+      body,
+      activeElement: body,
+      querySelectorAll: () => [heading],
+    });
+    Object.assign(globalThis, { document: page });
+    const guest = guestOn(fakeTab({ start }));
+    guest.tree();
+    return guest;
+  };
+  afterEach(() => {
+    unmountAll();
+    Reflect.deleteProperty(globalThis, "document");
+  });
+
+  it("stays where it was on first load", () => {
+    drawnOn();
+    assert.equal(page.activeElement, body);
+  });
+
+  for (const [from, start] of [
+    ["a refused link", at(NOT_THEIRS)],
+    ["an assigned order", at(A)],
+  ] as const)
+    it(`goes to the heading after Back from ${from}`, () => {
+      const guest = drawnOn(start);
+      assert.equal(page.activeElement, body);
+      guest.back();
+      guest.tree();
+      assert.equal(page.activeElement, heading);
+    });
+
+  it("goes to the heading after Back from a request email's refusal", () => {
+    const guest = drawnOn(`/?notification=${A}&record=request`);
+    one(guest.tree(), "RequestRefused").props.onBack();
+    guest.tree();
+    assert.equal(page.activeElement, heading);
+  });
+
+  it("stays on the dock's button when that opened Today", () => {
+    const guest = drawnOn(at(A));
+    const dock = { isConnected: true };
+    page.activeElement = dock;
+    guest.dock("today");
+    guest.tree();
+    assert.equal(page.activeElement, dock);
   });
 });
 
