@@ -386,6 +386,15 @@ function fieldsOf(
   );
 }
 
+/** A create's field its agent gave no value: null, or no extra fields. */
+function leftEmpty(value: ProposalFieldValue | undefined): boolean {
+  return (
+    value == null ||
+    (typeof value === "object" && Object.keys(value).length === 0)
+  );
+}
+
+/** A person changed the field since the proposal, to something else than it proposes. */
 function changedSince(
   row: ProposalRow,
   current: Pick<OrderRow, "field_versions" | "values">,
@@ -3293,10 +3302,9 @@ export function createAgentProposalsService({
             ? { id: record.id, code: record.code, title: record.title }
             : null,
           place_name: place ? (place.asset?.name ?? place.location.name) : null,
-          fields: fieldsOf(row).filter(
-            (field) =>
-              !isCreateProposal(row.kind) || row.proposed[field] !== null,
-          ),
+          fields: isCreateProposal(row.kind)
+            ? fieldsOf(row).filter((f) => !leftEmpty(row.proposed[f]))
+            : fieldsOf(row),
           agent: { id: row.agent_id, name: row.agent_name },
           created_at: row.created_at.toISOString(),
         });

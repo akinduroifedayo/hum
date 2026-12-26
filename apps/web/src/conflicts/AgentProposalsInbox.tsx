@@ -114,6 +114,7 @@ export function AgentProposalsInbox({
   segments,
   notify,
   onOpenRecord,
+  waiting,
   onCountsChanged,
 }: {
   api: AgentProposalsApi;
@@ -128,6 +129,8 @@ export function AgentProposalsInbox({
   segments: ReactNode;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onOpenRecord: (table: string, id: string) => void;
+  /** The tab's count, polled apart from the queue. */
+  waiting: number | null;
   onCountsChanged: () => void;
 }) {
   const [queue, setQueue] = useState<Queue>({ kind: "loading" });
@@ -174,6 +177,7 @@ export function AgentProposalsInbox({
   const screen = inboxScreen(layout, pushed, row !== undefined);
 
   const queueAsked = useRef(0);
+  const listed = useRef<number | null>(null);
   const closed = useRef(new Set<string>());
   const openId = useRef<string | null>(null);
   openId.current = compact && !pushed ? null : (row?.id ?? null);
@@ -193,6 +197,9 @@ export function AgentProposalsInbox({
       if (result.ok) {
         const read = result.value.proposals;
         const open = openId.current;
+        if (listed.current !== null && listed.current !== read.length)
+          counts.current();
+        listed.current = read.length;
         setQueue((was) => ({
           kind: "loaded",
           rows: read,
@@ -239,6 +246,10 @@ export function AgentProposalsInbox({
   useEffect(() => {
     reloadQueue();
   }, [reloadQueue]);
+  // The tab's count can hear of a decision made elsewhere before the queue does.
+  useEffect(() => {
+    if (listed.current !== null && waiting !== listed.current) reloadQueue();
+  }, [waiting, reloadQueue]);
   const shownId = row?.id ?? null;
   useEffect(() => {
     if (shownId) loadDetail(shownId);
