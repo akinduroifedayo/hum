@@ -230,11 +230,11 @@ export function createFirstWeekStore({
       );
     },
     setHidden,
-    /** From the account menu, or `Undo` after hiding. */
-    open() {
-      if (!state.list) return;
+    /** From the account menu, or `Undo` after hiding. False when a hidden list stays hidden. */
+    async open(): Promise<boolean> {
+      if (!state.list) return true;
       set({ asked: state.asked + 1, staying: finished() });
-      if (state.list.hidden) void setHidden(false);
+      return state.list.hidden ? setHidden(false) : true;
     },
     /** All six ticks were really in front of the person. */
     finishedShown() {

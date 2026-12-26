@@ -349,6 +349,19 @@ describe("Your first week on Home (#1493)", () => {
     assert.equal(panel(), "list");
   });
 
+  it("says when it couldn't bring a hidden list back", async () => {
+    const { store, world, panel } = await opened(firstWeek({ hidden: true }));
+    world.fail = "no_connection";
+    assert.equal(await store.open(), false);
+    assert.equal(panel(), null);
+    world.fail = null;
+    assert.equal(await store.open(), true);
+    assert.equal(panel(), "list");
+    // Nothing to save for one that was never hidden.
+    world.fail = "no_connection";
+    assert.equal(await store.open(), true);
+  });
+
   it("tells Hum a report was opened only while that step waits", async () => {
     const waiting = await opened(firstWeek());
     waiting.store.reportOpened(SITE, "r1");

@@ -1835,13 +1835,17 @@ export function Shell({
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [fromHome, mayOpenHomePickList, orderShown, settings, workOrderOpening]);
+  const firstWeekNotSaved = () => notify(t("web.firstWeek.notSaved"));
+  const showFirstWeek = async () => {
+    if (!(await firstWeek.open())) firstWeekNotSaved();
+  };
   const openFirstWeek = () => {
     const at = firstWeekState.list?.site_id;
     if (at === undefined) return;
     guard(() =>
       leavePage(() => {
         if (page !== "home" || requestView) setPage("home");
-        firstWeek.open();
+        void showFirstWeek();
         if (at !== site.id) sites.onSwitchSite(at);
       }),
     );
@@ -3421,10 +3425,13 @@ export function Shell({
                   notify(
                     t("web.firstWeek.hidden"),
                     false,
-                    { label: t("web.firstWeek.undo"), run: firstWeek.open },
+                    {
+                      label: t("web.firstWeek.undo"),
+                      run: () => void showFirstWeek(),
+                    },
                     visitKey,
                   ),
-                onNotSaved: () => notify(t("web.firstWeek.notSaved")),
+                onNotSaved: firstWeekNotSaved,
               }}
               confirmAccess={sites.confirmAccess}
               onOpenOrder={openHomeOrder}
