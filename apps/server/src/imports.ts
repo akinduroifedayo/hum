@@ -138,8 +138,8 @@ interface Planned {
   preview: ImportPreview;
 }
 
-// Only a missing asset in the unmodified plan is eligible. The second pass
-// then settles its dependants in the same order as any other asset.
+// Check eligibility before applying any placement so one answer cannot
+// change which other answers are valid.
 function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
   const answers = new Map<string, ManualLocation>();
   const sources = file.sources?.filter((s) => s.placements?.length);

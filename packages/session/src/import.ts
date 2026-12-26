@@ -547,7 +547,6 @@ export function parseImportSources(body: unknown) {
   });
 }
 
-// These explicit record labels cannot be assigned to another writer.
 export function unsupportedKind(value: string) {
   const label = value.trim().toLowerCase().replace(/s$/, "");
   return (

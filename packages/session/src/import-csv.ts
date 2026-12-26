@@ -142,7 +142,7 @@ function split(
   return rows;
 }
 
-/** Reads a CSV file's bytes. Keep the original numbers of all nonempty rows. */
+/** Preserve original row numbers across blank lines. */
 export function readImportRows(
   bytes: Uint8Array,
   titles = true,

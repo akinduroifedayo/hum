@@ -43,10 +43,7 @@ type View =
       report: ImportReport | "failed" | null;
     };
 
-/**
- * Settings › Import (#1471): CSV and Excel files into the open
- * site, matched by hand. Mount it per site.
- */
+/** Mount per site so unsaved mappings stay with the selected site. */
 export function ImportPage({
   session,
   organisation,

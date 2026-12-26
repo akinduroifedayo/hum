@@ -232,7 +232,7 @@ export function planImportSet(
   for (const location of site.locations)
     places.add(namesOf(location), { id: location.id });
   // A new location has no database id until the batch runs. Its temporary
-  // key cannot collide with a UUID. Keep the outcome of existing ones too.
+  // key cannot collide with a UUID.
   const locationOutcomes = new Map<string, number>();
   const mixed = new Map<string, Map<number, string>>();
   const seen = new Set<string>();
