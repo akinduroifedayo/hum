@@ -6,6 +6,7 @@ import {
   type NotificationKind,
   type NotificationWhatParams,
 } from "./notifications.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 
 /**
@@ -46,7 +47,7 @@ export interface NotificationEntry {
   comment_id: string | null;
 }
 
-export interface NotificationView {
+export interface NotificationView extends TitleBy {
   id: string;
   site_id: string | null;
   kind: NotificationKind;
@@ -188,6 +189,7 @@ function rowOf(v: unknown): NotificationView | null {
     }),
     code: textOrNull(r.code),
     title: textOrNull(r.title),
+    ...titleByOf(r),
     what,
     actor: actorOf(r.actor),
     at: instant(r.at),

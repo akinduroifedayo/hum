@@ -12,6 +12,7 @@ import { isObject, SessionViewError, str } from "./parse.ts";
 import type { ReportResult } from "./report-builder.ts";
 import type { ReportPick } from "./report-connections.ts";
 import { sitePhotoTime } from "./sites.ts";
+import { creditedWords, type TitleBy, titleByOf } from "./words-by.ts";
 import { isPriority, type Priority } from "./work-order-priority.ts";
 import { titleProblem } from "./work-orders.ts";
 
@@ -41,7 +42,7 @@ export interface AskRequest {
 }
 
 export interface AskDraft {
-  source: { id: string; code: string; title: string };
+  source: { id: string; code: string; title: string } & TitleBy;
   title: string;
   asset_id: string | null;
   location_id: string | null;
@@ -272,6 +273,7 @@ function parseDraft(value: unknown): AskDraft {
       id: str(source.id, "draft.source.id"),
       code: str(source.code, "draft.source.code"),
       title: str(source.title, "draft.source.title"),
+      ...titleByOf(source),
     },
     title: str(value.title, "draft.title"),
     asset_id: textOrNull(value.asset_id, "draft.asset_id"),
@@ -369,9 +371,9 @@ export function askAnswerText(
     case "unavailable":
       return t("session.ask.unavailable");
     case "draft": {
-      const { code, title } = answer.draft.source;
+      const { code, title, title_by } = answer.draft.source;
       return t("session.ask.draft", {
-        source: askRecordText({ code, name: title }),
+        source: askRecordText({ code, name: creditedWords(title, title_by) }),
       });
     }
     case "jobs": {

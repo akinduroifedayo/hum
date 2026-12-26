@@ -7,6 +7,7 @@ import {
   isRequestState,
   type RequestAgentDecision,
   type RequestAgentWaiting,
+  requestRaisedByOf,
   type SiteRequest,
 } from "./requests.ts";
 import type { Action } from "./roles.ts";
@@ -248,6 +249,7 @@ export function siteRequestOf(row: unknown): SiteRequest | null {
   const by = textOr(row.created_by);
   const decision = agentDecisionOf(row.agent_decision);
   const waiting = agentWaitingOf(row.agent_waiting);
+  const raised = requestRaisedByOf(row.raised_by);
   return {
     id,
     site_id: idOr(row.site_id),
@@ -275,6 +277,7 @@ export function siteRequestOf(row: unknown): SiteRequest | null {
       : {}),
     ...(decision ? { agent_decision: decision } : {}),
     ...(waiting ? { agent_waiting: waiting } : {}),
+    ...(raised ? { raised_by: raised } : {}),
   };
 }
 

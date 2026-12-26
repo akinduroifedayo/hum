@@ -14,6 +14,7 @@ import { isObject, SessionViewError, str } from "./parse.ts";
 import { isBacklogOrder } from "./planner-week.ts";
 import { NEEDS_DAY_AND_SHIFT, needsDayAndShift } from "./schedule.ts";
 import { sitePhotoTime } from "./sites.ts";
+import { titleByOf } from "./words-by.ts";
 import {
   isWorkOrderStatus,
   workOrderStatusLabels,
@@ -42,6 +43,7 @@ export interface BacklogOrder
     | "id"
     | "code"
     | "title"
+    | "title_by"
     | "status"
     | "priority"
     | "scheduled_day"
@@ -149,6 +151,7 @@ export function parseBacklogOrder(value: unknown): BacklogOrder {
     id: str(value.id, "order.id"),
     code: strOrNull(value.code, "order.code"),
     title: str(value.title, "order.title"),
+    ...titleByOf(value),
     status,
     priority,
     scheduled_day: strOrNull(value.scheduled_day, "order.scheduled_day"),

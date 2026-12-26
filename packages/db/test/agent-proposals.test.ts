@@ -421,6 +421,110 @@ describe("agent proposals in the database (#572)", () => {
     );
   });
 
+  it("links a confirmed request to what it made, once and on its own site, and nothing else (#1475)", async () => {
+    const [request, otherRequest] = requests as [string, string];
+    const ask = {
+      kind: "request_create",
+      work_order_id: null,
+      proposed: JSON.stringify({ description: "Guard rattles" }),
+    };
+    const decided = {
+      status: "confirmed",
+      decided_by: planner,
+      decided_at: new Date(),
+      decision: JSON.stringify({ fields: {} }),
+    };
+    const made = await propose(ask);
+    await assert.rejects(
+      update(made.id, decided),
+      /agent_proposal_request_create/,
+      "confirmed without its request",
+    );
+    await assert.rejects(
+      update(made.id, { request_id: request }),
+      /agent_proposal_request_create/,
+      "a request before it is confirmed",
+    );
+    await assert.rejects(
+      update(made.id, { ...decided, request_id: otherRequest }),
+      /agent_proposal_wrong_site/,
+    );
+    await update(made.id, { ...decided, request_id: request });
+    await assert.rejects(
+      update(made.id, { request_id: otherRequest }),
+      /agent_proposal_fixed/,
+      "a second request",
+    );
+    await assert.rejects(
+      update(made.id, { request_id: null }),
+      /agent_proposal_fixed/,
+    );
+
+    // The checks alone, with every trigger off, and then each other kind.
+    const { rows: kinds } = await pool.query<{ kind: string }>(
+      `SELECT (regexp_matches(pg_get_constraintdef(oid), '''([^'']+)''', 'g'))[1] AS kind
+       FROM pg_constraint WHERE conname = 'agent_proposal_kind_check'`,
+    );
+    const others = kinds.map((k) => k.kind).filter((k) => k !== ask.kind);
+    assert.equal(others.length, 12);
+    const links: Record<string, string[]> = {
+      change: ["work_order_id"],
+      priority: ["work_order_id"],
+      asset_change: ["asset_id"],
+      location_change: ["location_id"],
+      triage: ["request_id"],
+      meter_reading: ["meter_id", "asset_id"],
+      comment: ["work_order_id"],
+      comment_edit: ["work_order_id", "comment_id"],
+      status_move: ["work_order_id"],
+    };
+    const client = await pool.connect();
+    const stored = async (kind: string, linked: string[]) => {
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL session_replication_role = replica");
+        const { rows } = await client.query<{ id: string }>(
+          `INSERT INTO agent_proposal (site_id, agent_id, agent_key_id, acting_role,
+             acting_company, kind, proposed, reason${linked.map((l) => `, ${l}`).join("")})
+           VALUES ($1, $2, $3, 'Planner', false, $4, '{}', 'Bearing noise rose'
+             ${linked.map(() => ", $5").join("")})
+           RETURNING id`,
+          [siteId, bot, botKey, kind, ...(linked.length ? [request] : [])],
+        );
+        await client.query("COMMIT");
+        return rows[0]?.id as string;
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      }
+    };
+    try {
+      for (const link of [
+        "work_order_id",
+        "asset_id",
+        "location_id",
+        "request_id",
+        "meter_id",
+        "comment_id",
+      ])
+        await assert.rejects(
+          stored(ask.kind, [link]),
+          /agent_proposal_(request_create|meter|comment)"/,
+          link,
+        );
+      for (const kind of others)
+        await assert.rejects(
+          update(await stored(kind, links[kind] ?? []), {
+            request_id: otherRequest,
+          }),
+          /agent_proposal_fixed/,
+          kind,
+        );
+    } finally {
+      client.release();
+    }
+  });
+
   it("closes a proposal as retired or as decided by hand (#575)", async () => {
     const [pump] = pumps as [string];
     const [request] = requests as [string];
