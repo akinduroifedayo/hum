@@ -68,6 +68,7 @@ export function intervalQuestions(
   const daysOf = (text: string) => exactDays(text, counted);
   return valueQuestions(column, "pm.interval", (text) => {
     const days = daysOf(text);
+    // i18n-ignore: an option's key, which a screen shows in its own words
     return days === null ? [] : [days === 1 ? "1 day" : `${days} days`];
   }).map((question) => ({
     ...question,
