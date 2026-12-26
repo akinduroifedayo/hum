@@ -15,7 +15,7 @@ import {
   type SessionView,
   signInLockedUntil,
 } from "@hum/session";
-import type { PeopleAnswer, PeopleList } from "./api.ts";
+import type { PeopleAnswer } from "./api.ts";
 import {
   addPerson,
   endAccess,
@@ -23,6 +23,7 @@ import {
   peopleScreen,
   personScreen,
 } from "./copy.ts";
+import type { PeopleCache, SavedPeople } from "./saved.ts";
 
 /**
  * What a people answer means for a screen. `refused`: the person's roles no
@@ -130,17 +131,15 @@ export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {
   );
 }
 
-/**
- * The people lists and pages loaded this session, kept in memory only, so
- * that with no connection or a failed load the last ones still show.
- */
 export interface PeopleMemory {
-  lists: Map<string, { view: PeopleList; at: number }>;
+  lists: Map<string, SavedPeople>;
+  cache?: PeopleCache;
   people: Map<string, PersonDetail>;
   agents: Map<string, AgentDetail>;
 }
 
-export const newPeopleMemory = (): PeopleMemory => ({
+export const newPeopleMemory = (cache?: PeopleCache): PeopleMemory => ({
+  cache,
   lists: new Map(),
   people: new Map(),
   agents: new Map(),

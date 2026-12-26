@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type AgentRow,
-  type NotInvitedPerson,
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
@@ -47,7 +46,7 @@ import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
 import { Banner, Snackbar } from "../sites/ui";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { AddPersonSheet } from "./AddPersonSheet";
-import { type PeopleList, peopleApi } from "./api.ts";
+import { peopleApi } from "./api.ts";
 import {
   loadError,
   noConnection,
@@ -74,11 +73,12 @@ import {
   useLockExpiry,
 } from "./PersonScreen";
 import { RolesMatrix } from "./RolesMatrix";
+import type { SavedPeople } from "./saved.ts";
 import { Avatar, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** What sits over the list, last on top. */
 type Layer =
-  | { kind: "imported"; row: NotInvitedPerson }
+  | { kind: "imported"; id: string }
   | { kind: "person"; id: string; row: PersonRow | null }
   | { kind: "agent"; id: string; row: AgentRow | null }
   | { kind: "add" }
@@ -124,10 +124,9 @@ export function PeopleScreen({
   const large = fontScale >= largeTextScale;
   const api = useMemo(() => peopleApi(server, token), [server, token]);
   const agents = useMemo(() => agentsApi(server, token), [server, token]);
-  const [list, setList] = useState<{
-    view: PeopleList;
-    at: number;
-  } | null>(() => memory.lists.get(site.id) ?? null);
+  const [list, setList] = useState<SavedPeople | null>(
+    () => memory.lists.get(site.id) ?? memory.cache?.read(site.id) ?? null,
+  );
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<PeopleStatus>("all");
@@ -160,6 +159,7 @@ export function PeopleScreen({
         view: { ...saved.view, ...withPerson(saved.view, person) },
       };
       memory.lists.set(siteId, next);
+      memory.cache?.save(siteId, next);
       setList(next);
     },
     [memory, siteId],
@@ -181,7 +181,16 @@ export function PeopleScreen({
           case "ok": {
             const loaded = { view: result.value, at: Date.now() };
             memory.lists.set(siteId, loaded);
+            memory.cache?.save(siteId, loaded);
             setList(loaded);
+            setLayers((current) =>
+              current.filter(
+                (layer) =>
+                  layer.kind !== "imported" ||
+                  loaded.view.not_invited.some((row) => row.id === layer.id),
+              ),
+            );
+            if (!loaded.view.not_invited.length) setStatus("all");
             return setReach("answered");
           }
           case "unreachable":
@@ -189,6 +198,12 @@ export function PeopleScreen({
           case "lost":
             return callbacks.current.onLost(result.error);
           case "refused":
+            memory.cache?.forget(siteId);
+            memory.lists.delete(siteId);
+            memory.people.clear();
+            memory.agents.clear();
+            setList(null);
+            setLayers([]);
             if (refusalAlreadyShown) return callbacks.current.onClose();
             return Alert.alert(
               refused.title,
@@ -212,12 +227,18 @@ export function PeopleScreen({
     [api, memory, siteId, siteName],
   );
 
-  useEffect(load, [load]);
   useEffect(() => {
-    if (reach !== "unreachable") return;
+    if (connection === "online") load();
+    else setReach("unreachable");
+    return () => {
+      listRequest.current++;
+    };
+  }, [load, connection]);
+  useEffect(() => {
+    if (connection === "offline" || reach !== "unreachable") return;
     const timer = setInterval(load, RETRY_MS);
     return () => clearInterval(timer);
-  }, [load, reach]);
+  }, [load, reach, connection]);
 
   const push = (layer: Layer) => setLayers((all) => [...all, layer]);
   const pop = useCallback(() => setLayers((all) => all.slice(0, -1)), []);
@@ -259,6 +280,10 @@ export function PeopleScreen({
   const sites = manageableSites(view);
   const mayAdd = tab === "people" && live && sites.length > 0;
   const top = layers.at(-1);
+  const importedDetail =
+    top?.kind === "imported"
+      ? imported.find((row) => row.id === top.id)
+      : undefined;
 
   const banner =
     notice === "no-connection" ? (
@@ -457,7 +482,7 @@ export function PeopleScreen({
                             timeZone={site.time_zone}
                             onPress={
                               row.access === "not_invited"
-                                ? () => push({ kind: "imported", row })
+                                ? () => push({ kind: "imported", id: row.id })
                                 : mayOpenPerson(row.id, live, memory)
                                   ? () =>
                                       push({ kind: "person", id: row.id, row })
@@ -510,9 +535,9 @@ export function PeopleScreen({
           />
         ) : null}
       </PageLayer>
-      {top?.kind === "imported" ? (
+      {importedDetail ? (
         <ImportedPersonScreen
-          row={top.row}
+          row={importedDetail}
           timeZone={site.time_zone}
           onBack={pop}
         />

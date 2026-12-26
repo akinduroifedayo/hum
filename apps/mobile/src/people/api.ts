@@ -22,6 +22,17 @@ export type PeopleList = PeopleAndAgentsView & {
   not_invited: NotInvitedPerson[];
 };
 
+export function parsePeopleList(body: unknown): PeopleList {
+  const view = parsePeopleAndAgentsView(body);
+  const accounts = new Set(view.people.map((person) => person.id));
+  return {
+    ...view,
+    not_invited: parseImportedPeople(body).filter(
+      (row) => !accounts.has(row.id),
+    ),
+  };
+}
+
 export interface PeopleApi {
   /** The people at the site, and the agents beside them (#552). */
   list(siteId: string): Promise<PeopleAnswer<PeopleList>>;
@@ -81,10 +92,7 @@ export function peopleApi(
       call(
         `/api/people${at(siteId)}&include=not_invited`,
         { method: "GET", secret: true, token },
-        (body) => ({
-          ...parsePeopleAndAgentsView(body),
-          not_invited: parseImportedPeople(body),
-        }),
+        parsePeopleList,
       ),
     detail: (id) =>
       call(person(id), { method: "GET", secret: true, token }, (body) =>

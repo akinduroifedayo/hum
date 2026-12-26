@@ -293,7 +293,7 @@ describe("people API client", () => {
     assert.equal(rowMeta(missing), "No role · no email");
     assert.equal(
       importedNote(missing, "America/Chicago"),
-      "Came in with Import 7 on 24 Dec. Kai can't sign in and isn't offered for work.",
+      "Came in with Import 7 on 24 Dec. Kai can't sign in and isn't offered for work. You can invite them on a computer.",
     );
   });
 

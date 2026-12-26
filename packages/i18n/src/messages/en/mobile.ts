@@ -2306,8 +2306,8 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.noEmail": "No role · no email",
   "mobile.people.copy.peopleScreen.fromImport": "No role · from Import {batch}",
   "mobile.people.copy.peopleScreen.notYet": "Not invited yet",
-  "mobile.people.copy.peopleScreen.importedNote":
-    "Came in with Import {batch} on {day}. {name} can't sign in and isn't offered for work.",
+  "mobile.people.copy.peopleScreen.importedNotePhone":
+    "Came in with Import {batch} on {day}. {name} can't sign in and isn't offered for work. You can invite them on a computer.",
   "mobile.people.copy.peopleScreen.noStatusMatch": "No one has this status.",
   "mobile.people.copy.peopleScreen.guest": "Guest",
   "mobile.people.copy.peopleScreen.guestAt":

@@ -28,7 +28,11 @@ export const peopleScreen = {
     t("mobile.people.copy.peopleScreen.fromImport", { batch }),
   notYet: t("mobile.people.copy.peopleScreen.notYet"),
   importedNote: (batch: number, day: string, name: string) =>
-    t("mobile.people.copy.peopleScreen.importedNote", { batch, day, name }),
+    t("mobile.people.copy.peopleScreen.importedNotePhone", {
+      batch,
+      day,
+      name,
+    }),
   noStatusMatch: t("mobile.people.copy.peopleScreen.noStatusMatch"),
   guest: t("mobile.people.copy.peopleScreen.guest"),
   guestAt: (site: string, day: string) =>

@@ -31,6 +31,7 @@ import {
   forgetToken,
   holdSignOut,
   loadSaved,
+  phonePeople,
   saveProfile,
   saveSignIn,
   sendPendingSignOut,
@@ -121,6 +122,7 @@ export function App() {
       }
       dispatch({ type: "session-lost", error });
       void forgetToken();
+      phonePeople.clear(lost.server, lost.view.person.id);
       phoneCompliance.clear(lost.server, lost.view.person.id);
       phoneWeekPms.clear(lost.server, lost.view.person.id);
       // Hum ended the push device with the session; the extension lets it go.
@@ -211,6 +213,7 @@ export function App() {
       siteCode: string | null,
     ) => {
       const profile = { ...newProfile(server, session), siteCode };
+      phonePeople.clear(server, session.person.id);
       await saveSignIn(profile, token);
       dispatch({ type: "signed-in", profile, token, via });
       sendPendingSignOut(authApi);
@@ -271,6 +274,10 @@ export function App() {
             onSignOut={() => {
               const leave = async () => {
                 await endPush(platform, state.profile.server, state.token);
+                phonePeople.clear(
+                  state.profile.server,
+                  state.profile.view.person.id,
+                );
                 phoneCompliance.clear(
                   state.profile.server,
                   state.profile.view.person.id,
@@ -307,6 +314,10 @@ export function App() {
             onLost={loseSession}
             onSignOut={async () => {
               await endPush(platform, state.profile.server, state.token);
+              phonePeople.clear(
+                state.profile.server,
+                state.profile.view.person.id,
+              );
               phoneCompliance.clear(
                 state.profile.server,
                 state.profile.view.person.id,
