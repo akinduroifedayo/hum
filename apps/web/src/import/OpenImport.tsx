@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type RefObject,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -79,6 +80,7 @@ import {
   KindValuesQuestion,
   LeftOutColumns,
   PlaceQuestion,
+  type QuestionDraft,
 } from "./ImportParts.tsx";
 import {
   DownloadErrors,
@@ -225,6 +227,19 @@ export function OpenImport({
     key: string;
     preview: ImportPreview;
   } | null>(null);
+  // The sheet and one-column page mount separate forms for the same question.
+  const questionId = JSON.stringify([
+    draft?.source.name,
+    draft?.table?.header_row,
+    matching?.kind,
+    panel,
+    panel === "split" ? splitting : null,
+    panel === "place" ? placing?.key : null,
+  ]);
+  const answer = useMemo<QuestionDraft>(
+    () => ({ id: questionId }),
+    [questionId],
+  );
   /** What was open when `Place assets` was pressed. */
   const [placingFrom, setPlacingFrom] = useState<"whole" | "sheet">("sheet");
   const [faults, setFaults] = useState<Record<string, PlaceFaults>>({});
@@ -948,6 +963,8 @@ export function OpenImport({
   const question =
     panel === "place" && toPlace ? (
       <PlaceQuestion
+        key={answer.id}
+        answer={answer}
         preview={toPlace}
         online={online}
         narrow={narrow}
@@ -967,7 +984,8 @@ export function OpenImport({
       />
     ) : panel === "split" && draft.table && splitting !== null ? (
       <KindValuesQuestion
-        key={splitting}
+        key={answer.id}
+        answer={answer}
         table={draft.table}
         column={splitting}
         previous={draft.split?.column === splitting ? draft.split : undefined}
@@ -1001,6 +1019,8 @@ export function OpenImport({
       />
     ) : panel === "identify" ? (
       <IdentifyQuestion
+        key={answer.id}
+        answer={answer}
         kind={kind}
         table={table}
         chosen={matching.identify}

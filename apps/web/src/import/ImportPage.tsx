@@ -75,9 +75,10 @@ export function ImportPage({
   onSignedOut: () => void;
   onRefused: () => void;
 }) {
-  // Below 600px the sheet cannot fit a question between its bars. The
-  // one-column layout already scrolls its actions with the question here.
-  const short = useMedia("(height < 600px)");
+  // The two-row bar needs more height than the desktop sheet.
+  const short = useMedia(
+    "(height < 540px), (width < 1024px) and (height < 600px)",
+  );
   const narrow = narrowNav || short;
   const site = currentSite(session);
   const [view, setView] = useState<View>({ kind: "start" });

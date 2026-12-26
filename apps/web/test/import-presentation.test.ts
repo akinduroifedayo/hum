@@ -224,10 +224,16 @@ describe("opening import files", () => {
   });
 
   const site = { id: "s", name: "Plant", time_zone: "UTC", role: "admin" };
-  function start(read: (name: string) => string | null, height = 800) {
+  function start(
+    read: (name: string) => string | null,
+    height = 800,
+    width = 800,
+  ) {
     browser.window = new EventTarget();
     browser.matchMedia = (query: string) => ({
-      matches: query === "(height < 600px)" && height < 600,
+      matches:
+        query === "(height < 540px), (width < 1024px) and (height < 600px)" &&
+        (height < 540 || (width < 1024 && height < 600)),
     });
     const api = {
       list: async () => ({ ok: true, value: [] }),
@@ -274,11 +280,18 @@ describe("opening import files", () => {
     };
   }
 
-  for (const height of [432, 599, 600]) {
-    it(`fits a file at ${height}px high`, async () => {
-      const { choose, narrow } = start(() => null, height);
+  for (const [width, height, narrow] of [
+    [768, 432, true],
+    [768, 540, true],
+    [800, 599, true],
+    [768, 600, false],
+    [1440, 599, false],
+    [1440, 539, true],
+  ] as const) {
+    it(`fits a file at ${width} by ${height}`, async () => {
+      const { choose, narrow: actual } = start(() => null, height, width);
       await choose("kiln.csv");
-      assert.equal(narrow(), height < 600);
+      assert.equal(actual(), narrow);
     });
   }
 
@@ -413,6 +426,7 @@ describe("a value question on a narrow page", () => {
   const table = draft("a.csv", ["Kind", "Name"], []).table;
   const drawn = (narrow: boolean) => {
     const question = mount(parts.KindValuesQuestion as Drawn["type"], {
+      answer: {},
       table,
       column: 0,
       narrow,
@@ -475,6 +489,7 @@ describe("None of these", () => {
     const question = (refused: string | null) =>
       elements(
         mount(parts.IdentifyQuestion as Drawn["type"], {
+          answer: {},
           kind: "asset",
           table,
           chosen: undefined,

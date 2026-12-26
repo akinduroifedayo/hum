@@ -20,6 +20,7 @@ import {
   unsupportedKind,
 } from "@hum/session";
 import {
+  type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -696,8 +697,66 @@ export function KindQuestion({
   );
 }
 
+/** Only the open question owns these unconfirmed answers. */
+export interface QuestionDraft {
+  id: string;
+  identifier?: string;
+  values?: string[];
+  focus?: number;
+}
+
+function useQuestionFocus(
+  title: RefObject<HTMLHeadingElement | null>,
+  answer: QuestionDraft,
+) {
+  const controls = (form: Element) =>
+    Array.from(
+      form.querySelectorAll<HTMLElement>(
+        'header button, input[type="radio"], [role="combobox"], footer button',
+      ),
+    );
+  useEffect(() => {
+    const form = title.current?.closest("form");
+    const target =
+      form && answer.focus !== undefined ? controls(form)[answer.focus] : null;
+    if (!target || target.matches(":disabled")) startAtTitle(title.current);
+    else {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center" });
+    }
+
+    // The viewport can shrink without switching layouts. Check the whole
+    // label, but scroll the radio itself to respect the list's scroll padding.
+    const viewport =
+      form?.closest(".import-narrow") ??
+      form?.querySelector(".import-question-body");
+    if (!viewport || !form) return;
+    const watch = new ResizeObserver(() => {
+      const active = document.activeElement;
+      if (
+        !(active instanceof HTMLElement) ||
+        !viewport.contains(active) ||
+        !form.contains(active)
+      )
+        return;
+      const box = (active.closest("label") ?? active).getBoundingClientRect();
+      const view = viewport.getBoundingClientRect();
+      if (box.top < view.top || box.bottom > view.bottom)
+        active.scrollIntoView({ block: "center" });
+    });
+    watch.observe(viewport);
+    return () => watch.disconnect();
+  }, [answer, title]);
+  return (event: FocusEvent<HTMLFormElement>) => {
+    answer.focus = controls(event.currentTarget).indexOf(
+      event.target as HTMLElement,
+    );
+  };
+}
+
 /** `Which column identifies each asset?`, with what Hum counted in each column. */
 export function IdentifyQuestion({
+  answer,
   kind,
   table,
   chosen,
@@ -708,6 +767,7 @@ export function IdentifyQuestion({
   onConfirm,
   onClose,
 }: {
+  answer: QuestionDraft;
   kind: ImportKind;
   table: ImportTable;
   chosen: number | null | undefined;
@@ -722,10 +782,11 @@ export function IdentifyQuestion({
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const [picking, setValue] = useState(
-    chosen === undefined ? null : chosen === null ? "none" : String(chosen),
+    answer.identifier ??
+      (chosen === undefined ? null : chosen === null ? "none" : String(chosen)),
   );
   const value = noneRefused && picking === "none" ? null : picking;
-  useEffect(() => startAtTitle(title.current), []);
+  const onFocusCapture = useQuestionFocus(title, answer);
   const choices = identifierChoices(table).filter((c) => c.column !== excluded);
   const picked = choices.find(({ column }) => String(column) === value);
   const unclear = picked ? picked.empty + picked.repeated : 0;
@@ -737,7 +798,12 @@ export function IdentifyQuestion({
     onClose,
   });
   return (
-    <form className="import-question" aria-labelledby={titleId} {...form}>
+    <form
+      onFocusCapture={onFocusCapture}
+      className="import-question"
+      aria-labelledby={titleId}
+      {...form}
+    >
       <header>
         <h2 id={titleId} ref={title} tabIndex={-1}>
           {t(`web.import.identify.${kind}`)}
@@ -753,7 +819,14 @@ export function IdentifyQuestion({
       </header>
       <div className="import-question-body">
         <p>{t("web.import.identifyBody")}</p>
-        <RadioGroup aria-labelledby={titleId} value={value} onChange={setValue}>
+        <RadioGroup
+          aria-labelledby={titleId}
+          value={value}
+          onChange={(next) => {
+            answer.identifier = next;
+            setValue(next);
+          }}
+        >
           {choices.map(({ column, samples, empty, repeated }) => (
             <Radio key={column} value={String(column)}>
               <span className="import-choice">
@@ -823,6 +896,7 @@ interface ValueRow {
 }
 
 function ValueQuestion({
+  answer,
   title,
   body,
   rows,
@@ -832,6 +906,7 @@ function ValueQuestion({
   onConfirm,
   onClose,
 }: {
+  answer: QuestionDraft;
   title: string;
   body: string;
   rows: ValueRow[];
@@ -842,10 +917,12 @@ function ValueQuestion({
   onClose: () => void;
   onConfirm: (values: string[]) => void;
 }) {
-  const [values, setValues] = useState(() => rows.map((r) => r.chosen ?? ""));
+  const [values, setValues] = useState(
+    () => answer.values ?? rows.map((r) => r.chosen ?? ""),
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
-  useEffect(() => startAtTitle(heading.current), []);
+  const onFocusCapture = useQuestionFocus(heading, answer);
   const count = rows.reduce((n, r, i) => n + (values[i] ? r.count : 0), 0);
   const total = rows.reduce((n, r) => n + r.count, 0);
   const { ready, form } = useQuestion({
@@ -862,7 +939,10 @@ function ValueQuestion({
     <Select
       aria-label={r.label}
       value={values[i] ?? ""}
-      onChange={(e) => setValues(values.with(i, e.target.value))}
+      onChange={(e) => {
+        answer.values = values.with(i, e.target.value);
+        setValues(answer.values);
+      }}
     >
       <option value="" disabled={!optional}>
         {t("web.import.choose")}
@@ -876,7 +956,12 @@ function ValueQuestion({
     </Select>
   );
   return (
-    <form className="import-question" aria-labelledby={id} {...form}>
+    <form
+      onFocusCapture={onFocusCapture}
+      className="import-question"
+      aria-labelledby={id}
+      {...form}
+    >
       <header>
         <h2 id={id} ref={heading} tabIndex={-1}>
           {title}
@@ -961,6 +1046,7 @@ function ValueQuestion({
 }
 
 export function KindValuesQuestion({
+  answer,
   table,
   column,
   previous,
@@ -969,6 +1055,7 @@ export function KindValuesQuestion({
   onConfirm,
   onClose,
 }: {
+  answer: QuestionDraft;
   table: ImportTable;
   column: number;
   previous?: ImportSplit;
@@ -985,6 +1072,7 @@ export function KindValuesQuestion({
   const earlier = new Map(previous?.choices.map((c) => [c.value, c.kind]));
   return (
     <ValueQuestion
+      answer={answer}
       online={online}
       narrow={narrow}
       title={t("web.import.kindQuestion", {
@@ -1016,12 +1104,14 @@ export function KindValuesQuestion({
 }
 
 export function PlaceQuestion({
+  answer,
   preview,
   online,
   narrow,
   onConfirm,
   onClose,
 }: {
+  answer: QuestionDraft;
   preview: ImportPreview;
   online: boolean;
   narrow: boolean;
@@ -1053,6 +1143,7 @@ export function PlaceQuestion({
   });
   return (
     <ValueQuestion
+      answer={answer}
       online={online}
       narrow={narrow}
       optional

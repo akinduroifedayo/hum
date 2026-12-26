@@ -1256,7 +1256,9 @@ describe("a question with no connection", () => {
       closest: () => null,
       scrollTo() {},
     });
+    const answerDraft = {};
     const all = (online: boolean) => ({
+      answer: answerDraft,
       ...props,
       ...more,
       online,
@@ -1377,6 +1379,74 @@ describe("a question with no connection", () => {
       assert.deepEqual(q.focused, ["h2"]);
     });
   }
+
+  for (const name of [
+    "IdentifyQuestion",
+    "KindValuesQuestion",
+    "PlaceQuestion",
+  ] as const) {
+    it(`${name} restores unconfirmed answers when the layout remounts it`, async () => {
+      const answer = {};
+      const sheet = await ask(name, { answer, narrow: false });
+      sheet.pick();
+      assert.equal(sheet.done.answers.length, 0);
+      const column = await ask(name, { answer, narrow: true });
+      assert.equal(column.disabled(), false);
+      column.enter();
+      assert.equal(column.done.answers.length, 1);
+      const back = await ask(name, { answer, narrow: false });
+      back.enter();
+      assert.deepEqual(back.done.answers, column.done.answers);
+    });
+  }
+
+  it("keeps a draft across resizing but drops it on close or another question", () => {
+    const page = open([MIXED]);
+    page.kind("asset");
+    const identify = () => {
+      const head = elements(page.tree()).find(
+        (e) => e.props.className === "import-head-button",
+      );
+      assert.ok(head);
+      head.props.onClick();
+      return one(page.tree(), "IdentifyQuestion").props;
+    };
+    const first = identify().answer;
+    first.identifier = "1";
+    page.update({ narrow: true });
+    const current = one(page.tree(), "IdentifyQuestion").props;
+    assert.equal(current.answer, first);
+    current.onClose();
+    page.tree();
+    page.update({ narrow: false });
+    const reopened = identify().answer;
+    assert.equal(reopened.identifier, undefined);
+    page.choose("Kind", "split");
+    assert.notEqual(
+      one(page.tree(), "KindValuesQuestion").props.answer,
+      reopened,
+    );
+  });
+
+  it("does not carry a pending identifier to another file", () => {
+    const page = open([ROOMS, FANS]);
+    page.kind("location");
+    page.kind("asset");
+    const askFile = (kind: string) => {
+      page.tab(kind);
+      const head = elements(page.tree()).find(
+        (e) => e.props.className === "import-head-button",
+      );
+      assert.ok(head);
+      head.props.onClick();
+      return one(page.tree(), "IdentifyQuestion").props;
+    };
+    const rooms = askFile("location");
+    rooms.answer.identifier = "1";
+    const fans = askFile("asset");
+    assert.notEqual(rooms.file, fans.file);
+    assert.equal(fans.answer.identifier, undefined);
+  });
 
   it("the page tells every question, and the offline note is over each, narrow too", () => {
     for (const narrow of [false, true]) {
