@@ -43,7 +43,6 @@
   font-weight: 600;
 }
 .automation-name > button {
-  position: relative;
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
@@ -255,13 +254,9 @@
   }
 }
 @media (pointer: coarse) {
-  /* Its touch area reaches past the words, so a row keeps its line height. */
-  .automation-rule .automation-name > button {
-    min-height: 0;
-  }
-  .automation-name > button::after {
-    position: absolute;
-    inset: -12px 0;
-    content: "";
+  /* 44px to touch on a 20px line, so a row keeps its line height. */
+  .automation-name > button {
+    position: relative;
+    margin-block: -12px;
   }
 }
