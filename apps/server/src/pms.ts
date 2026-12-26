@@ -94,6 +94,7 @@ import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 const SYSTEM_PM = "system:pm";
 const ASSET_RETIRED = englishRecordText("session.records.assetRetired");
 const ROUTE_PAUSED = englishRecordText("session.records.routePaused");
+const PROCEDURE_GONE = englishRecordText("session.records.procedureGone");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPEN_ORDER = `NOT pm_cycle_ended AND deleted_at IS NULL
   AND status NOT IN ('complete', 'closed', 'cancelled')`;
@@ -111,6 +112,8 @@ export type PmError = {
     | "pm_not_switched_off"
     | "pm_work_order_open"
     | "pm_paused"
+    | "pm_procedures_unapproved"
+    | "pm_procedures_missing"
     | "pm_switched_off"
     | "pm_not_overdue_for_completion"
     | "pm_version_changed"
@@ -1407,6 +1410,45 @@ async function persist(
   });
 }
 
+/**
+ * Why an imported PM may not be on: a safety procedure its import brought in
+ * waits for approval, or is lost, archived, replaced or damaged (Import rule
+ * 25). The database refuses the same (0191).
+ */
+async function procedureRefusal(db: Db, pmId: string): Promise<PmError | null> {
+  const { rows } = await db.query<{ state: string }>(
+    "SELECT state FROM hum_pm_import_procedures($1) WHERE state <> 'approved'",
+    [pmId],
+  );
+  if (rows.length === 0) return null;
+  return {
+    error: rows.some(({ state }) => state === "missing")
+      ? "pm_procedures_missing"
+      : "pm_procedures_unapproved",
+  };
+}
+
+/**
+ * Locks a PM before a step that can make its next work order. One that has
+ * lost an imported safety procedure is switched off first, on the day its
+ * schedule stands at, so the step makes none. Its open order stays as issued.
+ */
+async function lockPm(tx: ActorTx, site: string, id: string) {
+  const pm = await readPm(tx.client, site, id, true);
+  const state = pm?.schedule;
+  if (!pm || !state || state.switched_off || state.ended) return pm;
+  if (!(await procedureRefusal(tx.client, pm.id))) return pm;
+  const step = stepPm(state, {
+    type: "switch_off",
+    day: state.day,
+    reason: PROCEDURE_GONE,
+  });
+  await asSystem(tx, "pm_procedures", SYSTEM_CONTEXT, (system) =>
+    persist(system, pm, step, null),
+  );
+  return readPm(tx.client, site, id);
+}
+
 function localDay(now: Date, pm: PmRow) {
   return pmDay(siteToday(now, pm.time_zone));
 }
@@ -1623,7 +1665,7 @@ export async function settleMeterPms(
     [site, meterId],
   );
   for (const { id } of pms.rows) {
-    const pm = await readPm(tx.client, site, id, true);
+    const pm = await lockPm(tx, site, id);
     const state = pm?.schedule;
     if (
       !pm ||
@@ -1692,7 +1734,7 @@ export async function endPmWorkOrder(
   };
   if (order.pm_cycle_ended) return noCycle();
   const meter = await lockMeterOfPm(tx, site, pmId);
-  const pm = await readPm(tx.client, site, pmId, true);
+  const pm = await lockPm(tx, site, pmId);
   const state = pm?.schedule;
   if (!pm || !state?.open || state.open.cycle !== order.pm_cycle_index)
     return noCycle();
@@ -1876,7 +1918,7 @@ export async function applyAssetStateToPms(
   );
   for (const { id } of pms.rows) {
     const { order, meter } = await lockOrderAndMeter(tx, site, id);
-    const pm = await readPm(tx.client, site, id, true);
+    const pm = await lockPm(tx, site, id);
     const state = pm?.schedule;
     if (!pm || !state || state.ended) continue;
     const today = localDay(now, pm);
@@ -1922,7 +1964,7 @@ export async function applyPmSkip(
   if (!mayDo(held, "skipPmCycle")) return { error: "role_refused" };
   // Take a work-order lock first, in the same order as ordinary completion.
   const { order, meter } = await lockOrderAndMeter(tx, site, pmId);
-  const pm = await readPm(tx.client, site, pmId, true);
+  const pm = await lockPm(tx, site, pmId);
   if (!pm) return { error: "not_found" };
   if (pmEnded(pm)) return { error: "pm_asset_retired" };
   const state = pm.schedule;
@@ -2015,7 +2057,7 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
   for (const id of candidates.rows) {
     const changed = await withActor(pool, SYSTEM_PM, async (tx) => {
       const { meter } = await lockOrderAndMeter(tx, id.site_id, id.id);
-      const pm = await readPm(tx.client, id.site_id, id.id, true);
+      const pm = await lockPm(tx, id.site_id, id.id);
       if (!pm || pmEnded(pm) || pm.meter_id !== id.meter_id) return false;
       const day = localDay(now, pm);
       const state = pm.schedule;
@@ -2136,11 +2178,15 @@ export function createPmsService(pool: Pool, now = Date.now) {
       if (!held) return { error: "not_found" };
       if (!mayDo(held, action)) return { error: "role_refused" };
       const { order, meter } = await lockOrderAndMeter(tx, site, id);
-      const pm = await readPm(tx.client, site, id, true);
+      const pm = await lockPm(tx, site, id);
       if (!pm) return { error: "not_found" };
       if (pmEnded(pm)) return { error: "pm_asset_retired" };
       const clock = new Date(now());
       const day = Math.max(localDay(clock, pm), pm.schedule?.day ?? 0);
+      if (pm.switched_off && eventOn(day).type === "switch_on") {
+        const refusal = await procedureRefusal(tx.client, pm.id);
+        if (refusal) return refusal;
+      }
       const first = pm.not_switched_on_yet && eventOn(day).type === "switch_on";
       const start = pm.start_on_chosen ? pm.start_on : pmIsoDay(day);
       const facts = await factsOf(tx.client, pm, meter, clock);
@@ -2292,7 +2338,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
           const meter = await meterRow(tx.client, site, meterId, "SHARE");
           if (meter) meters.set(meterId, meter);
         }
-        const current = id ? await readPm(tx.client, site, id, true) : null;
+        const current = id ? await lockPm(tx, site, id) : null;
         if (id && !current) return { error: "not_found" };
         if (current?.kind === "route") return bad("kind");
         if (
@@ -2551,7 +2597,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if (!held) return { error: "not_found" };
         if (!mayDo(held, "planWorkOrders")) return { error: "role_refused" };
         const open = await lockOpenOrder(tx.client, site, id);
-        const pm = await readPm(tx.client, site, id, true);
+        const pm = await lockPm(tx, site, id);
         if (!pm) return { error: "not_found" };
         if (!open) return { error: "no_open_work_order" };
         if (open.id !== target.order.toLowerCase())
@@ -2560,6 +2606,8 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if (latest.number !== target.version)
           return { error: "pm_version_changed" };
         if (open.pm_version === latest.number) return show(tx.client, pm);
+        const refusal = await procedureRefusal(tx.client, pm.id);
+        if (refusal) return refusal;
         const state = await tx.client.query<{
           started: boolean;
           results: boolean;

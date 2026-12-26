@@ -167,6 +167,10 @@ export function pmControlRefusalText(refusal: PmControlRefusal): string {
       return t("session.pm-state.refused.already_on");
     case "retired":
       return t("session.pm-state.refused.retired");
+    case "procedures_unapproved":
+      return t("session.pm-state.refused.procedures_unapproved");
+    case "procedures_missing":
+      return t("session.pm-state.refused.procedures_missing");
   }
 }
 
