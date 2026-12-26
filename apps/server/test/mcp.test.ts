@@ -61,6 +61,7 @@ const TOOLS = [
   "propose_asset_changes",
   "propose_location",
   "propose_location_changes",
+  "propose_meter_reading",
   "propose_priority",
   "propose_triage",
   "propose_work_order",

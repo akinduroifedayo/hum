@@ -129,7 +129,7 @@ async function stampOf(
        (SELECT coalesce(string_agg(r.id::text || ':' || r.version::text, ',' ORDER BY r.id), '') FROM (
          SELECT id, version FROM work_order WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
          UNION ALL
-         SELECT id, version FROM asset WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+         SELECT id, version FROM asset WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL AND undone_at IS NULL
          UNION ALL
          SELECT id, version FROM location WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
          UNION ALL
@@ -194,7 +194,7 @@ async function assetName(
 ): Promise<string | null> {
   const { rows } = await db.query<BacklogPlace>(
     `SELECT id, code, name FROM asset
-     WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL`,
+     WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL AND undone_at IS NULL`,
     [id, site],
   );
   return rows[0] ? askRecordText(rows[0]) : null;

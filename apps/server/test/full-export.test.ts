@@ -22,8 +22,10 @@ import {
 import {
   type AddAgentRequest,
   AGENT_KEY_PREFIX,
+  AGENT_WRITES_HEADER,
   type ApprovalRuleInput,
   type ApprovalRulesView,
+  agentWrites,
   type FullExportContents,
   type FullExportPage,
   type ImportField,
@@ -34,6 +36,7 @@ import {
   parseApprovalRules,
   parseImportPreview,
   parseImportReport,
+  parseImportUndo,
   type Role,
 } from "@hum/session";
 import type pg from "pg";
@@ -46,6 +49,7 @@ import { createMailSetup } from "../src/mail-setup.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { sha256, unpack } from "./full-export-package.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
@@ -69,10 +73,11 @@ async function call(
   method: string,
   path: string,
   body?: unknown,
+  headers: Record<string, string> = {},
 ): Promise<Response> {
   return app.request(`http://hum.test${path}`, {
     method,
-    headers: callHeaders(token ? h.bearer(token) : {}),
+    headers: callHeaders({ ...(token ? h.bearer(token) : {}), ...headers }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
@@ -890,6 +895,87 @@ describe("a full export's package", () => {
     canaries["the change's receipt"] = receipt?.content_hash.toString(
       "hex",
     ) as string;
+    // Its meter readings (#1472): one a person confirms, one saved under its
+    // grant and one still waiting.
+    const meterMade = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/sites/${siteA}/assets/${ids.pump}/meters`,
+      {
+        name: "Run hours",
+        kind: "hours",
+        unit: "hr",
+        starting_reading: {
+          id: randomUUID(),
+          value: 1000,
+          source: "typed",
+          recorded_at: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      },
+    );
+    assert.equal(meterMade.status, 200);
+    ids.meter = (
+      (await meterMade.json()) as { meter: { id: string } }
+    ).meter.id;
+    const readBy = (value: number, minutesAgo: number) =>
+      call(
+        h,
+        h.app,
+        key,
+        "POST",
+        `/api/sites/${siteA}/meters/${ids.meter}/readings`,
+        {
+          value,
+          recorded_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+          reason: "Read from the line controller",
+        },
+      );
+    const proposed = async (res: Response) => {
+      assert.equal(res.status, 202);
+      return ((await res.json()) as { proposal: { id: string } }).proposal.id;
+    };
+    ids.confirmedReading = await proposed(await readBy(1010, 30));
+    const asWeb = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
+    const shown = await call(
+      h,
+      h.app,
+      plannerToken,
+      "GET",
+      `/api/agent-proposals/${ids.confirmedReading}`,
+      undefined,
+      asWeb,
+    );
+    assert.equal(shown.status, 200);
+    const { proposal } = (await shown.json()) as { proposal: { seen: string } };
+    const confirmed = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/agent-proposals/${ids.confirmedReading}/confirm`,
+      { seen: proposal.seen },
+      asWeb,
+    );
+    assert.equal(confirmed.status, 200);
+    await services(
+      h.appPool,
+      undefined,
+      undefined,
+      () => Date.now() + REVIEW_UNDO_GRACE_MS + 1,
+    ).agentProposals.finalizeDue();
+    ids.waitingReading = await proposed(await readBy(1015, 20));
+    const readingGrant = await call(
+      h,
+      h.app,
+      token,
+      "PUT",
+      `/api/agents/${ids.gateway}/grants`,
+      { site_id: siteA, action: "recordMeterReading", on: true },
+    );
+    assert.equal(readingGrant.status, 200);
+    assert.ok((await readBy(1020, 10)).ok);
     for (const source of namedSources(planner))
       await withActor(h.pool, h.admin, async (tx) => {
         await setAuditContext(tx, { source });
@@ -1236,6 +1322,50 @@ describe("a full export's package", () => {
       (e) => e.record_id === ids.priced && e.action === "update",
     );
     assert.deepEqual(madeBy(byHand), ["person", ...unnamed]);
+  });
+
+  it("holds a program's meter readings as that program's, with the proposals behind them", async () => {
+    const readings = (await sameAsStored(h, made, "meter_reading"))
+      .filter((r) => r.meter_id === ids.meter)
+      .sort((a, b) => Number(a.value) - Number(b.value));
+    assert.deepEqual(
+      readings.map((r) => [Number(r.value), r.source, r.created_by]),
+      [
+        [1000, "typed", ids.planner],
+        [1010, "api", ids.gateway],
+        [1020, "api", ids.gateway],
+      ],
+    );
+    assert.equal(readings[1]?.id, ids.confirmedReading);
+    const program = made.records("person").find((p) => p.id === ids.gateway);
+    assert.equal(program?.name, "Line gateway");
+
+    const proposals = await sameAsStored(h, made, "agent_proposal");
+    assert.deepEqual(
+      [ids.confirmedReading, ids.waitingReading].map((id) => {
+        const p = proposals.find((row) => row.id === id);
+        return [p?.kind, p?.agent_id, p?.meter_id, p?.status, p?.decided_by];
+      }),
+      [
+        ["meter_reading", ids.gateway, ids.meter, "confirmed", ids.planner],
+        ["meter_reading", ids.gateway, ids.meter, "waiting", null],
+      ],
+    );
+    assert.equal(made.about.records.agent_proposal?.withheld, undefined);
+
+    const trail = made
+      .records("audit_entry")
+      .filter((e) => e.table_name === "meter_reading");
+    const [confirmed, direct] = readings
+      .slice(1)
+      .map((r) => trail.find((e) => e.record_id === r.id));
+    for (const entry of [confirmed, direct])
+      assert.deepEqual(
+        [entry?.created_by, entry?.actor_name, entry?.source],
+        [ids.gateway, "Line gateway", "integration"],
+      );
+    assert.equal(confirmed?.grant_actions, null);
+    assert.deepEqual(direct?.grant_actions, ["recordMeterReading"]);
   });
 
   it("holds each import whole, column by column, with what became of every row", async () => {
@@ -1858,6 +1988,96 @@ describe("where each earlier restore happened (#1487)", () => {
       assert.ok(made.about.hum.migrations.includes("0185_sync_era.sql"));
     }
   });
+});
+
+test("an export after an import is undone holds what it removed, what it kept and why", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Hall 1" }),
+  );
+  const { report } = await importCsv(
+    h,
+    token,
+    site,
+    "asset",
+    "assets.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+      ["Location", "location"],
+      ["Under", "parent"],
+    ],
+    [
+      ["A1", "Coil press", "Hall 1", ""],
+      ["A2", "Coil pump", "Hall 1", "Coil press"],
+      ["A3", "Quench fan", "Hall 1", ""],
+    ],
+  );
+  const [press, pump, fan] = report.outcomes.map((o) => o.record_id as string);
+  const sent = async (method: string, path: string, body?: unknown) => {
+    const res = await call(h, h.app, token, method, path, body);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  await sent("POST", `/api/assets/${pump}/retire`, {
+    reason: "Scrapped",
+    children: "move_up",
+    child_ids: [],
+  });
+  const undo = `/api/sites/${site}/imports/${report.id}/undo`;
+  const ready = parseImportUndo(await sent("GET", undo));
+  assert.ok(ready.state === "ready");
+  await sent("POST", undo, { digest: ready.digest });
+
+  const page = await make(h, token);
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  const made = unpack(bytes);
+  t.after(made.remove);
+
+  const [batch] = await sameAsStored(h, made, "import_batch");
+  assert.ok(batch?.undone_at);
+  assert.equal(batch.undone_by, h.admin);
+  const kept = await sameAsStored(h, made, "import_batch_kept", "record_id");
+  assert.deepEqual(
+    new Map(kept.map((k) => [k.record_id, [k.batch_id, k.reason]])),
+    new Map([
+      [pump, [report.id, "retired"]],
+      [press, [report.id, "linked"]],
+    ]),
+  );
+  const assets = new Map(
+    (await sameAsStored(h, made, "asset")).map((a) => [a.id, a]),
+  );
+  assert.equal(assets.size, 3);
+  assert.ok(assets.get(fan)?.deleted_at);
+  assert.equal(assets.get(fan)?.undone_at, null);
+  for (const id of [press, pump]) {
+    assert.equal(assets.get(id)?.deleted_at, null);
+    assert.equal(assets.get(id)?.undone_at, batch.undone_at);
+  }
+
+  const [heading = [], ...rows] = made
+    .read("csv/assets.csv")
+    .toString("utf8")
+    .slice(1)
+    .trimEnd()
+    .split("\r\n")
+    .map((line) => line.slice(1, -1).split('","'));
+  const cell = (row: readonly string[], name: string) =>
+    row[heading.indexOf(name)];
+  const marks = await h.pool.query<{ row: string[] }>(
+    `SELECT ARRAY[id::text, coalesce(deleted_at::text, ''), coalesce(undone_at::text, '')] AS row
+     FROM asset ORDER BY id`,
+  );
+  assert.deepEqual(
+    rows.map((row) =>
+      ["id", "removed_at", "undone_at"].map((name) => cell(row, name)),
+    ),
+    marks.rows.map(({ row }) => row),
+  );
 });
 
 test("an export holds one moment while people keep working, and blocks none of them", async (t) => {

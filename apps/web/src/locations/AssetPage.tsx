@@ -6,9 +6,8 @@ import {
   type CriticalityAnswers,
   formatAssetValue,
   type LabelRef,
+  namedArrival,
   nameplateFields,
-  placeName,
-  recentArrival,
 } from "@hum/session";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { type ReactNode, useCallback, useId, useRef, useState } from "react";
@@ -957,14 +956,11 @@ export function AssetRail({
   const answers = detail?.criticality ?? asset.criticality;
   const setBy = setsLevelText(answers);
   const now = new Date();
-  const moved = recentArrival(assets.recentMoves, asset.id, now);
+  const moved = namedArrival(assets.tree, assets.recentMoves, asset.id, now);
   const arrival = moved
     ? lifecycleCopy.movedFrom(
-        placeName(assets.tree, {
-          location_id: moved.from_location_id,
-          parent_id: moved.from_parent_id,
-        }),
-        whenText(moved.created_at, now, assets.timeZone),
+        moved.from,
+        whenText(moved.event.created_at, now, assets.timeZone),
       )
     : undefined;
   // The audit trail's Activity when the shell has it; else the asset's events.
