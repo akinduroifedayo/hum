@@ -275,6 +275,11 @@ test("a heading that looks like a procedure is manual only", () => {
     "Permit",
     "Tasks",
     "Status (steps)",
+    "Danger notes",
+    "Risk notes",
+    "How to",
+    "Sequence of work",
+    "Directions for use",
   ]) {
     const input = project(table([header], ["Open"]));
     assert.deepEqual(input.data.columns, [], header);
@@ -300,6 +305,16 @@ test("a body that looks like a procedure is manual only under a harmless heading
       "Step 1 guard Step 2 belt",
       "Apply lock out before work",
       "Follow LOTO",
+      "Danger: high voltage",
+      "Danger! High voltage",
+      "WARNING: keep hands clear",
+      "PPE: gloves",
+      "Caution - hot surface",
+      "a) Guard on\nb) Belt on",
+      "i. Guard on\nii. Belt on",
+      "First stop tumbler\nThen check guard",
+      "Stop tumbler.Check guard.",
+      "Stop tumbler, then check guard",
     ]) {
       const input = project(table([header], ...filler, [body]));
       assert.deepEqual(manualIds(input), ["f1c1"], `${header}: ${body}`);
@@ -316,6 +331,33 @@ test("one step a row is manual under an unknown heading, and titles are not step
     manualIds(project(table(["Name"], ["Line 2 - Pump 3 - Motor"]))),
     [],
   );
+});
+
+test("ordinary record text that mentions a warning or a letter stays eligible", () => {
+  for (const header of ["Name", "Title", "Description"])
+    for (const text of [
+      "Replace warning light",
+      "Danger sign missing",
+      "Caution tape stock",
+      "Warning-light relay",
+      "Line 2 - Pump 3 - Motor",
+      "A. Pump room",
+      "P.O. box\nP.O. shelf",
+    ])
+      assert.deepEqual(
+        project(table([header], [text])).columns,
+        ["f1c1"],
+        `${header}: ${text}`,
+      );
+});
+
+test("a hostile cell is read in linear time", () => {
+  for (const piece of ["\r", "\n", " ", "- ", "a) ", "then ", "danger ", "!"]) {
+    const started = performance.now();
+    project(table(["Status", "Work"], Array(2).fill(piece.repeat(200_000))));
+    const elapsed = performance.now() - started;
+    assert.ok(elapsed < 5000, `${JSON.stringify(piece)}: ${elapsed} ms`);
+  }
 });
 
 test("claimed types and mappings on the input change nothing", () => {

@@ -66,17 +66,23 @@ const TEXT = new RegExp(
 );
 
 const PROCEDURE_STEM =
-  /step|check(?:s|list)|proced|instruc|safety|lockout|tagout|isolat|hazard|permit|precaution|methodstatement|riskassessment|jobplan/;
+  /step|check(?:s|list)|proced|instruc|safety|lockout|tagout|isolat|hazard|permit|precaution|methodstatement|jobplan|danger|risk|(?<!con)sequence|directions/;
 const PROCEDURE_WORD =
-  /(?<!\p{L})(?:loto|sops?|ppe|jsas?|swms|tasks?|warnings?|cautions?)(?!\p{L})/u;
+  /(?<!\p{L})(?:how\W*to|loto|sops?|ppe|jsas?|swms|tasks?|warnings?|cautions?)(?!\p{L})/u;
 const LOCKOUT =
   /(?<!\p{L})(?:lock\W*out|tag\W*out|loto|de\W*energi[sz]ed?)(?!\p{L})/u;
 const NUMBERED =
   /(?:(?:^|[\s;,])(?:step\s*\d{1,3}(?!\d)|\d{1,3}(?:\)|\.(?!\d))\s*(?=\p{L}))|^\d{1,3}\s*[-:]\s)/gmu;
-const BULLET = /^[^\S\n]*(?:[-*•▪◦☐☑✓]|\[[ x]?\])[^\S\n]*(?=\p{L})/gmu;
-const CLAUSE = /[\r\n;|>→]|[.!]\s/;
+const BULLET = /^[ \t]*(?:[-*•▪◦☐☑✓]|\[[ x]?\])[ \t]*(?=\p{L})/gmu;
+const LETTERED =
+  /(?:^[ \t]*\(?([a-z]|[ivx]{2,4})[.)]|\s([a-z]|[ivx]{2,4})\))[ \t]*(?=\p{L})/gmu;
+const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+const CLAUSE =
+  /[\r\n;|>→]|(?<=[.!])(?=[\s\p{L}])|(?<!\p{L})(?=(?:then|next|finally)(?!\p{L}))/u;
+const LABEL =
+  /^\W*(?:dangers?|warnings?|cautions?|ppe)(?:\s*[:!–—]|\s*-\s|\s+-)/u;
 const ACTION =
-  /^\W*(?:always|apply|attach|check|clean|close|confirm|connect|disconnect|do not|drain|ensure|fit|inspect|install|isolate|lock|loosen|lubricate|measure|never|notify|open|press|put|record|release|remove|replace|restart|shut|start|stop|switch|tag|test|tighten|turn|vent|verify|wait|wear)\s+\p{L}/u;
+  /^\W*(?:(?:first|then|next|finally)\W+)?(?:always|apply|attach|check|clean|close|confirm|connect|disconnect|do not|drain|ensure|fit|inspect|install|isolate|lock|loosen|lubricate|measure|never|notify|open|press|put|record|release|remove|replace|restart|shut|start|stop|switch|tag|test|tighten|turn|vent|verify|wait|wear)\s+\p{L}/u;
 
 interface ImportAiTable {
   headers: readonly string[];
@@ -161,13 +167,34 @@ function namesProcedure(name: string): boolean {
   );
 }
 
+/** Two marks in a row that follow on, so initials aren't taken for a list. */
+function hasLetteredList(text: string): boolean {
+  let last = "";
+  for (const [, atStart, inline] of text.matchAll(LETTERED)) {
+    const mark = atStart ?? inline ?? "";
+    const roman = ROMAN.indexOf(last);
+    if (
+      (roman >= 0 && ROMAN[roman + 1] === mark) ||
+      (last.length === 1 &&
+        mark.length === 1 &&
+        mark.charCodeAt(0) === last.charCodeAt(0) + 1)
+    )
+      return true;
+    last = mark;
+  }
+  return false;
+}
+
 function holdsProcedure(cell: string): boolean {
   const text = plain(cell).toLowerCase();
+  const clauses = text.split(CLAUSE);
   return (
     LOCKOUT.test(text) ||
+    clauses.some((clause) => LABEL.test(clause)) ||
+    hasLetteredList(text) ||
     (text.match(NUMBERED)?.length ?? 0) > 1 ||
     (text.match(BULLET)?.length ?? 0) > 1 ||
-    text.split(CLAUSE).filter((clause) => ACTION.test(clause)).length > 1
+    clauses.filter((clause) => ACTION.test(clause)).length > 1
   );
 }
 
