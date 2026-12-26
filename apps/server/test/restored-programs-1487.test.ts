@@ -31,12 +31,14 @@ import { type Answer, objectOf, proposalIn, read } from "./answers.ts";
 import { type ProgramComments, programComments } from "./program-comments.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   limits,
   readArchive,
   replace,
   server,
+  standInRestoreOff,
 } from "./restore-fixture.ts";
 import {
   callHeaders,
@@ -379,8 +381,9 @@ function without(registry: object, key: string) {
 
 const READINGS = "0172_meter_readings_from_keys.sql";
 const COMMENTS = "0173_work_order_comments_from_keys.sql";
-const RESTORES = files.filter((n) => /^0(179|180|199|211)_/.test(n));
+const RESTORES = files.filter((n) => /^0(179|180|199|200|211)_/.test(n));
 const UNDO = "0169_import_undo.sql";
+const SOURCES = "0171_import_sources.sql";
 
 describe("packages from before 0172 or 0173 (#1487)", () => {
   let dir: string;
@@ -391,8 +394,10 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
   after(() => rm(dir, { recursive: true }));
 
   for (const [name, missing] of [
-    ["main before both", [UNDO, READINGS, COMMENTS, ...RESTORES]],
-    ["main with 0172 alone", [UNDO, COMMENTS, ...RESTORES]],
+    ["main before both", [UNDO, SOURCES, READINGS, COMMENTS, ...RESTORES]],
+    ["main with 0172 alone", [UNDO, SOURCES, COMMENTS, ...RESTORES]],
+    ["main before the restore", RESTORES],
+    ["a Hum before 0171 alone", [SOURCES]],
     ["a Hum with every migration but these two", [READINGS, COMMENTS]],
     ["the current Hum", []],
   ] as const)
@@ -452,15 +457,25 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
                ('confirm', admin, now(), '{}', now() + interval '10 seconds')) v(pending, by, at, decision, until);
            COMMIT`,
         );
-        if (!has("0179_restore_completion.sql")) {
-          back.push(without(LEFT_OUT, "restore_completion"));
-          back.push(without(EXPORT_RECORDS, "import_batch_kept"));
-          const csv = CSV_COPIES.find((c) => c.table === "asset")?.columns;
+        const undoneAt = (table: string) => {
+          const csv = CSV_COPIES.find((c) => c.table === table)?.columns;
           assert.ok(csv);
           back.push(without(csv, "undone_at"));
+        };
+        const restores = has("0179_restore_completion.sql");
+        if (!restores) {
+          back.push(without(LEFT_OUT, "restore_completion"));
+          await standInRestoreOff(from.owner);
         }
-        const path = join(dir, `${missing.length}.zip`);
+        if (!has(UNDO)) {
+          back.push(without(EXPORT_RECORDS, "import_batch_kept"));
+          undoneAt("asset");
+        }
+        if (!has(SOURCES)) undoneAt("location");
+        let path = join(dir, `${name}.zip`);
         await exported(from.app, admin, path);
+        if (!restores)
+          path = await editArchive(await readArchive(path), dir, before0200);
         for (const put of back.splice(0)) put();
 
         into = await restoreInto(path, admin);

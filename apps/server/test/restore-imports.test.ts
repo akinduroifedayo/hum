@@ -4,7 +4,12 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { migrate, migrationFiles } from "@hum/db";
+import { createRecord, migrate, migrationFiles, withActor } from "@hum/db";
+import {
+  type ImportKind,
+  parseImportPreview,
+  parseImportReport,
+} from "@hum/session";
 import type { PullResponse, PushResponse } from "@hum/sync";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -147,7 +152,21 @@ test("the report and both Undo routes respect the receiving install's receipt", 
   });
   const live = await restored.report(latest.id);
   const digest = createHash("sha256")
-    .update(JSON.stringify([live.id, [live.outcomes[0]?.record_id], []]))
+    .update(
+      JSON.stringify([
+        live.id,
+        [
+          {
+            kind: "location",
+            id: live.outcomes[0]?.record_id,
+            parent_id: null,
+            location_id: null,
+            retired: false,
+          },
+        ],
+        [],
+      ]),
+    )
     .digest("hex");
   assert.equal(digest, stale);
   assert.deepEqual(
@@ -170,7 +189,7 @@ test("the report and both Undo routes respect the receiving install's receipt", 
     ...undone,
     restored: true,
   });
-  assert.deepEqual(await restored.post(assets.id, "old"), {
+  assert.deepEqual(parseImportReport(await restored.post(assets.id, "old")), {
     ...undone,
     restored: true,
   });
@@ -243,6 +262,83 @@ test("the report and both Undo routes respect the receiving install's receipt", 
   assert.equal((await older.app.query("SELECT FROM sync_era")).rowCount, 1);
   assert.equal((await back.look(latest.id)).state, "restored");
   await back.undo((await back.run("ID,Name\nL6,Fresh Yard\n")).id);
+});
+
+test("an import of several files comes back whole, with the location its undo kept", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-sources-"));
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  const api = await importsAt(source.app, site);
+  const root = `/api/sites/${site}/imports`;
+  const file = (kind: ImportKind, csv: string, columns: (string | null)[]) => ({
+    file_name: `${kind}s.csv`,
+    file: Buffer.from(csv).toString("base64"),
+    sources: [
+      {
+        sheet: null,
+        header_row: 1,
+        mappings: [{ kind, columns, identify: 0 }],
+      },
+    ],
+  });
+  const set = {
+    files: [
+      file("location", "ID,Name\nL1,Kiln Hall\nL2,Coil Bay\n", [null, "name"]),
+      file("asset", "ID,Name,Location\nA1,Press,Coil Bay\nA2,Fan,Kiln Hall\n", [
+        null,
+        "name",
+        "location",
+      ]),
+    ],
+  };
+  const { digest } = parseImportPreview(await api.call(`${root}/preview`, set));
+  const made = parseImportReport(
+    await api.call(root, { ...set, id: randomUUID(), digest }, 201),
+  );
+  const press = made.outcomes.find((o) => o.name === "Press")?.record_id;
+  await api.call(`/api/assets/${press}/retire`, {
+    reason: "Scrapped",
+    children: "move_up",
+    child_ids: [],
+  });
+  const undone = await api.undo(made.id);
+  assert.deepEqual(undone.kept.map((k) => k.reason).sort(), [
+    "linked",
+    "retired",
+  ]);
+  const zip = await exported(source.app, admin, join(dir, "sources.zip"));
+  const h = await load(t, zip, admin);
+  const stored = async (pool: typeof h.app) =>
+    (
+      await pool.query(
+        `SELECT b.sources, r.kind, r.origins, l.name, l.undone_at, l.deleted_at
+         FROM import_batch b JOIN import_batch_row r ON r.batch_id=b.id
+         LEFT JOIN location l ON l.id=r.record_id ORDER BY r.position`,
+      )
+    ).rows;
+  const before = await stored(source.app);
+  assert.equal(before.filter((r) => r.undone_at && !r.deleted_at).length, 1);
+  assert.deepEqual(await stored(h.app), before);
+  const restored = await importsAt(h.app, site, password);
+  assert.deepEqual(await restored.report(made.id), {
+    ...undone,
+    restored: true,
+  });
+  // The guard 0171 replaced is back on: nothing new goes under the kept place.
+  const bay = before.find((r) => r.name === "Coil Bay" && r.undone_at);
+  assert.ok(bay);
+  await assert.rejects(
+    withActor(h.app, admin, (tx) =>
+      createRecord(tx, "asset", {
+        site_id: site,
+        name: "Late",
+        location_id: made.outcomes.find((o) => o.name === "Coil Bay")
+          ?.record_id,
+      }),
+    ),
+    { code: "P0001" },
+  );
+  assert.ok((await restored.run("ID,Name\nL1,Coil Bay\n")).counts.new === 1);
 });
 
 test("queued work, late review and replay across two restores", async (t) => {

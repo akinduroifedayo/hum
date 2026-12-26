@@ -18,6 +18,7 @@ import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   fixture,
@@ -476,6 +477,7 @@ test("a site without AI settings takes the default of the Hum it is restored int
   const archive = await readArchive(current);
   const older = await editArchive(archive, dir, (m, files) => {
     omitEmpty(m, files, "sync_era");
+    before0200(m, files);
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
     delete m.left_out.restore_completion;
   });
