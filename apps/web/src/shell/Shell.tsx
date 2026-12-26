@@ -1721,7 +1721,11 @@ export function Shell({
     },
     showSource: (source) => {
       if (source.table === "work_order") replayWorkOrder(source.recordId);
-      else {
+      else if (source.table === "location") {
+        setPage("assets");
+        assets.recheckPlace(source.recordId);
+        assets.setRailTab("activity");
+      } else {
         reopenAsset(source.recordId);
         assets.setRailTab("activity");
       }
@@ -1749,6 +1753,7 @@ export function Shell({
         Object.hasOwn(pageSection, screen.page)
       )
         setPage(screen.page as ShellPage);
+      if (shows === "automation-rules") setLanding(document.body);
       if (
         (screen?.kind === "work_order" && fromAsset?.orderId === screen.id) ||
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
@@ -1789,7 +1794,7 @@ export function Shell({
         ? workOrderAddress(site.id, orderShown)
         : null,
   });
-  const { opened: openedFromActivity } = activityHistory;
+  const { opened: openedFromActivity, openedScreens } = activityHistory;
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
   const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
@@ -2536,7 +2541,18 @@ export function Shell({
                   })
               : undefined,
             onOpenRules: buildsRules
-              ? () => guard(() => setPage("automation-rules"))
+              ? (from) =>
+                  guard(() => {
+                    if (from)
+                      openedScreens(
+                        `${from.source.table}:${from.source.recordId}`,
+                        "automation-rules",
+                        undefined,
+                        from,
+                      );
+                    setPage("automation-rules");
+                    setLanding(document.body);
+                  })
               : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
@@ -2545,6 +2561,7 @@ export function Shell({
     [
       guard,
       openedFromActivity,
+      openedScreens,
       activityHistory.returning,
       activityHistory.returned,
       hasRequestView,

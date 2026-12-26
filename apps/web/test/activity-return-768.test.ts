@@ -12,6 +12,7 @@ import {
   findAnchor,
   findMark,
   focusMark,
+  hasAnchor,
   leaveStep,
   linksTo,
   movedOn,
@@ -26,6 +27,7 @@ import {
   screenStamp,
   scrollFor,
   sourceCrumb,
+  sourceStamp,
   stampState,
 } from "../src/activity-return.ts";
 import { createTraversal } from "../src/activity-traversal.ts";
@@ -1428,6 +1430,96 @@ describe("the crumb on a request Back or Forward reopens", () => {
       /\{\.\.\.\(requestView\.label \? \{ source: requestView\.label \} : \{\}\)\}/,
     );
     assert.match(view, /if \(refused\)\s+return <RequestRefused onBack/);
+  });
+});
+
+describe("the automation rules, opened from a rule's name in Activity (#1501)", () => {
+  const NAMED: ActivityPlace = {
+    kind: null,
+    anchor: { kind: "rule", entryId: "e7" },
+    offset: 120,
+    scrollTop: 640,
+  };
+
+  it("reads back a work order, an asset or a place, by the entry the name sat in", () => {
+    for (const table of ["work_order", "asset", "location"] as const) {
+      const stamp = sourceStamp(
+        2,
+        "tok",
+        "site-a",
+        { table, recordId: "r-1" },
+        NAMED,
+      );
+      assert.deepEqual(
+        readStamp(structuredClone(stampState(stamp)), "tok", "site-a"),
+        stamp,
+      );
+      assert.equal(entryShows(stamp), `${table}:r-1`);
+    }
+    const stamp = sourceStamp(0, "tok", "site-a", ORDER, {
+      ...NAMED,
+      anchor: { kind: "rule" } as never,
+    });
+    assert.equal(readStamp(stampState(stamp), "tok", "site-a"), null);
+  });
+
+  it("finds the entry again among newer ones, and not once it is gone", () => {
+    const lines = [comment, plainEntry("e9"), plainEntry("e7")];
+    assert.equal(hasAnchor(lines, NAMED.anchor), true);
+    assert.equal(hasAnchor(lines.slice(0, 2), NAMED.anchor), false);
+    assert.equal(hasAnchor([decision("d1", "r2")], PLACE.anchor), false);
+    assert.equal(hasAnchor([carriedRun("r2", "c4")], PLACE.anchor), true);
+  });
+
+  it("Back shows the record, and Forward the rules, one entry apart", () => {
+    const shown: string[] = [];
+    const nav = createTraversal({
+      traverse: () => {},
+      guarded: () => false,
+      ask: () => () => {},
+      show: (to) => shown.push(entryShows(to)),
+    });
+    const source = sourceStamp(0, "tok", "site-a", ORDER, NAMED);
+    const rules = screenStamp(1, "tok", "site-a", "automation-rules");
+    nav.moved(rules);
+    nav.popped(source);
+    nav.popped(rules);
+    assert.deepEqual(shown, ["work_order:wo-1", "automation-rules"]);
+  });
+
+  it("the shell stamps the open, and focuses the rules' heading then and on Forward", () => {
+    const open = shell.slice(shell.indexOf("onOpenRules: buildsRules"));
+    assert.match(
+      open.slice(0, open.indexOf(": undefined,")),
+      /openedScreens\([\s\S]+"automation-rules",\s+undefined,\s+from,\s+\);\s+setPage\("automation-rules"\);\s+setLanding\(document\.body\);/,
+    );
+    assert.match(
+      shell,
+      /if \(shows === "automation-rules"\) setLanding\(document\.body\);/,
+    );
+  });
+
+  it("a return past the short list keeps the whole list open, so focus stays", () => {
+    assert.match(
+      activity,
+      /focusedEntry\(head\) >= limit\) onUnfold\?\.\(\);\s+activity\.onReturned\(target\.id\);/,
+    );
+    assert.match(
+      read("work-orders/RecordPanels.tsx"),
+      /limit=\{all \? undefined : LATEST\}\s+onUnfold=\{\(\) => setAll\(true\)\}/,
+    );
+  });
+
+  it("the name is a plain button that says what it opens", () => {
+    const entry = read("audit/AuditEntry.tsx");
+    const button = entry.slice(entry.indexOf(") : byRule ? ("));
+    const tag = button.slice(0, button.indexOf("</button>"));
+    assert.match(tag, /<button\s+type="button"\s+className="rule-way-in"/);
+    assert.doesNotMatch(tag, /role=/);
+    assert.match(
+      tag,
+      /t\("web\.automationRules\.wayIn", \{\s+rule: byRule\.rule,/,
+    );
   });
 });
 

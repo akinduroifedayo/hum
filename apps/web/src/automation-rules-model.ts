@@ -81,7 +81,6 @@ export interface RuleDraft {
   readiness: ReadinessCheckName[] | null;
   checklist: Named | null;
 }
-/** A row under `Then`. */
 export type ActionRow = "fill" | "readiness" | "checklist" | "notify";
 const ACTION_ROWS: readonly ActionRow[] = [
   "fill",
@@ -729,7 +728,6 @@ export function exampleText(
 /** A higher rule that fills the same gap, and the words that say so. */
 export interface OverlapNote {
   key: string;
-  /** The higher rule. */
   above: string;
   text: string;
 }

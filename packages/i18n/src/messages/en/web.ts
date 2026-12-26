@@ -10106,6 +10106,7 @@ export const web = {
     other: "{count} people. The first to decide settles it.",
   },
   "web.automationRules.title": "Automation rules",
+  "web.automationRules.wayIn": "{rule}, open Automation rules",
   "web.automationRules.introGaps":
     "Hum follows these by itself at {site}. They fill gaps and tell people. They never overwrite what a person set.",
   "web.automationRules.list": "Rules, run from the top",

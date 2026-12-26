@@ -466,7 +466,7 @@ export function ActivityEntry({
   /** A decided request on its asset (#764): the title opens the request. */
   link?: { name: string; onOpen: () => void } | null;
   /** For someone who may build rules: a rule's name in the title opens them (#1501). */
-  onOpenRules?: (() => void) | undefined;
+  onOpenRules?: ((link: HTMLElement) => void) | undefined;
   /** Names what changed in one line, in place of what each field was and is. */
   brief?: boolean;
 }) {
@@ -507,12 +507,14 @@ export function ActivityEntry({
           ) : byRule ? (
             <>
               <Codes text={byRule.before} />
-              {/* biome-ignore lint/a11y/useSemanticElements: the rules open in the app and have no URL, and DESIGN.md (#412) names it a link. */}
               <button
                 type="button"
-                role="link"
                 className="rule-way-in"
-                onClick={onOpenRules}
+                data-entry={entry.id}
+                aria-label={t("web.automationRules.wayIn", {
+                  rule: byRule.rule,
+                })}
+                onClick={(e) => onOpenRules?.(e.currentTarget)}
               >
                 <span>{byRule.rule}</span>
               </button>
