@@ -28,6 +28,7 @@ import {
 } from "react";
 import { Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { WeekSheet } from "../planner/WeekSheet.tsx";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -158,6 +159,7 @@ export function EstimateSheet({
   const set = (patch: Partial<WorkOrderDraft>) =>
     setForm((previous) => ({ ...previous, ...patch }));
   const cost = typedCost(amount);
+  const costChanged = cost !== (initial.estimated_cost ?? null);
   const { hours, headcount, labour_override } = formProblems(form, true);
   const problems = tried ? { hours, headcount, labour_override } : {};
 
@@ -175,8 +177,7 @@ export function EstimateSheet({
       return;
     }
     const changes = draftChanges(form, initial);
-    if (cost !== (initial.estimated_cost ?? null))
-      changes.estimated_cost = cost;
+    if (costChanged) changes.estimated_cost = cost;
     if (Object.keys(changes).length === 0) {
       shared.onClose();
       return;
@@ -186,6 +187,9 @@ export function EstimateSheet({
       (saved) => words.saved(codeOf(saved)),
     );
   }
+
+  // The suggestion's button fires no input event, so its window can't notice it.
+  useUnsavedDraft("record", costChanged);
 
   if (!allowed) return null;
   // The reload after a refusal ends the right to edit, so the sheet stays to say why.
