@@ -286,6 +286,11 @@ describe("the feed", () => {
 
   it("names each kind's icon", () => {
     assert.equal(kindIcon("work_on_hold"), "hold");
+    assert.equal(
+      notificationWhat("work_moved_back", { status: "approved" }),
+      "Moved back to To plan",
+    );
+    assert.equal(kindIcon("work_moved_back", "approved"), "status-to-plan");
     assert.equal(kindIcon("work_moved_back", "planned"), "status-planned");
     assert.equal(kindIcon("work_moved_back"), "history");
     assert.equal(kindIcon("breakdown_on_the_spot"), "downtime");

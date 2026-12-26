@@ -1,0 +1,713 @@
+/* Settings › Import (#1471, DESIGN.md "Import"): the start page, then one
+   sheet from file to result that fills the page under the bar. */
+
+.shell .import-page.is-edge:not(.is-compact *) {
+  grid-column: 2 / -1;
+}
+.import-page {
+  position: relative;
+}
+.import-page.is-edge {
+  overflow: hidden;
+}
+.import-page p {
+  margin: 0;
+}
+.import-page h1:focus,
+.import-question h2:focus,
+.import-records:focus {
+  outline: none;
+}
+.import-file {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.import-by {
+  color: var(--text-secondary);
+}
+.import-left {
+  color: var(--signal-amber-text);
+}
+.import-ready {
+  display: inline-flex;
+  color: var(--signal-clear-text);
+}
+
+.import-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-note > svg {
+  flex: none;
+  margin-block-start: 1px;
+  color: var(--signal-redline-text);
+}
+.import-note > div {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.import-note-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.import-start {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  align-items: start;
+  max-width: 1120px;
+}
+.import-start-file,
+.import-start-side {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.import-start-side .form-panel {
+  margin: 0;
+}
+.import-start-side .form-panel > p {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-drop {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-sm);
+  min-height: 280px;
+  padding: var(--space-xl);
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-sheet);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+.import-drop.is-over {
+  border-color: var(--focus-ring);
+  background: var(--signal-focus-bg);
+}
+.import-drop h2 {
+  max-width: 100%;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.import-drop p {
+  max-width: 44ch;
+}
+.import-drop .hum-btn {
+  margin-block-start: var(--space-sm);
+}
+.import-past {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 18px;
+  list-style: none;
+}
+.import-past li {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+@media (max-width: 1023px) {
+  .import-start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.import-ask {
+  justify-items: start;
+  padding-block-start: var(--space-xl);
+}
+.sites-body.import-ask {
+  padding-inline: var(--space-2xl);
+}
+.import-ask > .form-panel {
+  width: 100%;
+}
+.import-ask .form-panel .hum-btn {
+  margin-block-start: var(--space-lg);
+}
+
+.import-work {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+}
+.import-bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 0 24px;
+  background: var(--bg-sheet);
+  border-block-end: 1px solid var(--border-hairline);
+}
+.import-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.import-why {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+@media (max-width: 1279px) {
+  .import-bar {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 1023px) {
+  .import-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0;
+  }
+  .import-bar-actions {
+    justify-content: flex-end;
+    min-height: 48px;
+  }
+  .import-bar [role="tablist"] {
+    min-height: 44px;
+    overflow-x: auto;
+  }
+}
+.import-panel {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+}
+.import-panel.is-grid {
+  background: var(--bg-sheet);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.import-panel[inert] {
+  display: none;
+}
+
+.import-whole {
+  display: grid;
+  gap: var(--space-lg);
+  padding: var(--space-xl) 24px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-whole > * {
+  min-width: 0;
+}
+.import-whole > .form-panel {
+  max-width: 720px;
+}
+.import-state {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  text-wrap: balance;
+}
+.import-table-box {
+  overflow-x: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.import-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+.import-table :is(th, td) {
+  height: 40px;
+  padding: 0 12px;
+  font-weight: 400;
+  text-align: start;
+  white-space: nowrap;
+}
+.import-table :is(th, td).is-count {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.import-table th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+}
+.import-table tbody th {
+  background: var(--bg-sheet);
+}
+.import-table tbody th {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.import-table .import-file {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.import-actions:empty {
+  display: none;
+}
+
+.import-notes {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md) 16px;
+  border-block-end: 1px solid var(--border-hairline);
+}
+.import-notes:empty {
+  display: none;
+}
+.import-sheet {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.import-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.import-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 18px;
+  table-layout: fixed;
+}
+.import-grid :is(th, td) {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-block-end: 1px solid var(--border-hairline);
+  border-inline-end: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-grid tr[aria-hidden] {
+  border: 0;
+}
+.import-page .import-grid thead > tr > th {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  height: 64px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.import-grid thead th > [data-column] {
+  display: grid;
+  gap: 2px;
+}
+.import-grid thead .import-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.import-grid .is-count {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.import-grid td.is-file {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.import-grid td.is-left-out {
+  color: var(--text-muted);
+}
+.import-grid .is-open {
+  background: var(--signal-focus-bg);
+}
+/* Clears the header. As padding on the scroller it would move the sheet when a header control takes focus. */
+.import-grid td {
+  scroll-margin-block-start: 64px;
+}
+.import-grid td:focus-visible {
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.import-grid .is-pinned-always {
+  inset-inline-start: var(--import-pin);
+  position: sticky;
+  z-index: 1;
+}
+.import-page .import-grid thead > tr > .is-pinned-always {
+  z-index: 2;
+}
+@media (min-width: 1024px) {
+  .import-grid .is-pinned-wide {
+    inset-inline-start: var(--import-pin);
+    position: sticky;
+    z-index: 1;
+  }
+  .import-page .import-grid thead > tr > .is-pinned-wide {
+    z-index: 2;
+  }
+}
+.import-head-button {
+  display: grid;
+  width: 100%;
+  min-height: 48px;
+  align-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.import-head-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.import-head-button > .import-left {
+  font-size: 12px;
+}
+.import-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.import-result > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.import-result > svg {
+  flex: none;
+}
+.import-result b {
+  font-weight: 600;
+}
+.import-result.is-error {
+  color: var(--signal-redline-text);
+}
+.import-grid td.is-why {
+  white-space: normal;
+}
+.import-grid td.is-why .import-result > span {
+  display: -webkit-box;
+  color: var(--text-primary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.import-none {
+  padding: var(--space-lg) 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.import-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-md);
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 16px;
+  overflow-x: auto;
+  border-block-start: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.import-foot > * {
+  flex: none;
+}
+.import-foot > [role="status"] {
+  margin-inline-start: auto;
+}
+.import-foot .hum-btn {
+  height: 32px;
+}
+.import-filters {
+  display: flex;
+  gap: 2px;
+}
+.import-filters button {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.import-filters button > span {
+  font-variant-numeric: tabular-nums;
+}
+.import-filters button[aria-pressed="true"] {
+  background: var(--signal-focus-bg);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.import-question {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 70px;
+  inset-inline-start: min(168px, calc(100% - 440px));
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 424px;
+  max-height: calc(100% - 86px);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-float);
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-question > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-lg) var(--space-sm);
+}
+.import-question h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.import-question-body {
+  display: grid;
+  gap: var(--space-lg);
+  min-height: 0;
+  padding: 0 var(--space-lg) var(--space-lg);
+  overflow-y: auto;
+}
+.import-question-body > p {
+  color: var(--text-secondary);
+}
+.import-question > footer {
+  padding: var(--space-md) var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.import-choice {
+  display: grid;
+  gap: 2px;
+}
+.import-choice > .import-file {
+  color: var(--text-primary);
+}
+.import-choice > span:not(:first-child) {
+  color: var(--text-secondary);
+}
+.import-question > footer > .import-unclear {
+  margin-block-end: var(--space-sm);
+  color: var(--signal-amber-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-decide {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 16px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 384px;
+  max-height: min(600px, 70dvh);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-float);
+  font-size: 13px;
+}
+.import-decide ul {
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-unit);
+  overflow-y: auto;
+  list-style: none;
+}
+.import-decide li > button {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.import-decide li > button, .import-filters button):hover {
+    background: var(--bg-tray);
+  }
+}
+.import-decide footer {
+  padding: var(--space-md);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.import-dialog {
+  display: grid;
+  gap: var(--space-md);
+  font-size: 13px;
+  line-height: 18px;
+}
+.at-dialog-body:has(> .import-dialog:empty) {
+  display: none;
+}
+
+/* It holds the words only a screen reader gets, like `.settings-page`. */
+.import-narrow {
+  position: relative;
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--space-lg);
+  min-height: 0;
+  padding: var(--space-lg);
+  overflow-y: auto;
+  scroll-padding-block-end: 120px;
+}
+.import-narrow > * {
+  min-width: 0;
+}
+.import-narrow .import-whole {
+  padding: 0;
+}
+.import-narrow .form-panel {
+  margin: 0;
+}
+.import-facts {
+  display: grid;
+  margin: var(--space-md) 0 0;
+}
+.import-facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  min-height: 44px;
+  border-block-end: 1px solid var(--border-hairline);
+}
+.import-facts dd {
+  display: flex;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.import-facts button {
+  text-align: end;
+}
+.import-columns,
+.import-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-columns {
+  gap: var(--space-lg);
+  margin-block-end: var(--space-lg);
+}
+.import-columns > li {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.import-records {
+  display: grid;
+  gap: var(--space-md);
+}
+.import-list > li {
+  display: grid;
+  gap: 2px;
+  padding-block: var(--space-md);
+  border-block-end: 1px solid var(--border-hairline);
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-list-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.import-list .import-result > span {
+  overflow: visible;
+}
+.import-list .is-error > span {
+  color: var(--text-primary);
+}
+.import-columns .import-head-button {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+.import-narrow-foot {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: calc(-1 * var(--space-lg));
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0 calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg));
+  padding: var(--space-md) var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+}
+@media (max-height: 599px) {
+  .import-narrow-foot {
+    position: static;
+  }
+}
+.import-narrow .import-question {
+  position: static;
+  width: 100%;
+  max-height: none;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.import-narrow .import-question > :is(header, div, footer) {
+  padding-inline: 0;
+}
+.import-narrow .hum-btn {
+  min-height: 44px;
+}

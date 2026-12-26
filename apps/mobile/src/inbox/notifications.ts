@@ -37,7 +37,7 @@ export type NotificationIcon =
   | "approval"
   | "document-file"
   | "status-requested"
-  | "status-approved"
+  | "status-to-plan"
   | "status-planned"
   | "status-scheduled"
   | "status-started"
@@ -232,7 +232,7 @@ export function feedSections(
 
 const statusIcons: Partial<Record<WorkOrderStatus, NotificationIcon>> = {
   requested: "status-requested",
-  approved: "status-approved",
+  approved: "status-to-plan",
   planned: "status-planned",
   scheduled: "status-scheduled",
   in_progress: "status-started",

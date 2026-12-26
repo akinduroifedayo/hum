@@ -1991,6 +1991,10 @@ export const session = {
     "Set the site’s notification defaults",
   "session.roles.permissions.connectAgents.specLabel":
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
+  "session.roles.permissions.importRecords.specLabel":
+    "Import records and undo an import batch",
+  "session.roles.permissions.setUpApprovalRules.specLabel":
+    "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -2109,7 +2113,6 @@ export const session = {
   "session.work-order-documents.instructionRow.waiting":
     "v{number} waiting for approval",
   "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
-  "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
   "session.work-order-lifecycle.workOrderStatusLabels.to_plan": "To plan",
   "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
   "session.work-order-lifecycle.workOrderStatusLabels.scheduled": "Scheduled",

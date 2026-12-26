@@ -113,7 +113,8 @@ const CHANGES = `
       SELECT coalesce(max(id), 0) AS id FROM (
         SELECT a.id FROM audit_entry a
         WHERE a.table_name = r.tbl AND a.record_id = r.id
-          AND a.sync_txid <> pg_current_xact_id()
+          AND (a.sync_txid <> pg_current_xact_id()
+               OR a.sync_seq <= (SELECT base_seq FROM sync_epoch))
         ORDER BY a.id DESC LIMIT 1) other) others
     CROSS JOIN LATERAL (
       SELECT a.before_value FROM audit_entry a
