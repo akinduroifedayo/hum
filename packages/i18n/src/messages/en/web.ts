@@ -454,7 +454,9 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
   "web.agent-proposals-copy.proposalsCopy.introV2":
     "What agents and integrations want to change at {site}. Nothing is saved until a person confirms.",
-  "web.agent-proposals-copy.proposalsCopy.allAgents": "All agents",
+  "web.agent-proposals-copy.proposalsCopy.from": "Show proposals from",
+  "web.agent-proposals-copy.proposalsCopy.fromEveryone": "From: everyone",
+  "web.agent-proposals-copy.proposalsCopy.fromProgram": "From: {agent}",
   "web.agent-proposals-copy.proposalsCopy.newChip": "New",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrder": "New work order",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrderAt":
@@ -524,6 +526,23 @@ export const web = {
     "This is the priority saved.",
   "web.agent-proposals-copy.proposalsCopy.offline":
     "No connection since {time}. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.",
+  "web.agent-proposals-copy.proposalsCopy.commentConfirmedToast":
+    "Confirmed {agent}’s comment on {code}",
+  "web.agent-proposals-copy.proposalsCopy.commentEditConfirmedToast":
+    "Confirmed {agent}’s edit to its comment on {code}",
+  "web.agent-proposals-copy.proposalsCopy.tells": "Tells",
+  "web.agent-proposals-copy.proposalsCopy.tellsYou":
+    "{names}, when you confirm",
+  "web.agent-proposals-copy.proposalsCopy.tellsOnce":
+    "{names}, once it’s confirmed",
+  "web.agent-proposals-copy.proposalsCopy.confirmUntil":
+    "Can be confirmed until {time}",
+  "web.agent-proposals-copy.proposalsCopy.editedComment":
+    "Edited before it was confirmed",
+  "web.agent-proposals-copy.proposalsCopy.commentTooLong":
+    "Use 4,000 characters or fewer.",
+  "web.agent-proposals-copy.proposalsCopy.mentionRefused":
+    "Someone this mentions can’t read the work order, so it can’t be posted.",
   "web.agent-proposals-copy.proposalsCopy.confirmedToast": {
     one: "Confirmed 1 change to {code}",
     other: "Confirmed {count} changes to {code}",
@@ -551,6 +570,31 @@ export const web = {
     "{name}: {agent}’s proposal isn’t here any more, so nothing was saved.",
   "web.agent-proposals-copy.proposalsCopy.lateUnsure":
     "{name}: The connection dropped, so Hum can’t tell if your choice on {agent}’s proposal was saved. Check the proposal.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedReading":
+    "Confirmed the reading for {meter} on {code}",
+  "web.agent-proposals-copy.proposalsCopy.meter": "Meter",
+  "web.agent-proposals-copy.proposalsCopy.lastReading": "Last reading",
+  "web.agent-proposals-copy.proposalsCopy.newReading": "New reading",
+  "web.agent-proposals-copy.proposalsCopy.ifFlagged":
+    "{flag}. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.ifFlaggedReader":
+    "{flag}. If it’s confirmed, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.returned.role":
+    "This was confirmed but not saved: whoever confirmed it can’t make this change here any more. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.flag":
+    "This was confirmed but not saved: something else changed on the meter first, and Hum now checks this reading differently. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.mention":
+    "This was confirmed but not posted: someone it mentions can’t read the work order any more. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.notSaved":
+    "This was confirmed but Hum couldn’t save it. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.role":
+    "{name}: {agent}’s proposal wasn’t saved. Your role can’t make this change here any more, so it’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.flag":
+    "{name}: {agent}’s reading wasn’t saved. Something else changed on the meter first, so it’s waiting again. Check it once more.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.mention":
+    "{name}: {agent}’s comment wasn’t posted. Someone it mentions can’t read the work order any more, so it’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.notSaved":
+    "{name}: Hum couldn’t save {agent}’s proposal, so it’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.undoRefused":
     "{name}: Hum couldn’t undo your choice on {agent}’s proposal. It has changed since, or isn’t here any more.",
   "web.agent-proposals-copy.proposalsCopy.undoTooLate":
@@ -5738,6 +5782,7 @@ export const web = {
     one: "{count} update",
     other: "{count} updates",
   },
+  "web.notifications.programMentioned": "{program} mentioned you on {code}",
   "web.notifications.who": "{name}, {role}",
   "web.notifications.unread": "Unread",
   "web.notifications.everyDevice": "Reading one marks it read on every device",
@@ -5821,6 +5866,7 @@ export const web = {
   "web.meters.scanned": "Scanned",
   "web.meters.route": "Route checkpoint",
   "web.meters.sensor": "Sensor",
+  "web.meters.api": "API",
   "web.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
   "web.meters.voidBy": "Void · {name}: {reason}",
   "web.meters.voidReading": "Void reading…",
@@ -5856,6 +5902,8 @@ export const web = {
   "web.meters.cancel": "Cancel",
   "web.meters.close": "Close",
   "web.meters.dismissCheck": "Not now",
+  "web.meters.acceptedBy": "Accepted by {name}",
+  "web.meters.editedBy": "Edited and confirmed by {name}",
   "web.meters.numberError": "Use numbers only, like 14,298.",
   "web.meters.recordFailed":
     "Couldn’t save. Nothing was saved, and what you typed is still here. Try Save again.",
@@ -9706,6 +9754,63 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
+  "web.import.filesHelp":
+    "Bring in assets and locations from CSV and Excel files",
+  "web.import.dropFiles": "Drop CSV or Excel files here",
+  "web.import.filesBody":
+    "Bring in assets and locations together. Up to 5 MB and 2,000 data rows across all files.",
+  "web.import.chooseFiles": "Choose files",
+  "web.import.nextFiles": "Import the next files",
+  "web.import.otherFiles": "Choose other files",
+  "web.import.localRead":
+    "Hum reads these files on your server. You match the columns by hand.",
+  "web.import.dependencies":
+    "An asset can use a location in these files or one already in Hum. Excel error cells and formulas without a saved result appear blank.",
+  "web.import.filesOffline": "Connect to read your files and check the import.",
+  "web.import.file.no_header":
+    "Move the column names into the first ten rows and try again.",
+  "web.import.file.workbook_limit":
+    "Hum ran out of time or memory reading this workbook. Save the data sheets as CSV and try again.",
+  "web.import.file.xls": "Save this file as .xlsx or CSV and choose it again.",
+  "web.import.file.sheet":
+    "Hum couldn’t read this sheet. Save it as CSV and try again.",
+  "web.import.file.workbook":
+    "Hum couldn’t read this workbook. A chart on its own sheet can cause this. Save the data sheets as CSV and try again.",
+  "web.import.file.duplicate_file":
+    "Two files have the same name. Rename one and try again.",
+  "web.import.setBytes": "Choose files that total 5 MB or less.",
+  "web.import.setRows": "Choose up to 2,000 data rows across all files.",
+  "web.import.fileChoice":
+    "Choose one kind first. You can add another kind for other columns.",
+  "web.import.addKind": "Add another kind",
+  "web.import.notThis": "Not this?",
+  "web.import.header": "Column names in row {row}",
+  "web.import.headerAsk": "Which row holds the column names in {file}?",
+  "web.import.above": {
+    one: "{n} row above it left alone",
+    other: "{n} rows above it left alone",
+  },
+  "web.import.confirmRow": "Confirm row {row}",
+  "web.import.omit": "Leave this sheet out",
+  "web.import.excluded": "Left out of this import",
+  "web.import.source": "File or sheet",
+  "web.import.total": "Total",
+  "web.import.setAction": {
+    one: "Import {n} record",
+    other: "Import {n} records",
+  },
+  "web.import.setConfirm": {
+    one: "Import {n} record into {site}?",
+    other: "Import {n} records into {site}?",
+  },
+  "web.import.setReady": {
+    one: "{n} new record comes in.",
+    other: "{n} new records come in.",
+  },
+  "web.import.setDone": {
+    one: "Imported {n} record into {site}.",
+    other: "Imported {n} records into {site}.",
+  },
   "web.import.title": "Import",
   "web.import.scope":
     "Records go into {site}, and nothing is saved until you confirm.",
@@ -9781,6 +9886,30 @@ export const web = {
   "web.import.onImport": "On import",
   "web.import.result.new": "New",
   "web.import.result.no_change": "No change",
+  "web.import.result.left_out": "Left out",
+  "web.import.filter.left_out": "Left out",
+  "web.import.none.left_out": "No records left out.",
+  "web.import.sumWords.left_out": "left out",
+  "web.import.reason.left_out": "You chose to leave these records out.",
+  "web.import.kindColumn": "What each row is",
+  "web.import.kindQuestion": "What does each value in {column} mean?",
+  "web.import.kindExplanation":
+    "Choose what to import for each value. Each record belongs to one kind.",
+  "web.import.unsupported":
+    "Hum can’t import {value} yet. Leave these records out.",
+  "web.import.skipRecords": "Leave these records out",
+  "web.import.inFile": "In the file",
+  "web.import.choose": "Choose",
+  "web.import.editKinds": "Edit kinds",
+  "web.import.place": "Place assets",
+  "web.import.placeQuestion": "Where are these assets?",
+  "web.import.placeBody":
+    "Choose a location for each asset you want to import. An asset without a location stays in Errors.",
+  "web.import.clearPlaces": "Clear placements",
+  "web.import.confirmRecords": {
+    one: "Confirm for {n} record",
+    other: "Confirm for {n} records",
+  },
   "web.import.result.skipped": "Skipped",
   "web.import.result.error": "Error",
   "web.import.filter.all": "All",
@@ -9882,6 +10011,9 @@ export const web = {
     one: "Import {n} asset into {site}?",
     other: "Import {n} assets into {site}?",
   },
+  "web.import.undo.fromFiles": "From {n} files. Nobody is notified.",
+  "web.import.missingIdentifier":
+    "{file} needs a column that identifies each record",
   "web.import.dialogIntro": "From {file}. Nobody is notified.",
   "web.import.dialogErrors": {
     one: "{n} record with an error stays out. Its row and reason stay in the report.",
@@ -9930,8 +10062,8 @@ export const web = {
     "Hum can’t read its letters. Save it as CSV UTF-8, then choose it again.",
   "web.import.file.too_large":
     "It’s over 5 MB. Split it, then import each part.",
-  "web.import.file.too_many_rows":
-    "It holds more than 2,000 records. Split it, then import each part.",
+  "web.import.file.over_rows":
+    "It has more than 2,001 filled rows, counting titles and column names. Take out any titles, or split it and import each part.",
   "web.import.file.too_many_columns":
     "It has more than 200 columns. Take out the ones you don’t need.",
   "web.import.file.bad_quote":
@@ -9939,6 +10071,8 @@ export const web = {
   "web.import.file.several": "Choose one file at a time.",
   "web.import.file.unreadable":
     "The browser couldn’t open it. Choose it again.",
+  "web.import.needsSourceId":
+    "Choose a column that identifies each record so Hum can tell which ones are in another file or already here.",
   "web.import.needsId.location":
     "Locations came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.needsId.asset":
@@ -9977,6 +10111,135 @@ export const web = {
   "web.import.reason.differs": "Hum’s stays: {differences}.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.undo.action": "Undo {name}",
+  "web.import.undo.first": "Undo {name} first",
+  "web.import.undo.title": "Undo {name}?",
+  "web.import.undo.checking": "Checking",
+  "web.import.undo.undoing": "Undoing",
+  "web.import.undo.keep": "Keep it",
+  "web.import.undo.close": "Close",
+  "web.import.undo.note":
+    "Hum is undoing it. If anything fails, it all stays in.",
+  "web.import.undo.goes.location": {
+    one: "{n} location goes, with any change made to it since.",
+    other: "{n} locations go, with any changes made to them since.",
+  },
+  "web.import.undo.goes.asset": {
+    one: "{n} asset goes, with any change made to it since.",
+    other: "{n} assets go, with any changes made to them since.",
+  },
+  "web.import.undo.retired": {
+    one: "{n} Retired asset stays, so its history isn’t lost.",
+    other: "{n} Retired assets stay, so their history isn’t lost.",
+  },
+  "web.import.undo.locationsStay": {
+    one: "{n} location stays, because a Retired asset sits under it.",
+    other: "{n} locations stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.on.mixed": {
+    one: "On {n} imported record",
+    other: "On {n} imported records",
+  },
+  "web.import.undo.fix.mixed":
+    "Move or remove what depends on these assets and locations, then try again.",
+  "web.import.undo.linked": {
+    one: "{n} asset stays, because a Retired asset sits under it.",
+    other: "{n} assets stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.hidden": "What stays is hidden from everyday lists.",
+  "web.import.undo.changedBody": "Here is what undoing it does now.",
+  "web.import.undo.lost":
+    "Hum didn’t answer, so it may or may not be undone. Try again: it can’t be undone twice.",
+  "web.import.undo.checkFailed":
+    "Hum couldn’t check what depends on {name}. Nothing has changed.",
+  "web.import.undo.blocked": "{name} can’t be undone",
+  "web.import.undo.blockedIntro": "These were made since and depend on it.",
+  "web.import.undo.on.location": {
+    one: "On {n} imported location",
+    other: "On {n} imported locations",
+  },
+  "web.import.undo.on.asset": {
+    one: "On {n} imported asset",
+    other: "On {n} imported assets",
+  },
+  "web.import.undo.made.work_order": {
+    one: "{n} work order",
+    other: "{n} work orders",
+  },
+  "web.import.undo.made.pm": {
+    one: "{n} PM",
+    other: "{n} PMs",
+  },
+  "web.import.undo.made.asset": {
+    one: "{n} asset",
+    other: "{n} assets",
+  },
+  "web.import.undo.made.location": {
+    one: "{n} location",
+    other: "{n} locations",
+  },
+  "web.import.undo.made.request": {
+    one: "{n} request",
+    other: "{n} requests",
+  },
+  "web.import.undo.made.equipment_flag": {
+    one: "{n} equipment flag",
+    other: "{n} equipment flags",
+  },
+  "web.import.undo.made.document": {
+    one: "{n} document",
+    other: "{n} documents",
+  },
+  "web.import.undo.made.meter": {
+    one: "{n} meter",
+    other: "{n} meters",
+  },
+  "web.import.undo.made.asset_downtime": {
+    one: "{n} downtime record",
+    other: "{n} downtime records",
+  },
+  "web.import.undo.made.comment": {
+    one: "{n} comment",
+    other: "{n} comments",
+  },
+  "web.import.undo.made.asset_part": {
+    one: "{n} spare part listed",
+    other: "{n} spare parts listed",
+  },
+  "web.import.undo.made.part_movement": {
+    one: "{n} part movement",
+    other: "{n} part movements",
+  },
+  "web.import.undo.made.pm_ai_draft": {
+    one: "{n} PM draft",
+    other: "{n} PM drafts",
+  },
+  "web.import.undo.made.agent_proposal": {
+    one: "{n} agent proposal waiting",
+    other: "{n} agent proposals waiting",
+  },
+  "web.import.undo.made.approval_rule": {
+    one: "{n} approval rule",
+    other: "{n} approval rules",
+  },
+  "web.import.undo.more": {
+    one: "And {n} more",
+    other: "And {n} more",
+  },
+  "web.import.undo.fix.location":
+    "Nothing has changed. To fix a mistake, open the location and change it there.",
+  "web.import.undo.fix.asset":
+    "Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.",
+  "web.import.undo.done": "{name} is undone.",
+  "web.import.undo.toast": "{name} is undone",
+  "web.import.undo.by": "Undone by {who} · {when}",
+  "web.import.undo.importedBy": "Imported by {who} · {when}",
+  "web.import.undo.gone": "Everything it brought in is gone from {site}.",
+  "web.import.undo.kept": "Still in {site}, hidden from everyday lists",
+  "web.import.undo.why.retired": "Retired",
+  "web.import.undo.why.linked": "A Retired asset sits under it",
+  "web.import.reason.kept_undone":
+    "Hum kept {value} when its import was undone, so it can’t come in again.",
   "web.import.blank": "blank",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",

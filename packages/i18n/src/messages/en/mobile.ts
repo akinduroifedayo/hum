@@ -3,6 +3,40 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.similar.title": "Similar past fixes",
+  "mobile.similar.cause": "Cause",
+  "mobile.similar.remedy": "Remedy",
+  "mobile.similar.parts": "Parts",
+  "mobile.similar.partUnknown": "Part name unavailable",
+  "mobile.similar.part": "{quantity} × {name}",
+  "mobile.similar.time": "Time",
+  "mobile.similar.same": "{asset}, same type",
+  "mobile.similar.here": "This {type}",
+  "mobile.similar.asset": "asset",
+  "mobile.similar.location": "location",
+  "mobile.similar.context": "For {code}, {place}",
+  "mobile.similar.typed": "{type} {code}",
+  "mobile.similar.notes": "Closed without notes",
+  "mobile.similar.empty": "None yet",
+  "mobile.similar.none": "No similar work finished yet",
+  "mobile.similar.noneHere": "Nothing complete or closed here yet.",
+  "mobile.similar.noneType":
+    "Nothing complete or closed on this {type}, or on another of its type at this site.",
+  "mobile.similar.loading": "Looking for similar work",
+  "mobile.similar.failed": "Couldn’t look for similar work",
+  "mobile.similar.retry": "Try again",
+  "mobile.similar.waiting": "Waiting to send",
+  "mobile.similar.waitingHeld":
+    "Showing earlier work on this {type} that this phone holds. Hum looks further once this work order has synced.",
+  "mobile.similar.waitingEmpty":
+    "No earlier work on this {type} is on this phone. Hum looks again once this work order has synced.",
+  "mobile.similar.offline": "No signal",
+  "mobile.similar.held":
+    "Showing earlier work on this {type} that this phone holds. Work on others like it needs a connection.",
+  "mobile.similar.local":
+    "Showing earlier work on this {type} that this phone holds.",
+  "mobile.similar.missing":
+    "No earlier work on this {type} is on this phone. Hum looks again when you’re back.",
   "mobile.ask.hint": "Asks about the page you are on.",
   "mobile.ask.restore": "Return to {scope}",
   "mobile.ask.restoreHidden": "Return to your conversation",
@@ -972,6 +1006,8 @@ export const mobile = {
     "Not moved: an asset can’t go inside one of its own child assets.",
   "mobile.assets.copy.assetRefusal.13":
     "Hum couldn’t save this asset change as it was entered.",
+  "mobile.assets.copy.assetRefusal.gone":
+    "This asset is no longer available at this site.",
   "mobile.assets.copy.lifecycleCopy.actions": "Asset actions",
   "mobile.assets.copy.lifecycleCopy.edit": "Edit asset",
   "mobile.assets.copy.lifecycleCopy.changeState": "Change state",
@@ -1060,6 +1096,8 @@ export const mobile = {
   "mobile.assets.copy.lifecycleCopy.movedOut": "Moved out",
   "mobile.assets.copy.lifecycleCopy.movedOutRow":
     "→ {to} · {when} · {who} · Shows until {until}",
+  "mobile.assets.copy.lifecycleCopy.movedOutRow.2":
+    "{when} · {who} · Shows until {until}",
   "mobile.assets.copy.lifecycleCopy.movedOutNote":
     "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
   "mobile.assets.copy.lifecycleCopy.details": "Details",
@@ -2087,6 +2125,8 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedReason.3":
     "Your role doesn’t allow settling this conflict.",
   "mobile.inbox.copy.notAppliedReason.4": "Hum couldn’t apply this choice.",
+  "mobile.inbox.copy.notAppliedReason.gone":
+    "This record is no longer available at this site.",
   "mobile.inbox.copy.settledFirstTitle": "Someone",
   "mobile.inbox.copy.settledFirstTitle.2": "{value} settled this first",
   "mobile.inbox.copy.settledFirstBody.who": "Someone",
@@ -4699,6 +4739,7 @@ export const mobile = {
   "mobile.meters.scannedAt": "Scanned {time}",
   "mobile.meters.route": "Route checkpoint",
   "mobile.meters.sensor": "Sensor",
+  "mobile.meters.api": "API",
   "mobile.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
   "mobile.meters.voidBy": "Void · {name}: {reason}",
   "mobile.meters.voidReading": "Void reading…",

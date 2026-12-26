@@ -3,7 +3,7 @@
  "info": {
   "title": "Hum API",
   "version": "1",
-  "description": "## The promise\n\nThis is version 1 of Hum's API.\n\n- **Additions come at any time.** A new call, a new optional value, a new field in an answer, a new error code or a new event needs no notice. Write your program so that something it doesn't know is no surprise.\n- **Nothing is removed or changed without 90 days' notice** and an entry in the changelog.\n- Event names, and the format of webhook deliveries once Hum sends them, are under the same promise.\n\n## Version\n\nResponses to calls that use an API key carry `X-Hum-Api-Version: 1`, including refusals. Over MCP, the server's own version is also `1`. The public health and reference pages are served before the key is read.\n\n## Keys\n\nAn Admin adds an agent under Manage, then Agents, on the web, and gives it a key, which Hum shows once. An agent here is any outside program: an AI assistant, or an integration that isn't AI. Send the key with every call:\n\n```sh\ncurl -H \"Authorization: Bearer $HUM_AGENT_KEY\" https://<your hum>/api/sites\n```\n\nA key has no end date. An Admin can revoke it at any time, and its next call is refused. Keep it out of code and links: whoever holds it can do all that the agent may.\n\n## Roles\n\nAn agent holds roles at its sites, the same roles people hold, and its key can never do more than they allow. Each call names the roles that may make it. A record the agent's roles can't read answers 404 `not_found`, as if it weren't there. Some things a person always does, whatever the role, such as deciding a proposal or approving a safety procedure: those calls answer 403 `person_only`. A write that agents can't make yet answers 403 `not_yet_for_agents`.\n\n## Proposals and direct writes\n\nA change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.\n\nAn Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. A new work order, a work order's title or description, and approving a request always wait for a person.\n\nAn Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.\n\n## Safe repeats\n\nEvery write needs your own request ID: 1 to 128 visible ASCII characters with no spaces, such as a new UUID. Send it as `X-Hum-Request-Id`, or as `call_id` in an MCP tool call. Hum refuses a write without one.\n\n- **No answer came back?** Send the same request with the same ID. You get the first answer, and Hum makes no second change, even if both arrive at once.\n- **Changed anything in the request?** Use a new ID. The same ID with other content is refused with `request_id_reused`.\n- **Refused with 400, 409 or 422?** That answer is remembered too, so use a new ID once you have fixed the cause. Other refusals are judged again each time.\n- Hum remembers an ID for **24 hours**, then forgets it, normally within the next hour. After that the same ID makes a new change.\n- IDs belong to the agent, so any of its keys, over the API or MCP, can finish a retry.\n- Before it repeats an answer, Hum checks that the agent may still have it. An agent that lost its site, role or grant, or was made read-only, gets that refusal instead.\n\nA small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a copy. `POST /api/sync/pull` changes nothing and needs no ID.\n\n## Pages\n\nA list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.\n\n- Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.\n- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Six lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.\n- When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.\n\n## Errors\n\nAn API key refusal has `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. A public link used without a key can have just `error`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. MCP's own protocol errors keep JSON-RPC's shape.\n\n## Slow down\n\nEach key may make 120 calls a minute, over the API and MCP together, unless whoever runs this Hum set another number (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.\n\n## Audit trail sources\n\nAn audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.\n\n## MCP\n\n`POST /api/mcp` is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in `call_id`.\n\n## Events and webhooks\n\nHum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them."
+  "description": "## The promise\n\nThis is version 1 of Hum's API.\n\n- **Additions come at any time.** A new call, a new optional value, a new field in an answer, a new error code or a new event needs no notice. Write your program so that something it doesn't know is no surprise.\n- **Nothing is removed or changed without 90 days' notice** and an entry in the changelog.\n- Event names, and the format of webhook deliveries once Hum sends them, are under the same promise.\n\n## Version\n\nResponses to calls that use an API key carry `X-Hum-Api-Version: 1`, including refusals. Over MCP, the server's own version is also `1`. The public health and reference pages are served before the key is read.\n\n## Keys\n\nAn Admin adds an agent under Manage, then Agents, on the web, and gives it a key, which Hum shows once. An agent here is any outside program: an AI assistant, or an integration that isn't AI. Send the key with every call:\n\n```sh\ncurl -H \"Authorization: Bearer $HUM_AGENT_KEY\" https://<your hum>/api/sites\n```\n\nA key has no end date. An Admin can revoke it at any time, and its next call is refused. Keep it out of code and links: whoever holds it can do all that the agent may.\n\n## Roles\n\nAn agent holds roles at its sites, the same roles people hold, and its key can never do more than they allow. Each call names the roles that may make it. A record the agent's roles can't read answers 404 `not_found`, as if it weren't there. Some things a person always does, whatever the role, such as deciding a proposal or approving a safety procedure: those calls answer 403 `person_only`. A write that agents can't make yet answers 403 `not_yet_for_agents`.\n\n## Proposals and direct writes\n\nA change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.\n\nAn Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. No grant covers a kind of change added later: an Admin turns that one on by itself. A new work order, a work order's title or description, and approving a request always wait for a person.\n\nAn Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.\n\n## Safe repeats\n\nEvery write needs your own request ID: 1 to 128 visible ASCII characters with no spaces, such as a new UUID. Send it as `X-Hum-Request-Id`, or as `call_id` in an MCP tool call. Hum refuses a write without one.\n\n- **No answer came back?** Send the same request with the same ID. You get the first answer, and Hum makes no second change, even if both arrive at once.\n- **Changed anything in the request?** Use a new ID. The same ID with other content is refused with `request_id_reused`.\n- **Refused with 400, 409 or 422?** That answer is remembered too, so use a new ID once you have fixed the cause. Other refusals are judged again each time.\n- Hum remembers an ID for **24 hours**, then forgets it, normally within the next hour. After that the same ID makes a new change.\n- IDs belong to the agent, so any of its keys, over the API or MCP, can finish a retry.\n- Before it repeats an answer, Hum checks that the agent may still have it. An agent that lost its site, role or grant, or was made read-only, gets that refusal instead.\n\nA small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a copy. `POST /api/sync/pull` changes nothing and needs no ID.\n\n## Pages\n\nA list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.\n\n- Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.\n- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Six lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.\n- When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.\n\n## Errors\n\nAn API key refusal has `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. A public link used without a key can have just `error`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. MCP's own protocol errors keep JSON-RPC's shape.\n\n## Slow down\n\nEach key may make 120 calls a minute, over the API and MCP together, unless whoever runs this Hum set another number (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.\n\n## Audit trail sources\n\nAn audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.\n\n## MCP\n\n`POST /api/mcp` is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in `call_id`.\n\n## Events and webhooks\n\nHum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them."
  },
  "servers": [
   {
@@ -8593,7 +8593,7 @@
       ]
      },
      "409": {
-      "description": "`asset_location_missing`: The asset’s location doesn’t exist.\n\n`asset_location_other_site`: The asset’s location is at another site.\n\n`asset_parent_missing`: The parent asset doesn’t exist.\n\n`asset_parent_other_site`: The parent asset is at another site.\n\n`asset_parent_other_location`: The parent asset is at another location.\n\n`asset_parent_retired`: The parent asset is retired.\n\n`asset_retired`: This asset is retired, so it takes no changes.\n\n`asset_type_archived`: That asset type is archived.\n\n`asset_type_other_organisation`: That asset type doesn’t exist.\n\n`asset_value_unknown_field`: The asset type has no such field.\n\n`asset_value_field_removed`: That field was removed from the asset type.\n\n`asset_value_invalid`: A field value doesn’t fit its field.\n\n`code_taken`: Another record already has that code.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "description": "`asset_retired`: This asset is retired, so it takes no changes.\n\n`asset_location_missing`: The asset’s location doesn’t exist.\n\n`asset_location_other_site`: The asset’s location is at another site.\n\n`asset_parent_missing`: The parent asset doesn’t exist.\n\n`asset_parent_other_site`: The parent asset is at another site.\n\n`asset_parent_other_location`: The parent asset is at another location.\n\n`asset_parent_retired`: The parent asset is retired.\n\n`asset_type_archived`: That asset type is archived.\n\n`asset_type_other_organisation`: That asset type doesn’t exist.\n\n`asset_value_unknown_field`: The asset type has no such field.\n\n`asset_value_field_removed`: That field was removed from the asset type.\n\n`asset_value_invalid`: A field value doesn’t fit its field.\n\n`code_taken`: Another record already has that code.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
        "application/json": {
         "schema": {
@@ -8607,6 +8607,9 @@
        }
       },
       "x-hum-errors": [
+       {
+        "code": "asset_retired"
+       },
        {
         "code": "asset_location_missing"
        },
@@ -8624,9 +8627,6 @@
        },
        {
         "code": "asset_parent_retired"
-       },
-       {
-        "code": "asset_retired"
        },
        {
         "code": "asset_type_archived"
@@ -10569,6 +10569,19 @@
              "items": {
               "type": "object",
               "properties": {
+               "source": {
+                "type": "string"
+               },
+               "program": {
+                "anyOf": [
+                 {
+                  "type": "null"
+                 },
+                 {
+                  "$ref": "#/components/schemas/ReadingProgram"
+                 }
+                ]
+               },
                "late_reason": {
                 "type": [
                  "string",
@@ -10595,9 +10608,6 @@
                },
                "value": {
                 "type": "number"
-               },
-               "source": {
-                "type": "string"
                },
                "recorded_at": {
                 "type": "string",
@@ -10651,11 +10661,12 @@
                }
               },
               "required": [
+               "source",
+               "program",
                "late_reason",
                "sync_seq",
                "id",
                "value",
-               "source",
                "recorded_at",
                "created_by",
                "actor_name",
@@ -10902,6 +10913,346 @@
     },
     "x-hum-mcp-tools": [
      "get_meter"
+    ]
+   }
+  },
+  "/api/sites/{siteId}/meters/{id}/readings": {
+   "post": {
+    "operationId": "post-api-sites-siteid-meters-id-readings",
+    "tags": [
+     "Assets"
+    ],
+    "summary": "Record a meter reading.",
+    "description": "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. Any other field, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The meter's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "value": {
+          "type": "number",
+          "description": "What the meter showed, in the meter's own unit."
+         },
+         "recorded_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was read, with its time zone."
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "value",
+         "recorded_at",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`meter_input_invalid`: Send only a number in value, and the date, time and time zone it was read in recorded_at.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "meter_input_invalid"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`asset_retired`: This asset is retired, so it takes no changes.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "asset_retired"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "recordMeterReading"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Supervisor"
+     ],
+     "words": "“Record a meter reading”: Technician, Team lead, Planner or Supervisor.",
+     "grants": [
+      "recordMeterReading"
+     ],
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Record meter readings” grant."
+    },
+    "x-hum-mcp-tools": [
+     "propose_meter_reading"
     ]
    }
   },
@@ -14368,6 +14719,977 @@
     ]
    }
   },
+  "/api/work-orders/{id}/comments": {
+   "post": {
+    "operationId": "post-api-work-orders-id-comments",
+    "tags": [
+     "Comments"
+    ],
+    "summary": "Comment on a work order.",
+    "description": "The comment shows as this agent's own, even when a person edits its words before confirming. Each mention is a person or crew from `mentionable` in `GET /api/comments`, with `at` the place of its `@` in `body`, counted in UTF-16 units from 0. Hum refuses a mention of anyone else. It tells the people only once the comment is posted. Any other field, such as an author, a photo or a requester, is refused with `comment_input_invalid`. Once a proposal is confirmed, `comment_id` in `GET /api/agent-proposals/mine` is the comment's id.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The comment's text."
+         },
+         "mentions": {
+          "type": "array",
+          "description": "Optional people and crews to tell, from `mentionable` in list_comments for this work order. Naming anyone else is refused.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "person",
+              "crew"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            },
+            "label": {
+             "type": "string",
+             "description": "The name exactly as the text has it after the @."
+            },
+            "at": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Where that @ is in the text, counted in UTF-16 units from 0."
+            }
+           },
+           "required": [
+            "kind",
+            "id",
+            "label",
+            "at"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "body",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`comment_input_invalid`: Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "comment_input_invalid"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`mention_refused`: Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "mention_refused"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "commentOnRecords"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Comment on a record and mention people”: Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin.",
+     "grants": [
+      "commentOnWorkOrders"
+     ],
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Comment on work orders” grant."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_comment"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/comments/{commentId}": {
+   "patch": {
+    "operationId": "patch-api-work-orders-id-comments-commentid",
+    "tags": [
+     "Comments"
+    ],
+    "summary": "Edit this agent's own comment.",
+    "description": "An edit is taken for 15 minutes after the comment was posted. Without the grant, a person's confirm must also reach Hum in that time. After that the proposal closes, and `closed_reason` in `GET /api/agent-proposals/mine` says why.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "commentId",
+      "in": "path",
+      "required": true,
+      "description": "The comment's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The comment's text."
+         },
+         "mentions": {
+          "type": "array",
+          "description": "Optional people and crews to tell, from `mentionable` in list_comments for this work order. Naming anyone else is refused.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "person",
+              "crew"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            },
+            "label": {
+             "type": "string",
+             "description": "The name exactly as the text has it after the @."
+            },
+            "at": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "Where that @ is in the text, counted in UTF-16 units from 0."
+            }
+           },
+           "required": [
+            "kind",
+            "id",
+            "label",
+            "at"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "body",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`comment_input_invalid`: Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "comment_input_invalid"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`comment_not_author`: Only its author can edit or withdraw a comment.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "comment_not_author"
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`mention_refused`: Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.\n\n`comment_edit_window`: A comment can be edited for 15 minutes after it was posted. You can still withdraw it.\n\n`comment_withdrawn`: This comment was withdrawn, so it can’t change.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "mention_refused"
+       },
+       {
+        "code": "comment_edit_window"
+       },
+       {
+        "code": "comment_withdrawn"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "commentOnRecords"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Comment on a record and mention people”: Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin.",
+     "grants": [
+      "commentOnWorkOrders"
+     ],
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Comment on work orders” grant."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_comment_edit"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/comments/{commentId}/withdraw": {
+   "post": {
+    "operationId": "post-api-work-orders-id-comments-commentid-withdraw",
+    "tags": [
+     "Comments"
+    ],
+    "summary": "Withdraw this agent's own comment.",
+    "description": "It is done at once, at any time, and can't be undone. Send `{}` as the body. Any edit of the comment that still waits for a person closes.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "commentId",
+      "in": "path",
+      "required": true,
+      "description": "The comment's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "written": {
+           "$ref": "#/components/schemas/AgentWritten"
+          }
+         },
+         "required": [
+          "written"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`comment_not_author`: Only its author can edit or withdraw a comment.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "comment_not_author"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`comment_withdrawn`: This comment was withdrawn, so it can’t change.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "comment_withdrawn"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "commentOnRecords"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Comment on a record and mention people”: Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin.",
+     "write": "Needs no proposal and no grant."
+    },
+    "x-hum-mcp-tools": [
+     "withdraw_work_order_comment"
+    ]
+   }
+  },
   "/api/sites/{siteId}/pms": {
    "get": {
     "operationId": "get-api-sites-siteid-pms",
@@ -14708,6 +16030,12 @@
                  "number"
                 ]
                },
+               "meter_id": {
+                "type": [
+                 "null",
+                 "string"
+                ]
+               },
                "urgency": {
                 "type": "string",
                 "enum": [
@@ -14717,23 +16045,11 @@
                  "normal"
                 ]
                },
-               "meter_id": {
-                "type": [
-                 "null",
-                 "string"
-                ]
-               },
                "mode": {
                 "type": "string",
                 "enum": [
                  "fixed",
                  "floating"
-                ]
-               },
-               "meter_interval": {
-                "type": [
-                 "null",
-                 "number"
                 ]
                },
                "interval_days": {
@@ -14746,6 +16062,12 @@
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "meter_interval": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "start_reading": {
@@ -14810,12 +16132,12 @@
                "sub_type_id",
                "lead_days",
                "estimated_hours",
-               "urgency",
                "meter_id",
+               "urgency",
                "mode",
-               "meter_interval",
                "interval_days",
                "start_on",
+               "meter_interval",
                "start_reading",
                "meter_lead_percent",
                "default_crew_id",
@@ -15457,6 +16779,12 @@
                 "number"
                ]
               },
+              "meter_id": {
+               "type": [
+                "null",
+                "string"
+               ]
+              },
               "urgency": {
                "type": "string",
                "enum": [
@@ -15466,23 +16794,11 @@
                 "normal"
                ]
               },
-              "meter_id": {
-               "type": [
-                "null",
-                "string"
-               ]
-              },
               "mode": {
                "type": "string",
                "enum": [
                 "fixed",
                 "floating"
-               ]
-              },
-              "meter_interval": {
-               "type": [
-                "null",
-                "number"
                ]
               },
               "interval_days": {
@@ -15495,6 +16811,12 @@
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "meter_interval": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "start_reading": {
@@ -15557,12 +16879,12 @@
               "sub_type_id",
               "lead_days",
               "estimated_hours",
-              "urgency",
               "meter_id",
+              "urgency",
               "mode",
-              "meter_interval",
               "interval_days",
               "start_on",
+              "meter_interval",
               "start_reading",
               "meter_lead_percent",
               "default_crew_id",
@@ -18184,6 +19506,12 @@
                  "number"
                 ]
                },
+               "meter_id": {
+                "type": [
+                 "null",
+                 "string"
+                ]
+               },
                "urgency": {
                 "type": "string",
                 "enum": [
@@ -18193,23 +19521,11 @@
                  "normal"
                 ]
                },
-               "meter_id": {
-                "type": [
-                 "null",
-                 "string"
-                ]
-               },
                "mode": {
                 "type": "string",
                 "enum": [
                  "fixed",
                  "floating"
-                ]
-               },
-               "meter_interval": {
-                "type": [
-                 "null",
-                 "number"
                 ]
                },
                "interval_days": {
@@ -18222,6 +19538,12 @@
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "meter_interval": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "start_reading": {
@@ -18288,12 +19610,12 @@
                "sub_type_id",
                "lead_days",
                "estimated_hours",
-               "urgency",
                "meter_id",
+               "urgency",
                "mode",
-               "meter_interval",
                "interval_days",
                "start_on",
+               "meter_interval",
                "start_reading",
                "meter_lead_percent",
                "default_crew_id",
@@ -18935,6 +20257,12 @@
                 "number"
                ]
               },
+              "meter_id": {
+               "type": [
+                "null",
+                "string"
+               ]
+              },
               "urgency": {
                "type": "string",
                "enum": [
@@ -18944,23 +20272,11 @@
                 "normal"
                ]
               },
-              "meter_id": {
-               "type": [
-                "null",
-                "string"
-               ]
-              },
               "mode": {
                "type": "string",
                "enum": [
                 "fixed",
                 "floating"
-               ]
-              },
-              "meter_interval": {
-               "type": [
-                "null",
-                "number"
                ]
               },
               "interval_days": {
@@ -18973,6 +20289,12 @@
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "meter_interval": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "start_reading": {
@@ -19035,12 +20357,12 @@
               "sub_type_id",
               "lead_days",
               "estimated_hours",
-              "urgency",
               "meter_id",
+              "urgency",
               "mode",
-              "meter_interval",
               "interval_days",
               "start_on",
+              "meter_interval",
               "start_reading",
               "meter_lead_percent",
               "default_crew_id",
@@ -19749,19 +21071,19 @@
                 "paused": {
                  "type": "number"
                 },
-                "late": {
+                "switched_off": {
                  "type": "number"
                 },
                 "skipped": {
-                 "type": "number"
-                },
-                "switched_off": {
                  "type": "number"
                 },
                 "on_time": {
                  "type": "number"
                 },
                 "early": {
+                 "type": "number"
+                },
+                "late": {
                  "type": "number"
                 },
                 "overdue": {
@@ -19770,11 +21092,11 @@
                },
                "required": [
                 "paused",
-                "late",
-                "skipped",
                 "switched_off",
+                "skipped",
                 "on_time",
                 "early",
+                "late",
                 "overdue"
                ]
               },
@@ -19782,12 +21104,6 @@
                "description": "Each counted outcome over due, rounded on its own.",
                "type": "object",
                "properties": {
-                "late": {
-                 "type": [
-                  "null",
-                  "number"
-                 ]
-                },
                 "skipped": {
                  "type": [
                   "null",
@@ -19806,6 +21122,12 @@
                   "number"
                  ]
                 },
+                "late": {
+                 "type": [
+                  "null",
+                  "number"
+                 ]
+                },
                 "overdue": {
                  "type": [
                   "null",
@@ -19814,10 +21136,10 @@
                 }
                },
                "required": [
-                "late",
                 "skipped",
                 "on_time",
                 "early",
+                "late",
                 "overdue"
                ]
               },
@@ -19880,19 +21202,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "late": {
+                 "switched_off": {
                   "type": "number"
                  },
                  "skipped": {
-                  "type": "number"
-                 },
-                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
+                  "type": "number"
+                 },
+                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -19901,11 +21223,11 @@
                 },
                 "required": [
                  "paused",
-                 "late",
-                 "skipped",
                  "switched_off",
+                 "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -19913,12 +21235,6 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -19937,6 +21253,12 @@
                    "number"
                   ]
                  },
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -19945,10 +21267,10 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -19998,19 +21320,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "late": {
+                 "switched_off": {
                   "type": "number"
                  },
                  "skipped": {
-                  "type": "number"
-                 },
-                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
+                  "type": "number"
+                 },
+                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -20019,11 +21341,11 @@
                 },
                 "required": [
                  "paused",
-                 "late",
-                 "skipped",
                  "switched_off",
+                 "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -20031,12 +21353,6 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -20055,6 +21371,12 @@
                    "number"
                   ]
                  },
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -20063,10 +21385,10 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -20108,19 +21430,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "late": {
+                 "switched_off": {
                   "type": "number"
                  },
                  "skipped": {
-                  "type": "number"
-                 },
-                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
+                  "type": "number"
+                 },
+                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -20129,11 +21451,11 @@
                 },
                 "required": [
                  "paused",
-                 "late",
-                 "skipped",
                  "switched_off",
+                 "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -20141,12 +21463,6 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -20165,6 +21481,12 @@
                    "number"
                   ]
                  },
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -20173,10 +21495,10 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -20225,19 +21547,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "late": {
+                 "switched_off": {
                   "type": "number"
                  },
                  "skipped": {
-                  "type": "number"
-                 },
-                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
+                  "type": "number"
+                 },
+                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -20246,11 +21568,11 @@
                 },
                 "required": [
                  "paused",
-                 "late",
-                 "skipped",
                  "switched_off",
+                 "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -20258,12 +21580,6 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -20282,6 +21598,12 @@
                    "number"
                   ]
                  },
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -20290,10 +21612,10 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
                  "on_time",
                  "early",
+                 "late",
                  "overdue"
                 ]
                },
@@ -26997,16 +28319,7 @@
               "code": {
                "type": "string"
               },
-              "jobs": {
-               "type": "array",
-               "items": {
-                "$ref": "#/components/schemas/PurchaseJob"
-               }
-              },
-              "terms": {
-               "$ref": "#/components/schemas/SavedTerms"
-              },
-              "site_id": {
+              "id": {
                "type": "string"
               },
               "status": {
@@ -27017,7 +28330,16 @@
                 "rejected"
                ]
               },
-              "id": {
+              "jobs": {
+               "type": "array",
+               "items": {
+                "$ref": "#/components/schemas/PurchaseJob"
+               }
+              },
+              "terms": {
+               "$ref": "#/components/schemas/SavedTerms"
+              },
+              "site_id": {
                "type": "string"
               },
               "version": {
@@ -27287,10 +28609,10 @@
              },
              "required": [
               "code",
+              "id",
+              "status",
               "jobs",
               "site_id",
-              "status",
-              "id",
               "version",
               "part_id",
               "available_actions",
@@ -27778,16 +29100,7 @@
               "code": {
                "type": "string"
               },
-              "jobs": {
-               "type": "array",
-               "items": {
-                "$ref": "#/components/schemas/PurchaseJob"
-               }
-              },
-              "terms": {
-               "$ref": "#/components/schemas/SavedTerms"
-              },
-              "site_id": {
+              "id": {
                "type": "string"
               },
               "status": {
@@ -27798,7 +29111,16 @@
                 "rejected"
                ]
               },
-              "id": {
+              "jobs": {
+               "type": "array",
+               "items": {
+                "$ref": "#/components/schemas/PurchaseJob"
+               }
+              },
+              "terms": {
+               "$ref": "#/components/schemas/SavedTerms"
+              },
+              "site_id": {
                "type": "string"
               },
               "version": {
@@ -28068,10 +29390,10 @@
              },
              "required": [
               "code",
+              "id",
+              "status",
               "jobs",
               "site_id",
-              "status",
-              "id",
               "version",
               "part_id",
               "available_actions",
@@ -40191,6 +41513,12 @@
        "work_order_person_invalid",
        "work_order_lead_twice",
        "work_order_not_assigned",
+       "meter_input_invalid",
+       "comment_input_invalid",
+       "mention_refused",
+       "comment_not_author",
+       "comment_edit_window",
+       "comment_withdrawn",
        "request_decided",
        "request_reason_required",
        "request_work_order_missing",
@@ -40306,6 +41634,7 @@
         "asset_type_id",
         "assignee_ids",
         "code",
+        "comment",
         "crew_id",
         "decision",
         "description",
@@ -40316,10 +41645,12 @@
         "location_id",
         "make",
         "merge_into",
+        "meter_id",
         "model",
         "name",
         "parent_id",
         "priority",
+        "recorded_at",
         "requester_reason",
         "scheduled_day",
         "scheduled_shift_id",
@@ -40328,6 +41659,7 @@
         "state",
         "sub_type_id",
         "title",
+        "value",
         "work_type"
        ]
       }
@@ -40374,6 +41706,21 @@
       "type": [
        "null",
        "string"
+      ]
+     },
+     "closed_as": {
+      "type": "string",
+      "enum": [
+       "cancelled",
+       "closed",
+       "comment_changed",
+       "comment_edit_window",
+       "comment_withdrawn",
+       "mention_refused",
+       "not_saved",
+       "request_decided",
+       "retired",
+       "role_refused"
       ]
      }
     },
@@ -40611,10 +41958,12 @@
      "action": {
       "type": "string",
       "enum": [
+       "commentOnWorkOrders",
        "editAssetsAndLocations",
        "editWorkOrders",
        "overridePriority",
        "planWorkOrders",
+       "recordMeterReading",
        "triageRequests"
       ]
      },
@@ -40709,9 +42058,12 @@
        "asset_change",
        "asset_create",
        "change",
+       "comment",
+       "comment_edit",
        "create",
        "location_change",
        "location_create",
+       "meter_reading",
        "priority",
        "triage"
       ]
@@ -40763,6 +42115,13 @@
        "string"
       ]
      },
+     "comment_id": {
+      "description": "The comment an edit is of, or that a confirmed new one made.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
      "state": {
       "type": "string",
       "enum": [
@@ -40796,6 +42155,7 @@
           "asset_type_id",
           "assignee_ids",
           "code",
+          "comment",
           "crew_id",
           "decision",
           "description",
@@ -40806,10 +42166,12 @@
           "location_id",
           "make",
           "merge_into",
+          "meter_id",
           "model",
           "name",
           "parent_id",
           "priority",
+          "recorded_at",
           "requester_reason",
           "scheduled_day",
           "scheduled_shift_id",
@@ -40818,6 +42180,7 @@
           "state",
           "sub_type_id",
           "title",
+          "value",
           "work_type"
          ]
         },
@@ -41046,6 +42409,49 @@
      "key_revoked_at"
     ]
    },
+   "AgentProposalComment": {
+    "description": "What a comment proposal carries beside its row.",
+    "type": "object",
+    "properties": {
+     "mentions": {
+      "description": "The mentions in the words the row shows as proposed, or saved once confirmed.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CommentMention"
+      }
+     },
+     "now_mentions": {
+      "description": "The mentions in the words an edit replaces; null for a new comment.",
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "$ref": "#/components/schemas/CommentMention"
+      }
+     },
+     "tells": {
+      "description": "Who is told once it is confirmed: for an edit, only those it adds.",
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "confirm_until": {
+      "description": "Until when an edit can be confirmed; null for a new comment.",
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "mentions",
+     "now_mentions",
+     "tells",
+     "confirm_until"
+    ]
+   },
    "AgentProposalDecided": {
     "type": "object",
     "properties": {
@@ -41117,6 +42523,7 @@
         "asset_type_id",
         "assignee_ids",
         "code",
+        "comment",
         "crew_id",
         "decision",
         "description",
@@ -41127,10 +42534,12 @@
         "location_id",
         "make",
         "merge_into",
+        "meter_id",
         "model",
         "name",
         "parent_id",
         "priority",
+        "recorded_at",
         "requester_reason",
         "scheduled_day",
         "scheduled_shift_id",
@@ -41139,6 +42548,7 @@
         "state",
         "sub_type_id",
         "title",
+        "value",
         "work_type"
        ]
       }
@@ -41224,6 +42634,79 @@
      "asset",
      "location",
      "path"
+    ]
+   },
+   "AgentProposalReading": {
+    "description": "A proposed reading's meter, so a client runs the usual flag check on it.",
+    "type": "object",
+    "properties": {
+     "meter": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "unit": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "hours"
+        ]
+       },
+       "flag_multiple": {
+        "type": "number"
+       },
+       "recent_confirmed": {
+        "description": "Confirmed points from the 60 days before fetch, and always the last one. Every forecast and flag comes from `meterForecast` and `meterFlag` over these and the current time, never a fetch-time result.",
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/MeterPoint"
+        }
+       }
+      },
+      "required": [
+       "name",
+       "id",
+       "unit",
+       "kind",
+       "flag_multiple",
+       "recent_confirmed"
+      ]
+     },
+     "last": {
+      "description": "The newest confirmed reading; null when there is none.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "at": {
+        "type": "string"
+       },
+       "value": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "at",
+       "value"
+      ]
+     },
+     "changed": {
+      "description": "`last` isn't the one there was when the program proposed.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "meter",
+     "last",
+     "changed"
     ]
    },
    "AgentProposalRecord": {
@@ -41319,6 +42802,7 @@
        "asset_type_id",
        "assignee_ids",
        "code",
+       "comment",
        "crew_id",
        "decision",
        "description",
@@ -41329,10 +42813,12 @@
        "location_id",
        "make",
        "merge_into",
+       "meter_id",
        "model",
        "name",
        "parent_id",
        "priority",
+       "recorded_at",
        "requester_reason",
        "scheduled_day",
        "scheduled_shift_id",
@@ -41341,6 +42827,7 @@
        "state",
        "sub_type_id",
        "title",
+       "value",
        "work_type"
       ]
      },
@@ -41576,9 +43063,12 @@
        "asset_change",
        "asset_create",
        "change",
+       "comment",
+       "comment_edit",
        "create",
        "location_change",
        "location_create",
+       "meter_reading",
        "priority",
        "triage"
       ]
@@ -41734,8 +43224,14 @@
       "enum": [
        "cancelled",
        "closed",
+       "comment_changed",
+       "comment_edit_window",
+       "comment_withdrawn",
+       "mention_refused",
+       "not_saved",
        "request_decided",
        "retired",
+       "role_refused",
        null
       ]
      },
@@ -41766,6 +43262,28 @@
        {
         "$ref": "#/components/schemas/AgentProposalRequestDecision"
        }
+      ]
+     },
+     "reading": {
+      "description": "Only on a meter reading.",
+      "$ref": "#/components/schemas/AgentProposalReading"
+     },
+     "comment": {
+      "description": "Only on a comment or an edit of one.",
+      "$ref": "#/components/schemas/AgentProposalComment"
+     },
+     "returned_as": {
+      "description": "Set while it waits again after a confirm Hum couldn't finish.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "flag_changed",
+       "mention_refused",
+       "not_saved",
+       "role_refused",
+       null
       ]
      }
     },
@@ -41972,6 +43490,7 @@
         "asset_type_id",
         "assignee_ids",
         "code",
+        "comment",
         "crew_id",
         "decision",
         "description",
@@ -41982,10 +43501,12 @@
         "location_id",
         "make",
         "merge_into",
+        "meter_id",
         "model",
         "name",
         "parent_id",
         "priority",
+        "recorded_at",
         "requester_reason",
         "scheduled_day",
         "scheduled_shift_id",
@@ -41994,6 +43515,7 @@
         "state",
         "sub_type_id",
         "title",
+        "value",
         "work_type"
        ]
       }
@@ -42004,13 +43526,60 @@
       "items": {
        "type": "string",
        "enum": [
+        "commentOnWorkOrders",
         "editAssetsAndLocations",
         "editWorkOrders",
         "overridePriority",
         "planWorkOrders",
+        "recordMeterReading",
         "triageRequests"
        ]
       }
+     },
+     "reading": {
+      "description": "The reading a meter reading call saved on the record, and its flag.",
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "meter_id": {
+        "type": "string"
+       },
+       "flag": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "high_use",
+         "hours_per_day",
+         "lower",
+         null
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "meter_id",
+       "flag"
+      ]
+     },
+     "comment": {
+      "description": "The comment a comment, edit or withdrawal call wrote on the work order.",
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "withdrawn": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "id",
+       "withdrawn"
+      ]
      }
     },
     "required": [
@@ -44834,6 +46403,12 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "meter": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "person": {
       "type": "array",
       "items": {
@@ -44841,12 +46416,6 @@
       }
      },
      "asset_type": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/RuleChoice"
-      }
-     },
-     "meter": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
@@ -44877,9 +46446,9 @@
      "location",
      "crew",
      "lead",
+     "meter",
      "person",
      "asset_type",
-     "meter",
      "sub_type",
      "raised_by",
      "checklist_template"
@@ -45167,6 +46736,9 @@
        "string"
       ]
      },
+     "id": {
+      "type": "string"
+     },
      "status": {
       "type": "string",
       "enum": [
@@ -45180,9 +46752,6 @@
        "scheduled",
        "to_plan"
       ]
-     },
-     "id": {
-      "type": "string"
      },
      "estimated_hours": {
       "type": [
@@ -45212,8 +46781,8 @@
      "priority",
      "title",
      "code",
-     "status",
      "id",
+     "status",
      "estimated_hours",
      "scheduled_day",
      "scheduled_shift_id"
@@ -47184,6 +48753,34 @@
      "legend",
      "labels",
      "precision"
+    ]
+   },
+   "CommentMention": {
+    "description": "A mention in a body: a person or a crew who could read the record when the version reached Hum. `at` is the UTF-16 offset of `@label` in the body, so `body.slice(at, at + label.length + 1) === \"@\" + label`.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "crew",
+       "person"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "at": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "label",
+     "at"
     ]
    },
    "CompatiblePartView": {
@@ -50714,14 +52311,14 @@
       "items": {
        "type": "object",
        "properties": {
-        "work_order_id": {
-         "type": "string"
-        },
         "code": {
          "type": [
           "null",
           "string"
          ]
+        },
+        "work_order_id": {
+         "type": "string"
         },
         "on": {
          "type": [
@@ -50740,8 +52337,8 @@
         }
        },
        "required": [
-        "work_order_id",
         "code",
+        "work_order_id",
         "on",
         "value",
         "outside"
@@ -52175,6 +53772,37 @@
      "next_due_reading",
      "next_due_on",
      "state"
+    ]
+   },
+   "MeterPoint": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     },
+     "at": {
+      "type": "string"
+     },
+     "adjustment": {
+      "type": "number"
+     },
+     "reset": {
+      "description": "A rollover or replacement, not a reading.",
+      "type": "boolean"
+     },
+     "sync_seq": {
+      "description": "The server's insertion order, for points at the same device time.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "value",
+     "at",
+     "adjustment"
     ]
    },
    "NameplateLedger": {
@@ -56659,6 +58287,53 @@
      "marked_by_name",
      "marked_by_role",
      "marked_at"
+    ]
+   },
+   "ReadingProgram": {
+    "description": "The agent or integration a reading came from.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "agent",
+       "integration"
+      ]
+     },
+     "accepted": {
+      "description": "Who confirmed its proposal; null when it was recorded under a grant.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "by_name": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "edited": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "by_name",
+       "edited"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "accepted"
     ]
    },
    "ReadingTest": {
@@ -65804,7 +67479,8 @@
       "description": "A message to the person who sent the request."
      },
      "author_name": {
-      "type": "string"
+      "type": "string",
+      "description": "Reads `Agent` or `Integration` and then the name when a program wrote it."
      },
      "author_role": {
       "type": [
@@ -65820,6 +67496,17 @@
      },
      "made_offline": {
       "type": "boolean"
+     },
+     "program_name": {
+      "type": "string",
+      "description": "The program that wrote it, by its name alone. Absent for a person's comment."
+     },
+     "program_kind": {
+      "type": "string",
+      "enum": [
+       "agent",
+       "integration"
+      ]
      }
     }
    },
@@ -65879,7 +67566,8 @@
       "description": "The people and crews it mentions."
      },
      "author_name": {
-      "type": "string"
+      "type": "string",
+      "description": "Reads `Agent` or `Integration` and then the name when a program wrote it."
      },
      "made_at": {
       "type": "string",
@@ -65888,6 +67576,22 @@
      },
      "made_offline": {
       "type": "boolean"
+     },
+     "confirmed": {
+      "type": "object",
+      "description": "Who confirmed these words, and whether they changed them first. Absent when they were written under a grant.",
+      "properties": {
+       "by_name": {
+        "type": "string"
+       },
+       "edited": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "by_name",
+       "edited"
+      ]
      }
     }
    },
@@ -66319,6 +68023,30 @@
   {
    "code": "work_order_not_assigned",
    "message": "This agent isn’t assigned to the work order."
+  },
+  {
+   "code": "meter_input_invalid",
+   "message": "Send only a number in value, and the date, time and time zone it was read in recorded_at."
+  },
+  {
+   "code": "comment_input_invalid",
+   "message": "Send only the comment’s text in body, and each mention’s kind, id, label and place in the text."
+  },
+  {
+   "code": "mention_refused",
+   "message": "Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list."
+  },
+  {
+   "code": "comment_not_author",
+   "message": "Only its author can edit or withdraw a comment."
+  },
+  {
+   "code": "comment_edit_window",
+   "message": "A comment can be edited for 15 minutes after it was posted. You can still withdraw it."
+  },
+  {
+   "code": "comment_withdrawn",
+   "message": "This comment was withdrawn, so it can’t change."
   },
   {
    "code": "request_decided",
@@ -71738,6 +73466,335 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "name": "propose_meter_reading",
+   "title": "Propose a meter reading",
+   "description": "Proposes a reading for a meter on an asset. It isn't recorded until a person confirms it, except where an Admin granted this agent or integration direct writes: then it is recorded at once and the answer is `written`. A reading that looks wrong is still recorded, flagged for a person to check, and doesn't count towards PMs until they do.",
+   "call": "POST /api/sites/:siteId/meters/:id/readings",
+   "input": {
+    "type": "object",
+    "properties": {
+     "call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one."
+     },
+     "site_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The site's id, from list_sites."
+     },
+     "meter_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The meter's id, from list_meters."
+     },
+     "value": {
+      "type": "number",
+      "description": "What the meter showed, in the meter's own unit."
+     },
+     "recorded_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was read, with its time zone."
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Why you want this, for the people who read or decide it. Every write needs one."
+     },
+     "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Optional records you based this on.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "work_order",
+          "asset",
+          "location",
+          "document",
+          "request"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        }
+       },
+       "required": [
+        "kind",
+        "id"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "call_id",
+     "site_id",
+     "meter_id",
+     "value",
+     "recorded_at",
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "propose_work_order_comment",
+   "title": "Propose a comment on a work order",
+   "description": "Proposes a comment on a work order. It isn't posted, and nobody it mentions is told, until a person confirms it, except where an Admin granted this agent or integration direct writes: then it is posted at once and the answer is `written`. Either way it shows as written by this agent or integration.",
+   "call": "POST /api/work-orders/:id/comments",
+   "input": {
+    "type": "object",
+    "properties": {
+     "call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one."
+     },
+     "work_order_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The work order's id."
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The comment's text."
+     },
+     "mentions": {
+      "type": "array",
+      "description": "Optional people and crews to tell, from `mentionable` in list_comments for this work order. Naming anyone else is refused.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "person",
+          "crew"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "label": {
+         "type": "string",
+         "description": "The name exactly as the text has it after the @."
+        },
+        "at": {
+         "type": "integer",
+         "minimum": 0,
+         "description": "Where that @ is in the text, counted in UTF-16 units from 0."
+        }
+       },
+       "required": [
+        "kind",
+        "id",
+        "label",
+        "at"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Why you want this, for the people who read or decide it. Every write needs one."
+     },
+     "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Optional records you based this on.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "work_order",
+          "asset",
+          "location",
+          "document",
+          "request"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        }
+       },
+       "required": [
+        "kind",
+        "id"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "call_id",
+     "work_order_id",
+     "body",
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "propose_work_order_comment_edit",
+   "title": "Propose an edit of your comment",
+   "description": "Proposes new words for a comment this agent or integration wrote on a work order, within 15 minutes of it being posted. A person must confirm the edit inside the same 15 minutes, except where an Admin granted direct writes: then it is saved at once and the answer is `written`.",
+   "call": "PATCH /api/work-orders/:id/comments/:commentId",
+   "input": {
+    "type": "object",
+    "properties": {
+     "call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one."
+     },
+     "work_order_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The work order's id."
+     },
+     "comment_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The comment's id, from `written`, list_my_proposals or list_comments."
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The comment's text."
+     },
+     "mentions": {
+      "type": "array",
+      "description": "Optional people and crews to tell, from `mentionable` in list_comments for this work order. Naming anyone else is refused.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "person",
+          "crew"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "label": {
+         "type": "string",
+         "description": "The name exactly as the text has it after the @."
+        },
+        "at": {
+         "type": "integer",
+         "minimum": 0,
+         "description": "Where that @ is in the text, counted in UTF-16 units from 0."
+        }
+       },
+       "required": [
+        "kind",
+        "id",
+        "label",
+        "at"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Why you want this, for the people who read or decide it. Every write needs one."
+     },
+     "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Optional records you based this on.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "work_order",
+          "asset",
+          "location",
+          "document",
+          "request"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        }
+       },
+       "required": [
+        "kind",
+        "id"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "call_id",
+     "work_order_id",
+     "comment_id",
+     "body",
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "withdraw_work_order_comment",
+   "title": "Withdraw your comment",
+   "description": "Withdraws a comment this agent or integration wrote on a work order. It is done at once, at any time, and can't be undone. Any edit of it still waiting for a person closes.",
+   "call": "POST /api/work-orders/:id/comments/:commentId/withdraw",
+   "input": {
+    "type": "object",
+    "properties": {
+     "call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one."
+     },
+     "work_order_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The work order's id."
+     },
+     "comment_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The comment's id, from `written`, list_my_proposals or list_comments."
+     }
+    },
+    "required": [
+     "call_id",
+     "work_order_id",
+     "comment_id"
+    ],
+    "additionalProperties": false
+   }
   }
  ],
  "x-hum-events": [
@@ -72299,7 +74356,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations and requests, audit trail exports, QR labels, and the MCP server."
+   "text": "The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

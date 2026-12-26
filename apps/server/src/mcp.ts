@@ -41,6 +41,8 @@ interface Tool {
   description: string;
   input: JsonSchemaType;
   read: boolean;
+  /** What it does is done at once and can't be undone. */
+  final?: true;
   call: (args: Args) => ApiCall;
 }
 
@@ -93,6 +95,40 @@ const why: Record<string, JsonSchemaType> = {
         id: uuid,
       },
       ["kind", "id"],
+    ),
+  },
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const ownCommentId = {
+  ...uuid,
+  description:
+    "The comment's id, from `written`, list_my_proposals or list_comments.",
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const commentWords: Record<string, JsonSchemaType> = {
+  body: { type: "string", minLength: 1, description: "The comment's text." },
+  mentions: {
+    type: "array",
+    description:
+      "Optional people and crews to tell, from `mentionable` in list_comments for this work order. Naming anyone else is refused.",
+    items: object(
+      {
+        kind: { type: "string", enum: ["person", "crew"] },
+        id: uuid,
+        label: {
+          type: "string",
+          description: "The name exactly as the text has it after the @.",
+        },
+        at: {
+          type: "integer",
+          minimum: 0,
+          description:
+            "Where that @ is in the text, counted in UTF-16 units from 0.",
+        },
+      },
+      ["kind", "id", "label", "at"],
     ),
   },
 };
@@ -183,9 +219,12 @@ const fieldValues: JsonSchemaType = {
   additionalProperties: { type: ["string", "number", "boolean"] },
 };
 
-function bodyOf(args: Args, pathArg: string) {
-  const { [pathArg]: _, call_id: __, ...body } = args;
-  return body;
+function bodyOf(args: Args, ...pathArgs: string[]) {
+  return Object.fromEntries(
+    Object.entries(args).filter(
+      ([name]) => name !== "call_id" && !pathArgs.includes(name),
+    ),
+  );
 }
 
 function readTool({
@@ -515,11 +554,98 @@ const TOOLS: readonly Tool[] = [
       body: bodyOf(a, "request_id"),
     }),
   },
+  {
+    name: "propose_meter_reading",
+    title: "Propose a meter reading",
+    description:
+      "Proposes a reading for a meter on an asset. It isn't recorded until a person confirms it, except where an Admin granted this agent or integration direct writes: then it is recorded at once and the answer is `written`. A reading that looks wrong is still recorded, flagged for a person to check, and doesn't count towards PMs until they do.",
+    input: object(
+      {
+        site_id: siteId,
+        meter_id: {
+          ...uuid,
+          description: "The meter's id, from list_meters.",
+        },
+        value: {
+          type: "number",
+          description: "What the meter showed, in the meter's own unit.",
+        },
+        recorded_at: {
+          type: "string",
+          format: "date-time",
+          description: "When it was read, with its time zone.",
+        },
+        ...why,
+      },
+      ["site_id", "meter_id", "value", "recorded_at", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/meters/${pathId(a.meter_id)}/readings`,
+      body: bodyOf(a, "site_id", "meter_id"),
+    }),
+  },
+  {
+    name: "propose_work_order_comment",
+    title: "Propose a comment on a work order",
+    description:
+      "Proposes a comment on a work order. It isn't posted, and nobody it mentions is told, until a person confirms it, except where an Admin granted this agent or integration direct writes: then it is posted at once and the answer is `written`. Either way it shows as written by this agent or integration.",
+    input: object({ work_order_id: workOrderId, ...commentWords, ...why }, [
+      "work_order_id",
+      "body",
+      "reason",
+    ]),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/comments`,
+      body: bodyOf(a, "work_order_id"),
+    }),
+  },
+  {
+    name: "propose_work_order_comment_edit",
+    title: "Propose an edit of your comment",
+    description:
+      "Proposes new words for a comment this agent or integration wrote on a work order, within 15 minutes of it being posted. A person must confirm the edit inside the same 15 minutes, except where an Admin granted direct writes: then it is saved at once and the answer is `written`.",
+    input: object(
+      {
+        work_order_id: workOrderId,
+        comment_id: ownCommentId,
+        ...commentWords,
+        ...why,
+      },
+      ["work_order_id", "comment_id", "body", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "PATCH",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/comments/${pathId(a.comment_id)}`,
+      body: bodyOf(a, "work_order_id", "comment_id"),
+    }),
+  },
+  {
+    name: "withdraw_work_order_comment",
+    title: "Withdraw your comment",
+    description:
+      "Withdraws a comment this agent or integration wrote on a work order. It is done at once, at any time, and can't be undone. Any edit of it still waiting for a person closes.",
+    input: object({ work_order_id: workOrderId, comment_id: ownCommentId }, [
+      "work_order_id",
+      "comment_id",
+    ]),
+    read: false,
+    final: true,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/comments/${pathId(a.comment_id)}/withdraw`,
+      body: {},
+    }),
+  },
 ];
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority or a triage decision on a request) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority, a triage decision on a request, a meter reading or a comment on a work order) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. This agent can also withdraw its own comment, which is done at once. Every write needs your own call_id and, except a withdrawal, a reason; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
 
 /** Every tool's name, in the order Hum lists them; the README lists the same. */
 export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);
@@ -584,7 +710,7 @@ function server(callApi: CallApi) {
         inputSchema: fromJsonSchema<Args>(inputOf(tool), acceptAll),
         annotations: tool.read
           ? { readOnlyHint: true }
-          : { readOnlyHint: false, destructiveHint: false },
+          : { readOnlyHint: false, destructiveHint: tool.final === true },
       },
       async (args) => {
         const sent = argsOf(args);

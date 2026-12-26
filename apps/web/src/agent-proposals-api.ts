@@ -53,7 +53,10 @@ const RECORD_PATH: Record<ProposalTarget, string> = {
 export function createAgentProposalsApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): AgentProposalsApi {
-  const call = api.createCaller(fetchImpl, parseAgentProposalError);
+  const call = api.createCaller(
+    api.readingAgentWrites(fetchImpl),
+    parseAgentProposalError,
+  );
   const proposal = (id: string, action = "") =>
     `/api/agent-proposals/${encodeURIComponent(id)}${action}`;
   return {

@@ -618,7 +618,7 @@ const REQUESTER_VIEWS: readonly RestrictedView[] = [
     row: `jsonb_build_object('id', x.id, 'site_id', x.site_id, 'kind', 'location',
       'name', x.name, 'name_message_key', x.name_message_key, 'code', x.code,
       'parent_id', x.parent_id, 'location_id', NULL,
-      'requests_paused', x.requests_paused, 'deleted_at', x.deleted_at,
+      'requests_paused', x.requests_paused, 'deleted_at', coalesce(x.deleted_at,x.undone_at),
       'version', x.version, 'field_versions', '{}'::jsonb)`,
   },
   {
@@ -628,7 +628,8 @@ const REQUESTER_VIEWS: readonly RestrictedView[] = [
     row: `jsonb_build_object('id', x.id, 'site_id', x.site_id, 'kind', 'asset',
       'name', x.name, 'name_message_key', NULL, 'code', x.code,
       'parent_id', x.parent_id, 'location_id', x.location_id,
-      'requests_paused', x.requests_paused, 'deleted_at', x.deleted_at,
+      'requests_paused', x.requests_paused,
+      'deleted_at', coalesce(x.deleted_at, x.undone_at),
       'version', x.version, 'field_versions', '{}'::jsonb)`,
   },
   {
@@ -773,18 +774,28 @@ export function createSyncService({
     entry: SyncedTable,
     change: Change,
     row: JsonRow,
+    late = false,
   ): Promise<Receipt> {
     const write: Record<string, Json> = {};
     const clashes: Array<{ field: string; base: number; server: number }> = [];
+    // Undoing an import took the record away before this reached Hum (#1478).
+    // It has no page to show the edit on, so a person settles every value.
+    const gone =
+      (entry.table === "asset" || entry.table === "location") &&
+      Boolean(row.deleted_at ?? row.undone_at);
+    // A person is already settling a late one, and accepting it would write nothing.
+    if (gone && late) return refuse(change, "unknown_record");
     for (const [field, value] of Object.entries(change.fields)) {
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
       if (
-        changedSinceSeenAndDiffers(base, server, row[field], value) &&
-        !(await setByRule(tx, entry.table, change.record_id, server))
+        gone
+          ? !isDeepStrictEqual(row[field], value)
+          : changedSinceSeenAndDiffers(base, server, row[field], value) &&
+            !(await setByRule(tx, entry.table, change.record_id, server))
       )
         clashes.push({ field, base, server });
-      else write[field] = value;
+      else if (!gone) write[field] = value;
     }
 
     let current: Pick<RecordFields, "version" | "field_versions"> = row;
@@ -1183,7 +1194,7 @@ export function createSyncService({
     if (record.scope !== change.site_id) return refuse(change, "wrong_site");
 
     if (change.op === "update")
-      return update(tx, who, entry, change, record.row);
+      return update(tx, who, entry, change, record.row, late);
 
     const removed =
       record.row.deleted_at === null

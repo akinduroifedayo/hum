@@ -165,6 +165,7 @@ export const server = {
   "server.meter.scanned": "Scanned",
   "server.meter.route_checkpoint": "Route checkpoint",
   "server.meter.sensor": "Sensor",
+  "server.meter.api": "API",
   "server.meter.flag": "Flag reason",
   "server.meter.lower": "Reading below zero or the last confirmed reading",
   "server.meter.high_use": "More than the usual daily use",
@@ -439,6 +440,8 @@ export const server = {
     one: "Agent proposal made · {count} field",
     other: "Agent proposal made · {count} fields",
   },
+  "server.audit.reading.confirmedBy": "Confirmed by",
+  "server.audit.reading.editedAndConfirmedBy": "Edited and confirmed by",
   "server.audit.agentProposal.confirmed": "Agent proposal confirmed · {fields}",
   "server.audit.agentProposal.edited": "Agent proposal edited · {fields}",
   "server.audit.agentProposal.rejected": "Agent proposal rejected",
@@ -532,6 +535,8 @@ export const server = {
   "server.audit.actionOf.101": "Moved",
   "server.audit.actionOf.102": "State changed",
   "server.audit.actionOf.create": "Added",
+  "server.audit.importUndo.removed": "Removed by undoing an import",
+  "server.audit.importUndo.kept": "Kept, with its import undone",
   "server.audit.actionOf.remove": "Removed",
   "server.audit.actionOf.restore": "Restored",
   "server.audit.comments.messagePosted": "Message to the requester posted",
@@ -566,6 +571,8 @@ export const server = {
   "server.audit.auditCsv.header.18": "AI decision",
   "server.audit.auditCsv.header.19": "Reason",
   "server.audit.auditCsv.role": " (company)",
+  "server.audit.auditCsv.underGrant": "Under grant",
+  "server.audit.agentProposal.closedAs": "Why it closed",
   "server.audit.auditCsv": "Yes",
   "server.audit.auditCsv.2": "No",
   "server.audit-columns.NOT_AVAILABLE": "Not available",
@@ -632,6 +639,7 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.asset.serial_number": "Serial number",
   "server.audit-columns.AUDIT_COLUMNS.asset.criticality": "Criticality",
   "server.audit-columns.AUDIT_COLUMNS.asset.requests_paused": "Requests paused",
+  "server.audit-columns.AUDIT_COLUMNS.asset.undone_at": "Import undone",
   "server.audit-columns.AUDIT_COLUMNS.asset_type.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.asset_type.defaults": "Defaults",
   "server.audit-columns.AUDIT_COLUMNS.equipment_flag.name": "Name",
@@ -1612,6 +1620,18 @@ export const server = {
     "The lead can’t also be listed as an assignee.",
   "server.key-errors.workOrderNotAssigned":
     "This agent isn’t assigned to the work order.",
+  "server.key-errors.meterInputInvalid":
+    "Send only a number in value, and the date, time and time zone it was read in recorded_at.",
+  "server.key-errors.commentInputInvalid":
+    "Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.",
+  "server.key-errors.mentionRefused":
+    "Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.",
+  "server.key-errors.commentNotAuthor":
+    "Only its author can edit or withdraw a comment.",
+  "server.key-errors.commentEditWindow":
+    "A comment can be edited for 15 minutes after it was posted. You can still withdraw it.",
+  "server.key-errors.commentWithdrawn":
+    "This comment was withdrawn, so it can’t change.",
   "server.key-errors.requestDecided": "This request was already decided.",
   "server.key-errors.requestReasonRequired":
     "A reject needs a reason for the requester.",

@@ -1,4 +1,6 @@
+import { t } from "@hum/i18n/web";
 import {
+  type AgentProposalClosedAs,
   type AgentProposalConfirm,
   type AgentProposalDecided,
   type AgentProposalDecision,
@@ -9,20 +11,28 @@ import {
   type AgentProposalRow,
   type AgentProposalState,
   type AgentProposalView,
+  andList,
   assetStateLabels,
+  COMMENT_BODY_MAX,
+  type CommentMention,
   closedLine,
   dayLabel,
   decidedLine,
   estimateProblem,
   estimateValue,
+  flagPreview,
+  forecastAt,
   hoursText,
+  isCommentProposal,
   isCreateProposal,
   keyOffLine,
   mayConfirm,
+  numberInput,
   type Priority,
   type ProposalFieldValue,
   type ProposalTarget,
   type ProposalValue,
+  previewPoint,
   priorityChangedLine,
   proposalNeedsUrgency,
   requestDecidedLine,
@@ -35,6 +45,7 @@ import {
   type TriageKind,
   triageDecisionLine,
   triageDecisionOf,
+  trimCommentDraft,
   UNDO_MS,
   type Urgency,
   type WorkOrderAgentField,
@@ -42,10 +53,14 @@ import {
   workTypeLabels,
   workTypes,
 } from "@hum/session";
-import type { ProposalFailure } from "./agent-proposals-api.ts";
+import type {
+  AgentProposalsApi,
+  ProposalFailure,
+} from "./agent-proposals-api.ts";
 import { proposalsCopy as copy } from "./agent-proposals-copy.ts";
 import { conflictsCopy } from "./conflicts-copy.ts";
 import type { Hold } from "./conflicts-model.ts";
+import { flagText } from "./meters-copy.ts";
 import { shortDay } from "./people-model.ts";
 import type { UndoTimer } from "./review-undo.ts";
 import { triageCopy } from "./triage-copy.ts";
@@ -230,7 +245,12 @@ export function blockMode(
 export function tableKind(
   view: Pick<AgentProposalView, "kind" | "rows">,
 ): "create" | "stale" | "plain" {
-  if (isCreateProposal(view.kind) || view.kind === "triage") return "create";
+  if (
+    isCreateProposal(view.kind) ||
+    view.kind === "triage" ||
+    view.kind === "comment"
+  )
+    return "create";
   return view.rows.some((r) => r.changed_since) ? "stale" : "plain";
 }
 
@@ -283,7 +303,13 @@ const NOT_TYPED: readonly AgentProposalField[] = [
   "field_values",
   "decision",
   "merge_into",
+  "meter_id",
+  "recorded_at",
 ];
+
+/** An edit of a program's own comment is confirmed or rejected as it stands (#1473). */
+export const mayEdit = (view: Pick<AgentProposalView, "kind">): boolean =>
+  view.kind !== "comment_edit";
 
 export function draftsOf(view: Pick<AgentProposalView, "rows">): Drafts {
   return Object.fromEntries(
@@ -314,6 +340,7 @@ export function typedValue(
   if (Array.isArray(typed)) return typed;
   if (field === "estimated_hours") return estimateValue(typed);
   if (field === "priority") return Number(typed);
+  if (field === "value") return numberInput(typed);
   if (field === "description") return typed.trim() === "" ? null : typed;
   if (NULLABLE.includes(field) && typed === "") return null;
   return typed;
@@ -334,6 +361,13 @@ export function typedProblem(
     return typed.trim() === "" ? conflictsCopy.correctedProblem : null;
   if (field === "estimated_hours")
     return estimateProblem(typed) ? words.hoursProblem : null;
+  if (field === "value")
+    return numberInput(typed) === null ? t("web.meters.numberError") : null;
+  if (field === "comment") {
+    const body = typed.trim();
+    if (body === "") return conflictsCopy.correctedProblem;
+    return [...body].length > COMMENT_BODY_MAX ? copy.commentTooLong : null;
+  }
   return null;
 }
 
@@ -356,6 +390,45 @@ export interface ProposalPick {
   choices: Partial<Record<AgentProposalField, "now" | "proposed">>;
   drafts: Drafts | null;
   urgency: Urgency | null;
+  /** The mentions in a new comment's typed words (#1473). */
+  mentions?: CommentMention[];
+}
+
+/** A new comment's words as typed, trimmed; null when they are still the program's own. */
+function commentEdit(
+  view: Pick<AgentProposalView, "rows" | "comment">,
+  pick: ProposalPick,
+): ReturnType<typeof trimCommentDraft> | null {
+  const typed = pick.drafts?.comment;
+  if (typeof typed !== "string") return null;
+  const words = trimCommentDraft(typed, pick.mentions ?? []);
+  const was = view.rows.find((r) => r.field === "comment")?.proposed.value;
+  const named = (list: readonly CommentMention[]) =>
+    list.map((m) => `${m.kind}:${m.id}:${m.at}`).join();
+  return words.body === was &&
+    named(words.mentions) === named(view.comment?.mentions ?? [])
+    ? null
+    : words;
+}
+
+/**
+ * Who a comment proposal tells, as `Dana Reyes, when you confirm`: while
+ * editing, those the words typed so far mention. Null when nobody is told.
+ */
+export function tellsText(
+  view: AgentProposalView,
+  pick: ProposalPick,
+): string | null {
+  if (!view.comment || view.state !== "waiting" || view.reject_reason !== null)
+    return null;
+  const typed = commentEdit(view, pick);
+  const names = typed
+    ? [...new Map(typed.mentions.map((m) => [m.id, m.label])).values()]
+    : view.comment.tells;
+  if (names.length === 0) return null;
+  return view.may_decide && !view.decided
+    ? copy.tellsYou(andList(names))
+    : copy.tellsOnce(andList(names));
 }
 
 /** Confirm (and the C key) is on only when the decision may be sent now. */
@@ -395,6 +468,9 @@ export function confirmBody(
   pick: ProposalPick,
 ): AgentProposalConfirm {
   const edits = pick.drafts ? editsOf(view, pick.drafts) : {};
+  const words = commentEdit(view, pick);
+  if (words) edits.comment = words.body;
+  else delete edits.comment;
   const choices = Object.fromEntries(
     Object.entries(pick.choices).filter(
       ([f]) => edits[f as AgentProposalField] === undefined,
@@ -405,6 +481,7 @@ export function confirmBody(
   return {
     seen: view.seen,
     ...(Object.keys(edits).length > 0 ? { edits } : {}),
+    ...(words ? { mentions: words.mentions } : {}),
     ...(Object.keys(choices).length > 0 ? { choices } : {}),
     ...(urgent && pick.urgency ? { urgency: pick.urgency } : {}),
     ...(urgent && priority !== null ? { priority } : {}),
@@ -437,6 +514,7 @@ export type Refusal =
       kind: "decided";
       state: AgentProposalState;
       decided: AgentProposalDecided;
+      closed_as?: AgentProposalClosedAs;
     }
   | { kind: "reload"; toast: string | null }
   // The person may not decide it any more, or it isn't here any more. The
@@ -501,6 +579,61 @@ export function undoLine(
   return say()(recordName(view), view.agent.name);
 }
 
+/**
+ * Why a decision whose Undo closed wasn't saved: it came back to the queue,
+ * or a comment's closed meanwhile (#1473). Null when it was saved.
+ */
+export function returnedLine(view: AgentProposalView): string | null {
+  if (isCommentProposal(view.kind) && view.state === "closed" && view.closed_as)
+    return closedLine(view.record?.code ?? "", view.closed_as);
+  return view.state === "waiting" && !view.decided && view.returned_as
+    ? copy.returnedToast(view.returned_as, recordName(view), view.agent.name)
+    : null;
+}
+
+/**
+ * The flag a waiting reading would be saved with, in words: as proposed, or
+ * as typed while editing. Null when it would count at once.
+ */
+export function readingFlagNote(
+  view: AgentProposalView,
+  typed: Typed | undefined,
+): string | null {
+  if (!view.reading || view.state !== "waiting" || view.decided) return null;
+  const { meter } = view.reading;
+  const { value, at } = proposedReading(view);
+  const checked = typeof typed === "string" ? numberInput(typed) : value;
+  const flag = checked === null ? null : flagPreview(meter, checked, at);
+  if (checked === null || !flag) return null;
+  return copy.ifFlagged(
+    flagText(
+      flag,
+      meter,
+      previewPoint(meter, at),
+      forecastAt(meter.recent_confirmed, at).average,
+      checked,
+      at,
+    ),
+    view.may_decide,
+  );
+}
+
+/** The value and time a program read, with the value a person saved in its place. */
+export function proposedReading(view: Pick<AgentProposalView, "rows">): {
+  value: number;
+  at: string;
+  saved: number;
+} {
+  const row = (field: AgentProposalField) =>
+    view.rows.find((r) => r.field === field);
+  const value = Number(row("value")?.proposed.value);
+  return {
+    value,
+    at: String(row("recorded_at")?.proposed.value),
+    saved: Number(row("value")?.saved?.value ?? value),
+  };
+}
+
 const recordName = (view: AgentProposalView) =>
   view.record?.code ?? newRecordWord(view.kind);
 
@@ -532,6 +665,17 @@ export function refusalOf(
         view: failure.proposal,
         toast: closedLine(failure.proposal.record?.code ?? "", "retired"),
       };
+    case "comment_edit_window":
+    case "comment_withdrawn":
+      if (!("proposal" in failure) || !failure.proposal)
+        return { kind: "reload", toast: null };
+      return {
+        kind: "replace",
+        view: failure.proposal,
+        toast: closedLine(failure.proposal.record?.code ?? "", failure.error),
+      };
+    case "mention_refused":
+      return { kind: "toast", text: copy.mentionRefused };
     case "request_decided":
       if (!("proposal" in failure)) return { kind: "reload", toast: null };
       return { kind: "replace", view: failure.proposal, toast: null };
@@ -540,6 +684,7 @@ export function refusalOf(
         kind: "decided",
         state: failure.state,
         decided: failure.decided,
+        ...(failure.closed_as ? { closed_as: failure.closed_as } : {}),
       };
     case "role_refused":
       return { kind: "barred", text: copy.roleRefused };
@@ -618,8 +763,14 @@ export function decisionToast(
     case "reject":
       return triageCopy.rejected(place);
   }
+  if (view.reading)
+    return copy.confirmedReading(view.reading.meter.name, place);
   if (isCreateProposal(view.kind) && made)
     return copy.createdToast(made.code, view.agent.name);
+  if (view.kind === "comment")
+    return copy.commentConfirmedToast(view.agent.name, place);
+  if (view.kind === "comment_edit")
+    return copy.commentEditConfirmedToast(view.agent.name, place);
   const { choices, drafts } = decision.pick;
   const changes = view.rows.filter(
     (r) => choices[r.field] !== "now" || drafts?.[r.field] !== undefined,
@@ -656,27 +807,33 @@ export function startUndo(
  */
 export const SETTLE_MS = 1_500;
 
-/** One agent filter chip: `All agents 4`, then each agent with a waiting proposal. */
-export interface AgentChip {
-  id: string | null;
-  name: string;
-  count: number;
+/** How often a decision is asked after while Hum is still finishing it. */
+const OUTCOME_TRIES = 4;
+
+/** Why a decision whose Undo is over wasn't saved, once Hum has finished it; null when it was. */
+export async function undoOutcome(
+  api: Pick<AgentProposalsApi, "detail">,
+  id: string,
+  wait = () => new Promise((done) => setTimeout(done, SETTLE_MS)),
+): Promise<string | null> {
+  for (let tries = 1; ; tries += 1) {
+    const read = await api.detail(id);
+    if (!read.ok) return null;
+    const { proposal } = read.value;
+    const finishing = proposal.decided !== null && !proposal.final;
+    if (!finishing || tries === OUTCOME_TRIES) return returnedLine(proposal);
+    await wait();
+  }
 }
 
-export function agentChips(
-  rows: readonly AgentProposalQueueRow[],
-): AgentChip[] {
-  const byAgent = new Map<string, AgentChip>();
-  for (const r of rows) {
-    const chip = byAgent.get(r.agent.id);
-    if (chip) chip.count += 1;
-    else
-      byAgent.set(r.agent.id, { id: r.agent.id, name: r.agent.name, count: 1 });
-  }
-  return [
-    { id: null, name: copy.allAgents, count: rows.length },
-    ...byAgent.values(),
-  ];
+/** The programs with a proposal in the tray, for its `From: everyone` select. */
+export function proposers(
+  rows: readonly Pick<AgentProposalQueueRow, "agent">[],
+): { id: string; name: string }[] {
+  const byId = new Map(rows.map((r) => [r.agent.id, r.agent.name]));
+  return [...byId]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 /** The tray's rows: oldest first, without those decided here, for one agent or all. */

@@ -22,8 +22,11 @@ import {
 import {
   type AddAgentRequest,
   AGENT_KEY_PREFIX,
+  AGENT_WRITES_HEADER,
   type ApprovalRuleInput,
   type ApprovalRulesView,
+  agentWrites,
+  COMMENT_EDIT_MS,
   type FullExportContents,
   type FullExportPage,
   type ImportField,
@@ -34,6 +37,7 @@ import {
   parseApprovalRules,
   parseImportPreview,
   parseImportReport,
+  parseImportUndo,
   type Role,
 } from "@hum/session";
 import type pg from "pg";
@@ -46,7 +50,13 @@ import { createMailSetup } from "../src/mail-setup.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { sha256, unpack } from "./full-export-package.ts";
+import {
+  LIKE_A_KEY,
+  type ProgramComments,
+  programComments,
+} from "./program-comments.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
   callHeaders,
@@ -69,10 +79,11 @@ async function call(
   method: string,
   path: string,
   body?: unknown,
+  headers: Record<string, string> = {},
 ): Promise<Response> {
   return app.request(`http://hum.test${path}`, {
     method,
-    headers: callHeaders(token ? h.bearer(token) : {}),
+    headers: callHeaders({ ...(token ? h.bearer(token) : {}), ...headers }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
@@ -153,6 +164,15 @@ async function importCsv(
     ).toString("base64"),
     mapping: { kind, columns: heads.map(([, field]) => field), identify: 0 },
   };
+  return importFiles(h, token, site, send);
+}
+
+async function importFiles(
+  h: SyncHarness,
+  token: string,
+  site: string,
+  send: object,
+) {
   const at = `/api/sites/${site}/imports`;
   const seen = await call(h, h.app, token, "POST", `${at}/preview`, send);
   assert.equal(seen.status, 200);
@@ -890,6 +910,87 @@ describe("a full export's package", () => {
     canaries["the change's receipt"] = receipt?.content_hash.toString(
       "hex",
     ) as string;
+    // Its meter readings (#1472): one a person confirms, one saved under its
+    // grant and one still waiting.
+    const meterMade = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/sites/${siteA}/assets/${ids.pump}/meters`,
+      {
+        name: "Run hours",
+        kind: "hours",
+        unit: "hr",
+        starting_reading: {
+          id: randomUUID(),
+          value: 1000,
+          source: "typed",
+          recorded_at: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      },
+    );
+    assert.equal(meterMade.status, 200);
+    ids.meter = (
+      (await meterMade.json()) as { meter: { id: string } }
+    ).meter.id;
+    const readBy = (value: number, minutesAgo: number) =>
+      call(
+        h,
+        h.app,
+        key,
+        "POST",
+        `/api/sites/${siteA}/meters/${ids.meter}/readings`,
+        {
+          value,
+          recorded_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+          reason: "Read from the line controller",
+        },
+      );
+    const proposed = async (res: Response) => {
+      assert.equal(res.status, 202);
+      return ((await res.json()) as { proposal: { id: string } }).proposal.id;
+    };
+    ids.confirmedReading = await proposed(await readBy(1010, 30));
+    const asWeb = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
+    const shown = await call(
+      h,
+      h.app,
+      plannerToken,
+      "GET",
+      `/api/agent-proposals/${ids.confirmedReading}`,
+      undefined,
+      asWeb,
+    );
+    assert.equal(shown.status, 200);
+    const { proposal } = (await shown.json()) as { proposal: { seen: string } };
+    const confirmed = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/agent-proposals/${ids.confirmedReading}/confirm`,
+      { seen: proposal.seen },
+      asWeb,
+    );
+    assert.equal(confirmed.status, 200);
+    await services(
+      h.appPool,
+      undefined,
+      undefined,
+      () => Date.now() + REVIEW_UNDO_GRACE_MS + 1,
+    ).agentProposals.finalizeDue();
+    ids.waitingReading = await proposed(await readBy(1015, 20));
+    const readingGrant = await call(
+      h,
+      h.app,
+      token,
+      "PUT",
+      `/api/agents/${ids.gateway}/grants`,
+      { site_id: siteA, action: "recordMeterReading", on: true },
+    );
+    assert.equal(readingGrant.status, 200);
+    assert.ok((await readBy(1020, 10)).ok);
     for (const source of namedSources(planner))
       await withActor(h.pool, h.admin, async (tx) => {
         await setAuditContext(tx, { source });
@@ -1238,14 +1339,58 @@ describe("a full export's package", () => {
     assert.deepEqual(madeBy(byHand), ["person", ...unnamed]);
   });
 
+  it("holds a program's meter readings as that program's, with the proposals behind them", async () => {
+    const readings = (await sameAsStored(h, made, "meter_reading"))
+      .filter((r) => r.meter_id === ids.meter)
+      .sort((a, b) => Number(a.value) - Number(b.value));
+    assert.deepEqual(
+      readings.map((r) => [Number(r.value), r.source, r.created_by]),
+      [
+        [1000, "typed", ids.planner],
+        [1010, "api", ids.gateway],
+        [1020, "api", ids.gateway],
+      ],
+    );
+    assert.equal(readings[1]?.id, ids.confirmedReading);
+    const program = made.records("person").find((p) => p.id === ids.gateway);
+    assert.equal(program?.name, "Line gateway");
+
+    const proposals = await sameAsStored(h, made, "agent_proposal");
+    assert.deepEqual(
+      [ids.confirmedReading, ids.waitingReading].map((id) => {
+        const p = proposals.find((row) => row.id === id);
+        return [p?.kind, p?.agent_id, p?.meter_id, p?.status, p?.decided_by];
+      }),
+      [
+        ["meter_reading", ids.gateway, ids.meter, "confirmed", ids.planner],
+        ["meter_reading", ids.gateway, ids.meter, "waiting", null],
+      ],
+    );
+    assert.equal(made.about.records.agent_proposal?.withheld, undefined);
+
+    const trail = made
+      .records("audit_entry")
+      .filter((e) => e.table_name === "meter_reading");
+    const [confirmed, direct] = readings
+      .slice(1)
+      .map((r) => trail.find((e) => e.record_id === r.id));
+    for (const entry of [confirmed, direct])
+      assert.deepEqual(
+        [entry?.created_by, entry?.actor_name, entry?.source],
+        [ids.gateway, "Line gateway", "integration"],
+      );
+    assert.equal(confirmed?.grant_actions, null);
+    assert.deepEqual(direct?.grant_actions, ["recordMeterReading"]);
+  });
+
   it("holds each import whole, column by column, with what became of every row", async () => {
     assert.deepEqual(
       imports.map(({ report }) => report.counts),
       [
-        { new: 2, no_change: 0, skipped: 0, error: 1 },
-        { new: 1, no_change: 1, skipped: 1, error: 1 },
-        { new: 1, no_change: 0, skipped: 0, error: 1 },
-        { new: 1, no_change: 1, skipped: 0, error: 1 },
+        { new: 2, no_change: 0, skipped: 0, left_out: 0, error: 1 },
+        { new: 1, no_change: 1, skipped: 1, left_out: 0, error: 1 },
+        { new: 1, no_change: 0, skipped: 0, left_out: 0, error: 1 },
+        { new: 1, no_change: 1, skipped: 0, left_out: 0, error: 1 },
       ],
     );
     for (const [table, rows] of [
@@ -1327,7 +1472,7 @@ describe("a full export's package", () => {
       .filter((r) => r.result === "new");
     assert.equal(fresh.length, 5);
     for (const row of fresh) {
-      const kind = batches.get(row.batch_id)?.kind as ImportKind;
+      const kind = (row.kind ?? batches.get(row.batch_id)?.kind) as ImportKind;
       const record = made.records(kind).find((r) => r.id === row.record_id);
       assert.equal(record?.name, row.name);
       assert.equal(record?.site_id, siteB);
@@ -1729,6 +1874,305 @@ describe("a full export's package", () => {
   });
 });
 
+describe("a program's comments in a full export (#1473)", () => {
+  let h: SyncHarness;
+  let ids: ProgramComments;
+  let made: ReturnType<typeof unpack>;
+  const canaries: Record<string, string | Buffer> = {};
+  const time = { now: Date.now() };
+
+  before(async () => {
+    h = await startSyncHarness({ now: () => time.now });
+    ids = await programComments(h, time);
+    const token = (await h.signIn(h.admin)).token;
+
+    canaries["the saved answer"] = ids.answer;
+    canaries["the request ID sent twice"] = ids.requestId;
+    for (const [name, { secret }] of Object.entries(ids.callers))
+      canaries[`${name}'s key or session`] = secret;
+    const secrets = await h.pool.query<{ name: string; secret: string }>(
+      `SELECT 'key hash ' || id AS name, key_hash AS secret FROM agent_key
+       UNION ALL SELECT 'session hash ' || id, token_hash FROM auth_session
+       UNION ALL SELECT 'password hash ' || id, password_hash FROM login
+       UNION ALL SELECT 'receipt ' || request_id, encode(content_hash, 'hex') FROM api_request
+       UNION ALL SELECT 'request ' || request_id, request_id::text FROM api_request
+       UNION ALL SELECT 'answer to ' || request_id, convert_from(body, 'UTF8') FROM api_request WHERE body IS NOT NULL`,
+    );
+    for (const { name, secret } of secrets.rows) canaries[name] = secret;
+
+    const page = await make(h, token);
+    assert.equal(page.latest?.state, "ready");
+    made = unpack(
+      (await downloaded(h, token, page.latest?.id as string)).bytes,
+    );
+  });
+  after(async () => {
+    made?.remove();
+    await h?.close();
+  });
+
+  /**
+   * Who wrote a comment, who confirmed it and under which grant, from the
+   * package's own records alone, as `docs/full-export.md` says to read them.
+   */
+  function told(comment: string) {
+    const people = new Map(made.records("person").map((p) => [p.id, p.name]));
+    const kinds = new Map(made.records("agent").map((a) => [a.id, a.kind]));
+    const proposals = new Map(
+      made.records("agent_proposal").map((p) => [p.id, p]),
+    );
+    const trail = made.records("audit_entry");
+    return made
+      .records("comment_version")
+      .filter((v) => v.comment_id === comment)
+      .sort((a, b) => a.number - b.number)
+      .map((v) => {
+        const proposal = proposals.get(v.id);
+        const entry = trail.find(
+          (e) => e.table_name === "comment_version" && e.record_id === v.id,
+        );
+        assert.deepEqual(
+          [entry?.created_by, entry?.actor_name],
+          [v.created_by, people.get(v.created_by)],
+        );
+        return {
+          did: v.kind,
+          says: v.body,
+          by: v.author_name,
+          name: people.get(v.created_by),
+          kind: kinds.get(v.created_by) ?? "person",
+          confirmed: proposal ? people.get(proposal.decided_by) : null,
+          changed: proposal
+            ? proposal.decision.outcomes.comment === "edited"
+            : null,
+          grant: entry?.grant_actions,
+        };
+      });
+  }
+
+  it("says whose each comment is, who confirmed it and under which grant, from its own records", () => {
+    const program = {
+      by: "Line Watch",
+      name: "Line Watch",
+      kind: "integration",
+    };
+    const direct = {
+      ...program,
+      confirmed: null,
+      changed: null,
+      grant: ["commentOnWorkOrders"],
+    };
+    const confirmed = {
+      ...program,
+      confirmed: "Tess Sample",
+      changed: false,
+      grant: null,
+    };
+    assert.deepEqual(told(ids.granted), [
+      { ...direct, did: "post", says: "Belt slips again. @Owen Sample" },
+      {
+        ...direct,
+        did: "edit",
+        says: "Belt slips again at 60 Hz. @Owen Sample",
+      },
+    ]);
+    assert.deepEqual(told(ids.asProposed), [
+      { ...confirmed, did: "post", says: "Belt looks worn. @Owen Sample" },
+    ]);
+    assert.deepEqual(told(ids.reworded), [
+      { ...confirmed, did: "post", says: ids.better, changed: true },
+    ]);
+    assert.deepEqual(told(ids.edited), [
+      { ...direct, did: "post", says: "Tension is low" },
+      {
+        ...confirmed,
+        did: "edit",
+        says: "Tension is 40 N, too low. @Owen Sample",
+      },
+    ]);
+    // A withdrawal is the program's own, and needs neither a grant nor a person.
+    assert.deepEqual(told(ids.withdrawn), [
+      { ...direct, did: "post", says: "Wrong line, sorry" },
+      { ...direct, did: "withdraw", says: null, grant: null },
+    ]);
+    const person = { by: "Tess Sample", name: "Tess Sample", kind: "person" };
+    assert.deepEqual(told(ids.byPerson), [
+      {
+        ...person,
+        did: "post",
+        says: LIKE_A_KEY,
+        confirmed: null,
+        changed: null,
+        grant: null,
+      },
+    ]);
+  });
+
+  it("holds the comments and versions as stored, the program's never as a person's", async () => {
+    const comments = await sameAsStored(h, made, "comment");
+    const versions = await sameAsStored(h, made, "comment_version");
+    for (const table of ["comment", "comment_version", "agent_proposal"])
+      assert.equal(made.about.records[table]?.withheld, undefined, table);
+    const own = comments.filter((c) => c.id !== ids.byPerson);
+    assert.ok(own.length > 10);
+    for (const row of [
+      ...own,
+      ...versions.filter((v) => v.comment_id !== ids.byPerson),
+    ])
+      assert.equal(row.created_by, ids.program);
+    // What a person changed is the comment's words; the proposal keeps the program's.
+    const [reworded] = versions.filter((v) => v.id === ids.reworded);
+    const proposal = made
+      .records("agent_proposal")
+      .find((p) => p.id === ids.reworded);
+    assert.deepEqual(proposal?.decision.values, {
+      comment: reworded.body,
+      mentions: reworded.mentions,
+    });
+    assert.equal(
+      proposal?.proposed.comment,
+      "Belt slipped thrice. @Lena Sample",
+    );
+    const named = (list: { label: string }[]) => list.map((m) => m.label);
+    assert.deepEqual(named(proposal?.proposed.mentions), ["Lena Sample"]);
+    assert.deepEqual(named(reworded.mentions), ["Owen Sample"]);
+  });
+
+  it("holds a proposal in every state, with the comment it edits and when its confirm reached Hum", async () => {
+    const rows = new Map(
+      (await sameAsStored(h, made, "agent_proposal")).map((p) => [p.id, p]),
+    );
+    const { id: tess } = ids.callers.Tess as { id: string };
+    const state = (id: string) => {
+      const p = rows.get(id);
+      return [
+        p?.kind,
+        p?.status,
+        p?.pending,
+        p?.returned_as,
+        p?.closed_as,
+        p?.decided_by,
+        p?.decision !== null,
+        p?.confirm_reached_at !== null,
+      ];
+    };
+    const expected: [string, unknown[]][] = [
+      [
+        ids.waiting,
+        ["comment", "waiting", null, null, null, null, false, false],
+      ],
+      [
+        ids.waitingEdit,
+        ["comment_edit", "waiting", null, null, null, null, false, false],
+      ],
+      [
+        ids.inUndo,
+        ["comment", "waiting", "confirm", null, null, tess, true, false],
+      ],
+      [
+        ids.inUndoEdit,
+        ["comment_edit", "waiting", "confirm", null, null, tess, true, true],
+      ],
+      [
+        ids.asProposed,
+        ["comment", "confirmed", null, null, null, tess, true, false],
+      ],
+      [
+        ids.confirmedEdit,
+        ["comment_edit", "confirmed", null, null, null, tess, true, true],
+      ],
+      [
+        ids.rejected,
+        ["comment", "rejected", null, null, null, tess, false, false],
+      ],
+      [
+        ids.rejectedEdit,
+        ["comment_edit", "rejected", null, null, null, tess, false, false],
+      ],
+      [
+        ids.backMention,
+        [
+          "comment",
+          "waiting",
+          null,
+          "mention_refused",
+          null,
+          null,
+          false,
+          false,
+        ],
+      ],
+      [
+        ids.backRole,
+        ["comment", "waiting", null, "role_refused", null, null, false, false],
+      ],
+      // Nobody decided a closed one: `decided_by` is the program itself.
+      ...Object.entries(ids.closed).map(([why, id]): [string, unknown[]] => [
+        id,
+        ["comment_edit", "closed", null, null, why, ids.program, false, false],
+      ]),
+    ];
+    for (const [id, want] of expected) assert.deepEqual(state(id), want);
+    assert.deepEqual(Object.keys(ids.closed).sort(), [
+      "comment_changed",
+      "comment_edit_window",
+      "comment_withdrawn",
+      "mention_refused",
+      "not_saved",
+      "role_refused",
+    ]);
+
+    const comments = new Map(made.records("comment").map((c) => [c.id, c]));
+    for (const p of rows.values()) {
+      const about = comments.get(p.comment_id);
+      assert.equal(about !== undefined, p.kind === "comment_edit");
+      if (about) assert.equal(about.created_by, p.agent_id);
+      if (p.confirm_reached_at === null) continue;
+      const after =
+        Date.parse(p.confirm_reached_at) - Date.parse(about.created_at);
+      assert.ok(after > 0 && after <= COMMENT_EDIT_MS, String(after));
+    }
+    const undo = rows.get(ids.inUndoEdit);
+    assert.equal(undo?.comment_id, ids.undoFirst);
+    assert.deepEqual(undo?.decision, {
+      values: { comment: "Noise at both ends", mentions: [] },
+      outcomes: { comment: "unchanged" },
+      versions: { comment: 1 },
+    });
+  });
+
+  it("holds both stored entries of each post, though Hum's trail shows one line", () => {
+    const trail = made.records("audit_entry");
+    for (const id of [ids.granted, ids.asProposed, ids.byPerson]) {
+      const halves = trail.filter(
+        (e) => e.record_id === id && /^comment/.test(e.table_name),
+      );
+      assert.deepEqual(halves.map((e) => [e.table_name, e.action]).sort(), [
+        ["comment", "create"],
+        ["comment_version", "create"],
+      ]);
+      const [one, two] = halves;
+      assert.equal(one.sync_txid, two.sync_txid);
+      assert.equal(one.created_by, two.created_by);
+      assert.deepEqual(one.grant_actions, two.grant_actions);
+    }
+  });
+
+  it("holds no key, session or saved answer, and a person's words as they typed them", () => {
+    assert.ok(Object.keys(canaries).length > 50);
+    assert.deepEqual(foundIn(made, canaries), []);
+    assert.ok(!made.paths.includes("records/api_request.jsonl"));
+    const [key] = made.records("agent_key");
+    for (const p of made.records("agent_proposal"))
+      assert.equal(p.agent_key_id, key.id);
+    const typed = made
+      .records("audit_entry")
+      .filter((e) => JSON.stringify(e).includes(LIKE_A_KEY));
+    assert.equal(typed.length, 1);
+    assert.equal(typed[0].after_value.body, LIKE_A_KEY);
+  });
+});
+
 describe("where each earlier restore happened (#1487)", () => {
   /** One past the last whole number a double holds. */
   const PAST_DOUBLE = "9007199254740993";
@@ -1858,6 +2302,210 @@ describe("where each earlier restore happened (#1487)", () => {
       assert.ok(made.about.hum.migrations.includes("0185_sync_era.sql"));
     }
   });
+});
+
+async function exportAfterUndo(
+  h: SyncHarness,
+  token: string,
+  site: string,
+  report: ImportReport,
+  asset: string,
+) {
+  const sent = async (method: string, path: string, body?: unknown) => {
+    const res = await call(h, h.app, token, method, path, body);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  await sent("POST", `/api/assets/${asset}/retire`, {
+    reason: "Scrapped",
+    children: "move_up",
+    child_ids: [],
+  });
+  const undo = `/api/sites/${site}/imports/${report.id}/undo`;
+  const ready = parseImportUndo(await sent("GET", undo));
+  assert.ok(ready.state === "ready");
+  await sent("POST", undo, { digest: ready.digest });
+
+  const page = await make(h, token);
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  return unpack(bytes);
+}
+
+async function checkCsvMarks(
+  h: SyncHarness,
+  made: ReturnType<typeof unpack>,
+  kind: ImportKind,
+) {
+  const [heading = [], ...rows] = made
+    .read(`csv/${kind}s.csv`)
+    .toString("utf8")
+    .slice(1)
+    .trimEnd()
+    .split("\r\n")
+    .map((line) => line.slice(1, -1).split('","'));
+  const cell = (row: readonly string[], name: string) =>
+    row[heading.indexOf(name)];
+  const marks = await h.pool.query<{ row: string[] }>(
+    `SELECT ARRAY[id::text, coalesce((deleted_at AT TIME ZONE 'UTC')::text || '+00', ''),
+       coalesce((undone_at AT TIME ZONE 'UTC')::text || '+00', '')] AS row
+     FROM ${kind} ORDER BY id`,
+  );
+  assert.deepEqual(
+    rows.map((row) =>
+      ["id", "removed_at", "undone_at"].map((name) => cell(row, name)),
+    ),
+    marks.rows.map(({ row }) => row),
+  );
+}
+
+test("a full export preserves a split workbook, left-out rows, kept locations and legacy identities", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Quay Yard", [])).id;
+  const { report: legacy } = await importCsv(
+    h,
+    token,
+    site,
+    "location",
+    "dock.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+    ],
+    [["L1", "Dock"]],
+  );
+  const source = "plant-review.xlsx › Mixed";
+  const { report } = await importFiles(h, token, site, {
+    files: [
+      {
+        file_name: "plant-review.xlsx",
+        file: fs
+          .readFileSync(
+            new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
+          )
+          .toString("base64"),
+        sources: [
+          {
+            sheet: "Mixed",
+            header_row: 1,
+            split: {
+              column: 0,
+              choices: [
+                { value: "Location", kind: "location" },
+                { value: "Asset", kind: "asset" },
+                { value: "Meter", kind: "left_out" },
+                { value: "PM", kind: "left_out" },
+              ],
+            },
+            mappings: ["location", "asset"].map((kind) => ({
+              kind,
+              identify: 1,
+              columns: [null, "name", null, null, null],
+            })),
+            placements: [{ row: 3, target: { source, row: 2 } }],
+          },
+        ],
+      },
+    ],
+  });
+  const asset = report.outcomes.find((o) => o.kind === "asset")?.record_id;
+  const place = report.outcomes.find((o) => o.kind === "location")?.record_id;
+  assert.ok(asset && place);
+  const made = await exportAfterUndo(h, token, site, report, asset);
+  t.after(made.remove);
+  const batches = await sameAsStored(h, made, "import_batch");
+  const batch = batches.find((b) => b.id === report.id);
+  assert.ok(batch?.undone_at);
+  assert.deepEqual(batch.sources, report.sources);
+  const rows = await sameAsStored(h, made, "import_batch_row");
+  const old = rows.find((r) => r.batch_id === legacy.id);
+  assert.equal(old?.kind, null);
+  assert.equal(old?.origins, null);
+  const omitted = rows
+    .filter((r) => r.result === "left_out")
+    .sort((a, b) => a.position - b.position);
+  assert.deepEqual(
+    omitted.map((r) => [r.name, r.kind, r.record_id, r.origins]),
+    [
+      ["Meter", null, null, [{ source, row: 4 }]],
+      ["PM", null, null, [{ source, row: 5 }]],
+    ],
+  );
+  const kept = await sameAsStored(h, made, "import_batch_kept", "record_id");
+  assert.deepEqual(
+    new Map(kept.map((k) => [k.record_id, k.reason])),
+    new Map([
+      [asset, "retired"],
+      [place, "linked"],
+    ]),
+  );
+  for (const [kind, id] of [
+    ["location", place],
+    ["asset", asset],
+  ] as const) {
+    assert.equal(rows.find((r) => r.record_id === id)?.kind, kind);
+    assert.equal(
+      (await sameAsStored(h, made, kind)).find((r) => r.id === id)?.undone_at,
+      batch.undone_at,
+    );
+  }
+  await checkCsvMarks(h, made, "location");
+});
+
+test("an export after an import is undone holds what it removed, what it kept and why", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Hall 1" }),
+  );
+  const { report } = await importCsv(
+    h,
+    token,
+    site,
+    "asset",
+    "assets.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+      ["Location", "location"],
+      ["Under", "parent"],
+    ],
+    [
+      ["A1", "Coil press", "Hall 1", ""],
+      ["A2", "Coil pump", "Hall 1", "Coil press"],
+      ["A3", "Quench fan", "Hall 1", ""],
+    ],
+  );
+  const [press, pump, fan] = report.outcomes.map((o) => o.record_id as string);
+  assert.ok(pump);
+  const made = await exportAfterUndo(h, token, site, report, pump);
+  t.after(made.remove);
+  const [batch] = await sameAsStored(h, made, "import_batch");
+  assert.ok(batch?.undone_at);
+  assert.equal(batch.undone_by, h.admin);
+  const kept = await sameAsStored(h, made, "import_batch_kept", "record_id");
+  assert.deepEqual(
+    new Map(kept.map((k) => [k.record_id, [k.batch_id, k.reason]])),
+    new Map([
+      [pump, [report.id, "retired"]],
+      [press, [report.id, "linked"]],
+    ]),
+  );
+  const assets = new Map(
+    (await sameAsStored(h, made, "asset")).map((a) => [a.id, a]),
+  );
+  assert.equal(assets.size, 3);
+  assert.ok(assets.get(fan)?.deleted_at);
+  assert.equal(assets.get(fan)?.undone_at, null);
+  for (const id of [press, pump]) {
+    assert.equal(assets.get(id)?.deleted_at, null);
+    assert.equal(assets.get(id)?.undone_at, batch.undone_at);
+  }
+
+  await checkCsvMarks(h, made, "asset");
 });
 
 test("an export holds one moment while people keep working, and blocks none of them", async (t) => {
