@@ -399,12 +399,14 @@ async function syncedRows(
   const orders = staff
     ? await purchasingOf(pool).readableCommentOrders(pool, account, site)
     : [];
+  // i18n-ignore: SQL
+  const filter = staff ? more : `AND ${more}`;
   // The pull's numbers: $1 is the site and $5 the person.
   const { rows } = await pool.query<{ id: string }>(
     `SELECT x.id::text FROM ${table} x
      WHERE x.site_id = $1::uuid AND x.id = ANY ($2::uuid[])
        AND $3::uuid[] IS NOT NULL AND $4::text IS NULL AND $5::text IS NOT NULL
-       ${staff ? more : `AND ${more}`}`,
+       ${filter}`,
     [site, ids, orders, null, account],
   );
   return rows.map(({ id }) => id);
