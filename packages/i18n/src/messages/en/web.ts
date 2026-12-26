@@ -9573,4 +9573,23 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
+  "web.similarFixes.title": "Similar past fixes",
+  "web.similarFixes.cause": "Cause",
+  "web.similarFixes.remedy": "Remedy",
+  "web.similarFixes.parts": "Parts",
+  "web.similarFixes.part": "{quantity} × {name}",
+  "web.similarFixes.time": "Time",
+  "web.similarFixes.where": "Where",
+  "web.similarFixes.thisType": "This {type}",
+  "web.similarFixes.thisAsset": "This asset",
+  "web.similarFixes.thisLocation": "This location",
+  "web.similarFixes.sameType": "{asset}, same type",
+  "web.similarFixes.noNotes": "Closed without notes",
+  "web.similarFixes.none": "No similar work finished yet",
+  "web.similarFixes.noneOfType":
+    "Nothing complete or closed on this {type}, or on another of its type at this site.",
+  "web.similarFixes.noneHere": "Nothing complete or closed here yet.",
+  "web.similarFixes.loading": "Looking for similar work",
+  "web.similarFixes.failed": "Couldn’t look for similar work",
+  "web.similarFixes.offline": "Connect to Hum to look for similar work.",
 } as const satisfies Catalog;
