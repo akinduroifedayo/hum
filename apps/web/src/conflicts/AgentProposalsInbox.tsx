@@ -35,6 +35,7 @@ import {
   lateLine,
   madeRecord,
   makesRecord,
+  mayEdit,
   newRecordWord,
   nextAfter,
   openWord,
@@ -880,7 +881,7 @@ function AgentRail({
       <h3 className="inbox-rail-title">{conflictsCopy.keys}</h3>
       <p className="inbox-meta">{conflictsCopy.keyMove}</p>
       <p className="inbox-meta">{copy.keyConfirm}</p>
-      <p className="inbox-meta">{copy.keyEdit}</p>
+      {mayEdit(proposal) ? <p className="inbox-meta">{copy.keyEdit}</p> : null}
     </div>
   );
 }
