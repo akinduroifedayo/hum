@@ -413,6 +413,9 @@
 .import-result > svg {
   flex: none;
 }
+.import-result b {
+  font-weight: 600;
+}
 .import-result.is-error {
   color: var(--signal-redline-text);
 }

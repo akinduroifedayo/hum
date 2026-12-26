@@ -9852,6 +9852,7 @@ export const web = {
     "Import {batch} used {column} to identify each record in a file with these columns. Use it again, so nothing comes in twice.",
   "web.import.ref.row": "row {row}",
   "web.import.listTwo": "{first} and {last}",
+  "web.import.listOr": "{rest} or {last}",
   "web.import.listMany": "{rest} and {last}",
   "web.import.reason.source_id_missing": "It has no old system number.",
   "web.import.reason.rows_differ":

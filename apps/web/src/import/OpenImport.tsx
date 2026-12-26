@@ -122,8 +122,9 @@ export function OpenImport({
   const [sending, setSending] = useState(false);
   const [unheard, setUnheard] = useState<Attempt | null>(null);
   const work = useRef<HTMLDivElement>(null);
-  /** What takes focus once it is drawn: a column's own `Select`, or the old number's head. */
-  const focusNext = useRef<number | "identify" | null>(null);
+  const records = useRef<HTMLElement>(null);
+  /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
+  const focusNext = useRef<number | "identify" | "records" | null>(null);
 
   const mapping = matching && mappingOf(matching);
   const key = mapping && JSON.stringify(mapping);
@@ -160,6 +161,13 @@ export function OpenImport({
   useEffect(() => {
     const next = focusNext.current;
     if (next === null) return;
+    if (next === "records") {
+      if (!records.current) return;
+      focusNext.current = null;
+      records.current.scrollIntoView({ block: "start" });
+      records.current.focus({ preventScroll: true });
+      return;
+    }
     const target = work.current?.querySelector<HTMLElement>(
       `[data-column="${next}"] button`,
     );
@@ -224,6 +232,7 @@ export function OpenImport({
   const showFilter = (next: Filter) => {
     setFilter(next);
     setTab("sheet");
+    if (narrow) focusNext.current = "records";
   };
 
   const run = async (event: FormEvent) => {
@@ -621,7 +630,12 @@ export function OpenImport({
                   ) : null}
                 </section>
                 {preview ? (
-                  <section className="import-records">
+                  <section
+                    ref={records}
+                    tabIndex={-1}
+                    className="import-records"
+                    aria-label={t("web.import.records")}
+                  >
                     <ImportFilters
                       counts={preview.counts}
                       filter={filter}
