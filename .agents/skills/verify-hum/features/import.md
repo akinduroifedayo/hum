@@ -22,6 +22,7 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 6. Open `Import 2` and choose `Undo Import 2`. Verify that the dialog says `3 assets go`, with `Keep it` before a red `Undo Import 2`. Choose `Keep it`. Verify that `Import 1` shows its undo off, with `Undo Import 2 first` beside it.
 7. Create a work order on `Quench fan`, then choose `Undo Import 2` again. Verify the title `Import 2 can’t be undone`, `1 work order` with `On 1 imported asset`, the work order in the opened line, and `Close` as the only button. The register is unchanged.
 8. Undo needs an import nothing depends on. Import one more small asset file, retire one of its child assets, and undo that import. Verify `Import 3 is undone.`, the Retired asset and its parent under `Still in …`, neither of them in the register, and the undo in the Audit trail under Ada and the file. Verify the past list says who undid it.
+9. A kept asset still holds up an earlier import. Import one location, then one asset in it. Retire that asset, undo the asset import, then choose undo on the location import. Verify that it can’t be undone, with `1 asset` and `On 1 imported location`. The opened line has the asset under `Still in …, hidden from everyday lists`, with `Retired` as the reason. Verify that the location's page doesn't list the asset.
 
 ## Gotchas
 
