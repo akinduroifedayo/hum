@@ -1679,7 +1679,7 @@ export function createWorkOrdersService({
       let locationId = input.location_id;
       if (input.asset_id) {
         const asset = await pool.query<{ location_id: string }>(
-          "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2",
+          "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2 AND undone_at IS NULL",
           [input.asset_id, siteId],
         );
         locationId = asset.rows[0]?.location_id ?? null;

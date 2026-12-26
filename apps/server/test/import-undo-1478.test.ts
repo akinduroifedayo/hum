@@ -579,6 +579,163 @@ describe("undoing an import (#1478)", () => {
     });
   });
 
+  describe("what an undo keeps, named by its id", () => {
+    const NOT_FOUND = { status: 404, body: { error: "not_found" } };
+
+    /** Ada plans and issues parts here too, and the store holds five seals. */
+    async function stocked() {
+      const made = await undone();
+      await make("site_member", {
+        person_id: h.admin,
+        roles: ["Planner", "Technician", "Storekeeper"],
+      });
+      const [line, , , part] = made.live;
+      assert.ok(line && part);
+      const room = await make("storeroom", { name: "Store" });
+      const bin = await make("storeroom_bin", {
+        storeroom_id: room,
+        name: "Bin 1",
+      });
+      const booked = await call(
+        ada,
+        "POST",
+        `/api/sites/${site}/parts/opening-balances`,
+        {
+          source: "person",
+          rows: [
+            {
+              part_id: part.id,
+              bin_id: bin,
+              quantity: 5,
+              unit_cost: 4,
+              source_ref: "count-1",
+            },
+          ],
+        },
+      );
+      assert.equal(booked.status, 200, JSON.stringify(booked.body));
+      const { rows } = await h.pool.query(
+        "SELECT id FROM part_bin WHERE site_id = $1",
+        [site],
+      );
+      const issue = (id: string) => ({
+        part_bin_id: rows[0].id,
+        asset_id: id,
+        quantity: 1,
+        seen_on_hand: null,
+        reason: "Repair",
+      });
+      return { ...made, line, issue };
+    }
+    const atSite = (table: string) =>
+      count(h.pool, `SELECT count(*) AS n FROM ${table} WHERE site_id = $1`, [
+        site,
+      ]);
+
+    it("has no comments to read, and takes none", async () => {
+      const { hidden, live } = await undone();
+      const read = (id: string) =>
+        call(ada, "GET", `/api/comments?table=asset&record=${id}`);
+      const post = (id: string) =>
+        call(ada, "POST", "/api/comments", {
+          id: randomUUID(),
+          table: "asset",
+          record: id,
+          body: "Loud today",
+          mentions: [],
+        });
+      for (const { id } of hidden) {
+        assert.deepEqual(await read(id), NOT_FOUND);
+        assert.deepEqual(await post(id), NOT_FOUND);
+      }
+      assert.equal(await atSite("comment"), 0);
+      const [line] = live;
+      assert.ok(line);
+      assert.equal((await post(line.id)).status, 201);
+      assert.equal((await read(line.id)).status, 200);
+    });
+
+    it("has no parts cost, and what it sits under still has one", async () => {
+      const { hidden, line } = await stocked();
+      const cost = (id: string) =>
+        call(ada, "GET", `/api/sites/${site}/part-costs?asset_id=${id}`);
+      for (const { id } of hidden) assert.deepEqual(await cost(id), NOT_FOUND);
+      assert.equal((await cost(line.id)).status, 200);
+    });
+
+    it("takes no part, from the web or a phone that queued it", async () => {
+      const { hidden, line, issue } = await stocked();
+      const movements = await atSite("part_movement");
+      const send = (id: string) =>
+        call(ada, "POST", `/api/sites/${site}/part-issues`, {
+          id: randomUUID(),
+          ...issue(id),
+        });
+      const { transport } = await h.device(h.admin, randomUUID());
+      for (const { id } of hidden) {
+        assert.deepEqual(await send(id), NOT_FOUND);
+        const change: Change = {
+          change_id: randomUUID(),
+          table: "part_movement",
+          record_id: randomUUID(),
+          site_id: site,
+          op: "create",
+          fields: issue(id),
+          base: {},
+          made_at: new Date().toISOString(),
+          made_offline: true,
+        };
+        const { receipts } = await transport.push({ changes: [change] });
+        assert.deepEqual(receipts, [
+          {
+            change_id: change.change_id,
+            outcome: "refused",
+            reason: "unknown_record",
+            detail: "not_found",
+          },
+        ]);
+      }
+      assert.equal(await atSite("part_movement"), movements);
+      assert.equal((await send(line.id)).status, 200);
+    });
+
+    it("takes no work order, from a person or an agent's proposal", async () => {
+      const { hidden, line } = await stocked();
+      const bot = await planningAgent();
+      const plan = async (who: Headers, id: string, more: Values = {}) => {
+        const { status, body } = await call(
+          who,
+          "POST",
+          `/api/sites/${site}/work-orders`,
+          {
+            title: JOB.title,
+            work_type: JOB.work_type,
+            urgency: JOB.urgency,
+            asset_id: id,
+            location_id: null,
+            ...more,
+          },
+        );
+        return [status, (body as Values).error];
+      };
+      const propose = (id: string) =>
+        plan({ ...bot, "x-hum-request-id": randomUUID() }, id, {
+          reason: "Seen on the last round",
+        });
+      const refused = [409, "work_order_asset_missing"];
+      for (const { id } of hidden) {
+        assert.deepEqual(await plan(ada, id), refused);
+        assert.deepEqual(await propose(id), refused);
+      }
+      assert.deepEqual(
+        [await atSite("work_order"), await atSite("agent_proposal")],
+        [0, 0],
+      );
+      assert.deepEqual(await plan(ada, line.id), [201, undefined]);
+      assert.deepEqual(await propose(line.id), [202, undefined]);
+    });
+  });
+
   it("an asset outside the import still moves and retires with a kept one under it", async () => {
     const yard = await make("location", { name: "Yard" });
     const shed = await make("location", { name: "Shed" });

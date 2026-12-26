@@ -1604,7 +1604,7 @@ export function createAgentProposalsService({
     const placeNow = async (db: Db) => {
       if (!input.asset_id) return input.location_id;
       const asset = await db.query<{ location_id: string }>(
-        "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2",
+        "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2 AND undone_at IS NULL",
         [input.asset_id, siteId],
       );
       return asset.rows[0]?.location_id ?? null;

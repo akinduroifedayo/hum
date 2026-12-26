@@ -222,7 +222,7 @@ async function resolveTarget(
           updated_at: Date;
         }>(
           `SELECT state, location_id, updated_at FROM asset
-     WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL FOR SHARE`,
+     WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL AND undone_at IS NULL FOR SHARE`,
           [site, assetId],
         )
       ).rows[0]
@@ -612,6 +612,7 @@ export function createPartMovementsService(pool: Pool) {
       }>(
         `WITH RECURSIVE tree(id) AS (
           SELECT id FROM ${kind} WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL
+            ${kind === "asset" ? "AND undone_at IS NULL" : ""}
           UNION SELECT r.id FROM ${kind} r JOIN tree ON tree.id = r.${parent}
           WHERE r.site_id = $1 AND r.deleted_at IS NULL
         )
