@@ -496,7 +496,7 @@ it("keeps approvals from a key in every answer, the audit trail and its events",
         "content-type": "application/json",
         "x-hum-request-id": randomUUID(),
       },
-      body: "{}",
+      body: JSON.stringify({ record: order }),
     });
     const text = await res.text();
     assert.equal(res.status, 200, text);
