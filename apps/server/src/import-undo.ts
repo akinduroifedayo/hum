@@ -244,6 +244,14 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       where: "x.status = 'waiting'",
     },
   ],
+  approval_rule: [
+    {
+      from: "approval_rule x",
+      links: "x.asset_id, x.location_id",
+      code: "NULL",
+      name: "x.name",
+    },
+  ],
 };
 
 /** Rows never taken away, so they have no `deleted_at`. */
