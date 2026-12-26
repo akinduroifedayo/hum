@@ -106,11 +106,6 @@ async function latestOn(
   return rows[0];
 }
 
-const waitingOn = async (tx: ActorTx, order: string) => {
-  const latest = await latestOn(tx, order);
-  return latest?.state === "waiting" ? latest : undefined;
-};
-
 /** Its first start, or null while it hasn't been In progress. */
 async function firstStart(tx: ActorTx, order: string): Promise<string | null> {
   const { rows } = await tx.client.query<{ id: string }>(
@@ -130,7 +125,8 @@ export const hasStarted = async (tx: ActorTx, order: string) =>
  * changes what the rules read of one, and asks the approver when one now
  * matches (rules 3, 4 and 9). `before` is the work order as it was, or null
  * for a new one. Work already started carries on, recorded as Started before
- * approval. The caller holds the work order's row.
+ * approval. Work rejected before it started waits for a Planner to submit it
+ * again (rule 8). The caller holds the work order's row.
  */
 export async function askForApproval(
   tx: ActorTx,
@@ -152,6 +148,8 @@ export async function askForApproval(
   // An import asks nobody, for work it brings or changes (rule 4).
   if (row.imported || (before && sameWork(before, work))) return;
   await lockApprovals(tx, row.site_id, "work_order");
+  const latest = await latestOn(tx, order);
+  if (latest?.state === "rejected" && !(await hasStarted(tx, order))) return;
   const rule = await firstApprovalRule(
     tx.client,
     row.site_id,
@@ -159,7 +157,7 @@ export async function askForApproval(
     before ?? undefined,
   );
   if (!rule) return;
-  const waiting = await waitingOn(tx, order);
+  const waiting = latest?.state === "waiting" ? latest : undefined;
   if (waiting?.rule_id === rule.id) return;
   if (waiting)
     await updateRecord(tx, "work_order_approval", waiting.id, {

@@ -25,7 +25,6 @@ import {
   type WorkOrderApprovalDecisionsService,
 } from "../src/work-order-approval-decisions.ts";
 import { standingDecisions } from "../src/work-order-approval-reads.ts";
-import { askForApproval } from "../src/work-order-approvals.ts";
 import {
   auditIn,
   detailIn,
@@ -356,7 +355,10 @@ it("lets rejected work be asked about again, and keeps the first answer", async 
   const order = await make();
   const first = (await decided(reject("Grace", order))).approval_id;
   await edit(order, { title: "Refit press seal" });
-  await writeAs(id("Priya"), (tx) => askForApproval(tx, order, null));
+  const sent = await decisions.submitAgain(id("Priya"), order, {
+    approval_id: first,
+  });
+  assert.ok(!("error" in sent), JSON.stringify(sent));
   const again = await asked(order);
   assert.notEqual(again.id, first);
   assert.equal(again.state, "waiting");
