@@ -76,7 +76,7 @@ By hand, use the network panel of the browser’s developer tools: block the req
 
 In the editor, delay `POST …/preview` and the last answer stays, with `Working it out…`. Fail it: `Couldn’t work this out` and `Try again`; `Switch on` waits and `Save rule` doesn’t. Offline, the words stay and the foot says why it can’t save.
 
-**Permission lost.** Do this late: it pauses the rules Priya built. As Ada, change Priya from Planner to Technician while Priya has a change unsaved, then press `Save rule`: the list shows, with `You can’t build rules here`, and the change isn’t saved. Make Priya a Planner again and load the page: the rules say `Paused by Hum`, why, and `Review and resume`.
+**Permission lost.** Do this late: it pauses the rules Priya built. As Ada, change Priya from Planner to Technician while Priya has a change unsaved, then press `Save rule`: the page turns to plain words, with `You can’t build rules here` and focus on the rule’s name. The unsaved words can be selected and copied, and only `Close` is left, which asks before it drops them. A changed limit does the same as its preview is refused. Make Priya a Planner again and load the page: the rules say `Paused by Hum`, why, and `Review and resume`.
 
 **Keyboard, screen reader and touch.** Tab goes field by field, then `Close` and `Switch on`. The preview’s answer and its amber line are one polite region: a change to either reads both. On web below 768 the rule’s name on an order is 44px tall, so its line is taller.
 

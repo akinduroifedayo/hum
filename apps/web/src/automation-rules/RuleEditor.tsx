@@ -20,6 +20,7 @@ import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { Select } from "@/select.tsx";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import { SheetNote } from "../auth/Field.tsx";
 import type {
   AutomationRulesApi,
   RulesRefused,
@@ -44,6 +45,7 @@ import {
   misfits,
   movedTo,
   overlapNotes,
+  plainRule,
   previewAsk,
   previewMissing,
   type RuleDraft,
@@ -66,7 +68,9 @@ import {
 } from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
 
+/** One rule on its page: built and changed there, or read there by someone who has lost the role. */
 export function RuleEditor({
+  mayBuild,
   rule,
   rules,
   title,
@@ -80,9 +84,11 @@ export function RuleEditor({
   notify,
   onRule,
   onDirty,
+  onRefusal,
   onLeave,
   onDone,
 }: {
+  mayBuild: boolean;
   /** As last saved, or null while a new one isn't. */
   rule: AutomationRule | null;
   /** The site's list as last read, in the order the rules run. */
@@ -100,6 +106,8 @@ export function RuleEditor({
   notify: (message: string, done?: boolean) => void;
   onRule: (rule: AutomationRule) => void;
   onDirty: (dirty: boolean) => void;
+  /** Told of a preview Hum refused; `ask` tells of the rest itself. */
+  onRefusal: (refusal: RulesRefused) => void;
   /** Asks first when something isn't saved. */
   onLeave: () => void;
   onDone: () => void;
@@ -136,8 +144,10 @@ export function RuleEditor({
   const preview = useRulePreview({
     api,
     site: site.id,
-    ask: asked && { ...asked, ...(place ? { id: place } : {}) },
+    ask:
+      mayBuild && asked ? { ...asked, ...(place ? { id: place } : {}) } : null,
     waiting: typing || !online,
+    onRefusal,
   });
   const others = rules.filter((r) => r.id !== ruleId);
   const at = rules.findIndex((r) => r.id === place);
@@ -195,7 +205,7 @@ export function RuleEditor({
   };
 
   const save = async () => {
-    if (busy || !online || misfit) return;
+    if (busy || !online || !mayBuild || misfit) return;
     flushSync(() => {
       setTried(true);
       setTyping(false);
@@ -253,7 +263,7 @@ export function RuleEditor({
   };
 
   const switchOn = async () => {
-    if (busy || !online || !rule) return;
+    if (busy || !online || !mayBuild || !rule) return;
     setBusy(true);
     setAlert(null);
     setRefused(null);
@@ -346,6 +356,56 @@ export function RuleEditor({
       t("web.automationRules.resuming"),
     ],
   };
+
+  if (!mayBuild)
+    return (
+      <>
+        <div className="sites-body">
+          <div className="sites-title">
+            <h1 className="hum-type-title-page">{title}</h1>
+          </div>
+          <div className="settings-page">
+            <SheetNote
+              tone="neutral"
+              icon="lock"
+              title={t("web.automationRules.noAccess")}
+              body={t("web.automationRules.noAccessHelp", { site: site.name })}
+            />
+            <section className="form-panel">
+              <dl className="automation-plain">
+                {plainRule(draft).map(({ label, values }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    {values.map((value, index) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the lines never move, and two can say the same.
+                      <dd key={index}>{value}</dd>
+                    ))}
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        </div>
+        <div className="settings-foot">
+          <div className="settings-foot-row">
+            {dirty ? (
+              <div className="settings-foot-note" role="status">
+                <p>{t("web.automationRules.unsaved")}</p>
+              </div>
+            ) : null}
+            <div className="settings-foot-actions">
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onLeave}
+              >
+                {t("web.automationRules.close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      </>
+    );
 
   return (
     <>

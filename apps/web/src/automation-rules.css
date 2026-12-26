@@ -112,6 +112,23 @@
   display: grid;
   gap: var(--space-lg);
 }
+/* The rule in words, for someone who may not change it. */
+.automation-plain {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding-block: var(--space-lg);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.automation-plain dt {
+  color: var(--text-secondary);
+}
+.automation-plain dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
 .automation-form {
   display: grid;
   gap: var(--space-lg);

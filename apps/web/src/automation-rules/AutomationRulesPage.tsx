@@ -55,6 +55,7 @@ import { useMedia } from "../use-media.ts";
 import { RuleDid } from "./RuleDid.tsx";
 import { RuleEditor } from "./RuleEditor.tsx";
 import { Warning } from "./RuleFields.tsx";
+import { useRuleAccess } from "./rule-access.ts";
 
 const humApi = createAutomationRulesApi();
 
@@ -94,7 +95,6 @@ export function AutomationRulesPage({
   const trigger = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<AutomationRulesView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [refused, setRefused] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -118,19 +118,7 @@ export function AutomationRulesPage({
   /** Counts calls, so a slower, older answer never replaces a newer list. */
   const asked = useRef(0);
   const small = useMedia("(max-width: 767px)");
-  const mayBuild = access.builds && !refused;
-
-  const lostRole = useCallback(
-    (error: RulesRefused) => {
-      if (error.error === "role_refused") setRefused(true);
-      if (
-        error.error === "role_refused" ||
-        (error.error === "server_error" && error.status === 401)
-      )
-        onRefused();
-    },
-    [onRefused],
-  );
+  const { mayBuild, refusal, listed } = useRuleAccess(access.builds, onRefused);
 
   const ask = useCallback(
     async (
@@ -140,7 +128,7 @@ export function AutomationRulesPage({
       const answer = await call;
       if (!live.current) return { refused: { error: "no_connection" } };
       if (!answer.ok) {
-        lostRole(answer.error);
+        refusal(answer.error);
         return { refused: answer.error };
       }
       if (mine === asked.current) {
@@ -149,13 +137,15 @@ export function AutomationRulesPage({
       }
       return { view: answer.value };
     },
-    [lostRole],
+    [refusal],
   );
 
   const reload = useCallback(async () => {
     const answer = await ask(api.list(site.id));
-    return "view" in answer ? answer.view : null;
-  }, [ask, api, site.id]);
+    if (!("view" in answer)) return null;
+    listed(answer.view);
+    return answer.view;
+  }, [ask, api, site.id, listed]);
   const load = useCallback(async () => {
     setFailed(false);
     const read = await reload();
@@ -182,7 +172,7 @@ export function AutomationRulesPage({
     if (access.builds) void load();
   }, [access.builds, load]);
 
-  const unsaved = dirty && editing !== null && mayBuild;
+  const unsaved = dirty && editing !== null;
   useEffect(() => {
     onDirty(unsaved);
     if (!unsaved) return;
@@ -318,7 +308,7 @@ export function AutomationRulesPage({
   const choices = view?.choices;
   const restored = restoredText(rules);
   const overlaps = choices ? overlapNotes(rules, choices) : null;
-  const editor = editing && mayBuild && choices ? editing : null;
+  const editor = editing && choices ? editing : null;
   const editorTitle = editor?.rule?.name ?? t("web.automationRules.newTitle");
   const addButton = (label: string) => (
     <button
@@ -407,6 +397,7 @@ export function AutomationRulesPage({
 
         {editor && choices ? (
           <RuleEditor
+            mayBuild={mayBuild}
             rule={editor.rule}
             rules={rules}
             title={editorTitle}
@@ -420,6 +411,7 @@ export function AutomationRulesPage({
             notify={notify}
             onRule={(rule) => setEditing({ rule })}
             onDirty={setDirty}
+            onRefusal={refusal}
             onLeave={leave}
             onDone={() => close(editor.rule?.id ?? null)}
           />
@@ -561,10 +553,10 @@ export function AutomationRulesPage({
           online={online}
           api={api}
           onOpen={(run) => onOpenRecord(run, dialog.rule.id)}
-          onRefused={(refusal) => {
-            lostRole(refusal);
+          onRefused={(answer) => {
+            refusal(answer);
             closeDialog(dialog.rule.id);
-            void explain(refusal);
+            void explain(answer);
           }}
           onClose={() => closeDialog(dialog.rule.id)}
         />

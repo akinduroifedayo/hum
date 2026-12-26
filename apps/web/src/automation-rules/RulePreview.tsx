@@ -1,7 +1,10 @@
 import { t } from "@hum/i18n/web";
 import type { RulePreviewView } from "@hum/session";
-import { useEffect, useState } from "react";
-import type { AutomationRulesApi } from "../automation-rules-api.ts";
+import { useEffect, useRef, useState } from "react";
+import type {
+  AutomationRulesApi,
+  RulesRefused,
+} from "../automation-rules-api.ts";
 import {
   EXAMPLES,
   exampleText,
@@ -21,6 +24,7 @@ export function useRulePreview({
   site,
   ask,
   waiting,
+  onRefusal,
 }: {
   api: AutomationRulesApi;
   site: string;
@@ -28,7 +32,11 @@ export function useRulePreview({
   ask: RulePreviewAsk | null;
   /** While words are typed, or with no connection. */
   waiting: boolean;
+  /** Told of every answer that wasn't a preview. */
+  onRefusal: (refusal: RulesRefused) => void;
 }) {
+  const refusal = useRef(onRefusal);
+  refusal.current = onRefusal;
   const wanted = ask && JSON.stringify(ask);
   const [shown, setShown] = useState<{
     wanted: string;
@@ -48,7 +56,10 @@ export function useRulePreview({
       .then((answer) => {
         if (request.signal.aborted) return;
         if (answer.ok) setShown({ wanted, view: answer.value });
-        else setFailed(wanted);
+        else {
+          setFailed(wanted);
+          refusal.current(answer.error);
+        }
       });
     return () => request.abort();
   }, [api, site, wanted, waiting, answered, broke, round]);

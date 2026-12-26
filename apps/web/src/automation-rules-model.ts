@@ -786,6 +786,80 @@ export function ruleSentence(draft: RuleDraft): string | null {
     : t("web.automationRules.sentenceDoes", { start, does });
 }
 
+function conditionValue(row: ConditionDraft): string {
+  const { kind, value, name, reading } = row;
+  if (reading) {
+    const { of } = reading;
+    const meter =
+      of && "meter_kind" in of ? anyMeter[of.meter_kind][0] : of && name;
+    const is =
+      reading.is === "over"
+        ? t("web.automationRules.over")
+        : t("web.automationRules.under");
+    return [meter, is, reading.limit, of?.unit].filter(Boolean).join(" ");
+  }
+  if (kind === "work_type" && isWorkType(value)) return workTypeLabels[value];
+  if (kind === "urgency")
+    return urgencyLabels[urgencies.find((u) => u === value) ?? "normal"];
+  return name || value;
+}
+
+/** What each action row has, in the order they are done; an unfinished one keeps what it has. */
+const actionValues = (draft: RuleDraft): [ActionRow, string[]][] => {
+  const { fill, readiness, checklist, raise, notify } = draft;
+  const every = (role: Role) =>
+    t("web.automationRules.every", { role: roleName(role) });
+  const rows: [ActionRow, string[] | null][] = [
+    ["fill", fill && FILL_KINDS.map((kind) => fill[kind].name)],
+    ["readiness", readiness && checkNames(readiness)],
+    ["checklist", checklist && [checklist.name]],
+    [
+      "raise",
+      raise && [
+        raise.title,
+        raise.work_type && workTypeLabels[raise.work_type],
+        raise.urgency && urgencyLabels[raise.urgency],
+      ],
+    ],
+    ["notify", notify && toldNames(notify, every)],
+  ];
+  return rows.flatMap(([row, values]) => (values ? [[row, values]] : []));
+};
+
+/**
+ * The rule as its page has it, in words that can be read and copied, for
+ * someone who may not change it any more. What was typed stays as it was typed.
+ */
+export function plainRule(
+  draft: RuleDraft,
+): { label: string; values: string[] }[] {
+  const line = (label: string, value: string) =>
+    value ? t("web.automationRules.plain", { label, value }) : label;
+  const conditions = draft.conditions.flatMap((row) =>
+    row.kind ? [line(conditionLabels[row.kind], conditionValue(row))] : [],
+  );
+  const actions = actionValues(draft).map(([row, values]) =>
+    line(actionLabels[row], values.filter(Boolean).join(", ")),
+  );
+  return [
+    { label: t("web.automationRules.name"), values: [draft.name || "—"] },
+    {
+      label: t("web.automationRules.when"),
+      values: [draft.event ? eventName(draft.event) : "—"],
+    },
+    {
+      label: t("web.automationRules.if"),
+      values: conditions.length
+        ? conditions
+        : [t("web.automationRules.every.time")],
+    },
+    {
+      label: t("web.automationRules.then"),
+      values: actions.length ? actions : ["—"],
+    },
+  ];
+}
+
 export function goneText(kind: RuleRefKind, name: string): string {
   switch (kind) {
     case "crew":

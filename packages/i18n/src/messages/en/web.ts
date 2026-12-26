@@ -10591,6 +10591,9 @@ export const web = {
   "web.automationRules.sentenceDoesRaisedBy":
     "When {start}, raised by {name}, {does}.",
   "web.automationRules.unnamed": "something without a name",
+  "web.automationRules.plain": "{label}: {value}",
+  "web.automationRules.unsaved":
+    "Your changes weren’t saved. You can still copy them from here.",
   "web.automationRules.gone.crew": "{name} was archived. Choose another crew.",
   "web.automationRules.gone.shift":
     "{name} was archived. Choose another shift.",
