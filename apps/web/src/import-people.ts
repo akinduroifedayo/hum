@@ -41,8 +41,18 @@ const wordsOf = (name: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
     .sort();
-const digitsOf = (words: readonly string[]) =>
-  words.join(" ").replace(/\D+/g, " ").trim();
+function prepareName(name: string) {
+  const words = wordsOf(name);
+  const text = words.join(" ");
+  const full = words.filter((word) => word.length > 1);
+  return {
+    words,
+    text,
+    digits: text.replace(/\D+/g, " ").trim(),
+    full: full.length > 1 ? full.join(" ") : null,
+  };
+}
+type PreparedName = ReturnType<typeof prepareName>;
 
 /** Whether one letter added, dropped, changed or swapped with the next turns one into the other. */
 function oneSlip(a: string, b: string): boolean {
@@ -62,15 +72,14 @@ function oneSlip(a: string, b: string): boolean {
 const isInitial = (a: string, b: string) =>
   a !== b && (a.length === 1 || b.length === 1) && a[0] === b[0];
 
-function isNear(a: readonly string[], b: readonly string[]): boolean {
-  const [one, two] = [a.join(" "), b.join(" ")];
+function isNear(left: PreparedName, right: PreparedName): boolean {
+  const { text: one, words: a } = left;
+  const { text: two, words: b } = right;
   if (one === two) return true;
-  if (digitsOf(a) !== digitsOf(b)) return false;
+  if (left.digits !== right.digits) return false;
   if (Math.min(one.length, two.length) >= 5 && oneSlip(one, two)) return true;
-  const full = (words: readonly string[]) => words.filter((w) => w.length > 1);
-  const rest = full(a);
   // A middle initial that only one of them has.
-  if (rest.length > 1 && rest.join(" ") === full(b).join(" ")) return true;
+  if (left.full !== null && left.full === right.full) return true;
   const onlyA = a.filter((w) => !b.includes(w));
   const onlyB = b.filter((w) => !a.includes(w));
   return (
@@ -82,8 +91,7 @@ function isNear(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /** What two near names have in common, so that only those are compared. */
-function* sharedBy(words: readonly string[]) {
-  const text = words.join(" ");
+function* sharedBy({ words, text }: PreparedName) {
   yield text;
   for (let i = 0; i < text.length; i++)
     yield text.slice(0, i) + text.slice(i + 1);
@@ -96,13 +104,13 @@ export function nearPairs(
 ): [ImportOutcome, ImportOutcome][] {
   const people = outcomes
     .filter((o) => o.kind === "person" && isNew(o) && o.name)
-    .map((person) => ({ person, words: wordsOf(person.name) }));
+    .map((person) => ({ person, name: prepareName(person.name) }));
   const groups = new Map<string, number[]>();
   const near = new Map<number, Set<number>>();
-  for (const [at, { person, words }] of people.entries()) {
-    if (words.length === 0) continue;
+  for (const [at, { person, name }] of people.entries()) {
+    if (name.words.length === 0) continue;
     const seen = new Set<number>();
-    for (const key of new Set(sharedBy(words))) {
+    for (const key of new Set(sharedBy(name))) {
       const group = groups.get(key) ?? [];
       groups.set(key, group);
       for (const other of group) seen.add(other);
@@ -110,7 +118,7 @@ export function nearPairs(
     }
     for (const earlier of seen) {
       const other = people[earlier];
-      if (other && !apart(other.person, person) && isNear(other.words, words)) {
+      if (other && !apart(other.person, person) && isNear(other.name, name)) {
         const found = near.get(earlier) ?? new Set();
         near.set(earlier, found.add(at));
       }

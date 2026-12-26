@@ -110,6 +110,25 @@ describe("people who may be the same person (#1483)", () => {
     );
   });
 
+  it("keeps every compatible pair of repeated names in input order", () => {
+    const people = [
+      person("Véxa Vexa", "a@example.test"),
+      person("Vexa J Vexa"),
+      person("Vexa Vexa", "b@example.test"),
+      person("Vexa Vexa"),
+    ];
+    assert.deepEqual(
+      nearPairs(people).map((pair) => pair.map((p) => people.indexOf(p))),
+      [
+        [0, 1],
+        [0, 3],
+        [1, 2],
+        [1, 3],
+        [2, 3],
+      ],
+    );
+  });
+
   it("puts each pair together and nobody twice", () => {
     const names = ["Rowan Thistle", "Vexa Quill", "R Thistle", "Vexah Quill"];
     const people = [...names, "Rowan J Thistle"].map((n) => person(n));
