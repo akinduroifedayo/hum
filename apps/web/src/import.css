@@ -598,6 +598,19 @@
   padding: var(--space-md) var(--space-lg);
   border-block-start: 1px solid var(--border-hairline);
 }
+/* Scroll the radio with its samples and counts, allowing for the warning
+   that can appear below it on selection. Leave at least one line in view. */
+.import-question-place .import-question-body:has(.import-choice) {
+  scroll-padding-block-end: min(100px, 100% - 24px);
+}
+@media (max-height: 600px) {
+  .import-question-place .import-question:has(.import-choice) > header {
+    padding-block: var(--space-sm) var(--space-unit);
+  }
+  .import-question-place .import-question:has(.import-choice) > footer {
+    padding-block: var(--space-unit);
+  }
+}
 .import-choice {
   display: grid;
   gap: 2px;
@@ -743,13 +756,13 @@
 .import-narrow .form-panel {
   margin: 0;
 }
+/* Anchor the scroller on the focused control as counts above it change. */
+.import-narrow .import-whole > :has(~ :focus-within) {
+  overflow-anchor: none;
+}
 .import-facts {
   display: grid;
   margin: var(--space-md) 0 0;
-}
-/* Records, decisions and room for both new records and errors as counts change. */
-.import-narrow .import-whole:has(> [role="status"]) .import-facts {
-  grid-template-rows: repeat(4, minmax(45px, auto));
 }
 .import-facts > div {
   display: flex;
@@ -961,7 +974,9 @@
   min-height: 44px;
 }
 .is-narrow .import-kind [role="radiogroup"] label {
-  align-items: center;
+  box-sizing: border-box;
+  padding-block: var(--space-md);
+  align-items: flex-start;
 }
 
 .import-page .import-crumb {
