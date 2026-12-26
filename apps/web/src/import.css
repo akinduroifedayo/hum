@@ -301,7 +301,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  scroll-padding: 64px 0 0 168px;
+  scroll-padding-inline-start: 168px;
 }
 .import-grid {
   border-collapse: separate;
@@ -355,6 +355,10 @@
 }
 .import-grid .is-open {
   background: var(--signal-focus-bg);
+}
+/* Clears the header. As padding on the scroller it would move the sheet when a header control takes focus. */
+.import-grid td {
+  scroll-margin-block-start: 64px;
 }
 .import-grid td:focus-visible {
   outline-offset: -2px;
