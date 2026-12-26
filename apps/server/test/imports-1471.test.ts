@@ -275,6 +275,41 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(await noise(), before);
   });
 
+  it("raises one event, the person's own, for the next ordinary edit of an imported record", async () => {
+    await run(locationFile());
+    await run(assetFile());
+    const [fan] = (await atSite("asset")).slice(-1);
+    const events = async () =>
+      (
+        await h.pool.query(
+          "SELECT * FROM hum_event WHERE site_id = $1 ORDER BY id",
+          [site],
+        )
+      ).rows;
+    assert.deepEqual(await events(), []);
+
+    const edit = await call(ada, "PATCH", `/api/assets/${fan.id}`, {
+      name: "Quench fan 2",
+    });
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    const raised = await events();
+    assert.deepEqual(
+      raised.map((e) => [e.kind, e.record_id, e.actor_person_id, e.source]),
+      [["asset_changed", fan.id, h.admin, "person"]],
+    );
+    assert.deepEqual(raised[0].changes[0].fields, {
+      name: { before: "Quench fan", after: "Quench fan 2" },
+    });
+    const entry = await h.pool.query(
+      `SELECT source, source_id, source_name FROM audit_entry
+       WHERE record_id = $1 ORDER BY id DESC LIMIT 1`,
+      [fan.id],
+    );
+    assert.deepEqual(entry.rows, [
+      { source: "person", source_id: null, source_name: null },
+    ]);
+  });
+
   it("makes ordinary records: listed, printed as QR labels and synced to a phone", async () => {
     await run(locationFile());
     await run(assetFile());
