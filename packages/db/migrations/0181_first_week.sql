@@ -8,13 +8,13 @@
 -- removed, and after a restore that brings no sign-in sessions.
 -- A person's skipping and hiding is theirs alone: the table stays out of
 -- SYNC_REGISTRY and the site's audit trail lists, and raises no event.
+--
+-- The checks below set their search path, as pg_restore empties it (0195).
 CREATE FUNCTION hum_first_week_steps() RETURNS text[]
-LANGUAGE sql IMMUTABLE AS $$
+LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
   SELECT ARRAY['data', 'labels', 'people', 'pms', 'close', 'report']
 $$;
 
--- pg_restore empties the search path while it checks each row it loads, so a
--- check that calls another of Hum's functions sets its own.
 CREATE FUNCTION hum_first_week_skipped_fits(skipped text[]) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
   SELECT skipped <@ hum_first_week_steps()
