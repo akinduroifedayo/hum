@@ -8,7 +8,7 @@ import { loadRestore } from "../../src/restore-load.ts";
 import { restoreDatabase } from "../restore-db.ts";
 import { exported, server } from "../restore-fixture.ts";
 import { services } from "../sync-harness.ts";
-import { comparePlant } from "./compare.ts";
+import { comparePlant, readersOf } from "./compare.ts";
 import { allowedLists, storedStates } from "./states.ts";
 
 /**
@@ -49,6 +49,7 @@ export async function restoreChoices(
 
     server.migrations = migrationFiles();
     const check = await exported(source.pool, personId, path);
+    const readers = await readersOf(target.app);
     const client = await target.owner.connect();
     const result = await loadRestore({
       client,
@@ -58,7 +59,7 @@ export async function restoreChoices(
     });
     client.release(true);
     assert.ok(result.ok, JSON.stringify(result));
-    await comparePlant(source.pool, target.app);
+    await comparePlant(source.pool, target.app, readers);
     const choices = (await allowedLists(target.app)).filter(
       ({ table }) => table === "organisation",
     );

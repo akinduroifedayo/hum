@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import type { restoreDatabase } from "../restore-db.ts";
-import { comparePlant } from "./compare.ts";
+import { comparePlant, type Readers } from "./compare.ts";
 
 /** Drops a pool's idle connection: PostgreSQL copies only a database nobody is in. */
 export async function disconnect(pool: pg.Pool) {
@@ -10,9 +10,13 @@ export async function disconnect(pool: pg.Pool) {
 }
 
 /** The lines the comparison says, or none when the two plants match. */
-export async function problemsOf(source: pg.Pool, restored: pg.Pool) {
+export async function problemsOf(
+  source: pg.Pool,
+  restored: pg.Pool,
+  readers: Readers,
+) {
   try {
-    await comparePlant(source, restored);
+    await comparePlant(source, restored, readers);
   } catch (error) {
     assert.ok(error instanceof assert.AssertionError, String(error));
     return error.message.split("\n").slice(1);
@@ -47,6 +51,7 @@ export async function inCopy<T>(
 export const problemsAfter = (
   target: Awaited<ReturnType<typeof restoreDatabase>>,
   source: pg.Pool,
+  readers: Readers,
   sql: string,
 ) =>
   inCopy(target, async (connectionString) => {
@@ -63,7 +68,7 @@ export const problemsAfter = (
     }
     const copy = new pg.Pool({ connectionString });
     try {
-      return { ids, problems: await problemsOf(source, copy) };
+      return { ids, problems: await problemsOf(source, copy, readers) };
     } finally {
       await copy.end();
     }

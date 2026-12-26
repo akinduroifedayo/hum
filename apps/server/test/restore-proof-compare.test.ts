@@ -13,7 +13,12 @@ import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { fixture, limits } from "./restore-fixture.ts";
-import { assertPlantCoverage, comparePlant } from "./restore-proof/compare.ts";
+import {
+  assertPlantCoverage,
+  comparePlant,
+  type Readers,
+  readersOf,
+} from "./restore-proof/compare.ts";
 import {
   disconnect,
   fill,
@@ -79,6 +84,7 @@ async function seedExact(pool: pg.Pool, admin: string, site: string) {
        FROM organisation, (VALUES
          ('sign_in_failure', '{"email": "${PRIVATE}", "person_id": null}'),
          ('auth_session', '{"device_id": "${PRIVATE}"}'),
+         ('restore_completion', '{"version": "1.8.0"}'),
          ('audit_export', '{"content": "${PRIVATE}", "entry_count": 1}')) v (name, after)`,
     );
     await db.query(
@@ -115,6 +121,7 @@ describe("comparing a restored plant", () => {
   let dir = "";
   let source: pg.Pool;
   let target: Awaited<ReturnType<typeof restoreDatabase>>;
+  let readers: Readers = new Map();
   let admin = "";
   let release = () => {};
   let held: Promise<unknown> = Promise.resolve();
@@ -158,6 +165,7 @@ describe("comparing a restored plant", () => {
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), "hum-compare-"));
     target = await restoreDatabase();
+    readers = await readersOf(target.app);
     // The fixture closes its plant when the seed returns, so the seed waits.
     await new Promise<void>((ready, failed) => {
       const done = new Promise<void>((resolve) => {
@@ -192,7 +200,7 @@ describe("comparing a restored plant", () => {
   }
 
   it("matches a real restore", async () => {
-    await comparePlant(source, target.app);
+    await comparePlant(source, target.app, readers);
     await disconnect(target.app);
   });
 
@@ -397,7 +405,7 @@ describe("comparing a restored plant", () => {
     [
       "a reader of events that came along",
       "INSERT INTO hum_event_reader (name) VALUES ('sample') RETURNING name",
-      ["hum_event_reader: a restored install starts with none"],
+      ["hum_event_reader name=$name: not this install's own"],
     ],
     [
       "an event waiting for a reader",
@@ -450,7 +458,12 @@ describe("comparing a restored plant", () => {
   ];
   for (const [name, sql, expected] of faults)
     it(`finds ${name}`, async () => {
-      const { ids, problems } = await problemsAfter(target, source, sql);
+      const { ids, problems } = await problemsAfter(
+        target,
+        source,
+        readers,
+        sql,
+      );
       assert.deepEqual(shown(problems), fill(expected, ids));
     });
 
@@ -507,6 +520,7 @@ describe("comparing a restored plant", () => {
       const { problems } = await problemsAfter(
         target,
         source,
+        readers,
         `${both} ${fault}; SELECT 1`,
       );
       const lines = shown(problems).filter(
@@ -528,7 +542,7 @@ describe("comparing a restored plant", () => {
       "SELECT id FROM audit_entry WHERE id > $1",
       [rows[0].id],
     );
-    const problems = shown(await problemsOf(source, target.app));
+    const problems = shown(await problemsOf(source, target.app, readers));
     const fields = problems.find((p) => p.startsWith(`asset id=${PUMP}: `));
     assert.match(fields ?? "", /\bname\b/);
     for (const { id } of added)

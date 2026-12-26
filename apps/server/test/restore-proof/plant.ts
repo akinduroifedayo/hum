@@ -5,14 +5,16 @@ import { seedFiles } from "./files.ts";
 import { seedImports } from "./imports.ts";
 import { seedInventory } from "./inventory.ts";
 import { openMill, seedNotices } from "./notices.ts";
+import { seedPrograms } from "./programs.ts";
 import { seedReports } from "./reports.ts";
 import { seedWork } from "./work.ts";
 
 /**
  * One invented plant in one database (#1507). Reports sweep every site, so
  * stock comes before them. Access ends the decisions whose Undo is over at any
- * site, on a clock an hour behind, so it comes after the others, and notices
- * tell people what all of them did.
+ * site, on a clock an hour behind, so it comes after the others. Programs end
+ * theirs minutes ahead of now, short of the decisions Access leaves inside Undo.
+ * Notices tell people what all of them did.
  */
 export async function seedPlant(h: SyncHarness): Promise<void> {
   const mill = await openMill(h);
@@ -26,5 +28,6 @@ export async function seedPlant(h: SyncHarness): Promise<void> {
   await seedEquipment(h);
   await seedWork(h);
   await seedAccess(h);
+  await seedPrograms(h);
   await seedNotices(h, mill);
 }

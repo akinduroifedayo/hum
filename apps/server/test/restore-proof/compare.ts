@@ -12,10 +12,10 @@ import { EXPORT_RECORDS } from "../../src/full-export-records.ts";
  * their rules shows as a difference.
  *
  * Run it on the source as it was at the package's moment, and on the restored
- * install before Hum starts there: a running Hum adds sessions and readers.
+ * install before Hum starts there: a running Hum adds sessions.
  */
 
-type Row = Record<string, string | null>;
+export type Row = Record<string, string | null>;
 interface Column {
   name: string;
   type: string;
@@ -33,13 +33,17 @@ const EMPTY = [
   "full_export",
   "full_export_part",
   "hum_event_read",
-  "hum_event_reader",
   "mail_queue",
   "push_device",
   "push_wake",
 ];
-/** Not in a package: the receiving install writes its own. */
-const OWN = ["restore_completion", "schema_migration", "sync_epoch"];
+/** Which parts of Hum read events: the receiving install keeps its own. */
+const READERS = "hum_event_reader";
+/** Not in a package: the receiving install has its own. */
+const OWN = [READERS, "restore_completion", "schema_migration", "sync_epoch"];
+
+/** Not in a package, but the audit trail's copies of them are, as written. */
+const KEPT_IN_TRAIL = ["full_export", "restore_completion"];
 
 /** Hidden in any JSON, at any depth. */
 const SECRET_KEYS = [
@@ -179,6 +183,8 @@ const SETTLED: Record<string, Record<string, string>> = {
       "decision_reason",
       "undo_until",
       "undo_held_until",
+      // Only an edit of a comment has one, and it goes with the decision (0173).
+      "confirm_reached_at",
     ),
   ),
   sync_conflict: when("r.route = 'review_queue' AND r.undo_until IS NOT NULL", {
@@ -395,7 +401,7 @@ function exportedJson(table: string, column: string, row: Row): string | null {
     (table === "sync_change" && /^(payload|response)$/.test(column))
   ) {
     const copied = row.table_name ?? "";
-    if (copied !== "full_export" && [...EMPTY, ...OWN].includes(copied))
+    if (!KEPT_IN_TRAIL.includes(copied) && [...EMPTY, ...OWN].includes(copied))
       return "{}";
     if (copied === "audit_export") keys.add("content");
     if (copied === "sign_in_failure" && JSON.parse(value).person_id == null)
@@ -598,13 +604,30 @@ async function highest(
 
 const following = (n: string) => (BigInt(n) + 1n).toString();
 
-/** Throws unless every record matches; the message names each one that doesn't, never a value. */
+/** An install's event readers by name, every column as stored. */
+export type Readers = ReadonlyMap<string, Row>;
+
+/** The readers an install has now. Take the receiving install's before its restore. */
+export const readersOf = (pool: pg.Pool): Promise<Readers> =>
+  snapshot(pool, async (db) => {
+    const table = (await tablesOf(db)).get(READERS);
+    assert.ok(table);
+    return rowsOf(db, READERS, table);
+  });
+
+/**
+ * Throws unless every record matches, and the restored install has exactly the
+ * event `readers` it had before the restore, as `keepReaders` (restore-stage.ts)
+ * puts them back: the same names, each registered at the same time. The message
+ * names each record that doesn't match, never a value.
+ */
 export async function comparePlant(
   source: pg.Pool,
   restored: pg.Pool,
+  readers: Readers,
 ): Promise<void> {
   const problems = await snapshot(source, (from) =>
-    snapshot(restored, (to) => differences(from, to)),
+    snapshot(restored, (to) => differences(from, to, readers)),
   );
   const shown = problems.slice(0, 200);
   if (problems.length > shown.length)
@@ -616,6 +639,7 @@ export async function comparePlant(
 async function differences(
   source: pg.PoolClient,
   restored: pg.PoolClient,
+  readers: Readers,
 ): Promise<string[]> {
   const tables = await tablesOf(source);
   const others = await tablesOf(restored);
@@ -644,8 +668,11 @@ async function differences(
     problems.push("sync_epoch id: base_seq is not the restore's last number");
 
   for (const [name, table] of tables) {
-    if (!(name in EXPORT_RECORDS)) continue;
-    const before = await rowsOf(source, name, table, restore);
+    const own = name === READERS;
+    if (!own && !(name in EXPORT_RECORDS)) continue;
+    const before = own
+      ? new Map(readers)
+      : await rowsOf(source, name, table, restore);
     const after = await rowsOf(restored, name, table);
     if (name === "sync_era")
       before.set(`last_seq=${boundary}`, { last_seq: boundary });
@@ -686,7 +713,9 @@ async function differences(
     }
     for (const key of after.keys())
       if (!before.has(key))
-        problems.push(`${name} ${key}: not in the original`);
+        problems.push(
+          `${name} ${key}: ${own ? "not this install's own" : "not in the original"}`,
+        );
   }
   return problems;
 }

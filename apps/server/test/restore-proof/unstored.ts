@@ -32,8 +32,8 @@ const GROUPS: [column: string, values: string[], why: string][] = [
   ],
   [
     "agent_proposal.acting_role",
-    ["Requester", "Viewer", "Technician", "Team lead"],
-    "actingRole (agent-proposals.ts) takes a role that allows the change, and no change an agent may propose is allowed to these",
+    ["Requester", "Viewer"],
+    "actingRole (access.ts) takes a role that allows the change, and the role table allows these none an agent may propose; the suite checks every kind",
   ],
   [
     "audit_entry.source",

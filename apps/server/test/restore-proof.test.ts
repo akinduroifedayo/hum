@@ -11,7 +11,9 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { agentProposalKinds, can, proposalActions } from "@hum/session";
 import pg from "pg";
+import { readEvents } from "../src/event-readers.ts";
 import { EXPORT_RECORDS } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -22,7 +24,11 @@ import {
   carriedSafetyRefusals,
 } from "./restore-proof/carried.ts";
 import { restoreChoices } from "./restore-proof/choices.ts";
-import { comparePlant } from "./restore-proof/compare.ts";
+import {
+  comparePlant,
+  type Readers,
+  readersOf,
+} from "./restore-proof/compare.ts";
 import {
   disconnect,
   fill,
@@ -42,6 +48,32 @@ import { services, startSyncHarness } from "./sync-harness.ts";
 
 const PASSWORD = "Glintmill red pin 2026!";
 const UNEXPLAINED = "the plant stores none, and no list says why";
+
+/** An event reader of the plant, and one of the install that receives its package. */
+const SOURCE_READER = "pg_old_feed";
+const OWN_READER = "pg_new_feed";
+
+/** The plant's one comment edit still inside its Undo. The restore reopens it. */
+const PENDING_EDIT = `(SELECT id FROM agent_proposal
+  WHERE kind = 'comment_edit' AND status = 'waiting')`;
+
+/** What agents may do and propose since #1472 and #1473, and how many records say so. */
+const PROGRAM_STATES: Record<string, number> = {
+  "agent_grant.action=commentOnWorkOrders": 1,
+  "agent_grant.action=recordMeterReading": 1,
+  "agent_proposal.acting_role=Team lead": 3,
+  "agent_proposal.acting_role=Technician": 11,
+  "agent_proposal.closed_as=comment_changed": 1,
+  "agent_proposal.closed_as=comment_edit_window": 1,
+  "agent_proposal.closed_as=comment_withdrawn": 1,
+  "agent_proposal.closed_as=mention_refused": 1,
+  "agent_proposal.closed_as=not_saved": 1,
+  "agent_proposal.closed_as=role_refused": 1,
+  "agent_proposal.kind=comment": 2,
+  "agent_proposal.kind=comment_edit": 9,
+  "agent_proposal.kind=meter_reading": 3,
+  "meter_reading.source=api": 2,
+};
 
 /** Flips one bit of a file part, and its checksum with it. */
 const flip = (from: string) => `
@@ -154,12 +186,55 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
      WHERE id = (SELECT id FROM mail_delivery WHERE outcome = 'delivered' ORDER BY id LIMIT 1) RETURNING id`,
     ["mail_delivery id=$id: failure_reason, may_have_left, outcome"],
   ],
+  [
+    "a comment edit inside its Undo that kept when it was confirmed",
+    // Hum's own CHECK refuses this row, so the copy loses the CHECK first.
+    `ALTER TABLE agent_proposal DROP CONSTRAINT agent_proposal_confirm_reached;
+     UPDATE agent_proposal SET confirm_reached_at = (
+       SELECT (after_value ->> 'confirm_reached_at')::timestamptz FROM audit_entry
+       WHERE table_name = 'agent_proposal' AND record_id = agent_proposal.id
+         AND after_value ->> 'confirm_reached_at' IS NOT NULL)
+     WHERE id = ${PENDING_EDIT} RETURNING id`,
+    ["agent_proposal id=$id: confirm_reached_at"],
+  ],
+  [
+    "a saved comment edit that lost when it was confirmed",
+    `ALTER TABLE agent_proposal DROP CONSTRAINT agent_proposal_confirm_reached;
+     UPDATE agent_proposal SET confirm_reached_at = NULL
+     WHERE id = (SELECT id FROM agent_proposal WHERE kind = 'comment_edit'
+       AND status = 'confirmed' ORDER BY id LIMIT 1) RETURNING id`,
+    ["agent_proposal id=$id: confirm_reached_at"],
+  ],
+  [
+    "this install's own event reader lost",
+    `DELETE FROM hum_event_reader WHERE name = '${OWN_READER}' RETURNING name`,
+    ["hum_event_reader name=$name: missing after the restore"],
+  ],
+  [
+    "an event reader of the plant that came along",
+    `INSERT INTO hum_event_reader (name) VALUES ('${SOURCE_READER}') RETURNING name`,
+    ["hum_event_reader name=$name: not this install's own"],
+  ],
+  [
+    "an event reader registered at another time",
+    `UPDATE hum_event_reader SET created_at = created_at - interval '1 microsecond'
+     RETURNING name`,
+    ["hum_event_reader name=$name: created_at"],
+  ],
+  [
+    "a restored event waiting for this install's reader",
+    `INSERT INTO hum_event_read (event_id, reader)
+     SELECT id, '${OWN_READER}' FROM hum_event ORDER BY id LIMIT 1 RETURNING event_id`,
+    ["hum_event_read: a restored install starts with none"],
+  ],
 ];
 
 describe("an invented plant, exported and restored", () => {
   let dir = "";
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
   let target: Awaited<ReturnType<typeof restoreDatabase>>;
+  /** The receiving install's event readers, as they were before the restore. */
+  let readers: Readers = new Map();
   /** What an install has one of, as stored by small installs restored exactly. */
   let choices: string[] = [];
   let small: Promise<PromiseSettledResult<string[]>[]> = Promise.resolve([]);
@@ -172,7 +247,18 @@ describe("an invented plant, exported and restored", () => {
       restoreChoices("us", "off", join(dir, "off.zip")),
     ]);
     [h, target] = await Promise.all([startSyncHarness(), restoreDatabase()]);
+    // Each install registers a reader as Hum does. The plant's has read some
+    // events, and the rest wait for it.
+    const register = (pool: pg.Pool, name: string) =>
+      pool.query("SELECT hum_add_event_reader($1)", [name]);
+    await register(h.appPool, SOURCE_READER);
+    await register(target.app, OWN_READER);
+    readers = await readersOf(target.app);
     await seedPlant(h);
+    assert.equal(
+      await readEvents(h.appPool, SOURCE_READER, async () => {}, { limit: 5 }),
+      5,
+    );
     server.migrations = migrationFiles();
     const check = await exported(h.pool, h.admin, join(dir, "plant.zip"));
     const client = await target.owner.connect();
@@ -198,7 +284,7 @@ describe("an invented plant, exported and restored", () => {
 
   const matches = async () => {
     try {
-      await comparePlant(h.pool, target.app);
+      await comparePlant(h.pool, target.app, readers);
     } finally {
       await disconnect(target.app);
     }
@@ -208,7 +294,12 @@ describe("an invented plant, exported and restored", () => {
 
   for (const [name, sql, expected] of FAULTS)
     it(`finds ${name}`, async () => {
-      const { ids, problems } = await problemsAfter(target, h.pool, sql);
+      const { ids, problems } = await problemsAfter(
+        target,
+        h.pool,
+        readers,
+        sql,
+      );
       assert.deepEqual(problems, fill(expected, ids));
     });
 
@@ -282,15 +373,18 @@ describe("an invented plant, exported and restored", () => {
       `organisation.units=us: ${UNEXPLAINED}`,
     ]);
 
-    const lost = "mail_delivery.failure_reason=interrupted";
-    assert.deepEqual(
-      listProblems(
-        allowed,
-        stored.filter((state) => state !== lost),
-        listed,
-      ),
-      [`${lost}: ${UNEXPLAINED}`],
-    );
+    for (const lost of [
+      "mail_delivery.failure_reason=interrupted",
+      "agent_proposal.closed_as=not_saved",
+    ])
+      assert.deepEqual(
+        listProblems(
+          allowed,
+          stored.filter((state) => state !== lost),
+          listed,
+        ),
+        [`${lost}: ${UNEXPLAINED}`],
+      );
     const wider = lists.map((list) =>
       list.table === "work_order" && list.column === "status"
         ? { ...list, values: [...list.values, "parked"] }
@@ -299,6 +393,101 @@ describe("an invented plant, exported and restored", () => {
     assert.deepEqual(listProblems(statesOf(wider), stored, listed), [
       `work_order.status=parked: ${UNEXPLAINED}`,
     ]);
+  });
+
+  it("brings back the readings and comments agents sent, in every state", async () => {
+    const lists = await allowedLists(h.pool);
+    for (const pool of [h.pool, target.app]) {
+      const held = await storedStates(pool, lists);
+      assert.deepEqual(
+        Object.fromEntries(
+          Object.keys(PROGRAM_STATES).map((state) => [state, held.get(state)]),
+        ),
+        PROGRAM_STATES,
+      );
+      // Hum wrote each one, and the audit trail has it.
+      const { rows } = await pool.query(
+        `SELECT p.kind FROM agent_proposal p WHERE NOT EXISTS (SELECT FROM audit_entry e
+           WHERE e.table_name = 'agent_proposal' AND e.record_id = p.id AND e.action = 'create')
+         OR (p.status <> 'waiting' AND NOT EXISTS (SELECT FROM audit_entry e
+           WHERE e.table_name = 'agent_proposal' AND e.record_id = p.id
+             AND e.after_value ->> 'status' = p.status))`,
+      );
+      assert.deepEqual(rows, []);
+    }
+    await disconnect(target.app);
+
+    // No proposal can act as a role on the list: it may make none of the changes.
+    const never = UNSTORED.flatMap(({ state }) => {
+      const [column, role] = state.split("=");
+      return column === "agent_proposal.acting_role" ? [role] : [];
+    });
+    assert.deepEqual(never, ["Requester", "Viewer"]);
+    for (const role of ["Requester", "Viewer"] as const)
+      for (const kind of agentProposalKinds)
+        for (const action of proposalActions(kind, ["title", "lead_id"]))
+          assert.equal(can(role, action), false, `${role}: ${action}`);
+  });
+
+  it("clears when an edit was confirmed only while its Undo was open", async () => {
+    const confirmed = async (pool: pg.Pool) =>
+      (
+        await pool.query(
+          `SELECT kind, status, pending, count(*)::int AS records FROM agent_proposal
+           WHERE confirm_reached_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 2`,
+        )
+      ).rows;
+    const edit = { kind: "comment_edit", records: 1 };
+    const saved = { ...edit, status: "confirmed", pending: null, records: 2 };
+    assert.deepEqual(await confirmed(h.pool), [
+      saved,
+      { ...edit, status: "waiting", pending: "confirm" },
+    ]);
+    assert.deepEqual(await confirmed(target.app), [saved]);
+    await disconnect(target.app);
+  });
+
+  it("keeps only this install's event reader, and gives it only new events", async () => {
+    // Nothing in the package names the plant's reader.
+    for (const [path, bytes] of await readArchive(join(dir, "plant.zip"))) {
+      assert.doesNotMatch(path, /event_read/);
+      assert.ok(!Buffer.from(bytes).includes(SOURCE_READER), path);
+    }
+    const { rows: kept } = await h.pool.query(
+      "SELECT count(read_at)::int AS read, count(*) > 5 AS more FROM hum_event_read WHERE reader = $1",
+      [SOURCE_READER],
+    );
+    assert.deepEqual(kept, [{ read: 5, more: true }]);
+    assert.deepEqual([...readers.keys()], [`name=${OWN_READER}`]);
+    await inCopy(target, async (_owner, connectionString) => {
+      const copy = new pg.Pool({ connectionString });
+      try {
+        assert.deepEqual(await readersOf(copy), readers);
+        const { rows: events } = await copy.query(
+          "SELECT count(*) > 0 AS restored FROM hum_event",
+        );
+        assert.deepEqual(events, [{ restored: true }]);
+        const seen: string[] = [];
+        const read = () =>
+          readEvents(copy, OWN_READER, async (_, event) => {
+            seen.push(event.record_id);
+          });
+        assert.deepEqual([await read(), await read()], [0, 0]);
+        const { rows: sites } = await copy.query(
+          "SELECT id FROM site WHERE name = 'PG Tile Kiln'",
+        );
+        const { id } = await withActor(copy, h.admin, (tx) =>
+          createRecord(tx, "location", {
+            site_id: sites[0]?.id,
+            name: "PG New bay",
+          }),
+        );
+        assert.deepEqual([await read(), await read()], [1, 0]);
+        assert.deepEqual(seen, [id]);
+      } finally {
+        await copy.end();
+      }
+    });
   });
 
   it("opens the approved procedure a PM work order carries", () =>
