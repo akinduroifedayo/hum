@@ -207,7 +207,7 @@ import {
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
-import { useLeaveForm } from "../sites/leave-form.ts";
+import { leaveOpenForms, useLeaveForm } from "../sites/leave-form.ts";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import {
@@ -2038,10 +2038,17 @@ function Frame({
   // A request just made waits for the sync that brings it, as a work order does.
   const openMadeRequest = ({ id, code }: { id: string; code: string }) => {
     const request = { table: "request", id, code, name: code };
-    if (feed && !feed.recordOnPhone("request", id)) {
-      setFetching(request);
-      feed.fetchRecord();
-    } else openInboxRecord(request);
+    leaveOpenForms(
+      () => {
+        // The toast holds the `tab` of its Confirm, so this can't ask which one shows.
+        setTab("inbox");
+        if (feed && !feed.recordOnPhone("request", id)) {
+          setFetching(request);
+          feed.fetchRecord();
+        } else openInboxRecord(request);
+      },
+      () => {},
+    );
   };
   const inboxProposals: InboxProposals | undefined = proposals
     ? {
