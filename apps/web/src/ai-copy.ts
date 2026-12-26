@@ -44,6 +44,7 @@ export const aiCopy = {
     ),
     nameplate_reading: t("web.ai-copy.aiCopy.useFeature.nameplate_reading"),
     report_drafts: t("web.ai-copy.aiCopy.useFeature.report_drafts"),
+    approval_brief: t("web.ai-copy.aiCopy.useFeature.approval_brief"),
   },
   dataSent: (provider: string) =>
     t("web.ai-copy.aiCopy.dataSent", { provider }),

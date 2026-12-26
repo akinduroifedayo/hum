@@ -611,6 +611,7 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
+  "web.ai-copy.aiCopy.useFeature.approval_brief": "Use AI for approval briefs",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":

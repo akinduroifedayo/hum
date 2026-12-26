@@ -19,6 +19,7 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 1. Verify `AI is off for this site`, the off state of `AI at this site`, and `Provider in use`. Open `Structured close-out`. Verify the disabled `Use AI for structured close-out` switch and the message `Sends nothing while AI is off at this site.`
 2. Return, open `Provider setup` on the same page and verify the Off mode is selected. Reopen the settings page and compare its mode against `GET /api/sites/:siteId/ai`. Capture both the scoped UI and the mode.
 3. To verify a feature change, first supply a configured, approved disposable provider through the installation’s supported setup. With the site enabled, change the Structured close-out switch, choose `Save feature setting`, reopen it, verify the flag in the same GET, then restore it.
+4. **Approval briefs** has no screen yet (#1492), so check it over HTTP with a loopback provider that answers `{"show":["work_type","rule_asked"]}`. Signed in as the approver of a waiting approval with no similar past work, read `GET /api/work-order-approvals/:id/evidence`, then send its `facts_version` alone to `POST /api/work-order-approvals/:id/brief`. The brief holds two sentences in Hum's words, and `data` in the provider's received body holds only the work type, the urgency and whole numbers. Switch the feature off and send it again: `ai_on` is `false` and the provider receives nothing.
 
 ## Driving it on a phone
 
