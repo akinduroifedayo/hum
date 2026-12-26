@@ -391,6 +391,9 @@ button.ap-source:focus-visible {
   .ap-tr-group > .ap-keep {
     margin-inline-start: 0;
   }
+  .ap-table.is-plain .ap-tells {
+    grid-column: auto;
+  }
   .ap-table.is-reading .ap-tr {
     gap: var(--space-sm);
   }

@@ -96,6 +96,7 @@ async function stopsProblem(
        WHERE l.deleted_at IS NULL)
      SELECT a.id, a.state, a.location_id IN (SELECT id FROM tree) AS in_tree
      FROM asset a WHERE a.site_id = $1 AND a.id = ANY($3::uuid[]) AND a.deleted_at IS NULL
+       AND a.undone_at IS NULL
      ORDER BY a.id FOR SHARE OF a`,
     [site, location, stops.map((stop) => stop.asset_id)],
   );

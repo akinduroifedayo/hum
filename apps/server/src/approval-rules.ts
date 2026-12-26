@@ -22,7 +22,7 @@ import {
   readApprovalRuleInput,
   type WorkType,
 } from "@hum/session";
-import type { Pool, PoolClient } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, type HeldRoles, mayDo, rolesAt } from "./access.ts";
 import { decidersOf, waitingAt } from "./approvals-waiting.ts";
 
@@ -91,7 +91,7 @@ async function placesOf(
      FROM location l WHERE l.site_id = $1 AND l.deleted_at IS NULL
      UNION ALL
      SELECT 'asset', a.id, a.code, a.name, a.parent_id, a.location_id, a.state = 'retired'
-     FROM asset a WHERE a.site_id = $1 AND a.deleted_at IS NULL
+     FROM asset a WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
      ORDER BY name, code`,
     [site, sessionText("session.records.unplacedAssets")],
   );
@@ -183,7 +183,8 @@ async function refusedField(
   if (place) {
     const kind = rule.asset_id ? "asset" : "location";
     const { rows } = await db.query(
-      `SELECT 1 FROM ${kind} WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL`,
+      `SELECT 1 FROM ${kind} WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL
+         ${rule.asset_id ? "AND undone_at IS NULL" : ""}`,
       [place, site],
     );
     if (rows.length === 0) return "place";
@@ -405,6 +406,14 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
       await actAs(tx, held, "setUpApprovalRules");
       const refused = await apply(tx, await rowsOf(tx.client, site));
       return refused ?? viewOf(tx.client, site, held);
+    }).catch((err: unknown): Answer => {
+      // An import undo took the place away after the check above it.
+      if (
+        err instanceof pg.DatabaseError &&
+        err.message === "approval_rule_place_missing"
+      )
+        return { error: "invalid", field: "place" };
+      throw err;
     });
 
   const changeRule = (

@@ -145,6 +145,14 @@ export function ImportStart({
                     <span>
                       {words.sum(batch.counts, importTotal(batch.counts))}
                     </span>
+                    {batch.undone ? (
+                      <span>
+                        {t("web.import.undo.by", {
+                          who: batch.undone.by,
+                          when: when(batch.undone.at),
+                        })}
+                      </span>
+                    ) : null}
                     <span className="import-by">
                       {t(`web.import.kind.${batch.kind}`)} ·{" "}
                       {t("web.import.by", {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type {
   AgentProposalQueueRow,
@@ -1497,5 +1498,16 @@ describe("a program's comment on a work order (#1473)", () => {
       })) ?? "",
       /withdrawn/,
     );
+  });
+
+  it("puts who an edit tells under its label where the table is one column", () => {
+    const css = readFileSync(
+      new URL("../src/agent-proposals.css", import.meta.url),
+      "utf8",
+    );
+    const [wide = "", narrow = ""] = css.split("@media (max-width: 767px)");
+    const column = /\.ap-table\.is-plain \.ap-tells \{\s*grid-column: ([^;]+);/;
+    assert.equal(column.exec(wide)?.[1], "2 / -1");
+    assert.equal(column.exec(narrow)?.[1], "auto");
   });
 });

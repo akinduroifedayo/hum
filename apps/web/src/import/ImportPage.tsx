@@ -31,6 +31,7 @@ import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
 import { type OpenFile, OpenImport } from "./OpenImport.tsx";
+import { UndoImport } from "./UndoImport.tsx";
 
 type View =
   | { kind: "start" }
@@ -69,7 +70,7 @@ export function ImportPage({
   notify: (message: string, done?: boolean) => void;
   nav: SettingsLinks;
   onDirty: (dirty: boolean) => void;
-  /** Records came in, so what the app has read of them is out of date. */
+  /** Records came in or went, so what the app has read of them is out of date. */
   onImported: () => void;
   onSignedOut: () => void;
   onRefused: () => void;
@@ -337,7 +338,31 @@ export function ImportPage({
         ) : (
           <ImportReportView
             report={view.report}
-            when={when(view.report.created_at)}
+            siteName={site.name}
+            when={when}
+            undo={
+              <UndoImport
+                key={view.report.id}
+                siteId={site.id}
+                siteName={site.name}
+                report={view.report}
+                api={api}
+                online={online}
+                onOpen={openReport}
+                onLost={refuse}
+                onDone={(report) => {
+                  setView({ kind: "report", batch: report, report });
+                  notify(
+                    t("web.import.undo.toast", {
+                      name: words.batch(report.number),
+                    }),
+                    true,
+                  );
+                  onImported();
+                  heading.current?.focus();
+                }}
+              />
+            }
             compact={compact}
             narrow={narrow}
             heading={heading}

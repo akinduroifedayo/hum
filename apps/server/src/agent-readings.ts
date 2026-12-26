@@ -3,10 +3,10 @@ import {
   type AgentProposalReading,
   type AssetState,
   type MeterFlag,
-  type ProposalFieldValue,
   recentConfirmed,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import type { StoredValues } from "./agent-fields.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { type ReadingAuthor, recordMeterReading } from "./meters.ts";
 import { lockMeterForPms, lockPmOrdersOnMeter } from "./pms.ts";
@@ -37,9 +37,7 @@ export function readingValues(r: ProposedReading) {
   };
 }
 
-export function readingOf(
-  values: Record<string, ProposalFieldValue>,
-): ProposedReading {
+export function readingOf(values: StoredValues): ProposedReading {
   return {
     meter_id: String(values.meter_id),
     value: Number(values.value),
