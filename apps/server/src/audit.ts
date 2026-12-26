@@ -871,15 +871,10 @@ function where(c: Conditions): string {
   return parts.length === 0 ? "TRUE" : parts.join(" AND ");
 }
 
-/**
- * Whether the switch-off a cycle outcome records was an import's, from its PM's
- * entry just before it. An entry older than the column (migration 0078) has no
- * answer, and only an import switched a PM off then.
- */
-const OUTCOME_OFF_BY_IMPORT_SQL = `coalesce((
-      SELECT (p.after_value ->> 'switched_off_by_import')::boolean FROM audit_entry p
+const OUTCOME_OFF_BY_IMPORT_SQL = `(
+      SELECT coalesce((p.after_value ->> 'switched_off_by_import')::boolean, true) FROM audit_entry p
       WHERE p.table_name = 'pm' AND p.record_id = (e.after_value ->> 'pm_id')::uuid AND p.id < e.id
-      ORDER BY p.id DESC LIMIT 1), true)`;
+      ORDER BY p.id DESC LIMIT 1)`;
 
 function auditSnapshot(column: "before_value" | "after_value"): string {
   const snapshot = `e.${column}`;

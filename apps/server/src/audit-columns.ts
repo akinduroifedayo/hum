@@ -62,7 +62,7 @@ export type AuditName = {
 export interface ShowContext {
   names: ReadonlyMap<string, AuditName>;
   timeZone: string;
-  /** The entry's stored row after the change, for values read with their record and field. A site's or PM's earlier values come with its row before the change. */
+  /** The entry's stored row after the change, for values read with their record and field. A site's earlier values come with its row before the change. */
   entry: Readonly<Record<string, unknown>>;
   /** Who made the change, as the entry names them. */
   actor: { id: string; name: string };
@@ -240,7 +240,6 @@ const yesNo = (name: string): Shown => ({
       : UNSHOWN,
 });
 
-/** Why a PM is off: an import's reason is stored as `import`, which a person can type too. */
 const switchOffReason = (name: string): Shown => ({
   name,
   show: (v, { entry }) =>
