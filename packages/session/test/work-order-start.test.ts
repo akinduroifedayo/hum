@@ -191,18 +191,19 @@ function neverInProgress(value: ts.Expression): boolean {
   return !["in_progress", null].includes(fixedText(v));
 }
 
-/** The call whose fields this expression is part of, spread or named. */
+/** Whether a write takes this as its fields, in a shape `partsOf` reads. */
 function writerTaking(fields: ts.Node): boolean {
-  let node = fields;
-  while (!ts.isStatement(node.parent)) {
-    const { parent } = node;
-    if (ts.isCallExpression(parent))
-      return node === parent.arguments[fieldsAt(parent) ?? -1];
-    if (ts.isPropertyAssignment(parent) || ts.isVariableDeclaration(parent))
-      return false;
-    node = parent;
-  }
-  return false;
+  const { parent } = fields;
+  if (ts.isCallExpression(parent))
+    return fields === parent.arguments[fieldsAt(parent) ?? -1];
+  const readThrough =
+    (ts.isExpression(parent) && bare(parent) !== parent) ||
+    ts.isConditionalExpression(parent) ||
+    ts.isSpreadAssignment(parent) ||
+    ts.isObjectLiteralExpression(parent) ||
+    (ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken);
+  return readThrough && writerTaking(parent);
 }
 const fieldsAt = (call: ts.CallExpression) =>
   RECORD_WRITERS.get(
@@ -240,7 +241,7 @@ function partsOf(fields: ts.Expression): Part[] {
       (n) =>
         !ts.isIdentifier(n) ||
         n.text !== value.getText() ||
-        ts.isVariableDeclaration(n.parent) ||
+        (ts.isVariableDeclaration(n.parent) && n.parent.name === n) ||
         writerTaking(n),
     );
   return onlyWritten ? partsOf(patch) : [{ unread: value }];
@@ -555,6 +556,12 @@ test("the same fields get the same verdict however they are written", () => {
     `const patch = {}; Object.assign(patch, ${status}); ${save("patch")}`,
     `const patch = {}; fill(patch); ${save("patch")}`,
     `let patch = {}; patch = ${status}; ${save("patch")}`,
+    `const patch = {}; const other = patch; Object.assign(other, ${status}); ${save("patch")}`,
+    `const patch = {}; const a = patch; const b = a; Object.assign(b, ${status}); ${save("patch")}`,
+    `const patch = {}; const { ...rest } = patch, other = patch; fill(other); ${save("patch")}`,
+    `const patch = {}; const held = { patch }; fill(held); ${save("patch")}`,
+    `const patch = {}; await updateRecord(tx, "asset", id, (other = patch)); fill(other); ${save("patch")}`,
+    `const patch = {}; await updateRecord(tx, "asset", id, { title: fill(patch) }); ${save("patch")}`,
     save("patchFor(id)"),
     `await updateRecord(...[tx, "work_order", id, ${status}]);`,
     `await updateRecord(tx, ("work_order" as string), id, ${status});`,
