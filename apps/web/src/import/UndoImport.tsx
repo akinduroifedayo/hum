@@ -58,6 +58,7 @@ export function UndoImport({
     onLost(error);
   };
   const check = async () => {
+    if (busy) return;
     setNote(null);
     setBusy(true);
     const result = await api.undoPlan(siteId, report.id);
@@ -89,7 +90,9 @@ export function UndoImport({
         type="button"
         className="hum-btn hum-btn--secondary"
         aria-busy={(busy && !asking) || undefined}
-        disabled={first !== null || !online || busy}
+        // Turned off it would drop focus, and the dialog gives focus back to it.
+        aria-disabled={busy || undefined}
+        disabled={first !== null || !online}
         onClick={() => void check()}
       >
         {busy && !asking
