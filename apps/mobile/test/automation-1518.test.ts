@@ -1,17 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AutomationRule } from "@hum/session";
-import { apiCaller } from "../src/auth/api.ts";
+import {
+  type AutomationRule,
+  parseAutomationRules,
+  roles,
+  type Session,
+  sampleSession,
+} from "@hum/session";
 import * as model from "../src/automation/model.ts";
-import { sheet } from "../src/shell/copy.ts";
-import { largeTextScale, screenMargin } from "../src/shell/layout.ts";
+import { previewAs } from "../src/shell/session.ts";
+import {
+  mayManageAutomation,
+  screenLost,
+  sheetGroups,
+} from "../src/shell/sheet.ts";
+import { drawAutomation } from "./automation-1518-draw.ts";
 import { platforms, styleOf } from "./draw-part.ts";
 import { said, texts } from "./inbox-screen.ts";
 import { heard, tap } from "./phone-requests-1358-draw.ts";
-import { at } from "./phone-settings-1361-draw.ts";
-import { h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
+type Platform = (typeof platforms)[number];
 const when = "2026-12-22T15:22:00Z";
 const on: AutomationRule = {
   id: "line",
@@ -24,6 +33,7 @@ const on: AutomationRule = {
   refs: [],
   needs_preview: true,
   state: { kind: "on", by: "Dara Elm", at: when },
+  runs: { week: 6, last: "2026-12-22T08:05:00Z" },
 };
 const paused: AutomationRule = {
   ...on,
@@ -45,60 +55,42 @@ function statusOf(error: string) {
   return 409;
 }
 
-function phone(platform: (typeof platforms)[number], ...answers: unknown[]) {
+function phone(
+  look: Platform | { platform: Platform; fontScale: number },
+  ...answers: unknown[]
+) {
   const sent: {
     url: string;
     method?: string | undefined;
     body: unknown;
     token: string | null;
   }[] = [];
-  const lost: string[] = [];
-  const draw = at(
-    "automation/AutomationScreen.tsx",
-    "AutomationScreen",
-    {
-      platform,
-      fontScale: 2,
-      more: ["parts/facts.tsx", "work-orders/WeekParts.tsx"],
+  const { props, lost, show } = drawAutomation(
+    async (url, init) => {
+      sent.push({
+        url,
+        method: init.method,
+        body: init.body ? JSON.parse(String(init.body)) : null,
+        token: new Headers(init.headers).get("authorization"),
+      });
+      const answer = await answers.shift();
+      if (!answer) throw new Error("offline");
+      return Response.json(answer, {
+        status:
+          typeof answer === "object" && "error" in answer
+            ? statusOf(String(answer.error))
+            : 200,
+      });
     },
     {
-      ...model,
-      sheet,
-      screenMargin,
-      largeTextScale,
-      MessageCard: ({ message }: { message: { text: string } }) =>
-        h("HumText", { type: "body", children: message.text }),
-      apiCaller: (server: string, parse: (body: unknown) => string | null) =>
-        apiCaller(server, parse, {
-          fetch: async (url, init) => {
-            sent.push({
-              url,
-              method: init.method,
-              body: init.body ? JSON.parse(String(init.body)) : null,
-              token: new Headers(init.headers).get("authorization"),
-            });
-            const answer = await answers.shift();
-            if (!answer) throw new Error("offline");
-            return Response.json(answer, {
-              status:
-                typeof answer === "object" && "error" in answer
-                  ? statusOf(String(answer.error))
-                  : 200,
-            });
-          },
-        }),
+      server: "https://mill.example",
+      token: "test",
+      site: { id: "press", name: "River Mill", time_zone: "UTC" },
+      admin: false,
+      online: true,
     },
+    typeof look === "string" ? { platform: look } : look,
   );
-  const props = {
-    server: "https://mill.example",
-    token: "test",
-    site: { id: "press", name: "River Mill", time_zone: "UTC" },
-    admin: false,
-    online: true,
-    onClose: () => {},
-    onLost: (why: string) => lost.push(why),
-  };
-  const show = () => draw(props);
   const settle = async () => {
     for (let i = 0; i < 3; i++) {
       show();
@@ -129,17 +121,14 @@ for (const platform of platforms) {
       heard(list).filter((s) => s.startsWith("[") && !s.includes("Manage")),
       [
         "[Mill breakdowns, On]",
-        "[Second, Paused by Kit Reed, 22 Dec 2026, 15:22]",
+        "[Second, Paused by Kit Reed, 22 Dec]",
         "[Third, Paused by Hum. Dara Elm can’t build rules here any more.]",
-        "[Fourth, Paused by Hum, 22 Dec 2026, 15:22. It ran more than 100 times in an hour.]",
+        "[Fourth, Paused by Hum on 22 Dec. It ran more than 100 times in an hour.]",
       ],
     );
     tap(list, "Mill breakdowns, On");
     const page = await app.settle();
-    assert.doesNotMatch(
-      heard(page).join(" "),
-      /Last ran|Ran this week|Unavailable/,
-    );
+    assert.doesNotMatch(heard(page).join(" "), /Unavailable/);
     const visible = texts(page).filter((part) => styleOf(part).opacity !== 0);
     const words = visible.map(said);
     assert.ok(words.includes("Mill") && words.includes("breakdowns"));
@@ -260,7 +249,7 @@ test("off and restored rules stay on the computer, including for Admins", async 
   for (const kind of ["new", "restored"])
     for (const admin of [true, false]) {
       const app = phone("android", {
-        rules: [{ ...on, state: { kind }, needs_preview: false }],
+        rules: [{ ...on, state: { kind, at: null }, needs_preview: false }],
       });
       app.props.admin = admin;
       tap(
@@ -369,7 +358,7 @@ test("a rule switched off by a restore while pausing is never reported as paused
   const app = phone(
     "ios",
     { rules: [on] },
-    { rules: [{ ...on, state: { kind: "restored" } }] },
+    { rules: [{ ...on, state: { kind: "restored", at: null } }] },
   );
   tap(await app.settle(), "Mill breakdowns, On");
   tap(await app.settle(), "Pause");
@@ -402,7 +391,7 @@ test("the sentence names each event and only says if for conditions", () => {
 
 for (const error of ["not_found", "admin_only"]) {
   test(`${error} during a change returns to the refreshed list`, async () => {
-    const restored = { ...on, state: { kind: "restored" } };
+    const restored = { ...on, state: { kind: "restored", at: null } };
     const app = phone(
       "ios",
       { rules: [on] },
@@ -434,10 +423,7 @@ test("not_found on preview reloads and a missing site on GET denies access", asy
     { error: "not_found" },
     { error: "not_found" },
   );
-  tap(
-    await app.settle(),
-    "Mill breakdowns, Paused by Kit Reed, 22 Dec 2026, 15:22",
-  );
+  tap(await app.settle(), "Mill breakdowns, Paused by Kit Reed, 22 Dec");
   tap(await app.settle(), "Resume");
   assert.match(heard(await app.settle()).join(" "), /can’t open/);
   assert.deepEqual(
@@ -464,7 +450,7 @@ test("a rate-limited pause keeps the rule on", async () => {
   );
 });
 
-const personLabel = "Mill breakdowns, Paused by Kit Reed, 22 Dec 2026, 15:22";
+const personLabel = "Mill breakdowns, Paused by Kit Reed, 22 Dec";
 for (const preview of [true, false]) {
   test(`a failed ${preview ? "preview" : "switch-on"} leaves the rule paused`, async () => {
     const app = phone(
@@ -520,3 +506,284 @@ for (const rule of [overLimit, { ...paused, needs_preview: true }]) {
     });
   });
 }
+
+/** One day in all three, though the instants they start at are 25 hours apart. */
+const zones = ["Pacific/Pago_Pago", "UTC", "Pacific/Kiritimati"];
+const at = (iso: string) => new Date(iso);
+
+test("a restored rule names the site's day of the restore and has no button for any role", async () => {
+  for (const time_zone of zones)
+    for (const role of ["Admin", "Manager", "Planner"] as const)
+      for (const day of ["2026-12-24", null]) {
+        const app = phone("ios", {
+          rules: [{ ...on, state: { kind: "restored", at: day } }],
+        });
+        app.props.site = { ...app.props.site, time_zone };
+        app.props.admin = role === "Admin";
+        const state = `Off since the restore${day ? " on 24 Dec" : ""}`;
+        const list = await app.settle();
+        assert.ok(heard(list).includes(`[Mill breakdowns, ${state}]`));
+        tap(list, `Mill breakdowns, ${state}`);
+        const page = heard(await app.settle());
+        const why = `${role} in ${time_zone}`;
+        assert.ok(page.includes(state), why);
+        assert.equal(
+          page.includes(
+            "Switch it on from a computer, where you can see what it would have done.",
+          ),
+          role === "Admin",
+          why,
+        );
+        assert.equal(
+          page.includes("An Admin can switch it on, from a computer."),
+          role !== "Admin",
+          why,
+        );
+        assert.deepEqual(
+          page.filter((words) => words.startsWith("[")),
+          ["[Back to Automation rules]"],
+          "only the way back",
+        );
+        assert.equal(app.sent.length, 1, why);
+      }
+});
+
+for (const platform of platforms)
+  for (const fontScale of [1, 2])
+    test(`${platform} at ${fontScale * 100}%: the facts read as label and value, on the site's clock`, async () => {
+      for (const [runs, last, week] of [
+        [{ week: 1, last: when }, "23 Dec 2026, 05:22", "1 time"],
+        [{ week: 6, last: when }, "23 Dec 2026, 05:22", "6 times"],
+        [{ week: 0, last: when }, "23 Dec 2026, 05:22", "0 times"],
+        [{ week: 0, last: null }, "Not yet", "0 times"],
+      ] as const) {
+        const app = phone(
+          { platform, fontScale },
+          { rules: [{ ...on, runs }] },
+        );
+        app.props.site = { ...app.props.site, time_zone: "Pacific/Kiritimati" };
+        tap(await app.settle(), "Mill breakdowns, On");
+        const page = await app.settle();
+        const facts = [
+          ["Author", "Dara Elm"],
+          ["Last ran", last],
+          ["Ran this week", week],
+        ];
+        const read = heard(page);
+        const first = read.indexOf("Author, Dara Elm");
+        assert.deepEqual(
+          read.slice(first, first + 3),
+          facts.map((fact) => fact.join(", ")),
+        );
+        for (const [label = "", value = ""] of facts) {
+          const row = page.parts.find(
+            (p) => p.props.accessibilityLabel === `${label}, ${value}`,
+          );
+          assert.ok(row?.props.accessible);
+          assert.equal(
+            styleOf(row).flexDirection,
+            fontScale === 2 ? "column" : "row",
+          );
+          const words = texts(page).filter((p) => p.path.startsWith(row.path));
+          assert.deepEqual(words.map(said), [label, value]);
+          for (const part of words) {
+            const { x, width } = frame(part.node);
+            assert.ok(x >= -0.5 && x + width <= 390.5, said(part));
+            assert.equal(part.props.lines, undefined, said(part));
+          }
+        }
+      }
+    });
+
+test("a pause says the time today and the day otherwise, by the site's clock", () => {
+  const person = (now: string, zone: string) =>
+    model.ruleState(paused, zone, at(now));
+  const byHum = (now: string, zone: string) =>
+    model.ruleState(
+      { ...hum, state: { ...overLimit.state, at: when } },
+      zone,
+      at(now),
+    );
+  const reason = "It ran more than 100 times in an hour.";
+  // Paused at 15:22 UTC: 04:22 in Pago Pago, and 05:22 the next day in Kiritimati.
+  for (const [zone, now, time, day] of [
+    ["UTC", "2026-12-22T23:59:00Z", "15:22", null],
+    ["UTC", "2026-12-23T00:00:00Z", null, "22 Dec"],
+    ["Pacific/Pago_Pago", "2026-12-23T10:59:00Z", "04:22", null],
+    ["Pacific/Pago_Pago", "2026-12-23T11:00:00Z", null, "22 Dec"],
+    ["Pacific/Kiritimati", "2026-12-23T09:59:00Z", "05:22", null],
+    ["Pacific/Kiritimati", "2026-12-23T10:00:00Z", null, "23 Dec"],
+  ] as const) {
+    assert.equal(person(now, zone), `Paused by Kit Reed, ${time ?? day}`);
+    assert.equal(
+      byHum(now, zone),
+      `Paused by Hum ${time ? `at ${time}` : `on ${day}`}. ${reason}`,
+    );
+  }
+});
+
+test("the screen judges today by the clock now, in the list, the page and the question", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("2026-12-22T16:00:00Z") });
+  const rule = {
+    ...overLimit,
+    needs_preview: false,
+    state: { ...overLimit.state, at: when },
+  };
+  const app = phone("ios", { rules: [rule] });
+  const state =
+    "Paused by Hum at 15:22. It ran more than 100 times in an hour.";
+  tap(await app.settle(), `Mill breakdowns, ${state}`);
+  const page = await app.settle();
+  assert.ok(heard(page).includes(state));
+  tap(page, "Resume");
+  assert.equal(
+    heard(await app.settle()).filter((words) => words === state).length,
+    2,
+  );
+});
+
+const holding = (
+  rolesAt: Session["rolesAt"],
+  over: Partial<Session> = {},
+): Session => ({ ...sampleSession, currentSiteCode: "D02", rolesAt, ...over });
+const offersRules = (session: Session) =>
+  sheetGroups(session).some((group) =>
+    group.rows.some((row) => row.kind === "screen" && row.id === "automation"),
+  );
+
+test("Planners, Managers and Admins of the open site get the row and the screen, and nobody else", () => {
+  const builders = ["Planner", "Manager", "Admin"];
+  for (const role of roles)
+    for (const session of [
+      holding({ D02: [role], T01: [] }),
+      previewAs(role),
+      holding({ D02: ["Viewer", role], T01: ["Viewer"] }),
+    ]) {
+      const may = builders.includes(role);
+      assert.equal(offersRules(session), may, role);
+      assert.equal(mayManageAutomation(session), may, role);
+      assert.equal(screenLost("automation", session), !may, role);
+    }
+  for (const role of ["Manager", "Admin"] as const) {
+    const session = holding(
+      { D02: [role], T01: [role] },
+      { companyRole: role },
+    );
+    assert.ok(offersRules(session), `company ${role}`);
+    assert.equal(screenLost("automation", session), false);
+  }
+  for (const none of [
+    holding({ D02: ["Technician"], T01: ["Planner", "Manager", "Admin"] }),
+    holding({ D02: [], T01: ["Admin"] }),
+    holding({ D02: [], T01: [] }, { guest: { ends_on: "2027-01-31" } }),
+    holding({ D02: ["Admin"], T01: [] }, { guest: { ends_on: "2027-01-31" } }),
+  ]) {
+    assert.equal(offersRules(none), false);
+    assert.equal(mayManageAutomation(none), false);
+    assert.equal(screenLost("automation", none), true);
+  }
+});
+
+test("losing the role closes the open screen, whatever role is being previewed", () => {
+  const before = holding({ D02: ["Planner"], T01: ["Planner"] });
+  assert.equal(screenLost("automation", before), false);
+  const after = holding({ D02: ["Technician"], T01: ["Planner"] });
+  assert.equal(screenLost("automation", after), true);
+  assert.equal(
+    screenLost("automation", after, previewAs("Admin", after)),
+    true,
+  );
+  assert.equal(
+    screenLost("automation", before, previewAs("Technician", before)),
+    true,
+  );
+  assert.equal(screenLost("automation", null), true);
+});
+
+test("offline: the list and the page stay, Resume is dimmed, and coming back only reads", async () => {
+  const app = phone(
+    "ios",
+    { rules: [on, { ...paused, id: "second" }] },
+    {
+      rules: [on],
+    },
+  );
+  await app.settle();
+  app.props.online = false;
+  const list = await app.settle();
+  assert.match(heard(list).join(" "), /As it was at \d\d:\d\d/);
+  tap(list, "Mill breakdowns, Paused by Kit Reed, 22 Dec");
+  const page = await app.settle();
+  const read = heard(page);
+  assert.match(read.join(" "), /As it was at .*Needs a connection\./);
+  for (const fact of [
+    "Author, Dara Elm",
+    "Last ran, 22 Dec 2026, 08:05",
+    "Ran this week, 6 times",
+    "[Resume] dimmed",
+  ])
+    assert.ok(read.includes(fact), `${fact} in ${read.join(" | ")}`);
+  const resume = page.parts.find((p) => p.props.label === "Resume");
+  (resume?.props.onPress as (() => void) | undefined)?.();
+  await app.settle();
+  assert.equal(app.sent.length, 1, "nothing was sent offline");
+  app.props.online = true;
+  const back = heard(await app.settle()).join(" ");
+  assert.doesNotMatch(back, /As it was at|Needs a connection/);
+  assert.deepEqual(
+    app.sent.map((s) => s.method),
+    ["GET", "GET"],
+  );
+});
+
+test("opened offline, the screen needs a connection and asks for nothing until there is one", async () => {
+  const app = phone("android", { rules: [on] });
+  app.props.online = false;
+  const page = heard(await app.settle());
+  assert.ok(page.includes("Needs a connection."));
+  assert.doesNotMatch(page.join(" "), /As it was at|Couldn’t load|Try again/);
+  assert.equal(app.sent.length, 0);
+  app.props.online = true;
+  assert.ok(heard(await app.settle()).includes("[Mill breakdowns, On]"));
+  assert.equal(app.sent.length, 1);
+});
+
+test("going offline during a write sends it once, and its late answer changes nothing", async () => {
+  for (const [rule, button] of [
+    [on, "Pause"],
+    [paused, "Resume"],
+  ] as const) {
+    let reply!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      reply = resolve;
+    });
+    const app = phone("ios", { rules: [rule] }, pending, { rules: [rule] });
+    const label = `Mill breakdowns, ${rule === on ? "On" : "Paused by Kit Reed, 22 Dec"}`;
+    tap(await app.settle(), label);
+    tap(await app.settle(), button);
+    await app.settle();
+    app.props.online = false;
+    await app.settle();
+    reply({ rules: [rule === on ? paused : on] });
+    const offline = heard(await app.settle());
+    assert.ok(offline.includes(`[${button}] dimmed`), offline.join(" | "));
+    assert.doesNotMatch(offline.join(" "), /is paused|is on from now/);
+    app.props.online = true;
+    await app.settle();
+    assert.deepEqual(
+      app.sent.map((s) => s.method),
+      ["GET", "POST", "GET"],
+    );
+  }
+});
+
+test("a body without runs is refused, and the phone offers to try again", async () => {
+  const { runs: _, ...old } = on;
+  assert.throws(() => parseAutomationRules({ rules: [old] }), /runs/);
+  const app = phone("ios", { rules: [old] }, { rules: [on] });
+  const failed = await app.settle();
+  assert.match(heard(failed).join(" "), /Couldn’t load the automation rules/);
+  assert.doesNotMatch(heard(failed).join(" "), /Mill breakdowns/);
+  tap(failed, "Try again");
+  assert.ok(heard(await app.settle()).includes("[Mill breakdowns, On]"));
+});

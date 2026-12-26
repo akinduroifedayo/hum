@@ -26,7 +26,7 @@ import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { WeekDialog } from "../work-orders/WeekParts";
-import { resumeReview, ruleSentence, ruleState } from "./model.ts";
+import { resumeReview, ruleFacts, ruleSentence, ruleState } from "./model.ts";
 
 function errorCode(body: unknown) {
   return body &&
@@ -45,7 +45,15 @@ function accessLost(error: string) {
   );
 }
 
-function StateLine({ rule, zone }: { rule: AutomationRule; zone: string }) {
+function StateLine({
+  rule,
+  zone,
+  now,
+}: {
+  rule: AutomationRule;
+  zone: string;
+  now: Date;
+}) {
   const { colors, type } = useShell();
   return (
     <HumText
@@ -57,32 +65,33 @@ function StateLine({ rule, zone }: { rule: AutomationRule; zone: string }) {
           : colors.textSecondary
       }
     >
-      {ruleState(rule, zone)}
+      {ruleState(rule, zone, now)}
     </HumText>
   );
 }
 
-function RuleAuthor({ rule }: { rule: AutomationRule }) {
+function RuleFacts({ rule, zone }: { rule: AutomationRule; zone: string }) {
   const { fontScale, colors, type } = useShell();
-  const label = t("mobile.automation.author");
   return (
     <Panel>
-      <PanelRow>
-        <View
-          accessible
-          accessibilityLabel={spokenText(`${label}, ${rule.author.name}`)}
-          style={[styles.fact, fontScale >= largeTextScale && styles.stacked]}
-        >
-          <HumText
-            type="body-large"
-            text={type.fact}
-            color={colors.textPrimary}
+      {ruleFacts(rule, zone).map(({ label, value }) => (
+        <PanelRow key={label}>
+          <View
+            accessible
+            accessibilityLabel={spokenText(`${label}, ${value}`)}
+            style={[styles.fact, fontScale >= largeTextScale && styles.stacked]}
           >
-            {label}
-          </HumText>
-          <Quiet>{rule.author.name}</Quiet>
-        </View>
-      </PanelRow>
+            <HumText
+              type="body-large"
+              text={type.fact}
+              color={colors.textPrimary}
+            >
+              {label}
+            </HumText>
+            <Quiet>{value}</Quiet>
+          </View>
+        </PanelRow>
+      ))}
     </Panel>
   );
 }
@@ -109,6 +118,7 @@ export function AutomationScreen({
   const call = useMemo(() => apiCaller(server, errorCode), [server]);
   const path = `/api/sites/${encodeURIComponent(site.id)}/automation-rules`;
   const zone = site.time_zone;
+  const now = new Date();
   const [view, setView] = useState<{ rules: AutomationRule[]; at: Date }>();
   const [selected, select] = useState<string>();
   const [attempt, retry] = useState(0);
@@ -328,11 +338,11 @@ export function AutomationScreen({
             ) : null}
             {rule ? (
               <>
-                <StateLine rule={rule} zone={zone} />
+                <StateLine rule={rule} zone={zone} now={now} />
                 <HumText type="body-large" color={colors.textPrimary}>
                   {ruleSentence(rule)}
                 </HumText>
-                <RuleAuthor rule={rule} />
+                <RuleFacts rule={rule} zone={zone} />
                 {off ? (
                   <Quiet>
                     {rule.state.kind === "restored" && !admin
@@ -349,7 +359,7 @@ export function AutomationScreen({
                       <PanelRow
                         key={row.id}
                         label={spokenText(
-                          `${row.name}, ${ruleState(row, zone)}`,
+                          `${row.name}, ${ruleState(row, zone, now)}`,
                         )}
                         onPress={() => select(row.id)}
                       >
@@ -361,7 +371,7 @@ export function AutomationScreen({
                           >
                             {row.name}
                           </HumText>
-                          <StateLine rule={row} zone={zone} />
+                          <StateLine rule={row} zone={zone} now={now} />
                         </View>
                       </PanelRow>
                     ))}
@@ -403,7 +413,7 @@ export function AutomationScreen({
           onClose={back}
         >
           <HumText type="body" color={colors.textPrimary}>
-            {resumeReview(rule, zone, review.preview)}
+            {resumeReview(rule, zone, now, review.preview)}
           </HumText>
         </WeekDialog>
       ) : null}

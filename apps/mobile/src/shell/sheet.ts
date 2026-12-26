@@ -180,3 +180,22 @@ export function sheetGroups(
   });
   return groups;
 }
+
+/**
+ * Whether an open screen closes because the refreshed roles no longer offer it
+ * at this site (#67). `shown` is the session under the development preview.
+ */
+export function screenLost(
+  screen: ManageOverlay,
+  session: Session | null,
+  shown: Session | null = session,
+): boolean {
+  if (!session || !shown) return true;
+  if (screen === "purchase-approval-settings")
+    return !mayHere(session, "configurePurchaseAuthority");
+  if (screen === "automation" && !mayManageAutomation(session)) return true;
+  const row = screen === "notifications" ? "settings" : screen;
+  return !sheetGroups(shown).some((group) =>
+    group.rows.some((r) => r.kind === "screen" && r.id === row),
+  );
+}

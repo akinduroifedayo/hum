@@ -254,11 +254,7 @@ import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
-import {
-  type ManageOverlay,
-  mayManageAutomation,
-  sheetGroups,
-} from "./shell/sheet.ts";
+import { type ManageOverlay, screenLost, sheetGroups } from "./shell/sheet.ts";
 import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
 import { ShellProvider, ShellStatusProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
@@ -657,23 +653,15 @@ export function SignedIn({
     session !== null && (guest || mayHere(session, "readSiteRecords"));
   // A screen the refreshed roles (or the development preview) no longer
   // offer at this site closes (#67).
+  const previewed =
+    __DEV__ && role && session ? previewAs(role, session) : session;
   const offered =
-    session === null
+    previewed === null
       ? []
-      : sheetGroups(
-          __DEV__ && role ? previewAs(role, session) : session,
-        ).flatMap((g) =>
+      : sheetGroups(previewed).flatMap((g) =>
           g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
         );
-  const lostScreen =
-    screen !== null &&
-    (screen === "purchase-approval-settings"
-      ? session === null || !mayHere(session, "configurePurchaseAuthority")
-      : (screen === "automation" &&
-          (!session || !mayManageAutomation(session))) ||
-        !offered.some(
-          (id) => id === (screen === "notifications" ? "settings" : screen),
-        ));
+  const lostScreen = screen !== null && screenLost(screen, session, previewed);
   useEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);

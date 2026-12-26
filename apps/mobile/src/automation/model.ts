@@ -1,32 +1,47 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type AutomationRule,
+  intervalDay,
   type RuleEventKind,
   type RulePreviewView,
   type RuleRefKind,
   roleName,
+  siteClock,
+  siteDay,
   sitePhotoTime,
   urgencyLabels,
   workTypeLabels,
 } from "@hum/session";
 
-export function ruleState({ state, author }: AutomationRule, zone: string) {
+/** Whether a rule runs, and why not, in the web's words. Days are the site's. */
+export function ruleState(
+  { state, author }: AutomationRule,
+  timeZone: string,
+  now: Date,
+): string {
+  const today = (at: string) => siteDay(at, timeZone, now).kind === "today";
+  const day = (at: string) => intervalDay(at, { year: false, timeZone });
   switch (state.kind) {
     case "on":
       return t("mobile.automation.on");
     case "new":
       return t("mobile.automation.off");
     case "restored":
-      return t("mobile.automation.restored");
+      return state.at
+        ? t("mobile.automation.restoredOn", { day: day(state.at) })
+        : t("mobile.automation.restored");
     case "paused":
       return t("mobile.automation.person", {
         by: state.by,
-        at: sitePhotoTime(state.at, zone),
+        at: today(state.at) ? siteClock(state.at, timeZone) : day(state.at),
       });
     case "paused_by_hum": {
-      const when = state.at
-        ? t("mobile.automation.when", { at: sitePhotoTime(state.at, zone) })
-        : t("mobile.automation.hum");
+      const { at } = state;
+      const when = !at
+        ? t("mobile.automation.hum")
+        : today(at)
+          ? t("mobile.automation.humAt", { time: siteClock(at, timeZone) })
+          : t("mobile.automation.humOn", { day: day(at) });
       const reason =
         state.reason === "author_gone"
           ? t("mobile.automation.gone", { author: author.name })
@@ -34,6 +49,26 @@ export function ruleState({ state, author }: AutomationRule, zone: string) {
       return `${when}. ${reason}`;
     }
   }
+}
+
+/** The rows under a rule's sentence, in order. */
+export function ruleFacts(
+  { author, runs }: AutomationRule,
+  timeZone: string,
+): { label: string; value: string }[] {
+  return [
+    { label: t("mobile.automation.author"), value: author.name },
+    {
+      label: t("mobile.automation.lastRan"),
+      value: runs.last
+        ? sitePhotoTime(runs.last, timeZone)
+        : t("mobile.automation.notYet"),
+    },
+    {
+      label: t("mobile.automation.week"),
+      value: t("mobile.automation.times", { count: runs.week }),
+    },
+  ];
 }
 
 function eventWords(event: RuleEventKind): string {
@@ -130,9 +165,10 @@ export function ruleSentence(rule: AutomationRule) {
 export function resumeReview(
   rule: AutomationRule,
   zone: string,
+  now: Date,
   preview?: RulePreviewView,
 ) {
-  const lines = [ruleState(rule, zone)];
+  const lines = [ruleState(rule, zone, now)];
   if (
     rule.state.kind === "paused_by_hum" &&
     rule.state.reason === "author_gone"
