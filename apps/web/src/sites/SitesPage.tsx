@@ -124,6 +124,7 @@ export function SettingsTray({
   current:
     | "sites"
     | "asset-types"
+    | "labour"
     | "audit"
     | "purchase-approval-settings"
     | "approval-rules"
@@ -185,6 +186,7 @@ export function SettingsTray({
     page:
       | "sites"
       | "asset-types"
+      | "labour"
       | "audit"
       | "purchase-approval-settings"
       | "approval-rules"
@@ -372,12 +374,16 @@ export function SettingsTray({
           current !== "full-export") ? (
           <p className="settings-group site-name">{siteName}</p>
         ) : null}
-        {onLabour ? (
-          <button type="button" className="settings-item" onClick={onLabour}>
-            <Icon id="clock" size={iconSize.small} />
-            {t("web.labour.title")}
-          </button>
-        ) : null}
+        {onLabour || current === "labour"
+          ? item(
+              "labour",
+              onLabour,
+              <>
+                <Icon id="clock" size={iconSize.small} />
+                {t("web.labour.title")}
+              </>,
+            )
+          : null}
         {onPriority || current === "priority"
           ? item(
               "priority",

@@ -13,10 +13,12 @@ import {
   type TimeCategoryInput,
 } from "@hum/session";
 import {
+  type ComponentProps,
   type FocusEventHandler,
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -48,6 +50,8 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
+import { SettingsTray } from "../sites/SitesPage.tsx";
+import { sitesCopy } from "../sites-copy.ts";
 import { firstLoadView, loadFailureBody } from "../states-model.ts";
 import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import { exportAnnouncement } from "../time-sheet-export-model.ts";
@@ -147,6 +151,7 @@ export function LabourSettingsPage({
   online,
   locale,
   onManage,
+  settingsTray,
   onDirty,
   onAccessChange,
 }: {
@@ -156,6 +161,10 @@ export function LabourSettingsPage({
   online: boolean;
   locale: string;
   onManage: () => void;
+  settingsTray?: Omit<
+    ComponentProps<typeof SettingsTray>,
+    "current" | "onClose"
+  >;
   /** An open edit or export with changed values; the Shell asks before leaving (#669). */
   onDirty: (dirty: boolean) => void;
   onAccessChange: () => void;
@@ -484,9 +493,36 @@ export function LabourSettingsPage({
         })
     : [];
 
-  return (
+  const drawerId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLElement>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    trigger.current?.focus();
+  };
+  const hasTray = !!settingsTray;
+  useLayoutEffect(() => {
+    if (!hasTray) setDrawerOpen(false);
+    else if (drawerOpen) drawer.current?.querySelector("button")?.focus();
+  }, [hasTray, drawerOpen]);
+
+  const sheet = (
     <section className="shell-sheet labour-sheet">
       <header className="sheet-head">
+        {settingsTray ? (
+          <button
+            ref={trigger}
+            type="button"
+            className="hum-btn hum-btn--secondary sites-tray-button"
+            aria-label={sitesCopy.openSettingsTray}
+            aria-expanded={drawerOpen}
+            aria-controls={drawerOpen ? drawerId : undefined}
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Icon id="sidebar" size={16} />
+          </button>
+        ) : null}
         <ol className="sheet-crumbs is-chevron at-crumbs">
           <li>
             <button type="button" className="at-crumb" onClick={onManage}>
@@ -880,6 +916,36 @@ export function LabourSettingsPage({
         />
       ) : null}
     </section>
+  );
+
+  return (
+    <>
+      {settingsTray ? (
+        <div
+          className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
+          aria-hidden="true"
+          onClick={closeDrawer}
+        />
+      ) : null}
+      {settingsTray && drawerOpen ? (
+        <aside
+          ref={drawer}
+          id={drawerId}
+          className="shell-tray settings-tray is-drawer is-open"
+          aria-label={sitesCopy.settings}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") closeDrawer();
+          }}
+        >
+          <SettingsTray
+            {...settingsTray}
+            current="labour"
+            onClose={closeDrawer}
+          />
+        </aside>
+      ) : null}
+      {sheet}
+    </>
   );
 }
 

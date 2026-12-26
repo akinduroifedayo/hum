@@ -4095,6 +4095,17 @@ export function Shell({
                   ),
                 )
               }
+              settingsTray={
+                compact && automation.builds
+                  ? {
+                      ...settingsLinks,
+                      organisation: sites.organisation,
+                      siteName: site.name,
+                      count: null,
+                      notify,
+                    }
+                  : undefined
+              }
               onDirty={dirtyFor.labour}
               onAccessChange={sites.onSitesChanged}
             />
