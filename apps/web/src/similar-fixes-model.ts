@@ -1,6 +1,13 @@
 import { t } from "@hum/i18n/web";
-import type { SimilarFix, WorkOrder } from "@hum/session";
+import {
+  type SimilarFix,
+  type SimilarFixSummary,
+  siteClock,
+  siteDay,
+  type WorkOrder,
+} from "@hum/session";
 import { formatDuration } from "./work-order-hold-model.ts";
+import type { WorkOrdersApi } from "./work-orders-api.ts";
 
 /** What the open work order is on: a typed asset by its type's name, else the asset or place alone. */
 export type SimilarScope =
@@ -74,3 +81,54 @@ export const completedDay = (fix: SimilarFix, timeZone: string): string =>
     year: "numeric",
     timeZone,
   }).format(new Date(fix.completed_at));
+
+/** `Written today, 07:58`, or with the day, at the site. */
+export function writtenLine(at: string, timeZone: string, now: Date): string {
+  const day = siteDay(at, timeZone, now);
+  const time = siteClock(at, timeZone);
+  return day.kind === "today"
+    ? t("web.similarFixes.writtenToday", { time })
+    : t("web.similarFixes.writtenOn", { day: day.text, time });
+}
+
+/** The AI lines over the list: nothing, bars while Hum writes, or the words. */
+export type SummaryShown = null | "writing" | { text: string; at: string };
+
+export const SUMMARY_WAIT_MS = 3000;
+
+/**
+ * Follows the AI lines for the list on screen, until they are there or three
+ * seconds pass. Words written from any other list are left out. Returns what
+ * stops it, after which it shows nothing more.
+ */
+export function followSummary(
+  api: Pick<WorkOrdersApi, "similarFixSummary" | "writeSimilarFixSummary">,
+  workOrderId: string,
+  fixes: readonly SimilarFix[],
+  show: (shown: SummaryShown) => void,
+): () => void {
+  let live = true;
+  const stop = () => {
+    live = false;
+    clearTimeout(timer);
+  };
+  const end = (summary: SimilarFixSummary["summary"]) => {
+    stop();
+    show(
+      summary && JSON.stringify(summary.fixes) === JSON.stringify(fixes)
+        ? { text: summary.text, at: summary.written_at }
+        : null,
+    );
+  };
+  const timer = setTimeout(() => end(null), SUMMARY_WAIT_MS);
+  void (async () => {
+    const found = await api.similarFixSummary(workOrderId);
+    if (!live) return;
+    if (!found.ok || !found.value.ready || found.value.summary)
+      return end(found.ok ? found.value.summary : null);
+    show("writing");
+    const written = await api.writeSimilarFixSummary(workOrderId);
+    if (live) end(written.ok ? written.value.summary : null);
+  })();
+  return stop;
+}

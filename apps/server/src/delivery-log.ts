@@ -310,7 +310,8 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
               event:
                 row.event === "invite" ||
                 row.event === "password_reset" ||
-                row.event === "report_schedule"
+                row.event === "report_schedule" ||
+                row.event === "full_export"
                   ? row.event
                   : event,
               recipient: {
