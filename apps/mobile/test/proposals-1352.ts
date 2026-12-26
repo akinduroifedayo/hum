@@ -6,6 +6,7 @@ import type {
 import { humTheme, phoneType } from "@hum/tokens";
 import { emptyQueue } from "../src/agent-proposals/model.ts";
 import { agentRow } from "../src/agents/copy.ts";
+import { programIcon } from "../src/agents/model.ts";
 import * as states from "../src/shell/states-model.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { files as inboxFiles, NOW, phone, ZONE } from "./inbox-1352.ts";
@@ -174,6 +175,7 @@ export const stands = {
   ...phone,
   ...states,
   agentRow,
+  programIcon,
   words: workOrderCopy,
   useBack: press,
   typePage: { cancel: "Cancel" },
