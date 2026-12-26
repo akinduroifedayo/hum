@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { updateRecord, withActor } from "@hum/db";
 import { emitEvent } from "../src/events.ts";
 import { drainWebhooks, type WebhookQueue } from "../src/webhook-delivery.ts";
@@ -387,4 +388,39 @@ test("a stalled projection loses its lease; another drain delivers once with the
   assert.equal(sent.length, 1);
   assert.equal(sent[0]?.headers["webhook-id"], row.id);
   assert.ok(!sent[0]?.body.toString().includes("obsolete"));
+});
+
+test("a pause racing enqueue stays skipped after immediate resume", async () => {
+  const { queue, register, emit, state, log, sent } = await fixture();
+  const id = await register();
+  await emit();
+
+  const { drain } = await withActor(h.appPool, h.admin, async (tx) => {
+    await updateRecord(tx, "webhook", id, {
+      off_reason: "paused",
+      off_since: queue.now(),
+    });
+    const drain = drainWebhooks(queue);
+    // Commit once the other connection has either finished or blocked on us.
+    const finished = drain.then(() => true);
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const waiting = await tx.client.query(
+        `SELECT FROM pg_locks WHERE NOT granted
+         AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`,
+      );
+      if (waiting.rowCount || (await Promise.race([finished, delay(10)])))
+        return { drain };
+    }
+    assert.fail("the drain never reached the pause");
+  });
+  await state(id, null);
+  await drain;
+  await drainWebhooks(queue);
+  assert.equal(sent.length, 0);
+  const entries = await log(id);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].state, "skipped");
+  assert.equal(entries[0].skipped, "off");
+  assert.equal(entries[0].attempts, 0);
 });

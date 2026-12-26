@@ -46,6 +46,14 @@ interface Resend {
 
 async function enqueue({ pool, now }: WebhookQueue) {
   await readEvents(pool, "webhooks", async (client, event) => {
+    // Serialize with the stop trigger. A separate INSERT sees its committed
+    // snapshot after a wait, even if the webhook has already resumed.
+    await client.query(
+      `SELECT w.id FROM webhook_event s JOIN webhook w ON w.id = ANY(s.subscribed)
+       WHERE s.event_id=$1 AND s.epoch=(SELECT id FROM sync_epoch)
+       ORDER BY w.id FOR SHARE OF w`,
+      [event.id],
+    );
     await client.query(
       `INSERT INTO webhook_delivery
       (webhook_id,event_id,created_at,state,skipped,due_at)
