@@ -148,7 +148,7 @@ function stock(data: Source, w: WorkOrder) {
     .filter((i) => partsCountForCloseOut(i) && i.remaining_quantity > 0)
     .map((i) => ({
       quantity: i.remaining_quantity,
-      name: t("mobile.similar.unnamed"),
+      name: t("mobile.similar.partUnknown"),
     }));
 }
 

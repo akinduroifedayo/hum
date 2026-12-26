@@ -849,6 +849,36 @@ it("shows held work while waiting to send, then searches when synced", async () 
   }
 });
 
+for (const [state, online, version, heading] of [
+  ["with no signal", false, 1, "No signal"],
+  ["waiting to send with signal", true, 0, "Waiting to send"],
+] as const)
+  it(`names an unknown part the same way ${state}`, () => {
+    const draw = screen();
+    const props = {
+      online,
+      reader: async () => ({ kind: "ok", value: [] }),
+      order: { ...current, version },
+      data: {
+        ...source([{ ...current, version }, job(1)]),
+        partIssueAccess: {
+          siteId: current.site_id,
+          api: {
+            movements: {
+              snapshot: () => ({
+                issues: [{ status: "issued", remaining_quantity: 2 }],
+              }),
+            },
+          },
+        },
+      },
+    };
+    tap(draw(props), "Similar past fixes, 1");
+    const text = words(draw(props));
+    assert.ok(text.includes(heading), text);
+    assert.match(text, /2 × Part name unavailable(?! offline)/);
+  });
+
 it("omits unknown guest completion dates from the row and speech", () => {
   const closed = job(1);
   for (const [guest, status, event, expected] of [

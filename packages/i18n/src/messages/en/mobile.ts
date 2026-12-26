@@ -7,7 +7,7 @@ export const mobile = {
   "mobile.similar.cause": "Cause",
   "mobile.similar.remedy": "Remedy",
   "mobile.similar.parts": "Parts",
-  "mobile.similar.unnamed": "Part name unavailable offline",
+  "mobile.similar.partUnknown": "Part name unavailable",
   "mobile.similar.part": "{quantity} × {name}",
   "mobile.similar.time": "Time",
   "mobile.similar.same": "{asset}, same type",
