@@ -438,7 +438,9 @@ export function statusText(
       });
     case "act":
       return [
-        outcomeText(status.outcome),
+        status.imported
+          ? t("mobile.pm-compliance.off.imported")
+          : outcomeText(status.outcome),
         status.by ? personText(status.by) : null,
         status.at ? atText(status.at, timeZone) : null,
       ]
