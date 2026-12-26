@@ -24,7 +24,6 @@ const MONEY = word(
   /kostte?n?|prijs|prijzen|betaald|factuur|bedrag/u,
   /koszt(?:y|ów|ował[ao]?|uje)?|cen[aęy]|zapłac(?:ono|ił[ao]?)|faktur[aęy]|kwota/u,
 );
-/** A labour rate by name, with or without its figure. */
 const RATE = word(
   /(?:labou?r|hourly|daily|day|night|weekend|ot|overtime|man-?\s?hour|contractor['’]?s?|technician['’]?s?|fitter['’]?s?|charge-?out)\s+rates?|call[\s-]?out\s+(?:rate|charge)s?|charged\s+at|tariffs?/u,
   /time[\s-]+and[\s-]+(?:a[\s-]+)?(?:half|quarter|third)|double[\s-]+time|tiempo\s+y\s+medio|temps\s+et\s+demi/u,
@@ -45,16 +44,15 @@ const SMALL = word(
   /een|één|twee|drie|vijf|zes|zeven|negen|tien|twaalf|(?:der|veer|vijf|zes|zeven|ach|negen)tien/u,
   /jeden|dwa|dwie|trzy|cztery|pi[eę][cć]|sze[sś][cć]|siedem|osiem|dziewi[eę][cć]|dziesi[eę][cć]|\p{L}+na[sś]cie/u,
 );
-/** Twenty and up, alone or in a compound. */
 const LARGE = word(
   /(?:twen|thir|fou?r|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|cents?|(?:half\s+)?a\s+grand/u,
-  /veint[ei]\p{L}*|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|cientos?|\p{L}+cient[oa]s|quinient[oa]s|mil/u,
+  /veint[ei]\p{L}{0,40}|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|cientos?|\p{L}{1,40}cient[oa]s|quinient[oa]s|mil/u,
   /vingts?|trente|quarante|cinquante|soixante|septante|huitante|octante|nonante|mille/u,
-  /\p{L}*(?:zwanzig|drei(?:ß|ss)ig|vierzig|f(?:ü|ue?)nfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend)\p{L}*/u,
-  /vinte|trinta|quarenta|cinquenta|sessenta|oitenta|cem|(?:du|tre)zent[oa]s|\p{L}+cent[oa]s|quinhent[oa]s/u,
-  /(?:\p{L}+mila)?(?:(?:venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta)(?:due|tr[eé]|quattro|cinque|sei|sette|nove)?|(?:vent|trent|quarant|cinquant|sessant|settant|ottant|novant)(?:uno?|otto))|\p{L}*cento\p{L}*|\p{L}+mila/u,
-  /\p{L}*(?:twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig|honderd|duizend)\p{L}*/u,
-  /\p{L}+dzie(?:[sś]cia?|si[aą]t|stu|si[eę]ciu)|st[ou]|dwie[sś]cie|(?:trzy|cztery)sta|(?:pi[eę][cć]|sze[sś][cć]|siedem|osiem|dziewi[eę][cć])set|tysi[aą]c[ea]?|tysi[eę]cy/u,
+  /\p{L}{0,40}(?:zwanzig|drei(?:ß|ss)ig|vierzig|f(?:ü|ue?)nfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend)\p{L}{0,40}/u,
+  /vinte|trinta|quarenta|cinquenta|sessenta|oitenta|cem|(?:du|tre)zent[oa]s|\p{L}{1,40}cent[oa]s|quinhent[oa]s/u,
+  /(?:\p{L}{1,40}mila)?(?:(?:venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta)(?:due|tr[eé]|quattro|cinque|sei|sette|nove)?|(?:vent|trent|quarant|cinquant|sessant|settant|ottant|novant)(?:uno?|otto))|\p{L}{0,40}cento\p{L}{0,40}|\p{L}{1,40}mila/u,
+  /\p{L}{0,40}(?:twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig|honderd|duizend)\p{L}{0,40}/u,
+  /\p{L}{1,40}dzie(?:[sś]cia?|si[aą]t|stu|si[eę]ciu)|st[ou]|dwie[sś]cie|(?:trzy|cztery)sta|(?:pi[eę][cć]|sze[sś][cć]|siedem|osiem|dziewi[eę][cć])set|tysi[aą]c[ea]?|tysi[eę]cy/u,
 );
 const WORDS = String.raw`(?:(?:${SMALL}[\s-]+){0,3}${LARGE}(?:[\s-]+(?:(?:and|y|e|et|und|en|i)\s+)?(?:${SMALL}|${LARGE}|(?:k|grand)(?!\p{L})))*|${SMALL}\s+(?:k|grand)(?!\p{L}))`;
 
@@ -63,7 +61,6 @@ const TECHNICAL =
   /(?:[Nn]m|[kM]?N\/mm2|kN|[cmkuµμ]m|(?:[lLU]|tr|obr|m3)\/min|(?:l|m3|km)\/h|m\/s|mm\/s|rpm|RPM|° ?[CF]?|degrees|m?bars?|psi|PSI|[hkM]Pa|[mk]?V(?:AC|DC|ac|dc)?|kVA|[kM]?W|kWh|[mk]A|[kM]?Hz|[kM]?(?:Ω|Ohm|ohms?)|[km]g|lbs?|oz|ml|dB|ppm)(?![\p{L}\p{N}/-])/u
     .source;
 const UNIT = String.raw`(?:${TECHNICAL}|[%"×]|(?:x|m|ft|l|g|c|f|h|s|a|k|grand|min|hours?|minutes?|in(?!\s+\p{L}))(?!\p{L}))`;
-/** A figure to take out: any word with a digit in it, or a number in words. */
 const FIGURE = String.raw`(?:(?<!\S)\S*\p{N}\S*|${WORDS})(?:\s*${UNIT}(?!\S*\p{N}))?`;
 const FIGURES = new RegExp(
   String.raw`${FIGURE}(?:\s+(?:${LINK}\s+)?${FIGURE})*`,
@@ -103,9 +100,8 @@ const SHARED = new RegExp(
   String.raw`${EACH}\s+(?:${LINK}\s+)?${AFTER}|${BEFORE}\s*${EACH}`,
   "iu",
 );
-/** What a dropped figure leaves hanging at either end: `for about`, `@`. */
 const LOOSE = new RegExp(
-  String.raw`^(?:[^\p{L}\p{Co}@]*${LINK}(?!\S)){1,4}|^[^\p{L}\p{Co}]+|(?:\s${LINK}[^\p{L}\p{Co}@]*){1,4}$|[^\p{L}\p{M}\p{Co}]+$`,
+  String.raw`^(?:[^\p{L}\p{Co}@]*${LINK}(?!\S)){1,4}|^[^\p{L}\p{Co}]+|(?:\s${LINK}[^\p{L}\p{Co}@]*){1,4}$|(?<![^\p{L}\p{M}\p{Co}])[^\p{L}\p{M}\p{Co}]+$`,
   "giu",
 );
 const CLAUSES = /[;:\n()!?–—]+|(?<!\p{N})[,.]|[,.](?!\p{N})|\s-+\s/u;

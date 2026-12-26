@@ -27,7 +27,6 @@ const ANSWER = "The belt had worn out both times, and a new one fixed it.";
 const NONE = { ready: false, summary: null };
 const UNWRITTEN = { ready: true, summary: null };
 
-/** What the stub does with the next requests. */
 let answer: () => Promise<{ status?: number; body: string }>;
 const says = (text: unknown) => async () => ({
   body: JSON.stringify({ answer: text }),
@@ -63,7 +62,6 @@ async function direct(sql: string, values: unknown[]) {
   }
 }
 
-/** The site's AI: this machine's stub, with any features switched off. */
 async function setAi(
   mode: "local" | "off",
   off: AiFeature[] = [],
@@ -171,7 +169,6 @@ async function listed(id: string, who?: string) {
 }
 const sent = () => requests.map(({ body }) => JSON.parse(body));
 
-/** An open work order with two like it. */
 async function pair() {
   const open = await job({ status: "in_progress", day: 20 });
   const older = await job({ day: 2 });
@@ -179,7 +176,6 @@ async function pair() {
   return { open, older, newer };
 }
 
-/** Holds the stub's answer until the test lets it go. */
 function held(text = ANSWER) {
   let arrive = () => {};
   let release = () => {};
@@ -197,8 +193,7 @@ function held(text = ANSWER) {
   return { arrived, release };
 }
 
-/** A fresh server process: nothing written before is remembered. */
-function start(waitMs?: number) {
+function freshApp(waitMs?: number) {
   const { port } = stub.address() as AddressInfo;
   const config = parseAiConfig(
     {
@@ -307,7 +302,7 @@ beforeEach(async () => {
   );
   requests.length = 0;
   answer = says(ANSWER);
-  start();
+  freshApp();
   await setAi("local");
 });
 
@@ -665,7 +660,7 @@ describe("the summary", () => {
     });
 
   it("gives up on an AI that doesn't answer, while the list is served", async () => {
-    start(200);
+    freshApp(200);
     const { open } = await pair();
     const { arrived, release } = held();
     const waiting = write(open);
@@ -800,7 +795,7 @@ describe("who gets it", () => {
   it("is dropped when access, the switch or the list changes while the AI writes", async () => {
     const { open, older } = await pair();
     const during = async (change: () => Promise<unknown>) => {
-      start();
+      freshApp();
       const { arrived, release } = held();
       const waiting = call("POST", open);
       await arrived;

@@ -137,7 +137,7 @@ describe("typed text without its figures or money", () => {
       assert.equal(withoutMoney(typed), typed);
     });
 
-  it("can't be slowed down by 10,000 characters", () => {
+  it("can't be slowed down by 20,000 characters", () => {
     for (const part of [
       "a",
       " ",
@@ -156,19 +156,20 @@ describe("typed text without its figures or money", () => {
       "4 mm ",
       "1,",
       "cento",
+      "hundert",
       "USD ",
       "a grand ",
       "\uE001",
     ])
       for (const typed of [
-        part.repeat(10_000 / part.length),
-        `4 ${part.repeat(10_000 / part.length)}x`,
+        part.repeat(20_000 / part.length),
+        `4 ${part.repeat(20_000 / part.length)}x`,
       ]) {
-        const from = performance.now();
+        const from = process.cpuUsage();
         withoutMoney(typed);
         namesMoney(typed);
-        const took = performance.now() - from;
-        assert.ok(took < 250, `${JSON.stringify(part)} took ${took} ms`);
+        const took = process.cpuUsage(from).user / 1000;
+        assert.ok(took < 200, `${JSON.stringify(part)} took ${took} ms`);
       }
   });
 

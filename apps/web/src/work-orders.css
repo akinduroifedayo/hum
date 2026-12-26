@@ -3597,7 +3597,6 @@ li[data-met="true"] .nq-check-state {
   margin: 0;
   padding-block: 0;
 }
-/* The AI lines, on the list's own surface with its line between. */
 .nq-similar-ai {
   display: grid;
   gap: 4px;
