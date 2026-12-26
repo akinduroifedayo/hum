@@ -1300,6 +1300,13 @@ it("says a move waits for approval, and reads it again when a confirm is refused
     kind: "reload",
     toast: "This work order is waiting for approval.",
   });
+  // One a person rejected can't start either, until it is approved (#1488).
+  const rejected = { ...move, blocked_code: "work_order_approval_rejected" };
+  assert.equal(moveBlock(rejected)?.wait, "Waits for approval");
+  assert.deepEqual(refusalOf({ error: "work_order_approval_rejected" }), {
+    kind: "reload",
+    toast: "This work order was rejected. It can’t start until it is approved.",
+  });
 });
 
 describe("a program's comment on a work order (#1473)", () => {

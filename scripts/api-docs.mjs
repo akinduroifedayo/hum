@@ -87,18 +87,18 @@ const PROPOSALS = {
     kind: "create",
     refusals: "WorkOrderError",
     never:
-      /place_fixed|follow_up|_changed$|_locked$|not_assigned|waiting_approval/,
+      /place_fixed|follow_up|_changed$|_locked$|not_assigned|waiting_approval|approval_rejected/,
   },
   "PATCH /api/work-orders/:id": {
     kind: "change",
     refusals: "WorkOrderError",
-    never: /follow_up|id_taken|not_assigned|waiting_approval/,
+    never: /follow_up|id_taken|not_assigned|waiting_approval|approval_rejected/,
   },
   "POST /api/work-orders/:id/priority": {
     kind: "priority",
     refusals: "WorkOrderError",
     never:
-      /asset|location|sub_type|place|follow_up|schedule|shift|crew|person|lead|not_assigned|id_taken|waiting_approval/,
+      /asset|location|sub_type|place|follow_up|schedule|shift|crew|person|lead|not_assigned|id_taken|waiting_approval|approval_rejected/,
   },
   "POST /api/sites/:siteId/assets": {
     kind: "asset_create",
@@ -143,6 +143,7 @@ const PROPOSALS = {
 function moveCanRefuse(move, code) {
   switch (code) {
     case "work_order_waiting_approval":
+    case "work_order_approval_rejected":
       return move === "start" || move === "resume";
     case "work_order_permit_not_met":
       return move === "start";

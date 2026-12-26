@@ -22,6 +22,7 @@ import { type HeldRoles, heldList, mayDo, rolesAt } from "./access.ts";
 import { storedStatus } from "./key-status.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import { crewsOf } from "./schedule.ts";
+import { approvalRefusedStart } from "./work-order-approval-reads.ts";
 import { holdsOf, readHoldReasons } from "./work-order-time.ts";
 import { applyWorkOrderOrPriority, readRow } from "./work-orders.ts";
 
@@ -227,13 +228,11 @@ export async function runMove(
     null,
     now,
   );
-  // A program that lost its access hears that, not that the order waits.
-  const waits =
-    "error" in result && result.error === "work_order_waiting_approval";
-  if ("error" in result && !(waits && program))
-    return result.error === "wrong_site"
-      ? ({ error: "not_found" } as const)
-      : result;
+  if ("error" in result && result.error === "wrong_site")
+    return { error: "not_found" } as const;
+  // A program that lost its access hears that, not that the order waits or was rejected.
+  const waits = "error" in result && approvalRefusedStart(result.error);
+  if ("error" in result && !(waits && program)) return result;
   // The command holds the order lock. All callers roll back on a refusal.
   if (program) {
     // A decider's assignment or Supervisor role must not cover lost program access.

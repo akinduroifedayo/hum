@@ -8,7 +8,7 @@ import {
 import { currentLocale } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
 import {
-  approvalStopsStart,
+  approvalStartRefusal,
   checkWorkOrderStart,
   defaultHoldReasons,
   type HoldCommand,
@@ -402,8 +402,10 @@ export async function applyHoldCommand(
   if (rule.assigned && !(await logsTime(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
   const waiting = await approvalAtStart(tx, order.site_id, id, held);
-  if (waiting && !waiting.offline && approvalStopsStart(waiting.approval))
-    return { error: "work_order_waiting_approval" };
+  const refused = waiting?.offline
+    ? null
+    : approvalStartRefusal(waiting?.approval);
+  if (refused) return { error: refused.error };
   const start = checkWorkOrderStart({
     from: order.status,
     to: open.from_status,

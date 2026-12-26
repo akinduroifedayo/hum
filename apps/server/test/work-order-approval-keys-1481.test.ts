@@ -9,6 +9,14 @@ import {
   type Role,
 } from "@hum/session";
 import {
+  approve,
+  good,
+  latest,
+  REJECTED,
+  reject,
+  submit,
+} from "./approval-calls.ts";
+import {
   as,
   at,
   call,
@@ -304,7 +312,99 @@ for (const [name, begin] of Object.entries(SITUATIONS)) {
     await pastUndo();
     assert.equal(await statusOf(order), target);
   });
+
+  it(`refuses ${name} of rejected work at every door with its own code, and lets approved work through`, async () => {
+    await rule("Big jobs", { cost_over: 2500 });
+    const { order, cross } = await planned();
+    const sent = await begin(order);
+    const { kind, ...fields } = sent;
+    const from = await statusOf(order);
+    const target = kind === "start" ? "in_progress" : "scheduled";
+    const [planner, trusted] = [
+      await program(PLANS),
+      await program(PLANS, GRANT),
+    ];
+    const asked = await proposed(byApi(planner, order, sent));
+    await cross();
+    await good(reject("Manager", order, "The pump comes first"));
+
+    for (const by of [planner, trusted])
+      for (const door of DOORS) {
+        const refused = await leaves(order, () => door(by, order, sent));
+        assert.deepEqual(refusalIn(refused), REJECTED);
+        // The code says it was rejected, never who by or why.
+        assert.doesNotMatch(
+          JSON.stringify(refused.body),
+          /Sample|Big jobs|The pump comes first/,
+        );
+      }
+    for (const who of ["Technician", "Supervisor"] as const)
+      assert.deepEqual(
+        refusalIn(await leaves(order, () => move(who, order, kind, fields))),
+        REJECTED,
+        who,
+      );
+    const queued = await leaves(order, () =>
+      push({
+        record_id: order,
+        fields: { kind, ...fields },
+        made_offline: false,
+      }),
+    );
+    assert.deepEqual(outcomeOf(queued), ["refused", REJECTED[1]]);
+    assert.deepEqual(
+      refusalIn(await leaves(order, () => confirm(asked, "Supervisor"))),
+      REJECTED,
+    );
+    const view = await shown(asked, "Supervisor");
+    assert.deepEqual(
+      [view.state, view.move?.blocked_code],
+      ["waiting", REJECTED[1]],
+    );
+    assert.equal(await statusOf(order), from);
+
+    // Submitted again it waits, and once approved every door opens.
+    await edit(order, { title: "Replace the seal only" });
+    await good(submit(order, (await latest(order)).id));
+    assert.deepEqual(
+      refusalIn(await leaves(order, () => byApi(trusted, order, sent))),
+      WAITING,
+    );
+    await good(approve("Manager", order));
+    assert.equal((await confirm(asked, "Supervisor")).status, 200);
+    await pastUndo();
+    assert.equal(await statusOf(order), target);
+    for (const door of DOORS) {
+      const next = await planned();
+      const again = await begin(next.order);
+      await next.cross();
+      await good(approve("Manager", next.order));
+      assert.equal((await door(trusted, next.order, again)).status, 200);
+      assert.equal(await statusOf(next.order), target);
+      assert.deepEqual(
+        await history(next.order),
+        ["Big jobs approved"],
+        "it didn't start before approval",
+      );
+    }
+  });
 }
+
+it("tells whoever confirms for a program that lost its access that, not that the order was rejected", async () => {
+  await rule("Big jobs", { cost_over: 2500 });
+  const demoted = await program(["Technician"]);
+  const { order, cross } = await planned();
+  await edit(order, { lead_id: null });
+  const asked = await proposed(byApi(demoted, order, START));
+  await cross();
+  await good(reject("Manager", order));
+  await setRoles(demoted.id, "Viewer");
+  assert.deepEqual(
+    refusalIn(await leaves(order, () => confirm(asked, "Technician"))),
+    [403, "role_refused"],
+  );
+});
+
 it("gives a request sent twice its first answer, refused or started, and does it once", async () => {
   const big = await rule("Big jobs", { cost_over: 2500 });
   for (const door of DOORS) {

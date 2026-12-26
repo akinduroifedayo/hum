@@ -1609,7 +1609,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       assert.equal(key.status, 200, path);
       const { next_cursor, ...data } = key.body;
       assert.ok(next_cursor == null, path);
-      // A key doesn't read approvals until they open to keys (#1488).
+      // A key doesn't read approvals: they are people's (#1481, #1488).
       for (const row of human.body.work_orders ?? [human.body.work_order])
         delete row?.approval;
       delete human.body.approval_asks_on;

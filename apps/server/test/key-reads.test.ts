@@ -154,7 +154,7 @@ function wholeAnswer(answer: Answer): Answer {
   return rest;
 }
 
-/** What a key doesn't read until approvals open to keys (#1488). */
+/** What a key doesn't read: approvals and their decisions are people's (#1481, #1488). */
 const NOT_FOR_KEYS: Record<string, (answer: Answer) => void> = {
   get_work_order: (answer) => {
     delete answer.work_order.approval;

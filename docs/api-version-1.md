@@ -105,7 +105,7 @@ Send `POST /api/work-orders/:id/:move` with `X-Hum-Request-Id`. The MCP tool `pr
 - For `hold`, add a current `reason_key` from `list_hold_reasons` and an optional `note`. For `resume`, replace `from` with the open `hold_id` from `get_work_order`. Resume restores the previous status. Each person restarts their own timer.
 - A `202` returns a `status_move` proposal. After a person confirms, Hum waits through Undo and checks the move again. A `200` with `written` uses the separate `moveWorkOrderStatus` grant. Planning and editing grants never cover a move.
 - A schedule needs its day and shift already set. Complete and Close use the existing close-out and checklist. A person must sign the checklist and meet any permit or lockout check. The key cannot supply those checks or attestations.
-- Work waiting for a person's approval can be planned, scheduled and put on hold, but not started. `start` is refused with `work_order_waiting_approval`, and so is `resume` when the work was put on hold before it ever started. Hum gives that answer again for the same request ID, so ask with a new ID after the approval ends.
+- Work waiting for a person's approval can be planned, scheduled and put on hold, but not started. `start` is refused with `work_order_waiting_approval`, and so is `resume` when the work was put on hold before it ever started. Work a person rejected is refused the same way with `work_order_approval_rejected`, until it is submitted again and approved. Hum gives either answer again for the same request ID, so ask with a new ID once the approval is given or ends.
 
 ## Meter readings
 

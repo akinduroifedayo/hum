@@ -88,12 +88,19 @@ it("starts approved work, and doesn't call it started before approval", async ()
 it("refuses emergency work rejected before it started, and work an agent's key would start", async () => {
   const { order } = await rejectedWork({ urgency: "emergency" });
   assert.deepEqual(await said(begin("Technician", order)), REJECTED);
-  const [status] = await said(begin(byKey(), order));
-  assert.equal(status, 403);
+  assert.deepEqual(
+    await said(
+      ask(byKey(), "POST", `/api/work-orders/${order}/start`, {
+        from: "scheduled",
+        reason: "The crew is ready",
+      }),
+    ),
+    [409, "work_order_not_assigned"],
+  );
   assert.equal(await statusOf(order), "scheduled");
 });
 
-it("holds rejected work through a hold made before it started, resumed or undone", async () => {
+it("holds rejected work through a hold made before it started, and refuses its resume", async () => {
   const { order } = await rejectedWork();
   for (const how of ["resume", "undo-hold"]) {
     const { what, body } = await good(
@@ -103,11 +110,18 @@ it("holds rejected work through a hold made before it started, resumed or undone
       }),
     );
     const hold = detailIn(what, body).holds?.at(-1)?.id;
-    await good(
-      ask("Technician", "POST", `/api/work-orders/${order}/${how}`, {
-        hold_id: hold,
-      }),
-    );
+    const back = (way: string) =>
+      said(
+        ask("Technician", "POST", `/api/work-orders/${order}/${way}`, {
+          hold_id: hold,
+        }),
+      );
+    // Resume work is refused as a start is; undoing the hold only takes it back.
+    if (how === "resume") {
+      assert.deepEqual(await back(how), REJECTED);
+      assert.equal(await statusOf(order), "on_hold");
+      assert.deepEqual(await back("undo-hold"), FINE);
+    } else assert.deepEqual(await back(how), FINE);
     assert.equal(await statusOf(order), "scheduled", how);
     assert.deepEqual(await said(begin("Technician", order)), REJECTED, how);
   }

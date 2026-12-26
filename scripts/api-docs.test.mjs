@@ -53,41 +53,57 @@ describe("the API reference (#1468)", () => {
         errors.includes("work_order_permit_not_met"),
         move === "start",
       );
-      assert.equal(
-        errors.includes("work_order_waiting_approval"),
-        ["start", "resume"].includes(move),
-      );
+      for (const code of [
+        "work_order_waiting_approval",
+        "work_order_approval_rejected",
+      ])
+        assert.equal(
+          errors.includes(code),
+          ["start", "resume"].includes(move),
+          code,
+        );
       assert.equal(
         errors.includes("checklist_not_signed"),
         ["complete", "close"].includes(move),
       );
     }
   });
-  it("words the approval refusal, and describes no approval a key doesn't read (#1481)", async () => {
+  it("words the approval refusals, and describes no approval a key doesn't read (#1481, #1488)", async () => {
     const reference = await buildReference();
-    const code = "work_order_waiting_approval";
-    const error = reference["x-hum-errors"].find((e) => e.code === code);
-    assert.match(error.message, /waiting for a person to approve it/);
-    const refusing = Object.entries(reference.paths).flatMap(([at, calls]) =>
-      Object.entries(calls)
-        .filter(([, op]) =>
-          op.responses[409]?.["x-hum-errors"]?.some((e) => e.code === code),
-        )
-        .map(([method]) => `${method} ${at}`),
-    );
-    assert.deepEqual(refusing.sort(), [
-      // A move's own view says why it can't be confirmed.
-      "get /api/agent-proposals/{id}",
-      "post /api/work-orders/{id}/resume",
-      "post /api/work-orders/{id}/start",
-    ]);
+    for (const [code, words] of [
+      ["work_order_waiting_approval", /waiting for a person to approve it/],
+      ["work_order_approval_rejected", /A person rejected the work order/],
+    ]) {
+      const error = reference["x-hum-errors"].find((e) => e.code === code);
+      assert.match(error.message, words);
+      const refusing = Object.entries(reference.paths).flatMap(([at, calls]) =>
+        Object.entries(calls)
+          .filter(([, op]) =>
+            op.responses[409]?.["x-hum-errors"]?.some((e) => e.code === code),
+          )
+          .map(([method]) => `${method} ${at}`),
+      );
+      assert.deepEqual(refusing.sort(), [
+        // A move's own view says why it can't be confirmed.
+        "get /api/agent-proposals/{id}",
+        "post /api/work-orders/{id}/resume",
+        "post /api/work-orders/{id}/start",
+      ]);
+    }
     const { schemas } = reference.components;
     assert.ok(schemas.WorkOrder.properties.status);
     assert.ok(!("approval" in schemas.WorkOrder.properties));
     assert.ok(!("waiting" in schemas.ApprovalRulesView.properties));
     assert.ok(!JSON.stringify(schemas).includes("approval_asks_on"));
     for (const name of Object.keys(schemas))
-      assert.doesNotMatch(name, /Approval.*Wait|Wait.*Approval|HeldApproval/);
+      assert.doesNotMatch(
+        name,
+        /Approval.*Wait|Wait.*Approval|(Held|Decided)Approval|ApprovalDecision|AskedAgain/,
+      );
+    assert.doesNotMatch(
+      JSON.stringify(schemas),
+      /asked_again|submit_again|decided_as/,
+    );
   });
   it("ties work order direct-write grants to the fields in the request", async () => {
     const { paths } = await buildReference();

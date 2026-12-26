@@ -36,7 +36,7 @@ type Answer = Record<string, unknown>;
 const renamed = (value: unknown): unknown =>
   value === STORED ? KEY_TO_PLAN : value;
 
-/** Keys read a work order's approval once its decisions are theirs to read too (#1488). */
+/** Approvals and their decisions are people's to read: a key reads neither (#1481, #1488). */
 const withoutApproval = (order: unknown): void => {
   if (isObject(order)) delete order.approval;
 };

@@ -32,7 +32,7 @@ function asKeysRead(values) {
   return [...values.filter((v) => v !== "approved" || request), "to_plan"];
 }
 
-/** The types and fields key-status.ts takes out of every answer to a key: approvals are people's to read until #1488. */
+/** The types and fields key-status.ts takes out of every answer to a key: approvals and their decisions are people's to read. */
 const NOT_FOR_KEYS = new Set([
   "ApprovalWaiting",
   "HeldApproval",

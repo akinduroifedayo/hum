@@ -467,6 +467,7 @@ function moveWait(code?: string): string {
     case "work_order_permit_not_met":
       return t("web.statusMove.permit");
     case "work_order_waiting_approval":
+    case "work_order_approval_rejected":
       return t("web.statusMove.approval");
     case "checklist_not_signed":
       return t("web.statusMove.signoff");
@@ -758,6 +759,11 @@ export function refusalOf(
       return { kind: "toast", text: t("web.statusMove.signed") };
     case "work_order_waiting_approval":
       return { kind: "reload", toast: t("web.workOrderApproval.refused") };
+    case "work_order_approval_rejected":
+      return {
+        kind: "reload",
+        toast: t("web.workOrderApproval.refusedRejected"),
+      };
     case "proposal_changed":
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };
