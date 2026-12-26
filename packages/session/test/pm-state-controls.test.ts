@@ -91,6 +91,11 @@ it("names a person only when a person switched the PM off, paused or not", () =>
     title: "Switched off by Sample Planner",
     body: "8 Feb 2026, 10:41 AM · Seasonal shutdown. Hum creates no new work orders while this PM is switched off.",
   });
+  const byHum = pmSwitchedOff(
+    row(1, { ...off, switched_off_by_name: "system:pm" }),
+  );
+  assert.ok(byHum);
+  assert.equal(pmSwitchedOffText(byHum, null).title, "Switched off by Hum");
   const stopped = pmSwitchedOff(
     row(1, { ...off, switched_off_reason: "Line is scrapped." }),
   );

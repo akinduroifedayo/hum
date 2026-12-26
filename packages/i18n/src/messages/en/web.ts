@@ -10369,7 +10369,6 @@ export const web = {
     other: "{n} PMs imported into {site}, Switched off",
   },
   "web.import.by": "{who} · {when}",
-  "web.import.next": "What to do next",
   "web.import.nextPms": {
     one: "{n} PM came in Switched off. Open it to approve any safety text, then switch it on.",
     other:

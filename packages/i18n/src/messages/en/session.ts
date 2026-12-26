@@ -3032,6 +3032,7 @@ export const session = {
   "session.pm-state.importTitle": "Imported switched off for review",
   "session.pm-state.offTitle": "Switched off",
   "session.pm-state.offBy": "Switched off by {name}",
+  "session.pm-state.hum": "Hum",
   "session.pm-state.offWhy": "{why}. {effect}",
   "session.pm-state.offEffect":
     "Hum creates no new work orders while this PM is switched off.",

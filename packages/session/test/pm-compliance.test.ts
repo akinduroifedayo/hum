@@ -738,6 +738,31 @@ describe("PM compliance (#523)", () => {
         copy_waiting: false,
       },
     });
+    const byHum = recorded("pm-0600", "pump-2", [], {
+      switches: [
+        {
+          off: true,
+          day: day(40),
+          at: "2026-02-10T08:00:00Z",
+          by: { name: "system:pm", role: null },
+          reason: "A replacement was approved",
+          imported: false,
+          copy_waiting: false,
+        },
+      ],
+      switched_off: {
+        day: day(40),
+        at: "2026-02-10T08:00:00Z",
+        by_name: "system:pm",
+        reason: "A replacement was approved",
+        imported: false,
+        copy_waiting: false,
+      },
+    });
+    assert.deepEqual(
+      report([byHum], 100).switched_off.list[0]?.periods.map((p) => p.by),
+      [{ name: "Hum", role: null }],
+    );
     const waiting = recorded("pm-0400", "pump-2", [], {
       switched_off: {
         day: day(5),

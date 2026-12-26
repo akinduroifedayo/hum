@@ -35,8 +35,7 @@ function NextPms({
   if (pms.length === 0) return null;
   const more = Math.min(NEXT_PAGE, pms.length - shown);
   return (
-    <section className="form-panel">
-      <h2>{t("web.import.next")}</h2>
+    <>
       <p>{words.nextPms(pms.length)}</p>
       <ul className="import-kept">
         {pms.slice(0, shown).map(({ record_id, code, name, parent }) => (
@@ -66,7 +65,7 @@ function NextPms({
           {words.showMore(more)}
         </button>
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -98,6 +97,9 @@ export function ImportReportView({
   onOpenPm?: (id: string) => void;
 }) {
   const toInvite = newPeople(report.outcomes);
+  const newPms = report.outcomes.filter(
+    (o) => (o.kind ?? report.kind) === "pm" && o.result === "new",
+  );
   const { undone, kept } = report;
   const stayed = new Set(kept.map(({ id }) => id));
   const { headers } = report;
@@ -278,28 +280,33 @@ export function ImportReportView({
           </section>
         ) : null,
       )}
-      {!undone && toInvite > 0 ? (
+      {!undone && (toInvite > 0 || newPms.length > 0) ? (
         <section className="form-panel">
           <h2>{t("web.import.next.title")}</h2>
-          <p>{words.toInvite(toInvite)}</p>
-          <div className="import-actions">
-            <button
-              type="button"
-              className="ai-text-button"
-              onClick={() => open("new", "person")}
-            >
-              {t("web.import.next.show")}
-            </button>
-            {onOpenPeople ? (
-              <button
-                type="button"
-                className="ai-text-button"
-                onClick={onOpenPeople}
-              >
-                {t("web.import.next.people")}
-              </button>
-            ) : null}
-          </div>
+          <NextPms pms={newPms} onOpenPm={onOpenPm} />
+          {toInvite > 0 ? (
+            <>
+              <p>{words.toInvite(toInvite)}</p>
+              <div className="import-actions">
+                <button
+                  type="button"
+                  className="ai-text-button"
+                  onClick={() => open("new", "person")}
+                >
+                  {t("web.import.next.show")}
+                </button>
+                {onOpenPeople ? (
+                  <button
+                    type="button"
+                    className="ai-text-button"
+                    onClick={onOpenPeople}
+                  >
+                    {t("web.import.next.people")}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </section>
       ) : null}
       <p className="import-by">
@@ -316,14 +323,6 @@ export function ImportReportView({
         onOpen={open}
       />
       <p>{words.sum(report.counts, importTotal(report.counts))}</p>
-      {undone ? null : (
-        <NextPms
-          pms={report.outcomes.filter(
-            (o) => (o.kind ?? report.kind) === "pm" && o.result === "new",
-          )}
-          onOpenPm={onOpenPm}
-        />
-      )}
       <div className="import-actions">
         {download}
         {undo}
