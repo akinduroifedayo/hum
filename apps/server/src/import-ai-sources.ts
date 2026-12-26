@@ -6,7 +6,7 @@ import {
   type ImportMapping,
   type ImportSource,
   type ImportSplit,
-  type ImportSystem,
+  type ImportSystemHint,
   type ImportTable,
   importFields,
   importKinds,
@@ -109,7 +109,7 @@ export type ImportSourceMatches = (
 
 export interface ImportUploadMatch {
   /** A hint of where the file came from. It sets nothing. */
-  system: ImportSystem | null;
+  system: ImportSystemHint | null;
   sheets: ImportSheetMatch[];
 }
 

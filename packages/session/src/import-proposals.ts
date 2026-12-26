@@ -13,6 +13,12 @@ import type { ImportFileProblem } from "./import-csv.ts";
 export const importSystems = ["Atlas CMMS", "MaintainX", "UpKeep"] as const;
 export type ImportSystem = (typeof importSystems)[number];
 
+/** The system a file looks like it came from. `reason` is the AI's own words, as in `ImportProposalOf`. */
+export interface ImportSystemHint {
+  name: ImportSystem;
+  reason: string;
+}
+
 /** A field with its kind, as a proposal names it: `asset.name`. */
 export type ImportFieldWord = {
   [K in ImportKind]: `${K}.${(typeof importFields)[K][number]}`;
@@ -38,9 +44,12 @@ export interface ImportProposalsRequest {
   files: (ImportUpload & { sources: ImportProposalSource[] })[];
 }
 
-/** What a person decides about one proposal. Hum never says it is sure. */
+/**
+ * What a person decides about one proposal. Hum never says it is sure.
+ * `reason` is the AI's own words. A screen shows it as plain text, marked as AI.
+ */
 export type ImportProposalOf<T> =
-  | { group: "needs_a_look"; values: T[] }
+  | { group: "needs_a_look"; values: T[]; reason: string }
   | { group: "cant_place" };
 
 /** A column whose every filled cell is a word for a kind of record, found by Hum itself. */
@@ -48,6 +57,8 @@ export interface ImportProposedSplit extends ImportSplit {
   group: "needs_a_look";
   /** Rows with no value there. An import needs the person's choice for them. */
   blank: number;
+  /** Hum's own, not the AI's: the screen words it. */
+  reason: "kind_words";
 }
 
 export interface ImportProposalColumn {
@@ -80,7 +91,7 @@ export interface ImportProposalSheet {
 export interface ImportProposalFile {
   id: string;
   /** A hint for reading the columns. It sets nothing. */
-  system: { name: ImportSystem; reason: "column_names" } | null;
+  system: ImportSystemHint | null;
   sheets: ImportProposalSheet[];
 }
 

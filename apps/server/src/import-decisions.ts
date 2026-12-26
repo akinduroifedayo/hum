@@ -3,7 +3,7 @@ import {
   type ImportFieldWord,
   type ImportKind,
   type ImportSplit,
-  type ImportSystem,
+  type ImportSystemHint,
   importKinds,
   type KindChoice,
 } from "@hum/session";
@@ -17,21 +17,31 @@ export interface StoredSplit {
   choices: { value: string; kind: KindChoice }[];
 }
 
+/** What the AI proposed, with its reason: its own words, for the person deciding and nowhere else. */
+export interface StoredProposal<T> {
+  values: T[];
+  reason: string;
+}
+
 /** A sheet the AI was asked about, as `import_proposal_set` keeps it. */
 export interface StoredSheet {
   id: string;
   header_row: number;
   rows: number;
   /** Null when it couldn't place them, or a person had confirmed them. */
-  kinds: ImportKind[] | null;
+  kinds: StoredProposal<ImportKind> | null;
   split: StoredSplit | null;
   /** Every column sent, by Hum's words for its heading. `fields` is null when it couldn't place it. */
-  columns: { id: string; heading: string; fields: ImportFieldWord[] | null }[];
+  columns: {
+    id: string;
+    heading: string;
+    fields: StoredProposal<ImportFieldWord> | null;
+  }[];
 }
 
 export interface StoredFile {
   sha256: string;
-  system: ImportSystem | null;
+  system: ImportSystemHint | null;
   sheets: StoredSheet[];
 }
 
@@ -110,7 +120,7 @@ function sheetDecisions(
   if (sheet.kinds)
     add(
       "kinds",
-      decide(sorted(sheet.kinds), kinds.length ? sorted(kinds) : null),
+      decide(sorted(sheet.kinds.values), kinds.length ? sorted(kinds) : null),
       chosen && kinds.length ? rowsOf(chosen, kinds) : rows,
     );
   if (sheet.split)
@@ -130,10 +140,12 @@ function sheetDecisions(
         columns[index] ? [`${kind}.${columns[index]}`] : [],
       ) ?? [],
     );
-    const outcome = decide(sorted(fields), used.length ? used : null);
+    const outcome = decide(sorted(fields.values), used.length ? used : null);
     // The rows it filled, or for a rejected one those it would have filled.
     const held = importKinds.filter((kind) =>
-      (used.length ? used : fields).some((word) => word.startsWith(`${kind}.`)),
+      (used.length ? used : fields.values).some((word) =>
+        word.startsWith(`${kind}.`),
+      ),
     );
     const applied = held.filter((kind) => kinds.includes(kind));
     decisions.push({

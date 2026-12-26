@@ -30,12 +30,17 @@ import { count, type HarnessAi, services } from "./sync-harness.ts";
 type Files = ImportProposalsRequest["files"];
 type Headers = Record<string, string>;
 
+const because = (target: string) => `Its heading fits ${target}.`;
 const proposal = (target: string, ...values: string[]) => ({
   target,
   values,
-  reason: "Vexa reason: its heading fits.",
+  reason: because(target),
 });
-const look = (...values: string[]) => ({ group: "needs_a_look", values });
+const look = (target: string, ...values: string[]) => ({
+  group: "needs_a_look",
+  values,
+  reason: because(target),
+});
 const cantPlace = { group: "cant_place" };
 
 const BY_HAND = { try_again: false, by_hand: true };
@@ -195,13 +200,13 @@ describe("asking for import proposals over HTTP (#1486)", () => {
           state: "asked",
           problem: null,
           confirmed: [],
-          kinds: look("asset"),
+          kinds: look("f1s1", "asset"),
           split: null,
           mapped: null,
           columns: [
             ["ID", cantPlace, null],
-            ["Name", look("asset.name"), null],
-            ["Serial Number", look("asset.serial_number"), null],
+            ["Name", look("f1s1c2", "asset.name"), null],
+            ["Serial Number", look("f1s1c3", "asset.serial_number"), null],
             ["Steps", null, "procedure"],
           ].map(([heading, proposal, manual], index) => ({
             index,
@@ -215,7 +220,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
     });
     assert.deepEqual(files[1].system, {
       name: "MaintainX",
-      reason: "column_names",
+      reason: because("f2"),
     });
     assert.deepEqual(
       files[1].sheets.map((s: ImportProposalSheet) => [
@@ -247,11 +252,25 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       ["f1s1c1", "f1s1c2", "f1s1c3", "f2s2c1", "f2s2c2", "f2s2c3"],
     );
     assert.doesNotMatch(t.requests.join(), /vexa|quillbeam|zorbel|\.csv|xlsx/i);
-    // Nothing in an answer says Hum is sure, and the model's words stay out.
-    assert.doesNotMatch(
-      JSON.stringify(body),
-      /sure|certain|confiden|reason: /i,
+    // Nothing in an answer says Hum is sure.
+    assert.doesNotMatch(JSON.stringify(body), /sure|certain|confiden/i);
+    // A repeat gives each reason again, word for word.
+    const again = await t.ask(
+      site,
+      [
+        await asked(pumps),
+        await asked(
+          book,
+          { header_row: null },
+          { header_row: 3 },
+          { skip: "by_hand" },
+          { skip: "left_out" },
+        ),
+      ],
+      id,
     );
+    assert.deepEqual(again.body, body);
+    assert.equal(t.requests.length, 1);
   });
 
   it("returns exactly the answer README documents", async () => {
@@ -264,7 +283,17 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       ?.split("```json\n")[1]
       ?.split("\n```")[0];
     t.reply({
-      proposals: [proposal("f1s2", "asset"), proposal("f1s2c2", "asset.name")],
+      proposals: [
+        { ...proposal("f1", "MaintainX"), reason: "Its headings match." },
+        {
+          ...proposal("f1s2", "asset"),
+          reason: "Its headings name an asset.",
+        },
+        {
+          ...proposal("f1s2c2", "asset.name"),
+          reason: "The heading is asset name.",
+        },
+      ],
     });
     const book = workbook("pumps.xlsx", [
       ["Cover", [["Coil Bay pumps"], ["Winter list"]]],
@@ -306,6 +335,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         { value: "ASSETS", kind: "asset" },
       ],
       blank: 1,
+      reason: "kind_words",
     });
 
     for (const file of [
@@ -315,7 +345,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
     ]) {
       const { body } = await t.ask(site, [await asked(csv("a.csv", file))]);
       assert.equal(body.outcome, "proposals");
-      assert.deepEqual(body.files[0].sheets[0].kinds, look(...both));
+      assert.deepEqual(body.files[0].sheets[0].kinds, look("f1s1", ...both));
       assert.equal(body.files[0].sheets[0].split, null, file);
     }
     // The person's own kinds are not a proposal, and still find the split.
@@ -873,6 +903,31 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       "procedure",
     ]);
     assert.doesNotMatch(JSON.stringify(body), /Vexa/);
+  });
+
+  it("refuses a proposal whose reason is unsafe to keep or show, and keeps the rest", async () => {
+    for (const reason of [
+      "Its heading\nfits.",
+      "Its heading\u0000 fits.",
+      "Its heading\u009b fits.",
+      "Its heading \ud800 fits.",
+      "x".repeat(501),
+      "1. Close the valve. 2. Lock it out.",
+    ]) {
+      const id = randomUUID();
+      const [kinds, name] = pumpReply.proposals;
+      t.reply({ proposals: [kinds, { ...name, reason }] });
+      const { status, body } = await t.ask(site, [await asked(pumps)], id);
+      assert.equal(status, 200, JSON.stringify(reason));
+      assert.equal(body.outcome, "proposals");
+      const [sheet] = body.files[0].sheets;
+      assert.deepEqual(sheet.kinds, look("f1s1", "asset"));
+      assert.deepEqual(sheet.columns[1].proposal, cantPlace);
+    }
+    const reason = "é".repeat(500);
+    t.reply({ proposals: [{ ...proposal("f1s1", "asset"), reason }] });
+    const { body } = await t.ask(site, [await asked(pumps)]);
+    assert.equal(body.files[0].sheets[0].kinds.reason, reason);
   });
 
   it("needs no provider to go on by hand with AI off", async () => {

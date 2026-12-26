@@ -1,5 +1,5 @@
 import {
-  type ImportSystem,
+  type ImportSystemHint,
   type ImportTable,
   importSystems,
 } from "@hum/session";
@@ -341,6 +341,9 @@ export function fitsConfirmedKinds(
   );
 }
 
+/** A control character, or half of a character, which PostgreSQL can't keep either. */
+const UNSAFE = /[\p{Cc}\p{Cs}]/u;
+
 function readProposal(value: unknown): ImportAiProposal | null {
   if (
     !isObject(value) ||
@@ -355,7 +358,8 @@ function readProposal(value: unknown): ImportAiProposal | null {
     new Set(values).size !== values.length ||
     typeof reason !== "string" ||
     reason.trim() === "" ||
-    reason.length > MAX_REASON_CHARS
+    reason.length > MAX_REASON_CHARS ||
+    UNSAFE.test(reason)
   )
     return null;
   return { target, values, reason };
@@ -366,7 +370,7 @@ function readProposal(value: unknown): ImportAiProposal | null {
  * shown for it. The reply is untrusted: it can't name a column Hum kept back, a
  * word Hum didn't send, a field of another kind than its sheet's, or its own
  * certainty. A kind in `confirmed` wins over the reply's. `systems` holds the
- * system of each file it could tell. Null when the reply isn't a list of at most
+ * system of each file it could tell, and why. Null when the reply isn't a list of at most
  * one proposal per target.
  */
 export function readImportAiReply(
@@ -375,7 +379,7 @@ export function readImportAiReply(
   confirmed: ConfirmedKinds = {},
 ): {
   decisions: ImportAiDecision[];
-  systems: Record<string, ImportSystem>;
+  systems: Record<string, ImportSystemHint>;
   refused: RefusedImportAiProposal[];
 } | null {
   const matched = [...input.sheets, ...input.columns];
@@ -443,10 +447,11 @@ export function readImportAiReply(
     else if (proposal) accepted.set(proposal.target, { ...proposal, index });
   }
 
-  const systems: Record<string, ImportSystem> = {};
+  const systems: Record<string, ImportSystemHint> = {};
   for (const file of input.files) {
-    const system = systemOf(accepted.get(file)?.values[0]);
-    if (system) systems[file] = system;
+    const hint = accepted.get(file);
+    const name = systemOf(hint?.values[0]);
+    if (hint && name) systems[file] = { name, reason: hint.reason };
     accepted.delete(file);
   }
 

@@ -494,7 +494,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
 
   | Answer | When |
   |---|---|
-  | `{ "outcome": "proposals", "decisions", "systems", "manual", "refused", "receipt" }` | `systems` has the system proposed for a file, by its number. `receipt` has the `profile` that answered and the `sha256` of the exact bytes it was sent. `decisions` has every sheet and column sent once, as `{ "group": "needs_a_look", "target", "values", "reason", "heading_masked" }` or `{ "group": "cant_place", "target" }`. `manual` lists the columns kept from the AI, each `procedure`, or `unreadable` when its heading is blank or not on Hum's list. `refused` lists what Hum refused, by its place in the answer |
+  | `{ "outcome": "proposals", "decisions", "systems", "manual", "refused", "receipt" }` | `systems` has the system proposed for a file, by its number, as `{ "name", "reason" }`. `receipt` has the `profile` that answered and the `sha256` of the exact bytes it was sent. `decisions` has every sheet and column sent once, as `{ "group": "needs_a_look", "target", "values", "reason", "heading_masked" }` or `{ "group": "cant_place", "target" }`. `manual` lists the columns kept from the AI, each `procedure`, or `unreadable` when its heading is blank or not on Hum's list. `refused` lists what Hum refused, by its place in the answer |
   | `{ "outcome": "by_hand", "why" }` | Nothing was sent. `ai_off`: AI is off, or no Admin has turned this feature on. `nothing_to_send`: no column or kind may be sent. `too_large`: more than 300 columns or 256 KiB would go out, so none does. `malformed`: Hum couldn't read the files it was given |
   | `{ "outcome": "try_again", "why" }` | Go on by hand or try again. `unavailable`: no provider is ready, so nothing was sent. `unreachable`: the request failed. `timed_out`: no whole answer in 55 seconds. `cancelled`: the caller's `signal` stopped it. `bad_status`: not 2xx. `unreadable_reply`: not JSON, another shape, or more proposals than files, sheets and columns sent |
   | `{ "error" }` | `not_found`: the person can't see the site. `role_refused`: they may not import there. Hum checks both again once the answer arrives. `bad_request`: `confirmed` names a sheet or kind that isn't there, so nothing was sent |
@@ -503,7 +503,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
 
   | Refused as | When |
   |---|---|
-  | `malformed` | A missing or extra key, no values or a repeated one, or no reason or one that is too long |
+  | `malformed` | A missing or extra key, no values or a repeated one, or no reason, one over 500 characters or one with a control character, such as a line break |
   | `manual_only` | It names a column Hum kept from the AI |
   | `unknown_target` | It names anything else Hum didn't send |
   | `duplicate_target` | Two proposals name the same file, sheet or column. Both are refused |
@@ -691,7 +691,10 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
   "files": [
     {
       "id": "f1",
-      "system": null,
+      "system": {
+        "name": "MaintainX",
+        "reason": "Its headings match."
+      },
       "sheets": [
         {
           "id": "f1s1",
@@ -716,7 +719,8 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
             "group": "needs_a_look",
             "values": [
               "asset"
-            ]
+            ],
+            "reason": "Its headings name an asset."
           },
           "split": null,
           "mapped": null,
@@ -738,7 +742,8 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
                 "group": "needs_a_look",
                 "values": [
                   "asset.name"
-                ]
+                ],
+                "reason": "The heading is asset name."
               },
               "manual": null
             },
@@ -757,7 +762,9 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
 }
 ```
 
-`files` always has every sheet sent, so a person can go on by hand without another call. `kinds` and each `proposal` are `needs_a_look` with `values`, or `cant_place`, or `null` when Hum didn't ask. `split` is `{ "group": "needs_a_look", "column", "choices", "blank" }`. `system` is `{ "name", "reason": "column_names" }`. Nothing is ever chosen for the person, and nothing says Hum is sure.
+`files` always has every sheet sent, so a person can go on by hand without another call. `kinds` and each `proposal` are `needs_a_look` with `values` and `reason`, or `cant_place`, or `null` when Hum didn't ask. `split` is `{ "group": "needs_a_look", "column", "choices", "blank", "reason": "kind_words" }`. `system` is `{ "name", "reason" }`, or `null`. Nothing is ever chosen for the person, and nothing says Hum is sure.
+
+Each `reason` except a split's is the AI's own words, at most 500 characters on one line. A screen shows it as plain text, never as markup or a link, and marks it as AI. `kind_words` is Hum's own: the split comes from a column whose every filled cell is a word for a kind of record, and the screen words that itself.
 
 | Status and answer | `why` or cause | `offer.try_again` | `offer.by_hand` |
 |---|---|---|---|
@@ -772,7 +779,7 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
 
 Like any route, it answers 401, 403 or 404 with `{ "error" }` alone, without `offer`, to someone who can't call it at all. Offer neither then.
 
-Hum keeps each set of proposals in `import_proposal_set`, without a cell, a file or sheet name, a heading that wasn't sent, or the model's reasons. While AI or import matching is off, or its destination is gone, a repeated `id` answers `ai_off` and the set stays as it is. Once it is on again, the same `id` gives the stored answer without a second send. An import may name a set whether it is on or off. `POST .../imports` takes its id as an optional `proposals`. Hum checks that the set is this site's and is about these files and heading rows, then works out from the mappings what the person did with each proposal: `accepted`, `edited` or `rejected`, with the number of rows it applies to after any split. It saves them in `import_proposal_decision` in the same transaction as the import, and each shows in the audit trail. An id that doesn't fit is refused with 409 `proposals_mismatch`, and one that isn't a UUID with 400 `bad_request`; nothing is imported.
+Hum keeps each set of proposals in `import_proposal_set`, with each reason, and without a cell, a file or sheet name or a heading that wasn't sent. A reason is kept nowhere else: not with a decision, in the audit trail or in a log. While AI or import matching is off, or its destination is gone, a repeated `id` answers `ai_off` and the set stays as it is. Once it is on again, the same `id` gives the stored answer without a second send. An import may name a set whether it is on or off. `POST .../imports` takes its id as an optional `proposals`. Hum checks that the set is this site's and is about these files and heading rows, then works out from the mappings what the person did with each proposal: `accepted`, `edited` or `rejected`, with the number of rows it applies to after any split. It saves them in `import_proposal_decision` in the same transaction as the import, and each shows in the audit trail. An id that doesn't fit is refused with 409 `proposals_mismatch`, and one that isn't a UUID with 400 `bad_request`; nothing is imported.
 
 ### Connect an outside agent or integration
 

@@ -750,6 +750,8 @@ test("a reply cannot reach a manual, unknown or misplaced target", () => {
     [{ reason: " " }, "malformed"],
     [{ reason: undefined }, "malformed"],
     [{ reason: "x".repeat(501) }, "malformed"],
+    [{ reason: "Its heading\tfits." }, "malformed"],
+    [{ reason: "Its heading \udfff fits." }, "malformed"],
     [{ group: "Hum is sure" }, "malformed"],
     [{ confidence: 1 }, "malformed"],
     [{ certified: true }, "malformed"],
@@ -809,8 +811,9 @@ test("a file's source system is one listed name, and never a decision", () => {
   });
   for (const system of ["Atlas CMMS", "MaintainX", "UpKeep"]) {
     const answer = read(named(system));
-    assert.deepEqual(answer?.systems, { f1: system });
-    assert.deepEqual(answer, { ...read(), systems: { f1: system } });
+    const hint = { name: system, reason: "The headings match its export." };
+    assert.deepEqual(answer?.systems, { f1: hint });
+    assert.deepEqual(answer, { ...read(), systems: { f1: hint } });
   }
   for (const [values, why] of [
     [["maintainx"], "unknown_value"],

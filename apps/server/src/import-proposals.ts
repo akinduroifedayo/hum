@@ -12,6 +12,7 @@ import {
   type ImportProposalsAnswer,
   type ImportProposalsRefusal,
   type ImportSource,
+  type ImportSystemHint,
   importKinds,
   importTable,
   MAX_IMPORT_BYTES,
@@ -35,6 +36,7 @@ import {
   type ImportDecision,
   importDecisions,
   type StoredFile,
+  type StoredProposal,
   type StoredSheet,
   splitWords,
 } from "./import-decisions.ts";
@@ -208,7 +210,10 @@ const toStored = (
           rows: table.rows.length,
           kinds:
             sheet.confirmed.length === 0 && sheet.kind?.group === "needs_a_look"
-              ? sheet.kind.values.filter(isKind)
+              ? {
+                  values: sheet.kind.values.filter(isKind),
+                  reason: sheet.kind.reason,
+                }
               : null,
           split: sheet.split && splitWords(sheet.id, sheet.split),
           columns: columns.map(({ id, heading, decision }) => ({
@@ -216,13 +221,25 @@ const toStored = (
             heading: projectHeading(heading).header,
             fields:
               decision?.group === "needs_a_look"
-                ? (decision.values as ImportFieldWord[])
+                ? {
+                    values: decision.values as ImportFieldWord[],
+                    reason: decision.reason,
+                  }
                 : null,
           })),
         },
       ];
     }),
   }));
+
+/** In one order of keys: `jsonb` keeps its own. */
+const needsALook = <T>({ values, reason }: StoredProposal<T>) => ({
+  group: "needs_a_look" as const,
+  values,
+  reason,
+});
+const hintOf = (hint: ImportSystemHint | null = null) =>
+  hint && { name: hint.name, reason: hint.reason };
 
 type Manual = ReadonlyMap<string, NonNullable<ImportColumnMatch["manual"]>>;
 
@@ -233,10 +250,9 @@ const toFiles = (
   manual: Manual = new Map(),
 ): ImportProposalFile[] =>
   uploads.map(({ sheets }, file): ImportProposalFile => {
-    const system = stored[file]?.system;
     return {
       id: fileId(file),
-      system: system ? { name: system, reason: "column_names" } : null,
+      system: hintOf(stored[file]?.system),
       sheets: sheets.map(
         ({
           id,
@@ -261,9 +277,13 @@ const toFiles = (
               !asked || confirmed.length
                 ? null
                 : asked.kinds
-                  ? { group: "needs_a_look", values: asked.kinds }
+                  ? needsALook(asked.kinds)
                   : { group: "cant_place" },
-            split: split && { group: "needs_a_look", ...split },
+            split: split && {
+              group: "needs_a_look",
+              ...split,
+              reason: "kind_words",
+            },
             mapped: rest.mapped && {
               mappings: rest.mapped.mappings,
               ...(rest.mapped.split && { split: rest.mapped.split }),
@@ -278,7 +298,7 @@ const toFiles = (
                 proposal: !column
                   ? null
                   : column.fields
-                    ? { group: "needs_a_look", values: column.fields }
+                    ? needsALook(column.fields)
                     : { group: "cant_place" },
                 manual: manual.get(id) ?? null,
               };

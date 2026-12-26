@@ -1,4 +1,4 @@
-import type { ImportSystem } from "@hum/session";
+import type { ImportSystemHint } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import type { AiReceipt, AiReceiptGateway } from "./ai.ts";
@@ -27,8 +27,8 @@ export type ImportMatches =
       decisions: ImportAiDecision[];
       /** Columns kept from the AI. A person maps them. */
       manual: ImportAiInput["manual"];
-      /** The system each file looks like it came from, by its id, where the AI could tell. */
-      systems: Record<string, ImportSystem>;
+      /** The system each file looks like it came from and why, by its id, where the AI could tell. */
+      systems: Record<string, ImportSystemHint>;
       refused: RefusedImportAiProposal[];
       receipt: AiReceipt;
     }

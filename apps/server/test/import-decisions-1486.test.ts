@@ -25,7 +25,7 @@ type Mapped = ImportUpload & { sources: Source[] };
 const proposal = (target: string, ...values: string[]) => ({
   target,
   values,
-  reason: "Vexa reason: its heading fits.",
+  reason: "Its heading fits.",
 });
 const mapping = (
   kind: ImportMapping["kind"],
@@ -594,7 +594,7 @@ describe("what an import made of its proposals (#1486)", () => {
     ]);
   });
 
-  it("keeps no cell, file name, sheet name, unsent heading or reason in anything new", async () => {
+  it("keeps the reason of each proposal in its set alone, and no cell, file name, sheet name or unsent heading anywhere new", async () => {
     const planted = {
       cell: "Brindow",
       heading: "Quillbeam",
@@ -633,7 +633,7 @@ describe("what an import made of its proposals (#1486)", () => {
             { ...proposal("f1", "UpKeep"), reason: planted.reason },
             { ...proposal("f1s1", "location"), reason: planted.reason },
             { ...proposal("f1s1c1", "location.name"), reason: planted.reason },
-            { ...proposal("f1s1c4", planted.cell), reason: planted.reason },
+            { ...proposal("f1s1c4", planted.cell), reason: "Grubblewick" },
           ],
         },
         book,
@@ -656,29 +656,38 @@ describe("what an import made of its proposals (#1486)", () => {
         ],
         proposals,
       );
-      const words = new RegExp(Object.values(planted).join("|"), "i");
+      const { reason, ...unsent } = planted;
+      const never = new RegExp(
+        ["Grubblewick", ...Object.values(unsent)].join("|"),
+        "i",
+      );
+      const words = new RegExp(`${never.source}|${reason}`, "i");
       const set = await t.h.pool.query(
         "SELECT * FROM import_proposal_set WHERE id = $1",
         [proposals],
       );
       const [row] = set.rows;
-      assert.doesNotMatch(JSON.stringify(set.rows), words);
+      assert.doesNotMatch(JSON.stringify(set.rows), never);
       assert.doesNotMatch(JSON.stringify(await rowsOf(batch)), words);
       assert.deepEqual(row.files, [
         {
           sha256: createHash("sha256")
             .update(Buffer.from(book.file, "base64"))
             .digest("hex"),
-          system: "UpKeep",
+          system: { name: "UpKeep", reason },
           sheets: [
             {
               id: "f1s1",
               header_row: 1,
               rows: 2,
-              kinds: ["location"],
+              kinds: { values: ["location"], reason },
               split: null,
               columns: [
-                { id: "f1s1c1", heading: "name", fields: ["location.name"] },
+                {
+                  id: "f1s1c1",
+                  heading: "name",
+                  fields: { values: ["location.name"], reason },
+                },
                 { id: "f1s1c3", heading: "status", fields: null },
                 { id: "f1s1c4", heading: "id", fields: null },
               ],
