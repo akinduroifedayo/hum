@@ -8,6 +8,7 @@ import {
   importAiInput,
   readImportAiReply,
 } from "../src/import-ai-input.ts";
+import { VALUES } from "./import-ai-closed-set.ts";
 import {
   type Job,
   type Model,
@@ -128,7 +129,7 @@ test("the workbook's personal columns send their headers and Steps sends nothing
   assert.deepEqual(input.manual, [{ id: "f1s2c5", why: "procedure" }]);
 });
 
-test("the Atlas work order file sends masked words and shapes, never its cells", () => {
+test("the Atlas work order file sends listed words and shapes, never its cells", () => {
   const input = project(csvTable("atlas-work-order.csv"));
   const byHeader = Object.fromEntries(
     columnsOf(input).map(({ header, values, samples }) => [
@@ -142,18 +143,33 @@ test("the Atlas work order file sends masked words and shapes, never its cells",
   assert.deepEqual(byHeader["due date"], [
     "####-##-##",
     "##/##/####",
-    "AAA #, ####",
-    "AAA #, ####",
+    "A #, #",
+    "A #, #",
   ]);
-  for (const header of ["title", "assigned to", "completed by", "asset name"])
-    assert.equal(byHeader[header], undefined, header);
+  assert.deepEqual(byHeader.category, ["break fix", "[masked]"]);
+  for (const header of ["title", "asset name", "team name"])
+    assert.ok(header in byHeader && !byHeader[header], header);
 });
 
-test("every published Atlas heading stays readable", () => {
-  const input = project(...atlas.map(csvTable));
-  assert.deepEqual(input.manual, []);
-  for (const { header } of columnsOf(input))
-    assert.ok(!header.includes("[masked]"), header);
+test("every published Atlas heading is sent but those that aren't nouns", () => {
+  const tables = atlas.map(csvTable);
+  const input = project(...tables);
+  assert.ok(input.manual.every(({ why }) => why === "unreadable"));
+  const kept = manualIds(input).map((id) => {
+    const [, file = 0, column = 0] = /^f(\d+)s1c(\d+)$/.exec(id) ?? [];
+    return tables[Number(file) - 1]?.headers[Number(column) - 1];
+  });
+  assert.deepEqual([...new Set(kept)].sort(), [
+    "Archived",
+    "Assigned To",
+    "Completed By",
+    "Completed On",
+    "Ends On",
+    "Recurrence Based On",
+    "Requires Signature",
+    "Starts On",
+    "Update Frequency",
+  ]);
 });
 
 test("personal data never travels, wherever it sits and however it is written", () => {
@@ -228,22 +244,19 @@ test("an address made of safe words is masked, and invisible characters hide not
 });
 
 test("sends at most 20 sample rows a sheet and 50 distinct values a choice column", () => {
-  const words = "open closed done new low high red green daily weekly".split(
-    " ",
-  );
-  const pairs = words.flatMap((a) => words.map((b) => `${a} ${b}`));
+  const words = [...VALUES];
   const input = project(
     table(
       ["ID", "Status"],
       ["", " "],
-      ...pairs.map((pair, index) => [`A-${index}`, pair]),
-      ...pairs.map((pair, index) => [`A-${index}`, pair.toUpperCase()]),
+      ...words.map((word, index) => [`A-${index}`, word]),
+      ...words.map((word, index) => [`A-${index}`, word.toUpperCase()]),
     ),
   );
   const [id, status] = columnsOf(input);
   assert.equal(id.samples.length, 20);
   assert.equal(id.samples[0], "A-#");
-  assert.deepEqual(status.values, pairs.slice(0, 50));
+  assert.deepEqual(status.values, words.slice(0, 50));
 });
 
 const numbered = (rows: number) =>
@@ -457,6 +470,61 @@ test("one step a row is manual under an unknown heading, and titles are not step
   );
 });
 
+test("one cell that starts with a safety instruction makes its column manual", () => {
+  for (const cell of [
+    "Wear gloves",
+    "WEAR 2 gloves",
+    "Lock valve",
+    "Tag 3 breakers",
+    "Isolate: pump",
+    "Vent line",
+    "Never run dry",
+    "Do not start",
+    "DO-NOT start",
+    "Don't start",
+    "Don\u2019t start",
+    "Keep hands clear",
+    "Turn off pump",
+    "De-energise panel",
+    "Always wear gloves",
+    "1. Wear gloves",
+    "Step 2: isolate pump",
+    "- Wear gloves",
+    "Pump is noisy. Do not start.",
+    "\uff37\uff45\uff41\uff52 gloves",
+    "Wear\u00a0gloves",
+  ])
+    for (const header of ["ID", "Status", "Name", "Title", "Area"])
+      assert.deepEqual(
+        project(table([header], ["Open"], [cell], ["Zorbel"])).manual,
+        [{ id: "f1s1c1", why: "procedure" }],
+        `${header}: ${cell}`,
+      );
+});
+
+test("a name, code or ordinary job that only looks like one stays eligible", () => {
+  for (const cell of [
+    "Replace filter",
+    "Inspect fan",
+    "TAG-204",
+    "Vent-7 pump",
+    "Lock",
+    "Never",
+    "Locker room",
+    "Ventilation fan",
+    "Tagliatelle line",
+    "Donut fryer",
+    "Isolated",
+    "Pump wear",
+  ])
+    for (const header of ["ID", "Status", "Name", "Title", "Area"])
+      assert.deepEqual(
+        project(table([header], ["Open"], [cell], ["Zorbel"])).manual,
+        [],
+        `${header}: ${cell}`,
+      );
+});
+
 test("ordinary record text that mentions a warning or a letter stays eligible", () => {
   for (const header of ["Name", "Title", "Description"])
     for (const text of [
@@ -476,7 +544,21 @@ test("ordinary record text that mentions a warning or a letter stays eligible", 
 });
 
 test("a hostile cell is read in linear time", () => {
-  for (const piece of ["\r", "\n", " ", "- ", "a) ", "then ", "danger ", "!"]) {
+  for (const piece of [
+    "\r",
+    "\n",
+    " ",
+    "- ",
+    "a) ",
+    "then ",
+    "danger ",
+    "!",
+    "do ",
+    "step 1 ",
+    "wear 2 ",
+    "aA",
+    "1,234",
+  ]) {
     const started = performance.now();
     project(table(["Status", "Work"], Array(2).fill(piece.repeat(200_000))));
     const elapsed = performance.now() - started;
@@ -512,39 +594,43 @@ test("rows shorter or longer than the headings are read by position", () => {
   ]);
 });
 
-test("a heading that lost a word says so, and no pattern takes it for a known one", () => {
+test("a heading is sent whole or not at all, however it is written", () => {
   const headings = [
-    ["Supervisor Name", "[masked] name"],
-    ["Name of supervisor", "name of [masked]"],
-    ["SupervisorName", "[masked] name"],
-    ["Vexa status", "[masked] status"],
-    ["Asset name (Glintkiln)", "asset name [masked]"],
-    ["Vexa ID", "[masked] id"],
-    ["Serial number / Vexa", "serial number [masked]"],
-    ["🅰🅱 status", "[masked] status"],
-    ["Ⓥⓔⓧⓐ name", "[masked] name"],
+    ["Supervisor Name"],
+    ["Name of supervisor"],
+    ["SupervisorName"],
+    ["Vexa status"],
+    ["Asset name (Glintkiln)"],
+    ["Serial number / Vexa"],
+    ["🅰🅱 status"],
+    ["🔒 status"],
+    ["Ⓥⓔⓧⓐ name"],
+    ["Open main line weekly"],
     ["Asset name", "asset name"],
-    ["Name", "name"],
+    ["ASSET_NAME", "asset name"],
+    ["assetName", "asset name"],
+    ["Ａｓｓｅｔ\nname", "asset name"],
+    ["AssetID", "asset id"],
+    ["WOStatus", "wo status"],
+    ["Asset #", "asset number"],
     ["Name *", "name"],
+    ["Cost ($)", "cost"],
   ];
   const input = project(
     table(
       headings.map(([heading = ""]) => heading),
-      headings.map(() => "Open 1"),
+      headings.map(() => ""),
     ),
   );
   assert.deepEqual(
-    columnsOf(input),
-    headings.map(([, header], at) => ({
-      sheet: "f1s1",
-      id: `f1s1c${at + 1}`,
-      header,
-    })),
+    columnsOf(input).map(({ id, header }) => [id, header]),
+    headings.flatMap(([, header], at) =>
+      header ? [[`f1s1c${at + 1}`, header]] : [],
+    ),
   );
-  assert.deepEqual(
-    input.masked,
-    Array.from({ length: 9 }, (_, at) => `f1s1c${at + 1}`),
-  );
+  const kept = Array.from({ length: 10 }, (_, at) => `f1s1c${at + 1}`);
+  assert.deepEqual(input.masked, kept);
+  assert.deepEqual(manualIds(input), kept);
 });
 
 test("a malformed table refuses the whole input", () => {

@@ -53,7 +53,7 @@ export interface ImportColumnMatch {
   index: number;
   id: string;
   heading: string;
-  /** Hum hides a word of the heading from the AI. Such a column is never sure. */
+  /** The heading isn't on Hum's list, so none of it is sent. Such a column is never sure. */
   heading_masked: boolean;
   decision: ImportAiDecision | null;
   /** Why Hum kept it from the AI. */

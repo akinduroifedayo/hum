@@ -1,69 +1,18 @@
 import type { ImportTable } from "@hum/session";
 import type { AiPayload } from "./ai.ts";
+import {
+  closedHeading,
+  closedSample,
+  closedValue,
+  closedVocabulary,
+  MASK,
+  plain,
+  sendsOf,
+} from "./import-ai-outputs.ts";
 
 const SAMPLE_ROWS = 20;
 const CHOICE_VALUES = 50;
-const MAX_TEXT_CHARS = 120;
-const MAX_SHAPE_CHARS = 32;
 const MAX_REASON_CHARS = 500;
-const MASK = "[masked]";
-
-/**
- * The only source words that may leave Hum. Leave out single letters and words
- * that are also first names, such as mark, bill or max.
- */
-const SAFE_WORDS = new Set(
-  // i18n-ignore: words matched in a customer's file, never shown
-  `account acquisition active actual added additional address after amount
-  and annual approved archived area assembly asset assets assigned at
-  available awaiting bar barcode based battery bin blocked branch brand
-  break breakdown building by calibration canceled cancelled category cd
-  class closed code color colour comment comments company complete completed
-  completion condition contact contractor contractors corrective cost count
-  created crew critical criticality currency current custom customer cycle
-  cycles daily date days deferred delay department depth desc description
-  detail details disposed done down downtime draft due duration each
-  electrical email emergency employee end ended ends equip equipment
-  estimated expiration expiry external facility failure false feedback field
-  file finish finished first fix floor for frequency friday from full
-  gallons green group height high hold home hour hourly hours hrs id idle
-  image images in inactive info information inspection installed interval
-  inventory invoice item items job key kg kind km labor labour last length
-  level line link list liters litres loc location locations low lubrication
-  machine main maintenance make manual manufacturer maximum mechanical
-  medium meter meters method metres metric mfg mfr minimum minutes mobile
-  model monday month monthly months name new next no non none normal not
-  note notes number of off office on open operational optional order ordered
-  orders org other out overdue owner parent part parts paused pcs pending
-  percent performed phone photo photos plan planned plans plant pm pms po
-  position postponed preventative preventive primary priority production
-  project psi purchase purchased qty quantity quarterly rate reactive
-  reading readings ready reason received record recurrence recurring red ref
-  reference rejected related remarks repair reported request requested
-  requester required requires resolved role room routine running saturday
-  schedule scheduled secondary section serial service shift shutdown
-  signature signed site size source spare standby start started starts stat
-  state status stock stopped storage store sub subcategory supplier
-  suppliers system tag tags team teams tech technician telephone temperature
-  thursday time title to total true tuesday type unit units unplanned
-  unscheduled update updated upgrade urgent usage use used user users value
-  vendor vendors version waiting warehouse warranty wednesday week weekdays
-  weekly weeks weight width with wo work worker workorder wos year yearly
-  years yellow yes zone`.split(/\s+/),
-);
-
-const OF_RECORD =
-  // i18n-ignore: a pattern for headings in a customer's file, never shown
-  "(?:(?:work order|workorder|wo|asset|equipment|location|part|item|pm|meter) )?";
-const CHOICE = new RegExp(
-  `^${OF_RECORD}(?:active|archived|category|class|condition|criticality|days of week|kind|non stock|priority|record (?:kind|type)|recurrence (?:based on|type)|requires signature|stat|stat cd|state|status|status code|type|unit|units)$`,
-);
-const SHAPED = new RegExp(
-  `^${OF_RECORD}(?:barcode|code|completed (?:at|on)|completion date|created (?:at|on)|date (?:completed|created|due)|due|due date|due date delay|end date|ends on|estimated hours|frequency|id|minimum quantity|no|number|qty|quantity|reading|serial|serial (?:no|number)|start date|starts on|update frequency|warranty expiration date)$`,
-);
-const TEXT = new RegExp(
-  `^${OF_RECORD}(?:additional information|comments?|desc|description|details|feedback|name|notes?|remarks|title)$`,
-);
 
 const PROCEDURE_STEM =
   /step|check(?:s|list)|proced|instruc|safety|lockout|tagout|isolat|hazard|permit|precaution|methodstatement|jobplan|danger|risk|(?<!con)sequence|directions/;
@@ -83,6 +32,10 @@ const LABEL =
   /^\W*(?:dangers?|warnings?|cautions?|ppe)(?:\s*[:!–—]|\s*-\s|\s+-)/u;
 const ACTION =
   /^\W*(?:(?:first|then|next|finally)\W+)?(?:always|apply|attach|check|clean|close|confirm|connect|disconnect|do not|drain|ensure|fit|inspect|install|isolate|lock|loosen|lubricate|measure|never|notify|open|press|put|record|release|remove|replace|restart|shut|start|stop|switch|tag|test|tighten|turn|vent|verify|wait|wear)\s+\p{L}/u;
+
+/** A cell that opens with one of these holds a safety instruction, as `Wear gloves` does. */
+const SAFETY_ORDER =
+  /^[^\p{L}]*(?:(?:step|first|then|next|finally|always|please|must)[^\p{L}]+)*(?:wear|lock|tag|isolate|vent|never|do[\s-]+not|don['’]?t|evacuate|depressuri[sz]e|de-?energi[sz]e|barricade|turn\s+off|switch\s+off|unplug|put\s+on|keep|avoid|beware|st(?:and|ay)\s+clear)([^\p{L}]+)\p{L}/u;
 
 /**
  * One file: a workbook's sheets in order, or a CSV's one table. A sheet that
@@ -109,7 +62,7 @@ export type ConfirmedKinds = Readonly<Record<string, readonly string[]>>;
 
 interface ManualColumn {
   id: string;
-  /** `unreadable`: no word of its heading may be sent. */
+  /** `unreadable`: its heading is blank or not on Hum's list, so none of it is sent. */
   why: "procedure" | "unreadable";
 }
 
@@ -125,7 +78,7 @@ export interface ImportAiInput {
    */
   sheets: readonly string[];
   columns: readonly string[];
-  /** The columns whose heading lost a word to `[masked]`. Kept in Hum, never sent. */
+  /** The columns whose heading isn't on Hum's list, by id. Each is `manual`. Never sent. */
   masked: readonly string[];
   manual: readonly ManualColumn[];
 }
@@ -142,8 +95,8 @@ export type ImportAiDecision =
   | ({
       group: "needs_a_look";
       /**
-       * The column's heading lost a word, so what is left is incomplete
-       * evidence: it can never become Hum is sure. Null for a sheet.
+       * Hum kept words of the column's heading back, so it can never become
+       * Hum is sure. Null for a sheet.
        */
       heading_masked: boolean | null;
     } & ImportAiProposal)
@@ -164,45 +117,10 @@ export interface RefusedImportAiProposal {
     | "competing";
 }
 
-function plain(text: string): string {
-  return text.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
-}
-
-/** The text's safe words, with every other run of words and digits masked. */
-function safeWords(text: string): string {
-  const source = plain(text).trim();
-  if (source.length > MAX_TEXT_CHARS || source.includes("@")) return MASK;
-  const words = (
-    source.replaceAll("#", " number ").match(/[\p{Alphabetic}\p{N}]+/gu) ?? []
-  ).flatMap((word) =>
-    SAFE_WORDS.has(word.toLowerCase())
-      ? word
-      : word.replace(/(\p{Ll})(?=\p{Lu})/gu, "$1 ").split(" "),
-  );
-  return words
-    .map((word) => word.toLowerCase())
-    .map((word) => (SAFE_WORDS.has(word) ? word : MASK))
-    .filter((word, at, all) => word !== MASK || all[at - 1] !== MASK)
-    .join(" ");
-}
-
-/** A heading as the AI gets it, and whether that hides a word of it. */
+/** A heading as the AI gets it, or `[masked]` when it isn't sent at all. */
 export function projectHeading(source: string) {
-  const header = safeWords(source);
-  return { header, masked: header.includes(MASK) };
-}
-
-/** An ID, date or number with each letter as `A` and each digit as `#`. */
-function shape(cell: string): string {
-  const source = plain(cell).trim();
-  if (source === "") return "";
-  if (
-    source.length > MAX_SHAPE_CHARS ||
-    !/\p{N}/u.test(source) ||
-    !/^[\p{L}\p{N} .,:/\-_#+()]+$/u.test(source)
-  )
-    return MASK;
-  return source.replace(/\p{L}/gu, "A").replace(/\p{N}/gu, "#");
+  const header = closedHeading(source);
+  return { header, masked: header === MASK };
 }
 
 function namesProcedure(name: string): boolean {
@@ -244,6 +162,14 @@ function holdsProcedure(cell: string): boolean {
   );
 }
 
+/** `Vent-7 pump` is a name: a space comes before any digit after the order's word. */
+function givesSafetyOrder(cell: string): boolean {
+  return plain(cell)
+    .toLowerCase()
+    .split(CLAUSE)
+    .some((clause) => /^[^\d\s]*\s/.test(SAFETY_ORDER.exec(clause)?.[1] ?? ""));
+}
+
 function hasStepPerRow(cells: readonly string[]): boolean {
   const filled = cells.filter((cell) => cell.trim() !== "");
   const steps = filled.filter((cell) => ACTION.test(plain(cell).toLowerCase()));
@@ -253,7 +179,7 @@ function hasStepPerRow(cells: readonly string[]): boolean {
 function choiceValues(cells: readonly string[]): string[] {
   const values = new Set<string>();
   for (const cell of cells) {
-    const value = safeWords(cell);
+    const value = closedValue(cell);
     if (value !== "") values.add(value);
     if (values.size === CHOICE_VALUES) break;
   }
@@ -309,10 +235,10 @@ function sampleRows(sheets: ImportAiFile["sources"]): ImportTable["rows"][] {
 
 /**
  * All that may leave Hum about an import's files (Import rules 24 and 25).
- * Hum decides from an exact list of headings which columns send masked values
- * or shapes; every other column sends its masked heading alone. Anything else
- * on a file or table, such as its name, is never read. Null when one is
- * malformed: nothing is sent and the import goes on by hand.
+ * Every text comes from the closed set in `import-ai-outputs.ts`, whatever a
+ * file says. Spotting a procedure only decides that a person maps the column.
+ * Anything else on a file or table, such as its name, is never read. Null when
+ * one is malformed: nothing is sent and the import goes on by hand.
  */
 export function importAiInput(
   files: readonly unknown[],
@@ -334,32 +260,34 @@ export function importAiInput(
       for (const [at, source] of headers.entries()) {
         const id = columnId(sheet, at);
         const { header, masked: isMasked } = projectHeading(source);
+        const sends = sendsOf(header);
         const cells = rows.map((row) => row.cells[at] ?? "");
-        const known =
-          CHOICE.test(header) || SHAPED.test(header) || TEXT.test(header);
+        const known = sends && sends !== "heading";
+        if (isMasked) masked.push(id);
         if (
           namesProcedure(source) ||
-          cells.some(holdsProcedure) ||
+          cells.some(
+            (cell) => holdsProcedure(cell) || givesSafetyOrder(cell),
+          ) ||
           (!known && hasStepPerRow(cells))
         ) {
           manual.push({ id, why: "procedure" });
           continue;
         }
-        if (header === "" || header === MASK) {
+        if (!sends) {
           manual.push({ id, why: "unreadable" });
           continue;
         }
         columns.push(id);
-        if (isMasked) masked.push(id);
         packet.push(
           JSON.stringify({
             sheet,
             id,
             header,
-            ...(CHOICE.test(header) && { values: choiceValues(cells) }),
-            ...(SHAPED.test(header) && {
+            ...(sends === "values" && { values: choiceValues(cells) }),
+            ...(sends === "samples" && {
               samples: samples[sheetAt]?.map((row) =>
-                shape(row.cells[at] ?? ""),
+                closedSample(row.cells[at] ?? ""),
               ),
             }),
           }),
@@ -368,15 +296,8 @@ export function importAiInput(
       if (columns.length > before) sheets.push(sheet);
     }
   }
-  const fields = Object.entries(vocabulary).flatMap(([kind, names]) =>
-    names.map((name) => `${kind}.${name}`),
-  );
   return {
-    data: {
-      columns: packet,
-      kinds: Object.keys(vocabulary).filter((kind) => !namesProcedure(kind)),
-      fields: fields.filter((field) => !namesProcedure(field)),
-    },
+    data: { columns: packet, ...closedVocabulary(vocabulary) },
     sheets,
     columns,
     masked,
