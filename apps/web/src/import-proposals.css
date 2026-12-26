@@ -70,10 +70,6 @@
   padding: 0;
   overflow-wrap: anywhere;
 }
-.import-state:focus,
-.form-panel.import-ai h2:focus {
-  outline: none;
-}
 .import-ai-hand {
   display: grid;
   width: 100%;
