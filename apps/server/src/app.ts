@@ -2045,14 +2045,22 @@ export function createApp({
   const locationError = (c: Context, error: LocationError) =>
     c.json(error, LOCATION_STATUS[error.error]);
 
-  app.get("/api/sites/:siteId/locations", async (c) => {
+  const readLocations = async (c: Context) => {
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
-    const siteId = c.req.param("siteId");
-    if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
-    const result = await locations.list(who.identity.person_id, siteId);
+    const siteId = c.req.param("siteId") ?? "";
+    const id = c.req.param("id");
+    if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+      return locationError(c, { error: "not_found" });
+    const result = await locations.list(who.identity.person_id, siteId, id);
+    if (id && !("error" in result))
+      return result.locations[0]
+        ? c.json({ location: result.locations[0] })
+        : locationError(c, { error: "not_found" });
     return "error" in result ? locationError(c, result) : c.json(result);
-  });
+  };
+  app.get("/api/sites/:siteId/locations", readLocations);
+  app.get("/api/sites/:siteId/locations/:id", readLocations);
 
   app.post("/api/sites/:siteId/locations", async (c) => {
     const who = await identify(c);
@@ -4565,19 +4573,28 @@ export function createApp({
       return c.body(new Uint8Array(bytes), 200);
     });
 
-    app.get("/api/sites/:siteId/requests", async (c) => {
+    const readRequests = async (c: Context) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
-      const siteId = c.req.param("siteId");
-      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const siteId = c.req.param("siteId") ?? "";
+      const id = c.req.param("id");
+      if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+        return requestsError(c, { error: "not_found" });
       const result = await requests.list(
         who.identity.person_id,
         siteId.toLowerCase(),
+        id,
       );
+      if (id && !("error" in result))
+        return result[0]
+          ? c.json({ request: result[0] })
+          : requestsError(c, { error: "not_found" });
       return "error" in result
         ? requestsError(c, result)
         : c.json({ requests: result });
-    });
+    };
+    app.get("/api/sites/:siteId/requests", readRequests);
+    app.get("/api/sites/:siteId/requests/:id", readRequests);
 
     app.get("/api/sites/:siteId/my-requests", async (c) => {
       const who = await identify(c);
@@ -5915,9 +5932,10 @@ export function createApp({
   }
 
   if (partTransfers)
-    mountPartTransferRoutes(gate.routes.forbidAgents(), partTransfers);
+    mountPartTransferRoutes(gate.routes.forbidAgentWrites(), partTransfers);
 
-  if (purchasing) mountPurchasingRoutes(gate.routes.forbidAgents(), purchasing);
+  if (purchasing)
+    mountPurchasingRoutes(gate.routes.forbidAgentWrites(), purchasing);
 
   if (vendors) {
     const VENDORS_STATUS = {

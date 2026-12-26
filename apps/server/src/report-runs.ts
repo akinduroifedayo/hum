@@ -9,6 +9,7 @@ import {
   type OpenedReportRun,
   parseReportDefinition,
   previousReportResult,
+  projectReportChart,
   REPORT_PAGE_ROWS,
   type ReportChart,
   type ReportChartDates,
@@ -30,6 +31,7 @@ import {
   type ReportRunState,
   type ReportUnavailableReason,
   type ReportUnavailableResult,
+  reportChartDetails,
   reportChartPeriod,
   reportComparedDates,
   reportComplianceResult,
@@ -42,6 +44,7 @@ import {
   reportPeriodGap,
   reportReliabilityResult,
   reportReliabilityResultBefore,
+  resolveReportDefinition,
 } from "@hum/session";
 import {
   type ReportClock,
@@ -60,7 +63,8 @@ import {
 import { emitEvent } from "./events.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
-import { brokenConstraint, reportToRun } from "./report-builder.ts";
+import { openReport } from "./report-access.ts";
+import { brokenConstraint, planHere, reportToRun } from "./report-builder.ts";
 import {
   createMaintenanceCostReader,
   type MaintenanceCostReader,
@@ -586,6 +590,45 @@ export function createReportRuns({
 
   return {
     read,
+
+    async numbers(person: string, site: string, id: string) {
+      if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
+      const report = await openReport(pool, person, site, id);
+      if (!report) return NOT_FOUND;
+      const plan = await planHere(pool, site, {
+        report_id: id,
+        name: report.name,
+        published: true,
+        definition: resolveReportDefinition(report.definition),
+      });
+      if ("error" in plan) return plan;
+      const results = await this.live(person, site, plan.definition);
+      if (!results) return NOT_FOUND;
+      const current = await openReport(pool, person, site, id);
+      if (
+        current?.revision !== report.revision ||
+        !(await readablePmSite(pool, person, site))
+      )
+        return NOT_FOUND;
+      const visible = await reportResultsNow(pool, person, site, results);
+      if (!visible) return NOT_FOUND;
+      const figures = (result: ReportResult) => ({
+        ...projectReportChart(result),
+        details: reportChartDetails(result),
+      });
+      return {
+        labour: visible.labour,
+        results: visible.results.map((result) => {
+          const previous = previousReportResult(result);
+          return {
+            id: result.chart.id,
+            measure: result.chart.measure,
+            figures: figures(result),
+            ...(previous && { previous: figures(previous) }),
+          };
+        }),
+      };
+    },
 
     /** The run and its settings, to show it as it was or prepare it again. */
     async opened(
