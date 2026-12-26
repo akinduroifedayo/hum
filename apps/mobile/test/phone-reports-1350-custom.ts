@@ -253,7 +253,7 @@ export const combinedAnswer = {
     overlaps: [true, false],
     groups: [
       {
-        label: "Approved",
+        label: "To plan",
         figures: [counted(1), worked(null, 1)],
         assets: listed,
         work_orders: scope(12),
@@ -624,7 +624,7 @@ export const customShows: Record<string, Show> = {
   }),
   "Combined records, the work behind one": custom(
     { combined: true },
-    "Approved",
+    "To plan",
   ),
   "Combined records, no signal": custom({ combined: true }, goOffline),
 };

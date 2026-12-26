@@ -258,6 +258,7 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   sync_conflict: "sync_conflict",
   document: "document",
   asset: "asset",
+  location: "location",
   agent: "agent",
   site: "site",
   agent_proposal: "agent_proposal",
