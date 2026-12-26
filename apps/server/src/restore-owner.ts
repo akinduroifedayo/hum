@@ -105,7 +105,6 @@ async function restores() {
         },
       }).run(signal);
     }
-    // Once for each reason, however long it takes.
     if (found.wait !== said) console.log(found.wait);
     said = found.wait;
     await pause(RETRY_MS);

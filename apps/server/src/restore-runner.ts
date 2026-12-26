@@ -347,7 +347,6 @@ export function createRestoreRunner({
             }
           }
         } catch (err) {
-          // Once for each reason, however long the database is away.
           const { code } = err as { code?: string };
           if (!said || said !== code)
             report("restore runner starts again:", err);

@@ -301,7 +301,6 @@ function fields<K extends string>(value: unknown, ...names: K[]) {
   for (const name of names) assert.ok(found.has(name), `no ${name}`);
   return (name: K) => found.get(name);
 }
-/** And no others. */
 function only<K extends string>(value: unknown, ...names: K[]) {
   assert.deepEqual(Object.keys(object(value)).sort(), [...names].sort());
   return fields(value, ...names);
