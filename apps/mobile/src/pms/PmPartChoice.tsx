@@ -10,7 +10,7 @@ import { StyleSheet, View } from "react-native";
 import { FormSheet, InfoRow, SecondaryAction } from "../asset-types/ui";
 import { Field, Note, SearchField } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PhonePms } from "./PmsScreen";
 
@@ -90,12 +90,13 @@ export function PmPartChoice({
     };
   }, [key, siteId, query, online, searching, partsApi, onLost]);
 
+  const leaveForm = useLeaveForm(!busy && changed, sent?.name ?? null);
   return (
     <FormSheet
       title={copy.choose}
       fullScreenOnIOS
       onClose={() => {
-        if (!busy) leaveForm(changed, sent?.name ?? null, onCancel);
+        if (!busy) leaveForm(onCancel);
       }}
       confirm={
         searching

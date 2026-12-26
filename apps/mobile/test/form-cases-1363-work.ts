@@ -40,7 +40,7 @@ const order = {
   changes: [],
 };
 /** Presses the first button that starts with each of `words`. */
-const press =
+export const press =
   (...words: string[]) =>
   async (screen: Screen) => {
     for (const word of words) {

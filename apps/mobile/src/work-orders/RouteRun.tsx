@@ -30,7 +30,7 @@ import { largeTextScale, wholeWordScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { BarButton, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { Panel } from "./blocks";
 import {
@@ -1094,7 +1094,8 @@ export function SkipCheckpointSheet({
   const { colors, fontScale } = useShell();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const close = () => leaveForm(reason !== "", null, onClose);
+  const leaveForm = useLeaveForm(reason !== "", null);
+  const close = () => leaveForm(onClose);
   const problem = checkpointReasonProblem(reason);
   const tooLong =
     problem === "too_long"

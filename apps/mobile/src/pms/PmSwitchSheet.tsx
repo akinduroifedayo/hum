@@ -12,7 +12,7 @@ import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import type { PmDetail, PmsApi } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmEntry } from "./model.ts";
@@ -93,8 +93,7 @@ export function PmControlSheet({
 }) {
   const { colors } = useShell();
   const order = notice?.order ?? null;
-  const leave = (onLeave: () => void) =>
-    leaveForm(changed && !notice?.closeOnly, editing, onLeave);
+  const leave = useLeaveForm(changed && !notice?.closeOnly, editing);
   const close = () => leave(onClose);
   const confirm = notice?.closeOnly
     ? undefined

@@ -47,7 +47,7 @@ import { barShowsTitle, largeTextScale } from "../shell/layout";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import { Notice, Panel, PanelRow } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
@@ -745,6 +745,7 @@ function AddBinSheet({
   };
 
   const newRoom = selectedStoreroomId === "__new__";
+  const leaveForm = useLeaveForm(!savingBin && changed, sent && part.name);
   return (
     <FormSheet
       title={words.addBinTitle}
@@ -757,7 +758,7 @@ function AddBinSheet({
         onPress: () => void handleSaveBin(),
       }}
       onClose={() => {
-        if (!savingBin) leaveForm(changed, sent && part.name, onClose);
+        if (!savingBin) leaveForm(onClose);
       }}
     >
       <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
@@ -917,13 +918,14 @@ function StockTargetsModal({
           : stockTargetWords.failed(),
     });
   };
+  const leaveForm = useLeaveForm(!saving && changed, room);
   return (
     <FormSheet
       title={stockTargetWords.edit()}
       androidSystemInsets
       dismiss={{ label: words.cancel }}
       onClose={() => {
-        if (!saving) leaveForm(changed, room, onClose);
+        if (!saving) leaveForm(onClose);
       }}
       footer={
         <ActionButton

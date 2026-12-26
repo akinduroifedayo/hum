@@ -65,8 +65,8 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import {
-  leaveForm,
   useFormChanged,
+  useLeaveForm,
   useSentDraft,
 } from "../sites/leave-form.ts";
 import { Attachments, type PhoneMedia } from "./Attachments";
@@ -312,7 +312,7 @@ export function CloseOutSheet({
   const noChecklist = view.state.checklistGap === "none";
   const needsChecklist = words.needsChecklist(typeLabel(order.work_type));
   const goToChecklist = () =>
-    leaveForm(wouldLose(), null, () => {
+    leaveForm(() => {
       keepTyped();
       onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
     });
@@ -389,9 +389,11 @@ export function CloseOutSheet({
       draftChanges(draft, shown, true),
       closeOut.setting.lists[order.work_type],
     ) !== null;
+  const leaveForm = useLeaveForm(wouldLose(), null, keepTyped);
+  const leavePick = useLeaveForm(typingOther, null);
   const discarded = useRef(false);
   const askThenLeave = (then?: () => void) =>
-    leaveForm(wouldLose(), null, () => {
+    leaveForm(() => {
       discarded.current = true;
       sheetRef.current?.dismiss(then);
     });
@@ -1039,7 +1041,7 @@ export function CloseOutSheet({
             setPicking(null);
           }}
           onChanged={setTypingOther}
-          onBack={() => leaveForm(typingOther, null, () => setPicking(null))}
+          onBack={() => leavePick(() => setPicking(null))}
         />
       ) : null}
     </View>
@@ -2158,6 +2160,7 @@ export function CloseOutAiProposal({
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const proposal = proposalOf(draft, values, source);
+  const leaveForm = useLeaveForm(changed, null);
   if (!proposal) return null;
   const ai = words.ai;
   const afterSync = afterSyncLine(draft, source, timeZone);
@@ -2165,7 +2168,7 @@ export function CloseOutAiProposal({
   const needsOmission =
     proposal.kind === "ready" &&
     standInNeedsFollowUpOmission(proposal.offer, edits, mayKeepFollowUp);
-  const cancelEdit = () => leaveForm(changed, null, () => setEditing(null));
+  const cancelEdit = () => leaveForm(() => setEditing(null));
   const edit = (field: ProposalField, value: DraftProposal[ProposalField]) => {
     if (proposal.kind !== "ready") return;
     setEdits((was) => {

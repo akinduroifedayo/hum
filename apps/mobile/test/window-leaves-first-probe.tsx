@@ -13,6 +13,7 @@ import {
   useWindowLeave,
   type WindowHandle,
 } from "../src/shell/window-leave";
+import { useLeaveForm } from "../src/sites/leave-form.ts";
 
 /** Says which pressed notification may open now. */
 export function PressedTap({
@@ -26,6 +27,33 @@ export function PressedTap({
 }) {
   const clear = useTapInTheClear(tap, over, onStays);
   return <HumText type="body">{clear?.opens ?? "nothing"}</HumText>;
+}
+
+/** A form open under a pressed notification. */
+function OpenForm({
+  changed,
+  editing,
+  keep,
+}: {
+  changed: boolean;
+  editing: string | null;
+  keep?: () => void;
+}) {
+  useLeaveForm(changed, editing, keep);
+  return null;
+}
+export function PressedOverForm({
+  form,
+  ...press
+}: {
+  form: Parameters<typeof OpenForm>[0] | null;
+} & Parameters<typeof PressedTap>[0]) {
+  return (
+    <>
+      <PressedTap {...press} />
+      {form ? <OpenForm {...form} /> : null}
+    </>
+  );
 }
 
 /** The shell with a pressed notification, and windows one inside the other. */

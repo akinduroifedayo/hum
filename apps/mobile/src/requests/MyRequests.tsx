@@ -32,7 +32,7 @@ import { useBottomInset } from "../shell/frame";
 import { LocalList } from "../shell/LocalList";
 import { barShowsTitle, fabSize, screenMargin } from "../shell/layout.ts";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { leaveForm, useFormChanged } from "../sites/leave-form.ts";
+import { useFormChanged, useLeaveForm } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { ListRow, Panel, toneLook } from "../work-orders/blocks";
@@ -244,10 +244,9 @@ export function MyRequests({
   const titleInBody = platform === "ios" || !barShowsTitle(platform, fontScale);
   const leaves = active !== undefined && active.request.id === initial;
   const [changed, setChanged] = useState(false);
+  const leaveForm = useLeaveForm(changed, null);
   const back = () =>
-    leaveForm(changed, null, () =>
-      active && !leaves ? setOpened(null) : onClose?.(),
-    );
+    leaveForm(() => (active && !leaves ? setOpened(null) : onClose?.()));
   useBack(back, !root || active !== undefined);
 
   return (
@@ -699,6 +698,7 @@ function RequestPage({
     ? { kind: "asset" as const, id: request.asset_id }
     : { kind: "location" as const, id: request.location_id };
 
+  const leaveForm = useLeaveForm(changed, null);
   return (
     <View style={styles.list}>
       {notice ? (
@@ -902,7 +902,7 @@ function RequestPage({
             align="start"
             tone="neutral"
             label={workOrderCopy.cancel}
-            onPress={() => leaveForm(changed, null, () => setEdit(null))}
+            onPress={() => leaveForm(() => setEdit(null))}
           />
         </Panel>
       ) : null}

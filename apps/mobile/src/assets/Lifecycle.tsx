@@ -36,7 +36,7 @@ import { ActionRow } from "../people/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { AndroidMovePicker } from "./AndroidMovePicker";
 import { commandProblemText, lifecycleCopy as words } from "./copy.ts";
 import { type MoveDestination, moveDestinationPath } from "./move-picker.ts";
@@ -88,8 +88,8 @@ export function StateSheet({
   const [reason, setReason] = useState("");
   const { problem, queue } = useQueue(send, onSaved);
   const reasonProblem = assetReasonProblem(reason, false);
-  const close = () =>
-    leaveForm((to ?? from) !== from || reason !== "", null, onClose);
+  const leaveForm = useLeaveForm((to ?? from) !== from || reason !== "", null);
+  const close = () => leaveForm(onClose);
   const android = platform === "android";
   const confirm = {
     label: words.save,
@@ -315,8 +315,8 @@ export function RetireSheet({
     plan.children.length,
     plan.inUseBelow,
   );
-  const close = () =>
-    leaveForm(children !== "move_up" || reason !== "", null, onClose);
+  const leaveForm = useLeaveForm(children !== "move_up" || reason !== "", null);
+  const close = () => leaveForm(onClose);
   return (
     <FormSheet
       title={words.retireTitle}
@@ -412,7 +412,8 @@ export function RestoreSheet({
   const parentRetired = parent?.state === "retired";
   const { problem, queue } = useQueue(send, onSaved);
   const reasonProblem = assetReasonProblem(reason, true);
-  const close = () => leaveForm(reason !== "", null, onClose);
+  const leaveForm = useLeaveForm(reason !== "", null);
+  const close = () => leaveForm(onClose);
   return (
     <FormSheet
       title={words.restoreTitle}

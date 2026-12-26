@@ -48,7 +48,7 @@ import {
   workOrderDocumentsCopy,
 } from "../documents/work-order-documents.ts";
 import { ActionButton } from "../shell/action-button";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import type { PmDetail } from "./api.ts";
 import {
   linkedPmInstructions,
@@ -252,12 +252,11 @@ function StepSheet({
     problem?.field === field
       ? stepProblemText(problem.field, problem.problem)
       : undefined;
-  const close = () =>
-    leaveForm(
-      JSON.stringify(draft) !== JSON.stringify(draftAtOpen),
-      step?.title ?? null,
-      onClose,
-    );
+  const leaveForm = useLeaveForm(
+    JSON.stringify(draft) !== JSON.stringify(draftAtOpen),
+    step?.title ?? null,
+  );
+  const close = () => leaveForm(onClose);
   const confirm = () => {
     const result = stepOfDraft(draft);
     if (!result.ok) return setProblem(result);
@@ -394,7 +393,8 @@ function SectionSheet({
   const sections = pmChecklistSections(steps);
   const at = sections.findIndex((s) => s.name === name);
   const tooLong = typed.trim().length > 120;
-  const close = () => leaveForm(typed !== name, name, onClose);
+  const leaveForm = useLeaveForm(typed !== name, name);
+  const close = () => leaveForm(onClose);
   const confirm = () => {
     if (tooLong) return;
     onChange(renamePmSection(steps, name, typed));
@@ -533,6 +533,7 @@ function SavedInstructions({
     onChanged();
   };
 
+  const leaveForm = useLeaveForm(typed, null);
   return (
     <>
       {/* An open instruction archived since leaves the list, and its page with it. */}
@@ -620,7 +621,7 @@ function SavedInstructions({
           title={pmCopy.addInstruction}
           back={{
             label: pmCopy.instructions,
-            onPress: () => leaveForm(typed, null, () => setRoute(null)),
+            onPress: () => leaveForm(() => setRoute(null)),
             disabled: busy,
           }}
         >

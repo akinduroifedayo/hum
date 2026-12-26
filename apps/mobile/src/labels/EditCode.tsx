@@ -12,7 +12,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { FullScreenTask, Screen } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { labelCopy as words } from "./copy.ts";
 
@@ -29,7 +29,8 @@ export function EditCode({
   const [codeAtOpen] = useState(record.code ?? "");
   const [draft, setDraft] = useState(codeAtOpen);
   const [error, setError] = useState<string | null>(null);
-  const close = () => leaveForm(draft !== codeAtOpen, record.name, onClose);
+  const leaveForm = useLeaveForm(draft !== codeAtOpen, record.name);
+  const close = () => leaveForm(onClose);
   useBack(close);
   const save = () => {
     const code = normaliseCode(draft);

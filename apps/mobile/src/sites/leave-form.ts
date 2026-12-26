@@ -1,27 +1,70 @@
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { pmCopy } from "../pms/copy.ts";
 import { showDiscardSheet } from "./ask-discard";
 import { discard } from "./copy.ts";
 
-/**
- * Every way out of a form: Cancel, a swipe down, a tap outside and Android
- * Back. With something `changed` it asks before `onLeave` drops it. `editing`
- * is the name of what an edit changes, or null for something new.
- */
-export function leaveForm(
-  changed: boolean,
-  editing: string | null,
+interface OpenForm {
+  /** What the question says leaving would drop, null when nothing would be. */
+  lost: string | null;
+  /** Saves what the form keeps however it closes. */
+  keep: (() => void) | undefined;
+}
+
+const openForms = new Set<RefObject<OpenForm>>();
+
+function askToLeave(
+  lost: string | null,
   onLeave: () => void,
+  onStay?: () => void,
 ): void {
-  if (!changed) {
+  if (lost === null) {
     onLeave();
     return;
   }
   Keyboard.dismiss();
-  showDiscardSheet(
-    editing === null ? pmCopy.discardNew : discard.body(editing),
-    onLeave,
+  showDiscardSheet(lost, onLeave, onStay);
+}
+
+/**
+ * Every way out of a form: Cancel, a swipe down, a tap outside and Android
+ * Back. With something `changed`, what this answers asks before `onLeave`
+ * drops it, and so does a pressed notification (`leaveOpenForms`). `editing`
+ * is the name of what an edit changes, or null for something new.
+ */
+export function useLeaveForm(
+  changed: boolean,
+  editing: string | null,
+  keep?: () => void,
+): (onLeave: () => void) => void {
+  const lost = !changed
+    ? null
+    : editing === null
+      ? pmCopy.discardNew
+      : discard.body(editing);
+  const form = useRef<OpenForm>({ lost, keep });
+  useEffect(() => {
+    form.current = { lost, keep };
+  });
+  useEffect(() => {
+    openForms.add(form);
+    return () => {
+      openForms.delete(form);
+    };
+  }, []);
+  return (onLeave) => askToLeave(lost, onLeave);
+}
+
+/** Leaves whatever forms are open for another page, or stays in them. */
+export function leaveOpenForms(onLeave: () => void, onStay: () => void): void {
+  const forms = [...openForms];
+  askToLeave(
+    forms.findLast((form) => form.current.lost !== null)?.current.lost ?? null,
+    () => {
+      for (const form of forms) form.current.keep?.();
+      onLeave();
+    },
+    onStay,
   );
 }
 

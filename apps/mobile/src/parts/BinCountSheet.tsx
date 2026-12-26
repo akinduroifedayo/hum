@@ -13,7 +13,7 @@ import { DetentSheet, SheetScrollView } from "../shell/DetentSheet";
 import { SheetInsets } from "../shell/frame";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import type { PartsApi } from "./api.ts";
 import { stockCopy } from "./copy.ts";
@@ -124,8 +124,9 @@ export function BinCountSheet({
       if (active.current) setSaving(false);
     }
   };
+  const leaveForm = useLeaveForm(!saving && changed, null);
   const close = () => {
-    if (!started.current) leaveForm(changed, null, onClose);
+    if (!started.current) leaveForm(onClose);
   };
   return (
     <DetentSheet

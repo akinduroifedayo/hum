@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { InboxTab } from "../src/inbox/InboxTab";
 import { useBack } from "../src/shell/back-handler.ts";
 import { Press } from "../src/shell/ui";
-import { leaveForm } from "../src/sites/leave-form.ts";
+import { useLeaveForm } from "../src/sites/leave-form.ts";
 
 /** The Inbox with the two ways out its page holds, as PhoneShell wires them. */
 export function InboxPage({
@@ -13,7 +13,7 @@ export function InboxPage({
   onClose: () => void;
 }) {
   const [changed, setChanged] = useState(false);
-  const leave = (onLeave: () => void) => leaveForm(changed, null, onLeave);
+  const leave = useLeaveForm(changed, null);
   const back = () => leave(onClose);
   useBack(back);
   return (

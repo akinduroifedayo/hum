@@ -33,7 +33,7 @@ import { screenMargin, wholeWordScale } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
 import { HumText, RecordTag, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
 import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";
@@ -185,11 +185,12 @@ export function WorkOrderDocumentsEntry({
     settledFor,
   );
 
+  const leaveForm = useLeaveForm(!busy && changed, null);
   if (!access || !api) return null;
 
   const back = () => {
     if (busy) return;
-    leaveForm(changed, null, () => {
+    leaveForm(() => {
       setRefusal(null);
       setRoutes((old) => old.slice(0, -1));
     });

@@ -19,7 +19,7 @@ import { SheetInsets, useBottomInset } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import { Notice, Panel } from "../work-orders/blocks";
 import { RoleList } from "./AddPersonSheet";
@@ -104,12 +104,11 @@ export function RolesSheet({
       : !sameRoles(edit.roles, edit.from);
   const ready =
     changed && !refused && (edit.scope === "company" || edit.roles.length > 0);
-  const close = () =>
-    leaveForm(
-      !busy && changed && JSON.stringify(edit) !== JSON.stringify(sent),
-      person.name,
-      onClose,
-    );
+  const leaveForm = useLeaveForm(
+    !busy && changed && JSON.stringify(edit) !== JSON.stringify(sent),
+    person.name,
+  );
+  const close = () => leaveForm(onClose);
   useBack(close);
   const save = (
     <BarButton

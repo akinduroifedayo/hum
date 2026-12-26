@@ -206,7 +206,7 @@ import {
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import {
@@ -1937,8 +1937,7 @@ function Frame({
       (r) => requestItemId(r.request.id) === inboxId,
     );
   const [inboxChanged, setInboxChanged] = useState(false);
-  const leaveInbox = (onLeave: () => void) =>
-    leaveForm(inboxChanged, null, onLeave);
+  const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
     leaveInbox(() => {
       if (inboxDetail) setInboxDetail(null);

@@ -66,7 +66,7 @@ import {
   useKeyboardShown,
 } from "../shell/pinned-bar";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { BackControl } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { Panel } from "../work-orders/blocks";
@@ -340,20 +340,20 @@ export function PurchaseFixtureScreen({
   useLayoutEffect(() => {
     if (visible && online && harness) harness.ready(client, writes, refresh);
   }, [visible, online, harness, client, writes]);
+  const leaveForm = useLeaveForm(
+    draft !== null && JSON.stringify(draft) !== JSON.stringify(kept.current),
+    row?.id ?? null,
+  );
   const back = () => {
     if (writing.current) return;
     Keyboard.dismiss();
     if (confirm) setConfirm(false);
     else if (draft)
-      leaveForm(
-        JSON.stringify(draft) !== JSON.stringify(kept.current),
-        row?.id ?? null,
-        () => {
-          setDraft(null);
-          if (!row) setId(null);
-          if (client.notice !== w.sendAgain) client.notice = "";
-        },
-      );
+      leaveForm(() => {
+        setDraft(null);
+        if (!row) setId(null);
+        if (client.notice !== w.sendAgain) client.notice = "";
+      });
     else if (row) {
       setId(null);
       if (client.notice !== w.sendAgain) client.notice = "";

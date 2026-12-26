@@ -566,6 +566,99 @@ describe("a notification pressed with windows open over the shell", () => {
   });
 });
 
+describe("a notification pressed with a form open", () => {
+  const underPress = (over: WindowHandle | null = null) => {
+    const asked: { lost: string; discard: () => void; keep: () => void }[] = [];
+    const stays: string[] = [];
+    const window = { current: over };
+    const show = stage(
+      "../test/window-leaves-first-probe.tsx",
+      "PressedOverForm",
+      {
+        extra: {
+          showDiscardSheet: (
+            lost: string,
+            discard: () => void,
+            keep: () => void,
+          ) => asked.push({ lost, discard, keep }),
+        },
+      },
+    );
+    const opens = (form: Props | null, tap: { opens: string } | null) =>
+      heard(
+        show({ form, tap, over: window, onStays: () => stays.push("dropped") }),
+      ).join();
+    return { asked, opens, stays, window };
+  };
+  const typed = { changed: true, editing: null };
+
+  it("opens at once when nothing was typed", () => {
+    const { asked, opens } = underPress();
+    const form = { changed: false, editing: null };
+    opens(form, null);
+    assert.equal(opens(form, part), "a part");
+    assert.deepEqual(asked, []);
+  });
+
+  it("asks first, and opens the last one pressed on Discard", () => {
+    const { asked, opens, stays } = underPress();
+    opens(typed, null);
+    assert.equal(opens(typed, part), "nothing");
+    const last = { opens: "a job" };
+    assert.equal(opens(typed, last), "nothing");
+    assert.deepEqual(
+      asked.map(({ lost }) => lost),
+      ["Nothing has been saved yet."],
+    );
+    asked[0]?.discard();
+    assert.equal(opens(typed, last), "a job");
+    assert.equal(asked.length, 1);
+    assert.deepEqual(stays, []);
+  });
+
+  it("is dropped on Keep editing, and the next press asks again", () => {
+    const { asked, opens, stays } = underPress();
+    const edit = { changed: true, editing: "Pump 4" };
+    opens(edit, null);
+    opens(edit, part);
+    assert.equal(asked[0]?.lost, "Your edits to Pump 4 aren’t saved.");
+    asked[0]?.keep();
+    assert.deepEqual(stays, ["dropped"]);
+    assert.equal(opens(edit, null), "nothing");
+    assert.equal(opens(edit, { opens: "a job" }), "nothing");
+    assert.equal(asked.length, 2);
+  });
+
+  it("asks before the window the form is in leaves", () => {
+    let left = 0;
+    const { asked, opens } = underPress({
+      dismiss: () => Boolean(++left),
+    });
+    opens(typed, null);
+    opens(typed, part);
+    assert.equal(left, 0);
+    asked[0]?.discard();
+    assert.equal(left, 1);
+  });
+
+  it("no longer asks for a form that has closed", () => {
+    const { asked, opens } = underPress();
+    opens(typed, null);
+    opens(null, null);
+    assert.equal(opens(null, part), "a part");
+    assert.deepEqual(asked, []);
+  });
+
+  it("saves what the form keeps however it closes", () => {
+    let kept = 0;
+    const { opens } = underPress();
+    const form = { changed: false, editing: null, keep: () => ++kept };
+    opens(form, null);
+    assert.equal(opens(form, part), "a part");
+    assert.equal(kept, 1);
+  });
+});
+
 /** An iPhone's photo library, share sheet and menus are windows of its own. */
 describe("a notification pressed with a window of the iPhone's own up", () => {
   it("is dropped, and opens once that window has gone", () => {

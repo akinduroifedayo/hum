@@ -22,7 +22,7 @@ import { AppState } from "react-native";
 import { SkeletonRows } from "../asset-types/ui";
 import { useShell } from "../shell/ui";
 import { useWindowLeave, type WindowHandle } from "../shell/window-leave.ts";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
@@ -306,7 +306,7 @@ export function PurchaseOrderNotice({
   const [changed, setChanged] = useState(false);
   const orderEdited =
     editor && editor !== "new" ? (editor.order?.code ?? w.order) : null;
-  const leaving = (then: () => void) => leaveForm(changed, orderEdited, then);
+  const leaving = useLeaveForm(changed, orderEdited);
   function back() {
     if (!allocatedReceiptUnconfirmed) leaving(goBack);
   }

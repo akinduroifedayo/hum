@@ -38,7 +38,7 @@ import { LoadFailed } from "../pm-compliance/PmComplianceScreens";
 import type { ComplianceViewsApi } from "../pm-compliance/views-api.ts";
 import { readStatus } from "../pms/contents.ts";
 import { ActionButton } from "../shell/action-button";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import {
   deleteViewText,
   pinDetail,
@@ -325,13 +325,14 @@ export function ViewsSheet({
     { id: "copy", label: viewsCopy.pinCopy, detail: viewsCopy.pinCopyDetail },
   ];
 
+  const leaveForm = useLeaveForm(!busy && changed, sent);
   return (
     <FormSheet
       title={
         library ? t("mobile.customReport.viewsAndReports") : viewsCopy.title
       }
       dismiss={{ label: viewsCopy.close }}
-      onClose={() => leaveForm(!busy && changed, sent, onClose)}
+      onClose={() => leaveForm(onClose)}
       androidSystemInsets
     >
       {library}

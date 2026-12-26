@@ -25,7 +25,7 @@ import {
 } from "../auth/ui";
 import type { IconName } from "../shell/icons";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, StatusLine } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { Fact, Quiet } from "./facts";
@@ -267,8 +267,9 @@ function SerialSpareSheet({
     if (result === "changed") setChoice(null);
     setSent(result === "uncertain" ? choice : null);
   }
+  const leaveForm = useLeaveForm(inspect && !busy && changed, null);
   const leave = (then: () => void) => {
-    if (!running.current) leaveForm(inspect && changed, null, then);
+    if (!running.current) leaveForm(then);
   };
   return (
     <FormSheet
