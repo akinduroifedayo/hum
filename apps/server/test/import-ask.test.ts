@@ -840,11 +840,14 @@ P3,Quench collar,Glintkiln Hall,,
     };
     t.reply({ statements: [] }, 500);
     assert.equal(await why(), "bad_status");
+    // These answer after Hum gave up, when a later test may have cleared the requests.
+    const late = (first: () => Promise<unknown>) =>
+      t.reply({ statements: [] }, 200, first);
     const slow = () => new Promise((done) => setTimeout(done, 600));
-    cites(undefined, slow);
+    late(slow);
     assert.equal(await why({}, 200), "timed_out");
     const left = new AbortController();
-    cites(undefined, async () => {
+    late(async () => {
       left.abort();
       await slow();
     });
