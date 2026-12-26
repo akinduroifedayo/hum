@@ -284,7 +284,7 @@ function decideNine(page: Page) {
 }
 
 /** Two locations, and two assets with none, both placed in Bay. */
-async function placeTwo(page: Page, target = "0") {
+async function placeTwo(page: Page, target = "0", checking = () => {}) {
   page.kind("location");
   page.kind("asset");
   page.tab("location");
@@ -308,6 +308,7 @@ async function placeTwo(page: Page, target = "0") {
       target: place,
     })),
   );
+  checking();
   await page.settle();
   assert.equal(page.counts().new, 4);
 }
@@ -564,6 +565,32 @@ describe("where a confirm leaves the person (M7, M8)", () => {
       ],
     });
     assert.equal(selected(page), "asset");
+  });
+
+  it("the sheet keeps its place too, whichever of the two lines above it comes or goes", async () => {
+    const page = open([ROOMS, FANS]);
+    const rows = () => {
+      const above = elements(page.tree()).find(
+        (e) => e.props.className === "import-notes",
+      );
+      assert.ok(above);
+      const drawn = elements(above);
+      return [
+        drawn.filter((e) => e.props["data-place"] !== undefined).length,
+        drawn.filter((e) => e.props.children === "Clear placements").length,
+        drawn.filter((e) => e.props["data-hold"] !== undefined).length,
+      ];
+    };
+    // `Place assets` gives way to `Clear placements`, one line for one line.
+    await placeTwo(page, "0", () => assert.deepEqual(rows(), [0, 1, 0]));
+    page.tab("asset");
+    assert.deepEqual(rows(), [0, 1, 0]);
+    page.press("Clear placements");
+    assert.deepEqual(rows(), [0, 0, 1]);
+    await page.settle();
+    assert.deepEqual(rows(), [1, 0, 0]);
+    page.choose("Make", "left_out");
+    assert.deepEqual(rows(), [0, 0, 1]);
   });
 
   it("the kinds Hum can't import keep their rows, with no counts, while Hum checks", async () => {

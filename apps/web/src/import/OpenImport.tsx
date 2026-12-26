@@ -204,6 +204,8 @@ export function OpenImport({
   const [asking, setAsking] = useState(false);
   const [sending, setSending] = useState(false);
   const [unheard, setUnheard] = useState<Attempt | null>(null);
+  /** Whether `Clear placements` was there when the last check came back. */
+  const hadClear = useRef(false);
   const records = useRef<HTMLElement>(null);
   const focusNext = useRef<Focus | null>(null);
   /** The column the last answer was about, where `Undo` puts focus. */
@@ -1204,6 +1206,31 @@ export function OpenImport({
       {t("web.import.clearPlaces")}
     </button>
   ) : null;
+  // Above the sheet each of the two has a line. While Hum checks there are at
+  // least as many as before, so the sheet doesn't move twice.
+  const offersPlace = (narrow || kind === "asset") && placeAction !== null;
+  if (preview) hadClear.current = clearAction !== null;
+  const holds = before
+    ? Number(offersPlace) + Number(hadClear.current) - (clearAction ? 1 : 0)
+    : 0;
+  const sheetActions = (
+    <>
+      {preview && offersPlace ? placeAction : null}
+      {clearAction}
+      {Array.from({ length: Math.max(0, holds) }, (_, i) => (
+        <button
+          key={i}
+          type="button"
+          className="ai-text-button"
+          data-hold=""
+          disabled
+          style={unseen}
+        >
+          {t("web.import.place")}
+        </button>
+      ))}
+    </>
+  );
   const whole = (
     <div className="import-whole">
       <p
@@ -1382,8 +1409,7 @@ export function OpenImport({
                 <>
                   {notes}
                   {sourceBar}
-                  {placeAction}
-                  {clearAction}
+                  {sheetActions}
                   <section className="form-panel">
                     <h2>{t("web.import.columns")}</h2>
                     <ul className="import-columns">
@@ -1607,8 +1633,7 @@ export function OpenImport({
                 {sourceBar}
                 <div className="import-notes">
                   {notes}
-                  {kind === "asset" ? placeAction : null}
-                  {clearAction}
+                  {sheetActions}
                 </div>
                 <div className="import-sheet">
                   <RecordGrid
