@@ -3788,4 +3788,30 @@ export const session = {
   "session.pm-recovery-plan.closes": "window closes {day}",
   "session.pm-recovery-plan.closed": "window closed {day}",
   "session.pm-recovery-plan.slot": "Suggested {place}",
+  "session.first-week-suggestion.imported": {
+    one: "{count} imported PM is still switched off, and it’s on critical assets: {assets}. Start there.",
+    other:
+      "{total} imported PMs are still switched off, {critical} on critical assets: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.importedOnOne": {
+    one: "{count} imported PM is still switched off, and it’s on a critical asset: {assets}. Start there.",
+    other:
+      "{total} imported PMs are still switched off, {critical} on a critical asset: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.copied": {
+    one: "{count} PM from an asset type isn’t switched on yet, and it’s on critical assets: {assets}. Start there.",
+    other:
+      "{total} PMs from asset types aren’t switched on yet, {critical} on critical assets: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.copiedOnOne": {
+    one: "{count} PM from an asset type isn’t switched on yet, and it’s on a critical asset: {assets}. Start there.",
+    other:
+      "{total} PMs from asset types aren’t switched on yet, {critical} on a critical asset: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.unlabelled": {
+    one: "{count} asset has no label yet, and it’s critical: {assets}. Start there.",
+    other:
+      "{total} assets have no label yet, {critical} of them critical: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.more": "{more} more",
 } as const satisfies Catalog;
