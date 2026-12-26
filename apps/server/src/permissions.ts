@@ -63,6 +63,7 @@ const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
 const imports = { kind: "action", action: "importRecords" } as const;
+const webhooks = { kind: "action", action: "setUpWebhooks" } as const;
 const heldAmendment = {
   kind: "anyOf",
   actions: ["resolvePurchaseDelivery", "decidePurchases"],
@@ -810,6 +811,17 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/mail-service": siteSettings,
   "POST /api/sites/:siteId/mail-service/test": siteSettings,
   "DELETE /api/sites/:siteId/mail-service": siteSettings,
+  // The reads too: a webhook's address can hold a token.
+  "GET /api/sites/:siteId/webhooks": webhooks,
+  "POST /api/sites/:siteId/webhooks": webhooks,
+  "GET /api/sites/:siteId/webhooks/accounts": webhooks,
+  "GET /api/sites/:siteId/webhooks/private-addresses": webhooks,
+  "PUT /api/sites/:siteId/webhooks/private-addresses": webhooks,
+  "GET /api/sites/:siteId/webhooks/:id": webhooks,
+  "PUT /api/sites/:siteId/webhooks/:id": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/new-secret": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/switch-on": webhooks,
+  "DELETE /api/sites/:siteId/webhooks/:id": webhooks,
   "GET /api/notifications": ownInbox,
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,
