@@ -813,6 +813,9 @@ export const AUDIT_COLUMNS = perLanguage(
           "restored_sync_seq",
           "restored_audit_id",
           "undo_cutoff",
+          "records",
+          "files",
+          "closed_at",
         ),
         package_at: {
           name: t(
