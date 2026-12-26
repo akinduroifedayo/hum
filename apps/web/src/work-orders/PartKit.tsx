@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/session";
 import { t as words } from "@hum/i18n/web";
 import {
+  creditedWords,
   type PartKit as Kit,
   kitScope,
   kitVerifier,
@@ -84,7 +85,10 @@ export function PartKit({
       <div className="wo-check-heading">
         <h3 className="hum-type-title-section" id="wo-pick-list">
           {kitWords.title}{" "}
-          <span className="wo-code" title={host.order.title}>
+          <span
+            className="wo-code"
+            title={creditedWords(host.order.title, host.order.title_by)}
+          >
             {host.order.code ?? host.order.id}
           </span>
         </h3>

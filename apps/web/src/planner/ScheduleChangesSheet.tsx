@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import { containsRecordText, isoWeekNumber } from "@hum/session";
 import { useState } from "react";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { weekCopy as words } from "../week-copy.ts";
@@ -28,6 +29,7 @@ function ChangeRow({ row }: { row: ScheduleChangeRow }) {
           ) : null}
           <span className="wk-clamp-2">{row.title}</span>
         </div>
+        {row.icon !== "lock" ? <WordsBy by={row.title_by} /> : null}
         {row.icon !== "lock" ? (
           <span className="wk-figures">{row.move}</span>
         ) : null}

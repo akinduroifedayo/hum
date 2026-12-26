@@ -3935,6 +3935,11 @@ li[data-met="true"] .nq-check-state {
     overflow: hidden;
     height: 18px;
   }
+  /* A program's name after its words wraps rather than being cut (#1475). */
+  .nq-meta:has(.words-by) {
+    height: auto;
+    min-height: 18px;
+  }
   .nq-place {
     order: 1;
   }

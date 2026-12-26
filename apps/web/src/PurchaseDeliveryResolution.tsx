@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   allocatedOrdersPath,
   allocatedReceiptOrder,
+  creditedWords,
   formatMinor,
   type PurchaseOrderRecord,
   type PurchaseReceiptEntry,
@@ -402,7 +403,11 @@ export function PurchaseDeliveryResolution({
               {closingJobs.length > 0 && <p>{words.notify}</p>}
               {closingJobs.map((job) => (
                 <p key={job.id}>
-                  {words.workAndLead(job.code, job.title, job.lead)}
+                  {words.workAndLead(
+                    job.code,
+                    creditedWords(job.title, job.title_by),
+                    job.lead,
+                  )}
                 </p>
               ))}
               <Row label={words.reason}>

@@ -11,6 +11,7 @@ import {
   type Session,
   siteToday,
   type WaitingCounts,
+  type WordsBy,
 } from "@hum/session";
 import { clockText, dayLabel } from "./audit-model.ts";
 import { notificationsCopy as words } from "./notifications-copy.ts";
@@ -171,6 +172,8 @@ export interface RowText {
   icon: IconId;
   code: string | null;
   title: string;
+  /** The program whose words the title is. */
+  by?: WordsBy | undefined;
   /** What happened, or `N updates` for a grouped row. */
   what: string;
   grouped: boolean;
@@ -188,6 +191,7 @@ export function rowText(
     icon: kindIcon(row.what.kind, row.what.params),
     code: row.code,
     title: row.title ?? row.code ?? "",
+    ...(row.title_by && { by: row.title_by }),
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     grouped,
     // Due work and the PM summary come from Hum: `Hum · 06:00`.

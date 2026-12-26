@@ -15,6 +15,7 @@ import type {
   InboxChange,
   InboxRefusal,
   OpenConflict,
+  SettledFirst,
 } from "./conflicts-api.ts";
 import { conflictsCopy as copy } from "./conflicts-copy.ts";
 
@@ -42,7 +43,7 @@ export type InboxItem =
       kind: "settled_first";
       id: string;
       conflict: ConflictDetail;
-      record: { code: string | null; name: string | null } | null;
+      record: SettledFirst["record"];
       change_id: string;
       keep: Keep;
       value: unknown;

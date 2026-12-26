@@ -44,6 +44,7 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { Select } from "@/select.tsx";
+import { WordsBy } from "../../people/WordsBy.tsx";
 import {
   pmComplianceGroupLine,
   pmComplianceOfflineText,
@@ -1346,6 +1347,7 @@ export function OrdersTable({
                         onOpen ? () => onOpen(order.id, order.id) : undefined
                       }
                     />
+                    <WordsBy by={order.title_by} />
                     {order.asset ? (
                       <span className="rov-sub">
                         {backlogAssetText(order.asset)}

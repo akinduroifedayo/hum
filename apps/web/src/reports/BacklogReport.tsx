@@ -42,6 +42,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
@@ -490,7 +491,7 @@ function BacklogTable({
           {orders.map((order) => {
             const name = (
               <>
-                {order.title}
+                {order.title} <WordsBy by={order.title_by} />
                 <span className="blg-code">{codeOf(order)}</span>
               </>
             );
@@ -536,6 +537,7 @@ export function BacklogRow({
     <>
       <span className="pmc-group-text">
         <span className="pmc-group-name">{order.title}</span>
+        <WordsBy by={order.title_by} />
         <span className="pmc-meta">
           {[...(note ? [note] : []), ...backlogOrderFacts(order)].join(" · ")}
         </span>

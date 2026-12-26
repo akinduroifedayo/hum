@@ -28,6 +28,7 @@ import {
   showsSend,
 } from "../documents-model.ts";
 import { useModalDialog } from "../modal-dialog.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -319,7 +320,9 @@ export function DocumentDialog({
               detail.notes.length > 0 ||
               offer.kind !== "none") ? (
               <div className="doc-facts">
-                <p className="doc-muted">{detail.owner.name}</p>
+                <p className="doc-muted">
+                  {detail.owner.name} <WordsBy by={detail.owner.name_by} />
+                </p>
                 <p className="doc-title">{file.file_name}</p>
                 <p className="doc-muted">
                   {words.versionBy(

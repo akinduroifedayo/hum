@@ -5,6 +5,7 @@ import {
   type CrewMemberRow,
   type CrewReason,
   type CrewRow,
+  creditedWords,
   crewHomeView,
   dayLabel,
   type HoldReason,
@@ -32,6 +33,7 @@ import {
   homeJobsOf,
   type TimerPress,
 } from "../home-jobs.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { ProblemRaisedByLine } from "../requests/RaisedBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
@@ -127,7 +129,7 @@ function memberStatus({ status }: CrewMemberRow): string {
   switch (status.kind) {
     case "working":
       return t("web.home.member.working", {
-        title: status.order.title,
+        title: creditedWords(status.order.title, status.order.title_by),
         time: formatDuration(status.elapsed_ms),
       });
     case "free":
@@ -246,6 +248,7 @@ function MyWork({
           <div className="home-running-job">
             <strong>{order.title}</strong>
             <p className="home-row-facts">
+              <WordsBy by={order.title_by} />
               <Tag>{codeOf(order)}</Tag>
               <span>{backlogPriorityText(order.priority)}</span>
               {place ? <span>{place}</span> : null}
@@ -501,6 +504,7 @@ function JobFacts({ order, timeZone }: { order: WorkOrder; timeZone: string }) {
   return (
     <>
       <p className="home-row-facts">
+        <WordsBy by={order.title_by} />
         <StatusPill status={order.status} />
         {order.estimated_hours === null ? null : (
           <span>{hoursText(order.estimated_hours)}</span>
@@ -562,7 +566,9 @@ function JobDetail({
       <JobFacts order={order} timeZone={timeZone} />
       {detail.state === "loading" ? (
         <SkeletonLines
-          label={t("web.home.loading", { name: order.title })}
+          label={t("web.home.loading", {
+            name: creditedWords(order.title, order.title_by),
+          })}
           rows={2}
         />
       ) : detail.state === "failed" ? (

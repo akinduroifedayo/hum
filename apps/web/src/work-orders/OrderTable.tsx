@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  creditedWords,
   hasUnmetChecks,
   type WorkOrder,
   workOrderStatusLabels,
@@ -149,7 +150,9 @@ export function OrderTable({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const line = (order: WorkOrder) => {
     const expanded = expandedId === order.id;
-    const name = t("web.register.preview", { title: order.title });
+    const name = t("web.register.preview", {
+      title: creditedWords(order.title, order.title_by),
+    });
     const field = cells(order);
     return (
       <Fragment key={order.id}>

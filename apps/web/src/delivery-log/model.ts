@@ -1,4 +1,9 @@
-import { notificationEventLabel, reportScheduleText } from "@hum/session";
+import {
+  creditedWords,
+  notificationEventLabel,
+  reportScheduleText,
+  type WordsBy,
+} from "@hum/session";
 import { clockText, dayLabel, siteDate } from "../audit-model.ts";
 import {
   type DeliveryChannel,
@@ -114,6 +119,8 @@ export interface RecordView {
   /** In mono: a work order's or an asset's code. */
   code: string | null;
   title: string | null;
+  /** The program the title's words are, when they are a program's (#1475). */
+  by?: WordsBy;
   /** For the tooltip and the accessible name. */
   label: string;
   target: DeliveryRecordTarget | null;
@@ -124,13 +131,19 @@ export function recordView(record: DeliveryRecord | null): RecordView | null {
   if (!record) return null;
   const kind = record.kind === "request" ? words.request() : null;
   const code = kind ? null : record.code;
-  const label = [kind ?? code, record.title].filter(Boolean).join(" · ");
+  const label = [
+    kind ?? code,
+    record.title && creditedWords(record.title, record.title_by),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   if (label === "") return null;
   return {
     icon: recordIcons[record.kind],
     kind,
     code,
     title: record.title,
+    ...(record.title_by && { by: record.title_by }),
     label,
     target: record.target,
   };

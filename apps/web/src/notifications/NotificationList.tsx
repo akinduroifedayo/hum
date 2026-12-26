@@ -23,6 +23,7 @@ import {
   whenText,
   whoText,
 } from "../notifications-model.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -121,6 +122,7 @@ function Row({
             ) : null}
             <span className="notif-title">{text.title}</span>
           </span>
+          <WordsBy by={text.by} />
           {text.grouped ? null : (
             <span className="notif-what">{text.what}</span>
           )}

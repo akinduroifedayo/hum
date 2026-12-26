@@ -4,10 +4,12 @@ import {
   auditDisplayFields,
   auditDisplayWords,
   auditEntryTitle,
+  creditedWords,
   mayHere,
   readinessCheckLabels,
   roleName,
   type Session,
+  type WordsBy,
   workOrderStatusLabels,
 } from "@hum/session";
 import {
@@ -731,8 +733,10 @@ export function recordCodeClass(entry: {
 export function recordLabel(entry: {
   code: string | null;
   name: string;
+  name_by?: WordsBy;
 }): string {
-  return entry.code ? `${entry.code} ${entry.name}` : entry.name;
+  const name = creditedWords(entry.name, entry.name_by);
+  return entry.code ? `${entry.code} ${name}` : name;
 }
 
 /** Records in the loaded entries, newest first, for the `Record` chip's menu. */

@@ -1757,6 +1757,18 @@ button.audit-activity-more {
   flex: 0 1 auto;
   min-width: 0;
 }
+.audit-inline-credited {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.audit-inline-credited > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* Both values are always there. Where they don't fit, each takes half and the
    long one is cut; the entry has them whole. */
 .audit-row .audit-inline-line:has(> .audit-inline-next) {

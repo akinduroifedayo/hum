@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import type { WorkOrder } from "@hum/session";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
@@ -236,6 +237,7 @@ function QueueRow({
               </span>
             </span>
           ) : null}
+          <WordsBy by={order.title_by} />
           <span className={order.priority === 1 ? "nq-priority" : "sr-only"}>
             {words.priority(order.priority)}
           </span>

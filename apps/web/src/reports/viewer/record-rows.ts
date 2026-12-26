@@ -6,6 +6,7 @@ import {
   pmComplianceCycleId,
   type ReportEvidencePage,
   reliabilityEventId,
+  type WordsBy,
   workOrderStatusLabels,
 } from "@hum/session";
 import { dayLabel, momentText } from "../../audit-model.ts";
@@ -16,6 +17,8 @@ import { codeOf } from "../../work-orders-model.ts";
 export interface RecordRow {
   key: string;
   title: string;
+  /** The program whose words the title is. */
+  by?: WordsBy | undefined;
   facts: string[];
   /** The work orders it opens; a stop may have several. */
   orders: { id: string; code: string }[];
@@ -36,6 +39,7 @@ export function recordRows(
       return page.rows.map((order) => ({
         key: order.id,
         title: order.title,
+        by: order.title_by,
         facts: [
           workOrderStatusLabels[order.status],
           ...(order.asset ? [backlogAssetText(order.asset)] : []),

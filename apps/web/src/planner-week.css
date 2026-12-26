@@ -1087,7 +1087,7 @@
 }
 .pw-grid[data-day]
   .pw-tile:not(.is-pm-group)
-  > :is(.pw-not-ready, .pw-pm-reading) {
+  > :is(.pw-not-ready, .pw-pm-reading, .words-by) {
   grid-column: 2 / -1;
 }
 

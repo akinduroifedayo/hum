@@ -1,8 +1,6 @@
 import type { RequestRaisedBy, WorkOrder } from "@hum/session";
-import { agentsCopy } from "../agents-copy.ts";
-import { programSource } from "../agents-model.ts";
-import { SourceGlyph } from "../audit/AuditEntry.tsx";
 import { ProgramName } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import { raisedLine } from "../request-view-model.ts";
 
@@ -10,16 +8,7 @@ import { raisedLine } from "../request-view-model.ts";
 export function RaisedByRow({ by }: { by: RequestRaisedBy }) {
   return (
     <span className="wo-card-meta">
-      {words.raisedBy}{" "}
-      <span className="triage-raised-by">
-        <SourceGlyph source={programSource(by)} size={12} />
-        <span className="sr-only">
-          {by.kind === "integration"
-            ? agentsCopy.integrationBadge
-            : agentsCopy.badge}{" "}
-        </span>
-        {by.agent_name}
-      </span>
+      {words.raisedBy} <WordsBy by={by} labelled />
     </span>
   );
 }

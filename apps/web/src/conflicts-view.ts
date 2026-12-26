@@ -2,6 +2,8 @@ import {
   type ConflictDetail,
   type ConflictMarker,
   isRole,
+  type NameBy,
+  nameByOf,
   parseConflictRow,
   parseReviewRow,
   type ReviewRow,
@@ -31,19 +33,21 @@ export type InboxReceipt =
 export interface OpenConflict {
   conflict: ConflictMarker | ConflictDetail;
   detail: boolean;
-  record: {
-    code: string | null;
-    name: string | null;
-    value: unknown;
-    /** What a choice sends as `seen`. */
-    field_version: number;
-  } | null;
+  record:
+    | ({
+        code: string | null;
+        name: string | null;
+        value: unknown;
+        /** What a choice sends as `seen`. */
+        field_version: number;
+      } & NameBy)
+    | null;
 }
 
 /** This browser's choice that reached Hum after someone settled first. */
 export interface SettledFirst {
   conflict: ConflictDetail;
-  record: { code: string | null; name: string | null } | null;
+  record: ({ code: string | null; name: string | null } & NameBy) | null;
   change_id: string;
   fields: Record<string, unknown>;
   made_at: string;
@@ -56,18 +60,20 @@ export interface ReviewEntry {
   retirement?: { actor: string; reason: string | null } | null;
   /** The author's roles when they made the entry, or their guest login. */
   author?: { roles: Role[]; guest: boolean } | null;
-  record: {
-    code: string | null;
-    name: string | null;
-    state: string | null;
-    location_id?: string | null;
-    current_fields?: Record<string, unknown>;
-    /** What an accept sends as `seen`. */
-    version: number;
-    /** The work order an entry belongs to (#177): it shows on that work order. */
-    work_order_id?: string | null;
-    asset_retired?: boolean;
-  } | null;
+  record:
+    | ({
+        code: string | null;
+        name: string | null;
+        state: string | null;
+        location_id?: string | null;
+        current_fields?: Record<string, unknown>;
+        /** What an accept sends as `seen`. */
+        version: number;
+        /** The work order an entry belongs to (#177): it shows on that work order. */
+        work_order_id?: string | null;
+        asset_retired?: boolean;
+      } & NameBy)
+    | null;
 }
 
 export interface ConflictsView {
@@ -109,6 +115,7 @@ function parseOpen(value: unknown): OpenConflict {
     ? {
         code: typeof value.record.code === "string" ? value.record.code : null,
         name: typeof value.record.name === "string" ? value.record.name : null,
+        ...nameByOf(value.record),
         value: value.record.value ?? null,
         field_version: Number(value.record.field_version ?? 0),
       }
@@ -129,6 +136,7 @@ function parseLate(value: unknown): SettledFirst | null {
             typeof value.record.code === "string" ? value.record.code : null,
           name:
             typeof value.record.name === "string" ? value.record.name : null,
+          ...nameByOf(value.record),
         }
       : null,
     change_id: value.change_id,
@@ -167,6 +175,7 @@ function parseReview(value: unknown): ReviewEntry | null {
     record: record && {
       code: typeof record.code === "string" ? record.code : null,
       name: typeof record.name === "string" ? record.name : null,
+      ...nameByOf(record),
       state: typeof record.state === "string" ? record.state : null,
       location_id:
         typeof record.location_id === "string" ? record.location_id : null,
