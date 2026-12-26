@@ -267,3 +267,18 @@ export function suggestedHeader(rows: ImportFileRow[]): number | null {
     ? first.row
     : null;
 }
+
+/**
+ * Whether the row that names the columns has too many rows under it. That row
+ * is the first with as many cells filled as most rows have, so a title above it
+ * isn't taken for it. A list of one column can't be told from its title.
+ */
+export function tooManyUnderHeader(rows: ImportFileRow[]): boolean {
+  if (rows.length <= MAX_IMPORT_ROWS) return false;
+  const filled = rows.map(
+    ({ cells }) => cells.filter((cell) => cell.trim() !== "").length,
+  );
+  const usual = filled.toSorted((a, b) => a - b)[filled.length >> 1] ?? 0;
+  const header = filled.findIndex((n) => n > 1 && n >= usual);
+  return header !== -1 && rows.length - header - 1 > MAX_IMPORT_ROWS;
+}

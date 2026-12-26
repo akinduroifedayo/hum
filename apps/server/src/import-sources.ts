@@ -16,6 +16,7 @@ import {
   readImportSplit,
   readPlacements,
   splitRows,
+  tooManyUnderHeader,
 } from "@hum/session";
 import type { PlanSource } from "./import-plan.ts";
 import { readXlsx, type XlsxSheet } from "./import-xlsx.ts";
@@ -58,6 +59,8 @@ async function readFile(
   if (!/\.xlsx$/i.test(name)) {
     const rows = readImportRows(bytes, !legacy);
     if ("problem" in rows) return { ...refused, ...rows };
+    if (!legacy && tooManyUnderHeader(rows))
+      return { ...refused, problem: "too_many_rows" };
     return { bytes, name, sources: [{ name, sheet: null, rows }] };
   }
   const result = await readXlsx(bytes, {
@@ -108,6 +111,7 @@ function sheetSource(file: string, sheet: XlsxSheet): ImportSource {
     if (rows.length > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
       return refuse("too_many_rows");
   }
+  if (tooManyUnderHeader(rows)) return refuse("too_many_rows");
   return { ...source, rows };
 }
 

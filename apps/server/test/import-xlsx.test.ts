@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { crc32 } from "node:zlib";
 import { monitorReader, readXlsx } from "../src/import-xlsx.ts";
+import { workbookOf } from "./workbook.ts";
 
 const workbook = readFileSync(
   new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
@@ -330,6 +331,124 @@ test("a wide sheet is refused by name only when selected, leaving the other shee
     assert.ok("files" in (await readRequest(select("People"), run)));
   }
 });
+
+const ids = (n: number, columns = 2) =>
+  Array.from({ length: n }, (_, i) =>
+    [`L${i + 1}`, `Bay ${i + 1}`, "Yard"].slice(0, columns),
+  );
+const csvOf = (rows: string[][]) =>
+  Buffer.from(rows.map((r) => r.join(",")).join("\n"));
+/** These rows on Mixed, and a small sheet that always reads. */
+const mixedOf = (rows: string[][]) =>
+  workbookOf({
+    People: [
+      ["ID", "Name"],
+      ["1", "Yard"],
+    ],
+    Mixed: rows,
+  });
+
+for (const [format, sheet, bytesOf] of [
+  ["CSV", null, csvOf],
+  ["Excel", "Mixed", mixedOf],
+] as const) {
+  const file_name = sheet ? "plant.xlsx" : "plant.csv";
+  const name = sheet ? `${file_name} › ${sheet}` : file_name;
+  const at = async (
+    rows: string[][],
+    header_row: number,
+    of: string | null = sheet,
+  ) => {
+    const { readRequest, readSources } = await import(
+      "../src/import-sources.ts"
+    );
+    const upload = { file_name, file: bytesOf(rows).toString("base64") };
+    const sources = [
+      {
+        sheet: of,
+        header_row,
+        mappings: [
+          {
+            kind: "location",
+            identify: 0,
+            columns: (rows.at(-1) ?? []).map((_, i) =>
+              i === 1 ? "name" : null,
+            ),
+          },
+        ],
+      },
+    ];
+    const read = await readSources(upload);
+    return {
+      read:
+        "sources" in read ? read.sources.find((s) => s.sheet === sheet) : read,
+      preview: await readRequest({ files: [{ ...upload, sources }] }),
+      run: await readRequest({ files: [{ ...upload, sources }] }, true),
+    };
+  };
+  const refusal = { error: "file", source: name, problem: "too_many_rows" };
+
+  test(`${format}: more than 2,000 rows under the column names are refused by name, whatever row is sent`, async () => {
+    for (const [header, columns] of [
+      [["ID", "Name"], 2],
+      // Hum doesn't suggest these: a repeated name, and one that is only a digit.
+      [["Name", "Name"], 2],
+      [["ID", "Name", "2"], 3],
+    ] as const)
+      for (const n of [2001, 2005, 2009]) {
+        const rows = [[...header], ...ids(n, columns)];
+        for (const row of [1, 6]) {
+          const got = await at(rows, row);
+          const said = `${header} ${n} rows, row ${row}`;
+          assert.deepEqual(
+            got.read,
+            sheet
+              ? { name, sheet, problem: "too_many_rows", rows: [] }
+              : refusal,
+            said,
+          );
+          assert.deepEqual(got.preview, refusal, said);
+          assert.deepEqual(got.run, refusal, said);
+        }
+      }
+    if (sheet)
+      assert.ok(
+        "files" in
+          (await at([["ID", "Name"], ...ids(2005)], 1, "People")).preview,
+        "the other sheet still reads",
+      );
+  });
+
+  test(`${format}: 2,000 rows come in under titles, and the row to use stays a choice`, async () => {
+    const titles = [
+      ["Plant register"],
+      ["", "Printed 3 May"],
+      ["Site", "Quay"],
+    ];
+    for (const [above, columns] of [
+      [[], 2],
+      [titles.slice(0, 2), 2],
+      // A pair above three columns is a title too.
+      [titles, 3],
+    ] as const) {
+      const header = ["ID", "Name", "Area"].slice(0, columns);
+      const rows = [...above, header, ...ids(2000, columns)];
+      const got = await at(rows, above.length + 1);
+      assert.ok(got.read && "rows" in got.read && !("problem" in got.read));
+      assert.equal(got.read.rows.length, rows.length);
+      for (const set of [got.preview, got.run]) {
+        assert.ok("files" in set);
+        assert.equal(set.files[0]?.table.rows.length, 2000);
+        assert.equal(set.files[0]?.table.rows[0]?.cells[0], "L1");
+      }
+      assert.deepEqual(
+        (await at([...above, header, ...ids(2001, columns)], above.length + 1))
+          .preview,
+        refusal,
+      );
+    }
+  });
+}
 
 test("the reader budget counts live buffers outside the JavaScript heap", async () => {
   const thread = new Worker(
