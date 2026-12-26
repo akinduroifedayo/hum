@@ -6,7 +6,7 @@ Before dcba0334ce27a034e7db0ce82f6d740e0614904d, after and recovery 19c94fc90949
 
 ## Narrow and wide checks
 
-Code head 79f7d9e055fc58f7fedb1770bed1166b5a2117ca. The following captures replace or extend the earlier proof. Each new 390 px frame had a document width of 390 px and no horizontal overflow in any visible import table box. Frames with counts use vertical scrolling.
+Code head c6928f7601ad60aff9176b53da35877a0a552d5a for the mixed workbook. Single, confirmation dialog and recovery frames use 79f7d9e055fc58f7fedb1770bed1166b5a2117ca, before the question table background was scoped to narrow screens. The following captures replace or extend the earlier proof. Each new 390 px frame had a document width of 390 px and no horizontal overflow in any visible import table box. Frames with counts use vertical scrolling.
 
 - after/single and question — two locations, plain column names and the confirmation question.
 - after/people-left-out and people-summary390 — voluntary omission before mapping Mixed and in preview.
