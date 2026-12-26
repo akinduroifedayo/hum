@@ -123,7 +123,7 @@ export function AgentGrants({
   const title = grantsTitle(sites, site);
   const paused = readOnlyOn(agent, saving);
   const rows = site ? grantRows(site, agent, saving, new Date(), timeZone) : [];
-  const more = site ? notYetSummary(site) : null;
+  const more = site ? notYetSummary(site, agent.kind) : null;
   return (
     <section className="person-section agent-grants">
       <div className="person-section-head">
@@ -143,7 +143,7 @@ export function AgentGrants({
         ) : null}
       </div>
       <p id={help} className="access-row-help">
-        {agentGrantCopy.help}
+        {agentGrantCopy.help(agent.kind)}
         {paused && site ? ` ${agentGrantCopy.pausedHelp(agent.name)}` : null}
       </p>
       {!site && holdsAnyRole(agent) ? (
@@ -184,8 +184,8 @@ export function AgentGrants({
               <LockedRow
                 key={row.action}
                 label={row.label}
-                line={agentGrantCopy.notYetLine}
-                word={agentGrantCopy.notYet}
+                line={agentGrantCopy.notYetLine(agent.kind)}
+                word={agentGrantCopy.notYet(agent.kind)}
               />
             ))}
           </ul>
@@ -202,6 +202,7 @@ export function AgentNeverGranted() {
       <div className="person-section-head">
         <h2 className="person-section-title">{agentsCopy.neverGranted}</h2>
       </div>
+      <p className="access-row-help">{agentsCopy.neverGrantedHelp}</p>
       <ul className="person-rows">
         {neverRows().map((row) => (
           <LockedRow

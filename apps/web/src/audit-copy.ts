@@ -113,6 +113,7 @@ export const auditCopy = {
 
   // Entry rail.
   entry: t("web.audit-copy.auditCopy.entry"),
+  proposedBy: t("web.audit-copy.auditCopy.proposedBy"),
   closeEntry: t("web.audit-copy.auditCopy.closeEntry"),
   who: t("web.audit-copy.auditCopy.who"),
   when: t("web.audit-copy.auditCopy.when"),
@@ -233,6 +234,8 @@ export const auditCopy = {
     person: (name: string) =>
       t("web.audit-copy.auditCopy.filterSentence.person", { name }),
     anyone: t("web.audit-copy.auditCopy.filterSentence.anyone"),
+    noProgram: (source: string, site: string) =>
+      t("web.audit-copy.auditCopy.filterSentence.noProgram", { source, site }),
     noSource: (sources: string, site: string) =>
       t("web.audit-copy.auditCopy.filterSentence.noSource", { sources, site }),
     kind: (kind: string) =>

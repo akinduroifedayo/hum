@@ -354,11 +354,18 @@ export const web = {
   "web.App.App.2": "Server",
   "web.App.App.3": "Database",
   "web.App.App.4": "Re-check",
-  "web.agents-copy.agentsCopy.agents": "Agents",
-  "web.agents-copy.agentsCopy.kind": "Kind:",
-  "web.agents-copy.agentsCopy.kinds.people": "People",
-  "web.agents-copy.agentsCopy.kinds.agents": "Agents",
+  "web.agents-copy.agentsCopy.programs": "Agents and integrations",
+  "web.agents-copy.agentsCopy.programsTab": "Agents & integrations",
+  "web.agents-copy.agentsCopy.agentCount": {
+    one: "{count} agent",
+    other: "{count} agents",
+  },
+  "web.agents-copy.agentsCopy.integrationCount": {
+    one: "{count} integration",
+    other: "{count} integrations",
+  },
   "web.agents-copy.agentsCopy.badge": "Agent",
+  "web.agents-copy.agentsCopy.integrationBadge": "Integration",
   "web.agents-copy.agentsCopy.serviceAccount":
     "Service account · acts for nobody",
   "web.agents-copy.agentsCopy.actsFor": "Acts for {name} · own key",
@@ -372,16 +379,33 @@ export const web = {
     "You can issue a new key once {first}’s access is restored.",
   "web.agents-copy.agentsCopy.noKey": "—",
   "web.agents-copy.agentsCopy.ending": "…{last}",
-  "web.agents-copy.agentsCopy.emptyTitle": "No agents connected",
-  "web.agents-copy.agentsCopy.emptyBody":
-    "Add an agent to give it a role and a key. It can read what that role can and propose changes for a person to confirm.",
-  "web.agents-copy.agentsCopy.addAgent": "Add agent",
+  "web.agents-copy.agentsCopy.emptyTitleV2":
+    "No agents or integrations connected",
+  "web.agents-copy.agentsCopy.emptyBodyV2":
+    "Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.",
+  "web.agents-copy.agentsCopy.addProgram": "Add agent or integration",
+  "web.agents-copy.agentsCopy.addTitle": "Add an agent or integration",
+  "web.agents-copy.agentsCopy.whatIsIt": "What is it?",
+  "web.agents-copy.agentsCopy.whatIsItHelp":
+    "Both follow the same rules: a key, a role, and changes that wait for a person until you allow them.",
+  "web.agents-copy.agentsCopy.kindHelp.agent":
+    "An AI program, such as an assistant that plans work.",
+  "web.agents-copy.agentsCopy.kindHelp.integration":
+    "A program that isn’t AI, such as a sensor gateway or an ERP.",
+  "web.agents-copy.agentsCopy.kindBlank": "Choose what it is.",
+  "web.agents-copy.agentsCopy.markHelp":
+    "Everything it does will be marked like this. The kind can’t be changed later.",
+  "web.agents-copy.agentsCopy.addAndIssueKey": "Add and issue key",
   "web.agents-copy.agentsCopy.addAndIssue": "Add agent and issue key",
+  "web.agents-copy.agentsCopy.addIntegrationAndIssue":
+    "Add integration and issue key",
+  "web.agents-copy.agentsCopy.notAdded":
+    "Couldn’t add {name}. Nothing was saved.",
   "web.agents-copy.agentsCopy.name": "Name",
   "web.agents-copy.agentsCopy.actsForLabel": "Acts for",
-  "web.agents-copy.agentsCopy.nobody": "Nobody · service account",
+  "web.agents-copy.agentsCopy.nobodyV2": "Nobody, it’s a service account",
   "web.agents-copy.agentsCopy.roles": "Roles",
-  "web.agents-copy.agentsCopy.nameBlank": "Enter a name.",
+  "web.agents-copy.agentsCopy.nameBlankV2": "Give it a name.",
   "web.agents-copy.agentsCopy.actsForInvalid": "Pick someone from the list.",
   "web.agents-copy.agentsCopy.addedBy": "Added by {name} · {day}",
   "web.agents-copy.agentsCopy.addedOn": "Added {day}",
@@ -418,12 +442,18 @@ export const web = {
   "web.agents-copy.agentsCopy.readOnlyOn": "On",
   "web.agents-copy.agentsCopy.readOnlyOff": "Off",
   "web.agents-copy.agentsCopy.neverGranted": "Never granted",
+  "web.agents-copy.agentsCopy.neverGrantedHelp":
+    "No agent or integration can be given these.",
   "web.agents-copy.agentsCopy.refusedGrants": "change this agent’s grants",
+  "web.agents-copy.agentsCopy.refusedGrantsIntegration":
+    "change this integration’s grants",
+  "web.agents-copy.agentsCopy.refusedReadOnlyIntegration":
+    "change this integration’s key and read-only",
   "web.agents-copy.agentsCopy.refusedReadOnly":
     "change this agent’s key and read-only",
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
-  "web.agent-proposals-copy.proposalsCopy.intro":
-    "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
+  "web.agent-proposals-copy.proposalsCopy.introV2":
+    "What agents and integrations want to change at {site}. Nothing is saved until a person confirms.",
   "web.agent-proposals-copy.proposalsCopy.allAgents": "All agents",
   "web.agent-proposals-copy.proposalsCopy.newChip": "New",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrder": "New work order",
@@ -441,7 +471,10 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.proposalWaiting": "Proposal waiting",
   "web.agent-proposals-copy.proposalsCopy.agentsWords": "{agent}’s words",
   "web.agent-proposals-copy.proposalsCopy.aboutAgent": "About this agent",
-  "web.agent-proposals-copy.proposalsCopy.agent": "Agent",
+  "web.agent-proposals-copy.proposalsCopy.aboutIntegration":
+    "About this integration",
+  "web.agent-proposals-copy.proposalsCopy.earlierIntegration":
+    "Earlier from this integration",
   "web.agent-proposals-copy.proposalsCopy.role": "Role",
   "web.agent-proposals-copy.proposalsCopy.roleAt": "{role} at {site}",
   "web.agent-proposals-copy.proposalsCopy.canWrite": "Can write",
@@ -527,8 +560,8 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
   "web.agent-proposals-copy.proposalsCopy.rejectProposal": "Reject proposal",
   "web.agent-proposals-copy.proposalsCopy.emptyTitle": "Nothing to review",
-  "web.agent-proposals-copy.proposalsCopy.emptyBody":
-    "When an outside agent proposes a change you could make yourself, it waits here and in your Inbox.",
+  "web.agent-proposals-copy.proposalsCopy.emptyBodyV2":
+    "When an agent or integration proposes a change you could make yourself, it waits here and in your Inbox.",
   "web.agent-proposals-copy.proposalsCopy.queueFailed":
     "Couldn’t load proposals",
   "web.agent-proposals-copy.proposalsCopy.tryAgain": "Try again",
@@ -1601,6 +1634,8 @@ export const web = {
   "web.audit-copy.auditCopy.filterSentence.person":
     "{name} hasn’t made changes",
   "web.audit-copy.auditCopy.filterSentence.anyone": "No one has made changes",
+  "web.audit-copy.auditCopy.filterSentence.noProgram":
+    "No {source} has changed anything at {site}",
   "web.audit-copy.auditCopy.filterSentence.noSource":
     "No {sources} has made changes at {site}",
   "web.audit-copy.auditCopy.filterSentence.kind": " to {toLowerCase}",
@@ -1610,6 +1645,7 @@ export const web = {
   "web.audit-copy.auditCopy.filterSentence.when.week": " in the last 7 days",
   "web.audit-copy.auditCopy.filterSentence.when.month": " in the last 30 days",
   "web.audit-copy.auditCopy.activity": "Activity",
+  "web.audit-copy.auditCopy.proposedBy": "Proposed by",
   "web.audit-copy.auditCopy.activityCount": "Activity · {n}",
   "web.audit-copy.auditCopy.activityLabel": "Activity on {record}",
   "web.audit-copy.auditCopy.activityLoading": "Loading activity",

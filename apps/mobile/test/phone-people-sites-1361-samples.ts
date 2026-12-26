@@ -462,7 +462,7 @@ export const added = (
 /** People & roles' tab for agents, which may carry how many there are. */
 const agentsTab = (front: Drawn) =>
   said(front)
-    .find((line) => /^\[Agents( · \d+)?\]$/.test(line))
+    .find((line) => /^\[Agents & integrations( · \d+)?\]$/.test(line))
     ?.slice(1, -1) ?? "Agents";
 
 /** A button to press, the last of its name, words to type, or a pick to make. */
