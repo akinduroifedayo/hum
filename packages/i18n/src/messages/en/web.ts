@@ -10167,8 +10167,8 @@ export const web = {
     one: "On {n} imported record",
     other: "On {n} imported records",
   },
-  "web.import.undo.fix.mixed":
-    "Move or remove what depends on these assets and locations, then try again.",
+  "web.import.undo.fix.mixedUnchanged":
+    "Nothing has changed. Move or remove what depends on these assets and locations, then try again.",
   "web.import.undo.linked": {
     one: "{n} asset stays, because a Retired asset sits under it.",
     other: "{n} assets stay, because a Retired asset sits under them.",
@@ -10179,9 +10179,34 @@ export const web = {
     "Hum didn’t answer, so it may or may not be undone. Try again: it can’t be undone twice.",
   "web.import.undo.checkFailed":
     "Hum couldn’t check what depends on {name}. Nothing has changed.",
-  "web.import.undo.unavailable":
-    "{name} refreshed records, and Hum can’t put those back yet. Nothing has changed.",
+  "web.import.undo.afterRestore":
+    "Hum was restored from an export since {name}, so this import can’t be undone.",
+  "web.import.undo.restore": {
+    one: "{n} refreshed record goes back to its old values.",
+    other: "{n} refreshed records go back to their old values.",
+  },
+  "web.import.undo.restored": {
+    one: "{n} refreshed record went back to its old values.",
+    other: "{n} refreshed records went back to their old values.",
+  },
+  "web.import.undo.leaveEdited": {
+    one: "{n} refreshed record stays as it is because it changed in Hum since the import.",
+    other:
+      "{n} refreshed records stay as they are because they changed in Hum since the import.",
+  },
+  "web.import.undo.leftEdited": {
+    one: "{n} refreshed record stayed as it was because it changed in Hum after the import.",
+    other:
+      "{n} refreshed records stayed as they were because they changed in Hum after the import.",
+  },
+  "web.import.undo.hiddenRetired":
+    "Retired assets and the records kept with them are hidden from everyday lists.",
+  "web.import.undo.removed": {
+    one: "Hum removed {n} record the import added.",
+    other: "Hum removed {n} records the import added.",
+  },
   "web.import.undo.blocked": "{name} can’t be undone",
+  "web.import.undo.depends": "These records depend on the import.",
   "web.import.undo.blockedIntro": "These were made since and depend on it.",
   "web.import.undo.on.location": {
     one: "On {n} imported location",
