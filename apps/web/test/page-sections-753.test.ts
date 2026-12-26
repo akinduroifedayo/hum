@@ -37,6 +37,7 @@ test("site settings and People & roles stay under Manage", () => {
     "mail-service",
     "notification-defaults",
     "delivery-log",
+    "import",
   ] as const) {
     assert.equal(pageSection[page], "manage", page);
   }

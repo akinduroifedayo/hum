@@ -55,6 +55,10 @@ export function stampState(stamp: Stamp): Record<string, unknown> {
   return { [KEY]: stamp };
 }
 
+/** Whether any sign-in of Hum's stamped this entry, this one or an earlier. */
+export const everStamped = (state: unknown): boolean =>
+  isObject(state) && KEY in state;
+
 const isText = (v: unknown): v is string => typeof v === "string";
 const isNumber = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);

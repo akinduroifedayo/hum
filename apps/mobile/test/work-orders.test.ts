@@ -22,6 +22,12 @@ import { partsApi } from "../src/parts/api.ts";
 import { sheetLayout } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
+  estimateSource,
+  sameEstimateEditor,
+  suggestionLines,
+  typedEstimate,
+} from "../src/work-orders/estimated-cost.ts";
+import {
   activityNote,
   barCodeOf,
   changePriorityOf,
@@ -206,7 +212,7 @@ const input = {
 };
 
 describe("work orders on the phone (#155)", () => {
-  it("makes one with no signal: Approved, no code yet, saved on device, with its created date", () => {
+  it("makes one with no signal: To plan, no code yet, saved on device, with its created date", () => {
     const store = phone();
     const made = createWorkOrder(store, SITE, input);
     assert.ok(made.ok);
@@ -542,7 +548,7 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
     assert.deepEqual(
       rows.map((s) => [s.label, s.state, s.offline]),
       [
-        ["Approved", "done", false],
+        ["To plan", "done", false],
         ["Planned", "done", false],
         ["Scheduled", "done", false],
         ["In progress", "current", true],
@@ -1333,4 +1339,148 @@ it("reloads due count bins only for the cached site after reopening the store", 
   store.applyPull({ sites: [], pages: [] });
   assert.equal(client().cachedStockCounts?.(SITE), null);
   store.close();
+});
+
+describe("estimated cost on phones (#1515)", () => {
+  it("distinguishes no amount, zero and exact cents in either decimal style", () => {
+    assert.equal(typedEstimate(" "), null);
+    assert.equal(typedEstimate("0"), 0);
+    assert.equal(typedEstimate(",09"), 0.09);
+    assert.equal(typedEstimate(" 438,27 "), 438.27);
+    assert.equal(typedEstimate("9999999999.99"), 9999999999.99);
+    for (const text of [
+      "1,234.56",
+      "-1",
+      "1e2",
+      "1.001",
+      "10000000000",
+      "NaN",
+      ".",
+    ])
+      assert.equal(typedEstimate(text), undefined);
+  });
+
+  it("keeps the typed amount and base through a restart and a newer pull", () => {
+    let store = phone(() => true);
+    pullAgain(store, 2, {
+      estimated_cost: 19.33,
+      field_versions: { estimated_cost: 2 },
+    });
+    const read = () => workOrdersOf(store, SITE, ME, []).orders[0];
+    assert.equal(
+      editWorkOrder(store, PULLED, { estimated_cost: 0.009 }).ok,
+      false,
+    );
+    assert.ok(editWorkOrder(store, PULLED, { estimated_cost: 0 }).ok);
+    assert.equal(read()?.estimated_cost, 0);
+    assert.equal(read()?.sync, "saved_on_device");
+    store.close();
+    store = DeviceStore.open(
+      nodeSqliteDriver(path.join(dirs.at(-1) ?? "", "phone.sqlite")),
+    );
+    assert.equal(read()?.estimated_cost, 0);
+    pullAgain(store, 3, {
+      estimated_cost: 91.02,
+      field_versions: { estimated_cost: 3 },
+    });
+    assert.equal(read()?.estimated_cost, 0);
+    assert.equal(store.outbox().length, 1);
+    const sent = store.outbox()[0]?.change;
+    assert.deepEqual(sent?.fields, { estimated_cost: 0 });
+    assert.deepEqual(sent?.base, { estimated_cost: 2 });
+    assert.ok(sent?.made_offline);
+    store.close();
+  });
+
+  it("closes a draft when access ends, the person switches or another order opens", () => {
+    const source = estimateSource("https://hum.test", "sample", SITE);
+    const opened = { id: PULLED, source };
+    assert.ok(sameEstimateEditor(opened, PULLED, source));
+    assert.ok(!sameEstimateEditor(opened, PULLED, undefined));
+    assert.ok(
+      !sameEstimateEditor(
+        opened,
+        PULLED,
+        estimateSource("https://hum.test", "other", SITE),
+      ),
+    );
+    assert.ok(!sameEstimateEditor(opened, "another", source));
+  });
+
+  it("refreshes the total and time, keeps both without signal and clears them on refusal", async (t) => {
+    let now = 1000;
+    t.mock.method(Date, "now", () => now);
+    const first = { amount: 14.01, reserved_parts: 2, unpriced_parts: 0 };
+    const second = { ...first, amount: 23.19 };
+    const replies = [
+      Response.json(first),
+      Response.json(second),
+      null,
+      Response.json({ error: "role_refused" }, { status: 403 }),
+    ];
+    const source = estimateSource("https://hum.test", "sample", SITE, {
+      fetch: async () => {
+        const reply = replies.shift();
+        if (!reply) throw new TypeError("offline");
+        return reply;
+      },
+    });
+    const refresh = () => source.load(PULLED, new AbortController().signal);
+    await refresh();
+    assert.deepEqual(source.read(PULLED), { value: first, at: 1000 });
+    now = 2000;
+    await refresh();
+    assert.deepEqual(source.read(PULLED), { value: second, at: 2000 });
+    now = 3000;
+    // The phone can lose signal before Hum's own check notices.
+    assert.deepEqual(await refresh(), { value: second, at: 2000, kept: true });
+    assert.deepEqual(source.read(PULLED), { value: second, at: 2000 });
+    assert.equal(await refresh(), null);
+    assert.equal(source.read(PULLED), null);
+  });
+
+  it("offers Hum’s total only by choice, with labour hours separate and missing prices called out", async () => {
+    const plan = { estimated_hours: 2.5, planned_headcount: 4 };
+    const value = { amount: 14.01, reserved_parts: 3, unpriced_parts: 1 };
+    const api = estimateSource("https://hum.test", "sample", SITE, {
+      fetch: async (url) => {
+        assert.equal(
+          url,
+          `https://hum.test/api/work-orders/${PULLED}/estimated-cost-suggestion`,
+        );
+        return Response.json({
+          ...value,
+          labour_rate: 37,
+          labour_cost: 370,
+          unit_price: 7,
+        });
+      },
+    });
+    assert.equal(api.read(PULLED), null);
+    await api.load(PULLED, new AbortController().signal);
+    assert.deepEqual(api.read(PULLED)?.value, value);
+    assert.equal(api.read("another"), null);
+    const offered = suggestionLines(value, "EUR", plan);
+    assert.equal(offered.use, "14.01");
+    assert.match(
+      offered.lines.join(" "),
+      /€14\.01.*10 h.*1 reserved part has no price/,
+    );
+    assert.equal(
+      suggestionLines(
+        { ...value, amount: null, unpriced_parts: 3 },
+        "EUR",
+        plan,
+      ).use,
+      null,
+    );
+    assert.deepEqual(
+      suggestionLines(
+        { amount: null, reserved_parts: 0, unpriced_parts: 0 },
+        "EUR",
+        plan,
+      ),
+      { lines: ["No parts reserved yet"], use: null },
+    );
+  });
 });

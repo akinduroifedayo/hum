@@ -10,6 +10,7 @@ import {
   ZipWriter,
 } from "@zip.js/zip.js";
 import { writePackage } from "../src/full-export-build.ts";
+import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 export const server = { version: "v1.10.0", migrations: [] as string[] };
@@ -171,32 +172,10 @@ export async function fixture(
       }
     });
     await seed?.(h.pool, admin, site_id, local);
-    const db = await h.pool.connect();
-    try {
-      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const applied = await db.query<{ name: string }>(
-        "SELECT name FROM schema_migration",
-      );
-      server.migrations = applied.rows.map((row) => row.name);
-      const chunks: Uint8Array[] = [];
-      await writePackage(
-        {
-          db,
-          snapshotAt: new Date(),
-          madeBy: admin,
-          humVersion: "1.9",
-          async progress() {},
-        },
-        new WritableStream({
-          write(b) {
-            chunks.push(b);
-          },
-        }),
-      );
-      await writeFile(path, Buffer.concat(chunks));
-    } finally {
-      db.release(true);
-    }
+    server.migrations = (
+      await h.pool.query<{ name: string }>("SELECT name FROM schema_migration")
+    ).rows.map((r) => r.name);
+    await writeArchive(h.pool, admin, path);
   } finally {
     await h.close();
   }
@@ -249,4 +228,44 @@ export function replace(
   assert.ok(f);
   f.bytes = data.length;
   f.sha256 = sha256(data);
+}
+
+async function writeArchive(
+  pool: import("pg").Pool,
+  admin: string,
+  path: string,
+) {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const chunks: Uint8Array[] = [];
+    await writePackage(
+      {
+        db,
+        snapshotAt: new Date(),
+        madeBy: admin,
+        humVersion: "1.9",
+        async progress() {},
+      },
+      new WritableStream({
+        write(b) {
+          chunks.push(b);
+        },
+      }),
+    );
+    await writeFile(path, Buffer.concat(chunks));
+  } finally {
+    db.release(true);
+  }
+}
+
+export async function exported(
+  pool: import("pg").Pool,
+  admin: string,
+  path: string,
+) {
+  await writeArchive(pool, admin, path);
+  const check = await checkRestore(path, server, limits);
+  assert.ok(check.ok);
+  return check;
 }

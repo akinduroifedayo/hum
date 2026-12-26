@@ -341,7 +341,7 @@ describe("a database from before #1464", () => {
       await updateRecord(tx, "site", site, { name: "Plant A" });
     });
     await withActor(older, bot, async (tx) => {
-      await setAuditContext(tx, { source: "import" });
+      await tx.client.query("SELECT set_config('hum.source', 'import', true)");
       await updateRecord(tx, "site", site, { name: "Plant B" });
     });
     const read = async () =>

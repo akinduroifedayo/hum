@@ -123,6 +123,8 @@ export interface RouteGate {
   ): void;
   /** The same gate, refusing a call made with an agent's key before any rule. */
   forbidAgents(): RouteGate;
+  /** The same gate for records a key reads: it refuses only an agent's writes before any rule. */
+  forbidAgentWrites(): RouteGate;
 }
 
 /** What the gate verified for this request, kept so a handler asks nothing again. */
@@ -303,7 +305,7 @@ export function createRouteGate(
     await next();
   };
 
-  function gate(forbidAgents: boolean): RouteGate {
+  function gate(refusesAgents: "never" | "writes" | "always"): RouteGate {
     function add(
       method: Method,
       path: string,
@@ -315,7 +317,11 @@ export function createRouteGate(
     ) {
       const route = `${method} ${path}` as GatedRoute;
       typed.add(route);
-      if (forbidAgents) agentFree.add(route);
+      if (
+        refusesAgents === "always" ||
+        (refusesAgents === "writes" && method !== "GET")
+      )
+        agentFree.add(route);
       app.on(method, path, async (c) => {
         const permit = await admit(c, route);
         if (permit instanceof Response) return permit;
@@ -369,9 +375,10 @@ export function createRouteGate(
       patch: verb("PATCH"),
       delete: verb("DELETE"),
       on,
-      forbidAgents: () => gate(true),
+      forbidAgents: () => gate("always"),
+      forbidAgentWrites: () => gate("writes"),
     } as unknown as RouteGate;
   }
 
-  return { middleware, routes: gate(false) };
+  return { middleware, routes: gate("never") };
 }

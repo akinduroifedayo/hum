@@ -89,6 +89,24 @@ export function emailLink(search: string): EmailLink | null {
     : null;
 }
 
+/** A work order's address (#1470). Ids only: it opens through the usual read and grants nothing. */
+export interface WorkOrderLink {
+  id: string;
+  siteId: string;
+}
+
+export const workOrderAddress = (siteId: string, id: string): string =>
+  `/?work-order=${id}&site=${siteId}`;
+
+export function workOrderLink(search: string): WorkOrderLink | null {
+  const query = new URLSearchParams(search);
+  const id = query.get("work-order") ?? "";
+  const site = query.get("site") ?? "";
+  return UUID.test(id) && UUID.test(site)
+    ? { id: id.toLowerCase(), siteId: site.toLowerCase() }
+    : null;
+}
+
 export type LinkFailure = api.Failure<LinkError>;
 
 export type LinkResult<T> = api.Result<T, LinkError>;

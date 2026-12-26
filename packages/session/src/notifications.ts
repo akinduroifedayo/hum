@@ -40,6 +40,7 @@ export type NotificationRecord =
 
 export type NotificationEventRecord =
   | NotificationRecord
+  | "location"
   | "home_default"
   | "part_stock_alert"
   | "part_transfer_site"
@@ -655,6 +656,67 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "raiser" },
     what: "session.notifications.what.reportExportFailed",
+  },
+  /**
+   * #1463, Event rules 2: a record made, moved or changed by any writer. The
+   * database raises these from the audit trail (migration 0164). A moved
+   * status is in the event's `changes`, before and after.
+   */
+  work_order_created: {
+    record: "work_order",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.workOrderCreated",
+  },
+  work_order_status_moved: {
+    record: "work_order",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.workOrderStatusMoved",
+  },
+  asset_created: {
+    record: "asset",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.assetCreated",
+  },
+  asset_changed: {
+    record: "asset",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.assetChanged",
+  },
+  location_created: {
+    record: "location",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.locationCreated",
+  },
+  location_changed: {
+    record: "location",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.locationChanged",
+  },
+  pm_created: {
+    record: "pm",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.pmCreated",
+  },
+  pm_changed: {
+    record: "pm",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.pmChanged",
   },
 } as const satisfies Record<string, NotificationEvent>;
 

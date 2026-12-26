@@ -58,7 +58,7 @@ const COUNTS_AFTER: Readonly<Record<string, string>> = {
 };
 
 /** A recording's waveform is one picture, not a list. */
-const WHOLE: ReadonlySet<string> = new Set([
+export const WHOLE: ReadonlySet<string> = new Set([
   // i18n-ignore: a route
   "/api/media/:id/peaks",
 ]);

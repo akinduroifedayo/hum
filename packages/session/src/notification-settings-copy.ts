@@ -145,6 +145,14 @@ const eventLabels: Record<NotificationKind, string> = {
   report_failed: t("session.notifications.what.reportFailed"),
   report_export_ready: t("session.notifications.what.reportExportReady"),
   report_export_failed: t("session.notifications.what.reportExportFailed"),
+  work_order_created: t("session.notifications.what.workOrderCreated"),
+  work_order_status_moved: t("session.notifications.what.workOrderStatusMoved"),
+  asset_created: t("session.notifications.what.assetCreated"),
+  asset_changed: t("session.notifications.what.assetChanged"),
+  location_created: t("session.notifications.what.locationCreated"),
+  location_changed: t("session.notifications.what.locationChanged"),
+  pm_created: t("session.notifications.what.pmCreated"),
+  pm_changed: t("session.notifications.what.pmChanged"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

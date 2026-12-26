@@ -33,6 +33,9 @@ export function askedStatuses(
 
 type Answer = Record<string, unknown>;
 
+const renamed = (value: unknown): unknown =>
+  value === STORED ? KEY_TO_PLAN : value;
+
 const rename = (record: unknown, ...fields: string[]): void => {
   if (!isObject(record)) return;
   for (const field of fields)
@@ -88,6 +91,25 @@ const SYNCED: Readonly<Record<string, (row: unknown) => void>> = {
   sync_conflict: conflictRow,
 };
 
+/** A Backlog chart grouped by status names each group by it: as `key`, or in a pivot row's `path`. */
+function groupKeys(value: unknown): void {
+  if (Array.isArray(value)) for (const item of value) groupKeys(item);
+  if (!isObject(value)) return;
+  rename(value, "key");
+  if (Array.isArray(value.path)) value.path = value.path.map(renamed);
+  for (const inner of Object.values(value)) groupKeys(inner);
+}
+
+/** A combined record's status filter names stored statuses; any other field's values are its own. */
+function reportSettings(report: unknown): void {
+  each(inField(inField(report, "definition"), "combined"), (combined) =>
+    each(inField(combined.report, "filters"), (filter) => {
+      if (filter.field === "work_order.status" && Array.isArray(filter.is))
+        filter.is = filter.is.map(renamed);
+    }),
+  );
+}
+
 const proposal = (view: unknown): void => {
   const record = inField(view, "record");
   if (inField(record, "target") === "work_order") rename(record, "status");
@@ -117,6 +139,13 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
   "/api/sites/:siteId/routes/:id": (body) =>
     rename(body.open_work_order, "status"),
   "/api/sites/:siteId/conflicts": conflicts,
+  "/api/sites/:siteId/reports": (body) => each(body.reports, reportSettings),
+  "/api/sites/:siteId/reports/:id": reportSettings,
+  "/api/sites/:siteId/reports/:id/numbers": (body) =>
+    each(body.results, ({ measure, figures, previous }) => {
+      if (measure === "backlog_count" || measure === "backlog_hours")
+        groupKeys([figures, previous]);
+    }),
   "/api/agent-proposals/:id": (body) => proposal(body.proposal),
   "/api/work-orders/:id/agent-proposals": proposals,
   "/api/assets/:id/agent-proposals": proposals,
@@ -139,7 +168,7 @@ export async function keyAnswer(
   if (!change || !answer.ok) return answer;
   const body: unknown = await answer.json();
   if (isObject(body)) change(body);
-  const renamed = new Response(JSON.stringify(body), answer);
-  renamed.headers.delete("content-length");
-  return renamed;
+  const forKey = new Response(JSON.stringify(body), answer);
+  forKey.headers.delete("content-length");
+  return forKey;
 }

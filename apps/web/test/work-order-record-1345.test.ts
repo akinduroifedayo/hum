@@ -42,6 +42,7 @@ const all: readonly RecordSection[] = [
   "parts",
   "plan",
   "problem",
+  "similar",
   "time",
 ];
 const order = (
@@ -53,10 +54,11 @@ const order = (
 describe("The record's order", () => {
   it("starts a job that isn't started with the problem and its checks", () => {
     for (const status of ["approved", "planned", "scheduled"] as const)
-      assert.deepEqual(order(status, 2).slice(0, 5), [
+      assert.deepEqual(order(status, 2).slice(0, 6), [
         "problem",
         "checks",
         "machine",
+        "similar",
         "checklist",
         "parts",
       ]);

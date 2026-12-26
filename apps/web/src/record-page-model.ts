@@ -375,6 +375,7 @@ export type RecordSection =
   | "checks"
   | "nextStep"
   | "machine"
+  | "similar"
   | "checklist"
   | "parts"
   | "details"
@@ -399,8 +400,9 @@ export function recordSectionsOf({
   checks: number;
   unmet: number;
 }): readonly RecordSection[] {
-  if (closing) return ["closeOut", "checklist", "machine", "details"];
-  const work = ["machine", "checklist", "parts", "details"] as const;
+  if (closing)
+    return ["closeOut", "checklist", "machine", "similar", "details"];
+  const work = ["machine", "similar", "checklist", "parts", "details"] as const;
   const rest = ["plan", "bin", "time"] as const;
   const end = ["documents", "media"] as const;
   if (status === "complete" || status === "closed")

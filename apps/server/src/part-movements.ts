@@ -658,7 +658,7 @@ export async function partRechargeTarget(
   const asset = target.asset
     ? (
         await db.query<{ location_id: string }>(
-          "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL AND state <> 'retired' FOR SHARE",
+          "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL AND undone_at IS NULL AND state <> 'retired' FOR SHARE",
           [target.asset, site],
         )
       ).rows[0]

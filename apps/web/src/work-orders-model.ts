@@ -56,6 +56,7 @@ import {
   siteWorkers,
   type TargetFinish,
   targetText,
+  validEstimatedCost,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderDraft,
@@ -1194,4 +1195,13 @@ export function backIntroOf(
       ? dayAndShift(order, shifts)
       : null;
   return when ? words.backIntroScheduled(when) : words.backIntro;
+}
+
+/** The typed amount: null when blank, undefined when it isn't an amount. */
+export function typedCost(text: string): number | null | undefined {
+  const typed = text.trim();
+  if (typed === "") return null;
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(typed)) return undefined;
+  const amount = Number(typed);
+  return validEstimatedCost(amount) ? amount : undefined;
 }

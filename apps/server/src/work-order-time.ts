@@ -365,10 +365,14 @@ export async function applyHoldCommand(
     const changed = await tx.client.query(
       `SELECT 1 FROM work_order w, work_order_hold h
        WHERE w.id = $1 AND h.id = $2
-         AND (w.sync_txid <> h.sync_txid OR EXISTS (
+         AND ((w.sync_txid, hum_sync_era(w.sync_seq))
+                <> (h.sync_txid, hum_sync_era(h.sync_seq))
+              OR EXISTS (
            SELECT 1 FROM work_order_time t
            WHERE t.work_order_id = w.id AND t.kind IN ('start', 'stop')
-             AND t.sync_txid <> h.sync_txid AND t.created_at >= h.created_at))`,
+             AND (t.sync_txid, hum_sync_era(t.sync_seq))
+                   <> (h.sync_txid, hum_sync_era(h.sync_seq))
+             AND t.created_at >= h.created_at))`,
       [id, open.id],
     );
     if ((changed.rowCount ?? 0) > 0)

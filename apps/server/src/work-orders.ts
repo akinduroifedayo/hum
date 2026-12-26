@@ -69,6 +69,7 @@ import {
   readinessOf,
   readinessStored,
   readPlanChanges,
+  type SimilarFix,
   type TimeEntryInput,
   type Urgency,
   unscheduled,
@@ -149,6 +150,7 @@ import {
   type ScheduleService,
   shiftsOf,
 } from "./schedule.ts";
+import { readSimilarFixes } from "./similar-fixes.ts";
 import {
   breakInWorkOrderIds,
   createWeekLockService,
@@ -183,6 +185,10 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  similarFixes(
+    personId: string,
+    id: string,
+  ): Promise<{ fixes: SimilarFix[] } | WorkOrderError>;
   estimatedCostSuggestion(
     personId: string,
     id: string,
@@ -1291,7 +1297,9 @@ export function createWorkOrdersService({
          SELECT jsonb_build_object('priority', event.to_priority, 'reason', event.reason)
          FROM work_order_event event
          WHERE event.work_order_id = made.record_id
-           AND event.sync_txid = made.sync_txid AND event.kind = 'priority_changed'
+           AND event.sync_txid = made.sync_txid
+           AND hum_sync_era(event.sync_seq) = hum_sync_era(made.sync_seq)
+           AND event.kind = 'priority_changed'
        ) AS override
        FROM audit_entry made
        WHERE made.table_name = 'work_order' AND made.record_id = $1 AND made.action = 'create'`,
@@ -1433,6 +1441,18 @@ export function createWorkOrdersService({
           return { error: "priority_setting_changed" };
         throw err;
       }
+    },
+
+    async similarFixes(personId, id) {
+      const visible = await visibleOrder(personId, id);
+      if (!visible) return { error: "not_found" };
+      const guest = visible.held.guest === true;
+      return {
+        fixes: await readSimilarFixes(pool, personId, id, {
+          guest,
+          now: now(),
+        }),
+      };
     },
 
     async estimatedCostSuggestion(personId, id) {
@@ -1874,7 +1894,8 @@ export function createWorkOrdersService({
     async forAsset(personId, assetId) {
       const res = await pool.query<{ site_id: string }>(
         `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
+           AND ${siteVisibleTo("$1")}`,
         [personId, assetId],
       );
       const site = res.rows[0]?.site_id;
@@ -1882,10 +1903,11 @@ export function createWorkOrdersService({
       if (!site || !held) return { error: "not_found" };
       const below = await pool.query<{ id: string }>(
         `WITH RECURSIVE below AS (
-           SELECT a.id FROM asset a WHERE a.parent_id = $1 AND a.deleted_at IS NULL
+           SELECT a.id FROM asset a
+           WHERE a.parent_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
            UNION ALL
            SELECT a.id FROM asset a JOIN below ON a.parent_id = below.id
-           WHERE a.deleted_at IS NULL)
+           WHERE a.deleted_at IS NULL AND a.undone_at IS NULL)
          SELECT id FROM below`,
         [assetId],
       );

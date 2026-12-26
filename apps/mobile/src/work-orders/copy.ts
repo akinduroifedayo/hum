@@ -49,7 +49,7 @@ export const workOrderCopy = {
   noCodeYet: t("mobile.work-orders.copy.workOrderCopy.noCodeYet"),
   noOpenTitle: t("mobile.work-orders.copy.workOrderCopy.noOpenTitle"),
   noOpenBody: (site: string) =>
-    t("mobile.work-orders.copy.workOrderCopy.noOpenBody", { site }),
+    t("mobile.work-orders.copy.workOrderCopy.noOpenBodyToPlan", { site }),
   noClosedTitle: t("mobile.work-orders.copy.workOrderCopy.noClosedTitle"),
   noClosedBody: t("mobile.work-orders.copy.workOrderCopy.noClosedBody"),
   noMatches: (query: string) =>
@@ -66,7 +66,7 @@ export const workOrderCopy = {
     t("mobile.work-orders.copy.workOrderCopy.followUpOf", { code, title }),
   followUpAsset: (code: string) =>
     t("mobile.work-orders.copy.workOrderCopy.followUpAsset", { code }),
-  followUpLinks: t("mobile.work-orders.copy.workOrderCopy.followUpLinks"),
+  followUpLinks: t("mobile.work-orders.copy.workOrderCopy.followUpLinksToPlan"),
 
   status: t("mobile.work-orders.copy.workOrderCopy.status"),
   since: (when: string) =>
@@ -340,7 +340,7 @@ export const workOrderCopy = {
   alreadyPast: t("mobile.work-orders.copy.workOrderCopy.alreadyPast"),
   priorityToast: (code: string, n: number) =>
     t("mobile.work-orders.copy.workOrderCopy.priorityToast", { code, n }),
-  formFooter: t("mobile.work-orders.copy.workOrderCopy.formFooter"),
+  formFooter: t("mobile.work-orders.copy.workOrderCopy.formFooterToPlan"),
   editFooter: t("mobile.work-orders.copy.workOrderCopy.editFooter"),
   createdToast: t("mobile.work-orders.copy.workOrderCopy.createdToast"),
   savedToast: (code: string) =>

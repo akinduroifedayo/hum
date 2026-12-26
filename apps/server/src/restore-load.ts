@@ -109,20 +109,30 @@ export async function loadRestore({
     const epoch = randomUUID();
     await progress("load");
     const records = await loadContent(c, check, epoch, person, checkpoint);
+    const { sync, audit } = await resetSequences(c);
     await progress("migrate");
     await staged.forward();
     await progress("validate");
     await validateLoaded(c, organisation.id, person);
     await settle(c, person, admin.passwordHash);
-    const { sync, audit } = await resetSequences(c);
+    await resetSequences(c);
     await progress("finish");
     await c.query(
       "SELECT set_config('hum.actor',$1,true),set_config('hum.actor_role','Admin',true),set_config('hum.actor_company_role','true',true)",
       [person],
     );
+    // The marker closes the exported era. A local xid can already occur in
+    // it, including on forward migration writes. Postgres never issues xid 0.
+    insist(
+      !(
+        await c.query(
+          "SELECT FROM audit_entry WHERE sync_txid='0'::xid8 AND sync_seq>coalesce((SELECT max(last_seq) FROM sync_era),0) LIMIT 1",
+        )
+      ).rowCount,
+    );
     await c.query(
-      `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,created_at,created_by)
-      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),clock_timestamp(),$5)`,
+      `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,sync_txid,created_at,created_by)
+      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),'0'::xid8,clock_timestamp(),$5)`,
       [organisation.id, restoreId, made_at, hum.version, person],
     );
     await c.query(
@@ -133,9 +143,21 @@ export async function loadRestore({
     await beforeCommit?.(c);
     checkpoint();
     await staged.compare();
-    insist(
-      (await c.query("UPDATE sync_epoch SET id=$1", [epoch])).rowCount === 1,
-    );
+    try {
+      insist(
+        (await c.query("UPDATE sync_epoch SET id=$1", [epoch])).rowCount === 1,
+      );
+    } catch (error) {
+      // Only 0178's refusal at the final rotation is retryable.
+      if (
+        error instanceof pg.DatabaseError &&
+        error.code === "P0001" &&
+        error.message ===
+          "Another connection is writing to this database. Stop Hum, then set the new sync identity again"
+      )
+        throw new LoadRefusal({ kind: "busy" });
+      throw error;
+    }
     checkpoint();
     committing = true;
     const commit = await c.query("COMMIT");

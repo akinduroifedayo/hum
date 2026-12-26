@@ -1043,7 +1043,7 @@ export function PartRecordModal({
   return (
     <Modal
       {...modal}
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >

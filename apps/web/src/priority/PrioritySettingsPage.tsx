@@ -274,10 +274,12 @@ export function PrioritySettingsPage({
       count={null}
       notify={notify}
       onPurchasing={navigate(nav.onPurchasing)}
+      onApprovalRules={navigate(nav.onApprovalRules)}
       onSites={navigate(nav.onSites)}
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
+      onFullExport={navigate(nav.onFullExport)}
       onAi={navigate(nav.onAi)}
       onHoldReasons={navigate(nav.onHoldReasons)}
       onCloseOut={navigate(nav.onCloseOut)}

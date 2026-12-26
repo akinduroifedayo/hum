@@ -306,6 +306,7 @@ const RECORD_TARGETS: {
   work_order: (row) => ({ kind: "work_order", id: row.record_id }),
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
+  location: () => ({ kind: "notifications" }),
   // A flag raised waits in Flags to handle; my handled flag is in Your flags.
   equipment_flag: (row) => ({
     kind: "equipment_flag",

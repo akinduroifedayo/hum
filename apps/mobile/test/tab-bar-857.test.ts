@@ -171,7 +171,7 @@ describe("iOS tab cells size to their label (#857)", () => {
   const spread = (ns: number[]) => Math.max(...ns) - Math.min(...ns);
   // The layout snaps each cell's edges and each label's width to a 3×
   // screen's pixels; equal cells would miss this by about 20pt.
-  const snapped = 1.01;
+  const snapped = 4 / 3 + 0.01;
 
   it("gives each cell its label plus an equal share, never under 44pt", () => {
     for (const who of [...roles.map((r) => staff(r)), viewerRequester])

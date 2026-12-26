@@ -593,10 +593,14 @@ test("an import tells nobody; a change pushed from a phone that was offline tell
     assert.ok(!("error" in done), JSON.stringify(done));
   });
   const events = await s.h.pool.query(
-    "SELECT 1 FROM hum_event WHERE record_id = $1",
+    "SELECT kind FROM hum_event WHERE record_id = $1",
     [imported.id],
   );
-  assert.equal(events.rowCount, 0, "rule 12: no event at all");
+  assert.deepEqual(
+    events.rows,
+    [{ kind: "work_order_created" }],
+    "rule 12: the import adds no event at all",
+  );
   assert.deepEqual(await s.dispatch(), []);
   assert.equal((await s.rows("dana")).length, 0);
 
@@ -1023,13 +1027,14 @@ test("notifications and events past 90 days are removed by the server's own logi
                              last_event_at = now() - interval '91 days'`,
   );
   await s.h.pool.query(
-    "UPDATE hum_event SET created_at = now() - interval '91 days'",
+    "UPDATE hum_event SET created_at = now() - interval '91 days' WHERE record_id = $1",
+    [order.id],
   );
   const order2 = await s.createOrder("Grease bearings on mixer X-5");
   await s.plan(order2.id, { lead_id: s.id("dana") });
   await s.dispatch();
   const removed = await pruneNotifications(s.h.appPool);
-  assert.deepEqual(removed, { notifications: 1, events: 1 });
+  assert.deepEqual(removed, { notifications: 1, events: 2 });
   const left = await s.rows("dana");
   assert.deepEqual(
     left.map((r) => r.record_id),

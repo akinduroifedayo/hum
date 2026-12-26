@@ -3,6 +3,7 @@ import {
   type ActivityPlace,
   type ActivityReturn,
   entryShows,
+  everStamped,
   leaveStep,
   movedOn,
   openStamps,
@@ -21,6 +22,13 @@ import {
   STOPS,
 } from "../activity-return-dom.ts";
 import { createTraversal } from "../activity-traversal.ts";
+import { workOrderLink } from "../links.ts";
+import {
+  addressedOrder,
+  clearAddress,
+  followAddress,
+  setAddress,
+} from "../order-address.ts";
 import type { RequestWayIn } from "../request-ways-in-model.ts";
 
 // Going back (web, #768): the tab's history for a request opened from work
@@ -43,7 +51,7 @@ interface TabNavigation {
  * rather than by a distance. Without it Hum stamps nothing and Back and
  * Forward stay the browser's own.
  */
-const tabNavigation = () =>
+export const tabNavigation = () =>
   (window as { navigation?: TabNavigation }).navigation ?? null;
 
 export interface ActivityHistory {
@@ -52,7 +60,12 @@ export interface ActivityHistory {
   returned: (id: number) => void;
   /** A request opened from Activity: the source entry keeps `place`, one entry is added. */
   opened: (way: RequestWayIn, place: ActivityPlace | undefined) => void;
-  openedScreens: (source: string, destination: string) => boolean;
+  /** `orders` are the two addresses when a link to a work order was followed. */
+  openedScreens: (
+    source: string,
+    destination: string,
+    orders?: { source: string; destination: string },
+  ) => boolean;
   /** The crumb or S5 `Back` on a request this history opened: traverse to its source. */
   back: () => boolean;
 }
@@ -81,6 +94,8 @@ export function useActivityHistory(shell: {
   shows: string;
   /** A move of Hum's is still opening its record (a work order, an asset). */
   settling: boolean;
+  /** The address of the work order on screen, or null. */
+  order: string | null;
 }): ActivityHistory {
   const latest = useRef(shell);
   latest.current = shell;
@@ -193,12 +208,76 @@ export function useActivityHistory(shell: {
       if (was >= idx) visits.current.delete(was);
   }, [nav, shows, settling]);
 
+  // The address the tab is on while its work order is still opening.
+  const opening = useRef(addressedOrder());
+  /** A stamp's `idx` plus this is its entry's place in the tab. */
+  const shift = useRef(0);
+  /** Stamps the entry the tab is on, which no stamp of this sign-in marks. */
+  const adopt = useCallback((shows: string) => {
+    const at = tabNavigation()?.currentEntry;
+    if (!at) return null;
+    const { siteId } = latest.current;
+    const idx = at.index - shift.current;
+    const stamp = screenStamp(idx, token.current, siteId, shows);
+    setAddress(addressedOrder() ?? undefined, stampState(stamp));
+    return stamp;
+  }, []);
+
+  // After the effect above, whose new entry starts with the address it left.
+  const { order } = shell;
   useEffect(() => {
-    const onPop = (event: PopStateEvent) =>
+    const address = addressedOrder();
+    if (address !== null && address !== order && address === opening.current)
+      return;
+    opening.current = null;
+    clearAddress(order);
+    // Reloaded, or at another site: Back needs an entry to leave from.
+    if (nav.here || settling) return;
+    if (addressedOrder() === null && !everStamped(history.state)) return;
+    shift.current = 0;
+    const stamp = adopt(shows);
+    if (!stamp) return;
+    nav.moved(stamp);
+    armed.current = true;
+  }, [nav, adopt, order, shows, settling]);
+  useEffect(() => {
+    const on = readStamp(history.state, token.current, latest.current.siteId);
+    const at = tabNavigation()?.currentEntry;
+    if (on && at) shift.current = at.index - on.idx;
+  });
+
+  const closeAsk = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    /** A work order's entry with no stamp to leave from: opened by its address. */
+    const land = (id: string) => {
+      const go = () => latest.current.showScreen(`work_order:${id}`);
+      if (!latest.current.guarded()) return go();
+      closeAsk.current = latest.current.ask(go, () => {
+        opening.current = null;
+        setAddress(latest.current.order ?? "/");
+      });
+    };
+    const onPop = (event: PopStateEvent) => {
+      closeAsk.current?.();
+      closeAsk.current = null;
+      const address = addressedOrder();
+      opening.current = address === latest.current.order ? null : address;
+      const id = workOrderLink(window.location.search)?.id;
+      if (id && !nav.here) {
+        if (opening.current) land(id);
+        return;
+      }
+      if (id) {
+        const { siteId } = latest.current;
+        const on = readStamp(event.state, token.current, siteId);
+        nav.popped(on ?? adopt(`work_order:${id}`), true);
+        return;
+      }
       nav.popped(readStamp(event.state, token.current, latest.current.siteId));
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [nav]);
+  }, [nav, adopt]);
 
   // A pending return ends when the reader scrolls, points, touches or types,
   // except on Activity's own Try again, which resumes it.
@@ -256,15 +335,23 @@ export function useActivityHistory(shell: {
   );
 
   const openedScreens = useCallback(
-    (source: string, destination: string) => {
-      if (!tabNavigation()) return false;
+    (
+      source: string,
+      destination: string,
+      orders?: { source: string; destination: string },
+    ) => {
+      if (orders) opening.current = orders.destination;
+      if (!tabNavigation()) {
+        if (orders) followAddress(orders.source, orders.destination);
+        return false;
+      }
       const siteId = latest.current.siteId;
       const on = readStamp(history.state, token.current, siteId);
       const idx = on?.idx ?? nav.here?.idx ?? 0;
       const from = screenStamp(idx, token.current, siteId, source);
       const to = screenStamp(idx + 1, token.current, siteId, destination);
-      history.replaceState(stampState(from), "");
-      history.pushState(stampState(to), "");
+      history.replaceState(stampState(from), "", orders?.source);
+      history.pushState(stampState(to), "", orders?.destination);
       nav.moved(to);
       armed.current = false;
       for (const key of visits.current.keys())

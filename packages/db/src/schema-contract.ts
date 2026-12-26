@@ -11,6 +11,7 @@ import { MIGRATIONS_TABLE } from "./migrate.ts";
 export const EXEMPT_TABLES: ReadonlyArray<string> = [
   MIGRATIONS_TABLE,
   "sync_epoch",
+  "sync_era",
 ];
 
 /**

@@ -24,6 +24,7 @@ import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
+import { ImportTrayRow } from "../import/ImportTray.tsx";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { AgentsTrayRow } from "../people/AgentsTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
@@ -70,6 +71,8 @@ export interface SitesPageProps {
   /** Opens Settings › AI for the open site; absent when the person may not. */
   onAi?: () => void;
   onPurchasing?: () => void;
+  /** Opens Settings › Approval rules (#1476); absent when the person may not. */
+  onApprovalRules?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
   /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
@@ -104,6 +107,7 @@ export function SettingsTray({
   onAudit,
   onAi,
   onPurchasing,
+  onApprovalRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -118,6 +122,7 @@ export function SettingsTray({
     | "sites"
     | "audit"
     | "purchase-approval-settings"
+    | "approval-rules"
     | "ai"
     | "priority"
     | "hold-reasons"
@@ -125,6 +130,7 @@ export function SettingsTray({
     | "request-links"
     | "crews"
     | "mail-service"
+    | "import"
     | "full-export";
   organisation: string;
   siteName: string;
@@ -136,6 +142,8 @@ export function SettingsTray({
   onAudit?: () => void;
   onAi?: () => void;
   onPurchasing?: () => void;
+  /** Opens Settings › Approval rules (#1476); absent when the person may not. */
+  onApprovalRules?: () => void;
   onPriority?: () => void;
   onHoldReasons?: () => void;
   /** Opens Settings › Close-out (#162); absent when the person may not. */
@@ -171,6 +179,7 @@ export function SettingsTray({
       | "sites"
       | "audit"
       | "purchase-approval-settings"
+      | "approval-rules"
       | "ai"
       | "priority"
       | "hold-reasons"
@@ -335,6 +344,7 @@ export function SettingsTray({
           : null}
         {onAi ||
         onPurchasing ||
+        onApprovalRules ||
         onPriority ||
         onHoldReasons ||
         onCloseOut ||
@@ -384,6 +394,16 @@ export function SettingsTray({
                 {closeOutSettingsCopy.navLabel}
               </>,
               closeOutSettingsCopy.navHelper,
+            )
+          : null}
+        {onApprovalRules || current === "approval-rules"
+          ? item(
+              "approval-rules",
+              onApprovalRules,
+              <>
+                <Icon id="approval" size={iconSize.small} />
+                {t("web.approvalRules.title")}
+              </>,
             )
           : null}
         {onRequestLinks || current === "request-links"
@@ -437,6 +457,7 @@ export function SettingsTray({
               </>,
             )
           : null}
+        <ImportTrayRow current={current === "import"} />
         <MailServiceTrayRow current={current === "mail-service"} />
         {openProfile && (
           <>
@@ -610,6 +631,7 @@ export function SitesPage({
   onAudit,
   onAi,
   onPurchasing,
+  onApprovalRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -710,6 +732,7 @@ export function SitesPage({
       onAudit={onAudit}
       onAi={onAi}
       onPurchasing={onPurchasing}
+      onApprovalRules={onApprovalRules}
       onPriority={onPriority}
       onHoldReasons={onHoldReasons}
       onCloseOut={onCloseOut}

@@ -217,7 +217,16 @@ export function useWorkOrders({
       setDetails((was) =>
         was[id] ? was : { ...was, [id]: { kind: "loading" } },
       );
-      return api.detail(id).then((result) => settle(id, result, asked));
+      return api.detail(id).then((result) =>
+        settle(
+          id,
+          // An address can pair a work order with another of its reader's sites.
+          result.ok && result.value.work_order.site_id !== asked
+            ? { ok: false, error: { error: "not_found" } }
+            : result,
+          asked,
+        ),
+      );
     },
     [api, siteId, settle],
   );

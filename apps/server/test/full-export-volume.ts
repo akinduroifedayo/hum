@@ -96,7 +96,11 @@ try {
     most = Math.max(most, process.memoryUsage().rss);
   }, 100);
   const started = Date.now();
-  await h.fullExports.start(h.admin, { company: "Admin", site: [] }, site);
+  await h.fullExports.start(
+    h.admin,
+    { company: "Admin", site: [] },
+    { siteId: site, after: null },
+  );
   await h.fullExports.idle();
   const seconds = (Date.now() - started) / 1000;
   clearInterval(watch);

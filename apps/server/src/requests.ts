@@ -198,6 +198,7 @@ export interface RequestsService {
   list(
     personId: string,
     siteId: string,
+    id?: string,
   ): Promise<SiteRequest[] | RequestsError>;
   /** A Requester's own requests at the site as they read them (#1309). */
   mine(personId: string, siteId: string): Promise<MyRequests | RequestsError>;
@@ -276,6 +277,8 @@ async function labelRow(
     ? "r.main_photo IS NOT NULL AS has_photo, t.id IS NOT NULL AS typed, t.drawing"
     : "false AS has_photo, false AS typed, NULL::text AS drawing";
   // i18n-ignore: SQL predicate
+  const keptAsset = asset ? "AND r.undone_at IS NULL" : "";
+  // i18n-ignore: SQL predicate
   const activeAsset = asset ? "AND r.state <> 'retired'" : "";
   const res = await db.query<LabelRow>(
     `SELECT r.id::text, r.site_id::text, s.name AS site_name, s.time_zone,
@@ -286,7 +289,7 @@ async function labelRow(
      FROM ${asset ? "asset" : "location"} r
      JOIN site s ON s.id = r.site_id
      ${asset ? "LEFT JOIN asset_type t ON t.id = r.asset_type_id" : ""}
-     WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL
+     WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL ${keptAsset}
      ${appSite === undefined ? "" : `AND r.site_id = $2::uuid ${activeAsset} FOR SHARE OF r`}`,
     appSite === undefined ? [ref.id] : [ref.id, appSite],
   );
@@ -1325,7 +1328,7 @@ export function createRequestsService({
 
     read: (id, start, end) => media.read(id, start, end),
 
-    async list(personId, siteId) {
+    async list(personId, siteId, id) {
       const visible = await pool.query(
         `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
         [personId, siteId],
@@ -1345,9 +1348,9 @@ export function createRequestsService({
                             AND m.deleted_at IS NULL AND m.purged_at IS NULL), '[]') AS photos
          FROM request r
          WHERE r.site_id = $1::uuid AND r.deleted_at IS NULL
-           AND ($2::boolean OR r.created_by = $3)
+           AND ($2::boolean OR r.created_by = $3) AND ($4::uuid IS NULL OR r.id = $4)
          ORDER BY r.created_at DESC, r.id`,
-        [siteId, all, personId],
+        [siteId, all, personId, id ?? null],
       );
       const marks = all
         ? await agentDecisionsOf(
@@ -1506,7 +1509,7 @@ async function codesAt(
 ): Promise<RequestCode[]> {
   const res = await db.query<RequestCode>(
     `SELECT 'asset' AS kind, id::text, name, code, requests_paused AS paused
-     FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL
+     FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL AND undone_at IS NULL
        AND ($3::boolean OR (NOT requests_paused AND state <> 'retired'))
      UNION ALL
      SELECT 'location', id::text, hum_location_name(location,$2), code, requests_paused

@@ -6,6 +6,8 @@ import {
   sampleSession,
   withRole,
 } from "@hum/session";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createFullExportApi } from "../src/full-export-api.ts";
 import {
   contentsRows,
@@ -16,10 +18,16 @@ import {
   mayMakeFullExport,
   panelView,
 } from "../src/full-export-model.ts";
+import type { StartState } from "../src/full-export-watch.ts";
 import { emailLink } from "../src/links.ts";
+import "./drive-component.ts";
 
 // Settings › Full export (#1466): the words and states of DESIGN.md, "Full
 // export and restore". Invented people and times.
+
+const { FullExportPage: Page } = await import(
+  "../src/full-export/FullExportPage.tsx"
+);
 
 const clock = {
   timeZone: "Europe/Berlin",
@@ -258,6 +266,48 @@ it("lists earlier exports with their file while it is kept", () => {
   assert.equal(rows[1]?.deleted, "Deleted 1 Oct");
 });
 
+it("offers no start, and says nothing failed, while Hum's answer isn't known", () => {
+  const panel = (start: StartState, latest: FullExport | null) =>
+    renderToStaticMarkup(
+      createElement(Page, {
+        exports: {
+          page: page({ latest }),
+          counted: null,
+          settled: true,
+          failed: false,
+          start,
+          enter: () => () => {},
+          reload() {},
+          begin: async () => false,
+        },
+        organisation: "Northfield Foods",
+        siteName: "Dallas Plant 02",
+        timeZone: "Europe/Berlin",
+        online: true,
+        layout: "wide",
+        nav: {},
+      } as never),
+    );
+  const actions = (html: string) =>
+    /<div class="fx-actions">.*?<\/div>/.exec(html)?.[0] ?? "";
+  for (const start of ["sending", "checking"] as const) {
+    const html = panel(start, ready);
+    assert.match(
+      actions(html),
+      /<a class="hum-btn hum-btn--primary" href="[^"]+" download="">/,
+    );
+    assert.match(
+      actions(html),
+      /<button [^>]*disabled="" aria-busy="true">.*Starting…<\/button>/,
+    );
+    assert.doesNotMatch(html, /role="alert"|couldn’t start/);
+    assert.match(actions(panel(start, null)), /disabled="" aria-busy="true"/);
+  }
+  const failed = panel("failed", null);
+  assert.match(failed, /role="alert">[^<]*couldn’t start/);
+  assert.doesNotMatch(actions(failed), /disabled=""/);
+});
+
 it("tells only the Admin who started it that it ended", () => {
   const was = page({ latest: made });
   assert.deepEqual(finishedToast(was, page({ latest: ready }), "p1"), {
@@ -275,6 +325,12 @@ it("tells only the Admin who started it that it ended", () => {
     finishedToast(page({ latest: ready }), page({ latest: ready }), "p1"),
     null,
   );
+  // Nobody saw it being built: only a start of this person's can own it.
+  const older = { ...ready, id: "older", started_at: "2026-12-23T08:40:00Z" };
+  const now = page({ latest: ready, earlier: [older] });
+  assert.equal(finishedToast(null, now, "p1", { after: older })?.done, true);
+  assert.equal(finishedToast(null, now, "p2", { after: older }), null);
+  assert.equal(finishedToast(null, now, "p1", { after: ready }), null);
 });
 
 it("is for an Admin of all sites, not one site's Admin", () => {
@@ -316,13 +372,16 @@ it("reads the server's answers, and refuses one it doesn't know", async () => {
     sent.push([String(url), init]);
     return Response.json(answers.shift());
   });
-  const first = await api.start("site-1");
+  const first = await api.start("site-1", ready.id);
   assert.deepEqual(first, {
     ok: true,
     value: page({ latest: made, earlier: [ready] }),
   });
   assert.equal(sent[0]?.[0], "/api/full-exports");
-  assert.equal(sent[0]?.[1]?.body, JSON.stringify({ site_id: "site-1" }));
+  assert.equal(
+    sent[0]?.[1]?.body,
+    JSON.stringify({ site_id: "site-1", after: ready.id }),
+  );
   assert.equal((await api.page("person")).ok, false);
   assert.equal((await api.page("person")).ok, true);
   assert.equal((await api.page("person")).ok, false);
