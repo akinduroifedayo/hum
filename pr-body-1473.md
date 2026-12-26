@@ -25,13 +25,14 @@ Work orders only. Photos, requester messages and other records are refused. Phon
 
 ## Blast Radius
 **Risky PR: it changes what sync sends for comments.** A pulled comment gains `program_name`, `program_kind` and who confirmed it. Older apps still get a readable author name.
-- Sync model: compared on `comments.ts` and `sync/comments.ts`. No modelled step changes, so the model wasn't changed or run.
-- Migration `0173` widens three checks, adds two columns to `agent_proposal`, two triggers, and replaces the comment rules' trigger function. It survives a real dump and restore.
+- Sync model: compared again after #1624, on `comments.ts` and `sync/comments.ts`. No modelled step changes, nor does #1624 touch one #1473 uses, so the model wasn't changed or run.
+- Migration `0173` widens three checks, adds two columns to `agent_proposal`, two triggers, and replaces the comment rules' trigger function. It ends the same before or after main's `0169`, and survives a real dump and restore.
 
 ## Verification
-- At `9b478bc5`: 1951 web tests, lint, typecheck, build and the API reference check pass. Server 593, database 74, session 166 and phone 323 tests passed before two small web fixes.
-- Seen on a running Hum beside main at 1440, 390 and 200% zoom, and by keyboard. [Evidence](https://github.com/akinduroifedayo/hum/blob/94e8d63b825978f6b967ba5f73bb36ecb4019c1a/README.md).
-- Not tested: a real phone, a simulator, a real push, VoiceOver or TalkBack. [Device plan](https://github.com/akinduroifedayo/hum/blob/94e8d63b825978f6b967ba5f73bb36ecb4019c1a/device-plan-1473.md).
+- At `48be37ed`, with main `92691273` merged in: these tests pass: 756 server, 87 database, 273 web, 116 session, 494 phone and 13 API reference, in the files this reaches. Lint, typecheck, build, i18n and the API reference check pass.
+- The restore test failed in CI: a newer `pg_restore` sends PostgreSQL 16 `SET transaction_timeout`, a setting it doesn't have. The test now drops that one line and still stops at any other error.
+- Seen on a running Hum beside main at 1440, 390 and 200% zoom, and by keyboard. The images are from `9b478bc5` against main `22359053`; nothing visible on these screens changed since. [Evidence](https://github.com/akinduroifedayo/hum/blob/claude/issue-1467-implementation-md8mir-evidence/README.md).
+- Not tested: a real phone, a simulator, a real push, VoiceOver or TalkBack. [Device plan](https://github.com/akinduroifedayo/hum/blob/claude/issue-1467-implementation-md8mir-evidence/device-plan-1473.md).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 https://claude.ai/code/session_0164NbrX1K4YTvjC1BPzDoak

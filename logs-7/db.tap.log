@@ -1,0 +1,617 @@
+TAP version 13
+# Subtest: agent grants and read-only in the database (\#573)
+    # Subtest: lets only a person give a grant, at a site of the agent's own company, for a grantable row
+    ok 1 - lets only a person give a grant, at a site of the agent's own company, for a grantable row
+      ---
+      duration_ms: 49.513881
+      type: 'test'
+      ...
+    # Subtest: takes a grant for the asset and location row and the triage row (\#575)
+    ok 2 - takes a grant for the asset and location row and the triage row (\#575)
+      ---
+      duration_ms: 18.33064
+      type: 'test'
+      ...
+    # Subtest: lets only a person switch read-only, naming a person, with both columns set or neither
+    ok 3 - lets only a person switch read-only, naming a person, with both columns set or neither
+      ---
+      duration_ms: 28.155202
+      type: 'test'
+      ...
+    # Subtest: keeps grant rows only on an agent's own entry, never a person's or Hum's
+    ok 4 - keeps grant rows only on an agent's own entry, never a person's or Hum's
+      ---
+      duration_ms: 35.763553
+      type: 'test'
+      ...
+    1..4
+ok 1 - agent grants and read-only in the database (\#573)
+  ---
+  duration_ms: 435.245542
+  type: 'suite'
+  ...
+# Subtest: agent proposals in the database (\#572)
+    # Subtest: is made only by an agent, as itself, with one of its own keys
+    ok 1 - is made only by an agent, as itself, with one of its own keys
+      ---
+      duration_ms: 23.873246
+      type: 'test'
+      ...
+    # Subtest: starts waiting, needs a trimmed reason, and points at a work order of its own site
+    ok 2 - starts waiting, needs a trimmed reason, and points at a work order of its own site
+      ---
+      duration_ms: 28.214169
+      type: 'test'
+      ...
+    # Subtest: never changes what the agent proposed
+    ok 3 - never changes what the agent proposed
+      ---
+      duration_ms: 10.324929
+      type: 'test'
+      ...
+    # Subtest: records a decision whole: who and when, the values or the reason, and its Undo
+    ok 4 - records a decision whole: who and when, the values or the reason, and its Undo
+      ---
+      duration_ms: 16.390464
+      type: 'test'
+      ...
+    # Subtest: keeps a final proposal as decided and never removes one
+    ok 5 - keeps a final proposal as decided and never removes one
+      ---
+      duration_ms: 25.907812
+      type: 'test'
+      ...
+    # Subtest: writes no audit entry when only the Undo clock moves
+    ok 6 - writes no audit entry when only the Undo clock moves
+      ---
+      duration_ms: 13.124983
+      type: 'test'
+      ...
+    # Subtest: links each new kind to its own record on its own site, set once (\#575)
+    ok 7 - links each new kind to its own record on its own site, set once (\#575)
+      ---
+      duration_ms: 63.556953
+      type: 'test'
+      ...
+    # Subtest: links a confirmed create to what it made, and a triage approve to its work order (\#575)
+    ok 8 - links a confirmed create to what it made, and a triage approve to its work order (\#575)
+      ---
+      duration_ms: 50.190147
+      type: 'test'
+      ...
+    # Subtest: closes a proposal as retired or as decided by hand (\#575)
+    ok 9 - closes a proposal as retired or as decided by hand (\#575)
+      ---
+      duration_ms: 38.30819
+      type: 'test'
+      ...
+    # Subtest: keeps a program's comments on work orders, and an edit on its own comment there (\#1473)
+    ok 10 - keeps a program's comments on work orders, and an edit on its own comment there (\#1473)
+      ---
+      duration_ms: 92.011509
+      type: 'test'
+      ...
+    1..10
+ok 2 - agent proposals in the database (\#572)
+  ---
+  duration_ms: 895.182232
+  type: 'suite'
+  ...
+# Subtest: audit trail metadata (\#74, Foundation rule 13)
+    # Subtest: gives a site's own entries the site, so they belong to its trail
+    ok 1 - gives a site's own entries the site, so they belong to its trail
+      ---
+      duration_ms: 44.06437
+      type: 'test'
+      ...
+    # Subtest: stamps the name then, the role acted in and the device's time from the transaction
+    ok 2 - stamps the name then, the role acted in and the device's time from the transaction
+      ---
+      duration_ms: 22.451516
+      type: 'test'
+      ...
+    # Subtest: leaves the role unknown when the server did not say, never a guess
+    ok 3 - leaves the role unknown when the server did not say, never a guess
+      ---
+      duration_ms: 19.523983
+      type: 'test'
+      ...
+    # Subtest: ignores metadata an insert supplies, and never changes an entry
+    ok 4 - ignores metadata an insert supplies, and never changes an entry
+      ---
+      duration_ms: 4.812463
+      type: 'test'
+      ...
+    # Subtest: keeps an export's file out of the audit trail
+    ok 5 - keeps an export's file out of the audit trail
+      ---
+      duration_ms: 21.437441
+      type: 'test'
+      ...
+    # Subtest: allows one preparing export per person
+    ok 6 - allows one preparing export per person
+      ---
+      duration_ms: 6.037945
+      type: 'test'
+      ...
+    # Subtest: keeps the schema contract
+    ok 7 - keeps the schema contract
+      ---
+      duration_ms: 52.265355
+      type: 'test'
+      ...
+    1..7
+ok 3 - audit trail metadata (\#74, Foundation rule 13)
+  ---
+  duration_ms: 595.261314
+  type: 'suite'
+  ...
+# Subtest: migration 0012 on a database with entries from before it
+    # Subtest: leaves old site entries as they were and scopes new ones to the site
+    ok 1 - leaves old site entries as they were and scopes new ones to the site
+      ---
+      duration_ms: 1730.050301
+      type: 'test'
+      ...
+    1..1
+ok 4 - migration 0012 on a database with entries from before it
+  ---
+  duration_ms: 2477.300574
+  type: 'suite'
+  ...
+# Subtest: 0173 after the later files, or before them (\#1473)
+    # Subtest: ends with the same columns
+    ok 1 - ends with the same columns
+      ---
+      duration_ms: 103.256974
+      type: 'test'
+      ...
+    # Subtest: ends with the same functions
+    ok 2 - ends with the same functions
+      ---
+      duration_ms: 16.942683
+      type: 'test'
+      ...
+    # Subtest: ends with the same triggers
+    ok 3 - ends with the same triggers
+      ---
+      duration_ms: 16.947843
+      type: 'test'
+      ...
+    # Subtest: ends with the same constraints
+    ok 4 - ends with the same constraints
+      ---
+      duration_ms: 38.76128
+      type: 'test'
+      ...
+    # Subtest: ends with the same indexes
+    ok 5 - ends with the same indexes
+      ---
+      duration_ms: 48.850595
+      type: 'test'
+      ...
+    # Subtest: ends with the same views
+    ok 6 - ends with the same views
+      ---
+      duration_ms: 7.135736
+      type: 'test'
+      ...
+    # Subtest: keeps every row, and every value the checks allowed
+    ok 7 - keeps every row, and every value the checks allowed
+      ---
+      duration_ms: 3.949018
+      type: 'test'
+      ...
+    1..7
+ok 5 - 0173 after the later files, or before them (\#1473)
+  ---
+  duration_ms: 2983.866847
+  type: 'suite'
+  ...
+# Subtest: 0169 after the later files, or before them (\#1473)
+    # Subtest: ends with the same columns
+    ok 1 - ends with the same columns
+      ---
+      duration_ms: 68.361362
+      type: 'test'
+      ...
+    # Subtest: ends with the same functions
+    ok 2 - ends with the same functions
+      ---
+      duration_ms: 13.08681
+      type: 'test'
+      ...
+    # Subtest: ends with the same triggers
+    ok 3 - ends with the same triggers
+      ---
+      duration_ms: 12.504466
+      type: 'test'
+      ...
+    # Subtest: ends with the same constraints
+    ok 4 - ends with the same constraints
+      ---
+      duration_ms: 33.362833
+      type: 'test'
+      ...
+    # Subtest: ends with the same indexes
+    ok 5 - ends with the same indexes
+      ---
+      duration_ms: 31.962888
+      type: 'test'
+      ...
+    # Subtest: ends with the same views
+    ok 6 - ends with the same views
+      ---
+      duration_ms: 4.664179
+      type: 'test'
+      ...
+    # Subtest: keeps every row, and every value the checks allowed
+    ok 7 - keeps every row, and every value the checks allowed
+      ---
+      duration_ms: 5.890889
+      type: 'test'
+      ...
+    1..7
+ok 6 - 0169 after the later files, or before them (\#1473)
+  ---
+  duration_ms: 2613.526882
+  type: 'suite'
+  ...
+# Subtest: comments in the database (\#415)
+    # Subtest: stamps who, their role, when it reached Hum and a device time no later than that
+    ok 1 - stamps who, their role, when it reached Hum and a device time no later than that
+      ---
+      duration_ms: 62.424671
+      type: 'test'
+      ...
+    # Subtest: refuses changing or deleting a comment or a version
+    ok 2 - refuses changing or deleting a comment or a version
+      ---
+      duration_ms: 74.178283
+      type: 'test'
+      ...
+    # Subtest: refuses a comment with no post when the transaction ends
+    ok 3 - refuses a comment with no post when the transaction ends
+      ---
+      duration_ms: 46.440847
+      type: 'test'
+      ...
+    # Subtest: numbers versions in order and takes a post only as number 1
+    ok 4 - numbers versions in order and takes a post only as number 1
+      ---
+      duration_ms: 50.092487
+      type: 'test'
+      ...
+    # Subtest: takes versions only from the comment's author
+    ok 5 - takes versions only from the comment's author
+      ---
+      duration_ms: 32.109892
+      type: 'test'
+      ...
+    # Subtest: refuses an edit more than 15 minutes after the comment reached Hum, and still takes a withdrawal
+    ok 6 - refuses an edit more than 15 minutes after the comment reached Hum, and still takes a withdrawal
+      ---
+      duration_ms: 31.05186
+      type: 'test'
+      ...
+    # Subtest: takes nothing after a withdrawal
+    ok 7 - takes nothing after a withdrawal
+      ---
+      duration_ms: 23.774226
+      type: 'test'
+      ...
+    # Subtest: keeps a body trimmed and present exactly when not withdrawn
+    ok 8 - keeps a body trimmed and present exactly when not withdrawn
+      ---
+      duration_ms: 30.61821
+      type: 'test'
+      ...
+    # Subtest: takes comments only from a person, never Hum's AI, a requester or an import
+    ok 9 - takes comments only from a person, never Hum's AI, a requester or an import
+      ---
+      duration_ms: 17.371115
+      type: 'test'
+      ...
+    # Subtest: refuses a comment on a record that isn't at the site
+    ok 10 - refuses a comment on a record that isn't at the site
+      ---
+      duration_ms: 13.384548
+      type: 'test'
+      ...
+    # Subtest: takes comments on Closed and Cancelled work and on a Retired asset, changing nothing else
+    ok 11 - takes comments on Closed and Cancelled work and on a Retired asset, changing nothing else
+      ---
+      duration_ms: 124.673585
+      type: 'test'
+      ...
+    # Subtest: attaches a comment's photo to Cancelled work, only from the comment's author
+    ok 12 - attaches a comment's photo to Cancelled work, only from the comment's author
+      ---
+      duration_ms: 45.231027
+      type: 'test'
+      ...
+    # Subtest: keeps a comment's file a photo on the comment's work order
+    ok 13 - keeps a comment's file a photo on the comment's work order
+      ---
+      duration_ms: 14.901441
+      type: 'test'
+      ...
+    # Subtest: closes past a comment's unverified photo, and still waits for the work order's own
+    ok 14 - closes past a comment's unverified photo, and still waits for the work order's own
+      ---
+      duration_ms: 70.254342
+      type: 'test'
+      ...
+    1..14
+ok 7 - comments in the database (\#415)
+  ---
+  duration_ms: 907.34667
+  type: 'suite'
+  ...
+# Subtest: default PMs on asset types (\#527): the database
+    # Subtest: gives a new organisation's 34 starter types the spec's 58 default PMs, with new ids
+    ok 1 - gives a new organisation's 34 starter types the spec's 58 default PMs, with new ids
+      ---
+      duration_ms: 60.109174
+      type: 'test'
+      ...
+    # Subtest: refuses a malformed list and changes to an archived type's list
+    ok 2 - refuses a malformed list and changes to an archived type's list
+      ---
+      duration_ms: 57.744466
+      type: 'test'
+      ...
+    # Subtest: keeps a copy Hum's: no person named, not an import, its origin fixed, and 'not yet' ended for good by the first switch-on
+    ok 3 - keeps a copy Hum's: no person named, not an import, its origin fixed, and 'not yet' ended for good by the first switch-on
+      ---
+      duration_ms: 93.754623
+      type: 'test'
+      ...
+    # Subtest: 0083 fills existing starter types, renamed ones too, and leaves custom types, assets and PMs alone, without audit entries
+    ok 4 - 0083 fills existing starter types, renamed ones too, and leaves custom types, assets and PMs alone, without audit entries
+      ---
+      duration_ms: 2340.249413
+      type: 'test'
+      ...
+    1..4
+ok 8 - default PMs on asset types (\#527): the database
+  ---
+  duration_ms: 2788.47457
+  type: 'suite'
+  ...
+# Subtest: outside agents in the database (\#571)
+    # Subtest: never gives an agent a login, before or after it is an agent
+    ok 1 - never gives an agent a login, before or after it is an agent
+      ---
+      duration_ms: 18.41796
+      type: 'test'
+      ...
+    # Subtest: acts only for a staff person of its own company, never itself, an agent or a guest, and never changes who
+    ok 2 - acts only for a staff person of its own company, never itself, an agent or a guest, and never changes who
+      ---
+      duration_ms: 34.50683
+      type: 'test'
+      ...
+    # Subtest: stores only a sha256 hex of a key, once, and never shows it in the audit trail
+    ok 3 - stores only a sha256 hex of a key, once, and never shows it in the audit trail
+      ---
+      duration_ms: 16.487174
+      type: 'test'
+      ...
+    # Subtest: starts a key active, keeps it once revoked, and never removes or changes it
+    ok 4 - starts a key active, keeps it once revoked, and never removes or changes it
+      ---
+      duration_ms: 24.674343
+      type: 'test'
+      ...
+    # Subtest: never counts an agent as someone who may work at a site, or gives it a labour rate
+    ok 5 - never counts an agent as someone who may work at a site, or gives it a labour rate
+      ---
+      duration_ms: 12.641115
+      type: 'test'
+      ...
+    1..5
+ok 9 - outside agents in the database (\#571)
+  ---
+  duration_ms: 348.924927
+  type: 'suite'
+  ...
+# Subtest: a backup's rows restore through their CHECKs (\#1487)
+    # Subtest: site_closeout_setting.lists with search_path ''
+    ok 1 - site_closeout_setting.lists with search_path ''
+      ---
+      duration_ms: 25.896856
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.problem with search_path ''
+    ok 2 - work_order_closeout.problem with search_path ''
+      ---
+      duration_ms: 7.873086
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.cause with search_path ''
+    ok 3 - work_order_closeout.cause with search_path ''
+      ---
+      duration_ms: 4.764653
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.remedy with search_path ''
+    ok 4 - work_order_closeout.remedy with search_path ''
+      ---
+      duration_ms: 5.418158
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.parts_used with search_path ''
+    ok 5 - work_order_closeout.parts_used with search_path ''
+      ---
+      duration_ms: 6.807326
+      type: 'test'
+      ...
+    # Subtest: closeout_draft.proposal with search_path ''
+    ok 6 - closeout_draft.proposal with search_path ''
+      ---
+      duration_ms: 11.785613
+      type: 'test'
+      ...
+    # Subtest: site_labour_setting.categories with search_path ''
+    ok 7 - site_labour_setting.categories with search_path ''
+      ---
+      duration_ms: 7.095931
+      type: 'test'
+      ...
+    # Subtest: pm.checkpoints with search_path ''
+    ok 8 - pm.checkpoints with search_path ''
+      ---
+      duration_ms: 6.759976
+      type: 'test'
+      ...
+    # Subtest: site_closeout_setting.lists with search_path 'public'
+    ok 9 - site_closeout_setting.lists with search_path 'public'
+      ---
+      duration_ms: 10.154062
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.problem with search_path 'public'
+    ok 10 - work_order_closeout.problem with search_path 'public'
+      ---
+      duration_ms: 5.809539
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.cause with search_path 'public'
+    ok 11 - work_order_closeout.cause with search_path 'public'
+      ---
+      duration_ms: 4.200155
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.remedy with search_path 'public'
+    ok 12 - work_order_closeout.remedy with search_path 'public'
+      ---
+      duration_ms: 5.455278
+      type: 'test'
+      ...
+    # Subtest: work_order_closeout.parts_used with search_path 'public'
+    ok 13 - work_order_closeout.parts_used with search_path 'public'
+      ---
+      duration_ms: 4.871917
+      type: 'test'
+      ...
+    # Subtest: closeout_draft.proposal with search_path 'public'
+    ok 14 - closeout_draft.proposal with search_path 'public'
+      ---
+      duration_ms: 14.649137
+      type: 'test'
+      ...
+    # Subtest: site_labour_setting.categories with search_path 'public'
+    ok 15 - site_labour_setting.categories with search_path 'public'
+      ---
+      duration_ms: 6.074086
+      type: 'test'
+      ...
+    # Subtest: pm.checkpoints with search_path 'public'
+    ok 16 - pm.checkpoints with search_path 'public'
+      ---
+      duration_ms: 5.037347
+      type: 'test'
+      ...
+    # Subtest: every function a CHECK, index or generated column reaches finds what it uses
+    ok 17 - every function a CHECK, index or generated column reaches finds what it uses
+      ---
+      duration_ms: 521.102757
+      type: 'test'
+      ...
+    # Subtest: notices a function replaced without its search_path
+    ok 18 - notices a function replaced without its search_path
+      ---
+      duration_ms: 581.368345
+      type: 'test'
+      ...
+    # Subtest: notices a new one behind a CHECK, an index or a generated column, however deep
+    ok 19 - notices a new one behind a CHECK, an index or a generated column, however deep
+      ---
+      duration_ms: 620.166685
+      type: 'test'
+      ...
+    1..19
+ok 10 - a backup's rows restore through their CHECKs (\#1487)
+  ---
+  duration_ms: 2116.781826
+  type: 'suite'
+  ...
+# Subtest: schema contract
+    # Subtest: every table from the migrations carries site, sync and audit fields
+    ok 1 - every table from the migrations carries site, sync and audit fields
+      ---
+      duration_ms: 80.177639
+      type: 'test'
+      ...
+    # Subtest: migrating twice applies nothing the second time
+    ok 2 - migrating twice applies nothing the second time
+      ---
+      duration_ms: 12.523191
+      type: 'test'
+      ...
+    # Subtest: covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, outside agents, their grants, keys and proposals, a key's request IDs and pages, and imports with what they did
+    ok 3 - covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, outside agents, their grants, keys and proposals, a key's request IDs and pages, and imports with what they did
+      ---
+      duration_ms: 3.116692
+      type: 'test'
+      ...
+    # Subtest: keeps every redacted column after the last migration replaces hum_redacted_columns
+    ok 4 - keeps every redacted column after the last migration replaces hum_redacted_columns
+      ---
+      duration_ms: 5.799612
+      type: 'test'
+      ...
+    # Subtest: a new table
+        # Subtest: fails when it has none of the fields
+        ok 1 - fails when it has none of the fields
+          ---
+          duration_ms: 51.947363
+          type: 'test'
+          ...
+        # Subtest: fails when it has the fields but no site or organisation
+        ok 2 - fails when it has the fields but no site or organisation
+          ---
+          duration_ms: 43.070479
+          type: 'test'
+          ...
+        # Subtest: fails when it has the fields but skips the audit triggers
+        ok 3 - fails when it has the fields but skips the audit triggers
+          ---
+          duration_ms: 50.486589
+          type: 'test'
+          ...
+        # Subtest: fails when it is add-only but takes created_by from the insert
+        ok 4 - fails when it is add-only but takes created_by from the insert
+          ---
+          duration_ms: 69.110631
+          type: 'test'
+          ...
+        # Subtest: passes when it carries a site, the fields and the triggers
+        ok 5 - passes when it carries a site, the fields and the triggers
+          ---
+          duration_ms: 63.704387
+          type: 'test'
+          ...
+        1..5
+    ok 5 - a new table
+      ---
+      duration_ms: 279.159531
+      type: 'suite'
+      ...
+    1..5
+ok 11 - schema contract
+  ---
+  duration_ms: 593.785197
+  type: 'suite'
+  ...
+1..11
+# tests 87
+# suites 12
+# pass 87
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9440.492244
+EXIT 0

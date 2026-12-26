@@ -1,3 +1,54 @@
+# Round 7: main with undoing an import (#1624) merged in
+
+PR head `48be37ed9c09c440c57ae23588395aff4131b50a`, main `9269127379144d3cf212281c9d88b9df0dc44c90`. Round 6 below describes `9b478bc5` against main `22359053`, and its images are from there.
+
+| | |
+| --- | --- |
+| `2bfb0ac2`, `e1c453e0` | A stored comment's own type, `StoredValues`, in place of a cast; tests read answers with the app's parsers |
+| `36de1ebb` | The restore test's fix, below |
+| `662ad422` | Merge of main, parents `36de1ebb` and `92691273`. No conflicts. In the 12 files both sides changed, main's lines are all there and nothing else moved |
+| `48be37ed` | Three tests, below |
+
+`git diff origin/main...HEAD` and `git diff origin/main HEAD` are the same.
+
+**Nothing visible changed.** Since `9b478bc5`, `apps/web/src` changes only in the import screens, the asset page, its Activity, and one sentence in Review. No existing words changed, and the API reference's files are the same. So no image was retaken.
+
+## The restore test
+
+CI's newer `pg_restore` sends `SET transaction_timeout = 0`, which PostgreSQL 16 doesn't know. The test writes the whole restore to a file, drops that one line and loads the rest with `ON_ERROR_STOP`. It is still a real `pg_dump -Fc` loaded into a new, empty database, and any other error stops it. Now it also holds an undone import, so `import_batch_kept` has rows and both `hum_undone_link` triggers are compared. No newer client was run here: only CI has one.
+
+## #1624 beside #1473
+
+- **A write Hum tries again.** The first try is one transaction and is rolled back whole. New test: a post, an edit, a withdrawal and two proposals each fail as they save their answer, then run again; each is made, told and answered once. With the second run taken out, it fails (`retry-removed.log`). A comment can't reach that error by itself today: it names only a work order, which never leaves its site.
+- **`hum_undone_link`** reads only asset and location links. A comment on a work order has none, so proposals, confirms and direct comments pass. Main's test covers a person's comment on an asset that was taken away.
+- **Undo and a waiting comment.** The work order it sits on is a dependent, so the undo is blocked. Read from `import-undo.ts`, not run together.
+- **Order.** `comments-from-keys-order-1473.test.ts` now also runs `0169` after `0173`: same schema, same rows.
+- **Export.** `docs/full-export.md` and its tests hold both changes.
+
+No bug was found in #1473.
+
+## Sync model
+
+`check.mjs --touches origin/main` lists `comments.ts` and `sync/comments.ts`. #1473's own changes to them are as in round 6. From #1624, `sync.ts` changes only updates to an asset or location an undo removed, `sync/assets.ts` sends an undone asset as deleted, and `comments.ts` hides an undone asset's comments. #1473 uses none of those steps: its comments sit on work orders and never come in by sync. No modelled step changed, so the model was neither changed nor run.
+
+## Checks at `48be37ed`
+
+| | Tests | Exit |
+| --- | --- | --- |
+| Server, 38 files | 756 pass, 0 fail | 0 |
+| Database, 9 files | 87 pass, 0 fail | 0 |
+| Web, 16 files | 273 pass, 0 fail | 0 |
+| Session, 7 files | 116 pass, 0 fail | 0 |
+| Phone, 18 files | 494 pass, 0 fail | 0 |
+| `api-docs.test.mjs` | 13 pass, 0 fail | 0 |
+| Lint, typecheck, build, i18n, API reference build (no change) and check | | 0 each |
+
+Logs are in `logs-7/`. The full suite is left to CI.
+
+## Seen on main, not fixed
+
+- A person's comment on an asset that races an undo is refused by the database as `comment_record_missing`, which no server code turns into an answer. Read from the code, not run.
+
 # Round 6: export, restore, permissions, and #1473 on main
 
 Final head `9b478bc5645fbb586335806350037f001fbca250`. The base for all evidence here is main `22359053604535e504e3f15d10bcb2d2ab6f5059`, not `97ce252b`: #1472 landed on main as `65abb6254fcb41590b85ba7d317d5c0b90f34613`, and main then moved once more (#1627).

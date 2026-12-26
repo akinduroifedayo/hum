@@ -1,0 +1,96 @@
+TAP version 13
+# Subtest: the API reference (\#1468)
+    # Subtest: ties work order direct-write grants to the fields in the request
+    ok 1 - ties work order direct-write grants to the fields in the request
+      ---
+      duration_ms: 14906.031559
+      type: 'test'
+      ...
+    # Subtest: is what the code says now
+    ok 2 - is what the code says now
+      ---
+      duration_ms: 4571.758208
+      type: 'test'
+      ...
+    # Subtest: refuses a call it has no words for, and names the fix
+    ok 3 - refuses a call it has no words for, and names the fix
+      ---
+      duration_ms: 197.624646
+      type: 'test'
+      ...
+    # Subtest: refuses words for a call that is gone
+    ok 4 - refuses words for a call that is gone
+      ---
+      duration_ms: 197.873861
+      type: 'test'
+      ...
+    # Subtest: refuses a query value the code reads and the words leave out
+    ok 5 - refuses a query value the code reads and the words leave out
+      ---
+      duration_ms: 3299.550418
+      type: 'test'
+      ...
+    # Subtest: refuses an event it has no words for
+    ok 6 - refuses an event it has no words for
+      ---
+      duration_ms: 198.074201
+      type: 'test'
+      ...
+    # Subtest: publishes the registered names and record kinds for the new record events
+    ok 7 - publishes the registered names and record kinds for the new record events
+      ---
+      duration_ms: 4055.054993
+      type: 'test'
+      ...
+    # Subtest: documents audit source negotiation and key-visible estimates
+    ok 8 - documents audit source negotiation and key-visible estimates
+      ---
+      duration_ms: 4136.534684
+      type: 'test'
+      ...
+    # Subtest: keeps GET answers separate from maintenance and caught write refusals
+    ok 9 - keeps GET answers separate from maintenance and caught write refusals
+      ---
+      duration_ms: 228.386906
+      type: 'test'
+      ...
+    # Subtest: describes similar fixes, nullable mail recipients and public refusals
+    ok 10 - describes similar fixes, nullable mail recipients and public refusals
+      ---
+      duration_ms: 4580.244207
+      type: 'test'
+      ...
+    # Subtest: describes the similar fixes summary a key can read but not have written
+    ok 11 - describes the similar fixes summary a key can read but not have written
+      ---
+      duration_ms: 3913.217533
+      type: 'test'
+      ...
+    # Subtest: describes combined report results and key-facing status values
+    ok 12 - describes combined report results and key-facing status values
+      ---
+      duration_ms: 3938.76161
+      type: 'test'
+      ...
+    # Subtest: documents a key's comments: a proposal or written, its own grant, and every refusal (\#1473)
+    ok 13 - documents a key's comments: a proposal or written, its own grant, and every refusal (\#1473)
+      ---
+      duration_ms: 4280.899817
+      type: 'test'
+      ...
+    1..13
+ok 1 - the API reference (\#1468)
+  ---
+  duration_ms: 48505.934145
+  type: 'suite'
+  ...
+1..1
+# tests 13
+# suites 1
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 49896.084891
+EXIT 0

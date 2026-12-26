@@ -1,0 +1,93 @@
+TAP version 13
+# (node:21406) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# error: agent_proposal_wrong_site
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/key-requests.ts:82:17)
+#     at async answerOnce (file:///home/user/hum/apps/server/src/key-requests.ts:130:11)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:162:20)
+#     at async write (file:///home/user/hum/apps/server/src/agent-proposals.ts:1734:14)
+#     at async writeOnce (file:///home/user/hum/apps/server/src/agent-proposals.ts:1753:14)
+#     at async proposeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3448:20)
+#     at async propose (file:///home/user/hum/apps/server/src/app.ts:2097:20)
+#     at async dispatch (file:///home/user/hum/node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/compose.js:35:11) {
+#   length: 133,
+#   severity: 'ERROR',
+#   code: 'P0001',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_try() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: an answer lost on the way, and the same thing sent again (\#1473)
+        # Subtest: what Hum tries again itself (\#1478) is made, told and answered once
+        not ok 1 - what Hum tries again itself (\#1478) is made, told and answered once
+          ---
+          duration_ms: 205.616568
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:3348:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            {"error":"internal_error","message":"Something went wrong in Hum. Try again; a write sent with the same request ID is never made twice."}
+            
+            500 !== 200
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: 200
+          actual: 500
+          operator: 'strictEqual'
+          stack: |-
+            answered (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:3357:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:3375:22)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Promise.all (index 2)
+            async Suite.run (node:internal/test_runner/test:1442:7)
+            async Promise.all (index 29)
+            async Suite.run (node:internal/test_runner/test:1442:7)
+            async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+          ...
+        1..1
+    not ok 1 - an answer lost on the way, and the same thing sent again (\#1473)
+      ---
+      duration_ms: 207.691958
+      type: 'suite'
+      location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:3170:3'
+      failureType: 'subtestsFailed'
+      error: '1 subtest failed'
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        async Promise.all (index 29)
+      ...
+    1..1
+not ok 1 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 1470.367641
+  type: 'suite'
+  location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:77:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 2
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2848.852143
