@@ -795,6 +795,14 @@ describe("parts in the guided import (#1482)", () => {
       await removeRecord(tx, "storeroom_bin", bin);
       writing = confirm(send, digest);
       await queuedForStockLock(writing);
+      const written = await h.pool.query(
+        `SELECT w.relation::regclass::text AS name FROM pg_locks q
+         JOIN pg_locks w ON w.pid = q.pid AND w.mode = 'RowExclusiveLock'
+         WHERE q.locktype = 'advisory' AND NOT q.granted
+           AND w.relation IN ('part'::regclass, 'import_batch'::regclass)
+           AND w.database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      );
+      assert.deepEqual(written.rows, [], "wrote before it held the stock lock");
     });
     assert.ok(writing);
     const now = changed(await writing);
