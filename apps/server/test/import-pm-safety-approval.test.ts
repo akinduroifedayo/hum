@@ -178,7 +178,7 @@ async function importing<T>(work: (tx: ActorTx) => Promise<T>): Promise<T> {
       id: batch,
       site_id: site,
       number: last.rows[0].n,
-      kind: "asset",
+      kind: "pm",
       file_name: "sample-pms.csv",
       headers: "[]",
       columns: "[]",

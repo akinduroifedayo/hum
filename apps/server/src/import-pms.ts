@@ -63,7 +63,7 @@ interface PmValues {
 /** Already mapped by a person. A null ID means no identifying column was selected. */
 export type MappedPmRecord = Source & { values: MeterValues | PmValues };
 
-interface ImportContext {
+export interface ImportContext {
   now: Date;
   timeZone: string;
   siteShare: number;
@@ -81,7 +81,7 @@ export function mapPmRecord(
 ) {
   const source = { rows, origins, source_id: source_id?.trim() ?? null };
   const error = (
-    field: keyof MeterValues | keyof PmValues | "source_id",
+    field: Exclude<keyof MeterValues | keyof PmValues, "kind"> | "source_id",
     code:
       | "blank"
       | "unknown"
@@ -197,3 +197,7 @@ export function mapPmRecord(
     schedule: null,
   } as const;
 }
+
+type Mapped = ReturnType<typeof mapPmRecord>;
+export type MappedMeter = Extract<Mapped, { kind: "meter" }>;
+export type MappedPm = Extract<Mapped, { kind: "pm" }>;

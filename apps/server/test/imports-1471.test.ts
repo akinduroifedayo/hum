@@ -390,9 +390,8 @@ describe("importing one CSV file by hand (#1471)", () => {
       (s: Answer) =>
         s.split.choices.splice(0, 1, { value: "Location", kind: "thing" }),
       (s: Answer) =>
-        s.split.choices.splice(2, 1, { value: "Meter", kind: "asset" }),
-      (s: Answer) =>
-        s.split.choices.splice(3, 1, { value: "PM", kind: "location" }),
+        s.split.choices.splice(2, 1, { value: "Meter", kind: "meter" }),
+      (s: Answer) => s.split.choices.splice(3, 1, { value: "PM", kind: "pm" }),
       (s: Answer) => s.mappings.pop(),
       (s: Answer) => (s.split.column = 8),
       (s: Answer) => (s.placements = [{ row: 2, target: "left_out" }]),

@@ -12,7 +12,20 @@ import type {
   ImportRefusal,
   ImportResult,
 } from "@hum/session";
-import { importResults, partTextLimits } from "@hum/session";
+import {
+  type ImportChoiceField,
+  importResults,
+  isSafetyField,
+  type PmField,
+  type PmMeterField,
+  partTextLimits,
+  pmFields,
+  pmFormField,
+  pmMeterFields,
+  pmMeterReason,
+} from "@hum/session";
+import { meterReasonText } from "./pm-meter-copy.ts";
+import { problemText } from "./pms-copy.ts";
 
 const number = (count: number) => count.toLocaleString("en-US");
 const counted = (count: number) => ({ count, n: number(count) });
@@ -49,16 +62,45 @@ export function importFieldName(
   field: ImportField | "source_id",
   kind: ImportKind,
 ): string {
+  if (field === "name" && kind === "pm") return t("web.import.field.name.pm");
   if (field !== "parent") return t(`web.import.field.${field}`);
+  // A meter or PM goes under its asset.
+  if (kind === "meter" || kind === "pm") return t("web.import.field.asset");
   return kind === "location"
     ? t("web.import.field.parent.location")
     : t("web.import.field.parent.asset");
 }
 
+/** Hum's word for a value of a field that takes only a few. */
+export function importChoiceName(field: ImportChoiceField, value: string) {
+  if (field === "mode")
+    return value === "floating"
+      ? t("web.pms.mode.floating")
+      : t("web.pms.mode.fixed");
+  return value === "hours" ? t("web.meters.hours") : t("web.meters.counter");
+}
+
+const formProblem = (
+  field: PmField | PmMeterField,
+  kind: ImportKind,
+  problem: string,
+) =>
+  t("web.import.reason.invalidPm", {
+    field: importFieldName(pmFormField(field), kind),
+    problem,
+  });
+
+const upkeepTextLimits = { name: 160, unit: 32 };
+const SAFETY_TEXT_MB = 4;
+
 /** The most characters a field takes. */
 function textLimit(field: ImportField | "source_id", kind: ImportKind): number {
   const limits: Partial<Record<ImportField | "source_id", number>> =
-    kind === "part" ? partTextLimits : {};
+    kind === "part"
+      ? partTextLimits
+      : kind === "meter" || kind === "pm"
+        ? upkeepTextLimits
+        : {};
   return limits[field] ?? 200;
 }
 
@@ -78,6 +120,11 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         matches: andList(reason.matches.map(refText)),
       });
     case "too_long":
+      if (isSafetyField(reason.field))
+        return t("web.import.reason.overMegabytes", {
+          field: importFieldName(reason.field, kind),
+          limit: number(SAFETY_TEXT_MB),
+        });
       return t("web.import.reason.over_limit", {
         field: importFieldName(reason.field, kind),
         limit: number(textLimit(reason.field, kind)),
@@ -95,6 +142,60 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         value: reason.value,
         matches: orList(reason.matches.map(refText)),
       });
+    case "blank":
+      return t("web.import.reason.blank", {
+        field: importFieldName(reason.field, kind),
+      });
+    case "invalid":
+      return isSafetyField(reason.field)
+        ? t("web.import.reason.unreadable", {
+            field: importFieldName(reason.field, kind),
+          })
+        : t("web.import.reason.invalid", {
+            field: importFieldName(reason.field, kind),
+            value: reason.value,
+          });
+    case "conflict":
+      return reason.field === "last_done_on" ||
+        reason.field === "last_done_reading"
+        ? t(`web.import.reason.conflict.${reason.field}`, {
+            value: reason.value,
+          })
+        : t("web.import.reason.conflict", {
+            field: importFieldName(reason.field, kind),
+            value: reason.value,
+          });
+    case "invalid_pm":
+      return [
+        ...pmFields.flatMap((field) => {
+          const problem = reason.problems[field];
+          return problem
+            ? [formProblem(field, kind, problemText(field, problem, null))]
+            : [];
+        }),
+        ...pmMeterFields.flatMap((field) => {
+          const problem = reason.meter_problems[field];
+          return problem
+            ? [
+                formProblem(
+                  field,
+                  kind,
+                  meterReasonText(pmMeterReason(field, problem)),
+                ),
+              ]
+            : [];
+        }),
+      ].join(" ");
+    case "link_error":
+      return reason.left_out === undefined
+        ? t("web.import.reason.linkError", {
+            field: importFieldName(reason.field, kind),
+            record: refText(reason.parent),
+          })
+        : t("web.import.reason.linkLeftOut", {
+            field: importFieldName(reason.field, kind),
+            name: reason.left_out || refText(reason.parent),
+          });
     case "parent_error":
       if (reason.left_out !== undefined)
         return t("web.import.reason.parentLeftOut", {
@@ -119,16 +220,21 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
     case "parent_loop":
     case "parent_retired":
     case "parent_elsewhere":
+    case "asset_retired":
       return t(`web.import.reason.${reason.code}`, { value: reason.value });
     case "differs":
       return t("web.import.reason.differs", {
         differences: andList(
-          reason.differences.map(({ field, hum, file }) =>
-            t("web.import.reason.difference", {
-              field: importFieldName(field, kind),
-              hum: hum ?? t("web.import.blank"),
-              file: file ?? t("web.import.blank"),
-            }),
+          reason.differences.map(({ field, hum, file, text }) =>
+            text
+              ? t("web.import.reason.differenceText", {
+                  field: importFieldName(field, kind),
+                })
+              : t("web.import.reason.difference", {
+                  field: importFieldName(field, kind),
+                  hum: hum ?? t("web.import.blank"),
+                  file: file ?? t("web.import.blank"),
+                }),
           ),
         ),
       });
@@ -141,7 +247,7 @@ const VALUE_SLOT = "\uFFFC";
 
 /** The same sentence, split around the file's value where it quotes one. */
 export function importReasonParts(reason: ImportReason, kind: ImportKind) {
-  if ("value" in reason) {
+  if ("value" in reason && reason.value !== undefined) {
     const slotted = importReason({ ...reason, value: VALUE_SLOT }, kind);
     const at = slotted.indexOf(VALUE_SLOT);
     if (at >= 0)
@@ -189,6 +295,8 @@ export const importCopy = {
     t(`web.import.dialogTitle.${kind}`, { ...counted(count), site }),
   dialogErrors: (count: number) => t("web.import.dialogErrors", counted(count)),
   dialogHere: (count: number) => t("web.import.dialogHere", counted(count)),
+  pmsOff: (count: number) => t("web.import.pmsOffCount", counted(count)),
+  nextPms: (count: number) => t("web.import.nextPms", counted(count)),
   doneToast: (kind: ImportKind, count: number, site: string) =>
     t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
   binWords: (words: BinWords) =>

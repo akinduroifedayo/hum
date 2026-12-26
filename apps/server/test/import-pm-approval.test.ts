@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import {
-  type ActorTx,
-  createRecord,
-  setAuditContext,
-  updateRecord,
-  withActor,
-} from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type PmState,
   pmDay,
@@ -17,14 +11,16 @@ import {
   stepPm,
 } from "@hum/session";
 import type { PoolClient } from "pg";
-import {
-  undoPmImport,
-  writeImportedMeter,
-  writeImportedPm,
-} from "../src/import-pm-writes.ts";
-import { mapPmRecord } from "../src/import-pms.ts";
+import { undoPmImport } from "../src/import-pm-writes.ts";
 import { runPmSweep, settleMeterPms } from "../src/pms.ts";
 import { isObject, refusalOf } from "./answers.ts";
+import {
+  csv,
+  type ImportRunner,
+  idIn,
+  importRunner,
+  upload,
+} from "./import-runner.ts";
 import {
   noCloseOutRequired,
   readyToSchedule,
@@ -52,6 +48,7 @@ let h: SyncHarness;
 let site: string;
 let hall: string;
 let clock: Date;
+let imports: ImportRunner;
 const people = new Map<Role, { id: string; token: string }>();
 const day = (n: number) => new Date(Date.UTC(2026, 9, 1 + n, 12));
 const iso = (n: number) => day(n).toISOString().slice(0, 10);
@@ -78,6 +75,8 @@ before(async () => {
     await member(id, role);
     people.set(role, { id, token: (await h.signIn(id)).token });
   }
+  const importer = await h.person("Sample Importer", "Admin");
+  imports = importRunner(h, (await h.signIn(importer)).token, site);
 });
 after(() => h?.close());
 
@@ -138,80 +137,71 @@ const makeAsset = (name: string) =>
       ).id,
   );
 
-/** What the shared runner does around the routines. */
-async function importing<T>(work: (tx: ActorTx) => Promise<T>) {
-  const batch = randomUUID();
-  return withActor(h.appPool, h.admin, async (tx) => {
-    const role = { role: "Admin", company: true } as const;
-    await setAuditContext(tx, {
-      role,
-      source: {
-        kind: "import",
-        id: batch,
-        name: "plans.csv",
-        by: { personId: h.admin, role },
-      },
-    });
-    const last = await tx.client.query(
-      "SELECT coalesce(max(number), 0) + 1 AS n FROM import_batch WHERE site_id = $1",
-      [site],
-    );
-    await createRecord(tx, "import_batch", {
-      id: batch,
-      site_id: site,
-      number: last.rows[0].n,
-      // The batch's own check knows no PM kind yet; the runner's lane adds it.
-      kind: "asset",
-      file_name: "plans.csv",
-      headers: "[]",
-      columns: "[]",
-      digest: "0".repeat(64),
-    });
-    return { batch, made: await work(tx) };
-  });
-}
-
 type Values = Partial<Record<keyof typeof CELLS, string>>;
-type Mapped = ReturnType<typeof mapPmRecord>;
-type Pm = Extract<Mapped, { kind: "pm" }>;
 
-/** Writes one PM as its own import: weekly, last done today, or every 100 on `meter`. */
-async function imported(asset: string, cells: Values, meter?: string) {
-  const mapped = mapPmRecord(
-    {
-      source_id: "X1",
-      rows: [2],
-      origins: [{ source: "plans.csv", row: 2 }],
-      values: {
-        kind: "pm",
-        asset: "a",
-        title: "Oil drive",
-        ...(meter
-          ? { meter: "Run", meter_interval: "100", last_done_reading: "50" }
-          : {
-              interval_days: "7",
-              last_done_on: clock.toISOString().slice(0, 10),
-            }),
-        ...cells,
-      },
-    },
-    {
-      now: clock,
-      timeZone: "UTC",
-      siteShare: 0.1,
-      assets: new Map([["a", [asset]]]),
-      meters: new Map([
-        ["Run", meter ? [{ id: meter, asset_id: asset, reading: 50 }] : []],
-      ]),
-    },
-  );
-  assert.equal(mapped.kind, "pm", JSON.stringify(mapped));
-  const { batch, made } = await importing((tx) =>
-    writeImportedPm(tx, site, mapped as Pm, clock),
-  );
-  assert.ok("id" in made, JSON.stringify(made));
-  return { batch, id: made.id, originals: await originalsOf(made.id) };
+/** Imports one record as its own file, through Hum's import routes. */
+async function load(
+  kind: "meter" | "pm",
+  heads: Parameters<typeof upload>[1]["heads"],
+  cells: Record<string, string>,
+) {
+  const id = randomUUID();
+  const table = csv("plans.csv", [
+    ["ID", ...Object.keys(cells)],
+    [id, ...Object.values(cells)],
+  ]);
+  const report = await imports.load(upload(table, { kind, heads }));
+  return { batch: report.id, id: idIn(report, id) };
 }
+const codeOf = async (asset: string): Promise<string> =>
+  (await h.pool.query("SELECT code FROM asset WHERE id = $1", [asset])).rows[0]
+    .code;
+
+/** Imports one PM: weekly, last done today, or every 100 on the asset's "Run" meter. */
+async function imported(asset: string, cells: Values, metered = false) {
+  const made = await load(
+    "pm",
+    {
+      Title: "title",
+      Asset: "asset",
+      Meter: "meter",
+      Per: "meter_interval",
+      At: "last_done_reading",
+      Every: "interval_days",
+      Last: "last_done_on",
+      steps: "steps",
+      checklist: "checklist",
+      procedure: "procedure",
+    },
+    {
+      Title: "Oil drive",
+      Asset: await codeOf(asset),
+      ...(metered
+        ? { Meter: "Run", Per: "100", At: "50" }
+        : { Every: "7", Last: clock.toISOString().slice(0, 10) }),
+      ...cells,
+    },
+  );
+  return { ...made, originals: await originalsOf(made.id) };
+}
+const importedMeter = async (asset: string) =>
+  load(
+    "meter",
+    {
+      Name: "name",
+      Asset: "asset",
+      Kind: "meter_kind",
+      Unit: "unit",
+      Reads: "latest_reading",
+    },
+    {
+      Name: "Run",
+      Asset: await codeOf(asset),
+      Kind: "counter",
+      Unit: "cycles",
+      Reads: "50",
+    },
+  );
 
 const originalsOf = async (pm: string): Promise<Original[]> =>
   (
@@ -412,6 +402,89 @@ it("stays off by every route until each original text is approved, then only a p
   const orders = await ordersOf(pm.id);
   assert.equal(orders.length, 1);
   assert.deepEqual(await issued(orders[0] as string), exactly(pm.originals));
+});
+
+it("no route switches it on or makes a work order with none or some of its texts approved, and approving them all switches nothing on", async () => {
+  clock = day(0);
+  const asset = await makeAsset("Every route");
+  const meter = await importedMeter(asset);
+  const pm = await imported(asset, CELLS, true);
+  const push = async (
+    role: Role,
+    table: string,
+    record_id: string,
+    op: string,
+    fields: Record<string, unknown>,
+  ) => {
+    const { status, body } = await as(role, "POST", "/api/sync/push", {
+      changes: [
+        {
+          change_id: randomUUID(),
+          site_id: site,
+          table,
+          record_id,
+          op,
+          base: {},
+          fields,
+          made_at: clock.toISOString(),
+        },
+      ],
+    });
+    assert.equal(status, 200, JSON.stringify(body));
+    assert.ok(isObject(body) && Array.isArray(body.receipts));
+    const [receipt]: unknown[] = body.receipts;
+    assert.ok(isObject(receipt));
+    return receipt.outcome;
+  };
+  const off = { switched_off: false, switched_off_reason: null };
+  let reading = 160;
+  const everyRoute = async (label: string, waits: boolean) => {
+    if (waits) {
+      assert.equal(await switchOn(pm.id), WAITS, label);
+      await assert.rejects(
+        withActor(h.appPool, h.admin, (tx) =>
+          updateRecord(tx, "pm", pm.id, off),
+        ),
+        /pm_procedures_unapproved/,
+        label,
+      );
+    }
+    const raised = await as("Planner", "POST", `${pmPath(pm.id)}/raise`);
+    assert.equal(refusalOf(raised.body), "pm_switched_off", label);
+    const { version } = await pmRow(pm.id);
+    for (const sent of [{ title: "Oil the drive" }, off])
+      await as("Planner", "PATCH", pmPath(pm.id), { version, ...sent });
+    for (const op of ["update", "command"])
+      assert.notEqual(
+        await push("Planner", "pm", pm.id, op, off),
+        "applied",
+        label,
+      );
+    clock = new Date(clock.getTime() + 86_400_000);
+    reading += 100;
+    const read = await push(
+      "Technician",
+      "meter_reading",
+      randomUUID(),
+      "create",
+      {
+        meter_id: meter.id,
+        value: reading,
+        source: "typed",
+        recorded_at: clock.toISOString(),
+      },
+    );
+    assert.equal(read, "applied", label);
+    await runPmSweep(h.appPool, clock);
+    assert.equal((await pmRow(pm.id)).switched_off, true, label);
+    assert.deepEqual(await ordersOf(pm.id), [], label);
+  };
+  for (const [index, original] of pm.originals.entries()) {
+    await everyRoute(`${index} approved`, true);
+    await approve(original);
+  }
+  await everyRoute("all approved", false);
+  assert.equal(await switchOn(pm.id), "on");
 });
 
 it("a work order made by the switch-on itself carries every text", async () => {
@@ -722,25 +795,8 @@ it("a meter reading past the due point makes an order with every text, or none o
   for (const lost of [false, true]) {
     clock = day(0);
     const asset = await makeAsset(`Dial ${lost}`);
-    const { made: meter } = await importing((tx) =>
-      writeImportedMeter(
-        tx,
-        site,
-        {
-          kind: "meter",
-          fields: {
-            asset_id: asset,
-            name: "Run",
-            kind: "counter",
-            unit: "cycles",
-          },
-          starting_reading: 50,
-        } as never,
-        clock,
-      ),
-    );
-    assert.ok("id" in meter);
-    const pm = await imported(asset, CELLS, meter.id);
+    const meter = await importedMeter(asset);
+    const pm = await imported(asset, CELLS, true);
     for (const original of pm.originals.slice(1)) await approve(original);
     assert.equal(await switchOn(pm.id), WAITS);
     await approve(pm.originals[0] as Original);
@@ -775,25 +831,8 @@ it("due points a reading passed while the PM was on are overdue, by a person's s
   for (const lost of [false, true]) {
     clock = day(0);
     const asset = await makeAsset(`Jumped ${lost}`);
-    const { made: meter } = await importing((tx) =>
-      writeImportedMeter(
-        tx,
-        site,
-        {
-          kind: "meter",
-          fields: {
-            asset_id: asset,
-            name: "Run",
-            kind: "counter",
-            unit: "cycles",
-          },
-          starting_reading: 50,
-        } as never,
-        clock,
-      ),
-    );
-    assert.ok("id" in meter);
-    const pm = await imported(asset, CELLS, meter.id);
+    const meter = await importedMeter(asset);
+    const pm = await imported(asset, CELLS, true);
     for (const original of pm.originals) await approve(original);
     assert.equal(await switchOn(pm.id), "on");
     const read = (value: number) =>

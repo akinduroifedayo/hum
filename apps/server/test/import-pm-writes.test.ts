@@ -94,7 +94,7 @@ async function importing<T>(
       site_id: at,
       number: last.rows[0].n,
       // The batch's own check knows no PM kind yet; the runner's lane adds it.
-      kind: "asset",
+      kind: "pm",
       file_name: "atlas.csv",
       headers: "[]",
       columns: "[]",

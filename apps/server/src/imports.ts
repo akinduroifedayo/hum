@@ -20,7 +20,9 @@ import {
   type ImportRefusal,
   type ImportReport,
   type ImportUndo,
+  importDependencies,
   importFileNames,
+  siteToday,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -47,19 +49,35 @@ import {
   type PlannedRecord,
   type PlanSource,
   planImportSet,
+  rowsIn,
   type SiteAsset,
   type SiteRecord,
   type SiteRecords,
 } from "./import-plan.ts";
+import {
+  type PmSite,
+  plannedId,
+  type SiteMeter,
+  type SitePm,
+} from "./import-pm-plan.ts";
+import {
+  wasReset,
+  writeImportedMeter,
+  writeImportedPm,
+} from "./import-pm-writes.ts";
 import { type ReadSet, readRequest, readSources } from "./import-sources.ts";
 import {
   lockCreated,
   lockStock,
   newestBatch,
   planUndo,
+  removeUpkeep,
+  UndoRefused,
+  upkeepOf,
   writeUndo,
 } from "./import-undo.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
+import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { processNameplateProofs } from "./nameplate.ts";
 import {
   bookOpeningRows,
@@ -106,11 +124,24 @@ const SOURCES = `ARRAY(SELECT r.source_id FROM import_batch_row r
     WHERE r.record_id = t.id AND r.result = 'new' AND r.source_id IS NOT NULL
       AND coalesce(r.kind,b.kind) = $2) AS source_ids`;
 
+/** The kinds the files hold, and every kind those can name. */
+function kindsOf(files: readonly PlanSource[]): Set<ImportKind> {
+  const kinds = new Set<ImportKind>();
+  const add = (kind: ImportKind) => {
+    kinds.add(kind);
+    importDependencies[kind].forEach(add);
+  };
+  for (const { mapping } of files) add(mapping.kind);
+  return kinds;
+}
+
 async function siteRecords(
   db: Db,
   siteId: string,
-  kinds: ReadonlySet<ImportKind>,
+  files: readonly PlanSource[],
+  now: Date,
 ): Promise<SiteRecords> {
+  const kinds = kindsOf(files);
   const locations = await db.query<
     SiteRecord & { name_message_key: string | null }
   >(
@@ -146,7 +177,88 @@ async function siteRecords(
     })),
     assets: assets.rows,
     ...(kinds.has("part") ? { stock: await partSite(db, siteId) } : {}),
+    ...(kinds.has("meter")
+      ? { upkeep: await pmSite(db, siteId, files, now) }
+      : {}),
     undone: undone.rows,
+  };
+}
+
+/**
+ * The site's meters and PMs. A meter's readings are read only when the files
+ * name it, by its name or its old number.
+ */
+async function pmSite(
+  db: Db,
+  siteId: string,
+  files: readonly PlanSource[],
+  now: Date,
+): Promise<PmSite> {
+  const { rows } = await db.query<{ time_zone: string; share: number }>(
+    "SELECT time_zone, pm_tolerance_share::float8 AS share FROM site WHERE id = $1",
+    [siteId],
+  );
+  const site = rows[0];
+  if (!site) throw new Error(`site ${siteId} is gone`);
+  const found = await db.query<Meter & { source_ids: string[] }>(
+    `SELECT t.id, t.site_id, t.asset_id, t.name, t.unit, t.kind, t.flag_multiple,
+            t.created_at, ${SOURCES}
+     FROM meter t WHERE t.site_id = $1 AND t.deleted_at IS NULL
+     ORDER BY t.name, t.id`,
+    [siteId, "meter" satisfies ImportKind],
+  );
+  const named = new Set(
+    files.flatMap((file) =>
+      file.mapping.kind === "pm"
+        ? rowsIn(file).map(({ values }) => values.meter)
+        : file.mapping.kind === "meter"
+          ? rowsIn(file).map(({ source_id }) => source_id)
+          : [],
+    ),
+  );
+  const meters: SiteMeter[] = [];
+  for (const { source_ids, ...meter } of found.rows) {
+    const { id, name, asset_id, kind, unit } = meter;
+    const history = [name, ...source_ids].some((n) => named.has(n))
+      ? await readMeterHistory(db, meter, now)
+      : null;
+    meters.push({
+      id,
+      name,
+      asset_id,
+      kind,
+      unit,
+      code: name,
+      source_ids,
+      history: history && {
+        last: history.last_confirmed?.value ?? null,
+        reset: wasReset(history),
+        adjustment: history.rollover_adjustment,
+      },
+    });
+  }
+  const pms = await db.query<SitePm>(
+    `SELECT t.id, t.code, t.title, t.asset_id, t.mode, t.interval_days,
+            t.start_on::text AS start_on, t.meter_id, t.meter_interval::float8 AS meter_interval,
+            t.start_reading::float8 AS start_reading, ${SOURCES},
+            coalesce((
+              SELECT jsonb_object_agg(regexp_replace(v.after_value ->> 'file_name', '\\.txt$', ''),
+                                      v.after_value ->> 'digest')
+              FROM audit_entry d JOIN audit_entry v
+                ON v.table_name = 'document_version' AND v.action = 'create' AND v.source = 'import'
+                AND v.after_value ->> 'document_id' = d.record_id::text
+              WHERE d.table_name = 'document' AND d.action = 'create' AND d.source = 'import'
+                AND d.after_value ->> 'pm_id' = t.id::text), '{}'::jsonb) AS safety
+     FROM pm t WHERE t.site_id = $1 AND t.deleted_at IS NULL AND t.kind <> 'route'
+       AND EXISTS (SELECT 1 FROM import_batch_row r WHERE r.record_id = t.id)
+     ORDER BY t.code, t.id`,
+    [siteId, "pm" satisfies ImportKind],
+  );
+  return {
+    ...site,
+    today: siteToday(now, site.time_zone),
+    meters,
+    pms: pms.rows,
   };
 }
 
@@ -316,6 +428,7 @@ async function planFor(
   db: Db,
   siteId: string,
   file: ReadSet,
+  now: Date,
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
   for (const source of file.files) {
     const { kind, identify } = source.mapping;
@@ -332,18 +445,14 @@ async function planFor(
         ? { ...refusal, source: source.name, kind: source.mapping.kind }
         : refusal;
   }
-  const site = await siteRecords(
-    db,
-    siteId,
-    new Set(file.files.map((f) => f.mapping.kind)),
-  );
+  const site = await siteRecords(db, siteId, file.files, now);
   const bins = await binChoices(db, siteId, file);
   if (!bins) return { error: "bad_request" };
-  const initial = planImportSet(file.files, site, undefined, bins);
+  const initial = planImportSet(file.files, site, undefined, bins, now);
   const placements = resolvePlacements(file, site, initial);
   if (!placements) return { error: "bad_request" };
   const plan = placements.size
-    ? planImportSet(file.files, site, placements, bins)
+    ? planImportSet(file.files, site, placements, bins, now)
     : initial;
   for (const o of file.omitted.sort((a, b) =>
     (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
@@ -359,6 +468,7 @@ async function planFor(
         file.hashes,
         file.sources ?? file.files[0]?.mapping,
         plan,
+        ...(site.upkeep ? [upkeepFacts(plan, site.upkeep)] : []),
       ]),
     )
     .digest("hex");
@@ -383,10 +493,27 @@ async function planFor(
             })),
           }
         : {}),
+      ...(plan.upkeep?.no_kind
+        ? { meters: { no_kind: plan.upkeep.no_kind } }
+        : {}),
       outcomes: plan.outcomes,
       counts: countImport(plan.outcomes),
       digest,
     },
+  };
+}
+
+/** What else decides how the planned meters and PMs are written, or read later. */
+function upkeepFacts(
+  { upkeep }: ImportPlan,
+  { today, time_zone, share, meters }: PmSite,
+) {
+  const used = new Set(upkeep?.pms.map(({ draft }) => draft.meter_id));
+  return {
+    today,
+    time_zone,
+    share,
+    meters: meters.filter((m) => used.has(m.id)),
   };
 }
 
@@ -440,11 +567,12 @@ async function readReport(
   if (!batch) return null;
   const outcomes = await db.query<ImportBatchOutcome>(
     `SELECT r.rows,r.origins,r.kind, r.source_id, r.name, r.result, r.reason, r.parent,
-            r.location, r.record_id, r.cells, coalesce(a.code, l.code, p.code) AS code
+            r.location, r.record_id, r.cells, coalesce(a.code, l.code, p.code, m.code) AS code
      FROM import_batch_row r
      LEFT JOIN asset a ON a.id = r.record_id
      LEFT JOIN location l ON l.id = r.record_id
      LEFT JOIN part p ON p.id = r.record_id
+     LEFT JOIN pm m ON m.id = r.record_id
      WHERE r.batch_id = $1 ORDER BY r.position`,
     [id],
   );
@@ -565,6 +693,7 @@ async function writeImport(
   id: string,
   file: ReadSet,
   { plan, preview }: Planned,
+  now: Date,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
   if (!role) throw new PlanRefused();
@@ -609,7 +738,8 @@ async function writeImport(
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
     if (parent && parentId === null) throw new PlanRefused();
     const recordKind = plan.outcomes[record.outcome]?.kind ?? kind;
-    if (recordKind === "part") throw new PlanRefused();
+    if (recordKind !== "location" && recordKind !== "asset")
+      throw new PlanRefused();
     ids[record.outcome] = await writeRecord(
       tx,
       acting,
@@ -626,6 +756,36 @@ async function writeImport(
     const parts = plan.parts.filter((p) => sourceOf(p.outcome) === source);
     const written = await writeParts(tx, acting, site, id, parts);
     for (const [outcome, partId] of written) ids[outcome] = partId;
+  }
+  // A planned id stands for the record its outcome became, by now written.
+  const written = new Map(ids.map((made, i) => [plannedId(i), made]));
+  const real = (planned: string) => {
+    const made = written.has(planned) ? written.get(planned) : planned;
+    if (!made) throw new PlanRefused();
+    return made;
+  };
+  const settle = (outcome: number, made: { id: string } | { code: string }) => {
+    if (!("id" in made)) throw new PlanRefused();
+    ids[outcome] = made.id;
+    written.set(plannedId(outcome), made.id);
+  };
+  for (const { outcome, fields, ...meter } of plan.upkeep?.meters ?? []) {
+    await writeAs(sourceOf(outcome));
+    const asset_id = real(fields.asset_id);
+    const planned = { ...meter, fields: { ...fields, asset_id } };
+    settle(outcome, await writeImportedMeter(tx, site.id, planned, now));
+  }
+  for (const { outcome, draft, safety } of plan.upkeep?.pms ?? []) {
+    await writeAs(sourceOf(outcome));
+    const planned = {
+      safety,
+      draft: {
+        ...draft,
+        asset_id: real(draft.asset_id),
+        ...(draft.meter_id && { meter_id: real(draft.meter_id) }),
+      },
+    };
+    settle(outcome, await writeImportedPm(tx, site.id, planned, now));
   }
   const cellsOf = new Map(
     file.files.map((f) => [
@@ -699,7 +859,13 @@ async function importingAt(
     : { error: "role_refused" };
 }
 
-export function createImportsService({ pool }: { pool: Pool }): ImportsService {
+export function createImportsService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}): ImportsService {
   return {
     read: readSources,
     matches: (site) => savedMatches(pool, site),
@@ -707,7 +873,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
     async preview(siteId, body) {
       const file = await readRequest(body);
       if ("error" in file) return file;
-      const planned = await planFor(pool, siteId, file);
+      const planned = await planFor(pool, siteId, file, new Date(now()));
       return "error" in planned ? planned : planned.preview;
     },
 
@@ -726,9 +892,9 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       const batchId = id.toLowerCase();
       try {
         return await withActor(pool, personId, async (tx) => {
-          const at = await importingAt(tx, siteId);
-          if ("error" in at) return at;
-          const { site, held } = at;
+          const importing = await importingAt(tx, siteId);
+          if ("error" in importing) return importing;
+          const { site, held } = importing;
 
           const sent = await tx.client.query<DbBatch & { site_id: string }>(
             "SELECT site_id, created_by AS person_id, digest FROM import_batch WHERE id = $1",
@@ -746,21 +912,27 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return report ?? { error: "id_taken" };
           }
 
-          if (file.files.some((f) => f.mapping.kind === "part"))
+          const kinds = kindsOf(file.files);
+          if (kinds.has("part") || kinds.has("meter"))
             await lockStock(tx, siteId);
-          const planned = await planFor(tx.client, siteId, file);
+          if (kinds.has("pm"))
+            await tx.client.query(
+              "SELECT 1 FROM meter WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id FOR SHARE",
+              [siteId],
+            );
+          const at = new Date(now());
+          const planned = await planFor(tx.client, siteId, file, at);
           if ("error" in planned) return planned;
           if (planned.preview.digest !== digest)
             return { error: "preview_changed", preview: planned.preview };
-          if (planned.plan.records.length + planned.plan.parts.length === 0)
-            return { error: "nothing_new" };
+          if (planned.preview.counts.new === 0) return { error: "nothing_new" };
           if (saves.length > 0) {
             const role = actingRole(held, "importRecords");
             if (!role) return { error: "role_refused" };
             await setAuditContext(tx, { role });
             await saveMatches(tx, site.organisation_id, saves);
           }
-          await writeImport(tx, held, site, batchId, file, planned);
+          await writeImport(tx, held, site, batchId, file, planned, at);
           const report = await readReport(tx.client, siteId, batchId);
           if (!report) throw new Error(`import ${batchId} is gone`);
           return report;
@@ -772,7 +944,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
           !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
         )
           throw err;
-        const planned = await planFor(pool, siteId, file);
+        const planned = await planFor(pool, siteId, file, new Date(now()));
         if ("error" in planned) return planned;
         if (planned.preview.digest === digest && !(err instanceof PlanRefused))
           throw err;
@@ -813,10 +985,10 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         : Promise.resolve(null),
 
     async undoPlan(siteId, id) {
-      const plan = UUID.test(id)
-        ? await planUndo(pool, siteId, id.toLowerCase())
-        : null;
-      return plan?.undo ?? null;
+      if (!UUID.test(id)) return null;
+      const batchId = id.toLowerCase();
+      const removing = await upkeepOf(pool, batchId);
+      return (await planUndo(pool, siteId, batchId, removing))?.undo ?? null;
     },
 
     async undo(personId, siteId, id, body) {
@@ -829,25 +1001,45 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       )
         return { error: "bad_request" };
       const { digest } = body;
-      return withActor(pool, personId, async (tx) => {
-        const at = await importingAt(tx, siteId);
-        if ("error" in at) return at;
-        await lockCreated(tx, siteId, batchId);
-        const plan = await planUndo(tx.client, siteId, batchId);
-        const before = await readReport(tx.client, siteId, batchId);
-        if (!plan || !before) return { error: "not_found" };
-        // Sent twice, or undone by someone else meanwhile: it is as asked.
-        if (plan.undo.state === "undone") return before;
-        if (plan.undo.state !== "ready" || plan.undo.digest !== digest)
-          return { error: "undo_changed", undo: plan.undo };
-        const role = actingRole(at.held, "importRecords");
-        if (!role) return { error: "role_refused" };
-        await nameSource(tx, role, batchId, importFileNames(before).join(", "));
-        await writeUndo(tx, siteId, batchId, plan);
-        const report = await readReport(tx.client, siteId, batchId);
-        if (!report) throw new Error(`import ${batchId} is gone`);
-        return report;
-      });
+      try {
+        return await withActor(pool, personId, async (tx) => {
+          const at = await importingAt(tx, siteId);
+          if ("error" in at) return at;
+          const removing = await upkeepOf(tx.client, batchId);
+          await lockCreated(tx, siteId, batchId, removing);
+          const plan = await planUndo(tx.client, siteId, batchId, removing);
+          const before = await readReport(tx.client, siteId, batchId);
+          if (!plan || !before) return { error: "not_found" };
+          // Sent twice, or undone by someone else meanwhile: it is as asked.
+          if (plan.undo.state === "undone") return before;
+          if (plan.undo.state !== "ready" || plan.undo.digest !== digest)
+            return { error: "undo_changed", undo: plan.undo };
+          const role = actingRole(at.held, "importRecords");
+          if (!role) return { error: "role_refused" };
+          await nameSource(
+            tx,
+            role,
+            batchId,
+            importFileNames(before).join(", "),
+          );
+          await writeUndo(
+            tx,
+            siteId,
+            batchId,
+            plan,
+            removing.length > 0
+              ? () => removeUpkeep(tx, siteId, batchId)
+              : undefined,
+          );
+          const report = await readReport(tx.client, siteId, batchId);
+          if (!report) throw new Error(`import ${batchId} is gone`);
+          return report;
+        });
+      } catch (err) {
+        if (!(err instanceof UndoRefused)) throw err;
+        const undo = await this.undoPlan(siteId, id);
+        return undo ? { error: "undo_changed", undo } : { error: "not_found" };
+      }
     },
   };
 }

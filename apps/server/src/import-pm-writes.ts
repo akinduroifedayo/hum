@@ -7,7 +7,11 @@ import {
 } from "@hum/db";
 import { pmSaveBody } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { type mapPmRecord, unreadableCell } from "./import-pms.ts";
+import {
+  type MappedMeter,
+  type MappedPm,
+  unreadableCell,
+} from "./import-pms.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 
 /**
@@ -18,9 +22,6 @@ import { type Meter, readMeterHistory } from "./meter-history.ts";
  * `import_batch` row before the first write.
  */
 
-type Mapped = ReturnType<typeof mapPmRecord>;
-type MappedMeter = Extract<Mapped, { kind: "meter" }>;
-type MappedPm = Extract<Mapped, { kind: "pm" }>;
 type Cell = keyof MappedPm["safety"];
 
 /** Why a record can't come in, in `mapPmRecord`'s terms. Nothing of it was written. */
@@ -38,7 +39,27 @@ const refused = (field: Refused["field"], code: Refused["code"]): Refused => ({
 });
 
 /** The largest file part `document_part` takes, so each cell is one part. */
-const MAX_CELL_BYTES = 4_194_304;
+export const MAX_CELL_BYTES = 4_194_304;
+
+const sha256Of = (data: Buffer) => createHash("sha256").update(data).digest();
+/** The digest Hum records for a cell's file: the hash of its one part's hash. */
+export const cellDigest = (data: Buffer) =>
+  createHash("sha256").update(sha256Of(data)).digest("hex");
+
+/**
+ * Whether a last service can't have been read on this meter's dial: past its
+ * reading, or, after a rollover or replacement, anywhere else on it.
+ */
+export const startConflicts = (
+  start: number,
+  last: number | null,
+  reset: boolean,
+) => last !== null && (start > last || (reset && start !== last));
+
+export const wasReset = ({
+  decisions,
+}: Pick<Awaited<ReturnType<typeof readMeterHistory>>, "decisions">) =>
+  decisions.some((d) => d.new_start !== null);
 
 /** The organisation of the site this transaction is importing into. */
 async function importingInto(tx: ActorTx, siteId: string): Promise<string> {
@@ -66,7 +87,10 @@ async function assetState(tx: ActorTx, siteId: string, id: string) {
 export async function writeImportedMeter(
   tx: ActorTx,
   siteId: string,
-  { fields, starting_reading }: MappedMeter,
+  {
+    fields,
+    starting_reading,
+  }: Pick<MappedMeter, "fields" | "starting_reading">,
   now: Date,
   id: string = randomUUID(),
 ): Promise<{ id: string } | Refused> {
@@ -93,7 +117,7 @@ export async function writeImportedMeter(
 export async function writeImportedPm(
   tx: ActorTx,
   siteId: string,
-  { draft, safety }: MappedPm,
+  { draft, safety }: Pick<MappedPm, "draft" | "safety">,
   now: Date,
   id: string = randomUUID(),
 ): Promise<{ id: string } | Refused> {
@@ -120,12 +144,13 @@ export async function writeImportedPm(
     );
     if (!rows[0]) return refused("meter", "unknown");
     const history = await readMeterHistory(tx.client, rows[0], now);
-    const last = history.last_confirmed?.value;
-    const start = Number(body.start_reading);
-    const reset = history.decisions.some((d) => d.new_start !== null);
-    // Past the dial's reading, or on either side of a rollover or
-    // replacement, nobody can say which dial the last service was read on.
-    if (last !== undefined && (start > last || (reset && start !== last)))
+    if (
+      startConflicts(
+        Number(body.start_reading),
+        history.last_confirmed?.value ?? null,
+        wasReset(history),
+      )
+    )
       return refused("last_done_reading", "conflict");
     meter_adjustment = history.rollover_adjustment;
   }
@@ -169,7 +194,6 @@ async function writeProcedure(
   }: { title: string; file_name: string; data: Buffer },
 ) {
   const scope = { organisation_id, site_id };
-  const sha256 = createHash("sha256").update(data).digest();
   const document_id = randomUUID();
   const version_id = randomUUID();
   await createRecord(tx, "document", {
@@ -189,14 +213,14 @@ async function writeProcedure(
     byte_size: data.length,
     part_size: MAX_CELL_BYTES,
     part_count: 1,
-    digest: createHash("sha256").update(sha256).digest("hex"),
+    digest: cellDigest(data),
   });
   await createRecord(tx, "document_part", {
     ...scope,
     version_id,
     part_index: 0,
     byte_size: data.length,
-    sha256: sha256.toString("hex"),
+    sha256: sha256Of(data).toString("hex"),
     data,
   });
   await updateRecord(tx, "document_version", version_id, {

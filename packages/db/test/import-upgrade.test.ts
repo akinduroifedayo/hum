@@ -179,3 +179,95 @@ test("0212 lets parts in and changes no batch, row, kept record or saved match",
   await addRow(id, "part");
   await assert.rejects(addRow(id, "person"), { code: "23514" });
 });
+
+test("0214 lets meters and PMs in on an upgrade, and keeps any kind another import added first", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(migrationsDir))
+    if (name < "0214_")
+      fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+  const [older, fresh] = await Promise.all([
+    freshDatabase(dir),
+    freshDatabase(),
+  ]);
+  t.after(() => Promise.all([older.close(), fresh.close()]));
+  const siteIn = (pool: typeof older.pool) =>
+    withActor(pool, "system:test-setup", async (tx) => {
+      const org = await createRecord(tx, "organisation", { name: "Quay" });
+      return createRecord(tx, "site", {
+        organisation_id: org.id,
+        name: "Yard",
+        code: "Q1",
+        time_zone: "UTC",
+        currency: "EUR",
+      });
+    });
+  const bringIn = (
+    pool: typeof older.pool,
+    site: string,
+    number: number,
+    kind: string,
+    rowKind = kind,
+  ) =>
+    withActor(pool, "system:test-setup", async (tx) => {
+      const batch = await createRecord(tx, "import_batch", {
+        site_id: site,
+        number,
+        kind,
+        file_name: "dock.csv",
+        headers: '["Name"]',
+        columns: '["name"]',
+        digest: "0".repeat(64),
+      });
+      await tx.client.query(
+        `INSERT INTO import_batch_row (site_id, batch_id, position, kind, rows, name, result, record_id)
+         VALUES ($1, $2, 0, $3, '[2]', 'Dock', 'new', gen_random_uuid())`,
+        [site, batch.id, rowKind],
+      );
+    });
+  const rows = async () =>
+    (
+      await older.pool.query<{ row: unknown }>(
+        `SELECT to_jsonb(b) || jsonb_build_object('line', to_jsonb(r)) AS row
+         FROM import_batch b JOIN import_batch_row r ON r.batch_id = b.id ORDER BY b.number`,
+      )
+    ).rows;
+
+  for (const table of ["import_batch", "import_batch_row"])
+    await older.pool.query(
+      `ALTER TABLE ${table} DROP CONSTRAINT ${table}_kind_check,
+       ADD CONSTRAINT ${table}_kind_check CHECK (kind IN ('location', 'asset', 'part', 'crane'))`,
+    );
+  const old = await siteIn(older.pool);
+  await bringIn(older.pool, old.id, 1, "part");
+  await bringIn(older.pool, old.id, 2, "crane");
+  await assert.rejects(bringIn(older.pool, old.id, 3, "pm"), { code: "23514" });
+  const before = await rows();
+  await migrate(older.pool);
+  assert.deepEqual(await rows(), before);
+  for (const [index, kind] of [
+    "location",
+    "asset",
+    "part",
+    "crane",
+    "meter",
+    "pm",
+  ].entries())
+    await bringIn(older.pool, old.id, index + 3, kind);
+
+  const made = await siteIn(fresh.pool);
+  for (const [index, kind] of [
+    "location",
+    "asset",
+    "part",
+    "meter",
+    "pm",
+  ].entries())
+    await bringIn(fresh.pool, made.id, index + 1, kind);
+  await assert.rejects(bringIn(fresh.pool, made.id, 9, "crane"), {
+    code: "23514",
+  });
+  await assert.rejects(bringIn(fresh.pool, made.id, 9, "pm", "crane"), {
+    code: "23514",
+  });
+});
