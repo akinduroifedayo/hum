@@ -9,6 +9,7 @@ import {
   type PmComplianceState,
   type PmRecoveryAnswer,
   parsePmComplianceAnswer,
+  parsePmComplianceCycle,
   pmComplianceCycleLine,
   type Role,
   type Session,
@@ -795,7 +796,9 @@ describe("a cycle's words", () => {
       by: { name: "Sample Planner", role: "Planner" },
       reason: "import",
     });
-    const imported = pmComplianceCycleLine({ ...off, imported: true }).status;
+    const imported = pmComplianceCycleLine(
+      parsePmComplianceCycle({ ...off, imported: true }),
+    ).status;
     assert.equal(
       statusText(imported, TZ),
       "Switched off by an import · 30 Nov 2026, 14:10",
@@ -804,7 +807,9 @@ describe("a cycle's words", () => {
     assert.equal(imported.by, null);
     assert.equal(imported.reason, null);
     for (const source of [false, null, undefined]) {
-      const human = pmComplianceCycleLine({ ...off, imported: source }).status;
+      const human = pmComplianceCycleLine(
+        parsePmComplianceCycle({ ...off, imported: source }),
+      ).status;
       assert.equal(
         statusText(human, TZ),
         "Switched off · Sample Planner, Planner · 30 Nov 2026, 14:10",

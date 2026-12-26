@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { PmComplianceCycle, PmComplianceSwitchedOff } from "@hum/session";
-import { pmComplianceCycleLine } from "@hum/session";
+import { parsePmComplianceCycle, pmComplianceCycleLine } from "@hum/session";
 import {
   pmComplianceBreakdownText,
   pmComplianceCycleMeta,
@@ -259,7 +259,9 @@ it("shows import attribution only with a known import source", () => {
     by: { name: "Sample Planner", role: "Planner" },
     reason: "import",
   });
-  const imported = pmComplianceCycleLine({ ...off, imported: true }).status;
+  const imported = pmComplianceCycleLine(
+    parsePmComplianceCycle({ ...off, imported: true }),
+  ).status;
   assert.equal(
     pmComplianceStatusText(imported, tz),
     "Switched off by an import · 30 Nov 2026, 14:10",
@@ -268,7 +270,9 @@ it("shows import attribution only with a known import source", () => {
   assert.equal(imported.by, null);
   assert.equal(imported.reason, null);
   for (const source of [false, null, undefined]) {
-    const human = pmComplianceCycleLine({ ...off, imported: source }).status;
+    const human = pmComplianceCycleLine(
+      parsePmComplianceCycle({ ...off, imported: source }),
+    ).status;
     assert.equal(
       pmComplianceStatusText(human, tz),
       "Switched off · Sample Planner, Planner · 30 Nov 2026, 14:10",
