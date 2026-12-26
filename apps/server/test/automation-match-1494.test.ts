@@ -390,7 +390,7 @@ const addProgram = async (site: string, kind: "agent" | "integration") =>
     }),
   ).agent.id;
 
-test("people, agents, integrations and Hum start a rule; a rule, its inner steps, imports and quiet changes do not", async () => {
+test("people, agents, integrations and Hum start a rule; a rule, the steps inside it, imports and quiet changes do not", async () => {
   const { site, line, pump } = await plant("Example Plant 13");
   const named = (kind: NamedSource["kind"]): NamedSource => ({
     kind,
@@ -460,7 +460,9 @@ test("people, agents, integrations and Hum start a rule; a rule, its inner steps
     /stop/,
   );
 
+  const [beforeRule] = byRule;
   assert.deepEqual(await matched(site, "work_order_created"), [
+    beforeRule,
     byIntegration,
     byAgent,
     byPerson,
@@ -476,7 +478,7 @@ test("people, agents, integrations and Hum start a rule; a rule, its inner steps
       await matched(site, "work_order_created", [
         { kind: "raised_by", value: who },
       ]),
-      [raised],
+      who === "system:pm" ? [beforeRule, raised] : [raised],
     );
 
   await edit("work_order", byPerson, { status: "planned" }, agent);

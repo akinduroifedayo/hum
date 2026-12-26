@@ -84,6 +84,8 @@ export interface AuditEntry {
   source_by_name: string | null;
   source_by_role: string | null;
   source_by_company_role: boolean | null;
+  /** The automation rule behind the change, also when Hum made it as a step inside the rule's. */
+  caused_by_rule: string | null;
   /** A change a device queued: its device and change id, and when it was made there. */
   device_id: string | null;
   change_id: string | null;
@@ -114,7 +116,8 @@ export interface AuditContext {
   /**
    * An outside program needs none: the database tells an agent from an
    * integration by its actor. An automation rule always comes named; an
-   * import is a bare "import" only when it has no batch.
+   * import is a bare "import" only when it has no batch. A rule stays the
+   * cause of the rest of the transaction, or until another rule is named.
    */
   source?: "person" | "import" | "sensor_feed" | "agent" | NamedSource;
   /**
@@ -206,6 +209,8 @@ export async function setAuditContext(
       ],
     );
     quiet ||= kind === "import";
+    if (named?.kind === "automation_rule")
+      settings.push(["hum.caused_by_rule", named.id]);
   }
   if (quiet) {
     // The writes so far raise their events now, before a quiet write to the

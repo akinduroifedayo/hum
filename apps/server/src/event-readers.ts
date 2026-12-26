@@ -19,6 +19,10 @@ export interface ReadEvent {
   made_at: Date | null;
   /** When it reached Hum; for a sweep's event, the time the sweep gave it. */
   created_at: Date;
+  /** When the transaction that made the change began; null before migration 0184. */
+  began_at: Date | null;
+  /** The automation rule that caused it, which starts no other rule (Automation rule 6). */
+  caused_by_rule: string | null;
   /** Null when the event's writer recorded none, as before migration 0160; `[]` when nothing changed. */
   changes: EventChange[] | null;
 }
@@ -46,7 +50,7 @@ export async function readEvents(
       const claimed = await client.query<ReadEvent>(
         `SELECT e.id, e.organisation_id, e.site_id, e.kind, e.record_table, e.record_id,
                 e.actor, e.actor_person_id, e.actor_role, e.source, e.made_offline,
-                e.made_at, e.created_at, e.changes
+                e.made_at, e.created_at, e.began_at, e.caused_by_rule, e.changes
          FROM hum_event_read r JOIN hum_event e ON e.id = r.event_id
          WHERE r.reader = $1 AND r.read_at IS NULL AND r.ready_at <= now()
          ORDER BY r.ready_at, r.event_id LIMIT 1

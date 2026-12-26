@@ -151,9 +151,8 @@ const trimmed = (value: string) =>
 
 /**
  * The site's events of one kind that may start a rule, newest first, each
- * with its facts. Imports and other quiet changes raise no event. An event in
- * a transaction an automation rule wrote in was caused by that rule, even
- * where a step Hum took inside it has the source 'hum' (rule 6).
+ * with its facts. Imports and other quiet changes raise no event, and one an
+ * automation rule caused starts none (rule 6).
  */
 async function startingEvents(
   db: Pool | PoolClient,
@@ -190,8 +189,7 @@ async function startingEvents(
        FROM up
      ) place
      WHERE e.site_id = $1 AND e.kind = $2 AND e.created_at >= $3 AND e.created_at <= $4
-       AND own.sync_txid NOT IN (SELECT r.sync_txid FROM audit_entry r
-                                 WHERE r.site_id = $1 AND r.source = 'automation_rule')
+       AND e.caused_by_rule IS NULL
      ORDER BY e.created_at DESC, e.id`,
     [siteId, kind, from, to, COLUMNS],
   );
