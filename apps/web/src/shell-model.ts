@@ -12,6 +12,7 @@ import {
 export type IconId =
   | "status-requested"
   | "status-approved"
+  | "status-rejected"
   | "status-to-plan"
   | "status-planned"
   | "status-scheduled"

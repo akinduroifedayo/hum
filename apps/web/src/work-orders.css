@@ -195,6 +195,82 @@
   flex: none;
   margin-top: 1px;
 }
+/* An approval: the stamp and words, never a pill. Amber only while it stops the start. */
+.wo-approval {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  color: var(--text-secondary);
+}
+.wo-approval.is-waiting {
+  color: var(--signal-amber-text);
+}
+.wo-approval > .shell-icon {
+  flex: none;
+}
+.wo-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-sm);
+}
+.wo-state.pill-end {
+  flex-direction: column;
+  align-items: flex-end;
+}
+.nq-approval {
+  justify-self: end;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.wo-approval-note {
+  margin: 0;
+  padding: 0 var(--nq-pad);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+/* It belongs to the panel above it, so it sits closer to that one. */
+.wo-lead + .wo-approval-note {
+  margin-top: calc(-1 * var(--space-sm));
+}
+.nq-checks > .wo-approval-note {
+  padding: 0 0 14px;
+}
+/* Whom a save will ask, above its button. */
+.wo-asks {
+  display: flex;
+  gap: var(--space-sm);
+  color: var(--text-primary);
+}
+.wo-asks > .shell-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+.wk-sheet-foot .wo-asks {
+  margin-block-end: var(--space-md);
+  font-size: 13px;
+  line-height: 18px;
+}
+/* Why the start is locked, beside its button: the words wrap, the row doesn't. */
+.nq-head-end:has(> .wo-held) {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  min-width: 240px;
+}
+.nq-head-end:has(> .wo-held) > :not(.wo-held) {
+  flex: none;
+}
+.wo-held {
+  flex: 0 1 auto;
+  max-width: 44ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
 .wo-table-wrap {
   flex: none;
   scroll-margin-top: var(--space-sm);
@@ -541,7 +617,7 @@
 }
 .wo-narrow-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
+  grid-template-columns: minmax(0, 1fr) fit-content(52%);
   align-items: start;
   gap: var(--space-unit) var(--space-md);
   width: 100%;
@@ -954,6 +1030,13 @@
   color: var(--text-primary);
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+/* An approval's reason is a sentence, so it sits above the button. */
+.wo-bar-lead:has(.wo-permit-link.is-reason) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wo-permit-link.is-reason {
+  font-weight: 500;
 }
 .wo-permit-link svg {
   flex-shrink: 0;
@@ -2118,6 +2201,20 @@ td.wo-muted {
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
+}
+/* Why it can't resume is a sentence, so it wraps and the header grows with it. */
+.wo-actions .wo-resume-consequence.is-held {
+  position: static;
+  display: block;
+  width: 0;
+  min-width: 100%;
+  text-align: end;
+  white-space: normal;
+}
+@media (min-width: 1280px) {
+  .wo-head:has(.wo-resume-consequence.is-held):not(:has(> .nq-back)) {
+    align-items: flex-start;
+  }
 }
 
 .wo-bar .wo-resume-group {

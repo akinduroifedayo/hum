@@ -18,6 +18,7 @@ import type {
   PriorityChangeInput,
   PutOnHoldInput,
   SiteWorkOrdersView,
+  SubmitApprovalResult,
   WorkOrdersApi,
   WorkOrdersFailure,
   WorkOrdersResult,
@@ -25,6 +26,7 @@ import type {
 import {
   type DetailState,
   detailAfter,
+  listAfter,
   withOrder,
 } from "../work-orders-model.ts";
 
@@ -42,8 +44,12 @@ export interface WorkOrders {
   list: ListState;
   details: Readonly<Record<string, DetailState>>;
   reload: () => void;
-  /** Answers once the read is over, whether or not it worked. */
-  loadDetail: (id: string) => Promise<void>;
+  /** Answers once the read is over, with what it read or null. */
+  loadDetail: (id: string) => Promise<WorkOrderDetail | null>;
+  submitApproval: (
+    id: string,
+    approvalId: string,
+  ) => Promise<SubmitApprovalResult>;
   create: (
     input: CreateWorkOrder,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
@@ -147,7 +153,14 @@ export function useWorkOrders({
           const now = new Date().toISOString();
           setList((was) =>
             result.ok
-              ? { kind: "loaded", view: result.value, at: now }
+              ? {
+                  kind: "loaded",
+                  view: listAfter(
+                    was.kind === "loading" ? null : was.view,
+                    result.value,
+                  ),
+                  at: now,
+                }
               : {
                   kind: "failed",
                   failure: result.error,
@@ -217,16 +230,15 @@ export function useWorkOrders({
       setDetails((was) =>
         was[id] ? was : { ...was, [id]: { kind: "loading" } },
       );
-      return api.detail(id).then((result) =>
-        settle(
-          id,
-          // An address can pair a work order with another of its reader's sites.
-          result.ok && result.value.work_order.site_id !== asked
+      return api.detail(id).then((answered) => {
+        // An address can pair a work order with another of its reader's sites.
+        const result: typeof answered =
+          answered.ok && answered.value.work_order.site_id !== asked
             ? { ok: false, error: { error: "not_found" } }
-            : result,
-          asked,
-        ),
-      );
+            : answered;
+        settle(id, result, asked);
+        return result.ok ? result.value : null;
+      });
     },
     [api, siteId, settle],
   );
@@ -265,6 +277,20 @@ export function useWorkOrders({
     details,
     reload,
     loadDetail,
+    submitApproval: async (id, approvalId) => {
+      const asked = api.submitApproval(id, approvalId);
+      const read = asked.then(
+        (result): WorkOrdersResult<WorkOrderDetail> =>
+          result.ok
+            ? { ok: true, value: result.value.detail }
+            : result.error.error === "not_found"
+              ? { ok: false, error: { error: "not_found" } }
+              : { ok: false, error: { error: "server_error", status: 0 } },
+      );
+      // One that isn't theirs to read any more goes at once.
+      await answer(id, read, true);
+      return asked;
+    },
     create: (input) => answer(null, api.create(siteId, input)),
     update: (id, changes) =>
       answer(id, api.update(id, changes), "scheduled_day" in changes),

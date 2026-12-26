@@ -133,6 +133,18 @@ const ALLOWED = [
   "POST /api/sites/:siteId/work-orders",
   "PATCH /api/work-orders/:id",
   "POST /api/work-orders/:id/priority",
+  ...[
+    "plan",
+    "schedule",
+    "start",
+    "complete",
+    "close",
+    "back",
+    "reopen",
+    "cancel",
+    "hold",
+    "resume",
+  ].map((kind) => `POST /api/work-orders/:id/${kind}`),
   "POST /api/sites/:siteId/assets",
   "PATCH /api/assets/:id",
   "POST /api/sites/:siteId/locations",
@@ -146,7 +158,7 @@ const ALLOWED = [
 ];
 
 describe("what a call made with an agent's key may do (#571, AI rule 7)", () => {
-  it("refuses every registered write but the sixteen, through the app, before any service runs", async () => {
+  it("refuses every registered write outside the allowlist through the app, before any service runs", async () => {
     const app = fullApp();
     const writes = servedRoutes(app).filter((r) => r.method !== "GET");
     assert.ok(writes.length > 100, "the walk saw the whole app");
@@ -220,9 +232,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/setup",
         "POST /api/sites/:siteId/guests",
         "POST /api/sites/:siteId/imports",
-        "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
-        "POST /api/sites/:siteId/imports/read",
         "POST /api/sites/:siteId/report-combinations",
         "POST /api/sites/:siteId/report-drafts/:id/publish",
         "POST /api/sites/:siteId/report-drafts/ask",
@@ -239,7 +249,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/reports/:id/trash",
         "POST /api/sites/:siteId/reports/:id/versions/:revision/restore",
         "POST /api/sync/ended-guest",
+        "POST /api/work-order-approvals/:id/decision",
+        "POST /api/work-order-approvals/:id/reassign",
         "POST /api/work-orders/:id/readiness/:check/mark",
+        "POST /api/work-orders/:id/submit-approval",
         "PUT /api/agents/:id/grants",
         "PUT /api/agents/:id/read-only",
         "PUT /api/notification-settings",
@@ -326,7 +339,6 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/backlog-views": "person_only",
       "/api/sites/:siteId/imports": "person_only",
       "/api/sites/:siteId/imports/:id": "person_only",
-      "/api/sites/:siteId/imports/:id/undo": "person_only",
       "/api/sites/:siteId/home-pins": "person_only",
       "/api/sites/:siteId/home-report-pins": "person_only",
       "/api/sites/:siteId/home-filters": "person_only",
@@ -376,6 +388,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-runs/:id/explanation": "person_only",
       "/api/sites/:siteId/pm-compliance/explanation": "person_only",
       "/api/work-orders/:id/estimated-cost-suggestion": "person_only",
+      "/api/sites/:siteId/work-order-approvals": "person_only",
+      "/api/work-order-approvals/:id": "person_only",
     });
     // The work order itself, its estimated cost included, stays readable (#1469).
     assert.equal(agentCall("GET", "/api/work-orders/:id"), "read");
@@ -447,11 +461,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       [
         "GET /api/sites/:siteId/imports",
         "GET /api/sites/:siteId/imports/:id",
-        "GET /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports",
-        "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
-        "POST /api/sites/:siteId/imports/read",
       ],
     );
     for (const { method, path } of own)

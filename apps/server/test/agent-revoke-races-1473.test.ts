@@ -1,23 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import {
-  AGENT_WRITES_HEADER,
-  agentWrites,
-  parseAgentProposalAnswer,
-  parseAgentWrittenAnswer,
-} from "@hum/session";
+import { AGENT_WRITES_HEADER, agentWrites } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
-import {
-  type Answer,
-  commentIn,
-  errorOf,
-  proposalIn,
-  read,
-} from "./answers.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -30,6 +18,9 @@ import {
 // runs on its own PostgreSQL connection. One stops just before its COMMIT
 // with its locks held, and the other runs until it ends or PostgreSQL says it
 // waits, so no sleep decides an order. Invented sample data only.
+
+// biome-ignore lint/suspicious/noExplicitAny: answers of several routes
+type Answer = any;
 
 /** Holds the first COMMIT of a transaction that ran `match`, with its locks. */
 interface Gate {
@@ -81,6 +72,7 @@ function gatedPool(pool: Pool) {
           ? async () => watch(await target.connect())
           : own(target, key),
     }),
+    /** Arms it for the next transaction that runs `match`. */
     hold(match: RegExp) {
       const reached = later();
       const open = later();
@@ -176,25 +168,28 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
 
   async function program(): Promise<Program> {
     const name = `Bot ${++made}`;
-    const added = await mine.agents.add(h.admin, {
+    const added: Answer = await mine.agents.add(h.admin, {
       name,
       kind: "agent",
       acts_for_id: null,
       sites: [{ site_id: site, roles: ["Technician"] }],
       company_role: null,
     });
-    assert.ok(!("error" in added), JSON.stringify(added));
-    const [key] = added.agent.keys;
-    assert.ok(key, `no key in ${JSON.stringify(added.agent)}`);
+    assert.ok(added.agent, JSON.stringify(added));
     return {
       id: added.agent.id,
       name,
       key: added.key.key,
-      keyId: key.id,
+      keyId: added.agent.keys[0].id,
     };
   }
 
-  const grant = (who: Program, kind: Kind, on: boolean, by = mine) =>
+  const grant = (
+    who: Program,
+    kind: Kind,
+    on: boolean,
+    by = mine,
+  ): Promise<Answer> =>
     by.agents.setGrant(h.admin, who.id, {
       site_id: site,
       action:
@@ -205,7 +200,7 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
   /** Cuts the program off as an Admin does, on `theirs`' connections. */
   async function cutOff(who: Program, kind: Kind, cut: Cut): Promise<void> {
     const { agents } = theirs;
-    const done =
+    const done: Answer =
       cut === "read only"
         ? await agents.setReadOnly(h.admin, who.id, { on: true })
         : cut === "role removed"
@@ -218,7 +213,7 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
           : cut === "key revoked"
             ? await agents.revokeKey(h.admin, who.id, who.keyId)
             : await grant(who, kind, false, theirs);
-    assert.ok(!("error" in done), `${cut}: ${JSON.stringify(done)}`);
+    assert.ok(!done.error, `${cut}: ${JSON.stringify(done)}`);
   }
 
   async function write(
@@ -226,7 +221,7 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
     method: string,
     path: string,
     body: object,
-  ): Promise<Answer> {
+  ) {
     const res = await mine.app.request(
       `http://hum.test${path}`,
       {
@@ -239,11 +234,7 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
       },
       ENV,
     );
-    return {
-      from: `${who.name}: ${method} ${path}`,
-      status: res.status,
-      body: await res.json(),
-    };
+    return { status: res.status, body: (await res.json()) as Answer };
   }
 
   const makeOrder = async () =>
@@ -280,7 +271,12 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
     const own = await write(who, "POST", at, text("First words"));
     await grant(who, kind, false);
     return () =>
-      write(who, "PATCH", `${at}/${commentIn(own)}`, text("Better words"));
+      write(
+        who,
+        "PATCH",
+        `${at}/${own.body.written.comment.id}`,
+        text("Better words"),
+      );
   }
 
   /** `done` once `second` ended, or `waits` once PostgreSQL shows it blocked by a lock. */
@@ -340,10 +336,13 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
     return { entries: entries.map((e) => e.line), posted };
   }
 
-  async function confirm(id: string) {
-    const detail = await mine.proposals.detail(tess, id, agentWrites);
-    assert.ok(!("error" in detail), JSON.stringify(detail));
-    return mine.proposals.confirm(tess, id, { seen: detail.proposal.seen });
+  async function confirm(id: string): Promise<Answer> {
+    const { proposal }: Answer = await mine.proposals.detail(
+      tess,
+      id,
+      agentWrites,
+    );
+    return mine.proposals.confirm(tess, id, { seen: proposal.seen });
   }
   const pastUndo = () => {
     clock += REVIEW_UNDO_GRACE_MS + 1;
@@ -428,12 +427,10 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
           const who = await program();
           const asked = await (await ask(who, kind))();
           assert.equal(asked.status, 202, JSON.stringify(asked.body));
-          const id = proposalIn(asked);
+          const { id } = asked.body.proposal;
           // On from here, so there is one to remove; the proposal came before it.
           await grant(who, kind, true);
           const done = await run(id, () => cutOff(who, kind, cut));
-          const refused =
-            "error" in done.confirmed ? done.confirmed.error : undefined;
           const { entries, posted } = await left(id);
           t.diagnostic(
             [
@@ -441,12 +438,12 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
               cut,
               moment,
               done.other || "one after the other",
-              refused ?? "confirmed",
+              done.confirmed.error ?? "confirmed",
               posted.length === 1 ? "posted" : `posted ${posted.length} times`,
               entries.join("; ").replaceAll(who.name, "the program"),
             ].join(" | "),
           );
-          assert.equal(refused, undefined, moment);
+          assert.equal(done.confirmed.error, undefined, moment);
           assert.equal(done.saved, 1, moment);
           assert.deepEqual(posted, [{ by: who.id }], moment);
           assert.deepEqual(
@@ -485,27 +482,24 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
     "read only": [403, "agent_read_only"],
     "role removed": [404, "not_found"],
     "key revoked": [401, "key_refused"],
+    // Without the grant it is a proposal like any other.
     "grant off": [202, undefined],
   };
   for (const kind of KINDS)
     for (const cut of CUTS)
       it(`${kind}, ${cut}: a write under the grant is saved whole or not at all`, async (t) => {
-        const say = async (moment: string, other: string, res: Answer) => {
-          const proposal =
-            res.status === 202
-              ? read(res, parseAgentProposalAnswer).proposal
-              : null;
-          const written =
-            res.status === 200
-              ? read(res, parseAgentWrittenAnswer).written
-              : null;
+        const say = async (
+          moment: string,
+          other: string,
+          res: { status: number; body: Answer },
+        ) => {
           const id =
-            proposal?.id ??
-            written?.reading?.id ??
+            res.body.proposal?.id ??
+            res.body.written?.reading?.id ??
             (
               await h.pool.query<{ id: string }>(
                 "SELECT id FROM comment_version WHERE comment_id = $1 ORDER BY number DESC LIMIT 1",
-                [written?.comment?.id ?? null],
+                [res.body.written?.comment?.id ?? null],
               )
             ).rows[0]?.id;
           const { entries, posted } = id
@@ -517,7 +511,7 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
               cut,
               moment,
               other,
-              `${res.status} ${errorOf(res) ?? (written ? "written" : "proposal")}`,
+              `${res.status} ${res.body.error ?? (res.body.written ? "written" : "proposal")}`,
               posted.length === 1 ? "posted" : "not posted",
               entries
                 .map((e) => e.replace(/Bot \d+/, "the program"))
@@ -543,7 +537,7 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
         await first.cutNow();
         const late = await first.post();
         await say("cut first", "one after the other", late);
-        assert.deepEqual([late.status, errorOf(late)], [status, error]);
+        assert.deepEqual([late.status, late.body.error], [status, error]);
 
         const open = await start();
         const cutGate = theirs.gate.hold(CUT_WRITES);
@@ -554,7 +548,7 @@ describe("cutting a program off while its write is confirmed, saved or made (#14
         const waits = cut !== "role removed";
         assert.equal(during.other, waits ? "waits" : "ends");
         assert.deepEqual(
-          [during.second.status, errorOf(during.second)],
+          [during.second.status, during.second.body.error],
           waits ? [status, error] : [200, undefined],
         );
 

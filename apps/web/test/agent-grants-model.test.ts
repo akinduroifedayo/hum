@@ -103,6 +103,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         "Create, assign and schedule work orders",
         "Edit a work order’s title, work type, sub-type, description and estimate",
         "Override a work order’s priority with a reason",
+        "Move a work order’s status",
         // #575's two rows.
         "Add and edit assets and locations",
         "Triage requests and pick their urgency",
@@ -145,6 +146,7 @@ describe("direct-write grants on the agent page (#573)", () => {
             "planWorkOrders",
             "editWorkOrders",
             "overridePriority",
+            "moveWorkOrderStatus",
             "commentOnWorkOrders",
           ],
         ],
@@ -171,6 +173,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         ],
         [false, "Proposals only"],
         [true, "Writes directly. Recorded with your name, 2 Dec."],
+        [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
@@ -233,6 +236,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [false, false],
         [false, false],
         [false, false],
+        [false, false],
       ],
     );
     assert.equal(
@@ -265,6 +269,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
+        [false, "Paused"],
       ],
     );
     assert.equal(readOnlyOn(paused, null), true);
@@ -285,7 +290,7 @@ describe("direct-write grants on the agent page (#573)", () => {
 
   it("always lists the never-granted rows, Approve a document last", () => {
     const never = neverRows(copilot).map((r) => r.label);
-    assert.equal(never.length, 8);
+    assert.equal(never.length, 9);
     assert.equal(never[0], "Approve a safety procedure");
     assert.equal(never.at(-1), "Approve a document");
   });

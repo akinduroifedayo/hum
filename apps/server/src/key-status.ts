@@ -18,7 +18,7 @@ export const keyWorkOrderStatuses = workOrderStatuses.map((status) =>
   status === STORED ? KEY_TO_PLAN : status,
 );
 
-function storedStatus(name: string): WorkOrderStatus | null {
+export function storedStatus(name: string): WorkOrderStatus | null {
   if (name === KEY_TO_PLAN) return STORED;
   return isWorkOrderStatus(name) && name !== STORED ? name : null;
 }
@@ -35,6 +35,11 @@ type Answer = Record<string, unknown>;
 
 const renamed = (value: unknown): unknown =>
   value === STORED ? KEY_TO_PLAN : value;
+
+/** Approvals and their decisions are people's to read: a key reads neither (#1481, #1488). */
+const withoutApproval = (order: unknown): void => {
+  if (isObject(order)) delete order.approval;
+};
 
 const rename = (record: unknown, ...fields: string[]): void => {
   if (!isObject(record)) return;
@@ -111,18 +116,39 @@ function reportSettings(report: unknown): void {
 }
 
 const proposal = (view: unknown): void => {
+  if (inField(view, "kind") === "status_move") {
+    each(inField(view, "rows"), (row) => {
+      if (row.field === "status")
+        for (const side of ["base", "now", "proposed", "saved"])
+          rename(row[side], "value");
+    });
+    const move = inField(view, "move");
+    if (isObject(move) && Array.isArray(move.targets))
+      move.targets = move.targets.map((s) => (s === STORED ? KEY_TO_PLAN : s));
+  }
   const record = inField(view, "record");
   if (inField(record, "target") === "work_order") rename(record, "status");
 };
 const proposals = (body: Answer) => each(body.proposals, proposal);
 
 const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
-  "/api/sites/:siteId/work-orders": (body) => statuses(body.work_orders),
-  "/api/assets/:id/work-orders": (body) => statuses(body.work_orders),
+  "/api/sites/:siteId/work-orders": (body) => {
+    statuses(body.work_orders);
+    each(body.work_orders, withoutApproval);
+  },
+  "/api/assets/:id/work-orders": (body) => {
+    statuses(body.work_orders);
+    each(body.work_orders, withoutApproval);
+  },
   "/api/work-orders/:id": (body) => {
+    withoutApproval(body.work_order);
+    delete body.approval_asks_on;
     rename(body.work_order, "status");
     each(body.events, (event) => rename(event, "from_status", "to_status"));
     each(body.holds, (hold) => rename(hold, "from_status"));
+  },
+  "/api/sites/:siteId/approval-rules": (body) => {
+    delete body.waiting;
   },
   "/api/sites/:siteId/backlog": (body) => statuses(body.orders),
   "/api/sites/:siteId/backlog/change": (body) => {

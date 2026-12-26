@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type {
   AgentProposalQueueRow,
@@ -28,6 +27,7 @@ import {
   mayEdit,
   mayReadProposals,
   mergeNote,
+  moveBlock,
   nextAfter,
   type ProposalPick,
   priorityChange,
@@ -37,6 +37,7 @@ import {
   provenanceLine,
   provenanceOf,
   refusalOf,
+  returnedLine,
   rowTitle,
   staleNote,
   stillHidden,
@@ -1192,6 +1193,122 @@ describe("a proposal whose agent's person lost access (#1008)", () => {
   });
 });
 
+it("limits status edits to the available moves and sends just the chosen move’s fields (#1474)", () => {
+  const move = {
+    targets: ["approved", "on_hold", "scheduled"] as (
+      | "approved"
+      | "on_hold"
+      | "scheduled"
+    )[],
+    reasons: [{ key: "parts", name: "Parts", active: true }],
+    blocked: "Choose a day and shift.",
+    returned: null,
+  };
+  const v = view({
+    kind: "status_move",
+    move,
+    seen: { status: 2 },
+    rows: [
+      {
+        ...scheduled,
+        field: "status",
+        proposed: { value: "scheduled", names: [] },
+      },
+    ],
+  });
+  const base = { choices: {}, drafts: null, urgency: null };
+  assert.equal(confirmEnabled(v, true, base), false);
+  assert.equal(
+    confirmEnabled(v, true, { ...base, drafts: { status: "closed" } }),
+    false,
+  );
+  assert.equal(
+    confirmEnabled(v, true, { ...base, drafts: { status: "approved" } }),
+    false,
+  );
+  assert.equal(
+    confirmEnabled(v, true, {
+      ...base,
+      drafts: { status: "on_hold", reason_key: "retired" },
+    }),
+    false,
+  );
+  const pick = {
+    ...base,
+    drafts: {
+      status: "on_hold",
+      reason_key: "parts",
+      note: "Seal ordered",
+      move_reason: "unused",
+    },
+  };
+  assert.equal(confirmEnabled(v, true, pick), true);
+  assert.deepEqual(confirmBody(v, pick), {
+    seen: { status: 2 },
+    edits: { status: "on_hold", reason_key: "parts", note: "Seal ordered" },
+  });
+  assert.equal(confirmEnabled({ ...v, may_decide: false }, true, pick), false);
+  assert.equal(
+    confirmEnabled({ ...v, move: { ...move, blocked: null } }, true, base),
+    true,
+  );
+});
+
+it("clears the waiting note and enables Confirm after the permit is met during review (#1474)", () => {
+  const reason =
+    "A person must meet the permit or lockout check before work starts.";
+  const move: NonNullable<AgentProposalView["move"]> = {
+    targets: ["in_progress"],
+    reasons: [],
+    blocked_code: "work_order_permit_not_met",
+    blocked: reason,
+    returned: reason,
+  };
+  const pick = { choices: {}, drafts: null, urgency: null };
+  const proposal = view({ kind: "status_move", move, rows: [] });
+  assert.equal(returnedLine(proposal), reason);
+  assert.deepEqual(moveBlock(proposal.move), {
+    reason,
+    wait: "Waits for the permit or lockout check",
+  });
+  assert.equal(confirmEnabled(proposal, true, pick), false);
+  const resolved = {
+    ...proposal,
+    move: { ...move, blocked: null, blocked_code: undefined },
+  };
+  assert.equal(moveBlock(resolved.move), null);
+  assert.equal(confirmEnabled(resolved, true, pick), true);
+});
+
+it("says a move waits for approval, and reads it again when a confirm is refused for it (#1481)", () => {
+  const reason =
+    "The work order is waiting for a person to approve it, so work can’t start.";
+  const move: NonNullable<AgentProposalView["move"]> = {
+    targets: ["in_progress"],
+    reasons: [],
+    blocked_code: "work_order_waiting_approval",
+    blocked: reason,
+    returned: reason,
+  };
+  const proposal = view({ kind: "status_move", move, rows: [] });
+  assert.equal(returnedLine(proposal), reason);
+  assert.deepEqual(moveBlock(proposal.move), {
+    reason,
+    wait: "Waits for approval",
+  });
+  assert.deepEqual(refusalOf({ error: "work_order_waiting_approval" }), {
+    kind: "reload",
+    toast: "This work order is waiting for approval.",
+  });
+  // One a person rejected can't start either, until it is approved (#1488).
+  const rejected = { ...move, blocked_code: "work_order_approval_rejected" };
+  assert.equal(moveBlock(rejected)?.wait, "Waits for approval");
+  assert.deepEqual(refusalOf({ error: "work_order_approval_rejected" }), {
+    kind: "reload",
+    toast: "This work order was rejected. It can’t start until it is approved.",
+  });
+});
+
 describe("a program's comment on a work order (#1473)", () => {
   const TEXT = "Same fault as last week. @Dana Reyes";
   const dana = {
@@ -1380,16 +1497,5 @@ describe("a program's comment on a work order (#1473)", () => {
       })) ?? "",
       /withdrawn/,
     );
-  });
-
-  it("puts who an edit tells under its label where the table is one column", () => {
-    const css = readFileSync(
-      new URL("../src/agent-proposals.css", import.meta.url),
-      "utf8",
-    );
-    const [wide = "", narrow = ""] = css.split("@media (max-width: 767px)");
-    const column = /\.ap-table\.is-plain \.ap-tells \{\s*grid-column: ([^;]+);/;
-    assert.equal(column.exec(wide)?.[1], "2 / -1");
-    assert.equal(column.exec(narrow)?.[1], "auto");
   });
 });

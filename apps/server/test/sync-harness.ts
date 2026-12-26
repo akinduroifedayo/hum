@@ -422,6 +422,7 @@ export async function startSyncHarness(
     purchasing,
     closeOutDrafts: rest.closeOutDrafts,
     fullExports: rest.fullExports,
+    agentProposals: rest.agentProposals,
     push: rest.push,
     /** What the self-hosted push handed the relay (#414). */
     relay,

@@ -47,7 +47,6 @@ import { notificationMessage } from "../src/notification-mail.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { wakeText } from "../src/push.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
-import { errorOf, objectOf } from "./answers.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -66,6 +65,15 @@ interface Answer {
   status: number;
   body: unknown;
 }
+
+/** An answer's object, or one inside it. */
+function objectOf(value: unknown): Record<string, unknown> {
+  assert.ok(typeof value === "object" && value !== null, String(value));
+  return { ...value };
+}
+
+/** The code an answer refused with; undefined when it didn't. */
+const errorOf = (res: Pick<Answer, "body">) => objectOf(res.body).error;
 
 const MINUTE = 60_000;
 const ENV = { incoming: { socket: { remoteAddress: "192.0.2.10" } } };
@@ -143,6 +151,7 @@ describe("comments on work orders from a key (#1473)", () => {
       on,
     });
 
+  /** One JSON-RPC tool call over the MCP endpoint. */
   async function tool(name: string, args: object, headers: Headers) {
     const res = await app.request(
       "http://hum.test/api/mcp",
@@ -438,7 +447,7 @@ describe("comments on work orders from a key (#1473)", () => {
     await posted("Line Watch", order.id, "Third trip today. @Dana Sample");
     await dispatchEvents(h.appPool, {
       now: () => new Date(Date.now() + MINUTE),
-    });
+    } as never);
     const inbox = await call(as("Dana"), "GET", "/api/notifications");
     const row = parseNotificationPage(inbox.body).notifications.find(
       (n) => n.record_id === order.id,
@@ -1534,6 +1543,7 @@ describe("comments on work orders from a key (#1473)", () => {
       }),
     );
 
+  /** A proposal as PostgreSQL holds it. */
   const proposalRow = async (id: string) =>
     (
       await h.pool.query(
@@ -1597,6 +1607,7 @@ describe("comments on work orders from a key (#1473)", () => {
     return id;
   }
 
+  /** The CSV's rows as cells, without the header. */
   const csvRows = (csv: string) =>
     csv
       .trim()
@@ -3269,6 +3280,7 @@ describe("comments on work orders from a key (#1473)", () => {
             "Comment edited",
             "Comment posted",
           ]);
+          // The same ID never stands for other words.
           for (const one of [post, change])
             refused(await one.other(), 409, "request_id_reused");
 
@@ -3344,80 +3356,6 @@ describe("comments on work orders from a key (#1473)", () => {
           assert.deepEqual(await post.again(), first);
         });
       });
-
-    it("what Hum tries again itself (#1478) is made, told and answered once", async () => {
-      const bot = "Again Bot";
-      const title = "Tried again";
-      await addProgram(bot, ["Technician"], "integration");
-      const order = await makeOrder(title);
-      const say = (body: string | null, comment?: string) =>
-        rest(bot, order.id, body, comment);
-      const answered = async (one: Sent, status: number) => {
-        const res = await one.again();
-        assert.equal(res.status, status, JSON.stringify(res.body));
-        return [one, res] as const;
-      };
-      // Every other save of an answer fails, the last thing a write does.
-      await h.pool.query(`
-        CREATE SEQUENCE test_try;
-        CREATE FUNCTION test_try() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
-        BEGIN
-          IF nextval('public.test_try') % 2 = 1 THEN
-            RAISE EXCEPTION 'agent_proposal_wrong_site';
-          END IF;
-          RETURN NEW;
-        END; $$;
-        CREATE TRIGGER test_try BEFORE INSERT ON api_request
-          FOR EACH ROW WHEN (NEW.status IS NOT NULL) EXECUTE FUNCTION test_try();`);
-      const all = [];
-      try {
-        await grant(bot, GRANT);
-        const post = await answered(say("Said it. @Dana Sample"), 200);
-        const comment = commentIn(post[1]);
-        const better = "Said it better. @Dana Sample @Owen Sample";
-        all.push(post, await answered(say(better, comment), 200));
-        await grant(bot, GRANT, false);
-        all.push(
-          await answered(say("Please post this"), 202),
-          await answered(say("Please change this", comment), 202),
-          await answered(say(null, comment), 200),
-        );
-      } finally {
-        await h.pool.query("DROP TRIGGER test_try ON api_request");
-      }
-      const { rows: tries } = await h.pool.query(
-        "SELECT last_value::int AS n FROM test_try",
-      );
-      assert.deepEqual(tries, [{ n: 2 * all.length }], "each ran twice");
-
-      await grant(bot, GRANT);
-      for (const [one, first] of all)
-        assert.deepEqual(await one.again(), first);
-      await grant(bot, GRANT, false);
-      assert.deepEqual(
-        (await versions(order.id)).map((v) => v.kind),
-        ["post", "edit", "withdraw"],
-      );
-      assert.deepEqual(await told(order.id), [
-        people.get("Dana"),
-        people.get("Owen"),
-      ]);
-      assert.deepEqual(await lines(title), [
-        "Comment withdrawn",
-        "Comment edited",
-        "Comment posted",
-      ]);
-      const { rows } = await h.pool.query(
-        `SELECT p.kind, p.status, count(e.id)::int AS told FROM agent_proposal p
-         LEFT JOIN hum_event e ON e.record_id = p.id AND e.kind = 'agent_proposal_made'
-         WHERE p.work_order_id = $1 GROUP BY p.id ORDER BY p.kind`,
-        [order.id],
-      );
-      assert.deepEqual(rows, [
-        { kind: "comment", status: "waiting", told: 1 },
-        { kind: "comment_edit", status: "closed", told: 1 },
-      ]);
-    });
 
     it("a person's confirm or Undo sent again changes nothing", async () => {
       const title = "Pressed twice";

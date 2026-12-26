@@ -329,6 +329,45 @@ export const AREAS = {
       is: "Propose a new work order.",
       more: "Always waits for a person, who picks its urgency, whatever the agent's grants.",
     },
+    "POST /api/work-orders/:id/plan": {
+      is: "Plan a work order from `to_plan`.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/schedule": {
+      is: "Schedule a planned work order. Set the day and shift first.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/start": {
+      is: "Start scheduled work. A person must meet any permit or lockout check first, even for emergency work.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/complete": {
+      is: "Complete work in progress. Fill in the required close-out fields first. Only a person can sign the checklist.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/close": {
+      is: "Close completed work after the required close-out and checklist sign-off.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/back": {
+      is: "Move one step back. The reason goes in the work order history.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/cancel": {
+      is: "Cancel before completion. The reason goes in the work order history.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/reopen": {
+      is: "Reopen closed work to In progress. The reason goes in the work order history.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/hold": {
+      is: "Put work on hold. Send a current reason_key from list_hold_reasons and an optional note. Running timers stop.",
+      more: "Send the current status in `from`. Use `to_plan` for To plan.",
+    },
+    "POST /api/work-orders/:id/resume": {
+      is: "Resume the open hold. Send hold_id from get_work_order instead of from. Timers stay stopped.",
+    },
     "GET /api/work-orders/:id": { is: "One work order in full." },
     "GET /api/work-orders/:id/similar-fixes": {
       is: "Up to three completed work orders most like this one, with their fixes, parts and time.",

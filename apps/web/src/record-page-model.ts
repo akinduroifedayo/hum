@@ -119,7 +119,12 @@ interface NextChecklistStep {
 
 export type LeadState =
   | { kind: "onHold" }
-  | { kind: "notStarted"; readiness: StartReadiness }
+  | {
+      kind: "notStarted";
+      readiness: StartReadiness;
+      /** Why an approval locks the start, which it does before any check. */
+      approvalHeld?: string;
+    }
   | { kind: "inProgress"; step: NextChecklistStep | null }
   | { kind: "closeOut" }
   | { kind: "none" };
@@ -132,6 +137,7 @@ interface MyTimer {
 export interface LeadInput {
   status: WorkOrderStatus;
   readiness: Readiness;
+  approvalHeld?: string | null;
   moves: readonly Pick<MoveOption, "kind">[];
   canHold: boolean;
   myTimer: MyTimer | null;
@@ -154,7 +160,11 @@ export function leadStateOf(input: LeadInput): LeadState {
   if (input.status === "on_hold") return { kind: "onHold" };
   const kinds = input.moves.map((move) => move.kind);
   if (kinds.includes("start"))
-    return { kind: "notStarted", readiness: startReadiness(input.readiness) };
+    return {
+      kind: "notStarted",
+      readiness: startReadiness(input.readiness),
+      ...(input.approvalHeld && { approvalHeld: input.approvalHeld }),
+    };
   const timer = input.myTimer;
   if (
     input.status === "in_progress" &&
@@ -170,6 +180,7 @@ export function nextStepSentence(lead: LeadState): string | null {
   switch (lead.kind) {
     case "notStarted": {
       const r = lead.readiness;
+      if (lead.approvalHeld) return lead.approvalHeld;
       if (r.kind === "blocked") return words.startBlocked;
       if (r.kind === "ready") return words.readyToStart;
       const [first] = r.unmet;
@@ -203,7 +214,9 @@ function leadButtonOf(
 ): LeadButton | null {
   switch (lead.kind) {
     case "notStarted":
-      return lead.readiness.kind === "blocked" ? "startBlocked" : "start";
+      return lead.approvalHeld || lead.readiness.kind === "blocked"
+        ? "startBlocked"
+        : "start";
     case "inProgress":
       return timer?.canStart && !timer.running ? "startTimer" : null;
     default:
@@ -243,6 +256,7 @@ export function leadTimerOf(
 }
 
 export function blockedReasonOf(lead: LeadState): string | null {
+  if (lead.kind === "notStarted" && lead.approvalHeld) return lead.approvalHeld;
   if (lead.kind !== "notStarted" || lead.readiness.kind !== "blocked")
     return null;
   const others = lead.readiness.unmet.filter(

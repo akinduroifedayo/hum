@@ -8,26 +8,13 @@ import {
   agentWrites,
   can,
   type LaterWrite,
-  parseAgentProposalDetail,
   parseAgentProposalQueue,
   parseAgentWithKey,
-  parseGuestInvited,
-  parsePhoneSignIn,
-  parseWaitingCounts,
   type Role,
   roles,
 } from "@hum/session";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
-import {
-  type Answer,
-  commentIn,
-  errorOf,
-  objectOf,
-  proposalIn,
-  read,
-  workOrderIn,
-} from "./answers.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -40,6 +27,8 @@ import {
 // answer is written down from the Role table and the API, MCP and Comments
 // rules (`specs/hum-v1.md`). Invented sample data only.
 
+// biome-ignore lint/suspicious/noExplicitAny: answers of several routes
+type Answer = any;
 type Headers = Record<string, string>;
 type Place = "north" | "south";
 /** What a write did, or the code it was refused with. */
@@ -75,7 +64,7 @@ async function start() {
     method: string,
     path: string,
     body?: object,
-  ): Promise<Answer> {
+  ): Promise<{ status: number; body: Answer }> {
     const res = await app.request(
       `http://hum.test${path}`,
       {
@@ -85,17 +74,9 @@ async function start() {
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
     );
-    return {
-      from: `${method} ${path}`,
-      status: res.status,
-      body: await res.json(),
-    };
+    return { status: res.status, body: await res.json() };
   }
-  async function tool(
-    headers: Headers,
-    name: string,
-    args: object,
-  ): Promise<Answer> {
+  async function tool(headers: Headers, name: string, args: object) {
     const res = await app.request(
       "http://hum.test/api/mcp",
       {
@@ -119,11 +100,7 @@ async function start() {
       .split("\n")
       .find((line) => line.startsWith("data: {"));
     const { result } = JSON.parse(data?.slice(6) as string);
-    return {
-      from: `MCP ${name}`,
-      status: res.status,
-      body: JSON.parse(result.content[0].text),
-    };
+    return { body: JSON.parse(result.content[0].text) as Answer };
   }
 
   const as = (name: string) => callers.get(name)?.headers as Headers;
@@ -160,7 +137,7 @@ async function start() {
     const joined = await call(
       {},
       "POST",
-      `/api/links/${read(invited, parseGuestInvited).link.token}`,
+      `/api/links/${invited.body.link.token}`,
       {
         device_id: randomUUID(),
         client: "phone",
@@ -168,9 +145,8 @@ async function start() {
       },
     );
     assert.equal(joined.status, 200, JSON.stringify(joined.body));
-    const { session, token } = read(joined, parsePhoneSignIn);
-    const { id } = session.person;
-    callers.set(name, { id, headers: h.bearer(token) });
+    const id = joined.body.person.id as string;
+    callers.set(name, { id, headers: h.bearer(joined.body.token) });
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "work_order", work, {
         assignee_ids: JSON.stringify([id]),
@@ -189,7 +165,7 @@ async function start() {
       company_role: null,
     } satisfies AddAgentRequest);
     assert.equal(added.status, 201, JSON.stringify(added.body));
-    const { agent, key } = read(added, parseAgentWithKey);
+    const { agent, key } = parseAgentWithKey(added.body);
     callers.set(name, {
       id: agent.id,
       headers: { authorization: `Bearer ${key.key}` },
@@ -218,7 +194,7 @@ async function start() {
       },
     );
     assert.equal(made.status, 201, JSON.stringify(made.body));
-    return workOrderIn(made);
+    return made.body.work_order.id;
   }
 
   const newComment = (name: string, place: Place, body: string, more = {}) =>
@@ -264,9 +240,7 @@ async function start() {
       { name: "Run hours", kind: "hours", unit: "hr", flag_multiple: 10 },
     );
     assert.equal(made.status, 200, JSON.stringify(made.body));
-    const { id } = objectOf(objectOf(made.body, made.from).meter, made.from);
-    assert.ok(typeof id === "string", `${made.from}: no meter.id`);
-    meter[place] = id;
+    meter[place] = made.body.meter.id;
   }
   return {
     h: h as SyncHarness,
@@ -291,10 +265,8 @@ async function start() {
 type Plant = Awaited<ReturnType<typeof start>>;
 
 /** An answer over the API or MCP: what was done, or the code it was refused with. */
-const got = ({ from, body }: Answer): unknown => {
-  const { written, proposal, error } = objectOf(body, from);
-  return written ? "written" : proposal ? "proposal" : error;
-};
+const got = ({ body }: { body: Answer }): Got =>
+  body.written ? "written" : body.proposal ? "proposal" : body.error;
 
 describe("the roles that comment and the roles that record readings (#1473)", () => {
   it("are such that no built-in role records readings and can't comment", () => {
@@ -424,7 +396,7 @@ describe("what a program gets for its role, its site and its grants (#1473)", ()
       if (c.edit) {
         assert.equal((await p.grant(name, COMMENTS)).status, 200);
         const first = await p.newComment(name, "north", "First words");
-        own = commentIn(first);
+        own = first.body.written.comment.id;
         assert.equal((await p.grant(name, COMMENTS, false)).status, 200);
       }
       for (const action of grants)
@@ -508,7 +480,7 @@ describe("what a program gets for its role, its site and its grants (#1473)", ()
     ] as const) {
       const res = await p.grant(name, action);
       assert.equal(res.status, status, `${name}: ${action}`);
-      if (status === 403) assert.equal(errorOf(res), "role_refused");
+      if (status === 403) assert.equal(res.body.error, "role_refused");
     }
   });
 });
@@ -611,9 +583,8 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
     await p.guest("Hal", await p.makeOrder("north", "Guard rattles"));
     await p.program("Line Watch", { north: "Technician", south: "Technician" });
     await p.grant("Line Watch", COMMENTS);
-    const own = commentIn(
-      await p.newComment("Line Watch", "north", "First words"),
-    );
+    const own = (await p.newComment("Line Watch", "north", "First words")).body
+      .written.comment.id;
     await p.grant("Line Watch", COMMENTS, false);
     const waits = async (
       place: Place,
@@ -622,17 +593,13 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
       sent: Answer,
     ) => {
       assert.equal(sent.status, 202, JSON.stringify(sent.body));
-      const id = proposalIn(sent);
+      const { id } = sent.body.proposal;
       const page = await p.call(
         { ...p.as(seenBy), [AGENT_WRITES_HEADER]: agentWrites.join() },
         "GET",
         `/api/agent-proposals/${id}`,
       );
-      proposals.set(id, {
-        place,
-        kind,
-        seen: read(page, parseAgentProposalDetail).proposal.seen,
-      });
+      proposals.set(id, { place, kind, seen: page.body.proposal.seen });
     };
     for (const [place, seenBy] of [
       ["north", "Tess"],
@@ -682,12 +649,16 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
           );
           const shown =
             queue.status === 200
-              ? read(queue, parseAgentProposalQueue).proposals.map(
+              ? parseAgentProposalQueue(queue.body)?.proposals.map(
                   (q) => q.kind,
                 )
               : [];
           const expected = person[place].filter((kind) => reads.includes(kind));
-          assert.deepEqual(shown.sort(), expected.sort(), `${label}, ${place}`);
+          assert.deepEqual(
+            shown?.sort(),
+            expected.sort(),
+            `${label}, ${place}`,
+          );
           if (person.other[place] === "not_found")
             assert.equal(queue.status, 404, label);
           listed += expected.length;
@@ -698,7 +669,7 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
           "/api/notifications/waiting",
         );
         assert.equal(
-          read(counts, parseWaitingCounts).agent_proposals?.count ?? 0,
+          counts.body.agent_proposals?.count ?? 0,
           listed,
           `${label}, the count`,
         );
@@ -711,7 +682,7 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
           });
           const may = person[place].includes(kind);
           assert.equal(
-            confirm.status === 200 ? "confirmed" : errorOf(confirm),
+            confirm.status === 200 ? "confirmed" : confirm.body.error,
             may ? "confirmed" : person.other[place],
             `${label} confirms ${kind} at ${place}`,
           );
@@ -765,11 +736,11 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
       const confirm = await p.call(
         { ...p.as("Tess"), [AGENT_WRITES_HEADER]: agentWrites.join() },
         "POST",
-        `/api/agent-proposals/${proposalIn(plain)}/confirm`,
+        `/api/agent-proposals/${plain.body.proposal.id}/confirm`,
         { seen: {}, edits: { comment: words }, ...mention(words) },
       );
       assert.equal(
-        confirm.status === 200 ? "confirmed" : errorOf(confirm),
+        confirm.status === 200 ? "confirmed" : confirm.body.error,
         may ? "confirmed" : refused,
       );
     });

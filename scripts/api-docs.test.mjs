@@ -12,18 +12,99 @@ import { createAnalyzer } from "./api-docs/analyze.mjs";
 import { AREAS, EVENTS } from "./api-docs/words.mjs";
 import { buildFiles, buildReference, outOfDate } from "./api-docs.mjs";
 
-/**
- * What one call in the reference answers, by status. A refusal every call
- * shares is only a `$ref`.
- * @typedef {object} Reply
- * @property {string} [$ref]
- * @property {Record<string, { schema: object, example?: unknown }>} [content]
- * @property {{ code: string, fields?: string[] }[]} [x-hum-errors]
- *
- * @typedef {{ responses: Record<string, Reply> }} Call
- */
-
 describe("the API reference (#1468)", () => {
+  it("maps one status tool to the ten move calls and their own roles, grants and fields (#1474)", async () => {
+    const reference = await buildReference();
+    const status = reference["x-hum-mcp-tools"].find(
+      (t) => t.name === "propose_work_order_status",
+    );
+    const actions = {
+      plan: ["planWorkOrders"],
+      schedule: ["planWorkOrders"],
+      start: ["startAndCompleteWork"],
+      complete: ["startAndCompleteWork"],
+      close: ["closeWorkOrders"],
+      reopen: ["closeWorkOrders"],
+      back: ["moveBackOrCancelWorkOrders"],
+      cancel: ["moveBackOrCancelWorkOrders"],
+      hold: ["planWorkOrders", "startAndCompleteWork"],
+      resume: ["planWorkOrders", "startAndCompleteWork"],
+    };
+    assert.equal(status.calls.length, 10);
+    for (const [move, expected] of Object.entries(actions)) {
+      assert.ok(status.calls.includes(`POST /api/work-orders/:id/${move}`));
+      const op = reference.paths[`/api/work-orders/{id}/${move}`].post;
+      assert.deepEqual(op["x-hum-mcp-tools"], [status.name]);
+      assert.deepEqual(op["x-hum-access"].actions, expected);
+      assert.deepEqual(op["x-hum-access"].grants, ["moveWorkOrderStatus"]);
+      const body = op.requestBody.content["application/json"].schema;
+      assert.deepEqual(
+        body.required,
+        move === "hold"
+          ? ["from", "reason_key", "reason"]
+          : move === "resume"
+            ? ["hold_id", "reason"]
+            : ["from", "reason"],
+      );
+      assert.equal("note" in body.properties, move === "hold");
+      assert.ok(op.responses[202] && op.responses[200]);
+      const errors = op.responses[409]["x-hum-errors"].map((e) => e.code);
+      assert.equal(
+        errors.includes("work_order_permit_not_met"),
+        move === "start",
+      );
+      for (const code of [
+        "work_order_waiting_approval",
+        "work_order_approval_rejected",
+      ])
+        assert.equal(
+          errors.includes(code),
+          ["start", "resume"].includes(move),
+          code,
+        );
+      assert.equal(
+        errors.includes("checklist_not_signed"),
+        ["complete", "close"].includes(move),
+      );
+    }
+  });
+  it("words the approval refusals, and describes no approval a key doesn't read (#1481, #1488)", async () => {
+    const reference = await buildReference();
+    for (const [code, words] of [
+      ["work_order_waiting_approval", /waiting for a person to approve it/],
+      ["work_order_approval_rejected", /A person rejected the work order/],
+    ]) {
+      const error = reference["x-hum-errors"].find((e) => e.code === code);
+      assert.match(error.message, words);
+      const refusing = Object.entries(reference.paths).flatMap(([at, calls]) =>
+        Object.entries(calls)
+          .filter(([, op]) =>
+            op.responses[409]?.["x-hum-errors"]?.some((e) => e.code === code),
+          )
+          .map(([method]) => `${method} ${at}`),
+      );
+      assert.deepEqual(refusing.sort(), [
+        // A move's own view says why it can't be confirmed.
+        "get /api/agent-proposals/{id}",
+        "post /api/work-orders/{id}/resume",
+        "post /api/work-orders/{id}/start",
+      ]);
+    }
+    const { schemas } = reference.components;
+    assert.ok(schemas.WorkOrder.properties.status);
+    assert.ok(!("approval" in schemas.WorkOrder.properties));
+    assert.ok(!("waiting" in schemas.ApprovalRulesView.properties));
+    assert.ok(!JSON.stringify(schemas).includes("approval_asks_on"));
+    for (const name of Object.keys(schemas))
+      assert.doesNotMatch(
+        name,
+        /Approval.*Wait|Wait.*Approval|(Held|Decided)Approval|ApprovalDecision|AskedAgain/,
+      );
+    assert.doesNotMatch(
+      JSON.stringify(schemas),
+      /asked_again|submit_again|decided_as/,
+    );
+  });
   it("ties work order direct-write grants to the fields in the request", async () => {
     const { paths } = await buildReference();
     const access = paths["/api/work-orders/{id}"].patch["x-hum-access"];
@@ -345,13 +426,13 @@ describe("the API reference (#1468)", () => {
     const post = paths[comments].post;
     const edit = paths[`${comments}/{commentId}`].patch;
     const withdraw = paths[`${comments}/{commentId}/withdraw`].post;
-    const refs = (/** @type {Call} */ call, /** @type {number} */ status) =>
+    const refs = (/** @type {any} */ call, /** @type {number} */ status) =>
       [
         ...JSON.stringify(call.responses[status]?.content ?? "").matchAll(
           /"(written|proposal)":\{"\$ref":"#\/components\/schemas\/(\w+)"/g,
         ),
       ].map(([, name, type]) => `${name}: ${type}`);
-    const codes = (/** @type {Call} */ call) =>
+    const codes = (/** @type {any} */ call) =>
       Object.values(call.responses)
         .flatMap((r) => r["x-hum-errors"] ?? [])
         .map((e) => e.code)
@@ -365,6 +446,7 @@ describe("the API reference (#1468)", () => {
         call["x-hum-access"].write,
         /needs the “Comment on work orders” grant/,
       );
+      // A person's own answer never shows in a key's reference.
       assert.ok(!JSON.stringify(call.responses).includes("AgentProposalView"));
     }
     const posts = [

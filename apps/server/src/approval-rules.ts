@@ -8,20 +8,23 @@ import {
 } from "@hum/db";
 import { t as sessionText } from "@hum/i18n/session";
 import {
+  type ApprovalAsksOn,
   type ApprovalChoices,
+  type ApprovalFactRead,
   type ApprovalPerson,
   type ApprovalRule,
   type ApprovalRuleInput,
   type ApprovalRulesError,
   type ApprovalRulesView,
-  approvalRoles,
-  approvalRuleMatches,
-  type Role,
+  type ApprovalWork,
+  approvalFactsCrossed,
+  approvalRuleAsked,
   readApprovalRuleInput,
   type WorkType,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, type HeldRoles, mayDo, rolesAt } from "./access.ts";
+import { decidersOf, waitingAt } from "./approvals-waiting.ts";
 
 type Db = Pool | PoolClient;
 type Answer = ApprovalRulesView | ApprovalRulesError;
@@ -74,34 +77,6 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
      WHERE r.site_id = $1 AND r.deleted_at IS NULL
      ORDER BY r.position`,
     [site, sessionText("session.records.unplacedAssets")],
-  );
-  return rows;
-}
-
-/**
- * Who may decide at the site (rule 2): anyone with access and a role there,
- * or at the company, other than Requester or Viewer. Never a guest, who has
- * no role, or an outside agent (rule 12).
- */
-async function decidersOf(
-  db: Db,
-  site: string,
-): Promise<ApprovalChoices["people"]> {
-  const { rows } = await db.query<{ id: string; name: string; roles: Role[] }>(
-    `SELECT p.id, p.name, held.roles
-     FROM site s
-     JOIN person p ON p.organisation_id = s.organisation_id
-     LEFT JOIN site_member m
-       ON m.site_id = s.id AND m.person_id = p.id::text AND m.deleted_at IS NULL
-     CROSS JOIN LATERAL (
-       SELECT array_agg(DISTINCT r) AS roles
-       FROM unnest(array_append(m.roles, p.company_role)) r
-       WHERE r = ANY ($2::text[])) held
-     WHERE s.id = $1 AND held.roles IS NOT NULL
-       AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
-       AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
-     ORDER BY p.name, p.id`,
-    [site, approvalRoles],
   );
   return rows;
 }
@@ -175,9 +150,28 @@ async function viewOf(db: Db, site: string, held: HeldRoles): Promise<Answer> {
     ...setting,
     rules: (await rowsOf(db, site)).map((row) => ruleOf(row, people)),
     ...(mayDo(held, "setUpApprovalRules")
-      ? { choices: { people, places: await placesOf(db, site) } }
+      ? {
+          choices: { people, places: await placesOf(db, site) },
+          waiting: await waitingAt(db, site),
+        }
       : {}),
   };
+}
+
+/** The site's rules as they are now; none while the site has them off. */
+async function rulesNow(db: Db, site: string): Promise<ApprovalRule[]> {
+  const view = await viewOf(db, site, { company: null, site: [] });
+  return "error" in view || !view.on ? [] : view.rules;
+}
+
+/** The rule as it is now, or null when it asks nobody any more. */
+export async function askingRule(
+  db: Db,
+  site: string,
+  rule: string,
+): Promise<ApprovalRule | null> {
+  const rules = await rulesNow(db, site);
+  return rules.find(({ id, enabled }) => enabled && id === rule) ?? null;
 }
 
 async function refusedField(
@@ -282,20 +276,19 @@ async function placeAbove(
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
-/**
- * The first rule in the site's list that matches this work (rule 3), or null
- * when none does or the site has approval rules off.
- */
-export async function firstApprovalRule(
+/** What the rules read of a work order. */
+export interface RuledWork {
+  work_type: WorkType;
+  estimated_cost: number | null;
+  location_id: string;
+  asset_id: string | null;
+}
+
+async function asRead(
   db: Db,
   site: string,
-  work: {
-    work_type: WorkType;
-    estimated_cost: number | null;
-    location_id: string;
-    asset_id: string | null;
-  },
-): Promise<ApprovalRule | null> {
+  work: RuledWork,
+): Promise<ApprovalWork> {
   const { rows } = await db.query<{ id: string }>(
     `WITH RECURSIVE assets AS (
        SELECT id, parent_id FROM asset WHERE id = $2 AND site_id = $1
@@ -307,14 +300,76 @@ export async function firstApprovalRule(
      SELECT id FROM assets UNION ALL SELECT id FROM locations`,
     [site, work.asset_id, work.location_id],
   );
-  const view = await viewOf(db, site, { company: null, site: [] });
-  if ("error" in view || !view.on) return null;
-  const within = new Set(rows.map((r) => r.id));
-  return (
-    view.rules.find(
-      (rule) => rule.enabled && approvalRuleMatches(rule, { ...work, within }),
-    ) ?? null
+  return { ...work, within: new Set(rows.map((r) => r.id)) };
+}
+
+/**
+ * The first rule in the site's list that matches this work (rule 3), or null
+ * when none does or the site has approval rules off. `edit` is the work as it
+ * was and which edits ask about it, or nothing for new work. `crossed` is what
+ * that edit changed to cross a rule, whether or not one had to be crossed.
+ */
+export async function firstApprovalRule(
+  db: Db,
+  site: string,
+  work: RuledWork,
+  edit?: { before: RuledWork; asks_on: ApprovalAsksOn },
+): Promise<{ rule: ApprovalRule; crossed: ApprovalFactRead[] } | null> {
+  const rules = await rulesNow(db, site);
+  if (rules.length === 0) return null;
+  const now = await asRead(db, site, work);
+  const before = edit && (await asRead(db, site, edit.before));
+  const rule = approvalRuleAsked(
+    rules,
+    now,
+    edit && before && { before, asks_on: edit.asks_on },
   );
+  return (
+    rule && {
+      rule,
+      crossed: before ? approvalFactsCrossed(rules, now, before) : [],
+    }
+  );
+}
+
+/**
+ * Orders a work order being asked about or started against its rule ending,
+ * so no approval waits under a rule that is off. The work order side holds it
+ * shared, from under the work order's row. The rule side takes it alone and
+ * last, after every row it needs, so the two can't wait on each other. Not
+ * the site's row: other settings lock that first, then work orders.
+ */
+export async function lockApprovals(
+  tx: ActorTx,
+  site: string,
+  side: "work_order" | "rule",
+): Promise<void> {
+  await tx.client.query(
+    `SELECT pg_advisory_xact_lock${side === "work_order" ? "_shared" : ""}(
+       hashtextextended('approvals:' || $1::uuid::text, 0))`,
+    [site],
+  );
+}
+
+/** Ends the approvals still waiting at the site, or under one rule (rule 1). */
+async function endApprovals(
+  tx: ActorTx,
+  site: string,
+  cause: "rule_off" | "rule_removed" | "site_off",
+  rule: string | null = null,
+): Promise<void> {
+  await lockApprovals(tx, site, "rule");
+  const { rows } = await tx.client.query<{ id: string }>(
+    `SELECT id FROM work_order_approval
+     WHERE site_id = $1 AND state = 'waiting' AND ($2::uuid IS NULL OR rule_id = $2)
+     ORDER BY id`,
+    [site, rule],
+  );
+  for (const { id } of rows)
+    await updateRecord(tx, "work_order_approval", id, {
+      state: "ended",
+      end_cause: cause,
+    });
 }
 
 export type ApprovalRulesService = ReturnType<
@@ -324,7 +379,8 @@ export type ApprovalRulesService = ReturnType<
 /**
  * A site's approval rules (#1476): read by anyone who reads the site, set up
  * by its Admin. No write here touches a work order, so a rule reaches one only
- * when it is next created or edited (rule 1).
+ * when it is next created or edited (rule 1). Switching off or removing ends
+ * the approvals that wait (`endApprovals`).
  */
 export function createApprovalRulesService({ pool }: { pool: Pool }) {
   /** One change at a time per site: the site's row is held until it commits. */
@@ -389,6 +445,7 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
         );
         if (rows.length > 0)
           await updateRecord(tx, "site", site, { approval_rules_on: on });
+        if (!on) await endApprovals(tx, site, "site_off");
         return undefined;
       });
     },
@@ -478,6 +535,7 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
       return changeRule(actor, site, id, async (tx, rule) => {
         if (rule.enabled !== enabled)
           await updateRecord(tx, "approval_rule", id, { enabled });
+        if (!enabled) await endApprovals(tx, site, "rule_off", id);
         return undefined;
       });
     },
@@ -490,6 +548,7 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
           tx,
           rules.filter((r) => r !== rule),
         );
+        await endApprovals(tx, site, "rule_removed", id);
         return undefined;
       }),
 

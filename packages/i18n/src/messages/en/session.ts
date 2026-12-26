@@ -4,6 +4,17 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.statusMove.grant": "Move a work order’s status",
+  "session.statusMove.promise":
+    "Moves it as far as {role} may. Every check a person’s move passes still applies.",
+  "session.statusMove.roles":
+    "Moves it as far as its roles allow. Every check a person’s move passes still applies.",
+  "session.statusMove.toast":
+    "{agent} now moves work order status directly at {site}. Every check still applies.",
+  "session.statusMove.status": "Status",
+  "session.statusMove.move_reason": "Reason",
+  "session.statusMove.reason_key": "Hold reason",
+  "session.statusMove.note": "Note",
   "session.report-cost.kind.labour": "Labour",
   "session.report-cost.kind.parts": "Parts",
   "session.report-cost.kind.services": "Services",
@@ -2007,6 +2018,8 @@ export const session = {
     "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.buildAutomationRules.specLabel":
     "Build, switch on and pause automation rules",
+  "session.roles.permissions.decideWorkOrderApproval.specLabel":
+    "Decide a work order approval a rule names you for",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -2147,6 +2160,8 @@ export const session = {
   "session.work-order-priority.urgencyLines.low": "Can wait",
   "session.work-order-priority.priorityRuleText":
     "Crit {level} with {urgencyLabels} urgency gives Priority {priority}.",
+  "session.work-order-approval.waiting": "Waiting for approval",
+  "session.work-order-approval.rejected": "Rejected",
   "session.work-order-readiness.readinessCheckLabels.parts_kitted":
     "Parts kitted",
   "session.work-order-readiness.readinessCheckLabels.machine_available":
@@ -3867,4 +3882,15 @@ export const session = {
   "session.pm-recovery-plan.closes": "window closes {day}",
   "session.pm-recovery-plan.closed": "window closed {day}",
   "session.pm-recovery-plan.slot": "Suggested {place}",
+  "session.approvalAskedAgain.because": "Asked again because {cause}.",
+  "session.approvalAskedAgain.estimatedCost":
+    "the estimated cost went from {from} to {to}",
+  "session.approvalAskedAgain.noEstimate": "no estimate",
+  "session.approvalAskedAgain.workType":
+    "the work type changed from {from} to {to}",
+  "session.approvalAskedAgain.asset": "the asset changed from {from} to {to}",
+  "session.approvalAskedAgain.location":
+    "the location changed from {from} to {to}",
+  "session.approvalAskedAgain.noPlace": "none",
+  "session.approvalAskedAgain.and": "{first} and {last}",
 } as const satisfies Catalog;

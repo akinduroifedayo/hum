@@ -5,9 +5,9 @@ import {
   type CommentMention,
   type CommentRefusal,
   commentMentionsOf,
+  type ProposalFieldValue,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import type { StoredValues } from "./agent-fields.ts";
 import {
   applyComment,
   applyCommentVersion,
@@ -60,11 +60,19 @@ export function parseProgramWords(
 }
 
 /** Words as a proposal stores them: the row's own text, and who it mentions beside it. */
-export function commentValues({ body, mentions }: ProgramWords): StoredValues {
-  return { comment: body, mentions };
+export function commentValues({
+  body,
+  mentions,
+}: ProgramWords): Record<string, ProposalFieldValue> {
+  return {
+    comment: body,
+    mentions: mentions as unknown as ProposalFieldValue,
+  };
 }
 
-export function commentWordsOf(values: StoredValues): ProgramWords {
+export function commentWordsOf(
+  values: Record<string, ProposalFieldValue>,
+): ProgramWords {
   return {
     body: String(values.comment ?? ""),
     mentions: commentMentionsOf(values.mentions) ?? [],

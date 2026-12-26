@@ -61,6 +61,7 @@ const TOOLS = [
   "propose_asset_changes",
   "propose_location",
   "propose_location_changes",
+  "propose_work_order_status",
   "propose_meter_reading",
   "propose_priority",
   "propose_triage",
@@ -715,6 +716,21 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       was = now;
     }
     assert.deepEqual(await auditMark(), mark);
+  });
+
+  it("keeps the status tool on the move routes (#1474)", async () => {
+    const bot = as("Plant Copilot");
+    for (const move of ["priority", "undo-hold", "readiness", null]) {
+      const reply = await tool(bot, "propose_work_order_status", {
+        work_order_id: orders.get(north),
+        move,
+        ...why,
+      });
+      assert.deepEqual(
+        [reply.isError, reply.body.error],
+        [true, "bad_request"],
+      );
+    }
   });
 
   it("refuses a tool call outside the agent's role, as the API does", async () => {
@@ -1593,6 +1609,10 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       assert.equal(key.status, 200, path);
       const { next_cursor, ...data } = key.body;
       assert.ok(next_cursor == null, path);
+      // A key doesn't read approvals: they are people's (#1481, #1488).
+      for (const row of human.body.work_orders ?? [human.body.work_order])
+        delete row?.approval;
+      delete human.body.approval_asks_on;
       // Work orders and PMs name the stored `approved` to_plan for a key (#1453).
       const named = path.includes("/work-orders") || path.includes("/pms");
       assert.deepEqual(

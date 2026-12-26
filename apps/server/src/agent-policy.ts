@@ -1,3 +1,4 @@
+import { workOrderMoveKinds } from "@hum/session";
 /**
  * What a call made with an outside agent's key may do (#571, AI rule 7).
  * Keyed on the route Hono matched (its registered pattern, `routePath`), so
@@ -7,7 +8,7 @@
  *
  * - `read`: GET and HEAD, unless listed below.
  * - `write_allowed`: the writes an agent may make: an audit export, a label
- *   print and the phone's pull (A1), the work order create, edit and
+ *   print and the phone's pull (A1), the work order create, edit, status move and
  *   priority override, each of which becomes a proposal for a person to
  *   confirm (#572) or is saved under an Admin's grant (#573), the asset and
  *   location create and edit and a request's triage decision, the same way
@@ -35,6 +36,10 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "POST /api/sites/:siteId/labels",
   // i18n-ignore: a route; it reads the site's records, and its only writes are Hum's own (finalizing due conflicts)
   "POST /api/sync/pull",
+  // i18n-ignore: route patterns
+  ...[...workOrderMoveKinds, "hold", "resume"].map(
+    (kind) => `POST /api/work-orders/:id/${kind}`,
+  ),
   // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
   "POST /api/sites/:siteId/work-orders",
   // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
@@ -88,6 +93,10 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/pm-compliance\/(?:explanation|dismissal)$/,
   /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
+  // Only a person approves, rejects or asks again (Approval rule 12).
+  /^\/api\/sites\/:siteId\/work-order-approvals$/,
+  /^\/api\/work-order-approvals\//,
+  /^\/api\/work-orders\/:id\/submit-approval$/,
   /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];
 

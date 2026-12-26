@@ -80,6 +80,7 @@ export const roleMatrixGroups = perLanguage(
           "editCrewsAndShifts",
           "closeWorkOrders",
           "moveBackOrCancelWorkOrders",
+          "decideWorkOrderApproval",
           "overridePriority",
           "recordAssetDowntime",
           "correctAssetDowntime",

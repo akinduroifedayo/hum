@@ -11,6 +11,7 @@ import {
   type NotificationWhatParams,
   programInText,
   readsProposalKind,
+  statusActions,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -735,6 +736,9 @@ export function createNotificationsService({
         override: confirms("overridePriority"),
         assets: confirms("editAssetsAndLocations"),
         triage: confirms("triageRequests"),
+        moves: readsProposalKind(writes, "status_move")
+          ? Object.fromEntries(statusActions.map((a) => [a, confirms(a)]))
+          : {},
         readings: readsProposalKind(writes, "meter_reading")
           ? confirms("recordMeterReading")
           : [],

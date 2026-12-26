@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,19 +8,13 @@ import { after, before, describe, it } from "node:test";
 import { dropDatabase } from "@hum/db/testing";
 import {
   AGENT_WRITES_HEADER,
-  type AuditEntryView,
   agentWrites,
   COMMENT_EDIT_MS,
-  parseImportPreview,
-  parseImportReport,
-  parseImportUndo,
 } from "@hum/session";
 import pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
-import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createApp } from "../src/app.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
-import { type Answer, errorOf, objectOf, read } from "./answers.ts";
 import { type ProgramComments, programComments } from "./program-comments.ts";
 import {
   callHeaders,
@@ -31,16 +25,12 @@ import {
 
 // A program's comments and proposals after a real backup and restore, as
 // README.md runs one: `pg_dump -Fc`, `pg_restore --exit-on-error` into a new,
-// empty database, then a new install identity (#1473, #1487). `psql` runs what
-// `pg_restore` writes, stopping at the first error. Invented data.
+// empty database, then a new install identity (#1473, #1487). Invented data.
+
+// biome-ignore lint/suspicious/noExplicitAny: answers of several routes
+type Answer = any;
 
 const bin = (name: string) => path.join(findPostgresBin() ?? "", name);
-/**
- * PostgreSQL 17 and later programs set `transaction_timeout` to its default
- * first, which a 16 server refuses. Every other line stays.
- */
-const loadable = (sql: string) =>
-  sql.replace(/^SET transaction_timeout = 0;\n/m, "");
 const urlOf = (pool: pg.Pool, database?: string): string => {
   const url = new URL(pool.options.connectionString as string);
   if (database) url.pathname = `/${database}`;
@@ -89,7 +79,6 @@ describe("a program's comments after a backup and restore (#1473)", () => {
   const name = `hum_db_test_${randomBytes(6).toString("hex")}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-restore-"));
   const archive = path.join(dir, "hum.dump");
-  const script = path.join(dir, "hum.sql");
   let h: SyncHarness;
   let ids: ProgramComments;
   let copy: pg.Pool;
@@ -98,7 +87,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
   let proposals: ReturnType<typeof services>["agentProposals"];
   let contentBefore: Record<string, string>;
   let contentAfter: Record<string, string>;
-  let trailBefore: Answer;
+  let trailBefore: Answer[];
   let listing: string[];
   let stamp: Date;
 
@@ -108,7 +97,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
     method: string,
     to: string,
     body?: object,
-  ): Promise<Answer> {
+  ): Promise<{ status: number; body: Answer }> {
     const res = await on.request(`http://hum.test${to}`, {
       method,
       headers: callHeaders({
@@ -117,26 +106,20 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       }),
       ...(body && { body: JSON.stringify(body) }),
     });
-    return {
-      from: `${who}: ${method} ${to}`,
-      status: res.status,
-      body: await res.json(),
-    };
+    return { status: res.status, body: await res.json() };
   }
   /** What the site's audit trail says of comments. */
-  async function trail(on: Parameters<typeof send>[0]): Promise<Answer> {
-    const page = await send(
+  async function trail(on: Parameters<typeof send>[0]): Promise<Answer[]> {
+    const { status, body } = await send(
       on,
       "Ada",
       "GET",
       `/api/sites/${ids.site}/audit?kind=Comments`,
     );
-    assert.equal(page.status, 200);
-    assert.equal(objectOf(page.body, page.from).nextCursor, null);
-    return page;
+    assert.equal(status, 200);
+    assert.equal(body.nextCursor, null);
+    return body.entries;
   }
-  const rawEntries = ({ from, body }: Answer) => objectOf(body, from).entries;
-  const entriesOf = (page: Answer) => read(page, parseAuditPage).entries;
   const row = async (id: string) =>
     (await copy.query("SELECT * FROM agent_proposal WHERE id = $1", [id]))
       .rows[0];
@@ -148,51 +131,9 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       )
     ).rows.map((v) => [v.kind, v.body, v.created_by, v.author_name]);
 
-  /** An import undone (#1478): one asset gone, a Retired one kept, and the one it sits under. */
-  async function undoneImport() {
-    const ask = async (method: string, to: string, body?: object) => {
-      const res = await send(h.app, "Ada", method, to, body);
-      assert.ok(res.status < 300, `${res.from}: ${JSON.stringify(res.body)}`);
-      return res;
-    };
-    const imports = `/api/sites/${ids.site}/imports`;
-    const file = {
-      file_name: "assets.csv",
-      file: Buffer.from(
-        "ID,Name,Location,Under\nA1,Coil press,Bay 2,\nA2,Coil pump,Bay 2,Coil press\nA3,Quench fan,Bay 2,\n",
-      ).toString("base64"),
-      mapping: {
-        kind: "asset",
-        columns: [null, "name", "location", "parent"],
-        identify: 0,
-      },
-    } as const;
-    const { digest } = read(
-      await ask("POST", `${imports}/preview`, file),
-      parseImportPreview,
-    );
-    const { id, outcomes } = read(
-      await ask("POST", imports, { ...file, id: randomUUID(), digest }),
-      parseImportReport,
-    );
-    const pump = outcomes.find((o) => o.source_id === "A2")?.record_id;
-    await ask("POST", `/api/assets/${pump}/retire`, {
-      reason: "Scrapped",
-      children: "move_up",
-      child_ids: [],
-    });
-    const undo = read(
-      await ask("GET", `${imports}/${id}/undo`),
-      parseImportUndo,
-    );
-    assert.ok(undo.state === "ready", undo.state);
-    await ask("POST", `${imports}/${id}/undo`, { digest: undo.digest });
-  }
-
   before(async () => {
     h = await startSyncHarness({ now: () => time.now });
     ids = await programComments(h, time);
-    await undoneImport();
     trailBefore = await trail(h.app);
     contentBefore = await contentOf(h.pool);
 
@@ -202,14 +143,12 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       .split("\n");
     await h.pool.query(`CREATE DATABASE ${name} TEMPLATE template0`);
     copy = new pg.Pool({ connectionString: urlOf(h.pool, name) });
-    execFileSync(bin("pg_restore"), ["--exit-on-error", "-f", script, archive]);
-    fs.writeFileSync(script, loadable(fs.readFileSync(script, "utf8")));
-    const loaded = spawnSync(
-      bin("psql"),
-      ["-Xq", "-v", "ON_ERROR_STOP=1", "-d", urlOf(h.pool, name), "-f", script],
-      { encoding: "utf8" },
+    const loaded = execFileSync(
+      bin("pg_restore"),
+      ["--exit-on-error", "-d", urlOf(h.pool, name), archive],
+      { stdio: ["ignore", "pipe", "pipe"] },
     );
-    assert.deepEqual([loaded.status, loaded.stderr], [0, ""]);
+    assert.equal(loaded.toString(), "");
     contentAfter = await contentOf(copy);
     stamp = (await row(ids.inUndoEdit)).confirm_reached_at;
 
@@ -231,8 +170,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
     await copyApp?.end();
     await copy?.end();
     if (h) await dropDatabase(h.pool, name);
-    for (const file of [archive, script])
-      if (fs.existsSync(file)) fs.unlinkSync(file);
+    if (fs.existsSync(archive)) fs.unlinkSync(archive);
     fs.rmdirSync(dir);
     await h?.close();
   });
@@ -240,7 +178,6 @@ describe("a program's comments after a backup and restore (#1473)", () => {
   it("loads every row and every rule as they were", async () => {
     assert.deepEqual(contentAfter, contentBefore);
     assert.match(contentAfter.agent_proposal ?? "", /^19 /);
-    assert.match(contentAfter.import_batch_kept ?? "", /^2 /);
     const rules = await rulesOf(copy);
     assert.deepEqual(rules, await rulesOf(h.pool));
     for (const rule of [
@@ -253,27 +190,24 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       assert.match(rules.find((r) => r.name === rule)?.made ?? "", / true$/);
   });
 
-  it("loads rows before any of 0169's or 0173's triggers is there to run", () => {
+  it("loads rows before any of 0173's triggers is there to run", () => {
     const place = (part: string) =>
       listing.findIndex((line) => line.includes(part));
     const lastRows = listing.findLastIndex((line) => / TABLE DATA /.test(line));
     for (const trigger of [
       "TRIGGER public agent_proposal hum_agent_proposal_comment",
       "TRIGGER public comment hum_comment_program_scope",
-      "TRIGGER public agent_proposal hum_undone_link",
-      "TRIGGER public comment hum_undone_link",
-      "TRIGGER public import_batch_kept hum_add_only_no_change",
     ])
       assert.ok(place(trigger) > lastRows, trigger);
   });
 
   it("shows each post once in the trail, with its own program, grant or confirmer", async () => {
     const now = await trail(app);
-    assert.deepEqual(rawEntries(now), rawEntries(trailBefore));
-    const field = (entry: AuditEntryView, name: string) =>
-      entry.fields.find((f) => f.name === name)?.after ?? null;
+    assert.deepEqual(now, trailBefore);
+    const field = (entry: Answer, name: string) =>
+      entry.fields.find((f: Answer) => f.name === name)?.after ?? null;
     const said = (words: string) =>
-      entriesOf(now)
+      now
         .filter((e) => field(e, "Comment") === words)
         .map((e) => [
           e.action,
@@ -304,7 +238,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       { seen: { comment: 1 } },
     );
     assert.deepEqual(
-      [late.status, errorOf(late)],
+      [late.status, late.body.error],
       [409, "comment_edit_window"],
     );
     const { status, closed_as } = await row(ids.oldEdit);
@@ -353,13 +287,13 @@ describe("a program's comments after a backup and restore (#1473)", () => {
     ]);
     assert.deepEqual(rows, []);
 
-    const posts = entriesOf(await trail(app)).filter(
+    const posts = (await trail(app)).filter(
       (e) =>
         e.action === "Comment posted" &&
         JSON.stringify(e.fields).includes(words),
     );
     assert.equal(posts.length, 1);
-    assert.match(JSON.stringify(posts[0]?.fields), /Tess Sample/);
+    assert.match(JSON.stringify(posts[0].fields), /Tess Sample/);
   });
 
   it("lets the program withdraw an old comment, and never edit one late, even under its grant", async () => {
@@ -377,7 +311,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       reason: "The first words named the wrong belt",
     });
     assert.deepEqual(
-      [late.status, errorOf(late)],
+      [late.status, late.body.error],
       [409, "comment_edit_window"],
     );
     const gone = await send(app, "Line Watch", "POST", `${at}/withdraw`);

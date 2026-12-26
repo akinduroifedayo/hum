@@ -4,6 +4,27 @@ import type { Catalog } from "../../index.ts";
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
   "server.audit-columns.work_order.estimatedCost": "Estimated cost",
+  "server.statusMove.checklist_not_signed":
+    "The checklist isn’t signed off yet.",
+  "server.statusMove.work_order_permit_not_met":
+    "A person must meet the permit or lockout check before work starts.",
+  "server.statusMove.work_order_closeout_no_checklist":
+    "Attach a checklist before completing this work order.",
+  "server.statusMove.work_order_closeout_incomplete":
+    "Fill in the required close-out fields and checklist steps first.",
+  "server.statusMove.work_order_closeout_unconfirmed":
+    "Confirm the close-out before moving this work order.",
+  "server.statusMove.work_order_media_uploading":
+    "Wait for the files to finish uploading before closing this work order.",
+  "server.statusMove.work_order_move_invalid":
+    "This work order can’t move to that status from here.",
+  "server.statusMove.work_order_hold_changed":
+    "The hold changed. Check the current hold.",
+  "server.statusMove.work_order_hold_reason_invalid":
+    "Choose a current hold reason.",
+  "server.statusMove.work_order_checkpoints_undecided":
+    "Finish the route checkpoints first.",
+  "server.statusMove.work_order_reason_required": "Give a reason for the move.",
   "server.audit.partReservation.created": "Part reservation made",
   "server.audit.partReservation.moved": "Part reservation moved here",
   "server.audit.partReservation.changed": "Part reservation changed",
@@ -1133,6 +1154,34 @@ export const server = {
   "server.audit.labour.corrected": "Time category corrected",
   "server.audit-columns.AUDIT_COLUMNS.site_other_cost_setting.categories":
     "Other cost categories",
+  "server.workOrderApproval.asked": "Asked for approval",
+  "server.workOrderApproval.askedAgain": "Asked again",
+  "server.workOrderApproval.askedAgainWhy": "Why",
+  "server.workOrderApproval.startedBefore": "Started before approval",
+  "server.workOrderApproval.submittedAgain": "Submitted again",
+  "server.workOrderApproval.reassigned": "Approval reassigned",
+  "server.workOrderApproval.approvedThis": "{name} approved this",
+  "server.workOrderApproval.approvedOwn":
+    "{name} approved this, their own request",
+  "server.workOrderApproval.rejectedThis": "{name} rejected this",
+  "server.workOrderApproval.estimatedCost": "Estimated cost",
+  "server.workOrderApproval.endCause.no_longer_needed":
+    "It was submitted again, and no rule asks about it any more",
+  "server.workOrderApproval.ended": "Approval ended",
+  "server.workOrderApproval.rule": "Rule",
+  "server.workOrderApproval.approver": "Waits for",
+  "server.workOrderApproval.approverRole": "Waits for anyone who is",
+  "server.workOrderApproval.backup": "Backup",
+  "server.workOrderApproval.endCause": "Why",
+  "server.workOrderApproval.endCause.cancelled": "The work order was cancelled",
+  "server.workOrderApproval.endCause.rule_off":
+    "The rule “{rule}” was switched off",
+  "server.workOrderApproval.endCause.rule_removed":
+    "The rule “{rule}” was removed",
+  "server.workOrderApproval.endCause.site_off":
+    "Approvals were switched off at the site",
+  "server.workOrderApproval.endCause.replaced":
+    "The work order changed, and another rule asks now in place of “{rule}”",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.description":
     "Description",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.amount": "Amount",
@@ -1667,6 +1716,10 @@ export const server = {
     "A schedule needs both a day and a shift, and a start time needs them too.",
   "server.key-errors.workOrderNeedsSchedule":
     "A scheduled work order needs a day and a shift.",
+  "server.key-errors.workOrderWaitingApproval":
+    "The work order is waiting for a person to approve it, so work can’t start.",
+  "server.key-errors.workOrderApprovalRejected":
+    "A person rejected the work order, so work can’t start until it is submitted again and approved.",
   "server.key-errors.workOrderShiftOff": "That shift doesn’t run on that day.",
   "server.key-errors.workOrderShiftInvalid":
     "That shift doesn’t exist at this site.",

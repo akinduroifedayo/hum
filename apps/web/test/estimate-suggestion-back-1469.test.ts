@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
 import { estimatedCostText, labourCopy, type WorkOrder } from "@hum/session";
+import { asksNobody } from "./approval-asker.ts";
 import {
   button,
   type Drawn,
@@ -43,6 +44,7 @@ async function editEstimate({
   const sheet = mount(EstimateSheet as unknown as Drawn["type"], {
     order: work,
     mayEdit: true,
+    asker: asksNobody,
     currency: "USD",
     readSuggestion: async () => ({
       ok: true,

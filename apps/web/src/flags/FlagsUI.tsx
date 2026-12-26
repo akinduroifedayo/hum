@@ -92,6 +92,7 @@ export interface FlagPlace {
   name: string;
   path: string;
   code: string | null;
+  parent_id: string | null;
 }
 
 /** What the flag views read from the open site. */

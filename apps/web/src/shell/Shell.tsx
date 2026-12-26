@@ -51,6 +51,8 @@ import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
 import { ApprovalRulesPage } from "../approval-rules/ApprovalRulesPage.tsx";
+import type { ApprovalsApi } from "../approvals-api.ts";
+import { approvalsWaiting } from "../approvals-model.ts";
 import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
 import { type AskLeaving, askLeave } from "../ask/ask-leave.ts";
 import {
@@ -97,6 +99,8 @@ import {
   ReviewContext,
   type ReviewContextValue,
 } from "../conflicts/ReviewBanner.tsx";
+import { useApprovals } from "../conflicts/useApprovals.ts";
+import { useApprovalVisit } from "../conflicts/useApprovalVisit.ts";
 import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
@@ -454,6 +458,8 @@ export function Shell({
     schedule?: ScheduleApi;
     /** Outside agents' proposals, decided by a person (#572). */
     proposals?: AgentProposalsApi;
+    /** Work orders waiting for a person's approval (#1488). */
+    approvals?: ApprovalsApi;
   };
   /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
   documents?: { api: DocumentsApi };
@@ -608,6 +614,8 @@ export function Shell({
     go: () => void;
     stay?: () => void;
   } | null>(null);
+  const approvalVisit = useApprovalVisit(site.id);
+  const { clear: clearApprovalVisit } = approvalVisit;
   const setPage = useCallback(
     (next: ShellPage) => {
       setAskReview(null);
@@ -628,9 +636,10 @@ export function Shell({
       setPurchaseOrder(null);
       setTransferOpening(null);
       setPurchaseInitial(null);
+      if (next === "conflicts") clearApprovalVisit();
       setPageState(next);
     },
-    [askPrompt],
+    [askPrompt, clearApprovalVisit],
   );
   function openCostPurchaseOrder(id: string, allocated: boolean) {
     if (!mayPurchase) return;
@@ -778,9 +787,16 @@ export function Shell({
   const proposalCount = workOrders?.proposals
     ? (notifications.waiting?.agent_proposals?.count ?? null)
     : null;
+  const approvals = useApprovals({
+    api: workOrders?.approvals,
+    siteId: site.id,
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
   const mayInbox =
     maySettle ||
     (conflicts.view?.refused.length ?? 0) > 0 ||
+    approvals.shown ||
     proposalCount !== null;
   const mayNotificationSettings =
     notificationsProp !== undefined && notifications.inbox;
@@ -815,6 +831,10 @@ export function Shell({
     [setPage],
   );
   const clearInboxOpening = useCallback(() => setInboxOpening(null), []);
+  const openApprovals = (id: string | null) => {
+    setPage("conflicts");
+    approvalVisit.open(id);
+  };
   const [reviewTarget, setReviewTarget] = useState<string | null>(null);
   const landed = useCallback(() => setReviewTarget(null), []);
   const reviewContext = useMemo<ReviewContextValue>(
@@ -1748,6 +1768,8 @@ export function Shell({
       if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
         else setPage("parts");
+      } else if (shows === "conflicts" && approvalVisit.seen()) {
+        openApprovals(approvalVisit.seen());
       } else if (screen?.kind === "work_order") {
         replayWorkOrder(screen.id);
         if (activePartActivitySource?.orderId === screen.id)
@@ -1987,6 +2009,7 @@ export function Shell({
     guard(() =>
       leavePage(() => {
         if (key === "conflicts") openInbox(null);
+        else if (key === "approvals") openApprovals(null);
         else {
           setRequestsOpening(true);
           setPage("work-orders");
@@ -2226,6 +2249,7 @@ export function Shell({
             id: row.id,
             name: row.name,
             code: row.code,
+            parent_id: row.parent_id,
             path: load.tree
               .path(row.id)
               .map((a) => a.name)
@@ -3134,7 +3158,10 @@ export function Shell({
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox}
-            inboxBadge={inboxBadge(reviewCount, proposalCount)}
+            inboxBadge={inboxBadge(
+              reviewCount,
+              (proposalCount ?? 0) + (approvals.queue?.count ?? 0),
+            )}
             onNotificationSettings={
               mayNotificationSettings ? openNotificationSettings : undefined
             }
@@ -3378,6 +3405,18 @@ export function Shell({
               onHome={returnHome}
               reservationClient={partsApi?.reservations}
               purchaseParts={partsApi}
+              onOpenApproval={
+                workOrders.approvals
+                  ? (id) => {
+                      if (orderShown)
+                        activityHistory.openedScreens(
+                          `work_order:${orderShown}`,
+                          "conflicts",
+                        );
+                      openApprovals(id);
+                    }
+                  : undefined
+              }
               onOpenPurchaseOrder={
                 mayPurchase
                   ? (id, allocated) =>
@@ -3861,6 +3900,25 @@ export function Shell({
               }
               notify={notify}
               onOpenRecord={openConflictRecord}
+              {...(workOrders?.approvals && approvals.shown
+                ? {
+                    approvals: {
+                      api: workOrders.approvals,
+                      queue: approvals,
+                      opening: approvalVisit.opening,
+                      onOpenOrder: (orderId, approvalId) => {
+                        approvalVisit.leftFrom(approvalId);
+                        activityHistory.openedScreens(
+                          "conflicts",
+                          `work_order:${orderId}`,
+                        );
+                        openWorkOrder(orderId);
+                      },
+                      onOpened: approvalVisit.onOpened,
+                      onSignedOut: sites.onSitesChanged,
+                    },
+                  }
+                : {})}
               {...(workOrders?.proposals
                 ? {
                     proposals: {
@@ -3879,6 +3937,7 @@ export function Shell({
               timeZone={site.time_zone}
               onBack={() => setPage(notificationsBack)}
               onOpenRow={openNotification}
+              approvals={approvalsWaiting(approvals.queue)}
               onOpenWaiting={openWaiting}
               onOpenSettings={openNotificationSettings}
             />
@@ -4580,6 +4639,7 @@ export function Shell({
               onClose={() => setPanelOpen(false)}
               onOpenFullList={openNotificationsPage}
               onOpenRow={openNotification}
+              approvals={approvalsWaiting(approvals.queue)}
               onOpenWaiting={openWaiting}
               onOpenSettings={openNotificationSettings}
             />

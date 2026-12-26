@@ -58,6 +58,26 @@ type WriteCode = Exclude<
 type Detail = Record<string, unknown>;
 
 const MESSAGES = {
+  checklist_not_signed: () => t("server.statusMove.checklist_not_signed"),
+  work_order_permit_not_met: () =>
+    t("server.statusMove.work_order_permit_not_met"),
+  work_order_closeout_no_checklist: () =>
+    t("server.statusMove.work_order_closeout_no_checklist"),
+  work_order_closeout_incomplete: () =>
+    t("server.statusMove.work_order_closeout_incomplete"),
+  work_order_closeout_unconfirmed: () =>
+    t("server.statusMove.work_order_closeout_unconfirmed"),
+  work_order_media_uploading: () =>
+    t("server.statusMove.work_order_media_uploading"),
+  work_order_move_invalid: () => t("server.statusMove.work_order_move_invalid"),
+  work_order_hold_changed: () => t("server.statusMove.work_order_hold_changed"),
+  work_order_hold_reason_invalid: () =>
+    t("server.statusMove.work_order_hold_reason_invalid"),
+  work_order_checkpoints_undecided: () =>
+    t("server.statusMove.work_order_checkpoints_undecided"),
+  work_order_reason_required: () =>
+    t("server.statusMove.work_order_reason_required"),
+
   key_refused: () => agentCallReason("key_refused"),
   person_access_ended: () => agentCallReason("person_access_ended"),
   too_many_requests: (d) =>
@@ -138,6 +158,10 @@ const MESSAGES = {
     t("server.key-errors.workOrderScheduleIncomplete"),
   work_order_needs_schedule: () =>
     t("server.key-errors.workOrderNeedsSchedule"),
+  work_order_waiting_approval: () =>
+    t("server.key-errors.workOrderWaitingApproval"),
+  work_order_approval_rejected: () =>
+    t("server.key-errors.workOrderApprovalRejected"),
   work_order_shift_off: () => t("server.key-errors.workOrderShiftOff"),
   work_order_shift_invalid: () => t("server.key-errors.workOrderShiftInvalid"),
   work_order_crew_invalid: () => t("server.key-errors.workOrderCrewInvalid"),

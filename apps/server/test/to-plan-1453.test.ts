@@ -165,8 +165,13 @@ describe("the work order status To plan (#1453)", () => {
         );
       assert.equal((await at(key))?.status, "to_plan", path);
       assert.equal((await at(lena))?.status, "approved", path);
+      // Only people are told that no approval holds it; backlog says nothing of one (#1481).
       assert.deepEqual(
-        { ...(await at(key)), status: "approved" },
+        {
+          ...(await at(key)),
+          status: "approved",
+          ...(list === "work_orders" && { approval: null }),
+        },
         await at(lena),
       );
     }
@@ -316,7 +321,7 @@ describe("the work order status To plan (#1453)", () => {
     );
   });
 
-  it("refuses a work order status from a key, by either name", async () => {
+  it("accepts to_plan only through a move and keeps status out of creation and field edits", async () => {
     const order = await newOrder("Grease drive chain");
     const why = { reason: "The bearing is loud" };
     for (const status of ["approved", "to_plan"]) {
@@ -348,17 +353,23 @@ describe("the work order status To plan (#1453)", () => {
         },
       );
       assert.deepEqual([made.status, made.body.error], [400, "bad_request"]);
-      const planned = await call<Refusal>(
+      const planned = await call<Refusal | { proposal: { kind: string } }>(
         key,
         "POST",
         `/api/work-orders/${order}/plan`,
         {
+          ...why,
           from: status,
         },
       );
       assert.deepEqual(
-        [planned.status, planned.body.error],
-        [403, "not_yet_for_agents"],
+        [
+          planned.status,
+          "proposal" in planned.body
+            ? planned.body.proposal.kind
+            : planned.body.error,
+        ],
+        status === "to_plan" ? [202, "status_move"] : [400, "bad_request"],
       );
       const viaTool = await tool<Refusal>("propose_work_order_changes", {
         call_id: randomUUID(),

@@ -41,6 +41,8 @@ import type { ReportRunsService } from "./report-runs.ts";
 import { crewsOf } from "./schedule.ts";
 import { recordsHere } from "./site-records.ts";
 import { stockBelowMinimum } from "./stock-below-minimum.ts";
+import { tellRejections } from "./work-order-approval-reads.ts";
+import { readApprovals } from "./work-order-approvals.ts";
 
 const { readablePmSite } = pmShared;
 const NOT_FOUND = { error: "not_found" } as const;
@@ -111,26 +113,24 @@ async function assignedWork(
     [site, await matchingOrders(db, site, filters)],
   );
   const { assignee } = filters;
-  return {
-    scope,
-    orders: rows
-      .filter(
-        (row) =>
-          (scope === "mine"
-            ? isAssignedTo(row, person, crews)
-            : hasAssignment(row)) &&
-          (assignee === null || isAssignedTo(row, assignee, crews)),
-      )
-      .map((row) => ({
-        id: row.id,
-        code: row.code,
-        title: row.title,
-        status: row.status,
-        priority: row.priority,
-        finish_by: row.finish_by.toISOString(),
-        scheduled_day: row.scheduled_day,
-      })),
-  };
+  const shown = rows
+    .filter(
+      (row) =>
+        (scope === "mine"
+          ? isAssignedTo(row, person, crews)
+          : hasAssignment(row)) &&
+        (assignee === null || isAssignedTo(row, assignee, crews)),
+    )
+    .map((row) => ({
+      id: row.id,
+      code: row.code,
+      title: row.title,
+      status: row.status,
+      priority: row.priority,
+      finish_by: row.finish_by.toISOString(),
+      scheduled_day: row.scheduled_day,
+    }));
+  return { scope, orders: await readApprovals(db, shown, held) };
 }
 
 async function lowStock(
@@ -258,6 +258,18 @@ export function createMonitorService({
       return held ? run(db, held) : NOT_FOUND;
     });
 
+  /** An answer with orders in it, keeping whom it tells of a rejection once its snapshot is read. */
+  const telling = async <
+    T extends { orders: Parameters<typeof tellRejections>[2] },
+  >(
+    person: string,
+    answer: Promise<T | typeof NOT_FOUND>,
+  ) => {
+    const read = await answer;
+    if (!("error" in read)) await tellRejections(pool, person, read.orders);
+    return read;
+  };
+
   async function maintenance(
     person: string,
     site: string,
@@ -315,8 +327,11 @@ export function createMonitorService({
   ) {
     switch (widget) {
       case "assigned_work":
-        return reading(person, site, (db, held) =>
-          assignedWork(db, site, person, held, filters),
+        return telling(
+          person,
+          reading(person, site, (db, held) =>
+            assignedWork(db, site, person, held, filters),
+          ),
         );
       case "maintenance":
         return maintenance(person, site, filters);
@@ -329,8 +344,9 @@ export function createMonitorService({
       case "pins":
         return pinList(person, site);
       case "crew":
-        return reading(person, site, (db, held) =>
-          crewHome(db, site, person, held),
+        return telling(
+          person,
+          reading(person, site, (db, held) => crewHome(db, site, person, held)),
         );
     }
   }
