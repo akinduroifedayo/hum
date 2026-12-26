@@ -9974,6 +9974,8 @@ export const web = {
   "web.import.reason.differs": "Hum’s stays: {differences}.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.undo.restored":
+    "Hum was restored from an export since {name}, so this import can't be undone.",
   "web.import.undo.action": "Undo {name}",
   "web.import.undo.first": "Undo {name} first",
   "web.import.undo.title": "Undo {name}?",

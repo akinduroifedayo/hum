@@ -1,6 +1,7 @@
 import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
 import {
   amount,
+  bool,
   isObject,
   isUuid,
   list,
@@ -169,6 +170,7 @@ export interface ImportReport extends ImportBatch {
   outcomes: ImportBatchOutcome[];
   /** What its undo left at the site, out of everyday lists. */
   kept: ImportKept[];
+  restored: boolean;
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
   undo_first: ImportBatchName | null;
 }
@@ -236,6 +238,7 @@ export type ImportUndo =
     }
   | { state: "blocked"; dependents: ImportDependents[] }
   | { state: "later"; first: ImportBatchName }
+  | { state: "restored" }
   | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
@@ -500,6 +503,7 @@ export function parseImportReport(body: unknown): ImportReport {
         reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
       };
     }),
+    restored: bool(report.restored, "restored"),
     undo_first:
       report.undo_first === null
         ? null
@@ -551,6 +555,7 @@ export function parseImportUndo(body: unknown): ImportUndo {
       };
     case "later":
       return { state: undo.state, first: parseBatchName(undo.first, "first") };
+    case "restored":
     case "undone":
       return { state: undo.state };
     default:

@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRecord, withActor } from "@hum/db";
+import {
+  DEFAULT_CLOSE_OUT_RULES,
+  DEFAULT_PICK_LISTS,
+  parseImportBatches,
+  parseImportPreview,
+  parseImportReport,
+  parseImportUndo,
+} from "@hum/session";
+import type { Pool } from "pg";
+import { createApp } from "../src/app.ts";
+import { PASSWORD, services } from "./sync-harness.ts";
+
+const email = "ada@example.test";
+export async function startImports(pool: Pool) {
+  const first = await services(pool).auth.setup({
+    organisation: { name: "Mill", units: "metric" },
+    admin: { name: "Ada West", email, password: PASSWORD },
+    site: {
+      name: "West Mill",
+      code: "WEST",
+      time_zone: "Europe/Berlin",
+      currency: "EUR",
+    },
+    client: "phone",
+    device_id: randomUUID(),
+  });
+  assert.ok(first.ok);
+  const admin = first.view.person.id;
+  const site = (await pool.query("SELECT id FROM site")).rows[0].id as string;
+  await withActor(pool, admin, (tx) =>
+    createRecord(tx, "site_closeout_setting", {
+      site_id: site,
+      rules: JSON.stringify(DEFAULT_CLOSE_OUT_RULES),
+      lists: JSON.stringify(DEFAULT_PICK_LISTS),
+    }),
+  );
+  return { admin, site };
+}
+
+export async function importsAt(pool: Pool, site: string, password = PASSWORD) {
+  const api = services(pool);
+  const app = createApp({
+    checkDatabase: async () => ({ version: "test" }),
+    services: api,
+  });
+  const login = await api.auth.signIn({
+    email,
+    password,
+    client: "phone",
+    device_id: randomUUID(),
+  });
+  assert.ok(login.ok);
+  const root = `/api/sites/${site}/imports`;
+  async function call(path: string, body?: object, status = 200) {
+    const res = await app.request(`http://hum.test${path}`, {
+      method: body ? "POST" : "GET",
+      headers: {
+        authorization: `Bearer ${login.token}`,
+        "content-type": "application/json",
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    const data: unknown = await res.json();
+    assert.equal(res.status, status, path);
+    return data;
+  }
+  async function run(csv: string, kind: "location" | "asset" = "location") {
+    const file = {
+      file_name: `${kind}s.csv`,
+      file: Buffer.from(csv).toString("base64"),
+      mapping: {
+        kind,
+        columns:
+          kind === "asset"
+            ? [null, "name", "location", "parent"]
+            : [null, "name"],
+        identify: 0,
+      },
+    };
+    const { digest } = parseImportPreview(await call(`${root}/preview`, file));
+    return parseImportReport(
+      await call(root, { ...file, id: randomUUID(), digest }, 201),
+    );
+  }
+  const look = async (id: string) =>
+    parseImportUndo(await call(`${root}/${id}/undo`));
+  const post = (id: string, digest: string, status = 200) =>
+    call(`${root}/${id}/undo`, { digest }, status);
+  async function ready(id: string) {
+    const plan = await look(id);
+    assert.equal(plan.state, "ready");
+    return plan.digest;
+  }
+  return {
+    app,
+    api,
+    run,
+    look,
+    post,
+    ready,
+    call,
+    list: async () => parseImportBatches(await call(root)),
+    report: async (id: string) =>
+      parseImportReport(await call(`${root}/${id}`)),
+    undo: async (id: string) =>
+      parseImportReport(await post(id, await ready(id))),
+  };
+}

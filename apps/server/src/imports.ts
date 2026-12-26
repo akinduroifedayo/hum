@@ -45,6 +45,7 @@ import {
   lockCreated,
   newestBatch,
   planUndo,
+  RESTORED_BATCH,
   writeUndo,
 } from "./import-undo.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
@@ -275,8 +276,8 @@ async function readReport(
   siteId: string,
   id: string,
 ): Promise<ImportReport | null> {
-  const found = await db.query<DbBatch>(
-    `SELECT ${BATCH_COLUMNS} FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
+  const found = await db.query<DbBatch & { restored: boolean }>(
+    `SELECT ${BATCH_COLUMNS}, ${RESTORED_BATCH} AS restored FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
     [id, siteId],
   );
   const batch = found.rows[0];
@@ -296,12 +297,14 @@ async function readReport(
      ORDER BY k.reason DESC, length(a.code), a.code`,
     [id],
   );
-  const newest = batch.undone_at ? null : await newestBatch(db, siteId);
+  const newest =
+    batch.undone_at || batch.restored ? null : await newestBatch(db, siteId);
   return {
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
     outcomes: outcomes.rows,
     kept: kept.rows,
+    restored: batch.restored,
     undo_first: newest?.id === id ? null : newest,
   };
 }
@@ -564,7 +567,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       const plan = UUID.test(id)
         ? await planUndo(pool, siteId, id.toLowerCase())
         : null;
-      return plan && plan.undo;
+      return plan?.undo;
     },
 
     async undo(personId, siteId, id, body) {

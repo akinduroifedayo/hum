@@ -7,6 +7,7 @@ import { importReason } from "../src/import-copy.ts";
 import {
   button,
   type Drawn,
+  elements,
   mount,
   one,
   unmountAll,
@@ -28,6 +29,7 @@ const REPORT = {
   headers: ["ID", "Name"],
   outcomes: [],
   kept: [],
+  restored: false,
   undo_first: null,
 };
 const ready = (digest: string, removed: number, retired = 0) => ({
@@ -106,6 +108,45 @@ function draw(answers: [number, unknown][], report: object = REPORT) {
 
 describe("undoing an import from its report (#1478)", () => {
   afterEach(unmountAll);
+  it("replaces Undo with a reason and keeps the past report link", async () => {
+    const batch = { ...REPORT, number: 7, restored: true };
+    const page = draw([], batch);
+    assert.equal(
+      text(page.tree()),
+      "Hum was restored from an export since Import 7, so this import can't be undone.",
+    );
+    assert.ok(!elements(page.tree()).some((e) => e.type === "button"));
+    const { ImportStart } = await import("../src/import/ImportStart.tsx");
+    let opened = 0;
+    const list = mount(ImportStart as Drawn["type"], {
+      siteName: "Mill",
+      past: { kind: "loaded", batches: [batch] },
+      online: true,
+      when: () => "today",
+      onOpen: () => opened++,
+    });
+    assert.doesNotMatch(text(list.tree()), /Undo/);
+    button(list.tree(), "Import 7").props.onClick();
+    assert.equal(opened, 1);
+  });
+  for (const step of ["preview", "confirm"])
+    it(`reopens a restored report at ${step}`, async () => {
+      const undo = { state: "restored" };
+      const page = draw(
+        step === "preview"
+          ? [[200, undo]]
+          : [
+              [200, ready("d", 1)],
+              [409, { error: "undo_changed", undo }],
+            ],
+      );
+      await page.ask();
+      if (step === "confirm") await page.confirm();
+      assert.deepEqual(page.opened, [1]);
+      assert.deepEqual(page.done, []);
+      assert.equal(page.sent.length, step === "confirm" ? 2 : 1);
+      assert.throws(() => page.dialog());
+    });
 
   it("says what goes and what stays, then undoes exactly that", async () => {
     const undone = {

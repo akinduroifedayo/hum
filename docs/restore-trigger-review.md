@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 807 user triggers on 155 public tables through migration 0185. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
+This list covers all 827 user triggers on 156 public tables through migration 0195. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
 
 ## Safety boundary
 
@@ -21,6 +21,10 @@ There are no new triggers. The private `restore_staging.upload` and `upload_part
 The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `read` check space, coordinate first run and serve parts. Only the owner calls `finish` in the restore transaction or `release` outside it. The sweep leaves a claim alone. After success other browsers can have expired status rows for a day, with no parts.
 
 ## Updated functions
+
+0169 adds `hum_undone_link` on `agent_proposal`, `approval_rule`, `asset`, `asset_downtime`, `asset_event`, `asset_part`, `comment`, `document`, `equipment_flag`, `location`, `meter`, `part_movement`, `pm`, `pm_ai_draft`, `request`, `work_order` and `work_order_checkpoint`. Each guard checks a new link under lock. Existing links may predate removal. Keep those links and `asset.undone_at` during replay. After handoff the guards refuse new links to removed or hidden records.
+
+0195 fixes the search path for the close-out, time category and PM checkpoint validators at `public, pg_temp`. CHECKs stay on and resolve helpers in the new public schema.
 
 0176 changes only how `hum_location_tree` and `hum_asset_code` find the next code. Keep the original codes and rebuild both lookup indexes. 0185 makes `hum_record_event`, `hum_work_order_time_rules` and `hum_request_rules` distinguish a new write from a restored one with the same transaction ID. Do not emit events, replay timer decisions or approve requests again. After handoff `hum_sync_era(seq)` groups rows by the greatest boundary strictly below their sequence.
 
@@ -68,7 +72,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `home_start_choice` | Record, `hum_a_home_start_choice_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `hum_event` | `hum_event_to_readers` | No readers are restored. Mark old events dispatched without queuing deliveries. |
-| `import_batch` | Record | Keep every column from 0166, including site and number, kind, file name, headers, mapping, identifier, digest, versions, stamps and deletion state. The digest identifies a preview. It grants no access. The original audit source refers to this ID. |
+| `import_batch_kept` | Append | Preserve the original author, stamp, batch, site, record and reason. A later import can change the asset without changing this history. |
+| `import_batch` | Record | Preserve `undone_at` and `undone_by` together.  Keep every column from 0166, including site and number, kind, file name, headers, mapping, identifier, digest, versions, stamps and deletion state. The digest identifies a preview. It grants no access. The original audit source refers to this ID. |
 | `import_batch_row` | Append | Keep all IDs, site, position, rows, source ID, name, result, reason, parent, location, record ID, failed cells and stamps. Validate the batch and site together. A historical target need no longer be live. Never rerun the import. |
 | `label_print` | Record, `hum_a_label_print_rules` | The row records a past print. No label job is submitted. |
 | `labour_rate` | Append, `hum_a_labour_rate_not_agent`, `hum_a_labour_rate_rules`, `hum_labour_rate_audit` | Keep the original rate, effective date and audit. Applying current actor and backdating restrictions would rule out past entries. No new labour is booked. |

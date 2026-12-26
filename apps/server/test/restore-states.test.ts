@@ -137,7 +137,7 @@ audit_entry backlog_insight_dismissal backlog_view chart_insight_dismissal
 checklist_result checklist_signoff checklist_step checklist_template checkpoint_result
 closeout_ai_field comment comment_version document document_note document_part
 document_version equipment_flag equipment_flag_photo home_default home_filter home_layout
-home_layout_name home_pin home_start_choice home_starting_layout import_batch import_batch_row label_print labour_rate
+home_layout_name home_pin home_start_choice home_starting_layout import_batch import_batch_kept import_batch_row label_print labour_rate
 location media media_part meter meter_decision meter_reading notification
 notification_item organisation part part_bin part_bin_count part_bin_count_movement
 part_bin_count_reversal part_issue_hole part_movement part_opening_balance part_site_cost
@@ -174,9 +174,10 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "807", tables: "155" }],
+    [{ triggers: "827", tables: "156" }],
   );
   for (const name of [
+    "hum_undone_link()",
     "hum_location_tree()",
     "hum_asset_code()",
     "hum_sync_era(bigint)",
@@ -190,7 +191,9 @@ test("imports are history, record events stay quiet and the receiving install ow
     );
   const stored = {
     import_batch:
-      "id site_id number kind file_name headers columns identify digest version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
+      "id site_id number kind file_name headers columns identify digest undone_at undone_by version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
+    import_batch_kept:
+      "site_id batch_id record_id reason sync_seq sync_txid created_at created_by",
     import_batch_row:
       "id site_id batch_id position rows source_id name result reason parent location record_id cells sync_seq sync_txid created_at created_by",
     approval_rule:
@@ -211,11 +214,27 @@ test("imports are history, record events stay quiet and the receiving install ow
     if (name === "sync_epoch") assert.equal(rule, undefined);
     else assert.ok(rule && !rule.withheld && !rule.inFiles);
   }
+  assert.ok(
+    (
+      await h.owner.query(
+        "SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='asset' AND column_name='undone_at' AND data_type='timestamp with time zone'",
+      )
+    ).rowCount,
+  );
+  const links = await h.owner.query(
+    `SELECT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgfoid='hum_undone_link()'::regprocedure AND tgname='hum_undone_link' AND tgenabled='O' ORDER BY 1`,
+  );
+  assert.deepEqual(
+    links.rows.map((r) => r.name),
+    "agent_proposal approval_rule asset asset_downtime asset_event asset_part comment document equipment_flag location meter part_movement pm pm_ai_draft request work_order work_order_checkpoint".split(
+      " ",
+    ),
+  );
   const triggers =
     await h.owner.query(`SELECT c.relname,t.tgname,t.tgenabled,t.tginitdeferred,p.proname
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc p ON p.oid=t.tgfoid
     WHERE c.relnamespace='public'::regnamespace AND NOT t.tgisinternal AND
-    (c.relname IN ('import_batch','import_batch_row','sync_epoch','sync_era','approval_rule') OR t.tgname='hum_record_event') ORDER BY 1,2`);
+    (c.relname IN ('import_batch','import_batch_kept','import_batch_row','sync_epoch','sync_era','approval_rule') OR t.tgname='hum_record_event') ORDER BY 1,2`);
   assert.deepEqual(
     triggers.rows.map((r) => Object.values(r)),
     [
@@ -234,6 +253,7 @@ test("imports are history, record events stay quiet and the receiving install ow
           ? "hum_approval_rule_site"
           : name.replace("no_truncate", "no_delete"),
       ]),
+      ["approval_rule", "hum_undone_link", "O", false, "hum_undone_link"],
       ["audit_entry", "hum_record_event", "O", true, "hum_record_event"],
       ["import_batch", "hum_record_audit", "O", false, "hum_record_audit"],
       [
@@ -251,6 +271,27 @@ test("imports are history, record events stay quiet and the receiving install ow
         "hum_record_no_delete",
       ],
       ["import_batch", "hum_record_stamp", "O", false, "hum_record_stamp"],
+      [
+        "import_batch_kept",
+        "hum_add_only_no_change",
+        "O",
+        false,
+        "hum_add_only_no_change",
+      ],
+      [
+        "import_batch_kept",
+        "hum_add_only_no_truncate",
+        "O",
+        false,
+        "hum_add_only_no_change",
+      ],
+      [
+        "import_batch_kept",
+        "hum_add_only_stamp",
+        "O",
+        false,
+        "hum_add_only_stamp",
+      ],
       [
         "import_batch_row",
         "hum_add_only_no_change",

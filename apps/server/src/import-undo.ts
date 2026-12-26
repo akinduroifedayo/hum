@@ -15,6 +15,13 @@ import type { Pool, PoolClient } from "pg";
 
 type Db = Pool | PoolClient;
 
+// A source clock can lead this one. The package high-water mark still
+// includes the batch, and every later import takes a higher sequence.
+export const RESTORED_BATCH = `EXISTS (
+  SELECT FROM restore_completion r
+  WHERE b.created_at <= r.undo_cutoff OR b.sync_seq <= r.restored_sync_seq
+)`;
+
 /** One record a batch created and still has at the site. */
 interface Created {
   id: string;
@@ -329,8 +336,12 @@ export async function planUndo(
   siteId: string,
   batchId: string,
 ): Promise<UndoPlan | null> {
-  const found = await db.query<{ kind: ImportKind; undone: boolean }>(
-    `SELECT kind, undone_at IS NOT NULL AS undone FROM import_batch
+  const found = await db.query<{
+    kind: ImportKind;
+    undone: boolean;
+    restored: boolean;
+  }>(
+    `SELECT kind, undone_at IS NOT NULL AS undone, ${RESTORED_BATCH} AS restored FROM import_batch b
      WHERE id = $1 AND site_id = $2`,
     [batchId, siteId],
   );
@@ -338,6 +349,7 @@ export async function planUndo(
   if (!batch) return null;
   const nothing = { remove: [], keep: new Map() };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
+  if (batch.restored) return { undo: { state: "restored" }, ...nothing };
   const first = await newestBatch(db, siteId);
   if (first && first.id !== batchId)
     return { undo: { state: "later", first }, ...nothing };
