@@ -156,6 +156,8 @@ export function readClosedBody(body: string): SentColumn[] {
       JSON.stringify({ sheet, id, header, values, samples }),
       "a key or a byte beside the five known ones",
     );
+    for (const list of [values, samples])
+      assert.ok(list === undefined || Array.isArray(list));
     assert.match(id, /^f[1-9]\d{0,2}s[1-9]\d{0,2}c[1-9]\d{0,2}$/);
     assert.equal(id.slice(0, id.indexOf("c")), sheet);
     assert.ok(!ids.has(id), `${id} is there twice`);

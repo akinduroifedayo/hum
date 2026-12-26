@@ -31,7 +31,6 @@ export interface ImportSheetMapping {
 /** The column that identifies each kind's records. Only a person picks it (Import rule 14). */
 export type ImportIdentify = Partial<Record<ImportKind, number | null>>;
 
-/** What a person chose for one sheet so far. */
 export interface ImportSheetChoices {
   /** Null until they say which row holds the headings. */
   header_row: number | null;
@@ -254,7 +253,6 @@ export type ImportFieldWord = {
   [K in ImportKind]: `${K}.${(typeof importFields)[K][number]}`;
 }[ImportKind];
 
-/** What a person decided for one sheet. */
 export interface ImportSheetDecisions {
   kinds: readonly ImportKind[];
   /** The kind column and what each of its values is. Needed for several kinds. */

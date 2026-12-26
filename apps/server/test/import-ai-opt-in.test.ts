@@ -46,7 +46,6 @@ const selfHost = parseAiConfig(
 describe("import matching is off until an Admin turns it on (#1486)", () => {
   let h: SyncHarness;
   let sam: string;
-  /** What each request asked for. A connection check isn't one. */
   let requests: string[];
 
   const provider: typeof fetch = async (input, init) => {
@@ -125,7 +124,6 @@ describe("import matching is off until an Admin turns it on (#1486)", () => {
       },
     );
 
-  /** Asks for a match, and checks every reader of the switch says the same. */
   async function assertSends(config: AiConfig, site: string, sends: boolean) {
     requests = [];
     const result = await match(config, site);

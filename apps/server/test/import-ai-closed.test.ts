@@ -16,7 +16,6 @@ const table = (...rows: string[][]) =>
 const columnsOf = (result: ImportSourceMatches) =>
   result.uploads.flatMap(({ sheets }) => sheets.flatMap((s) => s.columns));
 
-/** Letters and digits alone, folded: whether two texts are the same words. */
 const squashed = (text: string) =>
   text
     .replaceAll("#", "number")
@@ -24,7 +23,6 @@ const squashed = (text: string) =>
     .toLowerCase()
     .replace(/[^\p{Alphabetic}\p{N}]/gu, "");
 
-/** A small seeded generator, so a failure can be run again. */
 function seeded(seed: number) {
   let state = seed;
   const next = () => {
@@ -34,7 +32,11 @@ function seeded(seed: number) {
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
   };
   const upTo = (limit: number) => Math.floor(next() * limit);
-  const pick = <T>(all: readonly T[]): T => all[upTo(all.length)] as T;
+  const pick = <T>(all: readonly T[]): T => {
+    const picked = all[upTo(all.length)];
+    assert.ok(picked !== undefined);
+    return picked;
+  };
   return { upTo, pick, chance: (share: number) => next() < share };
 }
 
@@ -135,7 +137,6 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
     t.reply({ proposals: [] });
   });
 
-  /** The exact bytes the provider got for these files, or none. */
   async function received(...uploads: ImportAiUpload[]) {
     t.requests.length = 0;
     const result = await t.match(site, uploads);
@@ -357,31 +358,32 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
     const cell = () => (chance(0.5) ? pick(safeCells) : disguised());
     const row = (width: number) => Array.from({ length: width }, cell);
 
-    const layouts: (() => string[][])[] = [
-      () => {
+    const layouts: Record<string, () => string[][]> = {
+      mixed: () => {
         const headings = Array.from({ length: 1 + upTo(6) }, heading);
         return [
           headings,
           ...Array.from({ length: 1 + upTo(4) }, () => row(headings.length)),
         ];
       },
-      // Split over the cells of a row, then down a column.
-      () => {
+      splitAcrossARow: () => {
         const parts = words();
         return [parts.map(() => pick(safeHeadings)), parts];
       },
-      () => [
+      splitDownAColumn: () => [
         [pick(safeHeadings), "Name"],
         ...words().map((word) => [word, "x"]),
       ],
-      // A procedure row taken as the headings, whole and split.
-      () => [[disguised(), disguised(), "Name"], row(3), row(3)],
-      () => {
+      procedureRowAsHeadings: () => [
+        [disguised(), disguised(), "Name"],
+        row(3),
+        row(3),
+      ],
+      splitProcedureAsHeadings: () => {
         const parts = words();
         return [parts, row(parts.length)];
       },
-      // Blank and repeated headings, one safe and one over steps.
-      () => {
+      blankAndRepeatedHeadings: () => {
         const same = pick(safeHeadings);
         return [
           [same, "", same, "  "],
@@ -393,9 +395,12 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
           ]),
         ];
       },
-      // Cells past the last heading.
-      () => [["ID", "Status"], [...row(2), disguised(), disguised()], row(2)],
-    ];
+      cellsPastTheLastHeading: () => [
+        ["ID", "Status"],
+        [...row(2), disguised(), disguised()],
+        row(2),
+      ],
+    };
 
     const inName = () =>
       [...disguised().replace(/[\p{C}"<>&[\]:*?/\\']/gu, " ")]
@@ -414,7 +419,7 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
     let silent = 0;
     for (let round = 0; round < 300; round++) {
       const sheets = Array.from({ length: chance(0.12) ? 2 : 1 }, () =>
-        pick(layouts)(),
+        pick(Object.values(layouts))(),
       );
       const upload: ImportUpload =
         sheets.length === 2 || chance(0.05)

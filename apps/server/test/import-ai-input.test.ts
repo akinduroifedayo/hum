@@ -976,6 +976,15 @@ const benchAnswers: Record<string, string[]> = {
   f7s2c4: ["meter.unit"],
 };
 
+function readProposal(proposal: unknown): { target: string; values: string[] } {
+  assert.ok(proposal && typeof proposal === "object");
+  assert.ok("target" in proposal && typeof proposal.target === "string");
+  assert.ok("values" in proposal && Array.isArray(proposal.values));
+  const { target, values } = proposal;
+  assert.ok(values.every((value) => typeof value === "string"));
+  return { target, values };
+}
+
 function benchRun(
   target: Model["target"],
   extra: readonly unknown[],
@@ -1017,7 +1026,7 @@ function benchRun(
       ? readImportAiReply(input, reply)?.decisions.filter(
           (decision) => decision.group === "needs_a_look",
         )
-      : (reply.proposals as { target: string; values: string[] }[]);
+      : reply.proposals.map(readProposal);
     return {
       // Scored as if certified: the bench passes only what a model is sure of.
       proposals: (placed ?? []).map(

@@ -59,7 +59,6 @@ const columnsOf = ({ columns }: ImportSheetMatch) =>
       : (decision?.group ?? manual),
   );
 
-/** The sheets with every AI answer taken out. */
 const unanswered = (result: ImportSourceMatches) =>
   sheetsOf(result).map((s) => ({
     ...s,
