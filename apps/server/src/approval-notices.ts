@@ -12,6 +12,7 @@ import {
   RAISED_BY_FROM,
   type RaisedBy,
   STARTED,
+  waitingNow,
 } from "./approvals-waiting.ts";
 import { type ChangedRecord, emitEvent, emitForSender } from "./events.ts";
 import {
@@ -159,14 +160,59 @@ const OUTCOMES = [
   "approval_reassigned",
 ] as const satisfies readonly NotificationKind[];
 
+/**
+ * The upgrade's one notice of all it made wait at a site (`approval-summary.ts`).
+ * Only the notifications sender hears of it, as of `APPROVAL_STARTED_FIRST`.
+ */
+export const APPROVAL_UPGRADE_SUMMARY = "approval_upgrade_summary";
+
 /** People's to read: no answer to a key, nor the API reference, has them. */
 export const APPROVAL_KINDS: readonly string[] = [
   "approval_waiting",
+  APPROVAL_UPGRADE_SUMMARY,
   ...OUTCOMES,
 ];
 
 export const isApprovalKind = (kind: string): boolean =>
   APPROVAL_KINDS.includes(kind);
+
+/**
+ * How many of an upgrade summary's approvals each person can decide now, of
+ * those they could when it was written. Whoever has none is left out.
+ */
+export async function summaryCounts(
+  db: Db,
+  site: string,
+  payload: Record<string, unknown>,
+): Promise<Map<string, number>> {
+  const kept = (payload.approvals ?? {}) as Record<string, readonly string[]>;
+  const counts = new Map<string, number>();
+  for (const { approval, deciders } of await waitingNow(db, { site }))
+    for (const { id } of deciders)
+      if (kept[approval.id]?.includes(id))
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+  return counts;
+}
+
+/** The same for one person's summary, by its notification. */
+export async function summaryCount(
+  db: Db,
+  person: string,
+  notification: string,
+): Promise<number> {
+  const { rows } = await db.query<{
+    site_id: string;
+    payload: Record<string, unknown>;
+  }>(
+    `SELECT e.site_id, e.payload
+     FROM notification_item i JOIN hum_event e ON e.id = i.event_id
+     WHERE i.notification_id = $1 AND i.person_id = $2 AND e.kind = $3`,
+    [notification, person, APPROVAL_UPGRADE_SUMMARY],
+  );
+  const [row] = rows;
+  if (!row) return 0;
+  return (await summaryCounts(db, row.site_id, row.payload)).get(person) ?? 0;
+}
 
 /**
  * Whether a notification that hasn't left yet still should: a waiting one
@@ -191,6 +237,8 @@ export async function stillTold(
   );
   const row = rows[0];
   if (!row || !isApprovalKind(row.kind)) return true;
+  if (row.kind === APPROVAL_UPGRADE_SUMMARY)
+    return (await summaryCount(db, person, notification)) > 0;
   if (!row.approval) return false;
   const now = await approvalRecipients(db, row.approval);
   return now[row.kind === "approval_waiting" ? "waits" : "outcome"].includes(
@@ -198,7 +246,7 @@ export async function stillTold(
   );
 }
 
-/** How many approvals a person's held pushes are about that still wait for them. */
+/** How many approvals and summaries of them a person's held pushes are about that still wait for them. */
 export async function heldApprovals(db: Db, person: string): Promise<number> {
   const { rows } = await db.query<{ approval: string }>(
     `SELECT DISTINCT a.id AS approval
@@ -214,6 +262,13 @@ export async function heldApprovals(db: Db, person: string): Promise<number> {
   for (const { approval } of rows)
     if ((await approvalRecipients(db, approval)).waits.includes(person))
       held += 1;
+  const summaries = await db.query<{ id: string }>(
+    `SELECT id FROM notification
+     WHERE person_id = $1 AND kind = $2 AND push_held_at IS NOT NULL AND read_at IS NULL`,
+    [person, APPROVAL_UPGRADE_SUMMARY],
+  );
+  for (const { id } of summaries.rows)
+    if ((await summaryCount(db, person, id)) > 0) held += 1;
   return held;
 }
 

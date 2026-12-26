@@ -2353,6 +2353,11 @@ export const session = {
     "Waiting for your approval. Raised by the PM {pm}.",
   "session.notifications.what.approvalStartedFirst":
     "Started before approval. It’s emergency work, so it didn’t wait for you.",
+  "session.notifications.what.approvalUpgradeSummary": {
+    one: "{count} work order from before the upgrade waits for your approval.",
+    other:
+      "{count} work orders from before the upgrade wait for your approval.",
+  },
   "session.notifications.what.approvalApproved": "Approved",
   "session.notifications.what.approvalApprovedBy": "Approved by {who}.",
   "session.notifications.what.approvalApprovedCanStart":
@@ -2391,6 +2396,7 @@ export const session = {
   },
   "session.notifications.what.homeDefaultChanged": "Home default changed",
   "session.notifications.title.pmWorkOrders": "PM work orders",
+  "session.notifications.title.approvals": "Approvals",
   "session.notifications.push.overdueMore": {
     one: "Overdue · {count} more due or overdue",
     other: "Overdue · {count} more due or overdue",

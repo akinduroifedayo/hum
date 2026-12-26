@@ -136,6 +136,32 @@ describe("rows", () => {
     assert.equal(text.who, "Hum");
   });
 
+  it("shows the upgrade's approvals as one row from Hum that opens Approvals (#1481)", () => {
+    const summary = row({
+      kind: "approval_upgrade_summary",
+      record_table: "site",
+      record_id: "00000000-0000-4000-8000-000000000d02",
+      code: null,
+      title: "Approvals",
+      what: {
+        kind: "approval_upgrade_summary",
+        key: "session.notifications.what.approvalUpgradeSummary",
+        params: { count: 3 },
+      },
+      actor: null,
+    });
+    const text = rowText(summary, NOW, TZ);
+    assert.equal(text.icon, "approval");
+    assert.equal(text.title, "Approvals");
+    assert.equal(
+      text.what,
+      "3 work orders from before the upgrade wait for your approval.",
+    );
+    assert.equal(text.who, "Hum");
+    assert.equal(text.grouped, false);
+    assert.deepEqual(recordTarget(summary), { kind: "approvals" });
+  });
+
   it("groups updates to one record as N updates", () => {
     const text = rowText(row({ update_count: 3 }), NOW, TZ);
     assert.equal(text.grouped, true);

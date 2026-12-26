@@ -85,6 +85,8 @@ export type RecipientRule =
   | { kind: "lead" }
   /** Who could decide the approval, `payload.waits`, and still can while it waits. */
   | { kind: "approvalWaits" }
+  /** Who could decide any approval of the upgrade's summary, and still can while it waits. */
+  | { kind: "approvalsWait" }
   /** Who raised or plans the work, `payload.outcome`, and still does. */
   | { kind: "approvalOutcome" };
 
@@ -241,6 +243,19 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "approvalOutcome" },
     what: "session.notifications.what.approvalReassigned",
+  },
+  /**
+   * Work from before approvals that the upgrade made wait (Ife, 2026-12-26):
+   * one row, push and email for all of it at a site, in place of one each
+   * (`./approval-summary.ts` on the server). `payload.approvals` has who could
+   * decide each one. A reader's count is of those that still wait for them.
+   */
+  approval_upgrade_summary: {
+    record: "site",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "approvalsWait" },
+    what: "session.notifications.what.approvalUpgradeSummary",
   },
   /** Rule 3: a document was marked Needs update. */
   document_needs_update: {
@@ -809,7 +824,7 @@ export interface NotificationWhatParams {
   due?: "today" | "overdue" | null;
   /** work_due: how many more due or overdue rows came at the same shift start, for the push and its email only. */
   more?: number | null;
-  /** pm_work_orders_summary: how many of its work orders the reader can read. */
+  /** pm_work_orders_summary: how many of its work orders the reader can read; approval_upgrade_summary: how many wait for them. */
   count?: number | null;
   /** approval_approved, approval_rejected, approval_reassigned: who did it. */
   by?: string | null;
@@ -868,6 +883,10 @@ export function notificationWhat(
         : t("session.notifications.what.dueToday");
     case "pm_work_orders_summary":
       return t("session.notifications.what.pmWorkOrdersCreated", {
+        count: params.count ?? 0,
+      });
+    case "approval_upgrade_summary":
+      return t("session.notifications.what.approvalUpgradeSummary", {
         count: params.count ?? 0,
       });
     case "approval_waiting":

@@ -13,7 +13,11 @@ import {
 } from "@hum/session";
 import type { PoolClient } from "pg";
 import { accountLinkLive } from "./account-mail.ts";
-import { isApprovalKind, stillTold } from "./approval-notices.ts";
+import {
+  APPROVAL_UPGRADE_SUMMARY,
+  isApprovalKind,
+  stillTold,
+} from "./approval-notices.ts";
 import { latestCommentVersion } from "./comments.ts";
 import { fullExportMailLive } from "./full-exports.ts";
 import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
@@ -55,6 +59,19 @@ export interface EmailPlace {
   organisation_name: string;
 }
 
+async function placeOf(
+  db: PoolClient,
+  site: string,
+): Promise<EmailPlace | undefined> {
+  const { rows } = await db.query<EmailPlace>(
+    `SELECT s.name AS site_name, s.time_zone, o.name AS organisation_name
+     FROM site s JOIN organisation o ON o.id = s.organisation_id
+     WHERE s.id = $1`,
+    [site],
+  );
+  return rows[0];
+}
+
 export function createNotificationMailer({
   secretKey,
   publicUrl,
@@ -71,14 +88,7 @@ export function createNotificationMailer({
         mail.notificationId,
       );
       if (!view || "error" in view) return;
-      const place = (
-        await db.query<EmailPlace>(
-          `SELECT s.name AS site_name, s.time_zone, o.name AS organisation_name
-           FROM site s JOIN organisation o ON o.id = s.organisation_id
-           WHERE s.id = $1`,
-          [mail.siteId],
-        )
-      ).rows[0];
+      const place = await placeOf(db, mail.siteId);
       if (!place) return;
       await enqueueMail(db, secretKey, {
         id: mail.notificationId,
@@ -184,6 +194,25 @@ export function createNotificationMailer({
         message,
       });
     },
+  };
+}
+
+/**
+ * The upgrade's summary written again just before it is sent, so its number is
+ * of what still waits for the person then. Null for any other email.
+ */
+export function composeSummary(
+  mail: DueMail,
+  publicUrl: string,
+): ((db: PoolClient) => Promise<MailMessage | "refused">) | null {
+  const person = mail.recipient_person_id;
+  if (mail.event !== APPROVAL_UPGRADE_SUMMARY || !person) return null;
+  return async (db) => {
+    const view = await notificationView(db, person, mail.id);
+    const place = await placeOf(db, mail.site_id);
+    return !view || "error" in view || !place
+      ? "refused"
+      : notificationMessage(view, place, publicUrl);
   };
 }
 
@@ -367,11 +396,13 @@ export async function mayEmail(
     !isNotificationKind(mail.event)
   )
     return false;
-  // A PM summary (#524) sends while the person can read any of its orders.
+  // A PM summary (#524) sends while the person can read any of its orders, and
+  // the upgrade's while any of its approvals waits for them (`stillTold`).
   const reads =
-    mail.event === "pm_work_orders_summary"
+    mail.event === APPROVAL_UPGRADE_SUMMARY ||
+    (mail.event === "pm_work_orders_summary"
       ? (await summaryReadable(db, person, mail.id)).length > 0
-      : await canRead(db, person, mail.record_table, mail.record_id);
+      : await canRead(db, person, mail.record_table, mail.record_id));
   if (
     !reads ||
     !(await opensOnWeb(db, person, mail.record_table, mail.site_id)) ||

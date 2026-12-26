@@ -26,7 +26,12 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
-import { APPROVAL_STARTED_FIRST, toldNow } from "./approval-notices.ts";
+import {
+  APPROVAL_STARTED_FIRST,
+  APPROVAL_UPGRADE_SUMMARY,
+  summaryCounts,
+  toldNow,
+} from "./approval-notices.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
 import { publishedTo } from "./home-audience.ts";
@@ -241,6 +246,10 @@ async function recipientsOf(
     }
     case "approvalWaits":
       return toldNow(db, event.payload, "waits");
+    case "approvalsWait":
+      return siteId
+        ? [...(await summaryCounts(db, siteId, event.payload)).keys()]
+        : [];
     case "approvalOutcome":
       return toldNow(db, event.payload, "outcome");
     // Requesters and conflict authors are told elsewhere (status page,
@@ -564,7 +573,7 @@ export const sharesPush = (a: string, b: string) =>
   `(${b}.person_id = ${a}.person_id AND ${b}.id <> ${a}.id
     AND ${b}.record_table = ${a}.record_table AND ${b}.record_id = ${a}.record_id
     AND ${b}.pushed_at = ${a}.pushed_at
-    AND ${b}.kind NOT IN ('work_due', 'purchase_request_needs_approval'))`;
+    AND ${b}.kind NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_upgrade_summary'))`;
 
 /**
  * One person and record at a time, across server processes: two events never
@@ -593,7 +602,7 @@ async function pushedNearby(
   const { rows } = await client.query<{ at: string }>(
     `SELECT coalesce(n.pushed_at, n.first_event_at)::text AS at FROM notification n
      WHERE n.person_id = $1 AND n.record_table = $2 AND n.record_id = $3
-       AND n.kind NOT IN ('work_due', 'purchase_request_needs_approval')
+       AND n.kind NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_upgrade_summary')
        AND coalesce(n.pushed_at, n.first_event_at)
            BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
                AND $4::timestamptz + ($5 * interval '1 millisecond')
@@ -653,7 +662,8 @@ export async function keptQuietFor(
  * their group on the record. Due work never groups (#748 ruling): each
  * shift start's reminder is its own row, and the order's earlier one drops
  * out of the list when read (`notification-inbox.ts`). Nor does an approval
- * that waits: the feed never shows its row. `pushes`: whether this event may
+ * that waits: the feed never shows its row. Nor does the upgrade's summary of
+ * approvals, which shares its record with the PM summary. `pushes`: whether this event may
  * send the group's one push, which a new row's does unless an earlier push
  * covers it. Of what joins a row, only a rejection does, when none has gone.
  */
@@ -709,8 +719,8 @@ async function deliver(
   const group = await client.query<{ id: string }>(
     `SELECT id FROM notification
      WHERE person_id = $1 AND record_table = $2 AND record_id = $3
-       AND $6::text NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_waiting')
-       AND kind NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_waiting')
+       AND $6::text NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_waiting', 'approval_upgrade_summary')
+       AND kind NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_waiting', 'approval_upgrade_summary')
        AND coalesce(pushed_at, first_event_at)
            BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
                AND $4::timestamptz + ($5 * interval '1 millisecond')
@@ -753,7 +763,9 @@ async function deliver(
     };
   }
   const pushed =
-    kind === "work_due" || kind === "purchase_request_needs_approval"
+    kind === "work_due" ||
+    kind === "purchase_request_needs_approval" ||
+    kind === APPROVAL_UPGRADE_SUMMARY
       ? null
       : await pushedNearby(client, event, personId);
   const made = await client.query<{ id: string }>(
@@ -853,9 +865,11 @@ async function notify(
   for (const person of people) {
     const held = roles.get(person);
     if (!held) continue;
-    // A PM summary is about its work orders: none readable, no notice.
+    // A PM summary is about its work orders: none readable, no notice. The
+    // upgrade's summary is told only to who can decide something in it.
     const reads =
-      kind === "pm_work_orders_summary"
+      kind === APPROVAL_UPGRADE_SUMMARY ||
+      (kind === "pm_work_orders_summary"
         ? (
             await readableWorkOrders(
               client,
@@ -892,7 +906,7 @@ async function notify(
                 event.record_table,
                 event.record_id,
                 held,
-              );
+              ));
     if (!reads) continue;
     const told = await deliver(client, event, kind, person);
     if (!told) continue;

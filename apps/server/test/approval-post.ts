@@ -14,6 +14,7 @@ import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import {
+  composeSummary,
   createNotificationMailer,
   mayEmail,
 } from "../src/notification-mail.ts";
@@ -193,6 +194,7 @@ export async function sendMails(): Promise<string[]> {
     pool: h.appPool,
     secretKey: SECRET,
     maySend: mayEmail,
+    compose: async (mail) => composeSummary(mail, "https://hum.example.test"),
     async send({ recipient, subject, text, html = "" }) {
       if (world.mail === "refused")
         return { reason: "connect", mayHaveLeft: false };

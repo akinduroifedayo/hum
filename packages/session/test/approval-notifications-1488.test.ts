@@ -98,6 +98,33 @@ describe("the two settings for approvals (DESIGN.md Who is told)", () => {
     }
   });
 
+  it("counts the upgrade's work, and sends it by the choice for what waits (#1481)", () => {
+    const kind = "approval_upgrade_summary";
+    assert.equal(
+      notificationWhat(kind, { count: 1 }),
+      "1 work order from before the upgrade waits for your approval.",
+    );
+    assert.equal(
+      notificationPushBody(kind, { count: 3 }),
+      "3 work orders from before the upgrade wait for your approval.",
+    );
+    assert.equal(notificationEventLabel(kind), "Approvals waiting for me");
+    // No setting of its own to save.
+    assert.equal(parseNotificationChoices({ [kind]: { push: true } }), null);
+    assert.deepEqual(siteChannels(kind, {}), { push: true, email: false });
+    const off = { approval_waiting: { push: false, email: true } };
+    const on = { approval_waiting: { push: true, email: false } };
+    for (const [choices, defaults] of [
+      [off, on],
+      [{}, off],
+      [on, off],
+    ] as const)
+      assert.deepEqual(
+        effectiveChannels(kind, choices, defaults, true),
+        effectiveChannels("approval_waiting", choices, defaults, true),
+      );
+  });
+
   it("starts with a push for what waits and for a rejection, and no email", () => {
     const rejected = { push: true, email: false };
     assert.deepEqual(ruleThreeChannels("approval_waiting"), rejected);

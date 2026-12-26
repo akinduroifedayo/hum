@@ -45,6 +45,7 @@ describe("notification events (#413)", () => {
     const pushed = kinds.filter((k) => NOTIFICATION_EVENTS[k].channels.push);
     assert.deepEqual(pushed.sort(), [
       "approval_rejected",
+      "approval_upgrade_summary",
       "approval_waiting",
       "breakdown_on_the_spot",
       "mentioned",

@@ -182,6 +182,7 @@ export function kindIcon(
       return "alert";
     case "safety_procedure_waiting":
     case "approval_waiting":
+    case "approval_upgrade_summary":
     case "approval_approved":
     case "approval_rejected":
     case "approval_reassigned":
@@ -232,12 +233,13 @@ export function rowText(
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     mention,
     grouped,
-    // Due work and the PM summary come from Hum: `Hum · 06:00`.
+    // Due work and the summaries come from Hum: `Hum · 06:00`.
     who: mention
       ? null
       : (metaWho(row) ??
         (row.what.kind === "work_due" ||
-        row.what.kind === "pm_work_orders_summary"
+        row.what.kind === "pm_work_orders_summary" ||
+        row.what.kind === "approval_upgrade_summary"
           ? words.hum
           : null)),
     when: whenText(row.at, now, timeZone),
@@ -324,6 +326,8 @@ export type RecordTarget =
   | { kind: "work_order"; id: string }
   /** The approval that waits; its work order for who is asked nothing here any more (#1488). */
   | { kind: "approval"; id: string; orderId: string }
+  /** Everything that waits for the reader's approval: the upgrade's summary (#1481). */
+  | { kind: "approvals" }
   | { kind: "document"; id: string }
   | { kind: "asset"; id: string }
   /** The flag itself; its list when the flag can't be found. */
@@ -400,7 +404,10 @@ const RECORD_TARGETS: {
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
-  site: () => ({ kind: "notifications" }),
+  site: (row) => ({
+    kind:
+      row.kind === "approval_upgrade_summary" ? "approvals" : "notifications",
+  }),
   home_default: () => ({ kind: "notifications" }),
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),

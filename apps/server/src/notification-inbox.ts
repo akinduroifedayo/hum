@@ -17,7 +17,12 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, type PersonRoles, rolesOf } from "./access.ts";
 import { waitingProposals } from "./agent-proposals.ts";
-import { approvalWords, isApprovalKind } from "./approval-notices.ts";
+import {
+  APPROVAL_UPGRADE_SUMMARY,
+  approvalWords,
+  isApprovalKind,
+  summaryCount,
+} from "./approval-notices.ts";
 import { approvalsFor } from "./approvals-waiting.ts";
 import { readSnapshot } from "./backlog.ts";
 import {
@@ -436,12 +441,18 @@ async function load(
   // longer read stays out of the list.
   const readable = new Map<string, boolean>();
   const shown: ListRow[] = [];
-  // A PM summary counts the orders the reader can read now (#524).
+  // A PM summary counts the orders the reader can read now (#524), and the
+  // upgrade's summary the approvals that still wait for them (#1481).
   const summaryCounts = new Map<string, number>();
   for (const row of page) {
-    if (row.kind === "pm_work_orders_summary") {
-      const count = (await summaryReadable(db, personId, row.id, person))
-        .length;
+    if (
+      row.kind === "pm_work_orders_summary" ||
+      row.kind === APPROVAL_UPGRADE_SUMMARY
+    ) {
+      const count =
+        row.kind === APPROVAL_UPGRADE_SUMMARY
+          ? await summaryCount(db, personId, row.id)
+          : (await summaryReadable(db, personId, row.id, person)).length;
       if (count === 0) continue;
       summaryCounts.set(row.id, count);
       shown.push(row);
@@ -577,7 +588,9 @@ async function load(
       // A site has no title of its own: the summary names what it sums up.
       title:
         count !== undefined
-          ? t("session.notifications.title.pmWorkOrders")
+          ? kind === APPROVAL_UPGRADE_SUMMARY
+            ? t("session.notifications.title.approvals")
+            : t("session.notifications.title.pmWorkOrders")
           : row.held_amendment_id && row.title
             ? t("session.purchase-exceptions.amendmentTo", { code: row.title })
             : recordText(row.document_title_message_key, row.title),

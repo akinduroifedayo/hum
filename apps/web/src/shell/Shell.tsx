@@ -1594,6 +1594,9 @@ export function Shell({
       case "approval":
         setPendingApproval({ siteId: site.id, ...target });
         return;
+      case "approvals":
+        openApprovals(null);
+        return;
       case "document":
         setOpenDocument(target.id);
         return;

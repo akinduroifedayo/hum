@@ -158,7 +158,7 @@ export function createNotificationSettingsService({
     const held = await pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM notification n
        WHERE n.person_id = $1 AND n.push_held_at IS NOT NULL AND n.read_at IS NULL
-         AND n.kind <> 'approval_waiting'
+         AND n.kind NOT IN ('approval_waiting', 'approval_upgrade_summary')
          AND NOT (n.kind = 'work_due' AND ${DUE_ROW_GONE})`,
       [personId],
     );

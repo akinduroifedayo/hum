@@ -12,6 +12,7 @@ import {
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
+import { sumUpUpgrade } from "./approval-summary.ts";
 import { holdWorkFromBefore } from "./approval-upgrade.ts";
 import { createAskService } from "./ask.ts";
 import { createAssetTypesService } from "./asset-types.ts";
@@ -58,6 +59,7 @@ import {
 } from "./nameplate.ts";
 import { createNotificationsService } from "./notification-inbox.ts";
 import {
+  composeSummary,
   createNotificationMailer,
   mayEmail,
   webAddress,
@@ -737,6 +739,26 @@ const pmSummarySweep = services
   : undefined;
 void sweepPmSummary();
 
+// #1481: each approver and backup hears once of all the upgrade made wait.
+// The holds are in by now. It runs until it goes through, once for each start.
+let summedUp = !services;
+let summingUp = false;
+const sumUpHolds = async () => {
+  if (summedUp || summingUp) return;
+  summingUp = true;
+  try {
+    await sumUpUpgrade(pool);
+    summedUp = true;
+    clearInterval(upgradeSummary);
+  } catch (err) {
+    console.error("could not sum up the approvals of the upgrade:", err);
+  } finally {
+    summingUp = false;
+  }
+};
+const upgradeSummary = setInterval(sumUpHolds, 60 * 1000).unref();
+void sumUpHolds();
+
 let sweepingIntervalProposals = false;
 const sweepIntervalProposal = async () => {
   if (!services || sweepingIntervalProposals) return;
@@ -811,7 +833,9 @@ const mail =
         pool,
         secretKey: mailSecretKey,
         maySend: mayEmail,
-        compose: services.reportSchedules.compose,
+        compose: async (mail) =>
+          (await services.reportSchedules.compose(mail)) ??
+          (mailLinkBase ? composeSummary(mail, mailLinkBase) : null),
         send: createSmtpSender(mailTarget),
       })
     : null;
@@ -883,6 +907,7 @@ function shutdown() {
   clearInterval(dueWorkSweep);
   clearInterval(replenishmentSweep);
   clearInterval(pmSummarySweep);
+  clearInterval(upgradeSummary);
   clearInterval(intervalProposalSweep);
   clearInterval(notificationDispatch);
   clearInterval(pushDispatch);
