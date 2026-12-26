@@ -71,6 +71,100 @@ test("a quote inside a name is only a character when the separator is found", ()
   }
 });
 
+test("the rows decide the separator when a name holds another one", () => {
+  const cases: [string, string, string[], string[]][] = [
+    [
+      "a list in a name, commas quoted",
+      'ID,Name (site; line; station)\n1,"Bay, west"\n2,"Bay, east"\n',
+      ["ID", "Name (site; line; station)"],
+      ["1", "Bay, west"],
+    ],
+    [
+      "the same in a semicolon file",
+      'ID;Name (site, line, station)\n1;"Bay; west"\n',
+      ["ID", "Name (site, line, station)"],
+      ["1", "Bay; west"],
+    ],
+    [
+      "line breaks inside quotes",
+      'ID,Note (a; b; c)\n1,"one; two\nthree; four; five\nsix; 7; 8"\n',
+      ["ID", "Note (a; b; c)"],
+      ["1", "one; two\nthree; four; five\nsix; 7; 8"],
+    ],
+    [
+      "the other separator in every row too",
+      "ID,Name (site; line; station)\n1,Bay; L1; S2\n2,Bay; L2; S4\n",
+      ["ID", "Name (site; line; station)"],
+      ["1", "Bay; L1; S2"],
+    ],
+    [
+      "decimal commas",
+      "Name;Price, net\nPump;1,5\nFan;2,0\n",
+      ["Name", "Price, net"],
+      ["Pump", "1,5"],
+    ],
+    [
+      "tabs",
+      "ID\tName (site; line, station)\n1\tBay\n",
+      ["ID", "Name (site; line, station)"],
+      ["1", "Bay"],
+    ],
+    [
+      "rows shorter and longer than the names",
+      "ID,Name (site; line; station)\n1\n2,Bay,west\n3,Hall,,\n",
+      ["ID", "Name (site; line; station)"],
+      ["1"],
+    ],
+    [
+      "blank lines first",
+      "\n , \n\nID,Name (site; line; station)\n\n1,Bay\n",
+      ["ID", "Name (site; line; station)"],
+      ["1", "Bay"],
+    ],
+  ];
+  for (const [what, text, headers, cells] of cases) {
+    const got = table(read(text));
+    assert.deepEqual(got.headers, headers, what);
+    assert.deepEqual(got.rows[0]?.cells, cells, what);
+  }
+});
+
+test("rows that settle nothing leave the choice to the names", () => {
+  assert.deepEqual(table(read("ID;Name, full;Note\n1\n2\n")).headers, [
+    "ID",
+    "Name, full",
+    "Note",
+  ]);
+  assert.deepEqual(table(read("ID; Name\n1\n")).headers, ["ID", "Name"]);
+  assert.deepEqual(table(read("Name\nBay; west\n")).rows[0]?.cells, [
+    "Bay; west",
+  ]);
+  assert.deepEqual(table(read('"",""\nName\nBay\n')).headers, ["Name"]);
+  assert.deepEqual(table(read(";;\nName\nBay;;\n")).headers, ["Name"]);
+});
+
+test("a quote that can't be read is still refused, and named by its row", () => {
+  assert.deepEqual(
+    read('ID,Name (site; line; station)\n1,"Bay, west"\n2,"Bay"x\n'),
+    { problem: "bad_quote", row: 3 },
+  );
+  assert.deepEqual(read('ID;"Name"x;Note\n1;A;B\n'), {
+    problem: "bad_quote",
+    row: 1,
+  });
+});
+
+test("a file at the size limit is read in one pass for each separator", () => {
+  const row = `1,"${"a;\n".repeat(1000)}"\n`;
+  const names = "ID,Name (site; line; station)\n";
+  const count = Math.floor((MAX_IMPORT_BYTES - names.length) / row.length);
+  const got = table(read(names + row.repeat(count)));
+  assert.equal(got.rows.length, count);
+  assert.equal(got.headers.length, 2);
+  const open = `ID,Name\n1,"${"x;".repeat(MAX_IMPORT_BYTES / 2 - 10)}`;
+  assert.deepEqual(read(open), { problem: "bad_quote", row: 2 });
+});
+
 test("blank lines keep their place in the row numbers and are not records", () => {
   const got = table(read("\n , \nID,Name\n\n1,A\n,,\n2,B\n\n"));
   assert.equal(got.header_row, 3);
@@ -117,6 +211,8 @@ test("a file that is not readable text is refused, never guessed", () => {
 test("empty files and files past a limit say so", () => {
   assert.deepEqual(read(""), { problem: "empty" });
   assert.deepEqual(read("\n,,\n"), { problem: "empty" });
+  assert.deepEqual(read(";;\n;;\n"), { problem: "empty" });
+  assert.deepEqual(read("\t\n"), { problem: "empty" });
   assert.deepEqual(read("ID,Name\n"), { problem: "no_rows" });
   assert.deepEqual(readImportCsv(new Uint8Array(MAX_IMPORT_BYTES + 1)), {
     problem: "too_large",

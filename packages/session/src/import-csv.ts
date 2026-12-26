@@ -51,60 +51,31 @@ function decode(bytes: Uint8Array): string | null {
   }
 }
 
-/**
- * The separator the header uses most, outside quotes. A tie is a comma. As in
- * `split`, a quote opens only at the start of a cell.
- */
-function separatorOf(text: string): string {
-  const counts = new Map([
-    [",", 0],
-    [";", 0],
-    ["\t", 0],
-  ]);
-  let quoted = false;
-  let start = true;
-  let seen = false;
-  for (let at = 0; at < text.length; at++) {
-    const char = text.charAt(at);
-    if (quoted) {
-      if (char !== '"') continue;
-      if (text[at + 1] === '"') at++;
-      else quoted = false;
-      continue;
-    }
-    if (start && char === '"') {
-      quoted = true;
-      start = false;
-      seen = true;
-      continue;
-    }
-    const newline = char === "\n" || char === "\r";
-    if (newline && seen) break;
-    const count = counts.get(char);
-    if (count !== undefined) counts.set(char, count + 1);
-    start = newline || count !== undefined;
-    if (char.trim() !== "") seen = true;
-  }
-  return [...counts].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+/** Rows read under the header to find the separator. */
+const SAMPLE_ROWS = 50;
+
+interface Row {
+  cells: string[];
+  /** A quote stands inside a cell that didn't open with one. */
+  stray: boolean;
+  /** Where the next row starts. */
+  next: number;
 }
 
-/** Splits text into spreadsheet rows, or names the row whose quotes don't close. */
-function split(
-  text: string,
-  separator: string,
-): ImportFileRow[] | ImportFileProblem {
-  const rows: ImportFileRow[] = [];
-  let row = 1;
-  let filled = 0;
-  let cells: string[] = [];
-  let at = 0;
-  while (at < text.length) {
+const isBlank = (cells: readonly string[]) =>
+  cells.every((cell) => cell.trim() === "");
+
+/** Reads the row that starts at `at`; null when its quotes can't be read. */
+function readRow(text: string, at: number, separator: string): Row | null {
+  const cells: string[] = [];
+  let stray = false;
+  for (;;) {
     let cell = "";
     if (text[at] === '"') {
       at++;
       for (;;) {
         const close = text.indexOf('"', at);
-        if (close === -1) return { problem: "bad_quote", row };
+        if (close === -1) return null;
         cell += text.slice(at, close);
         at = close + 1;
         if (text[at] !== '"') break;
@@ -118,7 +89,7 @@ function split(
         next !== "\n" &&
         next !== "\r"
       )
-        return { problem: "bad_quote", row };
+        return null;
     } else {
       const from = at;
       while (
@@ -129,25 +100,90 @@ function split(
       )
         at++;
       cell = text.slice(from, at);
+      stray ||= cell.includes('"');
     }
     cells.push(cell);
-    if (text[at] === separator) {
-      at++;
-      if (at < text.length) continue;
-      cells.push("");
+    if (text[at] !== separator) break;
+    at++;
+  }
+  at += text[at] === "\r" && text[at + 1] === "\n" ? 2 : 1;
+  return { cells, stray, next: at };
+}
+
+/**
+ * How well a separator fits, the strongest sign first: rows as wide as the
+ * header with no stray quote, rows it divides at all, names that don't start
+ * with a space, as after one in prose, and the number of names. When it
+ * doesn't divide the header, all 0 if it divides a blank row above, or null.
+ * Below 0 when the header's quotes can't be read, so the file is still refused.
+ */
+function fitOf(text: string, separator: string): number[] | null {
+  let header: string[] | null = null;
+  let spacer = false;
+  let rows = 0;
+  let even = 0;
+  let divided = 0;
+  for (let at = 0; at < text.length && rows < SAMPLE_ROWS; ) {
+    const row = readRow(text, at, separator);
+    if (!row) {
+      if (!header) return [-1, 0, 0, 0];
+      rows++;
+      break;
     }
-    if (cells.some((c) => c.trim() !== "")) {
-      if (++filled > MAX_IMPORT_ROWS + 1) return { problem: "too_many_rows" };
-      if (cells.length > MAX_IMPORT_COLUMNS) {
-        while (cells.at(-1)?.trim() === "") cells.pop();
-        if (cells.length > MAX_IMPORT_COLUMNS)
-          return { problem: "too_many_columns" };
-      }
-      rows.push({ row, cells });
+    at = row.next;
+    if (isBlank(row.cells)) {
+      spacer ||= row.cells.length > 1;
+      continue;
     }
-    cells = [];
-    row++;
-    at += text[at] === "\r" && text[at + 1] === "\n" ? 2 : 1;
+    if (!header) {
+      header = row.cells;
+      if (header.length === 1) break;
+      continue;
+    }
+    rows++;
+    if (row.cells.length > 1) divided++;
+    if (row.cells.length === header.length && !row.stray) even++;
+  }
+  if (!header || header.length === 1) return spacer ? [0, 0, 0, 0] : null;
+  const spaced = header.slice(1).filter((name) => name.startsWith(" ")).length;
+  return [even / (rows || 1), divided / (rows || 1), -spaced, header.length];
+}
+
+/** The separator that fits the header and the first rows best. A tie is a comma. */
+function separatorOf(text: string): string {
+  let best = ",";
+  let most: number[] | null = null;
+  for (const separator of [",", ";", "\t"]) {
+    const fit = fitOf(text, separator);
+    if (!fit) continue;
+    const sign = most ? fit.findIndex((n, i) => n !== most?.[i]) : 0;
+    if (most && (sign === -1 || (fit[sign] ?? 0) < (most[sign] ?? 0))) continue;
+    best = separator;
+    most = fit;
+  }
+  return best;
+}
+
+/** Splits text into spreadsheet rows, or names the row whose quotes don't close. */
+function split(
+  text: string,
+  separator: string,
+): ImportFileRow[] | ImportFileProblem {
+  const rows: ImportFileRow[] = [];
+  let filled = 0;
+  for (let at = 0, row = 1; at < text.length; row++) {
+    const read = readRow(text, at, separator);
+    if (!read) return { problem: "bad_quote", row };
+    at = read.next;
+    const { cells } = read;
+    if (isBlank(cells)) continue;
+    if (++filled > MAX_IMPORT_ROWS + 1) return { problem: "too_many_rows" };
+    if (cells.length > MAX_IMPORT_COLUMNS) {
+      while (cells.at(-1)?.trim() === "") cells.pop();
+      if (cells.length > MAX_IMPORT_COLUMNS)
+        return { problem: "too_many_columns" };
+    }
+    rows.push({ row, cells });
   }
   return rows;
 }
