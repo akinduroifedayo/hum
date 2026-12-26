@@ -61,7 +61,19 @@ An audit trail entry's `source` says what made the change. List the sources you 
 
 ## New requests
 
-`POST /api/sites/:siteId/requests`, or `propose_request` over MCP, reports a problem at a site where the key's role may send requests: `description`, up to 2,000 characters, `asset_id` or `location_id` but not both, `reason` and, optionally, `sources`. Anything else, such as an urgency, an email, a photo or an author, is refused with `bad_request`. The answer is a `proposal` a person confirms or, under the *Raise requests* grant, `written` with the request's id as `record_id`. Hum checks it as it checks a request a person sends, and again when a person confirms it: while requests are paused for the asset or location, or once it is removed or retired, the confirm is refused and the proposal keeps waiting. Either way the request shows as raised by the agent or integration, and a planner triages it like any other: only a person's approval makes it a work order. That work order carries `request_raised_by`, naming the program and who confirmed it, until someone changes its description.
+`POST /api/sites/:siteId/requests`, or `propose_request` over MCP, reports a problem at a site where the key's role may send requests: `description`, up to 2,000 characters, `asset_id` or `location_id` but not both, `reason` and, optionally, `sources`. Anything else, such as an urgency, an email, a photo or an author, is refused with `bad_request`. The answer is a `proposal` a person confirms or, under the *Raise requests* grant, `written` with the request's id as `record_id`. Hum checks it as it checks a request a person sends, and again when a person confirms it: while requests are paused for the asset or location, or once it is removed or retired, the confirm is refused and the proposal keeps waiting. Either way the request shows as raised by the agent or integration, and a planner triages it like any other: only a person's approval makes it a work order. That work order carries `request_raised_by`, naming the program and who confirmed it, until someone changes its description. Wherever a title still quotes the request, `title_by` beside it (`name_by` beside a record's name) gives the program as `agent_name` and `kind`; it is left out for a person's words.
+
+What a key can read back, seen in a database test on 2026-12-26. It was the same for a confirmed request as for one sent under the grant, and the same through the API as over MCP:
+
+| Read | Technician or Viewer key | Requester key (sign-in required) |
+| --- | --- | --- |
+| `GET /api/sites/:siteId/requests/:id`, `get_request`: `state` | `approved` or `rejected` | The same, for its own requests only |
+| The same call: `reject_reason` | Yes | Yes |
+| The same call: `work_order_id` | Yes | `null` |
+| `GET /api/work-orders/:id`, `get_work_order`: `status` | Yes | `not_found` |
+| `GET /api/comments?table=request&record=:id`, `list_comments` with `record_type` and `record_id`: comments sent to the requester | Yes, with every other comment on the request | Yes, those alone |
+
+A Viewer key can't raise a request, but reads those of others. `GET /api/sites/:siteId/requests` (`list_requests`) follows the same rules. `GET /api/sites/:siteId/my-requests` answers any key `person_only`. A Requester key therefore learns that its request was approved, but not the work order or how far it is. `GET /api/agent-proposals/mine` says whether a proposed request was confirmed, not what triage decided.
 
 ## Later kinds of agent write
 
