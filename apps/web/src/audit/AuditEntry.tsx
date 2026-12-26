@@ -245,7 +245,10 @@ function MoreFields({ more }: { more: string | null }) {
   );
 }
 
-/** The table row's one line: `old → new`, the old value muted, then any hidden fields. */
+/**
+ * The table row's one line: `old → new`, the old value muted, then any hidden
+ * fields. A restore's date is never cut: it goes under its name instead.
+ */
 export function InlineChange({ entry }: { entry: AuditEntryView }) {
   if (entry.ai?.summary)
     return (
@@ -263,7 +266,7 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   const named = auditNamedValue(entry);
   if (!entry.clash && before.empty && !after.empty)
     return (
-      <span className="audit-inline">
+      <span className={`audit-inline${named ? " is-whole" : ""}`}>
         <span className="audit-inline-line">
           {named ? (
             <span className="audit-inline-was">{field.name} </span>

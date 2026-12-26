@@ -49,6 +49,8 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { ActivityEntry, AuditFields, InlineChange, StackedChange } =
   await import("../src/audit/AuditEntry.tsx");
 
+const sheet = cssRules(readFileSync(new URL("audit.css", src), "utf8"));
+
 const entry = (over: Partial<AuditEntryView>): AuditEntryView => ({
   id: "e1",
   table: "organisation",
@@ -123,13 +125,47 @@ describe("a restore's audit entry (#1487)", () => {
     }
   });
 
-  it("leads its date on the table's one line, where nothing hides it", () => {
+  it("shows its whole date in the table, under its name where both don't fit", () => {
     const html = renderToStaticMarkup(places.table(restored));
     assert.match(
       html,
-      /<span class="audit-inline-line"><span class="audit-inline-was">Went back to <\/span>/,
+      /<span class="audit-inline is-whole"><span class="audit-inline-line"><span class="audit-inline-was">Went back to <\/span>/,
     );
     assert.doesNotMatch(html, /audit-inline-more/);
+    const whole = sheet.filter((r) =>
+      r.selectors.some((s) => s.includes(".audit-inline.is-whole")),
+    );
+    assert.deepEqual(whole[0]?.selectors, [
+      ".audit-row > td:has(> .audit-inline.is-whole)",
+    ]);
+    assert.deepEqual(
+      whole.map((r) => Object.fromEntries(r.declarations)),
+      [
+        { "padding-block": "7px" },
+        { display: "flex", "flex-wrap": "wrap", "column-gap": "4px" },
+        { "white-space": "normal" },
+      ],
+    );
+  });
+
+  it("lets no other row grow", () => {
+    for (const e of [first, edit])
+      assert.doesNotMatch(renderToStaticMarkup(places.table(e)), /is-whole/);
+    const of = (selector: string) =>
+      sheet
+        .filter((r) => r.selectors.includes(selector))
+        .flatMap((r) => r.declarations);
+    assert.deepEqual(
+      of(".audit-row > td").filter(([name]) => name === "height"),
+      [
+        ["height", "40px"],
+        ["height", "44px"],
+      ],
+    );
+    assert.deepEqual(
+      of(".audit-inline-line").find(([name]) => name === "white-space"),
+      ["white-space", "nowrap"],
+    );
   });
 
   it("leaves a first value as Now, and an edit as Was and Now", () => {
@@ -150,9 +186,7 @@ describe("a restore's audit entry (#1487)", () => {
   });
 
   it("gives the name the whole row below 768px, not the width of Now", () => {
-    const columns = cssRules(
-      readFileSync(new URL("audit.css", src), "utf8"),
-    ).find((r) =>
+    const columns = sheet.find((r) =>
       r.selectors.includes(".audit-stacked dl.audit-dismissal > div"),
     );
     assert.deepEqual(columns?.declarations[0], [
