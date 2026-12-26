@@ -1,6 +1,8 @@
 # Import and undo together
 
-Code at `82b78ce12a8558b003d612c0296f3582f726e35c` on cloud/1479-staged. Fresh local verify-hum fixtures, Dallas Plant 02, Ada Admin, Chromium. Each stem below has 390 and 1280 px frames unless a single PNG is named. These are whole 850 px-high viewports. Each capture checked the document width against the viewport, plus visible import table containers at 390 px.
+Retaken on `130ee221c4c914a9707c13884d060d5c6c9412e8` at both widths, **undo**, **retire-undo** and **lost-undo** show four files, with the workbook counted once. **refused** names the identifying column needed for good.csv beside another location source. Both lost replies were retried successfully.
+
+All remaining frames use `82b78ce12a8558b003d612c0296f3582f726e35c` on cloud/1479-staged. Fresh local verify-hum fixtures, Dallas Plant 02, Ada Admin, Chromium. Each stem below has 390 and 1280 px frames unless a single PNG is named. These are whole 850 px-high viewports. Each capture checked the document width against the viewport, plus visible import table containers at 390 px.
 
 ## Import 1
 
