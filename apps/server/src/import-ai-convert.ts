@@ -33,18 +33,35 @@ export type ImportRowError = { sheet: string; row: number } & (
   | { why: "type_conflict"; types: string[] }
 );
 
-export interface ImportConvertedSheet {
+/** What the decisions give each row of a sheet. */
+export interface ImportSheetRows {
   sheet: string;
-  /** For the importer to run. Null for a sheet with no mapping. */
-  mapping: ImportMapping | null;
   /** The importer has no field for a type or a derived parent yet. */
   types: { row: number; type: string }[];
   untyped: number[];
   parents: { row: number; parent: number }[];
+  /** What a person confirmed splits a column's cells. Columns count from 0. */
+  separators: { column: number; separator: string }[];
   pms: ImportPmDraft[];
   /** Questions with no answer. Their values error in the importer (Import rule 12). */
   undecided: { target: string; about: string; row_count: number }[];
 }
+
+export type ImportConvertedSheet = ImportSheetRows &
+  (
+    | {
+        runs: "alone";
+        /** For the importer to run. Null for a sheet with no mapping. */
+        mapping: ImportMapping | null;
+        types: [];
+        parents: [];
+      }
+    | {
+        runs: "with_rows";
+        /** Only for an importer that also applies `types` and `parents`. */
+        partial_mapping: ImportMapping | null;
+      }
+  );
 
 export type ImportConversion =
   | {
@@ -56,8 +73,8 @@ export type ImportConversion =
   | {
       outcome: "row_errors";
       errors: ImportRowError[];
-      /** What holds for the other rows. */
-      rest: ImportConvertedSheet[];
+      /** What holds for the other rows. No mapping: it would bring in the rows in `errors` too. */
+      rest: ImportSheetRows[];
       audit: ImportDecision[];
     }
   /** Nothing was converted. */
@@ -74,7 +91,8 @@ export function convertSheet(
   questions: readonly ImportQuestion[],
   decisions: readonly ImportDecision[],
 ): {
-  converted: ImportConvertedSheet;
+  mapping: ImportMapping | null;
+  rows: ImportSheetRows;
   errors: ImportRowError[];
   refusals: ImportConversionRefusal[];
 } {
@@ -88,6 +106,7 @@ export function convertSheet(
   const typing = live.filter(({ job }) => job === "asset_types");
   const rules: ColumnRule[] = [];
   const ruled: ImportDecision[] = [];
+  const separators: ImportSheetRows["separators"] = [];
 
   for (const { column, field, cells: as } of values) {
     const id = columnId(sheet, column);
@@ -101,6 +120,7 @@ export function convertSheet(
         refuse([split], "separator_not_applied");
         continue;
       }
+      if (separator) separators.push({ column, separator });
       if (!split && mine.length > 0) {
         refuse(mine, "separator_unconfirmed");
         continue;
@@ -143,7 +163,7 @@ export function convertSheet(
   const dates = live.find(
     ({ target }) => target === `${columnId(sheet, installed)}:dates`,
   );
-  if (dates && !pm) {
+  if (dates) {
     ruled.push(dates);
     rules.push({
       column: installed,
@@ -165,7 +185,7 @@ export function convertSheet(
     for (const row of decision.rows)
       typed.set(row, new Set([...(typed.get(row) ?? []), type]));
   }
-  const placed: ImportConvertedSheet["types"] = [];
+  const placed: ImportSheetRows["types"] = [];
   for (const [row, names] of typed) {
     const [type, ...others] = names;
     if (type !== undefined && others.length === 0) placed.push({ row, type });
@@ -184,14 +204,15 @@ export function convertSheet(
   return {
     refusals,
     errors,
-    converted: {
+    mapping: fitted ?? null,
+    rows: {
       sheet,
-      mapping: fitted ?? null,
       types: placed,
       untyped: types
         ? table.rows.map(({ row }) => row).filter((row) => !typed.has(row))
         : [],
       parents: linked,
+      separators,
       pms: pm ? pmDrafts(sheet, table, pm, live) : [],
       undecided: questions
         .filter(({ id, rows }) => rows.length > 0 && !answered.has(id))
@@ -203,3 +224,12 @@ export function convertSheet(
     },
   };
 }
+
+/** Names the mapping by whether it does all that was decided. */
+export const convertedSheet = (
+  mapping: ImportMapping | null,
+  rows: ImportSheetRows,
+): ImportConvertedSheet =>
+  rows.types.length + rows.parents.length > 0
+    ? { ...rows, runs: "with_rows", partial_mapping: mapping }
+    : { ...rows, runs: "alone", mapping, types: [], parents: [] };

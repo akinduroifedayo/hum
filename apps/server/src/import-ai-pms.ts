@@ -102,8 +102,13 @@ export type ImportPmDraft = { row: number; switched_off: true } & (
       /** Set when a person gave the days for a word that has no exact number. */
       approximate: DayConversion | null;
     }
-  /** A person has these to decide or correct. */
-  | { state: "unresolved"; fields: PmField[] }
+  | {
+      state: "unresolved";
+      /** A person has these to decide or correct. */
+      fields: PmField[];
+      /** The targets already decided for this row, which wait for `fields`. */
+      decided: string[];
+    }
 );
 
 /** A draft for each row, from a person's decisions alone. */
@@ -125,6 +130,12 @@ export function pmDrafts(
       ? decided.option.slice(ask.length + 1)
       : null;
   };
+  const dates = PM_DATES.map(
+    (field) => `${columnId(sheet, columns[field] ?? -1)}:dates`,
+  );
+  const mine = decisions.filter(
+    ({ job, target }) => job === "pms" || dates.includes(target),
+  );
   return rows.map(({ row, cells }): ImportPmDraft => {
     const cell = (field: PmField) => (cells[columns[field] ?? -1] ?? "").trim();
     const values: PmValues = { kind: "pm" };
@@ -166,7 +177,15 @@ export function pmDrafts(
       else fields.push("mode");
     }
     return fields.length > 0
-      ? { row, switched_off: true, state: "unresolved", fields }
+      ? {
+          row,
+          switched_off: true,
+          state: "unresolved",
+          fields,
+          decided: mine
+            .filter((d) => d.rows.includes(row))
+            .map(({ target }) => target),
+        }
       : { row, switched_off: true, state: "ready", values, approximate };
   });
 }

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ImportField, ImportMapping, ImportTable } from "@hum/session";
+import type { ImportConvertedSheet } from "../src/import-ai-convert.ts";
+import type { ImportPmDraft } from "../src/import-ai-pms.ts";
 import type {
   ImportDecision,
+  ImportQuestion,
   ImportVerdict,
 } from "../src/import-ai-proposals.ts";
 import type {
@@ -192,6 +195,43 @@ describe("a person's import decisions become a mapping the importer runs (#1495)
       installed: ["2026-09-30"],
       reasons: ["bad_date", null],
     });
+  });
+
+  it("gives a date order to both the asset and its PM on one sheet", () => {
+    const heads = [...HEADS, "Recurrence Type", "Next Due Date"];
+    const both = table(heads, [
+      "A1",
+      "Fan",
+      "Coil Bay",
+      "04/05/2026",
+      "weekly",
+      "2026-10-01",
+    ]);
+    const mapping: ImportMapping = {
+      ...MAPPING,
+      columns: [...MAPPING.columns, null, null],
+    };
+    for (const [first_due, due] of [
+      [undefined, undefined],
+      [3, "2026-05-04"],
+      [5, "2026-10-01"],
+    ] as const) {
+      const review = assets(both, {
+        mapping,
+        values: [],
+        pm: { interval_days: 4, ...(first_due && { first_due }) },
+      });
+      const result = review.convert([
+        decide(review, DATES, { edit: "dates:day" }),
+        decide(review, "f1s1c5:pm.interval:1", { edit: "pm.interval:7 days" }),
+      ]);
+      const ready = mappingOf(result);
+      assert.deepEqual(ready.rules, [{ column: 3, order: "day" }]);
+      assert.deepEqual(installed(both, ready), ["2026-05-04"]);
+      const draft = converted(result).sheets[0]?.pms[0];
+      assert.ok(draft?.state === "ready");
+      assert.equal(draft.values.first_due, due);
+    }
   });
 
   it("makes the same mapping by hand with AI off as by accepting the proposal", () => {
@@ -447,7 +487,9 @@ describe("a person's import decisions become a mapping the importer runs (#1495)
       review.convert([decide(review, target, "reject", approved)]),
     );
     assert.equal(rejected.audit.length, 1);
-    assert.deepEqual(rejected.sheets[0]?.mapping, null);
+    const [sheet] = rejected.sheets;
+    assert.ok(sheet?.runs === "alone");
+    assert.equal(sheet.mapping, null);
   });
 
   it("splits a cell only once a person confirms the separator, and never makes a rule for it", () => {
@@ -525,12 +567,16 @@ describe("a person's import decisions become a mapping the importer runs (#1495)
       );
     const clear = [pick("pump", "Pump"), pick("fan", "Fan or blower")];
     const sheet = asked(converted(review.convert(clear)).sheets[0]);
+    assert.equal(sheet.runs, "with_rows");
+    assert.ok(!("mapping" in sheet), "the mapping alone would lose the types");
     assert.deepEqual(sheet.types, [
       { row: 2, type: "Pump" },
       { row: 4, type: "Pump" },
       { row: 3, type: "Fan or blower" },
     ]);
     assert.deepEqual(sheet.untyped, [5]);
+
+    assert.equal(converted(review.convert([])).sheets[0]?.runs, "alone");
 
     const tie = review.convert([...clear, pick("motor", "Motor")]);
     assert.ok(tie.outcome === "row_errors");
@@ -589,6 +635,12 @@ describe("a person's import decisions become a mapping the importer runs (#1495)
       { sheet: "f1s1", row: 9, why: "unclear_parent", matches: [7, 8] },
     ]);
     assert.deepEqual(byName.rest[0]?.parents, links);
+    assert.equal(byName.audit.length, 1);
+    assert.doesNotMatch(
+      JSON.stringify([byName.errors, byName.rest]),
+      /mapping|"columns"/,
+      "nothing here can be run, so row 9 can't come in unlinked",
+    );
     assert.deepEqual(converted(review.convert([])).sheets[0]?.parents, []);
     assert.doesNotMatch(
       JSON.stringify(review.input(review.questions)?.data),
@@ -663,12 +715,14 @@ describe("PM drafts from an import (#1495, Import rules 5 and 25)", () => {
         state: "unresolved",
         switched_off: true,
         fields: ["first_due", "interval_days"],
+        decided: [],
       },
       {
         row: 4,
         state: "unresolved",
         switched_off: true,
         fields: ["interval_days"],
+        decided: [],
       },
     ]);
   });
@@ -779,4 +833,209 @@ describe("PM drafts from an import (#1495, Import rules 5 and 25)", () => {
     assert.deepEqual(mappingOf(sheet.convert([])).columns, heads);
     assert.equal(mixed.rows[0]?.cells[1], steps);
   });
+});
+
+type ReadyPm = Extract<ImportPmDraft, { state: "ready" }>;
+
+/** Whether a converted sheet does what the decision says, on every row it covers. */
+function carries(
+  sheet: ImportConvertedSheet,
+  { column }: ImportQuestion,
+  { target, about, job, decided, rows }: ImportDecision,
+  pmDates: readonly (number | undefined)[],
+): boolean {
+  assert.ok(decided);
+  const option = "option" in decided ? decided.option : null;
+  const value = option?.slice(option.indexOf(":") + 1) ?? null;
+  const at = Number(column.split("c")[1]) - 1;
+  const mapping =
+    sheet.runs === "alone" ? sheet.mapping : sheet.partial_mapping;
+  const rule = mapping?.rules?.find((one) => one.column === at);
+  const typed = rows.every((row) =>
+    sheet.types.some((one) => one.row === row && one.type === value),
+  );
+  const drafted = (holds: (draft: ReadyPm) => boolean) =>
+    rows.every((row) => {
+      const draft = asked(sheet.pms.find((one) => one.row === row));
+      return draft.state === "ready"
+        ? holds(draft)
+        : draft.decided.includes(target);
+    });
+  switch (job) {
+    case "asset_types":
+      return typed;
+    case "hierarchy":
+      return rows.every((row) => sheet.parents.some((one) => one.row === row));
+    case "values":
+      return rule && "matches" in rule
+        ? rule.matches.some(({ from, to }) => from === about && to === value)
+        : typed;
+    case "pms":
+      return drafted(({ values, approximate }) =>
+        "approximate" in decided
+          ? approximate?.word === about && values.interval_days !== undefined
+          : value === values.mode ||
+            Number(values.interval_days) % Number.parseInt(value ?? "", 10) ===
+              0,
+      );
+    case "fixes": {
+      if (target.endsWith(":list"))
+        return sheet.separators.some(
+          (one) => one.column === at && one.separator === value,
+        );
+      const asset = mapping?.columns[at] === "installed_on";
+      const pm = pmDates.includes(at);
+      const iso = value === "day" ? "2026-05-04" : "2026-04-05";
+      return (
+        (asset || pm) &&
+        (!asset || (!!rule && "order" in rule && rule.order === value)) &&
+        (!pm ||
+          drafted(({ values }) =>
+            [values.first_due, values.last_done_on].includes(iso),
+          ))
+      );
+    }
+  }
+}
+
+it("carries every decision that isn't rejected into a converted result (#1495)", () => {
+  const file = table(
+    [
+      ...HEADS,
+      "Recurrence Type",
+      "Recurrence Based On",
+      "Frequency",
+      "Next Due Date",
+      "Category",
+    ],
+    [
+      "A1",
+      "Fan",
+      "bay",
+      "04/05/2026",
+      "weekly",
+      "schedule",
+      "2",
+      "04/05/2026",
+      "fan",
+    ],
+    [
+      "A1-1",
+      "Fan motor",
+      "annex",
+      "04/05/2026",
+      "monthly",
+      "",
+      "",
+      "04/05/2026",
+      "fan",
+    ],
+    [
+      "A2",
+      "Belt",
+      "annex",
+      "2026-10-01",
+      "weekly",
+      "schedule",
+      "1.5",
+      "",
+      "a;b",
+    ],
+  );
+  const mapping: ImportMapping = {
+    ...MAPPING,
+    columns: [...MAPPING.columns, null, null, null, null, null],
+  };
+  const kinds = {
+    column: 8,
+    field: "asset.type",
+    options: ["Fan or blower", "Motor"],
+  };
+  const whole = { multiple: true, separator: "none" } as const;
+  const split = { multiple: true, separator: ";" } as const;
+  const timed = { interval_days: 4, mode: 5 };
+  const types = { names: ["Fan or blower", "Motor"] };
+  const cases: Partial<ImportReviewSheet>[] = [
+    {},
+    { types },
+    { values: [places, kinds] },
+    {
+      values: [
+        { ...places, cells: whole },
+        { ...kinds, cells: whole },
+      ],
+    },
+    { values: [places, { ...kinds, cells: split }] },
+    { pm: timed },
+    { pm: { ...timed, first_due: 3 } },
+    { pm: { ...timed, first_due: 7, last_done_on: 3, interval_count: 6 } },
+    { types, pm: { ...timed, first_due: 7 } },
+    { mapping: undefined, values: [kinds], pm: { ...timed, first_due: 7 } },
+    {
+      mapping: {
+        kind: "location",
+        columns: mapping.columns.map((_, i) => (i === 1 ? "name" : null)),
+        identify: 0,
+      },
+      values: [],
+      pm: { first_due: 3 },
+    },
+  ];
+  const seen = new Set<string>();
+  for (const [at, more] of cases.entries()) {
+    const review = assets(file, { mapping, ...more });
+    const check = (decisions: ImportDecision[]) => {
+      const result = review.convert(decisions);
+      if (result.outcome !== "converted") return;
+      const sheet = asked(result.sheets[0]);
+      for (const decision of decisions) {
+        const { target, job, decided } = decision;
+        assert.ok(
+          carries(sheet, question(review, target), decision, [
+            more.pm?.first_due,
+            more.pm?.last_done_on,
+          ]),
+          `case ${at}: ${target} ${JSON.stringify(decided)} was dropped`,
+        );
+        seen.add(target.endsWith(":list") ? "list" : job);
+      }
+    };
+    const firsts: ImportDecision[] = [];
+    for (const asking of review.questions) {
+      const verdicts: ImportVerdict[] = [
+        ...asking.options.map(({ value }) => ({ edit: value })),
+        "leave_out",
+        { convert: { word: asking.about, days: 30 } },
+      ];
+      const list = review.questions.find(
+        ({ id }) => id === `${asking.column}:list`,
+      );
+      const separator =
+        list && asking.job === "values"
+          ? review.decide(list, null, {
+              edit: more.values?.some(({ cells }) => cells === split)
+                ? "list:;"
+                : "list:none",
+            })
+          : null;
+      const made = verdicts
+        .map((verdict) => review.decide(asking, null, verdict))
+        .flatMap((one) => ("refused" in one ? [] : [one]));
+      for (const one of made)
+        check([
+          one,
+          ...(separator && !("refused" in separator) ? [separator] : []),
+        ]);
+      firsts.push(...made.slice(0, 1));
+    }
+    check(firsts);
+  }
+  assert.deepEqual([...seen].sort(), [
+    "asset_types",
+    "fixes",
+    "hierarchy",
+    "list",
+    "pms",
+    "values",
+  ]);
 });

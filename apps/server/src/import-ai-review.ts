@@ -13,6 +13,7 @@ import {
   uncoveredWords,
 } from "./import-ai-assets.ts";
 import {
+  convertedSheet,
   convertSheet,
   type ImportConversion,
   type ImportConversionRefusal,
@@ -574,10 +575,20 @@ export class ImportReview {
     refusals.push(...parts.flatMap((part) => part.refusals));
     if (refusals.length > 0) return { outcome: "refused", refusals };
     const errors = parts.flatMap((part) => part.errors);
-    const sheets = parts.map((part) => part.converted);
     const kept = { audit: [...audit.values()] };
     return errors.length > 0
-      ? { outcome: "row_errors", errors, rest: sheets, ...kept }
-      : { outcome: "converted", sheets, ...kept };
+      ? {
+          outcome: "row_errors",
+          errors,
+          rest: parts.map(({ rows }) => rows),
+          ...kept,
+        }
+      : {
+          outcome: "converted",
+          sheets: parts.map(({ mapping, rows }) =>
+            convertedSheet(mapping, rows),
+          ),
+          ...kept,
+        };
   }
 }

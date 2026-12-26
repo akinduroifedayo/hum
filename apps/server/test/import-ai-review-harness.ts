@@ -113,4 +113,8 @@ export function converted(conversion: ImportConversion) {
 export const mappingOf = (
   conversion: ImportConversion,
   at = 0,
-): ImportMapping => asked(converted(conversion).sheets[at]?.mapping);
+): ImportMapping => {
+  const sheet = asked(converted(conversion).sheets[at]);
+  assert.ok(sheet.runs === "alone");
+  return asked(sheet.mapping);
+};
