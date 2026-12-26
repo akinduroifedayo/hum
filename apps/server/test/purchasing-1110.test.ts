@@ -5,6 +5,7 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import { purchaseFixture, purchaseWrites } from "@hum/session";
 import { type Change, SYNC_REGISTRY } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
+import { createFirstWeekService } from "../src/first-week.ts";
 import type { NotificationPage } from "../src/notification-inbox.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { createPurchasingService } from "../src/purchasing.ts";
@@ -451,7 +452,13 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
         );
       });
     await assert.rejects(post(other.id), { message: "comment_record_missing" });
+    // The first comment on an order starts the site over on phones, but it is
+    // still the same Hum to its first week list (#1493).
+    const { read } = createFirstWeekService({ pool: h.appPool });
+    const install = (await read(h.admin))?.install;
+    assert.ok(install);
     await post(site.id);
+    assert.equal((await read(h.admin))?.install, install);
 
     const readOrderPath = `/sites/${site.id}/purchase-orders/${orderId}`;
     const openedOrder = await request<{

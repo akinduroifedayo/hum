@@ -1,4 +1,8 @@
-import { type FirstWeekRefusal, isFirstWeekStep } from "@hum/session";
+import {
+  type FirstWeekRefusal,
+  isFirstWeekInstall,
+  isFirstWeekStep,
+} from "@hum/session";
 import type { Context } from "hono";
 import type { FirstWeekService } from "./first-week.ts";
 import type { RouteGate } from "./route-gate.ts";
@@ -17,12 +21,13 @@ const bodyOf = async (c: Context): Promise<Record<string, unknown>> => {
 
 /**
  * The first Admin's own list (#1493), wherever they are signed in. Everyone
- * else reads the same `not_found` as an organisation without one.
+ * else reads the same `not_found` as an organisation without one. Every
+ * write names the install whose list it was made on.
  */
 export function mountFirstWeekRoutes(gate: RouteGate, list: FirstWeekService) {
   const answer = (c: Context, result: { saved: true } | FirstWeekRefusal) => {
     if (!("error" in result)) return c.json(result);
-    return c.json(result, result.error === "not_finished" ? 409 : 404);
+    return c.json(result, result.error === "not_found" ? 404 : 409);
   };
 
   gate.get("/api/first-week", async (c, { actor }) => {
@@ -34,32 +39,51 @@ export function mountFirstWeekRoutes(gate: RouteGate, list: FirstWeekService) {
   gate.put("/api/first-week/steps/:step", async (c, { actor }) => {
     c.header("Cache-Control", "no-store");
     const step = c.req.param("step");
-    const { skipped } = await bodyOf(c);
-    if (!isFirstWeekStep(step) || typeof skipped !== "boolean")
+    const { install, skipped } = await bodyOf(c);
+    if (
+      !isFirstWeekStep(step) ||
+      !isFirstWeekInstall(install) ||
+      typeof skipped !== "boolean"
+    )
       return c.json(BAD_REQUEST, 400);
     return answer(
       c,
-      await (skipped ? list.skip(actor, step) : list.putBack(actor, step)),
+      await (skipped
+        ? list.skip(actor, install, step)
+        : list.putBack(actor, install, step)),
     );
   });
 
   gate.put("/api/first-week/visibility", async (c, { actor }) => {
     c.header("Cache-Control", "no-store");
-    const { hidden } = await bodyOf(c);
-    if (typeof hidden !== "boolean") return c.json(BAD_REQUEST, 400);
-    return answer(c, await (hidden ? list.hide(actor) : list.show(actor)));
+    const { install, hidden } = await bodyOf(c);
+    if (!isFirstWeekInstall(install) || typeof hidden !== "boolean")
+      return c.json(BAD_REQUEST, 400);
+    return answer(
+      c,
+      await (hidden ? list.hide(actor, install) : list.show(actor, install)),
+    );
   });
 
   gate.put("/api/first-week/completion-seen", async (c, { actor }) => {
     c.header("Cache-Control", "no-store");
-    return answer(c, await list.markCompletionSeen(actor));
+    const { install } = await bodyOf(c);
+    if (!isFirstWeekInstall(install)) return c.json(BAD_REQUEST, 400);
+    return answer(c, await list.markCompletionSeen(actor, install));
   });
 
   gate.post("/api/first-week/report-opened", async (c, { actor }) => {
     c.header("Cache-Control", "no-store");
-    const { site_id, report_id } = await bodyOf(c);
-    if (!isUuid(site_id) || !(report_id === null || isUuid(report_id)))
+    const { install, site_id, report_id } = await bodyOf(c);
+    if (
+      !isFirstWeekInstall(install) ||
+      !isUuid(site_id) ||
+      !(report_id === null || isUuid(report_id))
+    )
       return c.json(BAD_REQUEST, 400);
-    return answer(c, await list.recordReportOpened(actor, site_id, report_id));
+    return answer(
+      c,
+      await list.recordReportOpened(actor, install, site_id, report_id),
+    );
   });
 }

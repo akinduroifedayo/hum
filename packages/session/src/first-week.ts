@@ -60,7 +60,18 @@ export type FirstWeekStepState<S extends FirstWeekStep = FirstWeekStep> = {
     | { step: K; known: false };
 }[S];
 
+/**
+ * The list as Hum has it now. A choice made on it, a skip, put-back, hide or
+ * show, belongs to the Hum that `install` names, and is sent with it.
+ *
+ * A client that hasn't sent a choice yet drops it only when a list it read
+ * has another `install`, when Hum answers `install_changed`, or when someone
+ * else signs in. A failed call, a 401 or 404, an answer it can't read and a
+ * `known: false` step all say nothing about the choice, so it stays.
+ */
 export interface FirstWeek {
+  /** This Hum's own mark, 64 hex digits. A restored or copied Hum has another. */
+  install: string;
   site_id: string;
   hidden: boolean;
   completion_seen: boolean;
@@ -79,7 +90,12 @@ export type FirstWeekRefusal =
   /** No list, or not this person's now. */
   | { error: "not_found" }
   /** Not all six steps are known to be done. */
-  | { error: "not_finished" };
+  | { error: "not_finished" }
+  /** Sent with another Hum's `install`. Nothing was changed; read the list again. */
+  | { error: "install_changed" };
+
+export const isFirstWeekInstall = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
 export interface FirstWeekProgress {
   steps: {
@@ -169,6 +185,9 @@ export function parseFirstWeek(body: unknown): FirstWeek {
     };
   });
   return {
+    install: isFirstWeekInstall(given.install)
+      ? given.install
+      : unreadable("install"),
     site_id: isUuid(given.site_id) ? given.site_id : unreadable("site_id"),
     hidden: bool(given.hidden, "hidden"),
     completion_seen: bool(given.completion_seen, "completion_seen"),

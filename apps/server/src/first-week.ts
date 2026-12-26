@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { type ActorTx, updateRecord, withActor } from "@hum/db";
 import {
   type FirstWeek,
@@ -14,6 +15,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles, heldList, rolesAt } from "./access.ts";
 import { openReport } from "./report-access.ts";
+import { installKey } from "./requests.ts";
 
 /**
  * "Your first week" (#1493, AI rule 15): the first Admin's six setup steps at
@@ -55,6 +57,14 @@ type Saved = { saved: true } | FirstWeekRefusal;
 const SAVED: Saved = { saved: true };
 const NOT_FOUND: FirstWeekRefusal = { error: "not_found" };
 const NOT_FINISHED: FirstWeekRefusal = { error: "not_finished" };
+const INSTALL_CHANGED: FirstWeekRefusal = { error: "install_changed" };
+
+/** This Hum's mark for its lists. The key itself never leaves: it makes request links. */
+const installOf = async (db: Db): Promise<string> =>
+  createHmac("sha256", await installKey(db))
+    // i18n-ignore: domain separator for the derived mark
+    .update("first-week-install:v1")
+    .digest("hex");
 
 /** SQL: a person or an agent made audit entry `e`, whatever it came through. */
 // i18n-ignore: SQL syntax
@@ -162,24 +172,17 @@ async function findFirst(
   return rows[0] ? { ...rows[0], at: rows[0].at.toISOString() } : null;
 }
 
-/** Adds a step's first one unless the row has one already, and answers with the one it keeps. */
-async function keepFirst(
+/** Adds each step's first one to the row, unless the row has that step already. */
+async function keepFirsts(
   { client }: ActorTx,
   list: string,
-  step: FirstWeekStep,
-  found: Occurrence,
-): Promise<Occurrence> {
+  found: ListRow["done"],
+): Promise<void> {
   await client.query(
-    `UPDATE first_week_list SET done = done || jsonb_build_object($2::text, $3::jsonb)
-     WHERE id = $1 AND NOT done ? $2::text`,
-    [list, step, JSON.stringify(found)],
+    `UPDATE first_week_list SET done = $2::jsonb || done
+     WHERE id = $1 AND NOT done ?& $3::text[]`,
+    [list, JSON.stringify(found), Object.keys(found)],
   );
-  const { rows } = await client.query<{ kept: Occurrence }>(
-    "SELECT done -> $2::text AS kept FROM first_week_list WHERE id = $1",
-    [list, step],
-  );
-  if (!rows[0]) throw new Error("first week list is gone");
-  return rows[0].kept;
 }
 
 /** The person's list while they are an Admin at its site; null for anyone else, a program included. */
@@ -243,10 +246,12 @@ export async function noteReportOpened(
     "SELECT name FROM person WHERE id = $1",
     [person],
   );
-  await keepFirst(tx, own.list.id, "report", {
-    at: at.toISOString(),
-    by_name: rows[0]?.name ?? null,
-    record_id: report,
+  await keepFirsts(tx, own.list.id, {
+    report: {
+      at: at.toISOString(),
+      by_name: rows[0]?.name ?? null,
+      record_id: report,
+    },
   });
   return true;
 }
@@ -278,30 +283,53 @@ export function createFirstWeekService({
   now?: () => number;
   onStepError?: (step: FirstWeekStep, err: unknown) => void;
 }) {
-  /** The step's first one from the row, or found now and kept there. */
-  async function firstOf(
-    list: ListRow,
-    step: FirstWeekStep,
-  ): Promise<Occurrence | null> {
-    const kept = list.done[step];
-    if (kept || step === "report") return kept ?? null;
-    const found = await findFirst(pool, list, step);
-    return (
-      found &&
-      withActor(pool, FIRST_WEEK_ACTOR, async (tx) => {
-        await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
-        return keepFirst(tx, list.id, step, found);
-      })
-    );
+  /** Runs `work` on one snapshot of the database, which it can't change. */
+  async function onSnapshot<T>(
+    work: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const result = await work(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
+  /** The step's first one from the row, else from what happened. */
+  const firstOf = (
+    db: Db,
+    list: ListRow,
+    step: FirstWeekStep,
+  ): Promise<Occurrence | null> | Occurrence | null =>
+    list.done[step] ?? (step === "report" ? null : findFirst(db, list, step));
+
+  /** Keeps what a snapshot of `install` found. False, and nothing kept, if this is another Hum by now. */
+  const keep = (
+    install: string,
+    list: ListRow,
+    found: ListRow["done"],
+  ): Promise<boolean> =>
+    withActor(pool, FIRST_WEEK_ACTOR, async (tx) => {
+      if ((await installOf(tx.client)) !== install) return false;
+      await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
+      await keepFirsts(tx, list.id, found);
+      return true;
+    });
+
   async function shownTo(
+    db: Db,
     person: string,
     step: FirstWeekStep,
     { at, by_name, record_id }: Occurrence,
   ): Promise<FirstWeekDone> {
     if (record_id === null) return { at, by_name, record: null };
-    const { rows } = await pool.query<{ name: string | null }>(
+    const { rows } = await db.query<{ name: string | null }>(
       RECORDS[step],
       step === "report" ? [record_id, person] : [record_id],
     );
@@ -310,46 +338,73 @@ export function createFirstWeekService({
       : { at: null, by_name: null, record: null };
   }
 
-  /**
-   * One step on its own connection, so its failure leaves the others as they
-   * are. A step that fails is not known, never not done.
-   */
-  async function stateOf<S extends FirstWeekStep>(
-    list: ListRow,
-    step: S,
-    sql: string,
-    values: unknown[] = [list.site_id],
-  ): Promise<FirstWeekStepState<S>> {
-    try {
-      const first = await firstOf(list, step);
-      const done = first && (await shownTo(list.person_id, step, first));
-      const { rows } = await pool.query<FirstWeekCounts[S]>(sql, values);
+  /** The list as one moment had it, or null for anyone but the first Admin while they are an Admin there. */
+  async function read(person: string): Promise<FirstWeek | null> {
+    const seen = await onSnapshot(async (client) => {
+      const own = await ownList(client, person);
+      if (!own) return null;
+      const { list, time_zone } = own;
+      const found: ListRow["done"] = {};
       return {
-        step,
-        known: true,
-        done,
-        skipped: !done && list.skipped.includes(step),
-        counts: rows[0],
-      } as FirstWeekStepState<S>;
-    } catch (err) {
-      onStepError(step, err);
-      return { step, known: false } as FirstWeekStepState<S>;
-    }
+        list,
+        found,
+        shown: await shownList(client, list, time_zone, found),
+      };
+    });
+    if (!seen) return null;
+    const { list, found, shown } = seen;
+    const steps = firstWeekSteps.filter((step) => found[step]);
+    if (steps.length > 0)
+      // The next read finds them again, so a failure costs this one nothing.
+      await keep(shown.install, list, found).catch((err) => {
+        for (const step of steps) onStepError(step, err);
+      });
+    return shown;
   }
 
-  /** The list as it stands, or null for anyone but the first Admin while they are an Admin there. */
-  async function read(person: string): Promise<FirstWeek | null> {
-    const own = await ownList(pool, person);
-    if (!own) return null;
-    const { list, time_zone } = own;
+  /** Reads every step, and puts the first ones the row doesn't have yet in `found`. */
+  async function shownList(
+    client: PoolClient,
+    list: ListRow,
+    time_zone: string,
+    found: ListRow["done"],
+  ): Promise<FirstWeek> {
+    /** A step that fails is not known, never not done, and leaves the others as they are. */
+    async function stateOf<S extends FirstWeekStep>(
+      step: S,
+      sql: string,
+      values: unknown[] = [list.site_id],
+    ): Promise<FirstWeekStepState<S>> {
+      await client.query("SAVEPOINT step");
+      try {
+        const first = await firstOf(client, list, step);
+        const done =
+          first && (await shownTo(client, list.person_id, step, first));
+        const { rows } = await client.query<FirstWeekCounts[S]>(sql, values);
+        await client.query("RELEASE SAVEPOINT step");
+        if (first && !list.done[step]) found[step] = first;
+        return {
+          step,
+          known: true,
+          done,
+          skipped: !done && list.skipped.includes(step),
+          counts: rows[0],
+        } as FirstWeekStepState<S>;
+      } catch (err) {
+        await client.query("ROLLBACK TO SAVEPOINT step");
+        onStepError(step, err);
+        return { step, known: false } as FirstWeekStepState<S>;
+      }
+    }
+
     const week = weekStartOf(siteToday(new Date(now()), time_zone));
     return {
+      install: await installOf(client),
       site_id: list.site_id,
       hidden: list.hidden,
       completion_seen: list.completion_seen,
       steps: [
         await stateOf(
-          list,
           "data",
           `SELECT
              (SELECT count(*)::int FROM asset WHERE site_id = $1
@@ -361,7 +416,6 @@ export function createFirstWeekService({
                 AND deleted_at IS NULL) AS imports`,
         ),
         await stateOf(
-          list,
           "labels",
           `SELECT count(*)::int AS assets,
              (count(*) FILTER (WHERE a.id::text IN (
@@ -372,7 +426,6 @@ export function createFirstWeekService({
            WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.state <> 'retired'`,
         ),
         await stateOf(
-          list,
           "people",
           `SELECT count(*)::int AS others,
              (count(*) FILTER (WHERE invited))::int AS invited,
@@ -398,7 +451,6 @@ export function createFirstWeekService({
           [list.site_id, list.organisation_id, list.person_id],
         ),
         await stateOf(
-          list,
           "pms",
           `SELECT count(*)::int AS pms,
              (count(*) FILTER (WHERE NOT p.switched_off))::int AS on,
@@ -409,7 +461,6 @@ export function createFirstWeekService({
              AND a.state IS DISTINCT FROM 'retired'`,
         ),
         await stateOf(
-          list,
           "close",
           `SELECT count(*)::int AS work_orders,
              (count(*) FILTER (WHERE status = 'complete'))::int AS complete,
@@ -417,7 +468,6 @@ export function createFirstWeekService({
            FROM work_order WHERE site_id = $1 AND deleted_at IS NULL`,
         ),
         await stateOf(
-          list,
           "report",
           `SELECT count(DISTINCT w.id)::int AS closed_this_week
            FROM work_order w JOIN work_order_event e ON e.work_order_id = w.id
@@ -430,9 +480,13 @@ export function createFirstWeekService({
     };
   }
 
-  /** Writes what `change` makes of the person's own list, and nothing when it is so already. */
+  /**
+   * Writes what `change` makes of the person's own list, and nothing when it
+   * is so already. `install` is the one the person's list had.
+   */
   const choose = (
     person: string,
+    install: string,
     change: (
       list: ListRow,
     ) => Partial<Pick<ListRow, "skipped" | "hidden" | "completion_seen">>,
@@ -440,6 +494,7 @@ export function createFirstWeekService({
     withActor(pool, person, async (tx) => {
       const own = await holdList(tx, person);
       if (!own) return NOT_FOUND;
+      if ((await installOf(tx.client)) !== install) return INSTALL_CHANGED;
       const { list, held } = own;
       const next = change(list);
       if (JSON.stringify({ ...list, ...next }) !== JSON.stringify(list)) {
@@ -452,26 +507,29 @@ export function createFirstWeekService({
   return {
     read,
     /** Skipping a done step changes nothing a reader sees. */
-    skip: (person: string, step: FirstWeekStep) =>
-      choose(person, ({ skipped }) => ({
+    skip: (person: string, install: string, step: FirstWeekStep) =>
+      choose(person, install, ({ skipped }) => ({
         skipped: firstWeekSteps.filter(
           (each) => each === step || skipped.includes(each),
         ),
       })),
-    putBack: (person: string, step: FirstWeekStep) =>
-      choose(person, ({ skipped }) => ({
+    putBack: (person: string, install: string, step: FirstWeekStep) =>
+      choose(person, install, ({ skipped }) => ({
         skipped: skipped.filter((each) => each !== step),
       })),
-    hide: (person: string) => choose(person, () => ({ hidden: true })),
-    show: (person: string) => choose(person, () => ({ hidden: false })),
+    hide: (person: string, install: string) =>
+      choose(person, install, () => ({ hidden: true })),
+    show: (person: string, install: string) =>
+      choose(person, install, () => ({ hidden: false })),
 
     /** The Admin saw the finished list. Only when all six steps read as done now. */
-    async markCompletionSeen(person: string): Promise<Saved> {
+    async markCompletionSeen(person: string, install: string): Promise<Saved> {
       const list = await read(person);
       if (!list) return NOT_FOUND;
+      if (list.install !== install) return INSTALL_CHANGED;
       if (!list.completion_seen && !firstWeekProgress(list.steps).finished)
         return NOT_FINISHED;
-      return choose(person, () => ({ completion_seen: true }));
+      return choose(person, install, () => ({ completion_seen: true }));
     },
 
     /**
@@ -481,10 +539,13 @@ export function createFirstWeekService({
      */
     recordReportOpened: (
       person: string,
+      install: string,
       site: string,
       report: string | null = null,
     ): Promise<Saved> =>
       withActor(pool, person, async (tx) => {
+        if (!(await holdList(tx, person))) return NOT_FOUND;
+        if ((await installOf(tx.client)) !== install) return INSTALL_CHANGED;
         if (report && !(await openReport(tx.client, person, site, report)))
           return NOT_FOUND;
         const noted = await noteReportOpened(
@@ -508,8 +569,21 @@ export function createFirstWeekService({
         `SELECT id, organisation_id, site_id, person_id, skipped, hidden,
                 completion_seen, done FROM first_week_list`,
       );
-      for (const list of rows)
-        for (const step of firstWeekSteps) await firstOf(list, step);
+      for (const list of rows) {
+        const { install, found } = await onSnapshot(async (client) => {
+          const found: ListRow["done"] = {};
+          for (const step of firstWeekSteps) {
+            const first = await firstOf(client, list, step);
+            if (first && !list.done[step]) found[step] = first;
+          }
+          return { install: await installOf(client), found };
+        });
+        if (
+          Object.keys(found).length > 0 &&
+          !(await keep(install, list, found))
+        )
+          throw new Error("Hum was restored while its first week was settled");
+      }
     },
   };
 }
