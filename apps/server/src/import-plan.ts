@@ -31,10 +31,14 @@ export interface SiteRecord {
   code: string;
   name: string;
   parent_id: string | null;
-  /** The old numbers it came in under, from the source this file continues. */
+  /** The old number it came in under. */
   source_ids: readonly string[];
-  /** Its old numbers from a source that nothing ties this file to: one alone changes nothing. */
-  unconfirmed?: readonly { source_id: string; batch: ImportBatchName }[];
+  /** The source that gave it, whose files can name it in a link. */
+  source?: string;
+  /** The lists of that source that gave its number: only their files are about this record. */
+  lists?: ReadonlySet<string>;
+  /** The import it came in with. */
+  batch?: ImportBatchName;
   /** The last edit to its own details since the import before, even one put back. */
   edited?: ImportEdit | null;
   /** An undone import kept it, out of everyday lists. */
@@ -81,9 +85,27 @@ export interface ImportPlan {
   /** What to write, each parent before what goes under it. */
   records: PlannedRecord[];
   missing: ImportMissing[];
+  /** For each kind, the files that named one of its records by old number. */
+  numbered: Map<ImportKind, Set<string>>;
 }
 
 type Values = Partial<Record<ImportField, string>>;
+
+/** Whose records a file's old numbers name. */
+export interface FileSource {
+  /** The first import of its source, or blank for one that starts here. */
+  source: string;
+  /**
+   * The file of that first import whose columns it has, straight or in steps.
+   * Two old systems can come in together, so a number is only sure within one
+   * such list. Null where all of the source's files are one.
+   */
+  first_file: string | null;
+  /** Whether the Admin said so, so a number only another list gave is a new record's. */
+  said: boolean;
+  /** The sources its links to another kind mean. A kind nothing ties it to is not here: any could be meant. */
+  links: ReadonlyMap<ImportKind, ReadonlySet<string>>;
+}
 
 export interface PlanSource {
   byValue?: boolean;
@@ -93,8 +115,14 @@ export interface PlanSource {
   /** Old numbers of rows its kind column left out: not coming in, and not missing. */
   leftOut?: readonly string[];
   continues?: string | null;
+  confirmed_id_column?: number;
+  /** Not there where only one source ever came in. */
+  from?: FileSource;
 }
 interface FileRecord {
+  from: FileSource;
+  /** The lists its rows are in: several when files with other columns say the same. */
+  lists: Set<string>;
   mapping: ImportMapping;
   origins: ImportOrigin[];
   mixedLocation?: string;
@@ -152,16 +180,74 @@ function valuesOf(
   return { values, problem };
 }
 
-/** The file's records as mapped: identical rows of one old number are one record, others stay apart. */
+const keyIn = (source: string, id: string) => JSON.stringify([source, id]);
+
+const ONLY: FileSource = {
+  source: "",
+  first_file: null,
+  said: false,
+  links: new Map(),
+};
+
+/** What an old number is sure within. */
+export const listOf = ({
+  source,
+  first_file = null,
+}: Pick<FileSource, "source"> & Partial<FileSource>) =>
+  JSON.stringify([source, first_file]);
+const listsOf = ({ lists }: SiteRecord): ReadonlySet<string> =>
+  lists ?? new Set([listOf(ONLY)]);
+
+/** The records in Hum by the old number they came in under. */
+class Numbers<T extends SiteRecord> {
+  readonly #own = new Map<string, T[]>();
+  readonly #any = new Map<string, T[]>();
+
+  constructor(here: Iterable<T>) {
+    const enter = (at: Map<string, T[]>, key: string, record: T) =>
+      at.set(key, [...(at.get(key) ?? []), record]);
+    for (const record of here)
+      for (const id of record.source_ids) {
+        enter(this.#any, id, record);
+        for (const list of listsOf(record))
+          enter(this.#own, keyIn(list, id), record);
+      }
+  }
+
+  /** Those that one of these lists gave. */
+  own(lists: Iterable<string>, id: string): T[] {
+    return [
+      ...new Set([...lists].flatMap((l) => this.#own.get(keyIn(l, id)) ?? [])),
+    ];
+  }
+
+  any(id: string): T[] {
+    return this.#any.get(id) ?? [];
+  }
+}
+
+/**
+ * The files' records as mapped: identical rows of one old number are one
+ * record, others stay apart. One number is one record within a list. Across the
+ * lists of a source it is too when that record is in Hum already or, as on the
+ * first import, when no file's answer sets its list apart.
+ */
 function recordsOf(
   sources: PlanSource[],
   mixed: Map<string, Map<number, string>>,
+  numbers: Numbers<SiteRecord>,
 ): FileRecord[] {
   const records: FileRecord[] = [];
+  const apart = new Set(
+    sources.flatMap(({ from = ONLY }) =>
+      from.said && from.source ? listOf(from) : [],
+    ),
+  );
   const identified = new Map<string, { record: FileRecord; key: string }>();
-  for (const { name, table, mapping } of sources) {
+  for (const { name, table, mapping, from = ONLY } of sources) {
     const links = mixed.get(name);
     const rules = rulesOf(mapping);
+    const list = listOf(from);
     for (const { row, cells } of table.rows) {
       const cell = (index: number) => (cells[index] ?? "").trim();
       const { values, problem } = valuesOf(mapping, rules, cell);
@@ -173,21 +259,27 @@ function recordsOf(
       const extra = cells
         .slice(table.headers.length)
         .some((c) => c.trim() !== "");
-      const own = problem ?? ownProblem(mapping, source_id, values, extra);
+      const reason = problem ?? ownProblem(mapping, source_id, values, extra);
       const key = JSON.stringify([
         importFields[mapping.kind].map((f) => values[f]),
         extra,
         mixedLocation,
         problem,
       ]);
+      const own = source_id === null ? [] : numbers.own([list], source_id);
       const identity =
         source_id !== null
-          ? `id:${source_id}`
+          ? own.length === 1 && own[0]
+            ? keyIn(own[0].id, "")
+            : keyIn(apart.has(list) ? list : from.source, source_id)
           : links && mapping.identify === null && values.name
             ? `name:${values.name}`
             : null;
       const earlier = identity === null ? undefined : identified.get(identity);
       if (earlier) {
+        earlier.record.lists.add(list);
+        if (from.said)
+          earlier.record.from = { ...earlier.record.from, said: true };
         earlier.record.rows.push(row);
         if (name) earlier.record.origins.push({ source: name, row });
         if (values.name) earlier.record.names.add(values.name);
@@ -200,6 +292,8 @@ function recordsOf(
         continue;
       }
       const record: FileRecord = {
+        from,
+        lists: new Set([list]),
         rows: [row],
         mapping,
         origins: name ? [{ source: name, row }] : [],
@@ -207,7 +301,7 @@ function recordsOf(
         source_id,
         values,
         names: new Set(values.name ? [values.name] : []),
-        own,
+        own: reason,
         existing: null,
         unconfirmed: null,
       };
@@ -260,15 +354,78 @@ class Finder {
   }
 }
 
-/** What a file can name it by: another source's old number only where its own source has no such one. */
-function namesIn(records: readonly SiteRecord[]) {
-  const own = new Set(records.flatMap((r) => r.source_ids));
-  return ({ source_ids, unconfirmed = [], code, name }: SiteRecord) => [
-    ...source_ids,
-    ...unconfirmed.flatMap((n) => (own.has(n.source_id) ? [] : n.source_id)),
-    code,
-    name,
-  ];
+const overlap = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  [...a].some((x) => b.has(x));
+
+/** Whether a source gave this record, or no import did. */
+const isOf = ({ source }: SiteRecord, sources: ReadonlySet<string>) =>
+  source === undefined || sources.has(source);
+
+/**
+ * What a link can mean in files of each source: what that source gave, what
+ * its files hold and what no import made, by number, Hum code or name. Another
+ * source's record is only ever its Hum code. A row that isn't surely what its
+ * number says is no parent for the files of another list.
+ */
+class Links {
+  readonly #here: readonly SiteRecord[];
+  readonly #filed: {
+    source: string;
+    only: ReadonlySet<string> | null;
+    names: string[];
+    target: Target;
+  }[] = [];
+  readonly #finders = new Map<string, { own: Finder; codes: Finder }>();
+
+  constructor(here: readonly SiteRecord[]) {
+    this.#here = here.filter((r) => !r.undone);
+  }
+
+  /**
+   * A file's own names stand in the same list as the site's, so a name that
+   * two records share is never settled by which of them came first.
+   */
+  add(
+    { from, lists, names, source_id, unconfirmed }: FileRecord,
+    target: Target,
+  ) {
+    this.#filed.push({
+      source: from.source,
+      only: unconfirmed && lists,
+      names: [...names, ...(source_id ? [source_id] : [])],
+      target,
+    });
+  }
+
+  /** Once every file's records are in. No sources means any could be meant. */
+  find(
+    value: string,
+    sources: ReadonlySet<string> | undefined,
+    lists?: ReadonlySet<string>,
+  ): Target[] {
+    const key = JSON.stringify(
+      [sources, lists].map((s) => (s ? [...s].sort() : null)),
+    );
+    let finder = this.#finders.get(key);
+    if (!finder) {
+      finder = { own: new Finder(), codes: new Finder() };
+      for (const record of this.#here) {
+        const { id, source_ids, code, name } = record;
+        if (!sources || isOf(record, sources))
+          finder.own.add([...source_ids, code, name], { id });
+        else finder.codes.add([code], { id });
+      }
+      for (const { source, only, names, target } of this.#filed)
+        if (
+          (!sources || sources.has(source)) &&
+          (!only || !lists || overlap(only, lists))
+        )
+          finder.own.add(names, target);
+      this.#finders.set(key, finder);
+    }
+    const own = finder.own.find(value);
+    return own.length > 0 ? own : finder.codes.find(value);
+  }
 }
 
 /**
@@ -301,14 +458,12 @@ export function planImportSet(
     existing: [],
     records: [],
     missing: [],
+    numbered: new Map([["location", new Set()]]),
   };
-  const places = new Finder();
+  const places = new Links(site.locations);
   const locations = new Map(site.locations.map((l) => [l.id, l]));
-  const placeNames = namesIn(site.locations);
-  for (const location of site.locations)
-    if (!location.undone) places.add(placeNames(location), { id: location.id });
-  // A new location has no database id until the batch runs. Its temporary
-  // key cannot collide with a UUID.
+  // A location that isn't surely one in Hum has a temporary key, which cannot
+  // collide with a UUID: a new one has no database id until the batch runs.
   const locationOutcomes = new Map<string, number>();
   const mixed = new Map<string, Map<number, string>>();
   const seen = new Set<string>();
@@ -326,7 +481,8 @@ export function planImportSet(
       .filter((s) => s.mapping.kind === kind)
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     if (!group.length) return;
-    const records = recordsOf(group, mixed);
+    const numbers = new Numbers<SiteRecord | SiteAsset>(site[`${kind}s`]);
+    const records = recordsOf(group, mixed, numbers);
     if (kind === "asset" && placements) {
       for (const record of records) {
         const origin = record.origins[0];
@@ -342,6 +498,7 @@ export function planImportSet(
       kind,
       records,
       site,
+      numbers,
       locations,
       places,
       plan,
@@ -349,17 +506,15 @@ export function planImportSet(
     );
     if (kind === "location")
       records.forEach((record, i) => {
-        const id = record.existing?.id ?? `@${offset + i}`;
+        const own = record.unconfirmed ? null : record.existing;
+        const id = own?.id ?? `@${offset + i}`;
         locationOutcomes.set(id, offset + i);
-        places.add(
-          [...record.names, ...(record.source_id ? [record.source_id] : [])],
-          { id },
-        );
-        if (!record.existing)
+        places.add(record, { id });
+        if (!own)
           locations.set(id, {
             id,
             name: record.values.name ?? "",
-            source_ids: [],
+            source_ids: record.source_id ? [record.source_id] : [],
             parent_id: null,
             code: "",
           });
@@ -378,43 +533,37 @@ export function planImportSet(
     plan.outcomes.push(...part.outcomes);
     plan.existing.push(...part.existing);
     plan.records.push(...part.records);
-    plan.missing.push(
-      ...missingFrom(kind, site, [
-        ...records.map((r) => r.source_id),
-        ...group.flatMap((s) => s.leftOut ?? []),
-      ]),
-    );
+    plan.missing.push(...missingFrom(kind, site[`${kind}s`], records, group));
   }
   for (const kind of importKinds) add(kind);
   return plan;
 }
 
-/** What came in before from the files' source that they don't hold. */
+/** What the files' lists gave before that none of them holds. */
 function missingFrom(
   kind: ImportKind,
-  site: SiteRecords,
-  held: readonly (string | null)[],
+  here: readonly SiteRecord[],
+  records: readonly FileRecord[],
+  files: readonly PlanSource[],
 ): ImportMissing[] {
-  const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
-  const { missing } = decideRefresh(
-    "",
-    held.map((source_id) => ({ kind, source_id, values: {}, omit: true })),
-    [...here.values()].map((r) => ({
-      id: r.id,
-      site_id: "",
-      kind,
-      source_ids: r.source_ids,
-      values: {},
-      editedBy: null,
-      undone: false,
-    })),
-  );
-  return missing.flatMap((id) => {
-    const record = here.get(id);
-    const [source_id] = record?.source_ids ?? [];
-    if (!record || source_id === undefined) return [];
-    const { code, name, undone = false } = record;
-    return { kind, id, code, name, source_id, hidden: undone };
+  const lists = new Set(files.map(({ from = ONLY }) => listOf(from)));
+  const held = new Set([
+    ...records.flatMap(({ lists, source_id }) =>
+      [...lists].map((list) => keyIn(list, source_id ?? "")),
+    ),
+    ...files.flatMap(({ from = ONLY, leftOut = [] }) =>
+      leftOut.map((id) => keyIn(listOf(from), id)),
+    ),
+  ]);
+  return here.flatMap((record) => {
+    const { id, code, name, source_ids, undone = false } = record;
+    const [source_id] = source_ids;
+    const its = [...listsOf(record)];
+    return source_id === undefined ||
+      !its.some((list) => lists.has(list)) ||
+      its.some((list) => held.has(keyIn(list, source_id)))
+      ? []
+      : [{ kind, id, code, name, source_id, hidden: undone }];
   });
 }
 
@@ -422,86 +571,77 @@ function planKind(
   kind: ImportKind,
   records: FileRecord[],
   site: SiteRecords,
+  numbers: Numbers<SiteRecord | SiteAsset>,
   locations: Map<string, SiteRecord>,
-  places: Finder,
+  places: Links,
   prior: ImportPlan,
   locationOutcomes: Map<string, number>,
-): Omit<ImportPlan, "missing"> {
+): Omit<ImportPlan, "missing" | "numbered"> {
   const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
 
-  const bySource = new Map<string, (SiteRecord | SiteAsset)[]>();
-  const elsewhere = new Map<string, (SiteRecord | SiteAsset)[]>();
-  const enter = (
-    numbers: typeof bySource,
-    id: string,
-    record: SiteRecord | SiteAsset,
-  ) => numbers.set(id, [...(numbers.get(id) ?? []), record]);
-  const parents = new Finder();
-  const parentNames = namesIn(site[`${kind}s`]);
-  for (const record of here.values()) {
-    for (const id of record.source_ids) enter(bySource, id, record);
-    for (const { source_id } of record.unconfirmed ?? [])
-      enter(elsewhere, source_id, record);
-    if (!record.undone) parents.add(parentNames(record), { id: record.id });
-  }
-  // A file's own names stand in the same list as the site's, so a name that
-  // two records share is never settled by which of them came first.
+  const parents = new Links([...here.values()]);
   records.forEach((record, index) => {
-    const { source_id } = record;
+    const { source_id, from, lists } = record;
+    const own = source_id ? numbers.own(lists, source_id) : [];
     const matches =
-      (source_id && (bySource.get(source_id) ?? elsewhere.get(source_id))) ||
-      [];
+      own.length > 0 || !source_id || from.said ? own : numbers.any(source_id);
     if (matches.length > 1)
       record.own ??= {
         code: "source_id_ambiguous",
         matches: matches.map(({ code }) => ({ by: "code", value: code })),
       };
     record.existing = matches.length === 1 ? (matches[0] ?? null) : null;
-    if (source_id && record.existing && !bySource.has(source_id)) {
-      record.unconfirmed =
-        record.existing.unconfirmed?.find((n) => n.source_id === source_id)
-          ?.batch ?? null;
+    if (record.existing && own.length === 0) {
+      record.unconfirmed = record.existing.batch ?? null;
       // Never a second copy of a kept record, nor one brought back by a file
       // that only shares its old number.
       if (record.existing.undone)
         record.own ??= { code: "kept_undone", value: record.existing.code };
     }
     parents.add(
-      [...record.names, ...(record.source_id ? [record.source_id] : [])],
-      record.existing ? { id: record.existing.id } : { index },
+      record,
+      record.existing && !record.unconfirmed
+        ? { id: record.existing.id }
+        : { index },
     );
   });
   const indexOf = new Map(
-    records.flatMap(({ existing }, index) =>
-      existing ? [[existing.id, index] as const] : [],
+    records.flatMap(({ existing, unconfirmed }, index) =>
+      existing && !unconfirmed ? [[existing.id, index] as const] : [],
     ),
   );
+  const parentsOf = ({ from, lists }: FileRecord, value: string) =>
+    parents.find(value, new Set([from.source]), lists);
 
-  const refOf = (target: Target): ImportRef => {
-    const priorIndex =
-      "id" in target ? locationOutcomes.get(target.id) : undefined;
-    if (priorIndex !== undefined) {
-      const outcome = prior.outcomes[priorIndex];
-      if (outcome?.source_id) return { by: "source", value: outcome.source_id };
-      return {
-        by: "row",
-        value: outcome?.rows[0] ?? 0,
-        source: outcome?.origins?.[0]?.source,
-      };
-    }
+  const refOf = (target: Target, byNumber = true): ImportRef => {
+    const at = "id" in target ? locationOutcomes.get(target.id) : undefined;
     const index = "index" in target ? target.index : indexOf.get(target.id);
-    const record = index === undefined ? undefined : records[index];
-    if (record?.source_id) return { by: "source", value: record.source_id };
-    if ("id" in target)
-      return {
-        by: "code",
-        value: (here.get(target.id) ?? locations.get(target.id))?.code ?? "",
-      };
+    const filed =
+      at === undefined ? records[index ?? -1] : (prior.outcomes[at] ?? null);
+    if (byNumber && filed?.source_id)
+      return { by: "source", value: filed.source_id };
+    const inHum =
+      "id" in target
+        ? (here.get(target.id) ?? locations.get(target.id))
+        : undefined;
+    if (inHum?.code) return { by: "code", value: inHum.code };
+    const source = filed?.origins?.[0]?.source;
     return {
       by: "row",
-      value: record?.rows[0] ?? 0,
-      ...(record?.origins.length ? { source: record.origins[0]?.source } : {}),
+      value: filed?.rows[0] ?? 0,
+      ...(source ? { source } : {}),
     };
+  };
+  /** Files of two sources can hold one number each: those go by what tells them apart. */
+  const refsOf = (targets: readonly Target[]) => {
+    const refs = targets.map((target) => refOf(target));
+    return targets.map((target, i) => {
+      const ref = refOf(target);
+      const twin = refs.some(
+        (r, at) => at !== i && r.by === ref.by && r.value === ref.value,
+      );
+      return twin ? refOf(target, false) : ref;
+    });
   };
 
   type Settled = { outcome: ImportOutcome; record: PlannedRecord | null };
@@ -529,7 +669,7 @@ function planKind(
     if (!maps(record, "parent"))
       return indexOf.get(record.existing?.parent_id ?? "") ?? null;
     if (!record.values.parent) return null;
-    const found = parents.find(record.values.parent);
+    const found = parentsOf(record, record.values.parent);
     const [target] = found;
     if (found.length !== 1 || !target) return null;
     return "index" in target ? target.index : (indexOf.get(target.id) ?? null);
@@ -556,19 +696,22 @@ function planKind(
       string | null
     >;
 
-    const place = (field: ImportLink, from: Finder): Target | null => {
+    const place = (
+      field: ImportLink,
+      find: (value: string) => Target[],
+    ): Target | null => {
       const value = values[field];
       if (reason || !value) return null;
-      const found = from.find(value);
+      const found = find(value);
       if (found.length === 1) return found[0] ?? null;
       reason =
         found.length === 0
           ? { code: "unknown", field, value }
-          : { code: "ambiguous", field, value, matches: found.map(refOf) };
+          : { code: "ambiguous", field, value, matches: refsOf(found) };
       return null;
     };
 
-    let parent = place("parent", parents);
+    let parent = place("parent", (value) => parentsOf(file, value));
     if (parent && values.parent) {
       const value = values.parent;
       const above = settledOf(parent);
@@ -576,8 +719,8 @@ function planKind(
       else if (
         // One already in Hum still holds what goes under it.
         !("id" in parent) &&
-        (above?.outcome.result === "error" ||
-          above?.outcome.result === "left_out")
+        above &&
+        above.outcome.result !== "new"
       )
         reason = {
           code: "parent_error",
@@ -597,15 +740,24 @@ function planKind(
     if (kind === "asset") {
       const placed = file.mixedLocation
         ? { id: file.mixedLocation }
-        : place("location", places);
+        : place("location", (value) =>
+            places.find(value, file.from.links.get("location")),
+          );
       const given = placed && "id" in placed ? placed.id : null;
+      if (
+        given &&
+        !file.mixedLocation &&
+        locations.get(given)?.source_ids.includes(values.location ?? "")
+      )
+        for (const { source } of file.origins)
+          prior.numbered.get("location")?.add(source);
       location = given ?? parentLocation;
       const at = given ? locationOutcomes.get(given) : undefined;
       const placeOutcome = at === undefined ? undefined : prior.outcomes[at];
       if (
         given?.startsWith("@") &&
-        (placeOutcome?.result === "error" ||
-          placeOutcome?.result === "left_out")
+        placeOutcome &&
+        placeOutcome.result !== "new"
       )
         reason ??= {
           code: "parent_error",
@@ -816,7 +968,12 @@ function planKind(
 
   return {
     outcomes: settled.flatMap((s) => (s ? [s.outcome] : [])),
-    existing: records.map(({ existing }) => existing?.id ?? null),
+    // A record of another source that stops this row is not what it is.
+    existing: records.map(({ existing, unconfirmed }, i) =>
+      unconfirmed && settled[i]?.outcome.result === "error"
+        ? null
+        : (existing?.id ?? null),
+    ),
     records: topDown(written),
   };
 

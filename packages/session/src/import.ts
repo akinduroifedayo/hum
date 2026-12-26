@@ -43,9 +43,19 @@ interface SourceChoices {
    * Which source the file is from, when the Admin says so: the id of an
    * earlier import from the same one, or null for a source of its own. Left
    * out, Hum goes by the file's columns, and refuses one they don't tie to
-   * a single source once the kind has come in before.
+   * a single source once the kind has come in before. An import of several
+   * sources, or of files whose columns don't tie, names the ones whose columns
+   * the file has, and is refused as `source_unclear` where they don't tell.
    */
   continues?: string | null;
+  /**
+   * The column the Admin says holds the same IDs as the import `continues`
+   * names, under a new heading: the answer to `identifier_unconfirmed`, and to
+   * nothing else. It only goes with an import's id, never with null. It counts
+   * for a mapping while it equals its `identify`; send none once that,
+   * `continues`, the header row or the file changes.
+   */
+  confirmed_id_column?: number;
 }
 export interface ImportSelection extends SourceChoices {
   sheet: string | null;
@@ -60,6 +70,20 @@ export interface ImportSourceInfo extends SourceChoices {
   header_row: number;
   headers: string[];
   mapping: ImportMapping | null;
+  /**
+   * The first import of the source Hum took this file to be from, null when it
+   * was this one. Not there in an import from before Hum kept it. Files of one
+   * import can be from several sources.
+   */
+  first_import?: string | null;
+  /**
+   * The file of that first import whose old numbers its own go with. Two old
+   * systems can come in together for the first time, so a number is only sure
+   * among files whose columns tie. Null where that import kept none.
+   */
+  first_file?: string | null;
+  /** The kinds its links named by old number, which ties it to their source. */
+  links_by_number?: ImportKind[];
 }
 
 /** A workbook contributes one source name per sheet, repeated for each mapped kind. */
@@ -250,16 +274,21 @@ export type ImportRefusal = {
       heading: string;
     }
   /**
-   * Its columns don't tie it to one source. These imports are one of each it
-   * could be: `continues` names one, or null for a source of its own.
+   * Its columns don't tie it to one source, or to one export of it. These
+   * imports are one of each it could be: `continues` names one, or null for a
+   * source of its own. Exports that only came in together share an import.
    */
   | { error: "source_unclear"; batches: ImportBatchName[] }
-  /** The import it is said to continue has none of its old numbers. */
+  /**
+   * The import it is said to continue has none of its old numbers. Under a
+   * new ID heading, only files of that source with the same ID column count.
+   */
   | { error: "no_shared_ids"; batch: number }
   /**
    * No file of the source it continues had its identifying column, which was
-   * `heading` then, and Hum doesn't have the number `value`: a new record, or
-   * a number of another sort.
+   * `heading` then, and that source never gave the number `value`: a new
+   * record, or a number of another sort. `confirmed_id_column` says the
+   * column still holds the source's IDs.
    */
   | {
       error: "identifier_unconfirmed";
@@ -761,6 +790,33 @@ function parseBatch(value: unknown, path: string): ImportBatch {
                         ? null
                         : recordId(source.continues, path),
                   }),
+              ...(source.first_import === undefined
+                ? {}
+                : {
+                    first_import:
+                      source.first_import === null
+                        ? null
+                        : recordId(source.first_import, path),
+                  }),
+              ...(source.first_file === undefined
+                ? {}
+                : {
+                    first_file: strOrNull(source.first_file, path),
+                  }),
+              ...(source.links_by_number === undefined
+                ? {}
+                : {
+                    links_by_number: list(source.links_by_number, path).map(
+                      (kind) => oneOf(importKinds, kind, path),
+                    ),
+                  }),
+              ...(source.confirmed_id_column === undefined
+                ? {}
+                : {
+                    confirmed_id_column:
+                      readConfirmedIdColumn(source, headers.length) ??
+                      unreadable(path),
+                  }),
               mapping:
                 source.mapping === null && source.split
                   ? null
@@ -946,6 +1002,19 @@ export function readImportSplit(
     choices.push({ value: c.value, kind: c.kind });
   }
   return { column: raw.column, choices };
+}
+
+/** The column a source's choices confirm, or null when they can't: it needs the import it continues. */
+export function readConfirmedIdColumn(
+  choice: Record<string, unknown>,
+  width: number,
+): number | null {
+  const column = choice.confirmed_id_column;
+  return isPosition(column) &&
+    column < width &&
+    typeof choice.continues === "string"
+    ? column
+    : null;
 }
 
 export function readPlacements(raw: unknown): ImportPlacement[] | null {

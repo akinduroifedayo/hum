@@ -11,6 +11,7 @@ import {
   MAX_IMPORT_COLUMNS,
   MAX_IMPORT_FILE_NAME,
   MAX_IMPORT_ROWS,
+  readConfirmedIdColumn,
   readImportMapping,
   readImportRows,
   readImportSplit,
@@ -207,6 +208,11 @@ export async function readRequest(
         !(typeof continues === "string" && UUID.test(continues))
       )
         return bad;
+      const confirmed_id_column =
+        choice.confirmed_id_column === undefined
+          ? undefined
+          : readConfirmedIdColumn(choice, table.headers.length);
+      if (confirmed_id_column === null) return bad;
       const groups = split ? splitRows(table, split) : undefined;
       if (groups === null) return bad;
       const info = {
@@ -215,6 +221,7 @@ export async function readRequest(
         headers: table.headers,
         ...(split ? { split } : {}),
         ...(continues === undefined ? {} : { continues }),
+        ...(confirmed_id_column === undefined ? {} : { confirmed_id_column }),
       };
       const kinds = new Set();
       for (const raw of choice.mappings) {
@@ -240,6 +247,7 @@ export async function readRequest(
             ?.get("left_out")
             ?.map(({ cells }) => (cells[mapping.identify ?? -1] ?? "").trim()),
           continues,
+          confirmed_id_column,
         });
         sources.push({
           ...info,

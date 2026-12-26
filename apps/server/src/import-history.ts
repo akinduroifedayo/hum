@@ -6,9 +6,15 @@ import {
   type ImportKind,
   type ImportRefusal,
   importDependencies,
+  importKinds,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { PlanSource, SiteRecord } from "./import-plan.ts";
+import {
+  type FileSource,
+  listOf,
+  type PlanSource,
+  type SiteRecord,
+} from "./import-plan.ts";
 
 type Db = Pool | PoolClient;
 
@@ -16,6 +22,23 @@ type Db = Pool | PoolClient;
 interface Loaded {
   id: string;
   number: number;
+  /** Null for the only file of an import that kept no list of them. */
+  name: string | null;
+  /**
+   * The first import of the file's own source, null when this one is. Not
+   * there in an import from before Hum kept it for each file.
+   */
+  first_import?: string | null;
+  /**
+   * The file of that first import its old numbers are with. Null where Hum
+   * kept none: all its files are then one list.
+   */
+  first_file: string | null;
+  /**
+   * The kinds its links named by old number. Not there where Hum didn't keep
+   * it.
+   */
+  links_by_number: ImportKind[] | null;
   /** Whether it made or refreshed any that are still in Hum. */
   holds: boolean;
   /** Whether any of its rows is a record in Hum, changed by it or not: its columns are then its source's. */
@@ -27,32 +50,31 @@ interface Loaded {
   identify: number | null;
 }
 
-/** Which earlier imports the files of one kind come from the same source as. */
-export interface ImportRegister {
-  /** The first import of each source they continue; none for a source of its own. */
-  first: string[];
-  batches: ReadonlySet<string>;
-  /** Whether the Admin said which source each file is, so an old number of another one is only that. */
-  said: boolean;
-  /** By file, the import the Admin said it continues. */
-  answers: ReadonlyMap<PlanSource, ImportAnswer>;
-}
+/** An earlier file, with the first import of the source it is from. */
+type Read = Loaded & { source: string };
+type History = ReadonlyMap<ImportKind, readonly Read[]>;
 
-export interface ImportAnswer {
+/** What the Admin said a file continues, and what has to bear it out. */
+interface ImportAnswer {
+  /** The number of the import they named. */
   batch: number;
-  /** What its source called the identifying column, when no file of it had the heading this one gives. */
+  /**
+   * What its source called the identifying column, when no file of that source
+   * had the heading this one gives it.
+   */
   unproven: string | null;
+  /**
+   * The files that can show it holds the list's numbers. An export can be
+   * capped, so one page of it may hold only new records (rule 10). Under a new
+   * heading, only files with the same identifying column can.
+   */
+  files: ReadonlySet<string>;
 }
 
-export interface ImportRegisters {
-  /** By each kind in the files. */
-  registers: ReadonlyMap<ImportKind, ImportRegister>;
-  /**
-   * For a kind the files only link to, the imports of the source that came in
-   * together with theirs: its old numbers are the ones they mean.
-   */
-  linked: ReadonlyMap<ImportKind, ReadonlySet<string>>;
-}
+export type SourcedFile = PlanSource & {
+  from: FileSource;
+  answer: ImportAnswer | null;
+};
 
 type Layout = Pick<Loaded, "headers" | "columns" | "identify">;
 const layoutOf = ({ table, mapping }: PlanSource): Layout => ({
@@ -111,8 +133,12 @@ async function loadedAt(
            AND (b.undone_at IS NULL OR EXISTS (
              SELECT 1 FROM import_batch_kept k
              WHERE k.batch_id = b.id AND k.record_id = r.record_id)))`;
-  const { rows } = await db.query<Loaded>(
-    `SELECT b.id, b.number, b.continues -> $2::text AS continues,
+  const { rows } = await db.query<
+    Loaded & { first: { id: string | null } | null }
+  >(
+    `SELECT b.id, b.number, s ->> 'name' AS name, b.continues -> $2::text AS continues,
+       CASE WHEN s ? 'first_import' THEN jsonb_build_object('id', s -> 'first_import') END AS first,
+       s ->> 'first_file' AS first_file, s -> 'links_by_number' AS links_by_number,
        coalesce(s -> 'headers', b.headers) AS headers,
        coalesce(s -> 'mapping' -> 'columns', b.columns) AS columns,
        CASE WHEN b.sources IS NULL THEN b.identify
@@ -125,35 +151,163 @@ async function loadedAt(
      ORDER BY b.number`,
     [siteId, kind, WRITTEN, [...WRITTEN, "no_change", "skipped"]],
   );
-  return rows;
+  return rows.map(({ first, ...row }) => ({ ...row, first_import: first?.id }));
 }
 
 /**
- * The first import of the source each one belongs to, by batch id. One with
- * nothing in Hum says nothing of its own: it only names the source it continued.
+ * The source of each earlier file. An import with nothing in Hum says nothing
+ * of its own: it only names the source it continued.
  */
-function sourcesOf(loaded: readonly Loaded[]): Map<string, string> {
-  const first = new Map<string, string>();
-  for (const { id, continues } of loaded) {
-    if (first.has(id)) continue;
-    const layouts = loaded.filter((l) => l.id === id && l.holds);
+function sourcesOf(loaded: readonly Loaded[]): Read[] {
+  const sources = new Map<Loaded, string>();
+  const sourceAt = (id: string) => {
+    const at = loaded.find((l) => l.id === id && sources.has(l));
+    return at && sources.get(at);
+  };
+  const join = (from: ReadonlySet<string>, source: string) => {
+    for (const [l, was] of sources) if (from.has(was)) sources.set(l, source);
+  };
+  /**
+   * An import from before `continues` still ties the others with its columns
+   * once it has nothing left in Hum, when a later one names it as their first.
+   */
+  const joinAt = (first: string) => {
+    const at = loaded.filter((l) => l.id === first && l.continues === null);
+    const tied = new Set(
+      [...sources].flatMap(([l, source]) =>
+        l.continues === null && l.holds && at.some((f) => sameSource(f, l))
+          ? source
+          : [],
+      ),
+    );
+    if (tied.size === 0) return;
+    for (const l of at) sources.set(l, first);
+    join(tied, first);
+  };
+  for (const id of new Set(loaded.map((l) => l.id))) {
+    const own = loaded.filter((l) => l.id === id);
+    const holding = own.filter((l) => l.holds);
+    if (own.some((l) => l.first_import !== undefined)) {
+      const firstOf = (l: Loaded) => l.first_import ?? id;
+      for (const l of own) {
+        const first = firstOf(l);
+        if (sourceAt(first) === undefined) joinAt(first);
+        const source =
+          sourceAt(first) ??
+          (holding.some((h) => firstOf(h) === first) ? first : undefined);
+        if (source === undefined) continue;
+        sources.set(l, source);
+        // The first import still names its source with nothing left in Hum.
+        for (const f of loaded)
+          if (f.id === first && !sources.has(f)) sources.set(f, source);
+      }
+      continue;
+    }
+    // From before Hum kept each file's source: the files of one import are
+    // one source, and join the ones they continue.
+    const [{ continues } = { continues: null }] = own;
     const from = new Set(
       continues
-        ? continues.flatMap((c) => first.get(c) ?? [])
+        ? continues.flatMap((c) => sourceAt(c) ?? [])
         : loaded.flatMap((l) =>
-            l.holds && layouts.some((own) => sameSource(own, l))
-              ? (first.get(l.id) ?? [])
+            l.holds && holding.some((h) => sameSource(h, l))
+              ? (sources.get(l) ?? [])
               : [],
           ),
     );
-    const [root = layouts.length > 0 ? id : undefined] = from;
-    if (root === undefined) continue;
-    first.set(id, root);
-    // Files of two sources in one import make them one.
-    if (layouts.length > 0)
-      for (const [batch, at] of first) if (from.has(at)) first.set(batch, root);
+    const [source = holding.length > 0 ? id : undefined] = from;
+    if (source === undefined) continue;
+    for (const l of own) sources.set(l, source);
+    if (holding.length > 0) join(from, source);
   }
-  return first;
+  return loaded.flatMap((l) => {
+    const source = sources.get(l);
+    return source === undefined ? [] : [{ ...l, source }];
+  });
+}
+
+const listsIn = (reads: readonly Read[], batch: string) =>
+  new Set(reads.flatMap((l) => (l.id === batch ? listOf(l) : [])));
+
+/**
+ * For each list, an import that names it and no other one: the newest of
+ * `reads` first. Lists that only ever came in together have the first import
+ * of both, which names the one whose columns a file has.
+ */
+function namesFor(
+  lists: Iterable<string>,
+  reads: readonly Read[],
+  all: readonly Read[],
+): ImportBatchName[] {
+  const names = new Map<string, ImportBatchName>();
+  for (const list of lists) {
+    const its = (l: Read) => listOf(l) === list;
+    const alone = (l: Read) => its(l) && listsIn(all, l.id).size === 1;
+    const at =
+      reads.findLast(alone) ??
+      all.findLast((l) => l.found && alone(l)) ??
+      all.find(alone) ??
+      all.find(its);
+    if (at) names.set(at.id, { id: at.id, number: at.number });
+  }
+  return [...names.values()];
+}
+
+/**
+ * The files of one first import whose old numbers go together: those whose
+ * columns tie, in as many steps as it takes. Each list goes by its first
+ * file's name, so their order never matters.
+ */
+function listsOf(files: readonly PlanSource[]): Map<PlanSource, string> {
+  let lists: PlanSource[][] = [];
+  for (const file of files) {
+    const tied = lists.filter((list) =>
+      list.some((f) => sameSource(layoutOf(f), layoutOf(file))),
+    );
+    lists = [
+      ...lists.filter((list) => !tied.includes(list)),
+      [...tied.flat(), file],
+    ];
+  }
+  return new Map(
+    lists.flatMap((list) => {
+      const [first = ""] = list.map((f) => f.name).sort();
+      return list.map((file) => [file, first] as const);
+    }),
+  );
+}
+
+/**
+ * The sources whose records of another kind a file's links mean, where
+ * something proves it: its own sheet holds that kind, both kinds of the source
+ * started in one import, one of its sheets held both before, or an import
+ * brought both in while the site had one source of the other kind, and it named
+ * those by old number. Being sent beside a file proves nothing, or X's places
+ * would become Y's.
+ */
+function linkedSources(
+  file: PlanSource,
+  source: string,
+  kind: ImportKind,
+  own: readonly Read[],
+  linked: readonly Read[],
+  here: readonly { name: string; source: string }[],
+): ReadonlySet<string> | undefined {
+  const sheet = here.find(({ name }) => name === file.name);
+  if (sheet) return new Set([sheet.source]);
+  if ([...linked, ...here].some((l) => l.source === source))
+    return new Set([source]);
+  const its = own.filter((l) => l.source === source);
+  const sheets = linked.filter((l) =>
+    its.some((i) => i.id === l.id && i.name === l.name),
+  );
+  if (sheets.length > 0) return new Set(sheets.map((l) => l.source));
+  for (const { id, number, links_by_number } of its) {
+    if (links_by_number && !links_by_number.includes(kind)) continue;
+    const then = linked.filter((l) => l.number <= number);
+    const sources = new Set(then.map((l) => l.source));
+    if (sources.size === 1 && then.some((l) => l.id === id)) return sources;
+  }
 }
 
 /**
@@ -190,64 +344,88 @@ function otherIdColumn(
 }
 
 /**
- * Which source each kind in the files is from: as the Admin said, or by the
- * files' columns. A file that neither ties to one source is refused, never
- * taken for a new one.
+ * Which source and list each file is from: as the Admin said, or by its
+ * columns. A file that neither ties to one list is refused, never taken for a
+ * new one.
  */
-export async function registersOf(
+export async function sourcesFor(
   db: Db,
   siteId: string,
   files: readonly PlanSource[],
-): Promise<ImportRegisters | ImportRefusal | { error: "bad_request" }> {
-  const kinds = new Map<
-    ImportKind,
-    { loaded: Loaded[]; firstOf: Map<string, string> }
-  >();
-  for (const kind of new Set(files.map((f) => f.mapping.kind))) {
-    const loaded = await loadedAt(db, siteId, kind);
-    kinds.set(kind, { loaded, firstOf: sourcesOf(loaded) });
-  }
-  const isHere = (id: string) =>
+): Promise<
+  | { files: SourcedFile[]; history: History }
+  | ImportRefusal
+  | { error: "bad_request" }
+> {
+  const kinds = new Set(files.map((f) => f.mapping.kind));
+  const history = new Map<ImportKind, readonly Read[]>();
+  for (const kind of importKinds)
+    if (
+      [...kinds].some(
+        (k) => k === kind || importDependencies[k].some((d) => d === kind),
+      )
+    )
+      history.set(kind, sourcesOf(await loadedAt(db, siteId, kind)));
+  const readsOf = (kind: ImportKind) => history.get(kind) ?? [];
+  if (
     files.some(
-      (f) => f.continues === id && kinds.get(f.mapping.kind)?.firstOf.has(id),
-    );
-  if (files.some(({ continues }) => continues && !isHere(continues)))
+      ({ continues }) =>
+        continues &&
+        !files.some(
+          (f) =>
+            f.continues === continues &&
+            listsIn(readsOf(f.mapping.kind), continues).size > 0,
+        ),
+    )
+  )
     return { error: "bad_request" };
 
-  const registers = new Map<ImportKind, ImportRegister>();
-  for (const [kind, { loaded, firstOf }] of kinds) {
-    const group = files.filter((f) => f.mapping.kind === kind);
-    // An import that brought in none of this kind is no answer for it.
-    const answerOf = ({ continues }: PlanSource) =>
-      continues ? firstOf.get(continues) : continues;
+  const found = new Map<PlanSource, Pick<SourcedFile, "answer" | "from">>();
+  for (const kind of importKinds) {
+    if (!kinds.has(kind)) continue;
+    const reads = readsOf(kind);
+    // By name, so the first refusal is the same whatever order they came in.
+    const group = files
+      .filter((f) => f.mapping.kind === kind)
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+    /**
+     * The lists the file can be from as the Admin said. An import of several
+     * names the one whose columns the file has. One that brought in none of
+     * this kind is no answer for it.
+     */
+    const answerOf = (file: PlanSource) => {
+      if (!file.continues) return file.continues === null ? null : undefined;
+      const named = listsIn(reads, file.continues);
+      if (named.size < 2) return named.size > 0 ? named : undefined;
+      const fits = new Set(
+        reads.flatMap((l) =>
+          l.id === file.continues && sameSource(l, layoutOf(file))
+            ? listOf(l)
+            : [],
+        ),
+      );
+      return fits.size === 1 ? fits : named;
+    };
     const own = group.some((f) => answerOf(f) === null);
     if (own && group.some(answerOf)) return { error: "bad_request" };
-    const known = loaded.filter((l) => l.found && firstOf.has(l.id));
-    const first = new Set<string>();
-    const answers = new Map<PlanSource, ImportAnswer>();
-    for (const source of group) {
-      const where = source.name ? { source: source.name, kind } : {};
-      const layout = layoutOf(source);
-      const answer = answerOf(source);
+    const known = reads.filter((l) => l.found);
+    for (const file of group) {
+      const where = file.name ? { source: file.name, kind } : {};
+      const layout = layoutOf(file);
+      const answer = answerOf(file);
       if (layout.identify === null && (known.length > 0 || group.length > 1))
         return { error: "needs_identifying_column", ...where };
-      if (answer === null || known.length === 0) continue;
-      if (answer) {
-        const its = known.filter((l) => firstOf.get(l.id) === answer);
-        const refusal = otherIdColumn(layout, its);
-        if (refusal) return { ...refusal, ...where };
-        first.add(answer);
-        answers.set(source, {
-          batch: loaded.find((l) => l.id === source.continues)?.number ?? 0,
-          unproven: its.some((l) => sameIdColumn(l, layout))
-            ? null
-            : idHeading(its.at(-1) ?? layout),
+      const said = answer !== undefined;
+      if (answer === null || known.length === 0) {
+        found.set(file, {
+          from: { source: "", first_file: null, said, links: new Map() },
+          answer: null,
         });
         continue;
       }
       const fits = known.filter((l) => sameSource(l, layout));
       const other = known.findLast((l) => sameHeaders(l, layout));
-      if (fits.length === 0 && other)
+      if (!answer && fits.length === 0 && other)
         return {
           ...(other.identify === null
             ? { error: "imported_without_ids", batch: other.number }
@@ -258,94 +436,141 @@ export async function registersOf(
               }),
           ...where,
         };
-      const from = new Map(
-        (fits.length > 0 ? fits : known).map((l) => [
-          firstOf.get(l.id) ?? l.id,
-          { id: l.id, number: l.number },
-        ]),
-      );
-      if (fits.length === 0 || from.size > 1 || own)
+      const from =
+        answer ??
+        new Set((fits.length > 0 ? fits : known).map((l) => listOf(l)));
+      const [list] = from;
+      const read = reads.find((l) => listOf(l) === list);
+      if (!read || from.size > 1 || (!answer && (fits.length === 0 || own)))
         return {
           error: "source_unclear",
-          batches: [...from.values()],
+          batches: namesFor(from, answer ? known : fits, reads),
           ...where,
         };
-      for (const id of from.keys()) first.add(id);
+      const { source, first_file } = read;
+      const its = known.filter((l) => listOf(l) === list);
+      const refusal = answer && otherIdColumn(layout, its);
+      if (refusal) return { ...refusal, ...where };
+      found.set(file, {
+        from: { source, first_file, said, links: new Map() },
+        answer: answer
+          ? {
+              batch: reads.find((l) => l.id === file.continues)?.number ?? 0,
+              unproven: its.some((l) => sameIdColumn(l, layout))
+                ? null
+                : idHeading(its.at(-1) ?? layout),
+              files: new Set(),
+            }
+          : null,
+      });
     }
-    registers.set(kind, {
-      first: [...first],
-      batches: new Set(
-        loaded.flatMap(({ id }) =>
-          first.has(firstOf.get(id) ?? id) ? [id] : [],
-        ),
-      ),
-      said: group.every((f) => answerOf(f) !== undefined),
-      answers,
-    });
+    const starting = listsOf(
+      group.filter((f) => found.get(f)?.from.source === ""),
+    );
+    for (const [file, first_file] of starting) {
+      const at = found.get(file);
+      if (at) at.from = { ...at.from, first_file };
+    }
   }
-
-  const linked = new Map<ImportKind, ReadonlySet<string>>();
-  for (const [kind, { batches }] of registers)
-    for (const target of importDependencies[kind]) {
-      if (registers.has(target)) continue;
-      const loaded = await loadedAt(db, siteId, target);
-      const firstOf = sourcesOf(loaded);
-      const beside = new Set(
-        loaded.flatMap(({ id }) =>
-          batches.has(id) ? (firstOf.get(id) ?? []) : [],
-        ),
-      );
-      if (beside.size > 0)
-        linked.set(
-          target,
-          new Set(
-            loaded.flatMap(({ id }) =>
-              beside.has(firstOf.get(id) ?? id) ? [id] : [],
-            ),
-          ),
+  const sourced = files.flatMap((file) => {
+    const at = found.get(file);
+    return at ? [{ ...file, ...at }] : [];
+  });
+  const sourcedOf = (kind: ImportKind) =>
+    sourced.flatMap((f) =>
+      f.mapping.kind === kind
+        ? [
+            {
+              name: f.name,
+              source: f.from.source,
+              list: listOf(f.from),
+              layout: layoutOf(f),
+            },
+          ]
+        : [],
+    );
+  return {
+    history,
+    files: sourced.map((file) => {
+      const { from, answer, mapping } = file;
+      const links = new Map<ImportKind, ReadonlySet<string>>();
+      for (const kind of importDependencies[mapping.kind]) {
+        const sources = linkedSources(
+          file,
+          from.source,
+          kind,
+          readsOf(mapping.kind),
+          readsOf(kind),
+          sourcedOf(kind),
         );
-    }
-  return { registers, linked };
+        if (sources) links.set(kind, sources);
+      }
+      const files = sourcedOf(mapping.kind).flatMap((f) =>
+        f.list === listOf(from) &&
+        (answer?.unproven === null || sameIdColumn(f.layout, layoutOf(file)))
+          ? [f.name]
+          : [],
+      );
+      return {
+        ...file,
+        from: { ...from, links },
+        answer: answer && { ...answer, files: new Set(files) },
+      };
+    }),
+  };
 }
 
 /**
- * The old numbers each record at a site came in under: those of the files' own
- * source, and apart from them those that only another source gave it.
+ * The old number each record at a site came in under, and the source and lists
+ * that gave it: several when files with other columns said the same of it.
  */
 export async function numbersAt(
   db: Db,
   siteId: string,
-  { registers, linked }: ImportRegisters,
+  history: History,
 ): Promise<
-  (id: string) => Required<Pick<SiteRecord, "source_ids" | "unconfirmed">>
+  (id: string) => Pick<SiteRecord, "source_ids" | "source" | "lists" | "batch">
 > {
   const { rows } = await db.query<{
     record_id: string;
     kind: ImportKind;
+    origins: { source: string }[] | null;
     source_id: string;
     batch: ImportBatchName;
   }>(
-    `SELECT r.record_id, coalesce(r.kind, b.kind) AS kind, r.source_id,
+    `SELECT r.record_id, coalesce(r.kind, b.kind) AS kind, r.source_id, r.origins,
        jsonb_build_object('id', b.id, 'number', b.number) AS batch
      FROM import_batch b JOIN import_batch_row r ON r.batch_id = b.id
-     WHERE b.site_id = $1 AND r.result = 'new' AND r.source_id IS NOT NULL
-     ORDER BY b.number, r.position`,
+     WHERE b.site_id = $1 AND r.result = 'new' AND r.source_id IS NOT NULL`,
     [siteId],
   );
-  const numbers = new Map<string, typeof rows>();
-  for (const row of rows)
-    numbers.set(row.record_id, [...(numbers.get(row.record_id) ?? []), row]);
-  return (id) => {
-    const source_ids: string[] = [];
-    const unconfirmed: { source_id: string; batch: ImportBatchName }[] = [];
-    for (const { kind, source_id, batch } of numbers.get(id) ?? []) {
-      const register = registers.get(kind);
-      const batches = register?.batches ?? linked.get(kind);
-      if (!batches || batches.has(batch.id)) source_ids.push(source_id);
-      else if (!register?.said) unconfirmed.push({ source_id, batch });
-    }
-    return { source_ids, unconfirmed };
-  };
+  const keyOf = (kind: ImportKind, batch: string, file: string | null) =>
+    JSON.stringify([kind, batch, file]);
+  const files = new Map(
+    [...history].flatMap(([kind, reads]) =>
+      reads.map((l) => [keyOf(kind, l.id, l.name), l] as const),
+    ),
+  );
+  const numbers = new Map(
+    rows.map(({ record_id, kind, origins, source_id, batch }) => {
+      // The only file of an import that kept no list of them has no name.
+      const its = [null, ...(origins ?? []).map((o) => o.source)].flatMap(
+        (file) => files.get(keyOf(kind, batch.id, file)) ?? [],
+      );
+      const source = its[0]?.source ?? batch.id;
+      const lists = new Set(its.map((l) => listOf(l)));
+      return [
+        record_id,
+        {
+          source_ids: [source_id],
+          source,
+          lists: lists.size > 0 ? lists : new Set([listOf({ source })]),
+          batch,
+        },
+      ];
+    }),
+  );
+  return (id) => numbers.get(id) ?? { source_ids: [] };
 }
 
 /**
