@@ -71,6 +71,9 @@ const ROW = `e.id::text, e.person_id::text, p.name AS person_name, e.started_at,
   CASE WHEN e.state = 'ready' AND e.expires_at <= now() THEN e.expires_at
        ELSE e.file_deleted_at END AS file_deleted_at`;
 
+/** The order that makes one the newest, on the page and for a start that follows it. */
+const NEWEST_FIRST = "e.started_at DESC, e.id";
+
 const iso = (at: Date | null) => at?.toISOString() ?? null;
 const size = (bytes: string | null) => (bytes === null ? null : Number(bytes));
 
@@ -410,7 +413,7 @@ export function createFullExports({
     const [exports, about] = await Promise.all([
       pool.query<Row>(
         `SELECT ${ROW} FROM full_export e JOIN person p ON p.id = e.person_id
-         ORDER BY e.started_at DESC, e.id LIMIT ${SHOWN}`,
+         ORDER BY ${NEWEST_FIRST} LIMIT ${SHOWN}`,
       ),
       pool.query<{ name: string; emails: boolean; minutes: number | null }>(
         `SELECT o.name,
@@ -439,23 +442,38 @@ export function createFullExports({
 
     contents: (): Promise<FullExportContents> => contentsOf(pool),
 
-    /** Starts one, or answers with the one already being built for the company. */
+    /**
+     * Starts the export that follows `after`, the newest one the person saw,
+     * or null for none. Once any other follows it this starts nothing, so a
+     * request sent again can't make a second one, however late it arrives.
+     */
     async start(
       person: string,
       held: HeldRoles,
-      siteId: string | null,
+      { siteId, after }: { siteId: string | null; after: string | null },
     ): Promise<FullExportPage | null> {
       if (!mayMakeFullExport(held)) return null;
-      const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO full_export (organisation_id, person_id, site_id)
-         SELECT p.organisation_id, p.id,
-           (SELECT s.id FROM site s WHERE s.id = $2 AND s.deleted_at IS NULL)
-         FROM person p WHERE p.id = $1
-         ON CONFLICT (organisation_id) WHERE state = 'building' DO NOTHING
-         RETURNING id::text`,
-        [person, siteId],
-      );
-      const id = rows[0]?.id;
+      const id = await inTransaction(async (db) => {
+        // Its own statement: the next one must see what the last start did.
+        await db.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended('full_export_start', 0))",
+        );
+        // Dated after the one it follows, even if the server's clock went back.
+        const { rows } = await db.query<{ id: string }>(
+          `INSERT INTO full_export (organisation_id, person_id, site_id, started_at)
+           SELECT p.organisation_id, p.id,
+             (SELECT s.id FROM site s WHERE s.id = $2 AND s.deleted_at IS NULL),
+             greatest(now(), newest.started_at + interval '1 microsecond')
+           FROM person p LEFT JOIN (
+             SELECT e.id, e.started_at FROM full_export e ORDER BY ${NEWEST_FIRST} LIMIT 1
+           ) newest ON true
+           WHERE p.id = $1 AND newest.id IS NOT DISTINCT FROM $3::uuid
+           ON CONFLICT (organisation_id) WHERE state = 'building' DO NOTHING
+           RETURNING id::text`,
+          [person, siteId, after],
+        );
+        return rows[0]?.id;
+      });
       if (id)
         await new Promise<void>((begun) => {
           running.set(id, run(id, person, begun));

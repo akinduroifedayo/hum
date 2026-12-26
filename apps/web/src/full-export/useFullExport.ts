@@ -68,7 +68,7 @@ export function useFullExport({
     ...state,
     enter: watch.enter,
     reload: watch.reload,
-    start: () => watch.start(siteId),
+    begin: () => watch.start(siteId),
   };
 }
 

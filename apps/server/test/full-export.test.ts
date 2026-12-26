@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import { after, before, describe, it, test } from "node:test";
+import {
+  after,
+  afterEach,
+  before,
+  beforeEach,
+  describe,
+  it,
+  test,
+} from "node:test";
 import {
   createRecord,
   migrationsDir,
@@ -58,14 +66,31 @@ async function call(
   });
 }
 
-/** Starts an export as `token`'s person and waits for its end. */
-async function make(h: SyncHarness, token: string): Promise<FullExportPage> {
-  const res = await call(h, h.app, token, "POST", "/api/full-exports", {});
+async function pageOf(h: SyncHarness, token: string): Promise<FullExportPage> {
+  const res = await call(h, h.app, token, "GET", "/api/full-exports");
+  assert.equal(res.status, 200);
+  return (await res.json()) as FullExportPage;
+}
+
+/** Asks for the export that follows `after`, and answers with the page. */
+async function start(
+  h: SyncHarness,
+  token: string,
+  after: string | null,
+): Promise<FullExportPage> {
+  const res = await call(h, h.app, token, "POST", "/api/full-exports", {
+    site_id: null,
+    after,
+  });
   assert.equal(res.status, 202);
+  return (await res.json()) as FullExportPage;
+}
+
+/** Starts a new export from the page as it is now, and waits for its end. */
+async function make(h: SyncHarness, token: string): Promise<FullExportPage> {
+  await start(h, token, (await pageOf(h, token)).latest?.id ?? null);
   await h.fullExports.idle();
-  const page = await call(h, h.app, token, "GET", "/api/full-exports");
-  assert.equal(page.status, 200);
-  return (await page.json()) as FullExportPage;
+  return pageOf(h, token);
 }
 
 async function downloaded(h: SyncHarness, token: string, id: string) {
@@ -1226,15 +1251,7 @@ test("an export holds one moment while people keep working, and blocks none of t
     );
   const before = await place("BEFORE");
   const building = await whileBuilding(h, async () => {
-    const started = await call(
-      h,
-      h.app,
-      token,
-      "POST",
-      "/api/full-exports",
-      {},
-    );
-    const { latest } = (await started.json()) as FullExportPage;
+    const { latest } = await start(h, token, null);
     assert.equal(latest?.state, "building");
 
     await place("DURING");
@@ -1295,7 +1312,7 @@ test("only a company-level Admin starts, sees or downloads one, and only while t
   const statuses = async (token: string | null) => {
     const results = [];
     for (const [method, path, body] of [
-      ["POST", "/api/full-exports", {}],
+      ["POST", "/api/full-exports", { after: null }],
       ["GET", "/api/full-exports", undefined],
       ["GET", "/api/full-exports/contents", undefined],
       ["GET", `/api/full-exports/${id}/file`, undefined],
@@ -1386,18 +1403,159 @@ test("one is built at a time, and everyone sees the same one", async (t) => {
     (await h.signIn(other)).token,
   ];
   const pages = await whileBuilding(h, () => {
-    return Promise.all(
-      tokens.map(
-        async (token) =>
-          (
-            await call(h, h.app, token, "POST", "/api/full-exports", {})
-          ).json() as Promise<FullExportPage>,
-      ),
-    );
+    return Promise.all(tokens.map(async (token) => start(h, token, null)));
   });
   assert.equal(pages[0]?.latest?.id, pages[1]?.latest?.id);
   const { rows } = await h.pool.query("SELECT state FROM full_export");
   assert.deepEqual(rows, [{ state: "ready" }]);
+});
+
+describe("a start names the export it follows (#1466)", () => {
+  let h: SyncHarness;
+  let ada = "";
+  let bea = "";
+  /** How a test ends the newest export, so the next can follow it. */
+  const become = (state: "failed" | "expired") =>
+    h.pool.query(
+      state === "failed"
+        ? `UPDATE full_export SET state = 'failed', failure = 'unknown'
+           WHERE id = (SELECT id FROM full_export ORDER BY started_at DESC, id LIMIT 1)`
+        : `UPDATE full_export SET expires_at = now() - interval '1 second'
+           WHERE id = (SELECT id FROM full_export ORDER BY started_at DESC, id LIMIT 1)`,
+    );
+  /** Exports, and entries in the audit trail that one was made. */
+  const made = async () => {
+    const { rows } = await h.pool.query<{ exports: number; audit: number }>(
+      `SELECT (SELECT count(*)::integer FROM full_export) AS exports,
+         (SELECT count(*)::integer FROM audit_entry WHERE table_name = 'full_export') AS audit`,
+    );
+    return [rows[0]?.exports, rows[0]?.audit];
+  };
+  const begin = async (token: string, after: string | null) => {
+    const page = await start(h, token, after);
+    await h.fullExports.idle();
+    return page.latest?.id as string;
+  };
+
+  beforeEach(async () => {
+    h = await startSyncHarness();
+    ada = (await h.signIn(h.admin)).token;
+    bea = (await h.signIn(await h.person("Bea Second", "Admin"))).token;
+  });
+  afterEach(() => h.close());
+
+  it("starts nothing for the same request sent again, whatever became of the export", async () => {
+    const first = await begin(ada, null);
+    assert.deepEqual(await made(), [1, 1]);
+    const again = await begin(ada, null);
+    assert.deepEqual(await made(), [1, 1]);
+    assert.equal(again, first);
+    await become("failed");
+    assert.equal(await begin(ada, null), first);
+    assert.deepEqual(await made(), [1, 1]);
+  });
+
+  it("starts nothing from a page two exports old", async () => {
+    const first = await begin(ada, null);
+    await begin(ada, first);
+    const third = await begin(bea, (await pageOf(h, bea)).latest?.id as string);
+    assert.deepEqual(await made(), [3, 3]);
+    assert.equal(await begin(ada, first), third);
+    assert.equal(await begin(ada, null), third);
+    assert.deepEqual(await made(), [3, 3]);
+  });
+
+  it("starts one after a ready, a failed or an expired one, from a page that shows it", async () => {
+    let newest = await begin(ada, null);
+    for (const state of ["ready", "failed", "expired"] as const) {
+      if (state !== "ready") await become(state);
+      const { latest } = await pageOf(h, bea);
+      assert.deepEqual([latest?.id, latest?.state], [newest, state]);
+      const next = await begin(bea, newest);
+      assert.notEqual(next, newest);
+      newest = next;
+    }
+    assert.deepEqual(await made(), [4, 4]);
+  });
+
+  it("starts one for two Admins on the same page, at once or one after the other's has ended", async () => {
+    const together = await Promise.all([begin(ada, null), begin(bea, null)]);
+    assert.equal(together[0], together[1]);
+    assert.deepEqual(await made(), [1, 1]);
+
+    const next = await begin(ada, together[0]);
+    assert.equal((await pageOf(h, ada)).latest?.state, "ready");
+    assert.equal(await begin(bea, together[0]), next);
+    assert.deepEqual(await made(), [2, 2]);
+  });
+
+  it("compares only once no other start is under way", async () => {
+    const other = await h.pool.connect();
+    const lock = "hashtextextended('full_export_start', 0)";
+    try {
+      await other.query(`SELECT pg_advisory_lock(${lock})`);
+      let answered = false;
+      const waiting = start(h, ada, null).finally(() => {
+        answered = true;
+      });
+      const waits = async () =>
+        (
+          await h.pool.query(
+            "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+          )
+        ).rowCount;
+      while (!answered && !(await waits()))
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      // Another one starts and ends while that request waits.
+      const { rows } = await h.pool.query<{ id: string }>(
+        `INSERT INTO full_export (organisation_id, person_id)
+         SELECT organisation_id, id FROM person WHERE id = $1
+         ON CONFLICT DO NOTHING RETURNING id::text`,
+        [h.admin],
+      );
+      await h.pool.query(
+        `UPDATE full_export SET state = 'failed', failure = 'unknown', finished_at = now()
+         WHERE id = $1`,
+        [rows[0]?.id],
+      );
+      await other.query(`SELECT pg_advisory_unlock(${lock})`);
+      const { latest } = await waiting;
+      await h.fullExports.idle();
+      assert.deepEqual([latest?.id, latest?.state], [rows[0]?.id, "failed"]);
+      assert.deepEqual(await made(), [1, 0]);
+    } finally {
+      other.release(true);
+    }
+  });
+
+  it("puts a new one after the one it follows, even once the server's clock went back", async () => {
+    const first = await begin(ada, null);
+    await h.pool.query(
+      "UPDATE full_export SET started_at = now() + interval '1 hour'",
+    );
+    const next = await begin(ada, first);
+    assert.notEqual(next, first);
+    assert.equal(await begin(ada, first), next);
+    assert.deepEqual(await made(), [2, 2]);
+  });
+
+  it("refuses a start that doesn't say what it follows", async () => {
+    for (const body of [
+      {},
+      { site_id: null },
+      { after: "" },
+      { after: "latest" },
+      { after: 1 },
+      { after: [randomUUID()] },
+      { after: null, site_id: "here" },
+      [],
+    ]) {
+      const res = await call(h, h.app, ada, "POST", "/api/full-exports", body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.deepEqual(await res.json(), { error: "bad_request" });
+    }
+    assert.deepEqual(await made(), [0, 0]);
+  });
 });
 
 test("a file is kept 7 days, then its bytes are deleted; a newer one doesn't shorten that", async (t) => {
@@ -1491,7 +1649,7 @@ test("a build that can't finish leaves no bytes and says why", async (t) => {
 
   // The Admin who started it loses the role before it is done.
   await whileBuilding(h, async () => {
-    await call(h, h.app, otherToken, "POST", "/api/full-exports", {});
+    await start(h, otherToken, page.latest?.id ?? null);
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "person", other, { company_role: null }),
     );
@@ -1547,16 +1705,17 @@ test("the Admin who started it gets an email with a link to the page, unless the
   });
   const other = await h.person("Bea Second", "Admin");
   const token = (await h.signIn(other)).token;
-  const start = async () => {
+  const begin = async (after: string | null) => {
     const res = await call(h, app, token, "POST", "/api/full-exports", {
       site_id: quiet.id,
+      after,
     });
     assert.equal(res.status, 202);
     const page = (await res.json()) as FullExportPage;
     assert.equal(page.emails, true);
     await fullExports.idle();
   };
-  await start();
+  await begin(null);
   smtp.messages.length = 0;
   await dispatcher.dispatch();
   assert.equal(smtp.messages.length, 1);
@@ -1571,7 +1730,7 @@ test("the Admin who started it gets an email with a link to the page, unless the
   );
   assert.ok(!text.includes(rows[0]?.id as string));
 
-  await start();
+  await begin(rows[0]?.id as string);
   await withActor(h.pool, h.admin, (tx) =>
     updateRecord(tx, "person", other, { company_role: "Manager" }),
   );

@@ -13,7 +13,9 @@ import {
 import {
   createFullExportWatch,
   type FullExportState,
+  isStarting,
   POLL_MS,
+  type StartState,
 } from "../src/full-export-watch.ts";
 
 // When Settings › Full export asks Hum, and which answers count (#1466): two
@@ -71,7 +73,9 @@ function world() {
       hum.latest = {
         id: `export-${hum.earlier.length + 1}`,
         state: "building",
-        started_at: "2026-12-24T08:40:00Z",
+        started_at: new Date(
+          Date.parse("2026-12-24T08:40:00Z") + hum.earlier.length * 60_000,
+        ).toISOString(),
         started_by: by,
         snapshot_at: "2026-12-24T08:40:00Z",
         contents: counts(hum.audit),
@@ -90,11 +94,21 @@ function world() {
       hum.latest = { ...hum.latest, state };
       hum.audit++;
     },
+    /** Hum's own rule: one starts only if `after` is still the newest. */
+    receive(by: { id: string; name: string }, after: string | null) {
+      if (
+        hum.latest?.state !== "building" &&
+        after === (hum.latest?.id ?? null)
+      )
+        hum.begin(by);
+      return hum.page();
+    },
+    made: () => hum.earlier.length + (hum.latest ? 1 : 0),
     page: (): FullExportPage => ({
       organisation: "Example Foods Ltd",
       emails: false,
       latest: hum.latest,
-      earlier: hum.earlier,
+      earlier: hum.earlier.filter(({ state }) => state !== "failed"),
       last_minutes: null,
     }),
   };
@@ -112,29 +126,38 @@ function world() {
       page: 20,
       contents: 20,
       start: 20,
-      fails: null as null | "no_connection" | "not_found" | "signed_out",
+      fails: null as null | keyof typeof FAILURES,
+      /** What becomes of a start: `late` ones wait in `held`. */
+      starts: "answered" as "answered" | "late" | keyof typeof FAILURES,
     };
+    const held: (() => void)[] = [];
     const failing = { contents: false };
     const told: string[] = [];
     // The answer is settled when the request reaches Hum, then takes its time.
     function answer<T>(what: Call["what"], by: AskedBy, make: () => T) {
       const call: Call = { what, by, from: now, to: null };
       calls.push(call);
-      const fails =
-        what === "contents" && failing.contents ? "no_connection" : link.fails;
-      const value = fails ? null : make();
+      const starts = what === "start" ? link.starts : "answered";
+      const late = starts === "late";
+      const fails = late
+        ? "no_connection"
+        : starts !== "answered"
+          ? starts
+          : what === "contents" && failing.contents
+            ? "no_connection"
+            : link.fails;
+      if (late) held.push(make);
+      // A start whose answer is lost has reached Hum all the same.
+      const reaches =
+        !fails || (what === "start" && !late && !REFUSALS.has(fails));
+      const value = reaches && !link.fails ? make() : null;
       return new Promise<{ ok: true; value: T } | { ok: false; error: never }>(
         (resolve) => {
           timers.set(() => {
             call.to = now;
             resolve(
               fails
-                ? {
-                    ok: false,
-                    error: (fails === "signed_out"
-                      ? { error: "server_error", status: 401 }
-                      : { error: fails }) as never,
-                  }
+                ? { ok: false, error: FAILURES[fails] as never }
                 : { ok: true, value: value as T },
             );
           }, link[what]);
@@ -144,11 +167,8 @@ function world() {
     const api: FullExportApi = {
       page: (by) => answer("page", by, hum.page),
       contents: (by) => answer("contents", by, () => counts(hum.audit)),
-      start: () =>
-        answer("start", "person", () => {
-          if (hum.latest?.state !== "building") hum.begin(person);
-          return hum.page();
-        }),
+      start: (_site, after) =>
+        answer("start", "person", () => hum.receive(person, after)),
     };
     const watch = createFullExportWatch({
       api,
@@ -160,10 +180,18 @@ function world() {
         refused: () => told.push("refused"),
       },
     });
+    /** Every step the start went through. */
+    const steps: StartState[] = [];
+    watch.subscribe(() => {
+      const { start } = watch.snapshot();
+      if (start !== (steps.at(-1) ?? "idle")) steps.push(start);
+    });
     watch.set({ enabled: true, online: true });
     return {
       watch,
       calls,
+      steps,
+      held,
       link,
       failing,
       told,
@@ -178,6 +206,16 @@ function world() {
   }
   return { pass, hum, browser, now: () => now };
 }
+
+const FAILURES = {
+  no_connection: { error: "no_connection" },
+  unavailable: { error: "server_error", status: 503 },
+  unreadable: { error: "server_error", status: 202 },
+  bad_request: { error: "bad_request" },
+  not_found: { error: "not_found" },
+  signed_out: { error: "server_error", status: 401 },
+};
+const REFUSALS = new Set(["bad_request", "not_found", "signed_out"]);
 
 function neverTwoAtOnce(calls: { from: number; to: number | null }[]) {
   for (const [index, call] of calls.entries()) {
@@ -328,27 +366,281 @@ describe("a start outranks a read", () => {
     a.watch.enter();
     await pass(POLL_MS * 2 - 10);
     assert.equal(a.reads().length, before);
-    assert.equal(a.watch.snapshot().starting, true);
+    assert.equal(a.watch.snapshot().start, "sending");
     await pass(100);
     assert.equal(await starting, true);
     assert.equal(a.shows(), "building");
   });
+});
 
-  it("asks at once whether a start that failed reached Hum", async () => {
-    const { pass, hum, browser } = world();
-    const a = browser(ADA);
-    a.watch.enter();
-    await pass(100);
-    a.link.fails = "no_connection";
-    const starting = a.watch.start("site-1");
-    hum.begin(ADA);
-    a.link.fails = null;
-    await pass(20);
-    assert.equal(await starting, false);
-    assert.equal(a.watch.snapshot().startFailed, true);
+describe("a start whose answer never came", () => {
+  /** Two Admins with the panel open; Ada is about to press. */
+  async function open() {
+    const it = world();
+    const a = it.browser(ADA);
+    const b = it.browser(BEA);
+    const leave = a.watch.enter();
+    b.watch.enter();
+    await it.pass(100);
+    const press = () => void a.watch.start("site-1");
+    /** No button can be pressed and nothing says it failed. */
+    const waits = (step: StartState) => {
+      assert.equal(a.watch.snapshot().start, step);
+      assert.equal(isStarting(step), true);
+    };
+    return { ...it, a, b, leave, press, waits };
+  }
+
+  for (const lost of ["no_connection", "unavailable", "unreadable"] as const)
+    it(`finds the export that is ready before the first read (${lost})`, async () => {
+      const { pass, hum, a, b, press, waits } = await open();
+      a.link.starts = lost;
+      a.link.start = 60_000;
+      press();
+      await pass(30_000);
+      hum.become("ready");
+      waits("sending");
+      a.link.page = 500;
+      await pass(30_000);
+      waits("checking");
+      press();
+      await pass(400);
+      waits("checking");
+      await pass(200);
+      assert.equal(a.shows(), "ready");
+      await pass(POLL_MS * 4);
+      assert.deepEqual(a.steps, ["sending", "checking", "idle"]);
+      assert.equal(hum.made(), 1);
+      assert.equal(a.reads("start").length, 1);
+      assert.deepEqual(a.told, ["The full export is ready"]);
+      assert.deepEqual(b.told, []);
+    });
+
+  it("follows the export that is still being built, and tells its end once", async () => {
+    const { pass, hum, a, press, waits } = await open();
+    a.link.starts = "no_connection";
+    press();
+    waits("sending");
+    await pass(30);
+    waits("checking");
     await pass(30);
     assert.equal(a.shows(), "building");
-    assert.equal(a.watch.snapshot().startFailed, false);
+    hum.become("failed");
+    await pass(POLL_MS * 4);
+    assert.equal(a.shows(), "failed");
+    assert.deepEqual(a.steps, ["sending", "checking", "idle"]);
+    assert.deepEqual(a.told, ["Couldn’t finish the full export"]);
+    assert.equal(hum.made(), 1);
+  });
+
+  it("says it failed once a read finds nothing, and the retry works", async () => {
+    const { pass, hum, a, press, waits } = await open();
+    a.link.starts = "late";
+    press();
+    await pass(30);
+    waits("checking");
+    await pass(30);
+    assert.equal(a.watch.snapshot().start, "failed");
+    await pass(POLL_MS * 3);
+    assert.equal(a.watch.snapshot().start, "failed");
+    a.link.starts = "answered";
+    press();
+    await pass(30);
+    assert.equal(a.shows(), "building");
+    assert.deepEqual(a.steps, [
+      "sending",
+      "checking",
+      "failed",
+      "sending",
+      "idle",
+    ]);
+    assert.equal(hum.made(), 1);
+  });
+
+  it("makes one when the first start reaches Hum after the retry, or before it", async () => {
+    for (const lands of ["while built", "once ended", "before"] as const) {
+      const { pass, hum, a, press } = await open();
+      a.link.starts = "late";
+      press();
+      await pass(100);
+      assert.equal(a.watch.snapshot().start, "failed");
+      if (lands === "before") {
+        a.held[0]?.();
+        hum.become("ready");
+      }
+      a.link.starts = "answered";
+      press();
+      await pass(100);
+      if (lands === "once ended") hum.become("ready");
+      if (lands !== "before") a.held[0]?.();
+      if (lands === "while built") hum.become("ready");
+      await pass(POLL_MS * 4);
+      assert.equal(a.shows(), "ready", lands);
+      assert.equal(hum.made(), 1, lands);
+      assert.deepEqual(a.told, ["The full export is ready"], lands);
+    }
+  });
+
+  it("goes on checking through reads that fail", async () => {
+    const { pass, hum, a, press, waits } = await open();
+    a.link.starts = "no_connection";
+    press();
+    hum.become("ready");
+    for (const fails of [
+      "unavailable",
+      "no_connection",
+      "unreadable",
+    ] as const) {
+      a.link.fails = fails;
+      await pass(POLL_MS * 2);
+      waits("checking");
+      assert.equal(a.watch.snapshot().failed, true);
+    }
+    a.link.fails = null;
+    await pass(POLL_MS + 100);
+    assert.equal(a.shows(), "ready");
+    assert.deepEqual(a.steps, ["sending", "checking", "idle"]);
+    assert.equal(hum.made(), 1);
+    assert.equal(a.told.length, 1);
+  });
+
+  it("goes on through leaving the panel and coming back", async () => {
+    const { pass, hum, a, leave, press, waits } = await open();
+    a.link.starts = "no_connection";
+    a.link.start = 1000;
+    press();
+    leave();
+    const leaveAgain = a.watch.enter();
+    waits("sending");
+    a.link.fails = "unavailable";
+    await pass(1100);
+    waits("checking");
+    leaveAgain();
+    waits("checking");
+    const before = a.reads().length;
+    await pass(POLL_MS * 2);
+    assert.ok(a.reads().length > before, "reads stopped with the panel");
+    a.watch.enter();
+    waits("checking");
+    await pass(100);
+    waits("checking");
+    a.watch.enter()();
+    hum.become("ready");
+    a.link.fails = null;
+    await pass(POLL_MS + 100);
+    assert.equal(a.watch.snapshot().start, "idle");
+    assert.deepEqual(a.told, ["The full export is ready"]);
+    assert.equal(hum.made(), 1);
+    const quiet = a.calls.length;
+    await pass(POLL_MS * 4);
+    assert.equal(a.calls.length, quiet);
+  });
+
+  it("pauses while hidden or offline, and reads at once on return", async () => {
+    for (const [away, back] of [
+      [{ visible: false }, { visible: true }],
+      [{ online: false }, { online: true }],
+    ] as const) {
+      const { pass, hum, a, leave, press, waits } = await open();
+      a.link.starts = "no_connection";
+      a.link.start = 1000;
+      press();
+      leave();
+      a.watch.set(away);
+      hum.become("ready");
+      const before = a.reads().length;
+      await pass(POLL_MS * 5);
+      waits("checking");
+      assert.equal(a.reads().length, before);
+      a.watch.set(back);
+      await pass(30);
+      assert.equal(a.watch.snapshot().page?.latest?.state, "ready");
+      assert.deepEqual(a.steps, ["sending", "checking", "idle"]);
+      assert.equal(a.told.length, 1);
+      assert.equal(hum.made(), 1);
+    }
+  });
+
+  it("shows another Admin's export it finds, and tells nothing of it", async () => {
+    const { pass, hum, a, b, press, waits } = await open();
+    a.link.starts = "late";
+    a.link.start = 1000;
+    press();
+    void b.watch.start("site-1");
+    await pass(100);
+    hum.become("ready");
+    waits("sending");
+    await pass(1000);
+    a.held[0]?.();
+    assert.equal(a.shows(), "ready");
+    assert.equal(a.watch.snapshot().page?.latest?.started_by.id, BEA.id);
+    assert.deepEqual(a.steps, ["sending", "checking", "idle"]);
+    assert.deepEqual(a.told, []);
+    assert.equal(hum.made(), 1);
+  });
+
+  it("tells of its own export under another Admin's newer one", async () => {
+    const { pass, hum, a, b, press } = await open();
+    a.link.starts = "no_connection";
+    a.link.start = 60_000;
+    press();
+    hum.become("ready");
+    await pass(POLL_MS + 100);
+    void b.watch.start("site-1");
+    await pass(60_000);
+    assert.equal(a.shows(), "building");
+    assert.deepEqual(a.told, ["The full export is ready"]);
+    assert.equal(hum.made(), 2);
+  });
+
+  it("takes a refusal at its word", async () => {
+    for (const [starts, step, told] of [
+      ["bad_request", "failed", []],
+      ["signed_out", "failed", ["signed out"]],
+      ["not_found", "failed", ["refused"]],
+    ] as const) {
+      const { pass, hum, a, press } = await open();
+      a.link.starts = starts;
+      press();
+      await pass(20);
+      assert.equal(a.watch.snapshot().start, step);
+      assert.ok(!a.steps.includes("checking"));
+      assert.deepEqual(a.told, told);
+      assert.equal(hum.made(), 0);
+    }
+  });
+
+  it("stops checking once a read is refused", async () => {
+    const { pass, a, press, waits } = await open();
+    a.link.starts = "no_connection";
+    a.link.page = 500;
+    press();
+    a.link.fails = "not_found";
+    await pass(100);
+    waits("checking");
+    await pass(500);
+    assert.equal(a.watch.snapshot().start, "idle");
+    assert.equal(a.watch.snapshot().page, null);
+    assert.deepEqual(a.told, ["refused"]);
+  });
+
+  it("sends one request for a double click, and forgets it with the role", async () => {
+    const { pass, hum, a, press, waits } = await open();
+    a.link.starts = "no_connection";
+    a.link.page = 500;
+    press();
+    press();
+    await pass(100);
+    press();
+    waits("checking");
+    assert.equal(a.reads("start").length, 1);
+    assert.equal(hum.made(), 1);
+    a.watch.set({ enabled: false });
+    assert.equal(a.watch.snapshot().start, "idle");
+    const before = a.calls.length;
+    await pass(POLL_MS * 4);
+    assert.equal(a.calls.length, before);
+    assert.deepEqual(a.told, []);
   });
 });
 
@@ -507,11 +799,16 @@ describe("a connection that stalls", () => {
     );
   });
 
-  it("ends a stalled start as failed, and reads at once", async (t) => {
+  it("ends a stalled start as failed only once a read has said so", async (t) => {
     const { link, watch, end, until } = await stalling();
     t.after(end);
     link.stalls = true;
     link.sent.length = 0;
+    const steps: string[] = [];
+    watch.subscribe(() => {
+      const { start } = watch.snapshot();
+      if (start !== steps.at(-1)) steps.push(start);
+    });
     let ended: boolean | null = null;
     void watch.start("site-1").then((ok) => {
       ended = ok;
@@ -519,7 +816,8 @@ describe("a connection that stalls", () => {
     link.stalls = false;
     await until("the start ending", () => ended !== null);
     assert.equal(ended, false);
-    assert.equal(watch.snapshot().startFailed, true);
+    await until("the read", () => watch.snapshot().start === "failed");
+    assert.deepEqual(steps, ["sending", "checking", "failed"]);
     assert.deepEqual(link.sent.slice(0, 2), [
       "POST /api/full-exports",
       "GET /api/full-exports",

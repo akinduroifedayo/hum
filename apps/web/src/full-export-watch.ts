@@ -1,4 +1,8 @@
-import type { FullExportContents, FullExportPage } from "@hum/session";
+import type {
+  FullExport,
+  FullExportContents,
+  FullExportPage,
+} from "@hum/session";
 import type { Failure } from "./api-call.ts";
 import type {
   AskedBy,
@@ -9,10 +13,21 @@ import {
   contentsShown,
   failureEffect,
   finishedToast,
+  mayHaveStarted,
 } from "./full-export-model.ts";
 
 /** Between the end of one read and the start of the next. */
 export const POLL_MS = 3000;
+
+/**
+ * What became of the person's start. `checking`: it got no answer that says,
+ * so only a read sent after it can.
+ */
+export type StartState = "idle" | "sending" | "checking" | "failed";
+
+/** While true, the person can't ask for another. */
+export const isStarting = (start: StartState): boolean =>
+  start === "sending" || start === "checking";
 
 export interface FullExportState {
   /** The last answer, kept after the panel closes. */
@@ -23,8 +38,7 @@ export interface FullExportState {
   settled: boolean;
   /** Whether the last read failed. */
   failed: boolean;
-  starting: boolean;
-  startFailed: boolean;
+  start: StartState;
 }
 
 const EMPTY: FullExportState = {
@@ -32,8 +46,7 @@ const EMPTY: FullExportState = {
   counted: null,
   settled: false,
   failed: false,
-  starting: false,
-  startFailed: false,
+  start: "idle",
 };
 
 interface Timers {
@@ -82,6 +95,8 @@ export function createFullExportWatch({
   /** Raised to drop the answer to the read, start or count under way. */
   let readNo = 0;
   let startNo = 0;
+  /** The newest export when the person pressed, which their start follows. */
+  let followed: FullExport | null = null;
   let countNo = 0;
   let counting = false;
   /** A read or a count to make as soon as it can be, and who asked. */
@@ -91,7 +106,10 @@ export function createFullExportWatch({
   let halted = false;
 
   const active = () => may.enabled && may.online && may.visible;
-  const following = () => open || state.page?.latest?.state === "building";
+  const following = () =>
+    open ||
+    state.start === "checking" ||
+    state.page?.latest?.state === "building";
 
   function update(change: Partial<FullExportState>) {
     state = { ...state, ...change };
@@ -101,7 +119,7 @@ export function createFullExportWatch({
   /** Makes the read that is due, or waits for the next one. */
   function next() {
     timers.clear(timer);
-    if (!active() || reading || state.starting) return;
+    if (!active() || reading || state.start === "sending") return;
     if (due) void read(due);
     else if (following() && !halted)
       timer = timers.set(() => {
@@ -133,7 +151,12 @@ export function createFullExportWatch({
   }
 
   function land(page: FullExportPage, by: AskedBy) {
-    const toast = finishedToast(state.page, page, personId);
+    const toast = finishedToast(
+      state.page,
+      page,
+      personId,
+      state.start === "idle" ? undefined : { after: followed },
+    );
     const changed = kind(page) !== kind(state.page);
     if (changed) {
       countNo++;
@@ -143,10 +166,18 @@ export function createFullExportWatch({
       page,
       settled: true,
       failed: false,
-      ...(changed ? { counted: null, startFailed: false } : {}),
+      start: startAfter(page, changed),
+      ...(changed ? { counted: null } : {}),
     });
     void count();
     if (toast) tell.toast(toast);
+  }
+
+  /** What a page says of the start: nothing new follows the export it followed, or something does. */
+  function startAfter(page: FullExportPage, changed: boolean): StartState {
+    if (state.start === "checking")
+      return page.latest?.id === followed?.id ? "failed" : "idle";
+    return state.start === "failed" && !changed ? "failed" : "idle";
   }
 
   function refuse(error: Failure<FullExportError>) {
@@ -154,7 +185,11 @@ export function createFullExportWatch({
     if (effect !== "signed_out" && effect !== "refused") return;
     halted = true;
     if (effect === "signed_out") return tell.signedOut();
-    update({ page: null, counted: null });
+    update({
+      page: null,
+      counted: null,
+      start: state.start === "checking" ? "idle" : state.start,
+    });
     tell.refused();
   }
 
@@ -191,7 +226,7 @@ export function createFullExportWatch({
         startNo++;
         countNo++;
         due = null;
-        update({ ...EMPTY, starting: state.starting });
+        update(EMPTY);
       } else if (active() && !was && (following() || !state.page)) {
         countDue = strongest(countDue, "timer");
         ask("timer");
@@ -211,7 +246,7 @@ export function createFullExportWatch({
         counted: null,
         settled: false,
         failed: false,
-        startFailed: false,
+        start: state.start === "failed" ? "idle" : state.start,
       });
       ask("person");
       return () => {
@@ -225,24 +260,23 @@ export function createFullExportWatch({
 
     reload: () => ask("person"),
 
-    /** True once a build is under way, this person's or another Admin's. */
+    /** True once Hum has answered with the export that follows the one on screen. */
     async start(siteId: string): Promise<boolean> {
-      if (state.starting) return false;
+      if (isStarting(state.start)) return false;
       readNo++;
       const mine = ++startNo;
-      update({ starting: true, startFailed: false });
-      const result = await api.start(siteId);
-      update({ starting: false });
-      const started = mine === startNo && result.ok;
-      if (started) land(result.value, "person");
-      else if (mine === startNo && !result.ok) {
-        // It may have reached Hum all the same.
+      followed = state.page?.latest ?? null;
+      update({ start: "sending" });
+      const result = await api.start(siteId, followed?.id ?? null);
+      if (mine !== startNo) return false;
+      if (result.ok) land(result.value, "person");
+      else {
         due = strongest(due, "timer");
-        update({ startFailed: true });
+        update({ start: mayHaveStarted(result.error) ? "checking" : "failed" });
         refuse(result.error);
       }
       next();
-      return started;
+      return result.ok;
     },
   };
 }
