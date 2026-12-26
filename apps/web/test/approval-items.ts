@@ -32,6 +32,11 @@ export const item = (
     backup: SAM,
     waits_for_me: true,
     waits_for: { kind: "person", ...GRACE },
+    asked: {
+      approver: { kind: "person", ...GRACE, can_decide: true },
+      backup: { ...SAM, can_decide: true },
+    },
+    emergency: false,
     version: 1,
     facts_version: "1",
     state: "waiting",
@@ -88,6 +93,7 @@ export const queue = (items: ApprovalQueueItem[]): ApprovalQueue => ({
   available: true,
   may_see_everyone: false,
   count: items.length,
+  oldest_asked_at: items[0]?.asked_at ?? null,
   items,
 });
 
