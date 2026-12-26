@@ -420,7 +420,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     const records = await withActor(h.pool, h.admin, async (tx) => {
       const location = await createRecord(tx, "location", {
         site_id: site.id,
-        name: "Press Bay",
+        name: "approved",
       });
       const asset = await createRecord(tx, "asset", {
         site_id: site.id,
@@ -575,7 +575,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
             },
             {
               ...newReportChart(randomUUID(), "backlog_count"),
-              group: "asset",
+              group: "location",
             },
           ],
           combined,
@@ -906,9 +906,9 @@ describe("every read a key is offered is open to it (#1467)", () => {
     assert.ok(
       groups[1].some(
         ([id, label]: string[]) =>
-          id === args.asset_id && label?.includes("approved"),
+          id === args.location_id && label === "approved",
       ),
-      "the group of the asset named approved",
+      "the group of the location named approved",
     );
   });
 
