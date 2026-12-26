@@ -44,6 +44,7 @@ describe("schema contract", () => {
         "agent_proposal",
         "api_page",
         "api_request",
+        "approval_rule",
         "asset",
         "asset_downtime",
         "asset_event",

@@ -8,6 +8,7 @@ import {
   type AgentKind,
   AUDIT_SOURCES_HEADER,
   agentWrites,
+  agentRowLabel,
   auditSources,
   parseAgentOwnProposals,
   parseAgentProposalDetail,
@@ -374,6 +375,7 @@ describe("meter readings from a key (#1472)", () => {
       JSON.stringify(trail.body.entries.map((e: Answer) => e.action)),
     );
     assert.equal(entry.actorName, "Line Gateway", JSON.stringify(entry));
+    assert.equal(entry.underGrant, undefined, "a person confirmed it");
     assert.ok(
       entry.fields.some(
         (f: Answer) => f.name === "Confirmed by" && f.after === "Tess Sample",
@@ -462,6 +464,7 @@ describe("meter readings from a key (#1472)", () => {
       (e: Answer) => e.underGrant?.length > 0,
     );
     assert.equal(entry.actorName, "Planner Bot");
+    assert.deepEqual(entry.underGrant, [agentRowLabel("recordMeterReading")]);
 
     assert.equal(
       (await grant("Planner Bot", "recordMeterReading", false)).status,
