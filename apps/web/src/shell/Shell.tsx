@@ -188,6 +188,7 @@ import type {
   NotificationsApi,
   NotificationView,
 } from "../notifications-api.ts";
+import { notificationsCopy } from "../notifications-copy.ts";
 import {
   badgeText,
   hasInbox,
@@ -610,10 +611,22 @@ export function Shell({
     go: () => void;
     stay?: () => void;
   } | null>(null);
+  // Only the direct trip from a disclosed upgrade notice owns this Back.
+  // Keep the notification ID in this visit only, outside browser history.
+  const [upgradeOrigin, setUpgradeOrigin] = useState<{
+    visit: string;
+    page: ShellPage;
+    source: string;
+    panel: boolean;
+    notificationId: string;
+    orderId: string;
+    stamped: boolean;
+  } | null>(null);
   const approvalVisit = useApprovalVisit(site.id);
   const { clear: clearApprovalVisit } = approvalVisit;
   const setPage = useCallback(
     (next: ShellPage) => {
+      setUpgradeOrigin(null);
       setAskReview(null);
       askPrompt.cancel();
       setDraftLeaving(null);
@@ -762,7 +775,9 @@ export function Shell({
     page === "notifications" ? "page" : panelOpen ? "panel" : null;
   // A Requester has no notification inbox (Notifications rule 1).
   const notifications = useNotifications({
+    personId: assetTypes.identity.personId,
     api: notificationsProp?.api,
+    roles: `${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`,
     siteId: site.id,
     enabled: hasInbox(session),
     open: notificationsShown,
@@ -1718,6 +1733,26 @@ export function Shell({
     openTarget({ kind: "asset", id });
   };
   const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
+  const fromUpgrade =
+    upgradeOrigin?.visit === visitKey &&
+    notifications.inbox &&
+    page === "work-orders" &&
+    !requestView &&
+    !purchaseOrder &&
+    (workOrderOpening !== null || boardShown === "work_orders") &&
+    (workOrderOpening ?? orderShown) === upgradeOrigin.orderId
+      ? upgradeOrigin
+      : null;
+  useEffect(() => {
+    if (upgradeOrigin && !fromUpgrade) setUpgradeOrigin(null);
+  }, [upgradeOrigin, fromUpgrade]);
+
+  const restoreUpgrade = (origin: NonNullable<typeof upgradeOrigin>) => {
+    if (origin.panel && nav === "sidebar") setPanelOpen(true);
+    else setPage("notifications");
+    notifications.reopenUpgrade(origin.notificationId, origin.orderId);
+  };
+
   // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
   // between work order or asset Activity and a request opened from it.
   const activityHistory = useActivityHistory({
@@ -1780,6 +1815,7 @@ export function Shell({
         setAssetWorkSource(fromAsset);
       if (fromHome && (shows === "home" || shows === fromHome.opened))
         setHomeSource(fromHome);
+      if (fromUpgrade?.source === shows) restoreUpgrade(fromUpgrade);
     },
     showRequest: (requestId, source, arrival) =>
       setRequestView({
@@ -1954,6 +1990,19 @@ export function Shell({
     setPendingRecord(null);
     openTargetRef.current(pendingRecord.target);
   }, [pendingRecord, site.id]);
+  const backToUpgrade = () => {
+    if (!fromUpgrade) return;
+    if (fromUpgrade.stamped) history.back();
+    else
+      guard(() =>
+        leavePage(() => {
+          const screen = screenOf(fromUpgrade.source);
+          if (screen?.kind === "work_order") replayWorkOrder(screen.id);
+          else setPage(fromUpgrade.page);
+          restoreUpgrade(fromUpgrade);
+        }),
+      );
+  };
   const openNotification = (
     row: NotificationView,
     from?: ShellPage | "email",
@@ -1977,7 +2026,34 @@ export function Shell({
         : null;
     guard(() =>
       leavePage(() => {
-        if (elsewhere === null) openTarget(target);
+        if (
+          row.kind === "approval_upgrade_summary" &&
+          target.kind === "work_order" &&
+          row.site_id === site.id &&
+          notificationsShown
+        ) {
+          const source = activityHistory.shows;
+          const stamped = activityHistory.openedScreens(
+            source,
+            `work_order:${target.id}`,
+            page === "work-orders" && orderShown && !requestView
+              ? {
+                  source: workOrderAddress(site.id, orderShown),
+                  destination: workOrderAddress(site.id, target.id),
+                }
+              : undefined,
+          );
+          replayWorkOrder(target.id);
+          setUpgradeOrigin({
+            visit: visitKey,
+            page,
+            source,
+            stamped,
+            panel: notificationsShown === "panel",
+            notificationId: row.id,
+            orderId: target.id,
+          });
+        } else if (elsewhere === null) openTarget(target);
         else {
           setPendingRecord({ siteId: elsewhere, target });
           sites.onSwitchSite(elsewhere);
@@ -2215,6 +2291,7 @@ export function Shell({
     if (link) openLinkedOrderRef.current(link);
   }, []);
   const pressBell = () => {
+    if (fromUpgrade && !panelOpen) return backToUpgrade();
     if (nav === "bar" || page === "notifications") openNotificationsPage();
     else setPanelOpen((open) => !open);
   };
@@ -3516,15 +3593,21 @@ export function Shell({
                             label: t("web.home.back"),
                             onBack: returnHome,
                           }
-                        : pms.may.read &&
-                            pms.intervalEvidenceReturn?.siteId === site.id
+                        : fromUpgrade
                           ? {
-                              orderId: pms.intervalEvidenceReturn.orderId,
-                              label: t("web.pms.backToProposal"),
-                              onBack: () =>
-                                guard(() => leavePage(() => setPage("pms"))),
+                              orderId: fromUpgrade.orderId,
+                              label: notificationsCopy.back,
+                              onBack: backToUpgrade,
                             }
-                          : undefined
+                          : pms.may.read &&
+                              pms.intervalEvidenceReturn?.siteId === site.id
+                            ? {
+                                orderId: pms.intervalEvidenceReturn.orderId,
+                                label: t("web.pms.backToProposal"),
+                                onBack: () =>
+                                  guard(() => leavePage(() => setPage("pms"))),
+                              }
+                            : undefined
               }
               kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}

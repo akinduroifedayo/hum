@@ -31,7 +31,7 @@ const { ApprovalsInbox } = await import("../src/conflicts/ApprovalsInbox.tsx");
 const { useNotifications } = await import(
   "../src/notifications/useNotifications.ts"
 );
-const { NotificationList } = await import(
+const { NotificationList, Row } = await import(
   "../src/notifications/NotificationList.tsx"
 );
 const { NotificationSettingsPage } = await import(
@@ -332,6 +332,63 @@ const MOVED = entry(
 );
 const HELD = entry("work_on_hold", {}, "Luis Ortega");
 
+it("discloses the upgrade count on demand and ignores an old site's reply", async () => {
+  const shown = row([entry("approval_upgrade_summary", { count: 1 }, null)], {
+    record_table: "site",
+    record_id: "s1",
+    code: null,
+    title: "Approvals",
+  });
+  const opened: NotificationView[] = [];
+  const pending: ((title: string) => void)[] = [];
+  const part = mount(Row as never, {
+    row: shown,
+    now: NOW,
+    timeZone: "America/Chicago",
+    onOpen: (link: NotificationView) => opened.push(link),
+    upgradeOrders: () =>
+      new Promise((resolve) =>
+        pending.push((title) =>
+          resolve({
+            ok: true,
+            value: {
+              count: 1,
+              next: null,
+              orders: [{ id: title, code: "WO-1", title }],
+            },
+          }),
+        ),
+      ),
+  });
+  const toggle = () =>
+    elements(part.tree()).find((e) => e.props.className === "notif-updates")
+      ?.props;
+  assert.equal(toggle()?.["aria-expanded"], false);
+  assert.equal(toggle()?.children[0], "1 work order");
+  assert.equal(pending.length, 0);
+  toggle()?.onClick();
+  assert.equal(toggle()?.["aria-expanded"], true);
+  const detail = one(part.tree(), "UpgradeOrders");
+  const list = mount(detail.type, detail.props);
+  list.tree();
+  list.update({
+    ...detail.props,
+    site: "s2",
+    row: { ...shown, site_id: "s2", id: "n2" },
+  });
+  list.tree();
+  pending[1]?.("Current");
+  pending[0]?.("Old");
+  await settle();
+  one(list.tree(), "button").props.onClick();
+  assert.deepEqual(
+    opened.map((link) => [link.site_id, link.id, link.record_id]),
+    [["s2", "n2", "Current"]],
+  );
+  toggle()?.onClick();
+  assert.equal(toggle()?.["aria-expanded"], false);
+});
+
 describe("an approval's row", () => {
   const drawn = (shown: NotificationView) => {
     const list = mount(NotificationList as never, {
@@ -538,4 +595,306 @@ describe("the push switch of what came of an approval", () => {
         [["delivery-approval_rejected-push", notes[0]?.props.id]],
       );
     });
+});
+
+describe("the open upgrade list", () => {
+  function disclosure(online = true, returnOrder?: string) {
+    const shown = row(
+      [entry("approval_upgrade_summary", { count: 28 }, null)],
+      {
+        record_table: "site",
+        record_id: "s1",
+        code: null,
+        title: "Approvals",
+      },
+    );
+    const pending: {
+      after: string | null;
+      automatic: boolean;
+      answer: (response: Response) => void;
+    }[] = [];
+    const api = createNotificationsApi(
+      async (input, init) =>
+        new Promise((answer) =>
+          pending.push({
+            after: new URL(String(input), "http://hum.test").searchParams.get(
+              "after",
+            ),
+            automatic:
+              new Headers(init?.headers).get(AUTOMATIC_READ_HEADER) === "1",
+            answer,
+          }),
+        ),
+    );
+    const props = {
+      row: shown,
+      now: NOW,
+      timeZone: "America/Chicago",
+      online,
+      check: "0",
+      returnOrder,
+      upgradeOrders: api.upgradeOrders,
+      refresh: mock.fn(),
+      onOpen() {},
+    };
+    const part = mount(Row as never, props);
+    const toggle = () =>
+      elements(part.tree()).find((e) => e.props.className === "notif-updates")
+        ?.props;
+    if (!returnOrder) toggle()?.onClick();
+    const detail = () => one(part.tree(), "UpgradeOrders");
+    const list = mount(detail().type, detail().props);
+    list.tree();
+    const update = (count: number, connected = true) => {
+      props.check = String(Number(props.check) + 1);
+      props.online = connected;
+      props.row = { ...shown, what: { ...shown.what, params: { count } } };
+      part.update(props);
+      list.update(detail().props);
+      list.tree();
+    };
+    const send = async (index: number, response: Response) => {
+      const request = pending[index];
+      assert.ok(request, `request ${index}`);
+      request.answer(response);
+      await settle();
+      list.tree();
+    };
+    const page = (index: number, ids: number[], version: string) => {
+      const start = ids.findIndex((n) => uuid(n) === pending[index]?.after) + 1;
+      const orders = ids
+        .slice(start, start + 25)
+        .map((n) => ({ id: uuid(n), code: `WO-${n}`, title: `Seal ${n}` }));
+      return send(
+        index,
+        Response.json(
+          {
+            count: ids.length,
+            orders,
+            next: start + 25 < ids.length ? orders.at(-1)?.id : null,
+          },
+          { headers: { "X-Hum-Orders-Version": version } },
+        ),
+      );
+    };
+    const links = () =>
+      elements(list.tree()).flatMap((e) => e.props["data-order"] ?? []);
+    const more = () => {
+      elements(list.tree())
+        .find((e) => e.props.className === "notif-text-btn")
+        ?.props.onClick();
+      list.tree();
+    };
+    return {
+      pending,
+      part,
+      toggle,
+      list,
+      update,
+      send,
+      page,
+      links,
+      more,
+      refresh: props.refresh,
+    };
+  }
+  const uuid = (n: number) =>
+    `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const ids = Array.from({ length: 28 }, (_, i) => i + 1);
+
+  it("reopens to a later page by identity, regardless of UUID order", async () => {
+    const at = disclosure(true, uuid(1));
+    assert.equal(at.toggle()?.["aria-expanded"], true);
+    const byRequest = [...ids].reverse();
+    await at.page(0, byRequest, "a");
+    assert.equal(at.pending[1]?.after, uuid(4));
+    await at.page(1, byRequest, "a");
+    assert.deepEqual(at.links(), byRequest.map(uuid));
+    at.toggle()?.onClick();
+    assert.equal(at.toggle()?.["aria-expanded"], false);
+  });
+
+  it("drops the returning page when access goes while seeking the link", async () => {
+    const at = disclosure(true, uuid(27));
+    await at.page(0, ids, "a");
+    at.update(27);
+    await at.send(2, Response.json({ error: "not_found" }, { status: 404 }));
+    await at.page(1, ids, "a");
+    assert.deepEqual(at.links(), []);
+    assert.equal(at.refresh.mock.callCount(), 1);
+  });
+
+  it("takes the detail count and matching sentence on open, including singular", async () => {
+    const at = disclosure();
+    await at.page(0, [2], "a");
+    assert.equal(at.toggle()?.children[0], "1 work order");
+    assert.equal(
+      one(at.part.tree(), "What").props.text,
+      "1 work order from before the upgrade waits for your approval.",
+    );
+    assert.deepEqual(at.links(), [uuid(2)]);
+    assert.equal(at.refresh.mock.callCount(), 0);
+  });
+
+  it("rebuilds a changed prefix even on an equal total and rechecks just once on an unchanged poll", async () => {
+    const at = disclosure();
+    await at.page(0, ids, "a");
+    at.more();
+    const swapped = [...ids.slice(1), 29];
+    await at.page(1, swapped, "b");
+    assert.deepEqual(at.links(), []);
+    assert.equal(at.pending[2]?.after, null);
+    await at.page(2, swapped, "b");
+    await at.page(3, swapped, "b");
+    assert.deepEqual(at.links(), swapped.map(uuid));
+    at.update(28);
+    assert.equal(at.pending[4]?.automatic, true);
+    await at.page(4, swapped, "b");
+    assert.equal(at.pending.length, 5);
+    at.update(25);
+    assert.deepEqual(at.links(), []);
+    await at.page(5, ids.slice(3), "c");
+    assert.deepEqual(at.links(), ids.slice(3).map(uuid));
+    assert.equal(at.toggle()?.["aria-expanded"], true);
+    assert.equal(at.refresh.mock.callCount(), 0);
+  });
+
+  it("retains page one on 500, retries the cursor and accepts several changes during paging", async () => {
+    const at = disclosure();
+    await at.page(0, ids, "a");
+    at.more();
+    await at.send(1, Response.json({ error: "not_found" }, { status: 500 }));
+    assert.deepEqual(at.links(), ids.slice(0, 25).map(uuid));
+    const failure = one(at.list.tree(), "TryAgain");
+    assert.ok(
+      elements(at.list.tree())
+        .filter((e) => e.type === "li")
+        .every((e) => !e.props.role),
+    );
+    failure.props.onClick();
+    at.list.tree();
+    assert.equal(at.pending[2]?.after, uuid(25));
+    await at.page(2, ids.slice(4), "b");
+    await at.page(3, ids.slice(4), "b");
+    assert.deepEqual(at.links(), ids.slice(4).map(uuid));
+    assert.equal(at.toggle()?.children[0], "24 work orders");
+    assert.equal(
+      one(at.part.tree(), "What").props.text,
+      "24 work orders from before the upgrade wait for your approval.",
+    );
+  });
+
+  it("waits offline, reloads on reconnect and ignores a late page after revocation", async () => {
+    const at = disclosure(false);
+    assert.equal(at.pending.length, 0);
+    assert.equal(one(at.list.tree(), "LoadFailed").props.offline, true);
+    at.update(28);
+    await at.page(0, ids, "a");
+    at.more();
+    at.update(28);
+    await at.send(2, Response.json({ error: "not_found" }, { status: 404 }));
+    await at.page(1, ids, "a");
+    assert.deepEqual(at.links(), []);
+    assert.equal(at.part.tree(), null);
+    assert.equal(at.refresh.mock.callCount(), 1);
+  });
+});
+
+it("consumes the return once, only for the same open Inbox and visit", async () => {
+  const shown = row([entry("approval_upgrade_summary", { count: 2 }, null)]);
+  const api = createNotificationsApi(async () =>
+    Response.json({ notifications: [shown], next: null }),
+  );
+  const props = {
+    api,
+    personId: "p",
+    siteId: "s1",
+    roles: "Planner",
+    enabled: true,
+    open: "panel" as string | null,
+    online: true,
+    onSignedOut() {},
+  };
+  const arrivals: string[] = [];
+  let inbox!: Notifications;
+  const drawn = mount((given) => {
+    inbox = useNotifications(given as never);
+    if (inbox.upgradeReturn && inbox.feed.load === "loaded")
+      arrivals.push(inbox.upgradeReturn.orderId);
+    return null;
+  }, props);
+  async function draw() {
+    await settle();
+    drawn.update(props);
+    drawn.tree();
+  }
+  await draw();
+  await draw();
+  inbox.reopenUpgrade(shown.id, "mine");
+  await draw();
+  await draw();
+  assert.deepEqual(arrivals, ["mine"]);
+  for (const change of [
+    { personId: "other" },
+    { siteId: "other" },
+    { roles: "Viewer" },
+    { open: null },
+  ]) {
+    inbox.reopenUpgrade(shown.id, "old");
+    drawn.update({ ...props, ...change });
+    drawn.tree();
+    await draw();
+    await draw();
+  }
+  assert.deepEqual(arrivals, ["mine"]);
+});
+
+it("rechecks open links on a failed background feed, without opening the feed, and clears on loss of access", async () => {
+  const shown = row([entry("approval_upgrade_summary", { count: 2 }, null)]);
+  let status = 200;
+  const reads: boolean[] = [];
+  const api = createNotificationsApi(async (input, init) => {
+    const url = new URL(String(input), "http://hum.test");
+    if (url.searchParams.get("filter") !== "all")
+      return Response.json({ notifications: [], next: null });
+    reads.push(url.searchParams.has("opened"));
+    if (status !== 200) {
+      assert.equal(new Headers(init?.headers).get(AUTOMATIC_READ_HEADER), "1");
+      return Response.json({ error: "no_inbox" }, { status });
+    }
+    return Response.json({ notifications: [shown], next: null });
+  });
+  const props = {
+    api,
+    personId: "p",
+    siteId: "s1",
+    enabled: true,
+    open: "page",
+    online: true,
+    onSignedOut() {},
+  };
+  let inbox!: Notifications;
+  const drawn = mount((given) => {
+    inbox = useNotifications(given as never);
+    return null;
+  }, props);
+  async function draw() {
+    await settle();
+    drawn.update(props);
+    drawn.tree();
+  }
+  await draw();
+  await draw();
+  const check = inbox.ordersCheck;
+  assert.equal(inbox.feed.rows.length, 1);
+  status = 503;
+  inbox.refreshAutomatically();
+  await draw();
+  assert.notEqual(inbox.ordersCheck, check);
+  assert.equal(inbox.feed.rows.length, 1);
+  status = 403;
+  inbox.refreshAutomatically();
+  await draw();
+  assert.equal(inbox.feed.rows.length, 0);
+  assert.deepEqual(reads, [true, false, false]);
 });

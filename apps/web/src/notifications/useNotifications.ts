@@ -30,6 +30,12 @@ export interface Notifications {
   unread: { count: number; more: boolean };
   waiting: WaitingCounts | null;
   feed: FeedState;
+  ordersCheck: string;
+  upgradeReturn?: { notificationId: string; orderId: string };
+  reopenUpgrade: (notificationId: string, orderId: string) => void;
+  roles: string;
+  refreshAutomatically: () => void;
+  upgradeOrders: NotificationsApi["upgradeOrders"] | undefined;
   /** The first load has taken longer than 300ms: show the skeleton. */
   skeleton: boolean;
   /** This device is connected: offline, a load error has no Try again. */
@@ -61,6 +67,8 @@ const noSnapshot = () => null;
  */
 export function useNotifications({
   api,
+  personId,
+  roles = "",
   siteId,
   enabled,
   open,
@@ -68,6 +76,8 @@ export function useNotifications({
   onSignedOut,
 }: {
   api: NotificationsApi | undefined;
+  personId: string;
+  roles?: string;
   /** The open site; a switch starts the counts and the feed again. */
   siteId: string;
   /** Whether this person has an inbox, as far as the session tells. */
@@ -91,7 +101,7 @@ export function useNotifications({
     });
     setInbox(made);
     return () => made.dispose();
-  }, [api, enabled]);
+  }, [api, enabled, personId]);
 
   // Another site's rows and counts never show here: clear them on a switch,
   // before the asks below go out for the new site.
@@ -155,7 +165,7 @@ export function useNotifications({
     return () => clearTimeout(timer);
   }, [waitingForFirst, online]);
 
-  const rows = view?.shown;
+  const rows = live ? view?.shown : undefined;
   const next = view?.next ?? null;
   const more = view?.more ?? "idle";
   const feed = useMemo<FeedState>(
@@ -167,12 +177,59 @@ export function useNotifications({
     (filter: NotificationFilter) => inbox?.setFilter(filter),
     [inbox],
   );
+  // One arrival, consumed as soon as the feed can mount the row. The order
+  // was just read, so it may have left the Unread filter.
+  const [arrival, setArrival] = useState<{
+    inbox: NotificationInbox;
+    siteId: string;
+    roles: string;
+    personId: string;
+    notificationId: string;
+    orderId: string;
+  } | null>(null);
+  const reopenUpgrade = (notificationId: string, orderId: string) => {
+    if (!live) return;
+    inbox.setFilter("all");
+    setArrival({ inbox, personId, siteId, roles, notificationId, orderId });
+  };
+  const upgradeReturn =
+    open &&
+    live &&
+    arrival?.inbox === inbox &&
+    arrival.personId === personId &&
+    arrival.siteId === siteId &&
+    arrival.roles === roles &&
+    filter === "all"
+      ? arrival
+      : undefined;
+  useEffect(() => {
+    if (!arrival) return;
+    if (upgradeReturn) {
+      if (load === "loading") return;
+      // A notice opened from Unread can be on a later page of All.
+      if (
+        load === "loaded" &&
+        next &&
+        more !== "failed" &&
+        !rows?.some((row) => row.id === arrival.notificationId)
+      ) {
+        if (more === "idle") void arrival.inbox.loadMore();
+        return;
+      }
+    }
+    setArrival(null);
+  }, [arrival, upgradeReturn, load, next, more, rows]);
+
   const retry = useCallback(() => {
     if (!inbox || !live) return;
     setRetrying(true);
     void inbox.refresh("feed");
     void inbox.refresh("counts");
   }, [inbox, live]);
+  // A detail read found the notice gone. No opened=1 or rejection receipt.
+  const refreshAutomatically = useCallback(() => {
+    if (live) void inbox.refresh(undefined, api?.automatic);
+  }, [live, inbox, api]);
   const loadMore = useCallback(() => {
     void inbox?.loadMore();
   }, [inbox]);
@@ -219,6 +276,12 @@ export function useNotifications({
     unread: view?.unread ?? noUnread,
     waiting: view?.waiting ?? null,
     feed,
+    roles,
+    upgradeReturn,
+    reopenUpgrade,
+    ordersCheck: `${view?.savedAt}:${view?.failures}`,
+    refreshAutomatically,
+    upgradeOrders: api?.upgradeOrders,
     skeleton,
     online,
     setFilter,

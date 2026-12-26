@@ -5803,6 +5803,12 @@ export const web = {
   "web.notifications.today": "Today",
   "web.notifications.earlier": "Earlier",
   "web.notifications.yesterday": "Yesterday",
+  "web.notifications.upgradeOrders": {
+    one: "{count} work order",
+    other: "{count} work orders",
+  },
+  "web.notifications.moreOrders": "Load more work orders",
+  "web.notifications.ordersFailed": "Couldn’t load work orders.",
   "web.notifications.updates": {
     one: "{count} update",
     other: "{count} updates",

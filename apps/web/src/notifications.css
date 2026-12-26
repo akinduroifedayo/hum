@@ -363,12 +363,37 @@
   text-align: left;
   cursor: pointer;
 }
+.notif-orders .notif-item-open {
+  padding: var(--space-unit);
+  flex-wrap: wrap;
+}
 .shell.is-narrow .notif-item-open {
   min-height: 44px;
 }
 .notif-item .notif-kind {
   width: 16px;
   height: 16px;
+}
+.notif-upgrade .notif-what {
+  display: block;
+}
+.notif-orders .notif-text-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.notif-orders button {
+  scroll-margin-block: var(--space-sm);
+}
+.notif-order-error {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.notif-order-title {
+  flex: 1 1 10em;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .notif-item-text {
   display: flex;
@@ -462,6 +487,7 @@
 }
 .notif-waiting-row:focus-visible,
 .notif-row-main:focus-visible,
+.notif-updates:focus-visible,
 .notif-item-open:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
