@@ -8,6 +8,7 @@ import {
 } from "./guests.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import { isRole, type Role, roles } from "./roles.ts";
+import { isDay } from "./schedule.ts";
 import { nameProblem } from "./sites.ts";
 
 /**
@@ -153,6 +154,51 @@ export function withPerson(view: PeopleView, person: PersonDetail): PeopleView {
         : row,
     ),
   };
+}
+
+/** Separate from login rows so old clients and account actions never see them. */
+export interface NotInvitedPerson {
+  id: string;
+  name: string;
+  initials: string;
+  email: string | null;
+  access: "not_invited";
+  import_number: number;
+  imported_at: string;
+}
+
+/** GET /api/people?site=…&include=not_invited. Older servers omit this section. */
+export function parseImportedPeople(value: unknown): NotInvitedPerson[] {
+  const rows = object(value, "people").not_invited;
+  if (rows === undefined) return [];
+  if (!Array.isArray(rows))
+    throw new SessionViewError("not_invited is not a list");
+  return rows.map((item, i) => {
+    const path = `not_invited[${i}]`;
+    const row = object(item, path);
+    const imported_at = str(row.imported_at, `${path}.imported_at`);
+    if (
+      !isDay(imported_at.slice(0, 10)) ||
+      !/^T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+        imported_at.slice(10),
+      ) ||
+      !Number.isFinite(Date.parse(imported_at)) ||
+      row.access !== "not_invited" ||
+      typeof row.import_number !== "number" ||
+      !Number.isSafeInteger(row.import_number) ||
+      row.import_number < 1
+    )
+      throw new SessionViewError(`${path} is not an imported person`);
+    return {
+      id: str(row.id, `${path}.id`),
+      name: str(row.name, `${path}.name`),
+      initials: str(row.initials, `${path}.initials`),
+      email: nullable(row.email, (e) => str(e, `${path}.email`)),
+      access: "not_invited",
+      import_number: row.import_number,
+      imported_at,
+    };
+  });
 }
 
 /** What `GET /api/people?site=` answers. */
@@ -545,6 +591,64 @@ function readRoles(value: unknown): Role[] | "bad_request" | "bad_role" {
   if (!value.every((r): r is string => typeof r === "string"))
     return "bad_request";
   return value.every(isRole) ? value : "bad_role";
+}
+
+/** The site in the path owns the import. site_id is where the Admin gives roles. */
+export interface InviteImportedRequest {
+  site_id: string;
+  roles: Role[];
+  /** The address the Admin saw, so a stale selection cannot invite a different address. */
+  people: { id: string; email: string | null }[];
+}
+
+export type ImportedInviteResult = { id: string } & (
+  | { status: "invited"; link: IssuedLink; emailing: Emailing | null }
+  | {
+      status:
+        | "already_invited"
+        | "missing_email"
+        | "changed"
+        | "not_found"
+        | "failed";
+    }
+);
+
+export function parseInviteImportedRequest(
+  body: unknown,
+): InviteImportedRequest | PeopleError {
+  const bad = { error: "bad_request" } as const;
+  if (
+    !isObject(body) ||
+    Object.keys(body).some(
+      (k) => !["site_id", "roles", "people"].includes(k),
+    ) ||
+    typeof body.site_id !== "string" ||
+    !UUID.test(body.site_id) ||
+    !Array.isArray(body.people) ||
+    !body.people.length
+  )
+    return bad;
+  const roles = readRoles(body.roles);
+  if (roles === "bad_request") return bad;
+  if (roles === "bad_role" || new Set(roles).size !== roles.length)
+    return { error: "invalid", field: "roles", problem: "bad_role" };
+  const people: InviteImportedRequest["people"] = [];
+  const seen = new Set<string>();
+  for (const row of body.people) {
+    if (
+      !isObject(row) ||
+      Object.keys(row).length !== 2 ||
+      typeof row.id !== "string" ||
+      !UUID.test(row.id) ||
+      (row.email !== null && (!isText(row.email) || emailProblem(row.email)))
+    )
+      return bad;
+    const id = row.id.toLowerCase();
+    if (seen.has(id)) return bad;
+    seen.add(id);
+    people.push({ id, email: row.email });
+  }
+  return { site_id: body.site_id.toLowerCase(), roles, people };
 }
 
 /**

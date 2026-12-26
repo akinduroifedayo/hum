@@ -49,6 +49,7 @@ import {
   editAtSite,
   endAccessIntro,
   type LinkStep,
+  type ListAccess,
   linkStep,
   openPersonPage,
   type PersonAction,
@@ -70,7 +71,7 @@ export function Avatar({
   size = "row",
 }: {
   initials: string;
-  access: PersonDetail["access"];
+  access: ListAccess;
   size?: "row" | "page";
 }) {
   return (
@@ -87,12 +88,13 @@ export function AccessPill({
   access,
   className,
 }: {
-  access: PersonDetail["access"];
+  access: ListAccess;
   className?: string;
 }) {
   const icon = {
     active: "check-circle",
     invited: "person-plus",
+    not_invited: "person-plus",
     ended: "lock",
   } as const;
   return (
