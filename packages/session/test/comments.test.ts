@@ -10,6 +10,7 @@ import {
   commentActivity,
   commentPhotoOf,
   commentProblem,
+  commentProgramLine,
   commentRowOf,
   commentThread,
   commentVersionRowOf,
@@ -18,6 +19,7 @@ import {
   mentionable,
   mentionSegments,
   moveCommentMentions,
+  programInText,
   requesterReach,
   seesCommentHistory,
   trimCommentDraft,
@@ -770,5 +772,53 @@ test("keeps selected mentions when editing around them and trimming a draft", ()
       shifted,
     ),
     [],
+  );
+});
+
+test("a program's comment is its own, and names who confirmed the words now shown (#1473)", () => {
+  const c = comment({
+    author_id: ALEX,
+    author_name: "Agent Plant Copilot",
+    program: { name: "Plant Copilot", kind: "agent" },
+  });
+  const post = version(c, {
+    confirmed: { by_name: "Dana Reyes", edited: true },
+  });
+  const edit = version(c, {
+    number: 2,
+    kind: "edit",
+    body: "Bearing noise, both ends",
+    made_at: at(5),
+  });
+  const shown = (versions: CommentVersionRow[]) => {
+    const [view] = commentThread({
+      comments: [c],
+      versions,
+      media: [],
+      viewer: dana,
+      now: T0,
+    });
+    assert.ok(view);
+    return view;
+  };
+  const first = shown([post]);
+  assert.equal(first.author.name, "Plant Copilot");
+  assert.equal(first.mayEdit, false);
+  assert.equal(first.mayWithdraw, false);
+  assert.equal(commentProgramLine(first), "Edited and confirmed by Dana Reyes");
+  assert.equal(commentProgramLine(shown([post, edit])), "Written under grant");
+  const gone = version(c, { number: 3, kind: "withdraw", body: null });
+  assert.equal(commentProgramLine(shown([post, edit, gone])), null);
+  const [person] = commentThread({
+    comments: [comment()],
+    versions: [],
+    media: [],
+    viewer: dana,
+    now: T0,
+  });
+  assert.equal(person?.program, undefined);
+  assert.equal(
+    programInText({ name: "Line Watch", kind: "integration" }),
+    "Integration Line Watch",
   );
 });

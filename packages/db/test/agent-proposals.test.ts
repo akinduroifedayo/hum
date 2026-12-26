@@ -427,4 +427,64 @@ describe("agent proposals in the database (#572)", () => {
       /agent_proposal_closed_as_check/,
     );
   });
+
+  it("keeps a program's comments on work orders, and an edit on its own comment there (#1473)", async () => {
+    const comment = (as: string, on: Record<string, unknown>) =>
+      withActor(pool, as, async (tx) => {
+        const id = randomUUID();
+        await createRecord(tx, "comment", {
+          id,
+          site_id: siteId,
+          to_requester: false,
+          ...on,
+        });
+        await createRecord(tx, "comment_version", {
+          id,
+          site_id: siteId,
+          comment_id: id,
+          number: 1,
+          kind: "post",
+          body: "Same fault as last week",
+          mentions: JSON.stringify([]),
+        });
+        return id;
+      });
+    await assert.rejects(
+      comment(bot, { asset_id: pumps[0] }),
+      /comment_needs_person/,
+    );
+    await assert.rejects(
+      comment(bot, { request_id: requests[0], to_requester: true }),
+      /comment_needs_person/,
+    );
+    await comment(planner, { asset_id: pumps[0] });
+    const own = await comment(bot, { work_order_id: order });
+    const words = {
+      proposed: JSON.stringify({ comment: "Same fault", mentions: [] }),
+    };
+    const edit = { kind: "comment_edit", ...words };
+    await propose({ kind: "comment", ...words });
+    const made = await propose({ ...edit, comment_id: own });
+    assert.equal(made.work_order_id, order);
+    for (const bad of [
+      { kind: "comment", ...words, comment_id: own },
+      { kind: "comment", ...words, work_order_id: null },
+      edit,
+      { comment_id: own },
+    ])
+      await assert.rejects(propose(bad), /agent_proposal_(comment|work_order)/);
+    for (const theirs of [
+      await comment(planner, { work_order_id: order }),
+      await comment(otherBot, { work_order_id: order }),
+    ])
+      await assert.rejects(
+        propose({ ...edit, comment_id: theirs }),
+        /comment_not_author/,
+      );
+    const again = await comment(bot, { work_order_id: order });
+    await assert.rejects(
+      update(made.id, { comment_id: again }),
+      /agent_proposal_fixed/,
+    );
+  });
 });

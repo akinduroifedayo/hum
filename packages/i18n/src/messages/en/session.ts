@@ -2294,6 +2294,11 @@ export const session = {
     other: "{count} people",
   },
   "session.comments.carriedFrom": "From request · {place}",
+  "session.comments.agentNamed": "Agent {name}",
+  "session.comments.integrationNamed": "Integration {name}",
+  "session.comments.confirmedBy": "Confirmed by {name}",
+  "session.comments.editedAndConfirmedBy": "Edited and confirmed by {name}",
+  "session.comments.underGrant": "Written under grant",
   "session.push.placeholder.title": "Hum",
   "session.push.placeholder.body": "New activity in Hum",
   "session.notifications.what.assignedToYou": "Assigned to you",
@@ -2540,7 +2545,10 @@ export const session = {
   "session.agentProposals.field.meter": "Meter",
   "session.agentProposals.field.newReading": "New reading",
   "session.agentProposals.field.readAt": "Read at",
+  "session.agentProposals.field.comment": "Comment",
   "session.agentProposals.newReadingOf": "New reading, {meter}",
+  "session.agentProposals.newComment": "New comment",
+  "session.agentProposals.editComment": "Edit a comment",
   "session.agentProposals.inList.title": "title",
   "session.agentProposals.inList.workType": "work type",
   "session.agentProposals.inList.subType": "sub-type",
@@ -2571,6 +2579,7 @@ export const session = {
   "session.agentProposals.inList.meter": "meter",
   "session.agentProposals.inList.newReading": "new reading",
   "session.agentProposals.inList.readAt": "time read",
+  "session.agentProposals.inList.comment": "comment",
   "session.agentProposals.stale.title": "changed the title",
   "session.agentProposals.stale.workType": "changed the work type",
   "session.agentProposals.stale.subType": "changed the sub-type",
@@ -2600,6 +2609,7 @@ export const session = {
   "session.agentProposals.stale.meter": "changed the meter",
   "session.agentProposals.stale.newReading": "recorded a newer reading",
   "session.agentProposals.stale.readAt": "changed the time it was read",
+  "session.agentProposals.stale.comment": "changed the comment",
   "session.agentProposals.stale.requesterReason":
     "changed the reason the requester sees",
   "session.agentProposals.role.requester": "a Requester",
@@ -2649,6 +2659,18 @@ export const session = {
     "{code} is Cancelled, so this can’t be confirmed. Nothing changed.",
   "session.agentProposals.closed.retired":
     "{code} is Retired, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.commentWithdrawn":
+    "The comment was withdrawn, so this edit can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.commentEditWindow":
+    "The 15 minutes to edit the comment ran out, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.returned.role_refused":
+    "{agent}’s proposal is waiting again. Your roles here changed, so nothing was saved.",
+  "session.agentProposals.returned.flag_changed":
+    "{agent}’s proposal is waiting again. The reading’s check changed, so nothing was saved.",
+  "session.agentProposals.returned.mention_refused":
+    "{agent}’s comment is waiting again. Someone it mentions can no longer read {code}, so nothing was posted.",
+  "session.agentProposals.returned.not_saved":
+    "{agent}’s proposal is waiting again. Hum couldn’t save it, so nothing changed.",
   "session.agentProposals.closed.requestDecided":
     "This request was already decided by {name}.",
   "session.agentProposals.requestDecided.approved":
@@ -2713,6 +2735,7 @@ export const session = {
   "session.agents.endAccess.manyPrograms":
     "{count} agents and integrations that act for {name} stop working too, until access is restored.",
   "session.agentGrants.readings": "Record meter readings",
+  "session.agentGrants.comments": "Comment on work orders",
   "session.agentGrants.approveDocument": "Approve a document",
   "session.agentGrants.refused.never":
     "A person always does this, so it can’t be granted.",
@@ -2744,6 +2767,8 @@ export const session = {
     other: "{count} more {role} can do · not yet for integrations",
   },
   "session.agentGrants.neverLine": "A person always does this",
+  "session.agentGrants.neverLineExceptWorkOrders":
+    "A person always does this, except on a work order, which has its own grant above.",
   "session.agentGrants.never": "Can’t be granted",
   "session.agentGrants.noSite":
     "You’re not Admin at any of {agent}’s sites, so you can’t change its grants.",
@@ -2764,6 +2789,10 @@ export const session = {
     "Merges and rejects directly. Approving a request is still a proposal.",
   "session.agentGrants.on.readings":
     "Records them directly. A reading that looks wrong is still flagged for a person.",
+  "session.agentGrants.on.comments":
+    "Posts directly, marked as written by {agent}. People it mentions are told.",
+  "session.agentGrants.toast.comments":
+    "{agent} now comments on work orders directly at {site}.",
   "session.agentGrants.toast.readings":
     "{agent} now records meter readings directly at {site}.",
   "session.agentGrants.toast.plan":

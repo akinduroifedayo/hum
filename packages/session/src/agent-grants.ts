@@ -22,13 +22,14 @@ import {
 /**
  * Direct-write grants and read-only for outside agents (#573; AI rules 4, 6
  * and 7, Foundation rule 10), shared by the server, the web app and the
- * phone. A grant is one Role table row at one site, given by an Admin of that
- * site, and works only while the agent's role there holds the row. Parsers
+ * phone. A grant is one Role table row at one site, or part of one
+ * (`grantNeeds`), given by an Admin of that site, and works only while the
+ * agent's role there holds the row. Parsers
  * here run at the client boundary, except `parseAgentGrantRequest` and
  * `parseAgentReadOnlyRequest`, which the server runs.
  */
 
-/** The rows an agent or integration can write directly. */
+/** What an agent or integration can write directly. */
 export const GRANT_ACTIONS = [
   "planWorkOrders",
   "editWorkOrders",
@@ -36,8 +37,18 @@ export const GRANT_ACTIONS = [
   "editAssetsAndLocations",
   "triageRequests",
   "recordMeterReading",
-] as const satisfies readonly Action[];
+  "commentOnWorkOrders",
+] as const;
 export type GrantAction = (typeof GRANT_ACTIONS)[number];
+
+/**
+ * The Role table row a grant's writes need. Commenting on work orders is the
+ * one part of `commentOnRecords` that can be granted (#1473); the row itself
+ * never is.
+ */
+export function grantNeeds(grant: GrantAction): Action {
+  return grant === "commentOnWorkOrders" ? "commentOnRecords" : grant;
+}
 
 function isGrantAction(value: unknown): value is GrantAction {
   return (GRANT_ACTIONS as readonly unknown[]).includes(value);
@@ -45,7 +56,7 @@ function isGrantAction(value: unknown): value is GrantAction {
 
 /** Display-only: backed by the document guard, not a Role table row. */
 export const APPROVE_DOCUMENT = "approveDocument" as const;
-export type AgentListAction = Action | typeof APPROVE_DOCUMENT;
+export type AgentListAction = Action | GrantAction | typeof APPROVE_DOCUMENT;
 
 /**
  * `grant`: has a switch. `never`: a person always does it (WO rule 2, AI rule
@@ -64,13 +75,16 @@ const NEVER_ROWS = [
   "markPartsKittedCheck",
 ] as const satisfies readonly Action[];
 
-const KINDS: Partial<Record<Action, Exclude<AgentRowKind, "not_yet">>> = {
+const KINDS: Partial<
+  Record<Action | GrantAction, Exclude<AgentRowKind, "not_yet">>
+> = {
   planWorkOrders: "grant",
   editWorkOrders: "grant",
   overridePriority: "grant",
   editAssetsAndLocations: "grant",
   triageRequests: "grant",
   recordMeterReading: "grant",
+  commentOnWorkOrders: "grant",
   approveSafetyProcedure: "never",
   commentOnRecords: "never",
   messageRequester: "never",
@@ -92,6 +106,7 @@ export function agentRowKind(action: AgentListAction): AgentRowKind {
 export function isAgentListAction(value: unknown): value is AgentListAction {
   return (
     value === APPROVE_DOCUMENT ||
+    isGrantAction(value) ||
     (typeof value === "string" && Object.hasOwn(permissions, value))
   );
 }
@@ -103,6 +118,7 @@ const GRANT_GROUPS: Record<GrantAction, GrantGroup> = {
   planWorkOrders: "work_orders",
   editWorkOrders: "work_orders",
   overridePriority: "work_orders",
+  commentOnWorkOrders: "work_orders",
   triageRequests: "requests",
   editAssetsAndLocations: "assets",
   recordMeterReading: "assets",
@@ -157,6 +173,8 @@ export function agentRowLabel(action: AgentListAction): string {
   if (action === APPROVE_DOCUMENT)
     return t("session.agentGrants.approveDocument");
   if (action === "recordMeterReading") return t("session.agentGrants.readings");
+  if (action === "commentOnWorkOrders")
+    return t("session.agentGrants.comments");
   return permissions[action].specLabel;
 }
 
@@ -167,7 +185,9 @@ export function agentGrantList(held: AgentHeldRoles): AgentGrantList {
   });
   const all = held.company ? [...held.site, held.company] : held.site;
   return {
-    grants: GRANT_ACTIONS.filter((a) => agentHolds(held, a)).map(row),
+    grants: GRANT_ACTIONS.filter((a) => agentHolds(held, grantNeeds(a))).map(
+      row,
+    ),
     not_yet: (Object.keys(permissions) as Action[])
       .filter((a) => agentRowKind(a) === "not_yet" && agentHolds(held, a))
       .map(row),
@@ -454,6 +474,8 @@ export interface AgentWritten {
   under_grants: GrantAction[];
   /** The reading a meter reading call saved on the record, and its flag (#1472). */
   reading?: { id: string; meter_id: string; flag: MeterFlag | null };
+  /** The comment a comment, edit or withdrawal call wrote on the work order (#1473). */
+  comment?: { id: string; withdrawn: boolean };
 }
 
 export interface AgentWrittenAnswer {
@@ -490,6 +512,9 @@ export function parseAgentWrittenAnswer(value: unknown): AgentWrittenAnswer {
       ...(body.reading === undefined
         ? {}
         : { reading: writtenReading(body.reading, "written.reading") }),
+      ...(body.comment === undefined
+        ? {}
+        : { comment: writtenComment(body.comment, "written.comment") }),
     },
   };
 }
@@ -513,6 +538,17 @@ function writtenReading(
         throw new SessionViewError(`${path}.flag is not a meter flag`);
       return flag as MeterFlag;
     }),
+  };
+}
+
+function writtenComment(
+  value: unknown,
+  path: string,
+): NonNullable<AgentWritten["comment"]> {
+  const body = object(value, path);
+  return {
+    id: str(body.id, `${path}.id`),
+    withdrawn: bool(body.withdrawn, `${path}.withdrawn`),
   };
 }
 
@@ -540,6 +576,9 @@ export const agentGrantCopy = perLanguage(
           ? t("session.agentGrants.notYetIntegration")
           : t("session.agentGrants.notYet"),
       neverLine: t("session.agentGrants.neverLine"),
+      neverLineExceptWorkOrders: t(
+        "session.agentGrants.neverLineExceptWorkOrders",
+      ),
       never: t("session.agentGrants.never"),
       noSite: (agent: string) => t("session.agentGrants.noSite", { agent }),
       readOnly: t("session.agentGrants.readOnly"),
@@ -554,11 +593,13 @@ export const agentGrantCopy = perLanguage(
 /**
  * A switched-on row's sub-line. The override row names who gave it: the
  * reader (`your name`) or the Admin. `date` is already formatted (`2 Dec`).
+ * The comments row names the program its comments are marked with.
  */
 export function agentGrantOnLine(
   action: GrantAction,
   grant: Pick<AgentGrant, "given_by_name" | "given_by_you">,
   date: string,
+  agent: string,
 ): string {
   switch (action) {
     case "planWorkOrders":
@@ -578,6 +619,8 @@ export function agentGrantOnLine(
       return t("session.agentGrants.on.triage");
     case "recordMeterReading":
       return t("session.agentGrants.on.readings");
+    case "commentOnWorkOrders":
+      return t("session.agentGrants.on.comments", { agent });
   }
 }
 
@@ -615,6 +658,8 @@ export function agentGrantToast(
       return t("session.agentGrants.toast.triage", { agent, site });
     case "recordMeterReading":
       return t("session.agentGrants.toast.readings", { agent, site });
+    case "commentOnWorkOrders":
+      return t("session.agentGrants.toast.comments", { agent, site });
     default:
       return t("session.agentGrants.toast.on", { agent, row, site });
   }

@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import type { AgentKind } from "./agents.ts";
 import { roleName } from "./code-words.ts";
 import { viewerMay } from "./guests.ts";
 import { type Media, mayPlayRecording, mediaMissingOf } from "./media.ts";
@@ -67,6 +68,25 @@ export interface CommentMention {
   at: number;
 }
 
+/** The agent or integration that wrote a comment (#1473, rule 10). */
+export interface CommentProgram {
+  name: string;
+  kind: AgentKind;
+}
+
+/** A program in plain text, where no badge can mark it: `Agent Plant Copilot`. */
+export function programInText({ name, kind }: CommentProgram): string {
+  return kind === "integration"
+    ? t("session.comments.integrationNamed", { name })
+    : t("session.comments.agentNamed", { name });
+}
+
+/** Who confirmed a program's words, and whether they edited them first. */
+export interface CommentConfirmed {
+  by_name: string;
+  edited: boolean;
+}
+
 /** A `comment` row, from a pull, the REST thread or the device's queue. */
 export interface CommentRow {
   id: string;
@@ -76,7 +96,10 @@ export interface CommentRow {
   to_requester: boolean;
   /** `created_by`: the author's person id. Empty on a comment still on the device. */
   author_id: string;
+  /** A program's reads `Agent Plant Copilot`, for a client from before `program`. */
   author_name: string;
+  /** Set when an agent or integration wrote it. */
+  program?: CommentProgram;
   /** The role the author acted in then; null for a guest, or when not yet known. */
   author_role: Role | null;
   /** When it was made, by the device's clock (never later than `created_at`). */
@@ -106,6 +129,8 @@ export interface CommentVersionRow {
   mentions: CommentMention[];
   author_id: string;
   author_name: string;
+  /** Who confirmed these words, when a person did; a program's others were written under a grant. */
+  confirmed?: CommentConfirmed;
   made_at: string;
   made_offline: boolean;
   created_at: string | null;
@@ -211,6 +236,20 @@ export function commentPhotoOf(row: unknown): CommentPhoto | null {
   };
 }
 
+export function commentProgramOf(value: unknown): CommentProgram | null {
+  return isObject(value) &&
+    typeof value.name === "string" &&
+    (value.kind === "agent" || value.kind === "integration")
+    ? { name: value.name, kind: value.kind }
+    : null;
+}
+
+function confirmedOf(value: unknown): CommentConfirmed | null {
+  return isObject(value) && typeof value.by_name === "string"
+    ? { by_name: value.by_name, edited: value.edited === true }
+    : null;
+}
+
 /** A comment from a row; null when malformed. */
 export function commentRowOf(row: unknown): CommentRow | null {
   if (!isObject(row)) return null;
@@ -218,6 +257,7 @@ export function commentRowOf(row: unknown): CommentRow | null {
   const made = timeOf(row.made_at);
   const mentions = commentMentionsOf(row.mentions);
   const role = text(row.author_role);
+  const program = commentProgramOf(row.program);
   if (
     !isId(row.id) ||
     typeof row.site_id !== "string" ||
@@ -233,6 +273,7 @@ export function commentRowOf(row: unknown): CommentRow | null {
     to_requester: row.to_requester === true,
     author_id: text(row.created_by) ?? "",
     author_name: text(row.author_name) ?? "",
+    ...(program ? { program } : {}),
     author_role: role !== null && isRole(role) ? role : null,
     made_at: made,
     made_offline: row.made_offline === true,
@@ -252,6 +293,7 @@ export function commentVersionRowOf(row: unknown): CommentVersionRow | null {
   const made = timeOf(row.made_at);
   const mentions = commentMentionsOf(row.mentions);
   const body = text(row.body);
+  const confirmed = confirmedOf(row.confirmed);
   if (
     !isId(row.id) ||
     typeof row.site_id !== "string" ||
@@ -272,6 +314,7 @@ export function commentVersionRowOf(row: unknown): CommentVersionRow | null {
     mentions,
     author_id: text(row.created_by) ?? "",
     author_name: text(row.author_name) ?? "",
+    ...(confirmed ? { confirmed } : {}),
     made_at: made,
     made_offline: row.made_offline === true,
     created_at: timeOf(row.created_at),
@@ -514,6 +557,11 @@ export interface CommentView {
   record: CommentRecordRef;
   /** The role then; null for a guest (shown as Guest) or before Hum stamps it. */
   author: { id: string; name: string; role: Role | null };
+  /**
+   * Set when an agent or integration wrote it, never shown as a person's:
+   * its kind, and who confirmed the words now shown (null: under a grant).
+   */
+  program?: { kind: AgentKind; confirmed: CommentConfirmed | null };
   /** By the device's clock: the thread's order (rule 5). */
   madeAt: string;
   /** When it reached Hum; null while only on this device. */
@@ -612,7 +660,10 @@ export function commentThread(input: {
     const withdrawn =
       current.kind === "withdraw"
         ? {
-            name: current.author_name || (local ? viewer.name : c.author_name),
+            name:
+              c.program?.name ||
+              current.author_name ||
+              (local ? viewer.name : c.author_name),
             at: current.made_at,
           }
         : null;
@@ -637,9 +688,19 @@ export function commentThread(input: {
       record: c.record,
       author: {
         id: authorId,
-        name: local ? c.author_name || viewer.name : c.author_name,
+        name:
+          c.program?.name ??
+          (local ? c.author_name || viewer.name : c.author_name),
         role: c.author_role,
       },
+      ...(c.program
+        ? {
+            program: {
+              kind: c.program.kind,
+              confirmed: current.confirmed ?? null,
+            },
+          }
+        : {}),
       madeAt: c.made_at,
       reachedAt: c.created_at,
       madeOffline: c.made_offline,
@@ -672,6 +733,21 @@ export function commentThread(input: {
     });
   }
   return views.sort(newestFirst);
+}
+
+/**
+ * What a program's comment ends with: `Confirmed by Priya Nair`, or
+ * `Written under grant`. Null for a person's, and once withdrawn.
+ */
+export function commentProgramLine(
+  view: Pick<CommentView, "program" | "withdrawn">,
+): string | null {
+  if (!view.program || view.withdrawn) return null;
+  const { confirmed } = view.program;
+  if (!confirmed) return t("session.comments.underGrant");
+  return confirmed.edited
+    ? t("session.comments.editedAndConfirmedBy", { name: confirmed.by_name })
+    : t("session.comments.confirmedBy", { name: confirmed.by_name });
 }
 
 /** A piece of a body: plain text, or a mention to show bold (`@Dana Reyes`). */

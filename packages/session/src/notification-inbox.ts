@@ -1,3 +1,4 @@
+import { type CommentProgram, commentProgramOf } from "./comments.ts";
 import {
   isNotificationKind,
   MENTION_KINDS,
@@ -33,6 +34,8 @@ export interface NotificationWhat {
 export interface NotificationActor {
   name: string;
   role: string | null;
+  /** Set on a comment an agent or integration wrote (#1473); `name` then says which too. */
+  program?: CommentProgram;
 }
 
 export interface NotificationEntry {
@@ -143,7 +146,12 @@ function whatOf(v: unknown): NotificationWhat | null {
 function actorOf(v: unknown): NotificationActor | null {
   if (v === null || v === undefined) return null;
   const a = object(v);
-  return { name: text(a.name), role: textOrNull(a.role) };
+  const program = commentProgramOf(a.program);
+  return {
+    name: text(a.name),
+    role: textOrNull(a.role),
+    ...(program ? { program } : {}),
+  };
 }
 
 function entryOf(v: unknown): NotificationEntry | null {

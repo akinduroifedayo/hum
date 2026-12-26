@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type AgentProposalView,
+  agentWrites,
   closedLine,
   confirmedState,
   keyOffLine,
@@ -13,8 +14,11 @@ import {
   parseRejectRequest,
   proposalActions,
   proposalOutcome,
+  readsGrant,
+  readsProposalKind,
   rolesThatConfirm,
   SessionViewError,
+  undoneLine,
   waitsForLine,
   whatChanges,
 } from "../src/index.ts";
@@ -324,5 +328,108 @@ describe("a proposal from an agent whose person's access ended (#1008)", () => {
       ),
       "Plant Copilot’s keys are off because Lena Okafor’s access ended 12 Jan. This proposal came before.",
     );
+  });
+});
+
+describe("a program's comment on a work order (#1473)", () => {
+  const value = (v: string) => ({ value: v, names: [] });
+  const dana = {
+    kind: "person",
+    id: "4e5f6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b",
+    label: "Dana Reyes",
+    at: 4,
+  } as const;
+  const comment = view({
+    kind: "comment_edit",
+    rows: [
+      {
+        field: "comment",
+        base: value("Ask someone"),
+        now: value("Ask someone"),
+        proposed: value("Ask @Dana Reyes"),
+        changed_since: null,
+        saved: null,
+        outcome: null,
+      },
+    ],
+    seen: { comment: 1 },
+    comment: {
+      mentions: [dana],
+      now_mentions: [],
+      tells: ["Dana Reyes"],
+      confirm_until: "2027-01-11T08:35:00.000Z",
+    },
+  });
+
+  it("reads one back whole, and refuses one with its comment part broken", () => {
+    const sent = JSON.parse(JSON.stringify(comment));
+    const read = parseAgentProposalView(sent);
+    assert.deepEqual([read.kind, read.rows], [comment.kind, comment.rows]);
+    assert.deepEqual(read.comment, comment.comment);
+    assert.throws(
+      () =>
+        parseAgentProposalView({
+          ...sent,
+          comment: { ...sent.comment, tells: "Dana" },
+        }),
+      SessionViewError,
+    );
+  });
+
+  it("is a kind of its own, that an older client has to say it reads", () => {
+    assert.ok(
+      agentWrites.includes("comment") && agentWrites.includes("comment_edit"),
+    );
+    assert.equal(readsProposalKind(["meter_reading"], "comment"), false);
+    assert.equal(readsGrant(["meter_reading"], "commentOnWorkOrders"), false);
+    assert.equal(
+      readsGrant(["comment", "comment_edit"], "commentOnWorkOrders"),
+      true,
+    );
+    assert.equal(readsGrant([], "planWorkOrders"), true);
+  });
+
+  it("needs only a role that may comment, and says what it is in the queue", () => {
+    assert.deepEqual(proposalActions("comment", ["comment"]), [
+      "commentOnRecords",
+    ]);
+    assert.equal(
+      rolesThatConfirm(proposalActions("comment", ["comment"])).includes(
+        "Viewer",
+      ),
+      false,
+    );
+    assert.equal(whatChanges(["comment"], "comment"), "New comment");
+    assert.equal(whatChanges(["comment"], "comment_edit"), "Edit a comment");
+  });
+
+  it("takes the mentions with a confirmer's words, never without", () => {
+    const read = parseConfirmRequest({
+      seen: {},
+      edits: { comment: "Ask @Dana Reyes" },
+      mentions: [dana],
+    });
+    assert.deepEqual(read, {
+      seen: {},
+      edits: { comment: "Ask @Dana Reyes" },
+      mentions: [dana],
+    });
+  });
+
+  it("says why it came back or closed, and nothing once it is posted", () => {
+    assert.equal(undoneLine(comment), null);
+    assert.match(
+      undoneLine({ ...comment, returned_as: "role_refused" }) ?? "",
+      /Your roles here changed/,
+    );
+    assert.match(
+      undoneLine({
+        ...comment,
+        state: "closed",
+        closed_as: "comment_edit_window",
+      }) ?? "",
+      /15 minutes/,
+    );
+    assert.equal(undoneLine({ ...comment, state: "confirmed" }), null);
   });
 });
