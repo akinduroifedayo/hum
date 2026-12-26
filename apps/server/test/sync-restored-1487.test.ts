@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
-import type { Change, PullPage } from "@hum/sync";
+import type {
+  Change,
+  PullPage,
+  PullResponse,
+  PushResponse,
+  Receipt,
+} from "@hum/sync";
 import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
 import {
   PASSWORD,
@@ -30,31 +36,34 @@ const tokens = {} as Record<Person, string>;
 /** What each person downloaded before the restore, and their cursor then. */
 const original = {} as Record<Person, { rows: string[]; cursors: Cursors }>;
 
-// biome-ignore lint/suspicious/noExplicitAny: answers of several routes
-type Answer = any;
-
-async function call(
+async function call<Answer>(
   token: string,
   path: string,
   body: unknown,
-): Promise<{ status: number; body: Answer }> {
+  expected: number,
+): Promise<Answer> {
   const res = await h.app.request(`http://hum.test${path}`, {
     method: "POST",
     headers: { ...h.bearer(token), "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return { status: res.status, body: await res.json() };
+  const text = await res.text();
+  assert.equal(res.status, expected, text);
+  return JSON.parse(text) as Answer;
 }
 
 async function pull(who: Person, from: Cursors): Promise<PullPage> {
-  const { status, body } = await call(tokens[who], "/api/sync/pull", {
-    cursors: from,
-  });
-  assert.equal(status, 200, JSON.stringify(body));
-  return body.pages.find((p: PullPage) => p.site_id === site);
+  const { pages } = await call<PullResponse>(
+    tokens[who],
+    "/api/sync/pull",
+    { cursors: from },
+    200,
+  );
+  const page = pages.find((p) => p.site_id === site);
+  assert.ok(page);
+  return page;
 }
 
-/** Pulls until the site has no more pages. */
 async function download(who: Person, from: Cursors = {}) {
   const pages: PullPage[] = [];
   let at = from;
@@ -89,19 +98,27 @@ const ids = (rows: PullPage["rows"]) =>
 
 const names = (rows: PullPage["rows"]) => rows.map(({ row }) => row.name);
 
-async function push(who: Person, change: Partial<Change>) {
-  const { body } = await call(tokens[who], "/api/sync/push", {
-    changes: [
-      {
-        change_id: randomUUID(),
-        made_at: new Date().toISOString(),
-        site_id: site,
-        base: {},
-        ...change,
-      },
-    ],
-  });
-  return body.receipts[0];
+async function push(
+  who: Person,
+  change: Partial<Change>,
+): Promise<Receipt | undefined> {
+  const { receipts } = await call<PushResponse>(
+    tokens[who],
+    "/api/sync/push",
+    {
+      changes: [
+        {
+          change_id: randomUUID(),
+          made_at: new Date().toISOString(),
+          site_id: site,
+          base: {},
+          ...change,
+        },
+      ],
+    },
+    200,
+  );
+  return receipts[0];
 }
 
 /** Leaves the database as a restore into a new cluster does. */
@@ -155,29 +172,41 @@ before(async () => {
     packer = asset.id;
   });
 
-  const invited = await call(tokens.Planner, `/api/sites/${site}/guests`, {
-    name: "Kai Brandt",
-    email: "kai.brandt@northside.example",
-    ends_on: "2099-12-31",
-  });
-  assert.equal(invited.status, 201, JSON.stringify(invited.body));
-  const joined = await call("", `/api/links/${invited.body.link.token}`, {
-    password: PASSWORD,
-    client: "phone",
-    device_id: randomUUID(),
-  });
-  tokens.Guest = joined.body.token;
-  const order = await call(tokens.Planner, `/api/sites/${site}/work-orders`, {
-    asset_id: packer,
-    location_id: null,
-    title: "Realign conveyor drive",
-    work_type: "corrective",
-    urgency: "normal",
-  });
-  assert.equal(order.status, 201, JSON.stringify(order.body));
+  const invited = await call<{
+    guest: { id: string };
+    link: { token: string };
+  }>(
+    tokens.Planner,
+    `/api/sites/${site}/guests`,
+    {
+      name: "Kai Brandt",
+      email: "kai.brandt@northside.example",
+      ends_on: "2099-12-31",
+    },
+    201,
+  );
+  const joined = await call<{ token: string }>(
+    "",
+    `/api/links/${invited.link.token}`,
+    { password: PASSWORD, client: "phone", device_id: randomUUID() },
+    200,
+  );
+  tokens.Guest = joined.token;
+  const order = await call<{ work_order: { id: string } }>(
+    tokens.Planner,
+    `/api/sites/${site}/work-orders`,
+    {
+      asset_id: packer,
+      location_id: null,
+      title: "Realign conveyor drive",
+      work_type: "corrective",
+      urgency: "normal",
+    },
+    201,
+  );
   await withActor(h.pool, h.admin, (tx) =>
-    updateRecord(tx, "work_order", order.body.work_order.id, {
-      assignee_ids: JSON.stringify([invited.body.guest.id]),
+    updateRecord(tx, "work_order", order.work_order.id, {
+      assignee_ids: JSON.stringify([invited.guest.id]),
     }),
   );
 
@@ -190,13 +219,13 @@ before(async () => {
     fields: { name: "Bay One" },
     base: { name: 0 },
   });
-  assert.equal(edit.outcome, "refused", JSON.stringify(edit));
+  assert.equal(edit?.outcome, "refused", JSON.stringify(edit));
   const discarded = await push("Technician", {
     ...refused,
     op: "discard",
     fields: { change_id: changeId },
   });
-  assert.equal(discarded.outcome, "applied", JSON.stringify(discarded));
+  assert.equal(discarded?.outcome, "applied", JSON.stringify(discarded));
 
   for (const who of PEOPLE) {
     const { rows, cursors } = await download(who);
@@ -209,11 +238,13 @@ after(() => h.close());
 describe("phones after a restore into a new cluster (#1487)", () => {
   for (const who of PEOPLE)
     it(`${who}: the old cursor is refused, one download sends everything, later pulls send nothing`, async () => {
-      const stale = await call(tokens[who], "/api/sync/pull", {
-        cursors: original[who].cursors,
-      });
-      assert.equal(stale.status, 400);
-      assert.deepEqual(stale.body, { error: "cursor_refused", sites: [site] });
+      const stale = await call<{ error: string; sites: string[] }>(
+        tokens[who],
+        "/api/sync/pull",
+        { cursors: original[who].cursors },
+        400,
+      );
+      assert.deepEqual(stale, { error: "cursor_refused", sites: [site] });
 
       const first = await download(who);
       assert.ok(first.rows.length > 0);
