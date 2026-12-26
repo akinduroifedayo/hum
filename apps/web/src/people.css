@@ -1226,6 +1226,15 @@
 .agent-grants .person-section-head {
   align-items: center;
 }
+.agent-grant-group {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  font-weight: 600;
+}
 .agent-not-yet > summary {
   padding: var(--space-md) 0;
   color: var(--text-secondary);

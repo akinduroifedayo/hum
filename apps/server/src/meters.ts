@@ -3,15 +3,21 @@ import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type Action,
   type LateReason,
+  type LaterWrite,
   type MeterCheck,
+  type MeterFlag,
   type MeterPmPlan,
   meterCheck,
   type PmAssetState,
   pmShownState,
+  type ReadingProgram,
+  type ReadingSource,
+  type Role,
   recentConfirmed,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
+import { asSystem } from "./close-out.ts";
 import { emitEvent } from "./events.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { lockMeterForPms, lockPmOrdersOnMeter, settleMeterPms } from "./pms.ts";
@@ -46,16 +52,35 @@ const invalid = { error: "meter_input_invalid" } as const;
 const denied = { error: "role_refused" } as const;
 const missing = { error: "not_found" } as const;
 
-type Source = "typed" | "scanned" | "route_checkpoint" | "sensor";
 interface RecordReading {
   kind: "record";
   id: string;
   meter_id: string;
   work_order_id: string | null;
-  source: Source;
+  source: ReadingSource;
   value: number;
   recorded_at: Date;
 }
+
+/** The value and time an agent or integration sends (#1472). Hum sets the source and the author. */
+export function parseProgramReading(
+  meterId: string,
+  fields: Record<string, unknown>,
+): Pick<RecordReading, "meter_id" | "value" | "recorded_at"> | null {
+  const { value, recorded_at, ...rest } = fields;
+  const at = date(recorded_at);
+  if (!id(meterId) || !number(value) || !at || Object.keys(rest).length > 0)
+    return null;
+  return { meter_id: meterId.toLowerCase(), value, recorded_at: at };
+}
+
+/** The agent or integration whose reading a person confirmed (#1472). */
+export interface ReadingAuthor {
+  id: string;
+  role: Role;
+  company: boolean;
+}
+
 export function parseMeterReading(
   readingId: unknown,
   fields: unknown,
@@ -153,7 +178,12 @@ async function lockMeter(
   return rows[0];
 }
 
-/** Only the ended-session intake calls the held path, after validating the token and change generation. */
+/**
+ * Only the ended-session intake calls the held path, after validating the
+ * token and change generation. With an `author`, `tx.actor` is the person
+ * confirming a program's proposal: their role is the one checked, and the
+ * reading and all it causes are the program's.
+ */
 export async function recordMeterReading(
   tx: ActorTx,
   site: string,
@@ -161,7 +191,11 @@ export async function recordMeterReading(
   heldForReview = false,
   assetId?: string,
   now = new Date(),
-) {
+  author?: ReadingAuthor,
+): Promise<
+  | { id: string; created: boolean; flag: MeterFlag | null }
+  | { error: "role_refused" | "not_found" | "id_taken" }
+> {
   let input = given;
   // A counted reading can move a PM work order: those orders before the meter.
   if (!heldForReview) await lockPmOrdersOnMeter(tx, site, given.meter_id);
@@ -216,26 +250,57 @@ export async function recordMeterReading(
     (assetId && assetId !== meter.asset_id)
   )
     return missing;
-  await actAs(tx, held, "recordMeterReading", {
-    siteId: site,
-    madeAt: input.recorded_at,
-  });
+  if (!author)
+    await actAs(tx, held, "recordMeterReading", {
+      siteId: site,
+      madeAt: input.recorded_at,
+    });
   const history = await readMeterHistory(tx.client, meter, input.recorded_at);
   const previous = history.readings.find((r) => r.id === input.id);
   if (previous) {
     if (
-      previous.created_by !== tx.actor ||
+      previous.created_by !== (author?.id ?? tx.actor) ||
       previous.work_order_id !== input.work_order_id ||
       previous.source !== input.source ||
       previous.value !== input.value ||
       +previous.recorded_at !== +input.recorded_at
     )
       return { error: "id_taken" } as const;
-    return { id: input.id, created: false } as const;
+    return { id: input.id, created: false, flag: previous.flag };
   }
   const check = heldForReview
     ? null
     : meterCheck(meter, history.confirmed, input.value, input.recorded_at);
+  const flag = check?.flag ?? null;
+  const save = async (by: ActorTx) => {
+    const saved = await insertReading(by, site, meter, input, {
+      check,
+      held: heldForReview,
+    });
+    if (saved && !flag && !heldForReview)
+      await settleMeterPms(by, site, meter.id, now);
+    return saved;
+  };
+  const saved = author
+    ? await asSystem(
+        tx,
+        "program_reading",
+        [author.id, author.role, String(author.company)],
+        save,
+      )
+    : await save(tx);
+  if (!saved) return { error: "id_taken" } as const;
+  return { id: input.id, created: true, flag };
+}
+
+/** Saves a reading and its events; false when its id is taken. */
+async function insertReading(
+  tx: ActorTx,
+  site: string,
+  meter: Meter,
+  input: RecordReading,
+  { check, held }: { check: MeterCheck | null; held: boolean },
+): Promise<boolean> {
   const flag = check?.flag ?? null;
   const result = await tx.client.query(
     `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held,flag_multiple,flag_rate)
@@ -249,11 +314,11 @@ export async function recordMeterReading(
       input.source,
       input.recorded_at,
       flag,
-      heldForReview,
+      held,
       ...flagBasis(meter, check),
     ],
   );
-  if (!result.rowCount) return { error: "id_taken" } as const;
+  if (!result.rowCount) return false;
   await emitEvent(tx, {
     kind: "meter_reading_recorded",
     siteId: site,
@@ -265,8 +330,34 @@ export async function recordMeterReading(
       siteId: site,
       recordId: input.id,
     });
-  else if (!heldForReview) await settleMeterPms(tx, site, meter.id, now);
-  return { id: input.id, created: true } as const;
+  return true;
+}
+
+/** The agent or integration each API reading came from, and who confirmed it (#1472). */
+async function readingPrograms(
+  tx: ActorTx,
+  readings: readonly { id: string; source: string }[],
+): Promise<Map<string, ReadingProgram>> {
+  const { rows } = await tx.client.query<
+    Omit<ReadingProgram, "accepted"> & {
+      reading_id: string;
+      accepted: ReadingProgram["accepted"];
+    }
+  >(
+    `SELECT r.id AS reading_id, a.id, n.name, a.kind,
+       CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('by_name', d.name, 'edited', EXISTS (
+         SELECT 1 FROM jsonb_each_text(p.decision -> 'outcomes') o WHERE o.value <> 'unchanged')) END AS accepted
+     FROM meter_reading r
+     JOIN agent a ON a.id::text = r.created_by
+     JOIN person n ON n.id = a.id
+     LEFT JOIN agent_proposal p ON p.id = r.id AND p.status = 'confirmed'
+     LEFT JOIN person d ON d.id = p.decided_by
+     WHERE r.id = ANY($1::uuid[])`,
+    [readings.filter((r) => r.source === "api").map((r) => r.id)],
+  );
+  return new Map(
+    rows.map(({ reading_id, ...program }) => [reading_id, program]),
+  );
 }
 
 function flagBasis(meter: Meter, check: MeterCheck | null) {
@@ -433,7 +524,13 @@ export function createMetersService(pool: Pool, now = Date.now) {
         }
         return { meters };
       }),
-    detail: (person: string, site: string, meterId: string) =>
+    /** `reads`: the later kinds of write the client can read (`AGENT_WRITES_HEADER`). */
+    detail: (
+      person: string,
+      site: string,
+      meterId: string,
+      reads: readonly LaterWrite[] = [],
+    ) =>
       withActor(pool, person, async (tx) => {
         const meter = await lockMeter(tx, site, meterId, true);
         if (!meter) return missing;
@@ -457,10 +554,15 @@ export function createMetersService(pool: Pool, now = Date.now) {
         const late = new Map(
           rows.map((row) => [row.record_id, row.late_reason]),
         );
+        const programs = await readingPrograms(tx, history.readings);
+        // A client that can't read the source `api` shows nothing at all, so it gets the nearest it can.
+        const api = reads.includes("meter_reading") ? "api" : "sensor";
         return {
           ...history,
           readings: history.readings.map((reading) => ({
             ...reading,
+            source: reading.source === "api" ? api : reading.source,
+            program: programs.get(reading.id) ?? null,
             late_reason: late.get(reading.id) ?? null,
           })),
         };
