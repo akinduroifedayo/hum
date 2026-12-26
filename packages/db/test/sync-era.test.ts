@@ -241,6 +241,9 @@ describe("the eras between restores (#1487)", () => {
       assert.equal(was.at(-1), first);
       await connection.query("SELECT setval('hum_sync_seq', $1)", [first + 50]);
       await connection.query("UPDATE sync_epoch SET id = id");
+      await connection.query(
+        "UPDATE sync_epoch SET id = id, base_seq = base_seq + 1",
+      );
       assert.deepEqual(await eras(pool), was);
       await restore(connection);
       assert.deepEqual(await eras(pool), [...was, first + 50]);
