@@ -30,7 +30,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, and outside agents, their grants, keys and proposals", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, outside agents, their grants, keys and proposals, and imports with what they did", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -80,6 +80,8 @@ describe("schema contract", () => {
         "hum_event",
         "hum_event_read",
         "hum_event_reader",
+        "import_batch",
+        "import_batch_row",
         "label_print",
         "labour_rate",
         "location",

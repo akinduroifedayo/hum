@@ -208,6 +208,8 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { mountImportRoutes } from "./import-routes.ts";
+import type { ImportsService } from "./imports.ts";
 import type { LabelsService } from "./labels.ts";
 import {
   type LabourError,
@@ -1138,6 +1140,7 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
     homeFilters?: HomeFiltersService;
@@ -1238,6 +1241,7 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    imports,
     homeReportPins,
     homeFilters,
     homeWidgets,
@@ -3986,6 +3990,7 @@ export function createApp({
     );
   }
 
+  if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);

@@ -6,6 +6,7 @@ import {
   type ImportKind,
   type ImportMapping,
   type ImportOutcome,
+  MAX_IMPORT_ROWS,
   readImportCsv,
 } from "@hum/session";
 import {
@@ -403,9 +404,13 @@ test("an old number two Hum records carry is an error that names both", () => {
 });
 
 test("a chain as long as a file can be is settled without running out of stack", () => {
-  const rows = Array.from({ length: 5000 }, (_, i) => `${i},N${i},${i + 1}`);
-  rows[4999] = "4999,N4999,";
+  const rows = Array.from(
+    { length: MAX_IMPORT_ROWS },
+    (_, i) => `${i},N${i},${i + 1}`,
+  );
+  const last = MAX_IMPORT_ROWS - 1;
+  rows[last] = `${last},N${last},`;
   const got = plan("location", `ID,Name,Parent Location\n${rows.join("\n")}`);
-  assert.equal(got.records.length, 5000);
-  assert.equal(got.records[0]?.name, "N4999");
+  assert.equal(got.records.length, MAX_IMPORT_ROWS);
+  assert.equal(got.records[0]?.name, `N${last}`);
 });
