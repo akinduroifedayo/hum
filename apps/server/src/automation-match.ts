@@ -109,7 +109,7 @@ interface StartingEvent {
 /**
  * The site's events of one kind that may start a rule, newest first. Imports
  * and other quiet changes raise no event, and one an automation rule caused
- * starts none (rule 6).
+ * starts none (rule 6). Nor does one about an asset an import's undo took back.
  */
 async function startingEvents(
   db: Pool | PoolClient,
@@ -123,6 +123,9 @@ async function startingEvents(
      FROM hum_event
      WHERE site_id = $1 AND kind = $2 AND created_at >= $3 AND created_at <= $4
        AND caused_by_rule IS NULL
+       AND NOT (record_table = 'asset' AND EXISTS (
+         SELECT 1 FROM asset a WHERE a.id = record_id
+           AND (a.deleted_at IS NOT NULL OR a.undone_at IS NOT NULL)))
      ORDER BY created_at DESC, id`,
     [siteId, kind, from, to],
   );

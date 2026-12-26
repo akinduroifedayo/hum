@@ -11,10 +11,20 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import type { AutomationRuleInput, Role } from "@hum/session";
+import {
+  type AutomationRuleInput,
+  notificationWhat,
+  type Role,
+} from "@hum/session";
+import { createAutomationRulesService } from "../src/automation-rules.ts";
+import { createMailSetup } from "../src/mail-setup.ts";
+import { createNotificationsService } from "../src/notification-inbox.ts";
+import { wakeText } from "../src/push.ts";
+import { createSmtpTestSender } from "../src/smtp-test.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
 import { automationSteps } from "./automation-steps.ts";
 import { startServer } from "./server-process.ts";
+import { readMessage, smtpStub } from "./smtp-stub.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -72,7 +82,7 @@ const telling = (name: string, tech: string): AutomationRuleInput => ({
   actions: [{ kind: "notify", people: [tech], roles: [], crews: [] }],
 });
 
-/** Raises a breakdown; `trouble` marks its run to stall or its notice to fail, in the same commit. */
+/** Raises a breakdown; `trouble` marks its run to stall, or its notice to fail or to wait for `send`, in the same commit. */
 const raise = (
   { h, planner, site, hall }: Plant,
   { title = "Seal leaks", trouble }: { title?: string; trouble?: string } = {},
@@ -103,9 +113,15 @@ const raiseMany = async (at: Plant, count: number) => {
 
 type Server = ReturnType<typeof startServer>;
 /** Named, so the database shows whose connection is whose. */
-async function serving(t: TestContext, h: SyncHarness, name = "hum-one") {
+async function serving(
+  t: TestContext,
+  h: SyncHarness,
+  name = "hum-one",
+  env: Record<string, string> = {},
+) {
   const server = startServer(h.appPool.options.connectionString ?? "", {
     PGAPPNAME: name,
+    ...env,
   });
   t.after(async () => {
     server.child.kill("SIGKILL");
@@ -182,6 +198,14 @@ const onceEach = (runs: readonly Ran[]) => {
     runs.length,
   );
 };
+const deadlocks = async () =>
+  Number(
+    (
+      await h.pool.query(
+        "SELECT pg_stat_force_next_flush(), deadlocks FROM pg_stat_database WHERE datname = current_database()",
+      )
+    ).rows[0].deadlocks,
+  );
 /** Whom Hum told of each pause at the site. */
 const pausesAt = async ({ h, site }: Plant) =>
   (
@@ -241,10 +265,13 @@ before(async () => {
          RAISE EXCEPTION 'refused %', (SELECT title FROM work_order WHERE id = NEW.record_id)
            USING DETAIL = 'about ' || NEW.record_id;
        END IF;
+       IF EXISTS (SELECT 1 FROM test_trouble WHERE record_id = NEW.record_id AND kind = 'waits') THEN
+         NEW.dispatch_after := 'infinity';
+       END IF;
        RETURN NEW;
      END; $$;
      CREATE TRIGGER test_notice BEFORE INSERT ON hum_event
-       FOR EACH ROW WHEN (NEW.kind = 'automation_rule_notice') EXECUTE FUNCTION test_notice();`,
+       FOR EACH ROW WHEN (NEW.kind LIKE 'automation_rule_%') EXECUTE FUNCTION test_notice();`,
   );
 });
 after(() => h?.close());
@@ -375,6 +402,184 @@ test("the 101st run pauses a rule once, a later failure takes the pause back, an
   assert.deepEqual(await pausesAt(at), [paused]);
 });
 
+test("a notice and a pause keep the rule's name from then in the inbox, push and email, however often it is renamed", async (t) => {
+  const smtp = await smtpStub();
+  t.after(() => smtp.close());
+  const at = await plantIn(h);
+  const secretKey = Buffer.alloc(32, 41);
+  const saved = await createMailSetup({
+    pool: h.appPool,
+    secretKey,
+    sendTest: createSmtpTestSender(async () => "127.0.0.1"),
+  }).save(h.admin, at.site, {
+    host: "localhost",
+    port: smtp.port,
+    security: "none",
+    from_name: "Example Maintenance",
+    from_address: "maintenance@example.test",
+    username: "mailer",
+    password: "fake-smtp-password",
+  });
+  assert.ok("status" in saved && saved.status === "on");
+  await withActor(h.appPool, at.tech, async (tx) => {
+    const { rows } = await tx.client.query<{ organisation_id: string }>(
+      "SELECT organisation_id FROM person WHERE id = $1",
+      [at.tech],
+    );
+    await createRecord(tx, "person_notification_setting", {
+      organisation_id: rows[0]?.organisation_id,
+      person_id: at.tech,
+      choices: { automation_rule_notice: { email: true } },
+    });
+  });
+  const server = await serving(t, h, "hum-one", {
+    HUM_MAIL_SECRET_KEY: secretKey.toString("base64"),
+    HUM_PUBLIC_URL: "https://hum.example.test",
+  });
+  const rule = await at.steps.addOn(
+    at.planner,
+    at.site,
+    telling("Hot bearing", at.tech),
+  );
+  const rename = (name: string) =>
+    at.steps.edit(at.siteAdmin, at.site, rule, { name });
+  const send = async (record: string) => {
+    await h.pool.query(
+      "UPDATE hum_event SET dispatch_after = now() WHERE record_id = $1 AND dispatch_after = 'infinity'",
+      [record],
+    );
+    await settled(at, server);
+  };
+  const inbox = createNotificationsService({ pool: h.appPool });
+  /** The inbox row's words and the push's, about `record`. */
+  const words = async (person: string, record: string) => {
+    const page = await inbox.list(person, "all", null, at.site);
+    assert.ok("notifications" in page);
+    const row = page.notifications.find((n) => n.record_id === record);
+    return (
+      row && [
+        notificationWhat(row.what.kind, row.what.params),
+        wakeText(row).body,
+      ]
+    );
+  };
+
+  const order = await raise(at, { trouble: "waits" });
+  await until("it never ran", async () => (await ranAt(at)).length === 1, [
+    server,
+  ]);
+  await rename("Renamed");
+  await send(order);
+  const notice = await words(at.tech, order);
+  assert.equal(notice?.length, 2);
+  for (const said of notice ?? []) assert.match(said, /rule “Hot bearing”/);
+  await rename("Renamed twice");
+  assert.deepEqual(await words(at.tech, order), notice);
+  await until("no email came", async () => smtp.messages.length === 1, [
+    server,
+  ]);
+  const mail = readMessage(smtp.messages[0]?.raw ?? "");
+  assert.match(mail.text, /rule “Hot bearing”/);
+  assert.doesNotMatch(mail.text, /Renamed/);
+
+  // The author can't build rules here any more: Hum pauses it, under its name now.
+  await h.pool.query("INSERT INTO test_trouble VALUES ($1, 'waits')", [rule]);
+  const bearer = h.bearer((await h.signIn(h.admin)).token);
+  const res = await h.app.request(
+    `http://hum.test/api/people/${at.planner}/roles`,
+    {
+      method: "PATCH",
+      headers: callHeaders(bearer),
+      body: JSON.stringify({
+        scope: "site",
+        site_id: at.site,
+        from: ["Planner"],
+        roles: ["Technician"],
+      }),
+    },
+  );
+  assert.equal(res.status, 200, await res.clone().text());
+  await rename("Renamed again");
+  await send(rule);
+  const paused = await words(at.siteAdmin, rule);
+  assert.equal(paused?.length, 2);
+  for (const said of paused ?? []) assert.match(said, /“Renamed twice”/);
+  await rename("Last name");
+  assert.deepEqual(await words(at.siteAdmin, rule), paused);
+  assert.equal(await words(at.planner, rule), undefined);
+
+  // One raised before the event kept the name has today's.
+  await h.pool.query(
+    "UPDATE hum_event SET payload = payload - 'rule_name' WHERE record_id = $1 AND kind = 'automation_rule_paused'",
+    [rule],
+  );
+  for (const said of (await words(at.siteAdmin, rule)) ?? assert.fail())
+    assert.match(said, /“Last name”/);
+
+  // Once the rule is removed there is nothing left to open or resume.
+  const { version } =
+    (await at.steps.rules(at.siteAdmin, at.site)).find((r) => r.id === rule) ??
+    assert.fail();
+  const removed = await createAutomationRulesService({
+    pool: h.appPool,
+  }).remove(at.siteAdmin, at.site, rule, { version });
+  assert.ok("rules" in removed);
+  assert.equal(await words(at.siteAdmin, rule), undefined);
+  assert.deepEqual(await words(at.tech, order), notice);
+});
+
+test("a rule removed while its events wait runs none of them, and racing removals never deadlock the engine", async (t) => {
+  const at = await plantIn(h);
+  const service = createAutomationRulesService({ pool: h.appPool });
+  const remove = async (rule: string) => {
+    const { version } =
+      (await at.steps.rules(at.siteAdmin, at.site)).find(
+        (r) => r.id === rule,
+      ) ?? assert.fail();
+    assert.ok(
+      "rules" in
+        (await service.remove(at.siteAdmin, at.site, rule, { version })),
+    );
+  };
+  const add = (name: string) =>
+    at.steps.addOn(at.planner, at.site, telling(name, at.tech));
+  const [gone, kept] = [await add("Gone"), await add("Kept")];
+  const waiting = await raiseMany(at, 5);
+  await remove(gone);
+  const before = await deadlocks();
+  const servers = await Promise.all([
+    serving(t, h, "hum-one"),
+    serving(t, h, "hum-two"),
+  ]);
+  await settled(at, ...servers);
+  const ran = await ranAt(at);
+  onceEach(ran);
+  assert.deepEqual(
+    ran.map((r) => `${r.rule} ${r.record}`).sort(),
+    waiting.map((order) => `${kept} ${order}`).sort(),
+  );
+
+  for (let i = 0; i < 6; i++) {
+    const rule = await add(`Short ${i}`);
+    await Promise.all([
+      raiseMany(at, 6),
+      delay(i * 150).then(() => remove(rule)),
+    ]);
+  }
+  await settled(at, ...servers);
+  assert.equal(await deadlocks(), before);
+  for (const server of servers)
+    assert.doesNotMatch(server.output().stderr, /automation/);
+  const { rows: late } = await h.pool.query(
+    `SELECT 1 FROM automation_rule_run run JOIN automation_rule r ON r.id = run.rule_id
+     JOIN audit_entry a ON a.record_id = r.id AND a.action = 'remove'
+     WHERE run.site_id = $1 AND run.created_at > a.created_at`,
+    [at.site],
+  );
+  assert.deepEqual(late, []);
+  assert.equal((await ranAt(at)).filter((r) => r.rule === kept).length, 5 + 36);
+});
+
 test("a server killed partway through a run leaves its event to the other, which runs it once", async (t) => {
   const at = await plantIn(h);
   await at.steps.addOn(at.planner, at.site, telling("Hot bearing", at.tech));
@@ -473,14 +678,6 @@ test("people keep changing access, rules and the site while two servers run rule
     await at.steps.addOn(person, at.site, telling(`By ${name}`, at.tech));
     authors.push(person);
   }
-  const deadlocks = async () =>
-    Number(
-      (
-        await h.pool.query(
-          "SELECT pg_stat_force_next_flush(), deadlocks FROM pg_stat_database WHERE datname = current_database()",
-        )
-      ).rows[0].deadlocks,
-    );
   const before = await deadlocks();
   const servers = await Promise.all([
     serving(t, h, "hum-one"),

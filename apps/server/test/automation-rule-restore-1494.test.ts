@@ -10,9 +10,11 @@ import { freshDatabase } from "@hum/db/testing";
 import type { AuditFilter, AutomationRuleInput, Role } from "@hum/session";
 import type { Pool } from "pg";
 import { createAuditService } from "../src/audit.ts";
+import { createAuthService } from "../src/auth.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { writePackage } from "../src/full-export-build.ts";
 import { dispatchEvents } from "../src/notifications.ts";
+import { createPeopleService } from "../src/people.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
 import { automationPlant } from "./automation-plant.ts";
 import { automationSteps } from "./automation-steps.ts";
@@ -396,7 +398,7 @@ test("after a restore every rule is off, only an Admin switches one on, and it r
   }
 });
 
-test("a restored install's server runs nothing that came with it, also once an Admin switches a rule on", async (t) => {
+test("a restored install's server leaves every rule off until an Admin switches each on, and runs nothing that came with it", async (t) => {
   const db = await restored(source, await marks());
   const before = await runs(db.pool);
   const server = startServer(db.appPool.options.connectionString ?? "");
@@ -414,21 +416,70 @@ test("a restored install's server runs nothing that came with it, also once an A
   await idle();
   assert.deepEqual(await runs(db.pool), before);
 
-  // Marked unread again, so the switched-on rule meets every event that came.
-  const on = idOf("On");
-  await automationSteps(db.appPool, db.pool).switchOn(admin, site, on);
-  await db.pool.query(
-    "UPDATE hum_event_read SET read_at = NULL, ready_at = now()",
+  const { rows: old } = await db.pool.query(
+    "SELECT id, version, state, hum_reason, state_seq FROM automation_rule ORDER BY id",
   );
-  await idle();
-  assert.deepEqual(await runs(db.pool), before);
+  const people = createPeopleService({
+    pool: db.appPool,
+    auth: createAuthService({ pool: db.appPool }),
+  });
+  const moved = await people.changeRoles(admin, planner, {
+    scope: "site",
+    site_id: site,
+    from: ["Planner"],
+    roles: ["Technician"],
+  });
+  assert.ok(!("error" in moved), JSON.stringify(moved));
+  const ended = await people.endAccess(admin, planner);
+  assert.ok(!("error" in ended), JSON.stringify(ended));
+  assert.deepEqual(
+    (
+      await db.pool.query(
+        "SELECT id, version, state, hum_reason, state_seq FROM automation_rule ORDER BY id",
+      )
+    ).rows,
+    old,
+    "their author's access ending leaves them as they were",
+  );
+  assert.equal(
+    (
+      await db.pool.query(
+        "SELECT 1 FROM hum_event WHERE kind = 'automation_rule_paused'",
+      )
+    ).rowCount,
+    0,
+  );
+
+  const steps = automationSteps(db.appPool, db.pool);
+  const waiting = new Set<string>(ids.values());
+  for (const id of ids.values()) {
+    assert.deepEqual(
+      new Set(
+        (await steps.rules(admin, site))
+          .filter((r) => r.state.kind === "restored")
+          .map((r) => r.id),
+      ),
+      waiting,
+    );
+    await steps.switchOn(admin, site, id);
+    waiting.delete(id);
+    // Unread again, so a rule just switched on meets every event that came.
+    await db.pool.query(
+      "UPDATE hum_event_read SET read_at = NULL, ready_at = now()",
+    );
+    await idle();
+    assert.deepEqual(await runs(db.pool), before);
+  }
   const late = await eventOf(db.pool, await raise(db.appPool, "Late"));
   await idle();
   assert.deepEqual(
-    (await runs(db.pool)).filter((run) => run.event === late),
-    [{ rule: on, event: late }],
+    (await runs(db.pool))
+      .filter((run) => !before.some((b) => b.event === run.event))
+      .map((run) => `${run.event} ${run.rule}`)
+      .sort(),
+    [...ids.values()].map((id) => `${late} ${id}`).sort(),
   );
-  assert.equal((await runs(db.pool)).length, before.length + 1);
+  assert.equal((await runs(db.pool)).length, before.length + STATES.length);
 });
 
 test("what rules did and what was done to them reads the same after a restore, with the names there were", async () => {

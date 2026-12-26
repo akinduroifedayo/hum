@@ -207,6 +207,11 @@ async function whatOf(
   const kind = item.kind;
   const params: NotificationWhatParams = {};
   const p = item.payload;
+  // A rule's name when the event was raised; one from before that was kept has today's.
+  const ruleNamed = (id: unknown) =>
+    typeof p.rule_name === "string"
+      ? p.rule_name
+      : (names.rules.get(String(id)) ?? null);
   if (kind === "work_assigned") {
     const named = textList(p.person_ids).includes(personId);
     if (!named && typeof p.crew_id === "string")
@@ -223,14 +228,10 @@ async function whatOf(
     params.due = p.due === "overdue" ? "overdue" : "today";
     if (typeof p.more === "number" && p.more > 0) params.more = p.more;
   } else if (kind === "automation_rule_notice") {
-    // Its name when it was raised; notices from before that was kept have today's.
-    params.rule =
-      typeof p.rule_name === "string"
-        ? p.rule_name
-        : (names.rules.get(String(p.rule_id)) ?? null);
+    params.rule = ruleNamed(p.rule_id);
     params.started_by = isNotificationKind(p.started_by) ? p.started_by : null;
   } else if (kind === "automation_rule_paused") {
-    params.rule = names.rules.get(item.record_id) ?? null;
+    params.rule = ruleNamed(item.record_id);
     params.author = names.authors.get(String(p.author_id)) ?? null;
     params.reason = p.reason === "author_gone" ? p.reason : "too_many_runs";
   }

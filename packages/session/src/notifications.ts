@@ -738,7 +738,8 @@ export const NOTIFICATION_EVENTS = {
     what: "session.notifications.what.automationRule",
   },
   /**
-   * Hum paused a rule by itself (`payload.reason`; Automation rules 5 and 9).
+   * Hum paused a rule by itself (`payload.reason`, its name then as
+   * `payload.rule_name`; Automation rules 5 and 9).
    * `payload.person_ids` has its author when it ran too often, `payload.roles` the Admins.
    */
   automation_rule_paused: {

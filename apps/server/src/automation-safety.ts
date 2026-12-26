@@ -39,6 +39,7 @@ interface RuleToPause {
   id: string;
   site_id: string;
   author_id: string;
+  name: string;
 }
 
 /** Pauses a rule that is on and raises its one notice, as Hum's own change whatever the transaction was doing. */
@@ -68,6 +69,7 @@ async function pauseByHum(
         recordId: rule.id,
         payload: {
           reason,
+          rule_name: rule.name,
           author_id: rule.author_id,
           person_ids: reason === "too_many_runs" ? [rule.author_id] : [],
           // i18n-ignore: a role code
@@ -115,7 +117,7 @@ export async function pauseRulesWithoutAuthor(
   personId: string,
 ): Promise<void> {
   const { rows } = await tx.client.query<RuleToPause>(
-    `SELECT id, site_id, author_id FROM automation_rule
+    `SELECT id, site_id, author_id, name FROM automation_rule
      WHERE author_id = $1 AND state = 'on' AND deleted_at IS NULL
        AND state_seq > (SELECT base_seq FROM sync_epoch)
      ORDER BY site_id, position`,

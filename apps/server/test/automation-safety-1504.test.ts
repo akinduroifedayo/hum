@@ -299,6 +299,7 @@ test("the 101st run in an hour pauses the rule and takes no action, and the rule
     {
       payload: {
         reason: "too_many_runs",
+        rule_name: "Hot bearing",
         author_id: planner,
         person_ids: [planner],
         roles: ["Admin"],
@@ -480,6 +481,7 @@ test("each way an author stops building rules here pauses their rules at once, w
       [
         {
           reason: "author_gone",
+          rule_name: "Theirs",
           author_id: gone,
           person_ids: [],
           roles: ["Admin"],
