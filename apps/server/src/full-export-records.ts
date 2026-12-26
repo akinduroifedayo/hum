@@ -13,6 +13,8 @@ import type { FullExportGroup } from "@hum/session";
 export interface ExportRecord {
   /** The part of the package it counts toward on screen; null for settings and the like. */
   group: FullExportGroup | null;
+  /** For queue history, only these fields are records. Leases and scheduling stay local. */
+  history?: readonly string[];
   /** Columns the package never holds, each with why. */
   withheld?: Readonly<Record<string, string>>;
   /** Columns whose bytes are files in the package, each with where. */
@@ -94,6 +96,32 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "time_sheet_export",
     "work_sub_type",
   ),
+  webhook_delivery: {
+    group: null,
+    history: [
+      "id",
+      "webhook_id",
+      "event_id",
+      "created_at",
+      "attempts",
+      "state",
+      "skipped",
+      "stopped_by",
+    ],
+  },
+  webhook_try: {
+    group: null,
+    history: [
+      "delivery_id",
+      "attempt",
+      "tried_at",
+      "manual",
+      "outcome",
+      "status",
+      "person_id",
+      "refusal",
+    ],
+  },
   agent_key: { group: null, withheld: { key_hash: SECRET } },
   site_ai_setting: {
     group: null,
@@ -275,6 +303,12 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
   },
   hum_event_read: {
     why: "how far each part has read; hum_event has every event, and a restore sends none again",
+  },
+  webhook_command: {
+    why: "local reservations and replies to webhook commands",
+  },
+  webhook_event: {
+    why: "local subscriber snapshots and install identity for the webhook queue",
   },
   mail_queue: {
     why: "emails waiting to go, sealed with a key; mail_delivery has what became of each",
@@ -458,7 +492,9 @@ export function exportQuery(
   const rule: ExportRecord = EXPORT_RECORDS[table] ?? { group: null };
   const shown = columns.filter(
     ({ name }) =>
-      !(name in (rule.withheld ?? {})) && !(name in (rule.inFiles ?? {})),
+      (!rule.history || rule.history.includes(name)) &&
+      !(name in (rule.withheld ?? {})) &&
+      !(name in (rule.inFiles ?? {})),
   );
   const values = shown.map(({ name, type }) => {
     const column = `r.${ident(name)}`;

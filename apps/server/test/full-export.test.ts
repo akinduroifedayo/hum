@@ -39,6 +39,7 @@ import {
 import type pg from "pg";
 import sharp from "sharp";
 import { createApp } from "../src/app.ts";
+import { emitEvent } from "../src/events.ts";
 import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
 import { createFullExports } from "../src/full-exports.ts";
 import { createMailDispatcher } from "../src/mail-dispatch.ts";
@@ -46,6 +47,7 @@ import { createMailSetup } from "../src/mail-setup.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { createWebhookSetup } from "../src/webhook-setup.ts";
 import { sha256, unpack } from "./full-export-package.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
@@ -2423,4 +2425,118 @@ test("the Admin who started it gets an email with a link to the page, unless the
   smtp.messages.length = 0;
   await dispatcher.dispatch();
   assert.equal(smtp.messages.length, 0);
+});
+
+test("webhook history exports results without queue authority and cannot replay across installs", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("River Mill", [])).id;
+  const pool = h.appPool;
+  let sends = 0;
+  let clock = Date.now();
+  const setup = createWebhookSetup({
+    pool,
+    install: "self_host",
+    secretKey: randomBytes(32),
+    now: () => new Date(clock),
+    check: async () => ({ outcome: "ok", needs: "nothing" }),
+    delivery: {
+      maySend: async () => true,
+      webhookPayload: async () => ({ private: "canary-body" }),
+      send: async () => {
+        sends++;
+        return { outcome: "not_accepted", status: 503 };
+      },
+    },
+  });
+  const created = await setup.create(h.admin, site, {
+    intent: randomUUID(),
+    name: "Kiln",
+    address: "https://example.test/canary-address",
+    events: ["work_reopened"],
+    account: { role: "Planner" },
+  });
+  assert.ok("webhook" in created && created.secret);
+  const id = created.webhook.id;
+  await withActor(pool, h.admin, (tx) =>
+    emitEvent(tx, {
+      siteId: site,
+      kind: "work_reopened",
+      recordId: randomUUID(),
+    }),
+  );
+  await setup.drain();
+  await setup.test(h.admin, site, id, { intent: randomUUID(), version: 1 });
+  assert.equal(sends, 2);
+  const claim = randomUUID();
+  await pool.query(
+    "UPDATE webhook_delivery SET claim=$1,claimed_until=now()+interval '1 minute' WHERE webhook_id=$2 AND state='retry'",
+    [claim, id],
+  );
+  const epoch = (await pool.query("SELECT id FROM sync_epoch")).rows[0].id;
+  const page = await make(h, token);
+  assert.ok(page.latest?.state === "ready");
+  const made = unpack((await downloaded(h, token, page.latest.id)).bytes);
+  t.after(() => made.remove());
+  for (const table of [
+    "webhook_event",
+    "webhook_command",
+    "webhook_secret",
+    "mail_queue",
+  ])
+    assert.ok(table in made.about.left_out);
+  for (const path of made.paths) {
+    const content = made.read(path).toString();
+    for (const value of [
+      epoch,
+      claim,
+      created.secret,
+      "canary-body",
+      "canary-address",
+    ])
+      assert.ok(!content.includes(value), path);
+  }
+  const deliveries = made.records("webhook_delivery");
+  assert.equal(deliveries.length, 2);
+  assert.deepEqual(deliveries.map((d) => d.state).sort(), ["failed", "retry"]);
+  for (const d of deliveries) {
+    assert.equal(d.webhook_id, id);
+    assert.deepEqual(Object.keys(d).sort(), [
+      "attempts",
+      "created_at",
+      "event_id",
+      "id",
+      "skipped",
+      "state",
+      "stopped_by",
+      "webhook_id",
+    ]);
+  }
+  const tries = made.records("webhook_try");
+  assert.equal(tries.length, 2);
+  for (const attempt of tries) {
+    assert.equal(attempt.outcome, "not_accepted");
+    assert.equal(attempt.status, 503);
+    assert.deepEqual(Object.keys(attempt).sort(), [
+      "attempt",
+      "delivery_id",
+      "manual",
+      "outcome",
+      "person_id",
+      "refusal",
+      "status",
+      "tried_at",
+    ]);
+  }
+  // Even with the old queue intact and the receiver enabled, a new identity fences both paths.
+  await h.pool.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+  clock += 3600000;
+  await setup.drain();
+  for (const d of deliveries)
+    assert.deepEqual(
+      await setup.resend(h.admin, site, { intent: randomUUID(), ids: [d.id] }),
+      { error: "not_found" },
+    );
+  assert.equal(sends, 2);
 });
