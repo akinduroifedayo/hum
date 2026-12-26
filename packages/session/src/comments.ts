@@ -96,7 +96,7 @@ export interface CommentRow {
   to_requester: boolean;
   /** `created_by`: the author's person id. Empty on a comment still on the device. */
   author_id: string;
-  /** A program's reads `Agent Plant Copilot`, for a client from before `program`. */
+  /** A program's reads `Agent Plant Copilot`, for a client from before `program_name`. */
   author_name: string;
   /** Set when an agent or integration wrote it. */
   program?: CommentProgram;
@@ -257,7 +257,11 @@ export function commentRowOf(row: unknown): CommentRow | null {
   const made = timeOf(row.made_at);
   const mentions = commentMentionsOf(row.mentions);
   const role = text(row.author_role);
-  const program = commentProgramOf(row.program);
+  // As a program's reading carries its name (#1472).
+  const program = commentProgramOf({
+    name: row.program_name,
+    kind: row.program_kind,
+  });
   if (
     !isId(row.id) ||
     typeof row.site_id !== "string" ||

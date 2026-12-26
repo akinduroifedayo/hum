@@ -66411,24 +66411,15 @@
      "made_offline": {
       "type": "boolean"
      },
-     "program": {
-      "type": "object",
-      "description": "The program that wrote it. Absent for a person's comment.",
-      "properties": {
-       "name": {
-        "type": "string"
-       },
-       "kind": {
-        "type": "string",
-        "enum": [
-         "agent",
-         "integration"
-        ]
-       }
-      },
-      "required": [
-       "name",
-       "kind"
+     "program_name": {
+      "type": "string",
+      "description": "The program that wrote it, by its name alone. Absent for a person's comment."
+     },
+     "program_kind": {
+      "type": "string",
+      "enum": [
+       "agent",
+       "integration"
       ]
      }
     }

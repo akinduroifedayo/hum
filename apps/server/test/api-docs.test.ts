@@ -400,7 +400,7 @@ describe("what a running Hum answers a key, against the docs", () => {
         [
           ...found.rows.map((r) => r.name),
           // What Hum adds to a program's own comment (#1473).
-          ...(table === "comment" ? ["program"] : []),
+          ...(table === "comment" ? ["program_name", "program_kind"] : []),
           ...(table === "comment_version" ? ["confirmed"] : []),
         ].sort(),
       );

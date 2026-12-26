@@ -186,12 +186,12 @@ ROWS.comment_version.author_name = { ...text, description: programName };
 /** What Hum adds to a stored row when an agent or integration wrote it. */
 export const ADDED = {
   comment: {
-    program: {
-      type: "object",
-      description: "The program that wrote it. Absent for a person's comment.",
-      properties: { name: text, kind: oneOf(["agent", "integration"]) },
-      required: ["name", "kind"],
+    program_name: {
+      ...text,
+      description:
+        "The program that wrote it, by its name alone. Absent for a person's comment.",
     },
+    program_kind: oneOf(["agent", "integration"]),
   },
   comment_version: {
     confirmed: {

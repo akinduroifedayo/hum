@@ -191,7 +191,7 @@ export function latestCommentVersion(row: string): string {
  * SQL: what a comment (or its version, with `version`) adds to its row when
  * an agent or integration wrote it (#1473): the program, and who confirmed a
  * version's words. Its author's name says what it is, for a client that
- * doesn't know `program`.
+ * doesn't know `program_name`.
  */
 export function programFields(row: string, version = false): string {
   const named = (kind: AgentKind) =>
@@ -200,7 +200,7 @@ export function programFields(row: string, version = false): string {
   return `coalesce((SELECT jsonb_build_object(
       'author_name', replace(CASE ag.kind WHEN 'integration' THEN ${named("integration")}
         ELSE ${named("agent")} END, '{name}', ${row}.author_name)
-      ${version ? "" : `, 'program', jsonb_build_object('name', ${row}.author_name, 'kind', ag.kind)`})
+      ${version ? "" : `, 'program_name', ${row}.author_name, 'program_kind', ag.kind`})
       ${
         version
           ? `|| coalesce((SELECT jsonb_build_object('confirmed', jsonb_build_object(

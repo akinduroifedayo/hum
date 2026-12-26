@@ -868,7 +868,7 @@ describe("a write whose transaction ID restored rows already carry (#1487)", () 
         assert.deepEqual(
           (await comments(order))
             .map(says)
-            .filter(([text]) => text === "Better words"),
+            .filter((said: Answer[]) => said[0] === "Better words"),
           [["Better words", null, "Sample Technician"]],
         );
       });

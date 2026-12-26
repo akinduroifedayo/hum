@@ -1266,10 +1266,159 @@ describe("comments on work orders from a key (#1473)", () => {
       .records("comment")
       .find((r) => r.id === direct.comment?.id);
     assert.equal(row?.data.author_name, "Agent Plant Copilot");
-    assert.deepEqual(row?.data.program, {
-      name: "Plant Copilot",
-      kind: "agent",
-    });
+    assert.deepEqual(
+      [row?.data.program_name, row?.data.program_kind],
+      ["Plant Copilot", "agent"],
+    );
+  });
+
+  it("leaves meter readings out for a client that reads only comments", async () => {
+    const { id: pump } = await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "asset", {
+        site_id: north,
+        location_id: bay,
+        name: "Sample Pump P-7",
+      }),
+    );
+    const made = await call(
+      ada,
+      "POST",
+      `/api/sites/${north}/assets/${pump}/meters`,
+      { name: "Run hours", kind: "hours", unit: "hr", flag_multiple: 2 },
+    );
+    const { id: meter } = objectOf(objectOf(made.body).meter);
+    const reading = proposed(
+      await call(
+        as("Plant Copilot"),
+        "POST",
+        `/api/sites/${north}/meters/${meter}/readings`,
+        { value: 12, recorded_at: new Date(clock).toISOString(), ...why },
+      ),
+    );
+    const order = await makeOrder("Both kinds wait");
+    const comment = proposed(
+      await send("Plant Copilot", order.id, "Both kinds wait"),
+    );
+    const both = [GRANT, "recordMeterReading"];
+    for (const action of both) await grant("Plant Copilot", action);
+    const agent = `/api/agents/${programs.get("Plant Copilot")}`;
+    for (const [reads, mine, other, grantOf, otherGrant] of [
+      ["comment,comment_edit", comment, reading, GRANT, "recordMeterReading"],
+      ["meter_reading", reading, comment, "recordMeterReading", GRANT],
+    ] as const) {
+      const get = (at: string, headers = as("Tess")) =>
+        call({ ...headers, [AGENT_WRITES_HEADER]: reads }, "GET", at);
+      const queue = JSON.stringify(
+        (await get(`/api/sites/${north}/agent-proposals`)).body,
+      );
+      assert.deepEqual(
+        [queue.includes(mine), queue.includes(other)],
+        [true, false],
+        reads,
+      );
+      assert.equal((await get(`/api/agent-proposals/${mine}`)).status, 200);
+      assert.equal((await get(`/api/agent-proposals/${other}`)).status, 404);
+      const page = JSON.stringify((await get(agent, ada)).body);
+      assert.deepEqual(
+        [page.includes(grantOf), page.includes(otherGrant)],
+        [true, false],
+        reads,
+      );
+      assert.ok(!page.includes(other));
+    }
+    for (const action of both) await grant("Plant Copilot", action, false);
+    for (const id of [reading, comment])
+      await call(
+        { ...as("Tess"), ...NEW_CLIENT },
+        "POST",
+        `/api/agent-proposals/${id}/reject`,
+        { reason: "Only a sample" },
+      );
+    await pastUndo();
+  });
+
+  it("raises the events a person's comment does, once each, and none for a refused write", async () => {
+    const order = await makeOrder("What it raises");
+    const raised = async () =>
+      (
+        await h.pool.query<{ id: string; kind: string; name: string }>(
+          `SELECT e.id::text, e.kind, p.name FROM hum_event e
+           LEFT JOIN person p ON p.id = e.actor_person_id`,
+        )
+      ).rows;
+    /** Every event `act` raised, of any kind, with who it is by. */
+    async function raises(act: () => Promise<unknown>): Promise<string[]> {
+      const before = new Set((await raised()).map((e) => e.id));
+      await act();
+      return (await raised())
+        .filter((e) => !before.has(e.id))
+        .map((e) => `${e.kind} by ${e.name}`)
+        .sort();
+    }
+    const BODY = "@Dana Sample look at this";
+    const post = (by: string) => [
+      `mentioned by ${by}`,
+      `work_commented by ${by}`,
+    ];
+
+    const person = await raises(() =>
+      says("Tess", order.id, "@Dana Sample hi", words("@Dana Sample hi")),
+    );
+    assert.deepEqual(person, post("Tess Sample"));
+
+    await grant("Plant Copilot", GRANT);
+    let own = "";
+    assert.deepEqual(
+      await raises(async () => {
+        own = commentIn(await send("Plant Copilot", order.id, BODY));
+      }),
+      post("Plant Copilot"),
+    );
+    assert.deepEqual(
+      await raises(() => edit("Plant Copilot", order.id, own, `${BODY}, now`)),
+      [],
+      "an edit that adds nobody, as a person's",
+    );
+    assert.deepEqual(
+      await raises(() =>
+        edit("Plant Copilot", order.id, own, `${BODY} @Marco Sample`),
+      ),
+      ["mentioned by Plant Copilot"],
+    );
+    await grant("Plant Copilot", GRANT, false);
+
+    let id = "";
+    assert.deepEqual(
+      await raises(async () => {
+        id = proposed(await send("Plant Copilot", order.id, BODY));
+      }),
+      ["agent_proposal_made by Plant Copilot"],
+    );
+    assert.deepEqual(await raises(() => confirm(id)), []);
+    assert.deepEqual(
+      await raises(pastUndo),
+      [
+        ...post("Plant Copilot"),
+        "agent_proposal_decided by Tess Sample",
+      ].sort(),
+    );
+    assert.deepEqual(await raises(() => proposals.finalizeDue()), []);
+    assert.deepEqual(
+      await raises(() => withdraw("Plant Copilot", order.id, own)),
+      [],
+      "a withdrawal, as a person's",
+    );
+    assert.deepEqual(
+      await raises(async () => {
+        for (const refused of [
+          await send("Plant Copilot", order.id, ""),
+          await edit("Plant Copilot", order.id, own, "Too late"),
+          await withdraw("Plant Copilot", order.id, own),
+        ])
+          assert.ok(refused.status >= 400);
+      }),
+      [],
+    );
   });
 
   /** Runs one statement with the triggers off, as nothing in Hum can. */
@@ -1733,10 +1882,10 @@ describe("comments on work orders from a key (#1473)", () => {
       const [post] = phone.store
         .records("comment")
         .filter((r) => r.data.work_order_id === order);
-      assert.deepEqual(post?.data.program, {
-        name: "Line Watch",
-        kind: "integration",
-      });
+      assert.deepEqual(
+        [post?.data.program_name, post?.data.program_kind],
+        ["Line Watch", "integration"],
+      );
     });
 
     it("doesn't call a repeat of an Undo that worked too late", () => {
