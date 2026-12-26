@@ -10,12 +10,13 @@ import { freshDatabase } from "../src/testing.ts";
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE = "0163_full_export.sql";
-/** Automation rules (#1494) and their reader (#1504), which landed after 0195. */
+/** Automation rules (#1494), their reader (#1504) and decisions on drafted ones (#1505), which landed after 0195. */
 const AUTOMATION = [
   "0189_automation_rules.sql",
   "0190_automation_rule_runs.sql",
   "0193_automation_rule_state_seq.sql",
   "0205_automation_reader.sql",
+  "0221_automation_rule_draft_decisions.sql",
 ];
 
 /** Everything migrations make, by name and text. */
