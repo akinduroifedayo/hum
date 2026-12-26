@@ -27,6 +27,7 @@ import { REQUEST_ID_HEADER } from "../apps/server/src/key-requests.ts";
 import { MCP_TOOL_NAMES, serveMcp } from "../apps/server/src/mcp.ts";
 import { ROUTE_RULES } from "../apps/server/src/permissions.ts";
 import {
+  AUDIT_SOURCES_HEADER,
   agentTextFields,
   GRANT_ACTIONS,
   NOTIFICATION_EVENTS,
@@ -53,6 +54,7 @@ const GUIDE = [
   "Pages",
   "Errors",
   "Slow down",
+  "Audit trail sources",
   "MCP",
   "Events and webhooks",
 ];
@@ -557,6 +559,15 @@ export async function buildReference({
         required: false,
         description:
           "The last response's `ETag`. If it still matches, Hum returns 304 with no body.",
+        schema: { type: "string" },
+      });
+    if (inputs.headers.has(AUDIT_SOURCES_HEADER))
+      parameters.push({
+        name: "X-Hum-Audit-Sources",
+        in: "header",
+        required: false,
+        description:
+          "Comma-separated audit source names your client understands. Include `Integration` and `Automation rule` to read or filter by those names. Otherwise Hum uses `Agent` and `Hum` for them. CSV always uses the exact names.",
         schema: { type: "string" },
       });
     if (pages) {

@@ -59,6 +59,52 @@ describe("the API reference (#1468)", () => {
     );
   });
 
+  it("documents audit source negotiation and key-visible estimates", async () => {
+    const { paths, components, info } = await buildReference();
+    const audit = "/api/sites/{siteId}/audit";
+    const exports = paths[`${audit}/exports`];
+    for (const call of [
+      paths[audit].get,
+      exports.get,
+      exports.post,
+      paths[`${audit}/exports/{id}`].get,
+    ]) {
+      assert.ok(
+        call.parameters.some(
+          ({ name, in: where, required }) =>
+            name === "X-Hum-Audit-Sources" && where === "header" && !required,
+        ),
+      );
+    }
+    assert.match(info.description, /The CSV always gives the exact source/);
+    assert.deepEqual(Object.keys(exports.post.responses[200].content), [
+      "text/csv",
+    ]);
+    assert.equal(
+      exports.post.responses[202].content["application/json"].schema.$ref,
+      "#/components/schemas/AuditExport",
+    );
+    assert.ok(
+      components.schemas.AuditEntryView.properties.source.enum.includes(
+        "Integration",
+      ),
+    );
+    assert.deepEqual(
+      components.schemas.WorkOrder.properties.estimated_cost.type,
+      ["null", "number"],
+    );
+    assert.equal(
+      paths["/api/work-orders/{id}/estimated-cost-suggestion"],
+      undefined,
+    );
+    assert.equal(
+      paths["/api/work-orders/{id}"].patch.requestBody.content[
+        "application/json"
+      ].schema.properties.estimated_cost,
+      undefined,
+    );
+  });
+
   it("keeps GET answers separate from maintenance and caught write refusals", () => {
     const root = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
     const file = path.join(root, "apps/server/src/reference-test.ts");

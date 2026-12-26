@@ -265,6 +265,21 @@ const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
       <path d="M11 12h2" />
     </>
   ),
+  "source-integration": (
+    <>
+      <path d="M9 3.5V8M15 3.5V8" />
+      <path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z" />
+      <path d="M12 17v3.5" />
+    </>
+  ),
+  "source-automation": (
+    <>
+      <circle cx="5" cy="12" r="1.5" />
+      <circle cx="18.5" cy="6.5" r="1.5" />
+      <circle cx="18.5" cy="17.5" r="1.5" />
+      <path d="M6.5 12H11M17 6.5h-2a4 4 0 0 0-4 4v3a4 4 0 0 0 4 4h2" />
+    </>
+  ),
   image: (
     <>
       <rect x="4" y="5" width="16" height="14" rx="2" />

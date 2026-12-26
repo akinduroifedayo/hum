@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  AUDIT_SOURCES_HEADER,
   type AuditEntryView,
   type AuditExport,
   type AuditField,
@@ -118,6 +119,7 @@ function parseField(value: unknown): AuditField {
     (nameplateMarks as readonly string[]).includes(mark)
       ? { nameplate: mark as AuditNameplateMark }
       : {}),
+    ...(field.program === "integration" ? { program: field.program } : {}),
   };
 }
 
@@ -152,6 +154,16 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
   };
   if (typeof e.actorEmail === "string") entry.actorEmail = e.actorEmail;
   if (typeof e.proposedBy === "string") entry.proposedBy = e.proposedBy;
+  if (e.proposedByKind === "integration")
+    entry.proposedByKind = e.proposedByKind;
+  if (typeof e.sourceBy === "object" && e.sourceBy !== null) {
+    const by = e.sourceBy as Record<string, unknown>;
+    entry.sourceBy = {
+      name: text(by.name, "sourceBy.name"),
+      role: typeof by.role === "string" && isRole(by.role) ? by.role : null,
+      company: by.company === true,
+    };
+  }
   if (
     Array.isArray(e.underGrant) &&
     e.underGrant.every((row) => typeof row === "string")
@@ -270,7 +282,16 @@ function fileName(res: Response): string {
 const isCsv = (res: Response) =>
   (res.headers.get("content-type") ?? "").toLowerCase().startsWith("text/csv");
 
-export function createAuditApi(fetchImpl: api.Fetch = api.humFetch): AuditApi {
+function namingSources(fetchImpl: api.Fetch): api.Fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set(AUDIT_SOURCES_HEADER, auditSources.join(","));
+    return fetchImpl(input, { ...init, headers });
+  };
+}
+
+export function createAuditApi(net: api.Fetch = api.humFetch): AuditApi {
+  const fetchImpl = namingSources(net);
   const call = api.createCaller(fetchImpl, parseAuditError);
   const sitePath = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/audit`;

@@ -1,10 +1,14 @@
 import {
+  type AgentKind,
+  agentKinds,
+  auditSourceName,
   COMPANY_ROLES,
   type PersonRow,
   type RoleToggleNotice,
   rolesOfferedAt,
   roleToggleNotice,
   type Site,
+  siteClock,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import {
@@ -15,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import type { AgentsApi } from "../agents-api.ts";
 import { agentsCopy } from "../agents-copy.ts";
@@ -26,12 +31,14 @@ import {
   agentProblemMessage,
   agentRequest,
   openAgentForm,
+  programSource,
 } from "../agents-model.ts";
+import { SourceTile } from "../audit/AuditEntry.tsx";
 import { Field, SheetNote } from "../auth/Field.tsx";
-import { authCopy } from "../auth-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { requesterClearedBy, sitesLeft } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { ProgramName } from "./ProgramBadge.tsx";
 import { RolePicker, SitePicker } from "./RolePicker.tsx";
 
 export type AgentAddOutcome = Extract<
@@ -40,8 +47,8 @@ export type AgentAddOutcome = Extract<
 >;
 
 /**
- * Add agent (DESIGN.md "Add agent", #571): name, who it acts for, and roles
- * in the same editor a person gets (#51). The answer carries the key, which
+ * Add an agent or integration (DESIGN.md #1462, #571): what it is, name, who
+ * it acts for, and roles in the same editor a person gets (#51). The answer carries the key, which
  * the agent page shows once.
  */
 export function AddAgent({
@@ -83,15 +90,20 @@ export function AddAgent({
   }, [status, onDone]);
 
   useEffect(() => {
-    if (problem)
-      formRef.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"], input')
-        ?.focus();
+    if (!problem) return;
+    // An invalid radio group holds no focus itself: its first card does.
+    const invalid = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    (invalid?.getAttribute("role") === "radiogroup"
+      ? invalid.querySelector<HTMLElement>("input")
+      : (invalid ?? formRef.current?.querySelector<HTMLElement>(".auth-input"))
+    )?.focus();
   }, [problem]);
 
-  // Add stands at the foot of a long form and the note at its head.
+  // Add stands at the foot of a long form and the offline note at its head.
   useEffect(() => {
-    if (note)
+    if (note === "no_connection")
       formRef.current
         ?.querySelector(".auth-note")
         ?.scrollIntoView({ block: "center" });
@@ -143,7 +155,7 @@ export function AddAgent({
     });
   };
 
-  const errorFor = (field: "name" | "acts_for") =>
+  const errorFor = (field: "kind" | "name" | "acts_for") =>
     problem?.field === field
       ? agentProblemMessage(problem.field, problem.problem)
       : null;
@@ -166,7 +178,7 @@ export function AddAgent({
     >
       <header className="add-head">
         <h1 id={titleId} className="hum-type-title-page">
-          {agentsCopy.addAgent}
+          {agentsCopy.addTitle}
         </h1>
       </header>
       {note === "no_connection" ? (
@@ -176,14 +188,39 @@ export function AddAgent({
           title={peopleCopy.offlineTitle}
           body={peopleCopy.offlineChange}
         />
-      ) : note === "server_error" ? (
-        <SheetNote
-          tone="neutral"
-          title={authCopy.serverErrorTitle}
-          body={authCopy.serverErrorBody}
-        />
       ) : null}
       <div className={`add-fields${busy ? " is-busy" : ""}`}>
+        <div className="form-panel">
+          <RadioGroup
+            label={agentsCopy.whatIsIt}
+            hint={agentsCopy.whatIsItHelp}
+            errorMessage={errorFor("kind")}
+            isInvalid={errorFor("kind") !== null}
+            isDisabled={busy}
+            validationBehavior="aria"
+            name="program-kind"
+            value={values.kind}
+            onChange={(kind) =>
+              change({ type: "kind_picked", kind: kind as AgentKind })
+            }
+            optionsClassName="hum-choices program-kinds"
+          >
+            {agentKinds.map((kind) => (
+              <div key={kind}>
+                <Radio value={kind}>
+                  <span className="add-role-text">
+                    <span className="hum-choice-name">
+                      {auditSourceName(programSource({ kind }))}
+                    </span>
+                    <span className="add-role-summary">
+                      {agentsCopy.kindHelp[kind]}
+                    </span>
+                  </span>
+                </Radio>
+              </div>
+            ))}
+          </RadioGroup>
+        </div>
         <div className="form-panel add-pair">
           <Field label={agentsCopy.name} error={errorFor("name")}>
             {(control) => (
@@ -306,7 +343,26 @@ export function AddAgent({
             ) : null}
           </div>
         </section>
+
+        {values.kind && values.name.trim() ? (
+          <div className="form-panel program-mark">
+            <p className="program-mark-row">
+              <SourceTile source={programSource({ kind: values.kind })} />
+              <ProgramName kind={values.kind} name={values.name.trim()} />
+              <span className="program-mark-time">
+                {siteClock(new Date().toISOString(), site.time_zone)}
+              </span>
+            </p>
+            <p className="hum-field-help">{agentsCopy.markHelp}</p>
+          </div>
+        ) : null}
       </div>
+      {note === "server_error" ? (
+        <SheetNote
+          tone="neutral"
+          body={agentsCopy.notAdded(values.name.trim())}
+        />
+      ) : null}
       <div className="add-foot">
         <button
           type="submit"
@@ -314,7 +370,7 @@ export function AddAgent({
           aria-busy={busy}
         >
           {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
-          {agentsCopy.addAndIssue}
+          {agentsCopy.addAndIssue[values.kind ?? "none"]}
         </button>
         <button
           type="button"

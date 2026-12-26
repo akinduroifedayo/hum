@@ -1524,6 +1524,12 @@ export const session = {
   "session.audit.auditEntryTitle.2": "Edited {name}",
   "session.audit.auditEntryTitle.3": "Edited {length} fields",
   "session.audit.auditProposedBy": "Proposed by {agent}",
+  "session.audit.auditProposedByIntegration": "Proposed by Integration {agent}",
+  "session.audit.sourceBy.rule": "Rule by {name}",
+  "session.audit.sourceBy.ruleRole": "Rule by {name}, {role}",
+  "session.audit.sourceBy.import": "Started by {name}",
+  "session.audit.sourceBy.importRole": "Started by {name}, {role}",
+  "session.audit.sourceBy.companyRole": "{role} (company)",
   "session.audit.auditUnderGrant": "Under grant: {rows}",
   "session.audit.auditUnderGrantJoin": "; ",
   "session.checklist.checklistStepKindLabels.pass_fail": "Pass / Fail",
@@ -2265,6 +2271,8 @@ export const session = {
   "session.code-words.auditSource.import": "Import",
   "session.code-words.auditSource.sensorFeed": "Sensor feed",
   "session.code-words.auditSource.agent": "Agent",
+  "session.code-words.auditSource.integration": "Integration",
+  "session.code-words.auditSource.automationRule": "Automation rule",
   "session.code-words.auditSource.hum": "Hum",
   "session.code-words.auditActivity.fieldEdits": "Field edits",
   "session.code-words.auditActivity.stateAndMoves": "State and moves",
@@ -2692,8 +2700,8 @@ export const session = {
     "{agent} stops working too, until access is restored.",
   "session.agents.endAccess.two":
     "{first} and {second} stop working too, until access is restored.",
-  "session.agents.endAccess.many":
-    "{count} agents that act for {name} stop working too, until access is restored.",
+  "session.agents.endAccess.manyPrograms":
+    "{count} agents and integrations that act for {name} stop working too, until access is restored.",
   "session.agentGrants.approveDocument": "Approve a document",
   "session.agentGrants.refused.never":
     "A person always does this, so it can’t be granted.",
@@ -2707,6 +2715,8 @@ export const session = {
   "session.agentGrants.titleAt": "Direct-write grants at {site}",
   "session.agentGrants.help":
     "A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role.",
+  "session.agentGrants.helpIntegration":
+    "A grant lets the integration write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the integration’s role.",
   "session.agentGrants.pausedHelp": "Paused while {agent} is read-only.",
   "session.agentGrants.proposalsOnly": "Proposals only",
   "session.agentGrants.paused": "Paused",
@@ -2715,6 +2725,12 @@ export const session = {
   "session.agentGrants.notYetMore": {
     one: "{count} more {role} can do · not yet for agents",
     other: "{count} more {role} can do · not yet for agents",
+  },
+  "session.agentGrants.notYetLineIntegration": "Integrations can’t do this yet",
+  "session.agentGrants.notYetIntegration": "Not yet for integrations",
+  "session.agentGrants.notYetMoreIntegration": {
+    one: "{count} more {role} can do · not yet for integrations",
+    other: "{count} more {role} can do · not yet for integrations",
   },
   "session.agentGrants.neverLine": "A person always does this",
   "session.agentGrants.never": "Can’t be granted",

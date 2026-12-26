@@ -1,3 +1,4 @@
+import { AUDIT_SOURCES_HEADER } from "@hum/session";
 import {
   type Answer,
   type ApiOptions,
@@ -11,6 +12,7 @@ import {
   type AuditExport,
   type AuditFilter,
   type AuditPage,
+  auditSources,
   parseAuditError,
   parseAuditExport,
   parseAuditPage,
@@ -46,12 +48,17 @@ export function auditApi(
   siteId: string,
   options: ApiOptions = {},
 ): AuditApi {
-  const call = apiCaller(baseUrl, parseAuditError, options);
-  const send: Fetch = credentialFetch(
-    baseUrl,
-    devBuild,
-    options.fetch ?? humFetch,
-  );
+  const net = options.fetch ?? humFetch;
+  const fetch: Fetch = (url, init) =>
+    net(url, {
+      ...init,
+      headers: {
+        ...init.headers,
+        [AUDIT_SOURCES_HEADER]: auditSources.join(","),
+      },
+    });
+  const call = apiCaller(baseUrl, parseAuditError, { ...options, fetch });
+  const send: Fetch = credentialFetch(baseUrl, devBuild, fetch);
   const base = `/api/sites/${encodeURIComponent(siteId)}/audit`;
 
   /** A call whose good answer may be a CSV file rather than JSON. */

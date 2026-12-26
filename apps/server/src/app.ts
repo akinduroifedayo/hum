@@ -13,18 +13,22 @@ import {
   type AssetRefusal,
   type AssetTypeDetail,
   type AssetTypeError,
+  AUDIT_SOURCES_HEADER,
   AUTOMATIC_READ_HEADER,
   type AuditError,
   type AuthError,
   agentCallReason,
   agentProposeReason,
   assetCommandKinds,
+  auditExportAs,
+  auditPageAs,
   type Client,
   type CloseOutSettingError,
   DOCUMENT_REFUSALS,
   type DocumentError,
   type DocumentRefusal,
   documentViewOf,
+  exactAuditFilter,
   FLAG_REFUSALS,
   type FlagError,
   type FlagRefusal,
@@ -101,6 +105,7 @@ import {
   parseTriageDecision,
   parseWorkOrderMove,
   type RequestSendError,
+  readableAuditSources,
   SCHEDULE_REFUSALS,
   type ScheduleError,
   type ScheduleRefusal,
@@ -2827,6 +2832,16 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    app.get("/api/work-orders/:id/estimated-cost-suggestion", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.estimatedCostSuggestion(
+        req.personId,
+        req.id,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -2878,7 +2893,10 @@ export function createApp({
           const changes = readWorkOrderChanges(rest);
           if ("error" in changes) return changes;
           if (changes.reason !== undefined) return { error: "bad_request" };
-          if (labourPlanFields.some((field) => field in changes))
+          if (
+            "estimated_cost" in changes ||
+            labourPlanFields.some((field) => field in changes)
+          )
             return {
               error: "not_yet_for_agents",
               reason: agentProposeReason("not_yet_for_agents"),
@@ -4714,7 +4732,18 @@ export function createApp({
 
   if (audit) {
     const auditError = (c: Context, error: AuditError) =>
-      c.json(error, AUDIT_STATUS[error.error]);
+      c.json(
+        error.error === "export_running"
+          ? { ...error, export: auditExportAs(error.export, readable(c)) }
+          : error,
+        AUDIT_STATUS[error.error],
+      );
+    const readable = (c: Context) =>
+      readableAuditSources(c.req.header(AUDIT_SOURCES_HEADER));
+    const auditFilter = (c: Context, asked: unknown) => {
+      const filter = parseAuditFilter(asked);
+      return filter && exactAuditFilter(filter, readable(c));
+    };
     const csv = (c: Context, body: string) => {
       c.header("Content-Type", "text/csv; charset=utf-8");
       c.header("Content-Disposition", 'attachment; filename="hum-audit.csv"');
@@ -4737,22 +4766,25 @@ export function createApp({
       if ("answer" in req) return req.answer;
       c.header("Cache-Control", "no-store");
       const { query, limit } = ownPage(c, "cursor");
-      const filter = parseAuditFilter(query);
+      const filter = auditFilter(c, query);
       if (!filter) return auditError(c, { error: "bad_request" });
       const result = await audit.page(req.personId, req.siteId, filter, limit);
-      return "error" in result ? auditError(c, result) : c.json(result);
+      return "error" in result
+        ? auditError(c, result)
+        : c.json(auditPageAs(result, readable(c)));
     });
 
     app.post("/api/sites/:siteId/audit/exports", async (c) => {
       const req = await auditRequest(c);
       if ("answer" in req) return req.answer;
-      const filter = parseAuditFilter((await readBody(c)) ?? {});
+      const filter = auditFilter(c, (await readBody(c)) ?? {});
       if (!filter) return auditError(c, { error: "bad_request" });
       const result = await audit.startExport(
         req.personId,
         req.siteId,
         filter,
         agentCallers.get(c.req.raw)?.request,
+        (job) => auditExportAs(job, readable(c)),
       );
       if ("error" in result) return auditError(c, result);
       return "csv" in result ? csv(c, result.csv) : c.json(result.job, 202);
@@ -4763,9 +4795,8 @@ export function createApp({
       if ("answer" in req) return req.answer;
       c.header("Cache-Control", "no-store");
       const result = await audit.latestExport(req.personId, req.siteId);
-      return result !== null && "error" in result
-        ? auditError(c, result)
-        : c.json(result);
+      if (result !== null && "error" in result) return auditError(c, result);
+      return c.json(result && auditExportAs(result, readable(c)));
     });
 
     app.get("/api/sites/:siteId/audit/exports/:id", async (c) => {
