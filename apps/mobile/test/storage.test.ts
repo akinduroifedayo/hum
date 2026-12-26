@@ -75,6 +75,40 @@ function memoryPhone() {
 }
 
 describe("what the phone keeps between launches", () => {
+  it("uses the same secure device id for sign-in after a restore and restart (#1487)", async () => {
+    const phone = memoryPhone();
+    const ids: string[] = [];
+    const api = authApi(SERVER, {
+      fetch: async (_url, init) => {
+        ids.push(JSON.parse(String(init.body)).device_id);
+        return Response.json({ ...dana.view, token: `sign-in-${ids.length}` });
+      },
+    });
+    async function signIn() {
+      const storage = phone.open();
+      const answer = await api.signIn({
+        email: dana.view.person.email,
+        password: "Example orchard phrase",
+        client: "phone",
+        device_id: await storage.deviceId(),
+      });
+      assert.ok(answer.kind === "ok");
+      await storage.saveSignIn(
+        newProfile(SERVER, answer.value.session),
+        answer.value.token,
+      );
+      return storage;
+    }
+    const first = await signIn();
+    await first.forgetToken();
+    first.saveProfile({ ...dana, ended: "restored" });
+    assert.equal((await phone.boot()).kind, "session-ended");
+    await signIn();
+    assert.ok(ids[0]);
+    assert.deepEqual(ids, [ids[0], ids[0]]);
+    assert.equal((await phone.open().load()).token?.token, "sign-in-2");
+  });
+
   it("reopens signed in after a sign-in", async () => {
     const phone = memoryPhone();
     await phone.open().saveSignIn(dana, "t-dana");

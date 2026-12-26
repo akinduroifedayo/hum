@@ -343,7 +343,27 @@ describe("a phone returning to an export (#1487)", () => {
     const phone = await h.signIn(h.admin);
     const first = await version(phone.token);
     assert.equal(await version((await h.signIn(h.admin)).token), first);
-    assert.notEqual(await version(tokens.Guest), first);
+    const guestVersion = await version(tokens.Guest);
+    assert.notEqual(guestVersion, first);
+    const mismatch = await h.app.request("/api/session", {
+      headers: {
+        ...h.bearer(phone.token),
+        "x-hum-sync-identity": guestVersion,
+      },
+    });
+    assert.equal(mismatch.status, 401);
+    assert.deepEqual(await mismatch.json(), { error: "signed_out" });
+    for (const identity of [
+      first,
+      guestVersion,
+      `${"0".repeat(64)}.${"1".repeat(64)}`,
+    ]) {
+      const anonymous = await h.app.request("/api/session", {
+        headers: { "x-hum-sync-identity": identity },
+      });
+      assert.equal(anonymous.status, 401);
+      assert.deepEqual(await anonymous.json(), { error: "signed_out" });
+    }
     const { rows } = await h.pool.query<{ id: string }>(
       "SELECT id FROM sync_epoch",
     );
@@ -378,7 +398,8 @@ describe("a phone returning to an export (#1487)", () => {
   it("pulls all sites before retrying unanswered edits, including an existing receipt and matching or newer bases", async () => {
     const other = await h.createSite("Orchard", []);
     const d = await h.device(h.admin, "returning");
-    d.store.beginSession(await version(d.token));
+    const originalIdentity = await version(d.token);
+    d.store.beginSession(originalIdentity);
     await d.engine.syncUntilDrained();
     const first = d.store.create("location", site, { name: "North Dock" });
     const second = d.store.create("location", other.id, { name: "East Dock" });
@@ -430,6 +451,41 @@ describe("a phone returning to an export (#1487)", () => {
       name: "Changed east",
     });
     await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    // The old session is still open on the phone until its next answer.
+    const matching = d.store.update("location", second.record_id, {
+      name: "East Dock",
+    });
+    const afterRebase = d.store.update("location", second.record_id, {
+      name: "Last east",
+    });
+    const pending = d.store.unansweredChanges(50);
+    assert.equal(
+      pending.find((c) => c.change_id === afterRebase)?.base.name,
+      9,
+    );
+    const old = await h.app.request("/api/sync/push", {
+      method: "POST",
+      headers: {
+        ...h.bearer(d.token),
+        "x-hum-sync-identity": originalIdentity,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ changes: pending }),
+    });
+    assert.equal(old.status, 401);
+    assert.deepEqual(await old.json(), {
+      error: "session_ended",
+      restored: true,
+    });
+    assert.equal(
+      (
+        await h.pool.query(
+          "SELECT change_id FROM sync_change WHERE change_id = ANY($1)",
+          [[equal, newer, matching, afterRebase]],
+        )
+      ).rowCount,
+      0,
+    );
     const next = await h.auth.signIn({
       email: "ada@example.test",
       password: PASSWORD,
@@ -462,7 +518,8 @@ describe("a phone returning to an export (#1487)", () => {
           http.push(request),
           http.push(request),
         ]);
-        for (const id of [equal, newer, offline.change_id]) {
+        for (const { change_id: id } of request.changes) {
+          if (id === unanswered.change_id) continue;
           const replies = [answer, retry].map((r) =>
             r.receipts.find((c) => c.change_id === id),
           );
@@ -476,14 +533,29 @@ describe("a phone returning to an export (#1487)", () => {
       d.store.outbox().find((e) => e.change.change_id === id)?.receipt;
     assert.equal(receipt(unanswered.change_id)?.replayed, true);
     assert.equal(receipt(offline.change_id)?.outcome, "applied");
-    for (const id of [equal, newer])
+    assert.equal(receipt(matching)?.outcome, "applied");
+    const rebased = d.store
+      .outbox()
+      .find((e) => e.change.change_id === afterRebase)?.change;
+    assert.ok(rebased?.before_restore);
+    assert.notEqual(rebased.base.name, 9);
+    for (const id of [equal, newer, afterRebase])
       assert.equal(receipt(id)?.outcome, "conflict");
     const result = await h.pool.query(
       `SELECT (SELECT count(*)::int FROM sync_change WHERE change_id = ANY($1)) AS receipts,
       (SELECT count(*)::int FROM sync_conflict WHERE change_id = ANY($1)) AS conflicts`,
-      [[equal, newer, unanswered.change_id, offline.change_id]],
+      [
+        [
+          equal,
+          newer,
+          matching,
+          afterRebase,
+          unanswered.change_id,
+          offline.change_id,
+        ],
+      ],
     );
-    assert.deepEqual(result.rows, [{ receipts: 4, conflicts: 2 }]);
+    assert.deepEqual(result.rows, [{ receipts: 6, conflicts: 3 }]);
     assert.ok(await engine.pull());
     assert.equal(d.store.restorePending(), false);
     assert.equal(d.store.record("location", confirmed.record_id), undefined);
