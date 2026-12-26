@@ -2830,6 +2830,13 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    app.get("/api/work-orders/:id/similar-fixes", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.similarFixes(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     app.get("/api/work-orders/:id/estimated-cost-suggestion", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
