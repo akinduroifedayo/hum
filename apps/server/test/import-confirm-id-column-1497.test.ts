@@ -706,6 +706,94 @@ describe("confirming a renamed ID column (#1497)", () => {
       await refused([b, a], noneShared("b.csv", 2));
     });
 
+    describe("not a number only another source gave", () => {
+      /** Two sources: X has L1 to L3, and Y its own 1 and 2. */
+      const sources = async () => {
+        const x = await first();
+        const y = await run(
+          sheet("location", "Key,Title\n1,Tank Farm\n2,Gate\n", {
+            continues: null,
+          }),
+        );
+        return { x, y };
+      };
+      /** Fits X by its columns, so it needs no answer. */
+      const a = page("a.csv", `ID,Name\n${SHARES}`, {});
+      const b = (rows: string, continues: string, choice: Choice) =>
+        page("b.csv", `Nr,Title\n${rows}`, { continues, ...choice });
+      const orders = (one: Sent, two: Sent) => [
+        [one, two],
+        [two, one],
+      ];
+
+      it("so a file that holds nothing else is refused", async () => {
+        const { x } = await sources();
+        for (const choice of [yes, {}])
+          for (const files of orders(
+            a,
+            b("1,Tank Farm\n2,Gate\n3,Annex\n", x.id, choice),
+          ))
+            await refused(files, noneShared("b.csv"));
+      });
+
+      it("nor one that two other sources gave", async () => {
+        const { x } = await sources();
+        await run(
+          sheet("location", "Code,Title\n1,Boiler House\n", {
+            continues: null,
+          }),
+        );
+        for (const choice of [yes, {}])
+          for (const files of orders(
+            a,
+            b("1,Tank Farm\n3,Annex\n", x.id, choice),
+          ))
+            await refused(files, noneShared("b.csv"));
+      });
+
+      it("nor one from the source of a file beside it", async () => {
+        const { x, y } = await sources();
+        const said = page("a.csv", `ID,Name\n${SHARES}`, { continues: x.id });
+        for (const beside of [a, said])
+          for (const choice of [yes, {}])
+            for (const files of orders(
+              beside,
+              b("L1,Kiln Hall\nN1,Annex\n", y.id, choice),
+            ))
+              await refused(files, noneShared("b.csv", 2));
+      });
+
+      it("beside a shared number and a new one, it is unknown until confirmed, then judged as before", async () => {
+        const { x, y } = await sources();
+        const rows = "L1,Kiln Hall\n1,Tank Farm II\n2,Gate\nN9,Annex\n";
+        for (const files of orders(a, b(rows, x.id, {})))
+          await refused(files, unconfirmed("b.csv", "location", "1"));
+        const sent = orders(a, b(rows, x.id, yes));
+        for (const files of sent)
+          assert.deepEqual(results(await preview(...files)), [
+            ["L1", "no_change", null],
+            ["L2", "no_change", null],
+            ["1", "error", "source_unconfirmed"],
+            ["2", "no_change", null],
+            ["N9", "new", null],
+          ]);
+        const was = await total("location");
+        const report = await run(...(sent[0] ?? []));
+        assert.equal(report.counts.new, 1);
+        assert.equal(await total("location"), was + 1);
+        assert.equal(await nameOf("location", idOf(y, "1")), "Tank Farm");
+      });
+
+      it("beside a shared number alone, it still needs the confirmation", async () => {
+        const { x } = await sources();
+        const rows = "L1,Kiln Hall\n1,Tank Farm\n2,Gate\n";
+        for (const files of orders(a, b(rows, x.id, {})))
+          await refused(files, unconfirmed("b.csv", "location", "1"));
+        for (const files of orders(a, b(rows, x.id, yes)))
+          assert.equal((await preview(...files)).counts.no_change, 4);
+      });
+    });
+
     it("a second page of the same renamed export can be all new, once each page is confirmed", async () => {
       const { id: continues } = await first();
       const pages = (one: Choice, two: Choice) => [

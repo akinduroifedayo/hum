@@ -230,35 +230,34 @@ async function planFor(
   const plan = placements.size
     ? planImportSet(file.files, site, placements)
     : initial;
-  const isKnown = (o: ImportOutcome, i: number) =>
-    !!plan.existing[i] || o.reason?.code === "source_id_ambiguous";
   const isIn = (o: ImportOutcome, names: ReadonlySet<string>) =>
     !!o.origins?.some(({ source }) => names.has(source));
   for (const [kind, { answers }] of registers) {
-    for (const [{ name }, { batch, unproven }] of answers)
+    for (const [{ name }, { batch, numbers, unproven }] of answers)
       if (
         !plan.outcomes.some(
-          (o, i) =>
+          (o) =>
             o.kind === kind &&
-            isKnown(o, i) &&
+            o.source_id !== null &&
+            numbers.has(o.source_id) &&
             (unproven === null || isIn(o, unproven.files)),
         )
       )
         return { error: "no_shared_ids", batch, source: name, kind };
-    for (const [source, { batch, unproven }] of answers) {
+    for (const [source, { batch, numbers, unproven }] of answers) {
       const { name, mapping, confirmed_id_column } = source;
       if (unproven === null || confirmed_id_column === mapping.identify)
         continue;
-      // A number Hum doesn't have, in a column its source never named: a new
+      // A number its source didn't give, in a column it never named: a new
       // record's, or a number of another sort beside a chance match. Only the
       // Admin can say.
       const unknown = plan.outcomes.find(
-        (o, i) =>
+        (o) =>
           o.kind === kind &&
           o.source_id !== null &&
+          !numbers.has(o.source_id) &&
           o.result !== "left_out" &&
-          isIn(o, new Set([name])) &&
-          !isKnown(o, i),
+          isIn(o, new Set([name])),
       );
       if (unknown?.source_id)
         return {

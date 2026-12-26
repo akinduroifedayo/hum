@@ -40,6 +40,8 @@ export interface ImportRegister {
 
 export interface ImportAnswer {
   batch: number;
+  /** The old numbers its source gave, and no other one's. */
+  numbers: ReadonlySet<string>;
   /** Set when no file of its source had the heading this one gives its identifying column. */
   unproven: {
     /** What its source called the column. */
@@ -234,6 +236,7 @@ export async function registersOf(
     const known = loaded.filter((l) => l.found && firstOf.has(l.id));
     const first = new Set<string>();
     const answers = new Map<PlanSource, ImportAnswer>();
+    const numbersOf = new Map<string, ReadonlySet<string>>();
     for (const source of group) {
       const where = source.name ? { source: source.name, kind } : {};
       const layout = layoutOf(source);
@@ -246,8 +249,19 @@ export async function registersOf(
         const refusal = otherIdColumn(layout, its);
         if (refusal) return { ...refusal, ...where };
         first.add(answer);
+        const numbers =
+          numbersOf.get(answer) ??
+          (await numbersFrom(
+            db,
+            kind,
+            loaded.flatMap(({ id }) =>
+              firstOf.get(id) === answer ? [id] : [],
+            ),
+          ));
+        numbersOf.set(answer, numbers);
         answers.set(source, {
           batch: loaded.find((l) => l.id === source.continues)?.number ?? 0,
+          numbers,
           unproven: its.some((l) => sameIdColumn(l, layout))
             ? null
             : {
@@ -324,6 +338,22 @@ export async function registersOf(
         );
     }
   return { registers, linked };
+}
+
+/** The old numbers these imports gave the records of a kind that are still in Hum. */
+async function numbersFrom(
+  db: Db,
+  kind: ImportKind,
+  batches: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const { rows } = await db.query<{ source_id: string }>(
+    `SELECT DISTINCT r.source_id
+     FROM import_batch_row r JOIN ${kind} t ON t.id = r.record_id
+     WHERE r.batch_id = ANY ($1::uuid[]) AND r.result = 'new'
+       AND r.source_id IS NOT NULL AND t.deleted_at IS NULL`,
+    [batches],
+  );
+  return new Set(rows.map((r) => r.source_id));
 }
 
 /**

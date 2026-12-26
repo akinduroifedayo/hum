@@ -269,8 +269,9 @@ export type ImportRefusal = {
   | { error: "no_shared_ids"; batch: number }
   /**
    * No file of the source it continues had its identifying column, which was
-   * `heading` then, and Hum doesn't have the number `value`: a new record, or
-   * a number of another sort. `confirmed_id_column` says it is a new record.
+   * `heading` then, and that source never gave the number `value`: a new
+   * record, or a number of another sort. `confirmed_id_column` says the
+   * column still holds the source's IDs.
    */
   | {
       error: "identifier_unconfirmed";
