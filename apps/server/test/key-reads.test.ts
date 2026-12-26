@@ -163,6 +163,11 @@ const NOT_FOR_KEYS: Record<string, (answer: Answer) => void> = {
   list_work_orders: withoutApprovals,
   list_asset_work_orders: withoutApprovals,
   list_approval_rules: (answer) => delete answer.waiting,
+  get_notification_defaults: (answer) => {
+    answer.events = answer.events?.filter(
+      (event: Answer) => !event.kind.startsWith("approval_"),
+    );
+  },
 };
 function withoutApprovals(answer: Answer) {
   for (const order of answer.work_orders) delete order.approval;
