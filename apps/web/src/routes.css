@@ -220,7 +220,7 @@ p.route-none {
 }
 .route-instructions summary svg {
   flex: none;
-  transition: transform 150ms var(--ease-out);
+  transition: transform var(--duration-popover) var(--ease-out);
 }
 .route-instructions[open] summary svg {
   transform: rotate(180deg);

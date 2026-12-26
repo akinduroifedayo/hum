@@ -1467,3 +1467,51 @@ it("cuts the spoken words of an audit row's other fields with the rest", () => {
     ),
   );
 });
+
+describe("the type and corners every screen shares", () => {
+  // Label art has the weights and corners it prints with.
+  const screens = sheets
+    .filter((file) => !file.startsWith("labels") && file !== "fonts.css")
+    .flatMap((file) =>
+      cssRules(read(file)).flatMap(({ selectors, declarations }) =>
+        declarations.map(([property, value]) => ({
+          at: `${file} ${selectors.join(", ")}`,
+          property,
+          value,
+        })),
+      ),
+    );
+
+  it("has text in 400, 500 and 600 only", () => {
+    const odd = screens.filter(({ property, value }) => {
+      const set =
+        property === "font-weight"
+          ? value
+          : property === "font"
+            ? /^\d{3}\b/.exec(value)?.[0]
+            : undefined;
+      return set && /^\d+$/.test(set) && !/^[456]00$/.test(set);
+    });
+    assert.deepEqual(odd, []);
+  });
+
+  it("writes no words in capitals", () => {
+    assert.deepEqual(
+      screens.filter(
+        ({ at, value }) =>
+          value === "uppercase" && !at.endsWith("first-letter"),
+      ),
+      [],
+    );
+  });
+
+  it("takes corners of 4px to 8px from the shared sizes", () => {
+    assert.deepEqual(
+      screens.filter(
+        ({ property, value }) =>
+          property === "border-radius" && /^[4-8]px$/.test(value),
+      ),
+      [],
+    );
+  });
+});

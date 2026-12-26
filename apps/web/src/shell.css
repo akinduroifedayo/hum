@@ -147,12 +147,12 @@
   padding: 0 1px;
   box-sizing: border-box;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--nav-fg);
   text-align: center;
   cursor: pointer;
-  transition: background-color 150ms var(--ease-out);
+  transition: background-color var(--duration-fade) var(--ease-out);
 }
 :root .shell-dock .dock-tile {
   min-height: 50px;
@@ -730,31 +730,14 @@
   padding: 0 14px;
   border-bottom: 1px solid var(--border-hairline);
 }
-.rail-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: 100%;
-  box-sizing: border-box;
-}
 .rail-body {
   padding: var(--space-xl) var(--space-lg);
   overflow: auto;
-}
-.rail-intro {
-  display: grid;
-  gap: var(--space-unit);
-  padding-bottom: var(--space-lg);
-  border-bottom: 1px solid var(--border-hairline);
 }
 .rail-title {
   margin: 0;
   font-size: var(--type-body-size);
   font-weight: 600;
-}
-.rail-help {
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 17px;
 }
 .rail-rows {
   display: grid;
@@ -808,14 +791,8 @@
   padding: var(--space-lg) var(--space-2xl) 0;
   border-bottom: 0;
 }
-.is-compact .rail-tabs {
-  width: 220px;
-}
 .is-compact .rail-body {
   padding: var(--space-lg) var(--space-2xl) var(--space-xl);
-}
-.is-compact .rail-intro {
-  padding-bottom: var(--space-md);
 }
 .is-compact .rail-rows {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -893,9 +870,8 @@
     justify-content: center;
     height: 24px;
   }
-  .narrow-status
-    .sync-pill:has(.status-pill-count)
-    :is(.status-pill-text, .sync-dot) {
+  .narrow-status .sync-pill:has(.status-pill-count) .status-pill-text,
+  .narrow-status .sync-pill:has(.status-pill-count) > .shell-icon {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -986,10 +962,7 @@
   gap: 6px;
   margin-left: auto;
 }
-/* The pill's words and ground are the signal's text-on-tint pair, which
-   hold 4.5:1 on the light footer as well as the dark one. */
 .sync-pill {
-  --tone: var(--signal-clear);
   --tone-text: var(--signal-clear-text);
   display: inline-flex;
   align-items: center;
@@ -1008,15 +981,12 @@
   font-weight: 400;
 }
 .sync-pill.tone-amber {
-  --tone: var(--signal-amber);
   --tone-text: var(--signal-amber-text);
 }
 .sync-pill.tone-focus {
-  --tone: var(--signal-focus);
   --tone-text: var(--signal-focus);
 }
 .sync-pill.tone-redline {
-  --tone: var(--signal-redline);
   --tone-text: var(--signal-redline-text);
 }
 button.sync-pill {
@@ -1031,16 +1001,6 @@ button.sync-pill {
   inset: -12px 0;
   content: "";
 }
-.sync-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--tone);
-}
-.sync-pill.is-offline .sync-dot {
-  background: var(--signal-amber);
-}
-
 /* A manual popover (ToastRegion): the browser draws it over every z-index and
    dialog. The browser's own popover box is cleared here. */
 .shell-toast-region {
@@ -1231,7 +1191,7 @@ button.sync-pill {
   background: var(--bg-ground);
 }
 .shell.is-entering .shell-dock .dock-item {
-  animation: dock-item-in 200ms var(--ease-out) both;
+  animation: dock-item-in var(--duration-morph) var(--ease-out) both;
   animation-delay: calc(var(--duration-fade) + var(--i, 0) * 30ms);
 }
 .shell.is-entering

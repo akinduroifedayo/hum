@@ -1034,7 +1034,7 @@ export function PlannerWeekPage({
                 aria-label={words.prevWeek}
                 onClick={() => setWeekStart((w) => shiftWeek(w, -1))}
               >
-                ‹
+                <Icon id="chevron-right" size={16} />
               </button>
               <QuickView
                 label={t("web.planner.jump")}
@@ -1066,7 +1066,7 @@ export function PlannerWeekPage({
                 aria-label={words.nextWeek}
                 onClick={() => setWeekStart((w) => shiftWeek(w, 1))}
               >
-                ›
+                <Icon id="chevron-right" size={16} />
               </button>
             </ButtonGroup>
             {weekStart !== weekStartOf(today) && (

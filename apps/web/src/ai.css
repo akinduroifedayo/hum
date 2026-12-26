@@ -134,11 +134,9 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-primary);
+  color: var(--link-fg);
   font: inherit;
   font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 2px;
   cursor: pointer;
 }
 .ai-text-button:focus-visible {

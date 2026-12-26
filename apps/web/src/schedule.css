@@ -126,10 +126,10 @@
 }
 .sch-cell {
   padding-block: 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-tray);
   color: var(--text-muted);
-  font-weight: 550;
+  font-weight: 500;
 }
 .sch-cell.is-on {
   background: var(--register-tint);

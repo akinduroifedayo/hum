@@ -134,7 +134,7 @@
   margin-inline: 0;
   padding: 0 var(--record-pad) var(--record-pad);
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 .part-record
@@ -178,11 +178,6 @@
 }
 .part-record .part-panel-head .row-quantity {
   margin-inline-start: 4px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--text-secondary);
   font: 400 13px / 18px var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
@@ -574,12 +569,6 @@
   font-weight: 500;
   line-height: 18px;
 }
-.part-record :is(.doc-group-title > .hum-type-telemetry, .doc-meta) {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  word-spacing: normal;
-}
 .part-record
   .doc-section-head
   + :is(.doc-group, .doc-rows, :not(p):has(> .doc-group:first-child)) {
@@ -746,19 +735,11 @@
 .part-record .opening-balance-row > summary::-webkit-details-marker {
   display: none;
 }
-/* The arrow stands beside the row's lines, so they all start together. */
+/* The chevron stands beside the row's lines, so they all start together. */
 .part-record .opening-balance-row > summary::before {
-  content: "";
   position: absolute;
-  inset-block-start: 14px;
+  inset-block-start: 11px;
   inset-inline-start: var(--record-pad);
-  width: 8px;
-  height: 8px;
-  background: var(--text-secondary);
-  clip-path: polygon(10% 0, 90% 50%, 10% 100%);
-}
-.part-record .opening-balance-row[open] > summary::before {
-  clip-path: polygon(0 10%, 100% 10%, 50% 90%);
 }
 .part-record .opening-balance-row > summary strong {
   font-weight: 500;

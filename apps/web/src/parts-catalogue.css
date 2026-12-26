@@ -410,6 +410,12 @@
 .parts-fit-count {
   color: var(--text-secondary);
 }
+:is(.parts-fit-count, .parts-fit-row-avail, .parts-fit-picker-avail) {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
 
 .parts-fit-offline-note,
 .parts-fit-empty {
