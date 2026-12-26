@@ -136,7 +136,7 @@ All on `61e51a977`, against `main` `dbe357296`.
 | Notifications, email, push, imports and undo (23 files) | 331 pass, 0 fail |
 | People, agents, export, sync (15 files) | 267 pass, 0 fail |
 | Migrations | 16 pass, 0 fail |
-| `pnpm test:changed origin/main` | Still running when this was pushed; the result follows in a later commit |
+| `pnpm test:changed origin/main` | 20,872 pass, 0 fail, 0 skipped; ran to the end, exit 0 |
 
 ## Starting the states yourself
 
