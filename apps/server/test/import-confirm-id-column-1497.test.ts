@@ -15,6 +15,7 @@ import {
   parseSavedMatches,
 } from "@hum/session";
 import { TextReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
+import { asked, from, needed, takingSuggestions } from "./import-answers.ts";
 import {
   callHeaders,
   count,
@@ -157,8 +158,9 @@ describe("confirming a renamed ID column (#1497)", () => {
   const imports = () => `/api/sites/${site}/imports`;
   const see = (files: Sent[], who = ada) =>
     call(who, "POST", `${imports()}/preview`, { files });
+  const answers = takingSuggestions(({ files }) => see(files as Sent[]));
   async function preview(...files: Sent[]): Promise<ImportPreview> {
-    const { status, body } = await see(files);
+    const { status, body } = await answers.preview({ files });
     assert.equal(status, 200, JSON.stringify(body));
     return parseImportPreview(body);
   }
@@ -167,7 +169,7 @@ describe("confirming a renamed ID column (#1497)", () => {
     digest: string,
     id: string = randomUUID(),
     who = ada,
-  ) => call(who, "POST", imports(), { files, id, digest });
+  ) => call(who, "POST", imports(), { ...answers.sent({ files }), id, digest });
   async function run(...files: Sent[]): Promise<ImportReport> {
     const { digest } = await preview(...files);
     const { status, body } = await confirm(files, digest);
@@ -254,11 +256,24 @@ describe("confirming a renamed ID column (#1497)", () => {
       const newer = (choice?: Choice) => sheet(kind, NEWER[kind], choice);
       const where = { source: `${kind}s.csv`, kind };
       const continues = was.id;
-      await refused([newer()], {
-        error: "source_unclear",
-        batches: [{ id: was.id, number: 1 }],
-        ...where,
-      });
+      await refused(
+        [newer()],
+        needed(
+          asked(
+            where.source,
+            [kind],
+            [
+              from(
+                was,
+                where.source,
+                ["assets.csv", "locations.csv"],
+                ["location", "asset"],
+                false,
+              ),
+            ],
+          ),
+        ),
+      );
       await refused(
         [newer({ continues })],
         unconfirmed(where.source, kind, nine),
@@ -367,40 +382,37 @@ describe("confirming a renamed ID column (#1497)", () => {
         heading: "ID",
         ...where,
       });
-      // The import it names brought in no assets, so it is no answer for them.
+      // The import it names brought in no assets, but its system has them.
       const both =
         "Type,Tag,Title,Stands at\nPlace,L1,Kiln Hall,\nPlace,L9,Annex,\nMachine,1,Coil press,L2\nMachine,9,Saw,L2\n";
       const mixed = file(both, 1, halls.id);
-      await refused(
-        [
-          {
-            ...mixed,
-            sources: mixed.sources.map((s) => ({
-              ...s,
-              split: {
-                column: 0,
-                choices: [
-                  { value: "Place", kind: "location" },
-                  { value: "Machine", kind: "asset" },
-                ],
-              },
-              mappings: [
-                {
-                  kind: "location",
-                  identify: 1,
-                  columns: [null, null, "name", null],
-                },
-                ...s.mappings,
-              ],
-            })),
+      const named = await preview({
+        ...mixed,
+        sources: mixed.sources.map((s) => ({
+          ...s,
+          split: {
+            column: 0,
+            choices: [
+              { value: "Place", kind: "location" },
+              { value: "Machine", kind: "asset" },
+            ],
           },
-        ],
-        {
-          error: "source_unclear",
-          batches: [{ id: was.id, number: 2 }],
-          ...where,
-        },
-      );
+          mappings: [
+            {
+              kind: "location",
+              identify: 1,
+              columns: [null, null, "name", null],
+            },
+            ...s.mappings,
+          ],
+        })),
+      });
+      assert.deepEqual(results(named), [
+        ["L1", "no_change", null],
+        ["L9", "new", null],
+        ["1", "no_change", null],
+        ["9", "new", null],
+      ]);
       const tagged = "Tag,Title,Stands at\n1,Coil press,L2\n9,Saw,L2\n";
       await refused(
         [
@@ -717,8 +729,8 @@ describe("confirming a renamed ID column (#1497)", () => {
         );
         return { x, y };
       };
-      /** Fits X by its columns, so it needs no answer. */
-      const a = page("a.csv", `ID,Name\n${SHARES}`, {});
+      const a = ({ id: continues }: ImportReport) =>
+        page("a.csv", `ID,Name\n${SHARES}`, { continues });
       const b = (rows: string, continues: string, choice: Choice) =>
         page("b.csv", `Nr,Title\n${rows}`, { continues, ...choice });
       const orders = (one: Sent, two: Sent) => [
@@ -730,7 +742,7 @@ describe("confirming a renamed ID column (#1497)", () => {
         const { x } = await sources();
         for (const choice of [yes, {}])
           for (const files of orders(
-            a,
+            a(x),
             b("1,Tank Farm\n2,Gate\n3,Annex\n", x.id, choice),
           ))
             await refused(files, noneShared("b.csv"));
@@ -745,7 +757,7 @@ describe("confirming a renamed ID column (#1497)", () => {
         );
         for (const choice of [yes, {}])
           for (const files of orders(
-            a,
+            a(x),
             b("1,Tank Farm\n3,Annex\n", x.id, choice),
           ))
             await refused(files, noneShared("b.csv"));
@@ -753,22 +765,20 @@ describe("confirming a renamed ID column (#1497)", () => {
 
       it("nor one from the source of a file beside it", async () => {
         const { x, y } = await sources();
-        const said = page("a.csv", `ID,Name\n${SHARES}`, { continues: x.id });
-        for (const beside of [a, said])
-          for (const choice of [yes, {}])
-            for (const files of orders(
-              beside,
-              b("L1,Kiln Hall\nN1,Annex\n", y.id, choice),
-            ))
-              await refused(files, noneShared("b.csv", 2));
+        for (const choice of [yes, {}])
+          for (const files of orders(
+            a(x),
+            b("L1,Kiln Hall\nN1,Annex\n", y.id, choice),
+          ))
+            await refused(files, noneShared("b.csv", 2));
       });
 
       it("beside a shared number and a new one, it is unknown until confirmed, then new, as alone", async () => {
         const { x, y } = await sources();
         const rows = "L1,Kiln Hall\n1,Tank Farm II\n2,Gate\nN9,Annex\n";
-        for (const files of orders(a, b(rows, x.id, {})))
+        for (const files of orders(a(x), b(rows, x.id, {})))
           await refused(files, unconfirmed("b.csv", "location", "1"));
-        const sent = orders(a, b(rows, x.id, yes));
+        const sent = orders(a(x), b(rows, x.id, yes));
         for (const files of sent)
           assert.deepEqual(results(await preview(...files)), [
             ["L1", "no_change", null],
@@ -788,10 +798,10 @@ describe("confirming a renamed ID column (#1497)", () => {
       it("beside a shared number alone, it still needs the confirmation", async () => {
         const { x } = await sources();
         const rows = "L1,Kiln Hall\n1,Tank Farm\n2,Gate\n";
-        for (const files of orders(a, b(rows, x.id, {})))
+        for (const files of orders(a(x), b(rows, x.id, {})))
           await refused(files, unconfirmed("b.csv", "location", "1"));
         for (const files of [
-          ...orders(a, b(rows, x.id, yes)),
+          ...orders(a(x), b(rows, x.id, yes)),
           [b(rows, x.id, yes)],
         ])
           assert.equal((await preview(...files)).counts.new, 2);
@@ -1115,7 +1125,7 @@ describe("confirming a renamed ID column (#1497)", () => {
       assert.equal(undone?.status, 200, JSON.stringify(undone?.body));
       assert.deepEqual(
         [lost?.status, lost?.body],
-        [400, { error: "bad_request" }],
+        [409, needed(asked("assets.csv", ["asset"], []))],
       );
       assert.equal(await total("import_batch"), 1);
       assert.equal(

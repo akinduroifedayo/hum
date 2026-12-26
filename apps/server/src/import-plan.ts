@@ -33,10 +33,12 @@ export interface SiteRecord {
   parent_id: string | null;
   /** The old number it came in under. */
   source_ids: readonly string[];
-  /** The source that gave it, whose files can name it in a link. */
-  source?: string;
-  /** The lists of that source that gave its number: only their files are about this record. */
+  /** The systems that gave it, whose files can name it in a link. */
+  systems?: ReadonlySet<string>;
+  /** The lists that gave it: only their files are about this record. */
   lists?: ReadonlySet<string>;
+  /** Other systems whose rows Hum once took to be it, by their number alone. */
+  matched?: ReadonlySet<string>;
   /** The import it came in with. */
   batch?: ImportBatchName;
   /** The last edit to its own details since the import before, even one put back. */
@@ -93,17 +95,19 @@ type Values = Partial<Record<ImportField, string>>;
 
 /** Whose records a file's old numbers name. */
 export interface FileSource {
-  /** The first import of its source, or blank for one that starts here. */
+  /** The first import of its system, or blank for one that starts here. */
   source: string;
+  /** The file that heads that system there. Null where its files were never told apart. */
+  first_system: string | null;
   /**
-   * The file of that first import whose columns it has, straight or in steps.
-   * Two old systems can come in together, so a number is only sure within one
-   * such list. Null where all of the source's files are one.
+   * The file its old numbers go with. A system can export a kind in several
+   * layouts, so a number is only sure within one such list. Null where all of
+   * the system's files are one.
    */
   first_file: string | null;
-  /** Whether the Admin said so, so a number only another list gave is a new record's. */
-  said: boolean;
-  /** The sources its links to another kind mean. A kind nothing ties it to is not here: any could be meant. */
+  /** Its own system, and any other whose numbers may be its too, as nobody has said. */
+  near: ReadonlySet<string>;
+  /** The systems its links to another kind mean. */
   links: ReadonlyMap<ImportKind, ReadonlySet<string>>;
 }
 
@@ -115,13 +119,15 @@ export interface PlanSource {
   /** Old numbers of rows its kind column left out: not coming in, and not missing. */
   leftOut?: readonly string[];
   continues?: string | null;
+  continues_file?: string | null;
+  system?: string;
   confirmed_id_column?: number;
-  /** Not there where only one source ever came in. */
+  /** Not there where only one system ever came in. */
   from?: FileSource;
 }
 interface FileRecord {
   from: FileSource;
-  /** The lists its rows are in: several when files with other columns say the same. */
+  /** The lists its rows are in: several when files of its system with other columns say the same. */
   lists: Set<string>;
   mapping: ImportMapping;
   origins: ImportOrigin[];
@@ -134,8 +140,8 @@ interface FileRecord {
   own: ImportReason | null;
   existing: SiteRecord | SiteAsset | null;
   /**
-   * Set when only another source or list gave its old number, so nothing says
-   * it is that record: `existing` stays null, whatever its values are.
+   * Set when only another list of its system gave its old number, so nothing
+   * says it is that record: `existing` stays null, whatever its values are.
    */
   unconfirmed: ImportReason | null;
 }
@@ -185,21 +191,30 @@ function valuesOf(
 
 const keyIn = (source: string, id: string) => JSON.stringify([source, id]);
 
-const ONLY: FileSource = {
-  source: "",
-  first_file: null,
-  said: false,
-  links: new Map(),
-};
-
+export const systemOf = ({
+  source,
+  first_system,
+}: Pick<FileSource, "source" | "first_system">) =>
+  JSON.stringify([source, first_system]);
 /** What an old number is sure within. */
 export const listOf = ({
   source,
-  first_file = null,
-}: Pick<FileSource, "source"> & Partial<FileSource>) =>
-  JSON.stringify([source, first_file]);
+  first_system,
+  first_file,
+}: Pick<FileSource, "source" | "first_system" | "first_file">) =>
+  JSON.stringify([source, first_system, first_file]);
+
+const START = { source: "", first_system: null, first_file: null };
+const ONLY: FileSource = {
+  ...START,
+  near: new Set([systemOf(START)]),
+  links: new Map(),
+};
 const listsOf = ({ lists }: SiteRecord): ReadonlySet<string> =>
   lists ?? new Set([listOf(ONLY)]);
+
+const overlap = (a: ReadonlySet<string> | undefined, b: ReadonlySet<string>) =>
+  a !== undefined && [...a].some((x) => b.has(x));
 
 /** The records in Hum by the old number they came in under. */
 class Numbers<T extends SiteRecord> {
@@ -224,16 +239,19 @@ class Numbers<T extends SiteRecord> {
     ];
   }
 
-  any(id: string): T[] {
-    return this.#any.get(id) ?? [];
+  /** Those that something else gave which may be the same system. */
+  near({ near, ...from }: FileSource, id: string): T[] {
+    return (this.#any.get(id) ?? []).filter(
+      ({ systems, matched }) =>
+        overlap(systems, near) || matched?.has(systemOf(from)),
+    );
   }
 }
 
 /**
  * The files' records as mapped: identical rows of one old number are one
- * record, others stay apart. One number is one record within a list. Across the
- * lists of a source it is too when that record is in Hum already or, as on the
- * first import, when no file's answer sets its list apart.
+ * record, others stay apart. One number is one record within a system: the one
+ * its list gave, or else a new one.
  */
 function recordsOf(
   sources: PlanSource[],
@@ -241,11 +259,6 @@ function recordsOf(
   numbers: Numbers<SiteRecord>,
 ): FileRecord[] {
   const records: FileRecord[] = [];
-  const apart = new Set(
-    sources.flatMap(({ from = ONLY }) =>
-      from.said && from.source ? listOf(from) : [],
-    ),
-  );
   const identified = new Map<string, { record: FileRecord; key: string }>();
   for (const { name, table, mapping, from = ONLY } of sources) {
     const links = mixed.get(name);
@@ -274,15 +287,13 @@ function recordsOf(
         source_id !== null
           ? own.length === 1 && own[0]
             ? keyIn(own[0].id, "")
-            : keyIn(apart.has(list) ? list : from.source, source_id)
+            : keyIn(systemOf(from), source_id)
           : links && mapping.identify === null && values.name
             ? `name:${values.name}`
             : null;
       const earlier = identity === null ? undefined : identified.get(identity);
       if (earlier) {
         earlier.record.lists.add(list);
-        if (from.said)
-          earlier.record.from = { ...earlier.record.from, said: true };
         earlier.record.rows.push(row);
         if (name) earlier.record.origins.push({ source: name, row });
         if (values.name) earlier.record.names.add(values.name);
@@ -357,28 +368,24 @@ class Finder {
   }
 }
 
-const overlap = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  [...a].some((x) => b.has(x));
-
-/** Whether a source gave this record, or no import did. */
-const isOf = ({ source }: SiteRecord, sources: ReadonlySet<string>) =>
-  source === undefined || sources.has(source);
-
 /**
- * What a link can mean in files of each source: what that source gave, what
+ * What a link can mean in files of each system: what that system gave, what
  * its files hold and what no import made, by number, Hum code or name. Another
- * source's record is only ever its Hum code. A row that isn't surely what its
+ * system's record is only ever its Hum code. A row that isn't surely what its
  * number says is no parent for the files of another list.
  */
 class Links {
   readonly #here: readonly SiteRecord[];
   readonly #filed: {
-    source: string;
+    system: string;
     only: ReadonlySet<string> | null;
     names: string[];
     target: Target;
   }[] = [];
-  readonly #finders = new Map<string, { own: Finder; codes: Finder }>();
+  readonly #finders = new Map<
+    string,
+    { own: Finder; codes: Finder; others: Finder }
+  >();
 
   constructor(here: readonly SiteRecord[]) {
     this.#here = here.filter((r) => !r.undone);
@@ -393,41 +400,58 @@ class Links {
     target: Target,
   ) {
     this.#filed.push({
-      source: from.source,
+      system: systemOf(from),
       only: unconfirmed && lists,
       names: [...names, ...(source_id ? [source_id] : [])],
       target,
     });
   }
 
-  /** Once every file's records are in. No sources means any could be meant. */
+  /** Once every file's records are in. */
+  #finderFor(systems: ReadonlySet<string>, lists?: ReadonlySet<string>) {
+    const key = JSON.stringify(
+      [systems, lists].map((s) => (s ? [...s].sort() : null)),
+    );
+    const known = this.#finders.get(key);
+    if (known) return known;
+    const finder = {
+      own: new Finder(),
+      codes: new Finder(),
+      others: new Finder(),
+    };
+    for (const record of this.#here) {
+      const { id, source_ids, code, name } = record;
+      const its = !record.systems || overlap(record.systems, systems);
+      (its ? finder.own : finder.others).add([...source_ids, code, name], {
+        id,
+      });
+      if (!its) finder.codes.add([code], { id });
+    }
+    for (const { system, only, names, target } of this.#filed)
+      if (!systems.has(system)) finder.others.add(names, target);
+      else if (!only || !lists || overlap(only, lists))
+        finder.own.add(names, target);
+    this.#finders.set(key, finder);
+    return finder;
+  }
+
   find(
     value: string,
-    sources: ReadonlySet<string> | undefined,
+    systems: ReadonlySet<string>,
     lists?: ReadonlySet<string>,
   ): Target[] {
-    const key = JSON.stringify(
-      [sources, lists].map((s) => (s ? [...s].sort() : null)),
-    );
-    let finder = this.#finders.get(key);
-    if (!finder) {
-      finder = { own: new Finder(), codes: new Finder() };
-      for (const record of this.#here) {
-        const { id, source_ids, code, name } = record;
-        if (!sources || isOf(record, sources))
-          finder.own.add([...source_ids, code, name], { id });
-        else finder.codes.add([code], { id });
-      }
-      for (const { source, only, names, target } of this.#filed)
-        if (
-          (!sources || sources.has(source)) &&
-          (!only || !lists || overlap(only, lists))
-        )
-          finder.own.add(names, target);
-      this.#finders.set(key, finder);
-    }
-    const own = finder.own.find(value);
-    return own.length > 0 ? own : finder.codes.find(value);
+    const { own, codes } = this.#finderFor(systems, lists);
+    const found = own.find(value);
+    return found.length > 0 ? found : codes.find(value);
+  }
+
+  /** What only other systems call that. */
+  elsewhere(
+    value: string,
+    systems: ReadonlySet<string>,
+    lists?: ReadonlySet<string>,
+  ): Target[] {
+    return this.#finderFor(systems, lists).others.find(value);
   }
 }
 
@@ -586,7 +610,7 @@ function planKind(
     const { source_id, from, lists } = record;
     const own = source_id ? numbers.own(lists, source_id) : [];
     const matches =
-      own.length > 0 || !source_id || from.said ? own : numbers.any(source_id);
+      own.length > 0 || !source_id ? own : numbers.near(from, source_id);
     if (matches.length > 1)
       record.own ??= {
         code: "source_id_ambiguous",
@@ -611,7 +635,7 @@ function planKind(
     ),
   );
   const parentsOf = ({ from, lists }: FileRecord, value: string) =>
-    parents.find(value, new Set([from.source]), lists);
+    parents.find(value, new Set([systemOf(from)]), lists);
 
   const refOf = (target: Target, byNumber = true): ImportRef => {
     const at = "id" in target ? locationOutcomes.get(target.id) : undefined;
@@ -698,20 +722,32 @@ function planKind(
 
     const place = (
       field: ImportLink,
-      find: (value: string) => Target[],
+      among: Links,
+      systems: ReadonlySet<string>,
+      lists?: ReadonlySet<string>,
     ): Target | null => {
       const value = values[field];
       if (reason || !value) return null;
-      const found = find(value);
+      const found = among.find(value, systems, lists);
       if (found.length === 1) return found[0] ?? null;
+      const others =
+        found.length === 0 ? among.elsewhere(value, systems, lists) : [];
       reason =
-        found.length === 0
-          ? { code: "unknown", field, value }
-          : { code: "ambiguous", field, value, matches: refsOf(found) };
+        found.length > 0
+          ? { code: "ambiguous", field, value, matches: refsOf(found) }
+          : others.length > 0
+            ? {
+                code: "ambiguous",
+                field,
+                value,
+                matches: others.map((target) => refOf(target, false)),
+              }
+            : { code: "unknown", field, value };
       return null;
     };
 
-    let parent = place("parent", (value) => parentsOf(file, value));
+    const system = new Set([systemOf(file.from)]);
+    let parent = place("parent", parents, system, file.lists);
     if (parent && values.parent) {
       const value = values.parent;
       const above = settledOf(parent);
@@ -740,9 +776,7 @@ function planKind(
     if (kind === "asset") {
       const placed = file.mixedLocation
         ? { id: file.mixedLocation }
-        : place("location", (value) =>
-            places.find(value, file.from.links.get("location")),
-          );
+        : place("location", places, file.from.links.get("location") ?? system);
       const given = placed && "id" in placed ? placed.id : null;
       if (
         given &&

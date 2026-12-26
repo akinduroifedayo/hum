@@ -19,6 +19,7 @@ import {
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
+  type ImportSourcesNeeded,
   type ImportUndo,
   importDependencies,
   importFileNames,
@@ -35,8 +36,10 @@ import {
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
   editsSince,
+  historyAt,
   lockImported,
   numbersAt,
+  readAs,
   type SourcedFile,
   sourcesFor,
 } from "./import-history.ts";
@@ -106,7 +109,7 @@ export interface ImportsService {
 
 type Unnumbered<T> = Omit<
   T,
-  "source_ids" | "source" | "lists" | "batch" | "edited"
+  "source_ids" | "systems" | "lists" | "matched" | "batch" | "edited"
 >;
 
 /** The site's locations and assets as an import of these kinds finds them, with what an undo hid. */
@@ -116,9 +119,9 @@ async function siteRecords(
   files: readonly SourcedFile[],
   numbers: Awaited<ReturnType<typeof numbersAt>>,
 ): Promise<SiteRecords> {
-  const sourcesOf = (kind: ImportKind) =>
+  const listsOf = (kind: ImportKind) =>
     new Set(
-      files.flatMap((f) => (f.mapping.kind === kind ? f.from.source : [])),
+      files.flatMap((f) => (f.mapping.kind === kind ? listOf(f.from) : [])),
     );
   const locations = await db.query<
     Unnumbered<SiteRecord> & { name_message_key: string | null }
@@ -128,7 +131,7 @@ async function siteRecords(
     [siteId],
   );
   const assets =
-    sourcesOf("asset").size > 0
+    listsOf("asset").size > 0
       ? await db.query<Unnumbered<SiteAsset>>(
           `SELECT id, code, name, parent_id, location_id, state = 'retired' AS retired,
                 serial_number, make, model, installed_on::text AS installed_on,
@@ -142,12 +145,12 @@ async function siteRecords(
     rows: readonly T[],
   ) => {
     const found = rows.map((row) => ({ ...row, ...numbers(row.id) }));
-    const sources = sourcesOf(kind);
+    const lists = [...listsOf(kind)];
     const edits = await editsSince(
       db,
       kind,
       found.flatMap((r) =>
-        r.source !== undefined && sources.has(r.source) ? [r.id] : [],
+        lists.some((list) => r.lists?.has(list)) ? [r.id] : [],
       ),
     );
     return found.map((r) => ({ ...r, edited: edits.get(r.id) ?? null }));
@@ -256,7 +259,9 @@ function unprovenAnswer(
     return {
       ...answer,
       where: { source: name, kind },
-      shares: numbersIn(kind, answer.files).some((n) => given.has(n.number)),
+      proven:
+        answer.fits ||
+        numbersIn(kind, answer.files).some((n) => given.has(n.number)),
       // A number its list didn't give, in a column it never named: a new
       // record's, or a number of another sort beside a chance match. Only the
       // Admin can say.
@@ -270,8 +275,8 @@ function unprovenAnswer(
   });
   for (const kind of importKinds) {
     const its = checked.filter((c) => c.where.kind === kind);
-    for (const { batch, shares, where } of its)
-      if (!shares) return { error: "no_shared_ids", batch, ...where };
+    for (const { batch, proven, where } of its)
+      if (!proven) return { error: "no_shared_ids", batch, ...where };
     for (const { batch, unproven: heading, unknown: value, where } of its)
       if (heading !== null && value !== undefined)
         return {
@@ -289,8 +294,10 @@ async function planFor(
   db: Db,
   siteId: string,
   file: ReadSet,
-): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
-  const sourced = await sourcesFor(db, siteId, file.files);
+): Promise<
+  Planned | ImportRefusal | ImportSourcesNeeded | { error: "bad_request" }
+> {
+  const sourced = await sourcesFor(db, siteId, file.files, file.file_name);
   if ("error" in sourced) return sourced;
   const { files, history } = sourced;
   const numbers = await numbersAt(db, siteId, history);
@@ -309,13 +316,27 @@ async function planFor(
     plan.outcomes.push(o);
     plan.existing.push(null);
   }
+  const read_as = file.sources
+    ? readAs(
+        history,
+        files.map(({ from, mapping, ...f }) => ({
+          ...f,
+          ...from,
+          kind: mapping.kind,
+        })),
+      )
+    : undefined;
   const digest = createHash("sha256")
     .update(
       JSON.stringify([
         siteId,
         file.file_name,
         file.hashes,
-        file.sources ?? file.files[0]?.mapping,
+        // A key means nothing by itself: what counts is the files it joins.
+        file.sources?.map(({ system, ...source }) => source) ??
+          file.files[0]?.mapping,
+        files.map(({ name, from: { near, links, ...from } }) => [name, from]),
+        read_as,
         plan,
       ]),
     )
@@ -336,6 +357,7 @@ async function planFor(
       outcomes: plan.outcomes,
       counts: countImport(plan.outcomes),
       missing: plan.missing,
+      ...(read_as && { read_as }),
       digest,
     },
   };
@@ -418,11 +440,26 @@ async function readReport(
     [id],
   );
   const newest = batch.undone_at ? null : await newestBatch(db, siteId);
+  const read = batch.sources?.flatMap(({ mapping, ...source }) =>
+    mapping && source.first_system !== undefined
+      ? [
+          {
+            ...source,
+            kind: mapping.kind,
+            source: source.first_import ?? "",
+            first_system: source.first_system,
+          },
+        ]
+      : [],
+  );
   return {
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
     outcomes: outcomes.rows,
     missing: missing.rows,
+    ...(read?.length && {
+      read_as: readAs(await historyAt(db, siteId, batch), read),
+    }),
     kept: kept.rows.map(({ location, ...row }) =>
       location ? { ...row, location } : row,
     ),
@@ -618,6 +655,7 @@ async function writeImport(
               ? {
                   ...source,
                   first_import: read.from.source || null,
+                  first_system: read.from.first_system,
                   first_file: read.from.first_file,
                   links_by_number: importDependencies[read.mapping.kind].filter(
                     (to) => plan.numbered.get(to)?.has(read.name),

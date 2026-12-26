@@ -7,6 +7,7 @@ import {
   type ImportField,
   type ImportPreview,
   type ImportReport,
+  type ImportSelection,
   importTotal,
   parseAgentWithKey,
   parseAssetsView,
@@ -19,6 +20,7 @@ import {
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { MCP_READS } from "../src/mcp-reads.ts";
+import { asked, from, needed, takingSuggestions } from "./import-answers.ts";
 import { fixtures } from "./import-fixtures/cases.ts";
 import {
   callHeaders,
@@ -93,8 +95,18 @@ describe("importing one CSV file by hand (#1471)", () => {
 
   const imports = (at = site) => `/api/sites/${at}/imports`;
 
+  const answering = new Map<string, ReturnType<typeof takingSuggestions>>();
+  const answersAt = (at: string) => {
+    const made =
+      answering.get(at) ??
+      takingSuggestions((send) =>
+        call(ada, "POST", `${imports(at)}/preview`, send),
+      );
+    answering.set(at, made);
+    return made;
+  };
   async function preview(send: Send, at = site): Promise<ImportPreview> {
-    const res = await call(ada, "POST", `${imports(at)}/preview`, send);
+    const res = await answersAt(at).preview(send);
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return parseImportPreview(res.body);
   }
@@ -103,7 +115,12 @@ describe("importing one CSV file by hand (#1471)", () => {
     send: Send,
     digest: string,
     { id = randomUUID() as string, at = site, who = ada } = {},
-  ) => call(who, "POST", imports(at), { ...send, id, digest });
+  ) =>
+    call(who, "POST", imports(at), {
+      ...answersAt(at).sent(send),
+      id,
+      digest,
+    });
 
   async function run(send: Send, at = site): Promise<ImportReport> {
     const res = await confirm(send, (await preview(send, at)).digest, { at });
@@ -259,10 +276,17 @@ describe("importing one CSV file by hand (#1471)", () => {
         },
       ],
     };
-    const rooms = (id: string, answer?: { continues: string | null }) =>
+    type Answer = Pick<ImportSelection, "continues" | "system">;
+    const rooms = (id: string, answer?: Answer) =>
       part("rooms.csv", request("location", `ID,Name\n${id},Dock`), 1, answer);
-    const withDock = (id: string, answer?: { continues: string | null }) => ({
-      files: [...send.files, rooms(id, answer)],
+    const withDock = (id: string, answer?: Answer, first: Answer = {}) => ({
+      files: [
+        ...send.files.map((f) => ({
+          ...f,
+          sources: f.sources.map((s) => ({ ...s, ...first })),
+        })),
+        rooms(id, answer),
+      ],
     });
     assert.equal((await preview(withDock("Dock"))).counts.new, 3);
     assert.equal((await preview(withDock("L1"))).counts.new, 4);
@@ -270,9 +294,11 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.equal(report.counts.new, 3);
     assert.deepEqual(report.outcomes[0]?.rows, [4, 5]);
     const same = { continues: report.id };
-    assert.equal((await preview(withDock("Dock", same))).counts.no_change, 3);
-    // Beside a file of the first source, one of a new source has no answer:
-    // the two would be one source. It comes in as an import of its own.
+    assert.equal(
+      (await preview(withDock("Dock", same, same))).counts.no_change,
+      3,
+    );
+    // Beside a file of the first system, one of a new system says so by a key.
     for (const answer of [undefined, { continues: null }])
       assert.equal(
         refused(
@@ -280,11 +306,13 @@ describe("importing one CSV file by hand (#1471)", () => {
             ada,
             "POST",
             `${imports()}/preview`,
-            withDock("L1", answer),
+            withDock("L1", answer, same),
           ),
         ).error,
-        "source_unclear",
+        "sources_needed",
       );
+    const own = { continues: null, system: "rooms" };
+    assert.equal((await preview(withDock("L1", own, same))).counts.new, 1);
     const alone = { files: [rooms("L1", { continues: null })] };
     assert.equal((await preview(alone)).counts.new, 1);
     const [dock] = await atSite("location");
@@ -298,7 +326,14 @@ describe("importing one CSV file by hand (#1471)", () => {
     const p = await preview(bundle());
     await run(locationFile());
     const before = await written();
-    const result = await confirm(bundle(), p.digest);
+    // It needs an answer now, and one it gets doesn't make the old preview hold.
+    assert.equal(
+      refused(await confirm(bundle(), p.digest)).error,
+      "sources_needed",
+    );
+    const send = bundle();
+    await preview(send);
+    const result = await confirm(send, p.digest);
     assert.equal(refused(result).error, "preview_changed");
     assert.equal(refused(result).preview?.counts.no_change, 2);
     assert.deepEqual(await written(), before);
@@ -523,9 +558,14 @@ describe("importing one CSV file by hand (#1471)", () => {
   it("replans a placement after another import creates the same asset", async () => {
     await run(request("location", "ID,Name\nL1,Hall"));
     const [hall] = await atSite("location");
+    const [batch] = parseImportBatches(
+      (await call(ada, "GET", imports())).body,
+    );
     const upload = part(
       "press.csv",
       request("asset", "ID,Name,Location Name\nA1,Press,\nA2,Fan,Hall"),
+      1,
+      { continues: batch?.id },
     );
     const send = {
       files: [
@@ -1006,6 +1046,8 @@ describe("importing one CSV file by hand (#1471)", () => {
     const [one, two] = both.map((r) => parseImportReport(r.body));
     assert.deepEqual(one, two);
 
+    assert.equal(refused(await confirm(send, digest)).error, "sources_needed");
+    await preview(send);
     const tab = await confirm(send, digest);
     assert.equal(tab.status, 409);
     const changed = refused(tab);
@@ -1228,16 +1270,50 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(await refusal(send("Name,Ref\nBay,B1\n", null)), {
       error: "needs_identifying_column",
     });
-    assert.deepEqual(await refusal(send("Name,Ref\nHall,H1\n", "Ref")), {
+    // The one-file request can't say what a file is from, so these are asked too.
+    const [batch] = parseImportBatches(
+      (await call(ada, "GET", imports())).body,
+    );
+    const at = { source: "locations.csv", kind: "location" };
+    const plain = send("Name,Ref\nHall,H1\n", "Ref");
+    assert.deepEqual(
+      await refusal(plain),
+      needed(
+        asked(
+          "locations.csv",
+          ["location"],
+          [
+            from(
+              { id: batch?.id ?? "", number: 1 },
+              "locations.csv",
+              ["locations.csv"],
+              ["location"],
+              false,
+            ),
+          ],
+        ),
+      ),
+    );
+    const said = (file: Send, continues?: string) => ({
+      files: [part("locations.csv", file, 1, { continues })],
+    });
+    assert.deepEqual(await refusal(said(plain, batch?.id)), {
       error: "imported_without_ids",
       batch: 1,
+      ...at,
     });
     const docks = send("ID,Name,Ref\n1,Dock,D1\n", "ID");
-    await run({ files: [part("docks.csv", docks, 1, { continues: null })] });
-    assert.deepEqual(await refusal(send("ID,Name,Ref\n1,Dock,D1\n", "Ref")), {
-      error: "identified_by_other_column",
-      batch: 2,
-      column: 0,
+    const own = await run({
+      files: [part("docks.csv", docks, 1, { continues: null })],
     });
+    assert.deepEqual(
+      await refusal(said(send("ID,Name,Ref\n1,Dock,D1\n", "Ref"), own.id)),
+      {
+        error: "identified_by_other_column",
+        batch: 2,
+        column: 0,
+        ...at,
+      },
+    );
   });
 });

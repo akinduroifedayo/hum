@@ -17,6 +17,7 @@ import {
   readImportRows,
   readImportSplit,
   readPlacements,
+  readSystemChoice,
   splitRows,
 } from "@hum/session";
 import type { PlanSource } from "./import-plan.ts";
@@ -24,7 +25,6 @@ import { readXlsx, type XlsxSheet } from "./import-xlsx.ts";
 
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const bad = { error: "bad_request" } as const;
 export function excelText(value: XlsxSheet["rows"][number][number]): string {
   if (value instanceof Date)
@@ -203,13 +203,8 @@ export async function readRequest(
           ? undefined
           : readPlacements(choice.placements);
       if (split === null || placements === null) return bad;
-      const { continues } = choice;
-      if (
-        continues !== undefined &&
-        continues !== null &&
-        !(typeof continues === "string" && UUID.test(continues))
-      )
-        return bad;
+      const from = readSystemChoice(choice);
+      if (!from) return bad;
       const confirmed_id_column =
         choice.confirmed_id_column === undefined
           ? undefined
@@ -222,7 +217,7 @@ export async function readRequest(
         header_row: table.header_row,
         headers: table.headers,
         ...(split ? { split } : {}),
-        ...(continues === undefined ? {} : { continues }),
+        ...from,
         ...(confirmed_id_column === undefined ? {} : { confirmed_id_column }),
       };
       const kinds = new Set();
@@ -248,7 +243,7 @@ export async function readRequest(
           leftOut: groups
             ?.get("left_out")
             ?.map(({ cells }) => (cells[mapping.identify ?? -1] ?? "").trim()),
-          continues,
+          ...from,
           confirmed_id_column,
         });
         sources.push({

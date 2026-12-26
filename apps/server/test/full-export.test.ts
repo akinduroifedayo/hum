@@ -48,6 +48,7 @@ import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { sha256, unpack } from "./full-export-package.ts";
+import { takingSuggestions } from "./import-answers.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
   callHeaders,
@@ -161,14 +162,18 @@ async function importFiles(
   h: SyncHarness,
   token: string,
   site: string,
-  send: object,
+  send: Record<string, unknown>,
 ) {
   const at = `/api/sites/${site}/imports`;
-  const seen = await call(h, h.app, token, "POST", `${at}/preview`, send);
-  assert.equal(seen.status, 200);
-  const preview = parseImportPreview(await seen.json());
+  const answers = takingSuggestions(async (body) => {
+    const seen = await call(h, h.app, token, "POST", `${at}/preview`, body);
+    return { status: seen.status, body: await seen.json() };
+  });
+  const seen = await answers.preview(send);
+  assert.equal(seen.status, 200, JSON.stringify(seen.body));
+  const preview = parseImportPreview(seen.body);
   const ran = await call(h, h.app, token, "POST", at, {
-    ...send,
+    ...answers.sent(send),
     id: randomUUID(),
     digest: preview.digest,
   });
@@ -2154,7 +2159,7 @@ test("a full export says which source each file of a joint import was from, and 
   const file = (
     file_name: string,
     rows: readonly string[],
-    continues: string | null,
+    choice: object,
   ) => ({
     file_name,
     file: Buffer.from(rows.join("\n")).toString("base64"),
@@ -2163,21 +2168,32 @@ test("a full export says which source each file of a joint import was from, and 
         sheet: null,
         header_row: 1,
         mappings: [{ kind: "location", columns: [null, "name"], identify: 0 }],
-        continues,
+        ...choice,
       },
     ],
   });
   const gates = await importFiles(h, token, site, {
-    files: [file("gates.csv", ["Key,Title", "L1,Gate"], null)],
+    files: [file("gates.csv", ["Key,Title", "L1,Gate"], { continues: null })],
   });
   const joint = await importFiles(h, token, site, {
     files: [
-      file(
-        "gates.csv",
-        ["Key,Title", "L1,Gate II", "L2,Lodge"],
-        gates.report.id,
+      file("gates.csv", ["Key,Title", "L1,Gate II", "L2,Lodge"], {
+        continues: gates.report.id,
+      }),
+      file("docks.csv", ["ID,Name", "L1,Dock II", "L2,Yard"], {
+        continues: docks.report.id,
+      }),
+    ],
+  });
+  const fresh = await importFiles(h, token, site, {
+    files: [
+      ...["sheds.csv", "bays.csv"].map((name) =>
+        file(name, ["ID,Name", "L1,Dock"], { continues: null, system: name }),
       ),
-      file("docks.csv", ["ID,Name", "L1,Dock II", "L2,Yard"], docks.report.id),
+      file("gates.csv", ["Key,Title", "L1,Gate III"], {
+        continues: joint.report.id,
+        continues_file: "gates.csv",
+      }),
     ],
   });
   const page = await make(h, token);
@@ -2197,7 +2213,34 @@ test("a full export says which source each file of a joint import was from, and 
     ["gates.csv", gates.report.id],
     ["docks.csv", docks.report.id],
   ]);
-  assert.deepEqual(batches.get(joint.report.id)?.sources, joint.report.sources);
+  assert.deepEqual(
+    batches
+      .get(fresh.report.id)
+      ?.sources.map((s: Record<string, unknown>) => [
+        s.name,
+        s.system ?? null,
+        s.continues,
+        s.continues_file ?? null,
+        s.first_import,
+        s.first_system,
+        s.first_file,
+      ]),
+    [
+      ["sheds.csv", "sheds.csv", null, null, null, "sheds.csv", "sheds.csv"],
+      ["bays.csv", "bays.csv", null, null, null, "bays.csv", "bays.csv"],
+      [
+        "gates.csv",
+        null,
+        joint.report.id,
+        "gates.csv",
+        gates.report.id,
+        null,
+        "gates.csv",
+      ],
+    ],
+  );
+  for (const { report } of [joint, fresh])
+    assert.deepEqual(batches.get(report.id)?.sources, report.sources);
   assert.deepEqual(batches.get(joint.report.id)?.continues, {
     location: [docks.report.id, gates.report.id].sort(),
   });
@@ -2327,14 +2370,16 @@ test("a full export keeps saved value and kind choices and the retired asset kep
   const imports = `/api/sites/${site}/imports`;
   const post = (path: string, body: unknown) =>
     call(h, h.app, token, "POST", path, body);
-  const preview = parseImportPreview(
-    await (await post(`${imports}/preview`, { files })).json(),
-  );
+  const answers = takingSuggestions(async (body) => {
+    const seen = await post(`${imports}/preview`, body);
+    return { status: seen.status, body: await seen.json() };
+  });
+  const preview = parseImportPreview((await answers.preview({ files })).body);
   assert.deepEqual([preview.counts.new, preview.counts.left_out], [1, 2]);
   const ran = await post(imports, {
     id: randomUUID(),
     digest: preview.digest,
-    files,
+    ...answers.sent({ files }),
     save: [{ sources: [file_name], name: "Equipment" }],
   });
   assert.equal(ran.status, 201);

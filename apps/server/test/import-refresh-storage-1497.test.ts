@@ -22,6 +22,12 @@ import {
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import {
+  asked,
+  needed,
+  from as option,
+  takingSuggestions,
+} from "./import-answers.ts";
 import { crossFileKeys, fixtures } from "./import-fixtures/cases.ts";
 import { type Editor, ImportModel, type MappedRow } from "./import-model.ts";
 import {
@@ -36,7 +42,9 @@ import {
 type Kind = "asset" | "location";
 type Headers = Record<string, string>;
 type Values = Record<string, unknown>;
-type Choice = Partial<Pick<ImportSelection, "continues" | "split">>;
+type Choice = Partial<
+  Pick<ImportSelection, "continues" | "continues_file" | "system" | "split">
+>;
 type Sent = { file_name: string; file: string; sources: ImportSelection[] };
 
 const fixture = (name: string) =>
@@ -167,13 +175,14 @@ describe("importing again (#1497)", () => {
   const imports = () => `/api/sites/${site}/imports`;
   const see = (...files: Sent[]) =>
     call(ada, "POST", `${imports()}/preview`, { files });
+  const answers = takingSuggestions(({ files }) => see(...(files as Sent[])));
   async function preview(...files: Sent[]): Promise<ImportPreview> {
-    const { status, body } = await see(...files);
+    const { status, body } = await answers.preview({ files });
     assert.equal(status, 200, JSON.stringify(body));
     return parseImportPreview(body);
   }
   const confirm = (files: Sent[], digest: string, id: string = randomUUID()) =>
-    call(ada, "POST", imports(), { files, id, digest });
+    call(ada, "POST", imports(), { ...answers.sent({ files }), id, digest });
   async function run(...files: Sent[]): Promise<ImportReport> {
     const seen = await preview(...files);
     const { status, body } = await confirm(files, seen.digest);
@@ -405,17 +414,19 @@ describe("importing again (#1497)", () => {
       });
     });
 
+    /** The locations' own import, as something a file could be from. */
+    const halls = (batch: ImportReport, fits: boolean) =>
+      option(batch, "locations.csv", ["locations.csv"], ["location"], fits);
+
     it("a file nothing ties to it comes in only once the Admin says where it is from", async () => {
       const first = await run(sheet("location", HALLS));
       const file = "Tag,Title\nL1,Kiln Hall\nL2,Welding shop\n";
       const more = `${file}L9,Annex\n`;
       for (const csv of [file, more])
-        await refused([sheet("location", csv)], {
-          error: "source_unclear",
-          batches: [{ id: first.id, number: 1 }],
-          source: "locations.csv",
-          kind: "location",
-        });
+        await refused(
+          [sheet("location", csv)],
+          needed(asked("locations.csv", ["location"], [halls(first, false)])),
+        );
 
       const continues = first.id;
       const said = await preview(sheet("location", file, { continues }));
@@ -447,23 +458,20 @@ describe("importing again (#1497)", () => {
 
     it("a number only another source gave changes no record in a file that fits its own source", async () => {
       await run(sheet("location", HALLS));
-      const other = await run(
+      await run(
         sheet("location", "Tag,Title\nT1,Annex\nT2,Yard\n", {
           continues: null,
         }),
       );
       const before = await everything();
-      const unsure = await preview(
+      const seen = await preview(
         sheet("location", "ID,Name\nL1,Kiln Hall\nT1,Shed\nT2,Yard\n"),
       );
-      assert.deepEqual(results(unsure.outcomes), [
+      assert.deepEqual(results(seen.outcomes), [
         ["L1", "no_change", null],
-        ["T1", "error", "source_unconfirmed"],
-        ["T2", "error", "source_unconfirmed"],
+        ["T1", "new", null],
+        ["T2", "new", null],
       ]);
-      const reason = unsure.outcomes[1]?.reason;
-      assert.ok(reason?.code === "source_unconfirmed");
-      assert.deepEqual(reason.batch, { id: other.id, number: 2 });
       assert.deepEqual(await everything(), before);
     });
 
@@ -475,13 +483,13 @@ describe("importing again (#1497)", () => {
       const unclear = await refusal(sheet("location", newer));
       assert.deepEqual(unclear, {
         status: 409,
-        error: "source_unclear",
-        batches: [
-          { id: west.id, number: 1 },
-          { id: east.id, number: 2 },
-        ],
-        source: "locations.csv",
-        kind: "location",
+        ...needed(
+          asked(
+            "locations.csv",
+            ["location"],
+            [halls(east, true), halls(west, true)],
+          ),
+        ),
       });
       const again = await run(sheet("location", newer, { continues: east.id }));
       assert.deepEqual(again.counts, {
@@ -509,17 +517,14 @@ describe("importing again (#1497)", () => {
 
     it("an import whose records of the kind all matched still names its source", async () => {
       await run(sheet("location", HALLS));
-      const mixed = await run(
+      const assets = await run(sheet("asset", "ID,Name,Location\nA1,Fan,L1\n"));
+      // An import that never held the kind still names the system.
+      const named = await preview(
         sheet("location", "Tag,Title\nL1,Kiln Hall\n", {
-          continues: (
-            await run(sheet("asset", "ID,Name,Location\nA1,Fan,L1\n"))
-          ).id,
-          file_name: "ignored.csv",
+          continues: assets.id,
         }),
-        sheet("asset", "ID,Name,Location\nA2,Saw,L1\n"),
-      ).catch((err: Error) => err.message);
-      // An import that never held the kind can't be the one it continues.
-      assert.match(String(mixed), /bad_request/);
+      );
+      assert.deepEqual(results(named.outcomes), [["L1", "no_change", null]]);
       const [batch] = (
         (await ok(ada, "GET", imports())) as { imports: ImportReport[] }
       ).imports.slice(-1);
@@ -551,22 +556,27 @@ describe("importing again (#1497)", () => {
         source: "locations.csv",
         kind: "location",
       });
-      const elsewhere = randomUUID();
-      const bad: Sent[][] = [
-        [sheet("location", HALLS, { continues: elsewhere })],
-        [
-          sheet("location", HALLS, { continues: first.id }),
-          sheet("location", `${own}X1,Shed,\n`, {
-            continues: null,
-            file_name: "own.csv",
-          }),
-        ],
+      assert.deepEqual(
+        await refusal(sheet("location", HALLS, { continues: randomUUID() })),
+        { status: 400, error: "bad_request" },
+      );
+      const beside = (choice: Choice) => [
+        sheet("location", HALLS, { continues: first.id }),
+        sheet("location", `${own}X1,Shed,\n`, {
+          continues: null,
+          file_name: "own.csv",
+          ...choice,
+        }),
       ];
-      for (const files of bad)
-        assert.deepEqual(await refusal(...files), {
-          status: 400,
-          error: "bad_request",
-        });
+      await refused(
+        beside({}),
+        needed(
+          asked("own.csv", ["location"], [halls(first, false)], {
+            group: true,
+          }),
+        ),
+      );
+      assert.equal((await preview(...beside({ system: "own" }))).counts.new, 1);
       const here = site;
       site = await newSite();
       assert.equal(
@@ -652,24 +662,41 @@ describe("importing again (#1497)", () => {
 
   describe("a second file under other columns", () => {
     it("never brings back a record that another source gave and an undo hid", async () => {
-      await run(sheet("location", HALLS), sheet("asset", PUMPS));
+      const first = await run(sheet("location", HALLS), sheet("asset", PUMPS));
+      const { code } = await rowOf("location", idOf(first, "L2"));
       const other = await run(
-        sheet("asset", "Tag,Title,Stands at\nT1,Hoist,L2\n", {
+        sheet("asset", `Tag,Title,Stands at\nT1,Hoist,${code}\n`, {
           continues: null,
         }),
       );
       await retire(idOf(other, "T1"));
       await undo(other);
-      const seen = await preview(
-        sheet("asset", "ID,Name,Location\nT1,Hoist,L2\n"),
+      const hidden = await rowOf("asset", idOf(other, "T1"));
+      assert.ok(hidden.undone_at);
+      const next = await run(
+        sheet("asset", "ID,Name,Location\nT1,Hoist,L2\n", {
+          continues: first.id,
+        }),
       );
-      assert.deepEqual(results(seen.outcomes), [
-        ["T1", "error", "kept_undone"],
-      ]);
+      assert.deepEqual(results(next.outcomes), [["T1", "new", null]]);
+      assert.notEqual(idOf(next, "T1"), hidden.id);
+      assert.deepEqual(await rowOf("asset", hidden.id), hidden);
     });
 
     const from = (kind: Kind) => ({ source: `${kind}s.csv`, kind });
-    const named = ({ id, number }: ImportReport) => ({ id, number });
+    const unknown = (
+      kind: Kind,
+      batch: ImportReport,
+      files: string[],
+      kinds: Kind[],
+    ) =>
+      needed(
+        asked(
+          `${kind}s.csv`,
+          [kind],
+          [option(batch, `${kind}s.csv`, files, kinds, false)],
+        ),
+      );
     const total = async (kind: Kind) =>
       count(h.pool, `SELECT count(*) AS n FROM ${kind} WHERE site_id = $1`, [
         site,
@@ -694,17 +721,25 @@ describe("importing again (#1497)", () => {
           `Title,Stands at,Nr\nCoil press,L2,${numbers[0]}\nCoil pump II,L2,${numbers[1]}\n`,
           { identify: 2, ...choice },
         );
-      await refused([other(["N1", "N2"])], {
-        error: "source_unclear",
-        batches: [named(first)],
-        ...from("asset"),
-      });
+      await refused(
+        [other(["N1", "N2"])],
+        unknown(
+          "asset",
+          first,
+          ["locations.csv", "assets.csv"],
+          ["location", "asset"],
+        ),
+      );
       // Not even when a number happens to be one Hum has.
-      await refused([other(["S1", "N2"])], {
-        error: "source_unclear",
-        batches: [named(first)],
-        ...from("asset"),
-      });
+      await refused(
+        [other(["S1", "N2"])],
+        unknown(
+          "asset",
+          first,
+          ["locations.csv", "assets.csv"],
+          ["location", "asset"],
+        ),
+      );
       await refused([other(["N1", "N2"], { continues })], {
         error: "no_shared_ids",
         batch: 2,
@@ -746,9 +781,10 @@ describe("importing again (#1497)", () => {
           `Tag,Title,Stands at,Serial no\nA1,Coil press II,L2,S1\nA2,Coil pump II,L2,S2\n${more}`,
           choice,
         );
-      const unclear = { error: "source_unclear", batches: [named(first)] };
-      await refused([halls()], { ...unclear, ...from("location") });
-      await refused([pumps()], { ...unclear, ...from("asset") });
+      const files = ["assets.csv", "locations.csv"];
+      const both: Kind[] = ["location", "asset"];
+      await refused([halls()], unknown("location", first, files, both));
+      await refused([pumps()], unknown("asset", first, files, both));
 
       const said = { continues: first.id };
       const again = await run(halls(said), pumps(said));
@@ -789,10 +825,11 @@ describe("importing again (#1497)", () => {
         await rowOf("asset", idOf(first, "A1")),
         await rowOf("asset", idOf(first, "A2")),
       ];
+      const { code } = await rowOf("location", idOf(first, "L2"));
       const file = (name: string, choice: Choice = {}) =>
         sheet(
           "asset",
-          `Tag,Title,Stands at,Serial no\nA1,${name},L2,S1\nA2,Coil pump,L2,S2\n`,
+          `Tag,Title,Stands at,Serial no\nA1,${name},${code},S1\nA2,Coil pump,${code},S2\n`,
           choice,
         );
       const own = await run(file("Coil press", { continues: null }));
@@ -927,11 +964,10 @@ describe("importing again (#1497)", () => {
           identify: 1,
           ...choice,
         });
-      await refused([renamed()], {
-        error: "source_unclear",
-        batches: [named(first)],
-        ...from("location"),
-      });
+      await refused(
+        [renamed()],
+        unknown("location", first, ["locations.csv"], ["location"]),
+      );
       for (const file of [
         renamed({ continues: first.id }),
         sheet("location", "Name,Ref\nHall,1\nBay,2\n", {
@@ -950,28 +986,44 @@ describe("importing again (#1497)", () => {
     it("beside a file that has its answer, still needs its own", async () => {
       const first = await run(sheet("location", HALLS));
       const beside = { file_name: "beside.csv" };
-      const unclear = {
-        error: "source_unclear",
-        batches: [named(first)],
-        source: "beside.csv",
-        kind: "location",
-      };
-      const unknown = "Tag,Title\nX1,Annex\n";
-      for (const continues of [first.id, null])
-        await refused(
+      const unclear = (source: string, fits: boolean) =>
+        asked(
+          source,
+          ["location"],
           [
-            sheet("location", "Nr,Title\nL1,Kiln Hall\n", { continues }),
-            sheet("location", unknown, beside),
+            option(
+              first,
+              "locations.csv",
+              ["locations.csv"],
+              ["location"],
+              fits,
+            ),
           ],
-          unclear,
+          { group: true, ...(fits && { suggested: 0 }) },
         );
+      const strange = "Tag,Title\nX1,Annex\n";
+      const answered = (choice: Choice) =>
+        sheet("location", "Nr,Title\nL1,Kiln Hall\n", choice);
+      for (const choice of [
+        { continues: first.id },
+        { continues: null, system: "new" },
+      ])
+        await refused(
+          [answered(choice), sheet("location", strange, beside)],
+          needed(unclear("beside.csv", false)),
+        );
+      // New, but not whether both are one system.
+      await refused(
+        [answered({ continues: null }), sheet("location", strange, beside)],
+        needed(unclear("beside.csv", false), unclear("locations.csv", false)),
+      );
       // One that fits the source can't come in as new beside a new source.
       await refused(
         [
-          sheet("location", unknown, { continues: null }),
+          sheet("location", strange, { continues: null, system: "new" }),
           sheet("location", HALLS, beside),
         ],
-        unclear,
+        needed(unclear("beside.csv", true)),
       );
     });
   });
@@ -1797,7 +1849,11 @@ describe("importing again (#1497)", () => {
       readonly model = new ImportModel();
       /** Model id to Hum id, by source and old number. */
       readonly ids = new Map<number, { kind: Kind; id: string }>();
-      readonly #last = new Map<string, string[]>();
+      /** The files each plant's came in as, by plant and kind. */
+      readonly #last = new Map<
+        string,
+        { continues: string; continues_file: string }[]
+      >();
       readonly #named: boolean;
 
       constructor(named: boolean) {
@@ -1812,7 +1868,7 @@ describe("importing again (#1497)", () => {
         return entry.id;
       }
 
-      #files(source: string, set: Set): Sent[] {
+      #files(source: string, set: Set, joint = false): Sent[] {
         const cells = (kind: Kind, line: Line) =>
           kind === "location"
             ? [line.id, line.error ? "" : line.name, line.under ?? ""]
@@ -1835,12 +1891,26 @@ describe("importing again (#1497)", () => {
             heads[kind],
             ...lines.map((l) => cells(kind, l).join(",")),
           ].join("\n");
-          const said = this.#last.get(`${source}:${kind}`)?.at(-1) ?? null;
+          const said = (["location", "asset"] as const)
+            .toSorted((a) => (a === kind ? -1 : 1))
+            .flatMap((k) => this.#last.get(`${source}:${k}`)?.at(-1) ?? []);
           return sheet(kind, csv, {
             leaveOut: kind === "asset",
-            ...(this.#named ? { continues: said } : {}),
+            ...(this.#named &&
+              (said[0] ?? {
+                continues: null,
+                ...(joint && { system: source }),
+              })),
           });
         });
+      }
+
+      #sent(source: string, kind: string, continues: string, file: string) {
+        const key = `${source}:${kind}`;
+        this.#last.set(key, [
+          ...(this.#last.get(key) ?? []),
+          { continues, continues_file: file },
+        ]);
       }
 
       #rows(set: Set): MappedRow[] {
@@ -1864,13 +1934,6 @@ describe("importing again (#1497)", () => {
         );
       }
 
-      /** Whether both plants' files of these kinds have an earlier import to name. */
-      known(kinds: readonly string[]) {
-        return ["Plant A", "Plant B"].every((source) =>
-          kinds.every((kind) => this.#last.get(`${source}:${kind}`)?.length),
-        );
-      }
-
       /** Both plants' files in one import, which the model takes one after the other. */
       async loadBoth(
         sets: Record<"Plant A" | "Plant B", Set>,
@@ -1878,16 +1941,13 @@ describe("importing again (#1497)", () => {
       ) {
         const plants = ["Plant A", "Plant B"] as const;
         const files = plants.flatMap((source) =>
-          this.#files(source, sets[source]).map((f) => ({
+          this.#files(source, sets[source], true).map((f) => ({
             ...f,
             file_name: `${source} ${f.file_name}`,
           })),
         );
         if (turned) files.reverse();
-        const seen = await see(...files);
-        if (seen.body.error === "no_shared_ids") return null;
-        assert.equal(seen.status, 200, JSON.stringify(seen.body));
-        const shown = parseImportPreview(seen.body);
+        const shown = await preview(...files);
         const said = plants.map((source) => {
           const loaded = this.model.load(
             source,
@@ -1933,25 +1993,25 @@ describe("importing again (#1497)", () => {
             assert.ok(row?.record_id && row.kind);
             this.ids.set(o.id, { kind: row.kind, id: row.record_id });
           }
+        for (const { source, loaded } of said) {
+          const its = of(source);
+          for (const kind of Object.keys(sets[source]) as Kind[])
+            if (
+              loaded.outcomes.some(
+                (o, i) =>
+                  (o.kind === "new" || o.kind === "refreshed") &&
+                  its[i]?.kind === kind,
+              )
+            )
+              this.#sent(source, kind, report.id, `${source} ${kind}s.csv`);
+        }
         await this.same();
         return { batches: said.map(({ loaded }) => loaded.batch), report };
       }
 
       async load(set: Set, source = "Plant A") {
         const files = this.#files(source, set);
-        const seen = await see(...files);
-        if (seen.body.error === "no_shared_ids") {
-          // The model takes the Admin's word; Hum checks it against the numbers.
-          const known = this.model
-            .all()
-            .filter((e) => e.source === source)
-            .map((e) => e.sourceId);
-          const lines = seen.body.kind === "asset" ? set.asset : set.location;
-          assert.ok(lines?.every((l) => !known.includes(l.id)));
-          return null;
-        }
-        assert.equal(seen.status, 200, JSON.stringify(seen.body));
-        const shown = parseImportPreview(seen.body);
+        const shown = await preview(...files);
         const sourceOf = new Map(
           this.model.all().map((e) => [e.id, e.sourceId]),
         );
@@ -2006,8 +2066,7 @@ describe("importing again (#1497)", () => {
               report.outcomes[i]?.kind === kind,
           );
           if (!written) continue;
-          const key = `${source}:${kind}`;
-          this.#last.set(key, [...(this.#last.get(key) ?? []), report.id]);
+          this.#sent(source, kind, report.id, `${kind}s.csv`);
         }
         await this.same();
         return { batches: [loaded.batch], report };
@@ -2066,10 +2125,10 @@ describe("importing again (#1497)", () => {
           kept.map((id) => this.#hum(id).id).sort(),
         );
         for (const [key, ids] of this.#last)
-          if (kept.length === 0)
+          if (!kept.some((id) => key.startsWith(this.model.get(id).source)))
             this.#last.set(
               key,
-              ids.filter((id) => id !== done.report.id),
+              ids.filter(({ continues }) => continues !== done.report.id),
             );
         await this.same();
       }
@@ -2218,8 +2277,10 @@ describe("importing again (#1497)", () => {
         location: [L("L1", `Hall${suffix}`), L(last, "Annex", "L1")],
         asset: [A("A1", `Press${suffix}`), A(last, "Pump", { place: last })],
       });
-      await pair.load(file("", "N1"), "Plant A");
-      await pair.load(file("", "N1"), "Plant B");
+      const begin = file("", "N1");
+      assert.ok(
+        await pair.loadBoth({ "Plant A": begin, "Plant B": begin }, false),
+      );
       await pair.edit(pair.find("Plant B", "A1"), "person", "Press by hand");
       for (const [turned, last] of [
         [false, "N2"],
@@ -2317,8 +2378,7 @@ describe("importing again (#1497)", () => {
               seen.set("edit", (seen.get("edit") ?? 0) + 1);
               continue;
             }
-            const joint =
-              named && random() < 0.4 && pair.known(["location", "asset"]);
+            const joint = named && random() < 0.4;
             const loaded = joint
               ? await pair.loadBoth(
                   { "Plant A": file(), "Plant B": file() },

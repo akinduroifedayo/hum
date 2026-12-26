@@ -26,6 +26,7 @@ import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { parseConflictsView } from "../../web/src/conflicts-view.ts";
 import { applyAssetCommand } from "../src/assets.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { takingSuggestions } from "./import-answers.ts";
 import { ImportModel, type MappedRow } from "./import-model.ts";
 import {
   conflictsBy,
@@ -99,11 +100,14 @@ describe("undoing an import (#1478)", () => {
     };
   };
 
+  const answers = takingSuggestions((send) =>
+    call(ada, "POST", `${imports()}/preview`, send),
+  );
   async function load(send: Values): Promise<ImportReport> {
-    const seen = await call(ada, "POST", `${imports()}/preview`, send);
+    const seen = await answers.preview(send);
     assert.equal(seen.status, 200, JSON.stringify(seen.body));
     const made = await call(ada, "POST", imports(), {
-      ...send,
+      ...answers.sent(send),
       id: randomUUID(),
       digest: parseImportPreview(seen.body).digest,
     });
@@ -266,15 +270,19 @@ describe("undoing an import (#1478)", () => {
   it("serialises mixed undo with another import at its location", async () => {
     const first = await load(mixedFiles());
     const next = file("asset", "ID,Name,Location,Parent\nA4,Fan,Coil Bay,");
-    const digest = parseImportPreview((await see(next)).body).digest;
+    const { digest } = parseImportPreview((await answers.preview(next)).body);
     const plan = await look(first);
     const [removed, added] = await Promise.all([
       send(first, plan),
-      call(ada, "POST", imports(), { ...next, id: randomUUID(), digest }),
+      call(ada, "POST", imports(), {
+        ...answers.sent(next),
+        id: randomUUID(),
+        digest,
+      }),
     ]);
     if (removed.status === 200) {
       assert.equal(added.status, 409);
-      assert.equal((added.body as Values).error, "preview_changed");
+      assert.equal((added.body as Values).error, "sources_needed");
       assert.deepEqual(await listed("asset"), []);
       assert.deepEqual(await listed("location"), []);
     } else {
@@ -302,7 +310,7 @@ describe("undoing an import (#1478)", () => {
     for (const id of ["L1", "L2"])
       assert.ok((await rowOf("location", idOf(first, id))).undone_at);
     assert.deepEqual(await listed("location"), []);
-    const again = parseImportPreview((await see(set)).body);
+    const again = parseImportPreview((await answers.preview(set)).body);
     assert.equal(
       again.outcomes.filter(
         ({ reason }) => reason?.code === "refreshed" && reason.revived,
@@ -322,8 +330,11 @@ describe("undoing an import (#1478)", () => {
     await retire(idOf(first, "A1"));
     await undo(first);
     assert.equal((await rowOf("location", yard)).undone_at, null);
-    assert.equal((await see(file("location", HALLS, null))).status, 200);
-    assert.equal((await see(file("asset", PUMPS, null))).status, 409);
+    const { body } = await answers.preview(file("location", HALLS, null));
+    assert.equal(parseImportPreview(body).counts.new, 2);
+    assert.deepEqual((await see(file("asset", PUMPS, null))).body, {
+      error: "needs_identifying_column",
+    });
   });
   it("mixed sources require identifiers within a kind and ignore sources that made nothing", async () => {
     const a = sourceFile(file("location", HALLS));
@@ -345,7 +356,7 @@ describe("undoing an import (#1478)", () => {
     const unclear = await see({ files: [annex] });
     assert.deepEqual(
       [unclear.status, (unclear.body as { error: string }).error],
-      [409, "source_unclear"],
+      [409, "sources_needed"],
     );
     const sources = annex.sources.map((s) => ({ ...s, continues: null }));
     assert.equal((await see({ files: [{ ...annex, sources }] })).status, 200);
@@ -2003,8 +2014,16 @@ describe("undoing an import (#1478)", () => {
   it("a record kept from a later import holds how its source is identified", async () => {
     const heads = "ID,Tag,Name,Location\n";
     const [press, pump] = ["A1,T1,Coil press,Yard\n", "A2,T2,Coil pump,Yard\n"];
-    const refused = async (identify: string | null) => {
-      const sent = file("asset", heads + pump, identify);
+    const refused = async (identify: string | null, continues?: string) => {
+      const upload = sourceFile(file("asset", heads + pump, identify));
+      const sent = {
+        files: [
+          {
+            ...upload,
+            sources: upload.sources.map((s) => ({ ...s, continues })),
+          },
+        ],
+      };
       const { status, body } = await call(
         ada,
         "POST",
@@ -2033,16 +2052,18 @@ describe("undoing an import (#1478)", () => {
         assert.equal(again.counts.new, 1);
         continue;
       }
+      const at = { source: "assets.csv", kind: "asset" };
       assert.deepEqual(await refused(null), {
         status: 409,
-        body: { error: "needs_identifying_column" },
+        body: { error: "needs_identifying_column", ...at },
       });
-      assert.deepEqual(await refused("Tag"), {
+      assert.deepEqual(await refused("Tag", later.id), {
         status: 409,
         body: {
           error: "identified_by_other_column",
           batch: later.number,
           column: 0,
+          ...at,
         },
       });
       const again = await run(

@@ -16,6 +16,7 @@ import {
   type SavedMatches,
   type SaveMatches,
 } from "@hum/session";
+import { asked, from, needed, takingSuggestions } from "./import-answers.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 type Headers = Record<string, string>;
@@ -81,8 +82,9 @@ describe("confirmed values and saved matches (#1480)", () => {
   const ask = (files: Upload[]) =>
     call("POST", `${imports()}/preview`, { files });
 
+  const answers = takingSuggestions(({ files }) => ask(files as Upload[]));
   async function preview(...files: Upload[]): Promise<ImportPreview> {
-    const res = await ask(files);
+    const res = await answers.preview({ files });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return parseImportPreview(res.body);
   }
@@ -92,7 +94,7 @@ describe("confirmed values and saved matches (#1480)", () => {
     save?: SaveMatches[],
   ) =>
     call("POST", imports(), {
-      files,
+      ...answers.sent({ files }),
       id: randomUUID(),
       digest,
       ...(save && { save }),
@@ -283,7 +285,9 @@ describe("confirmed values and saved matches (#1480)", () => {
   });
 
   it("applies the date order to every asset and leaves impossible dates in the error cells", async () => {
-    await run([file("location", "ID,Name\n1,Coil Bay", [null, "name"])]);
+    const { id } = await run([
+      file("location", "ID,Name\n1,Coil Bay", [null, "name"]),
+    ]);
     const send = (order: "day" | "month" | null) =>
       file(
         "asset",
@@ -299,7 +303,7 @@ describe("confirmed values and saved matches (#1480)", () => {
     assert.equal((await preview(send(null))).counts.error, 3);
     const day = await preview(send("day"));
     assert.equal(
-      errorOf(await confirm([send("month")], day)),
+      errorOf(await confirm([answer(send("month"), id)], day)),
       "preview_changed",
     );
     const report = await run([send("day")]);
@@ -610,7 +614,10 @@ describe("confirmed values and saved matches (#1480)", () => {
 
     // The same layout with no identifying column, or another one, is refused.
     assert.equal(errorOf(await ask([send(null)])), "needs_identifying_column");
-    assert.equal(errorOf(await ask([send(3)])), "identified_by_other_column");
+    assert.equal(
+      errorOf(await ask([answer(send(3), batch.id)])),
+      "identified_by_other_column",
+    );
 
     // Under renamed columns nothing says it is the same source, so the file
     // comes in only once the Admin says, by its old number or another one.
@@ -618,12 +625,21 @@ describe("confirmed values and saved matches (#1480)", () => {
     for (const identify of [0, 3])
       assert.deepEqual(await ask([send(identify, renamed)]), {
         status: 409,
-        body: {
-          error: "source_unclear",
-          batches: [{ id: batch.id, number: batch.number }],
-          source: "assets.csv",
-          kind: "asset",
-        },
+        body: needed(
+          asked(
+            "assets.csv",
+            ["asset"],
+            [
+              from(
+                batch,
+                "assets.csv",
+                ["locations.csv", "assets.csv"],
+                ["location", "asset"],
+                false,
+              ),
+            ],
+          ),
+        ),
       });
     const said = (identify: number, continues: string | null) =>
       answer(send(identify, renamed), continues);
@@ -633,7 +649,13 @@ describe("confirmed values and saved matches (#1480)", () => {
       [{ code: "refreshed", revived: true, differences: [] }],
     );
     assert.equal(errorOf(await ask([said(3, batch.id)])), "no_shared_ids");
-    assert.equal((await preview(said(3, null))).counts.new, 1);
+    // A new system's file names the dock by its code in Hum: "Dock" is another's.
+    const [dock] = await atSite("location");
+    const own = file("asset", `${renamed}P1,Press,${dock.code},S1`, columns, {
+      identify: 3,
+      rules: [{ column: 2, matches: [{ from: dock.code, to: dock.code }] }],
+    });
+    assert.equal((await preview(answer(own, null))).counts.new, 1);
   });
 
   it("knows a record by its old number in another file order, under new headings and with other matches", async () => {
