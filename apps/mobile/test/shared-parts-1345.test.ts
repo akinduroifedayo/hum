@@ -87,7 +87,7 @@ describe("the shared controls", () => {
         ["android", 48],
       ] as const) {
         const colors = humTheme[scheme];
-        const look = segmentedLook(colors, scheme, platform);
+        const look = segmentedLook(colors, platform);
         assert.equal(look.minHeight, height);
         assert.equal(look.borderRadius, 12);
         assert.notEqual(look.chosenColor, look.trackColor);

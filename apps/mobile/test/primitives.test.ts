@@ -165,15 +165,14 @@ describe("phone segmented control (first run Units)", () => {
         ["ios", 44],
         ["android", 48],
       ] as const) {
-        const look = segmentedLook(colors, scheme, platform);
+        const look = segmentedLook(colors, platform);
         assert.equal(look.minHeight, height);
         assert.equal(look.borderRadius, 12);
-        assert.equal(look.segmentRadius, 12 - look.padding);
-        assert.equal(
-          look.chosenColor,
-          scheme === "dark" ? colors.hairlineStrong : colors.surface,
-        );
-        assert.notEqual(look.chosenColor, look.trackColor);
+        assert.equal(look.segmentRadius, 12 - look.padding - look.borderWidth);
+        assert.equal(look.trackColor, colors.surfaceElevated);
+        assert.equal(look.trackLine, colors.hairline);
+        assert.equal(look.chosenColor, colors.surface);
+        assert.equal(look.chosenLine, colors.controlLine);
       }
     }
   });

@@ -84,12 +84,10 @@ import {
 } from "@hum/session";
 import {
   iconSize,
-  nativeFontFamilies,
   nativeType,
   phoneSizes,
   phoneType,
   radius,
-  shadows,
   spacing,
   workOrderStatusIcon,
 } from "@hum/tokens";
@@ -118,10 +116,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import {
-  type ProvenanceText,
-  provenanceByFact,
-} from "../agent-proposals/model.ts";
+import { provenanceByFact } from "../agent-proposals/model.ts";
 import { ProvenanceLines } from "../agent-proposals/Provenance";
 import type { PhoneProposals } from "../agent-proposals/phone.ts";
 import {
@@ -149,6 +144,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { fieldBox, fieldPadding } from "../auth/look.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { TimeEntries } from "../cost/TimeEntries";
 import type { TimeApi } from "../cost/time-api.ts";
@@ -169,7 +165,7 @@ import { orderProvenance } from "../pms/meter-page.ts";
 import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
-import { dottedText } from "../primitives.ts";
+import { choiceLook, dottedText } from "../primitives.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
@@ -187,6 +183,8 @@ import {
   wholeWordScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { ChosenMark } from "../shell/SiteSheet";
+import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import {
   HumText,
   LargeTitle,
@@ -592,7 +590,7 @@ function SyncTag({ order }: { order: WorkOrderNode }) {
 }
 
 function useQueueChoice() {
-  const { colors, platform } = useShell();
+  const { colors } = useShell();
   return (
     label: string,
     selected: boolean,
@@ -605,23 +603,19 @@ function useQueueChoice() {
       onPress={press}
       style={[
         styles.queueChoice,
-        {
-          borderRadius: platform === "ios" ? radius.md : radius.lg,
-          borderColor: selected ? colors.textPrimary : colors.controlLine,
-          backgroundColor: selected ? colors.textPrimary : colors.surface,
-        },
+        choiceLook(colors, selected, { x: spacing.md, y: spacing.sm }),
       ]}
     >
       {icon ? (
         <Icon
           name={icon}
           size={iconSize.compact}
-          color={selected ? colors.surface : colors.textSecondary}
+          color={selected ? colors.link : colors.textSecondary}
         />
       ) : null}
       <HumText
         type="body"
-        color={selected ? colors.surface : colors.textPrimary}
+        color={selected ? colors.link : colors.textPrimary}
         style={[styles.shrink, selected && styles.strong]}
       >
         {label}
@@ -2566,7 +2560,7 @@ function WorkOrderPage({
 
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
       onRequestClose={back}
@@ -3275,6 +3269,7 @@ function ChecksScreen({
             label={c.label}
             state={{ checked: ticked.has(c.check) }}
             onPress={() => toggle(c.check)}
+            pressedStyle={{ backgroundColor: colors.surfaceElevated }}
             style={styles.row}
           >
             <HumText
@@ -3284,9 +3279,7 @@ function ChecksScreen({
             >
               {c.label}
             </HumText>
-            {ticked.has(c.check) ? (
-              <Icon name="check" size={16} color={colors.textPrimary} />
-            ) : null}
+            <ChosenMark chosen={ticked.has(c.check)} many />
           </Press>
         ))}
       </Group>
@@ -3414,12 +3407,14 @@ function MoveSheet({
   onPutOnHold?: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height, width } = useWindowDimensions();
   // Close out opens in a window of its own, so this one goes first.
   const { modal, leave } = useWindowLeave(onClose);
+  const motion = useSheetMotion();
+  const close = () => motion.leave(onClose);
   const ios = platform === "ios";
   const fit = sheetLayout(platform, fontScale);
   const tallest = height - topInset - spacing.sm;
@@ -3436,178 +3431,181 @@ function MoveSheet({
   const reviewPermit =
     startNotice?.kind === "blocked" ? onReviewPermit : undefined;
   return (
-    <Modal
-      {...modal}
-      transparent
-      animationType={reduceMotion ? "fade" : "slide"}
-      onRequestClose={onClose}
-    >
-      <Press label={words.cancel} onPress={onClose} style={styles.scrim}>
-        <View />
-      </Press>
-      <View
-        style={[
-          styles.sheet,
-          {
-            backgroundColor: ios ? colors.canvas : colors.surface,
-            paddingBottom: bottomInset + spacing.md,
-            maxHeight: tallest,
-          },
-          fit.detent === "large" && { height: tallest },
-        ]}
-      >
-        {ios ? null : (
-          <View
-            style={[styles.handle, { backgroundColor: colors.hairlineStrong }]}
-          />
-        )}
-        {fit.cancel === "top" ? (
-          <View style={styles.sheetBar}>
-            <BarButton label={words.cancel} onPress={onClose} />
-          </View>
-        ) : null}
-        <HumText
-          type={ios && fit.detent === "large" ? "title-page" : "body-large"}
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={styles.strong}
+    <Modal {...modal} transparent {...motion.modal} onRequestClose={close}>
+      <SheetScrim motion={motion} label={words.cancel} onPress={close} />
+      <View style={styles.sheetRoom} pointerEvents="box-none">
+        <SheetCard
+          motion={motion}
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: ios ? colors.canvas : colors.surface,
+              paddingBottom: bottomInset + spacing.md,
+              maxHeight: tallest,
+            },
+            fit.detent === "large" && { height: tallest },
+          ]}
         >
-          {reviewPermit
-            ? words.startHeldTitle(code)
-            : ios
-              ? words.moveHeader(code, order.status)
-              : words.moveTitle}
-        </HumText>
-        <ScrollView
-          style={styles.sheetRows}
-          contentContainerStyle={styles.stack}
-        >
-          {reviewPermit ? (
-            <PermitReview order={order} onReview={reviewPermit} />
-          ) : (
-            <>
-              {ios ? null : (
-                <HumText type="meta" tabular color={colors.textSecondary}>
-                  {words.moveMeta(
-                    code,
-                    order.status,
-                    siteClock(order.status_since, timeZone),
-                  )}
-                </HumText>
-              )}
-              <Group>
-                {rows.map((row) => {
-                  const notice = row.kind === "start" ? startNotice : null;
-                  const effect = notice?.text ?? row.effect;
-                  return (
+          {ios ? null : (
+            <View
+              style={[
+                styles.handle,
+                { backgroundColor: colors.hairlineStrong },
+              ]}
+            />
+          )}
+          {fit.cancel === "top" ? (
+            <View style={styles.sheetBar}>
+              <BarButton label={words.cancel} onPress={close} />
+            </View>
+          ) : null}
+          <HumText
+            type={ios && fit.detent === "large" ? "title-page" : "body-large"}
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={styles.strong}
+          >
+            {reviewPermit
+              ? words.startHeldTitle(code)
+              : ios
+                ? words.moveHeader(code, order.status)
+                : words.moveTitle}
+          </HumText>
+          <ScrollView
+            style={styles.sheetRows}
+            contentContainerStyle={styles.stack}
+          >
+            {reviewPermit ? (
+              <PermitReview order={order} onReview={reviewPermit} />
+            ) : (
+              <>
+                {ios ? null : (
+                  <HumText type="meta" tabular color={colors.textSecondary}>
+                    {words.moveMeta(
+                      code,
+                      order.status,
+                      siteClock(order.status_since, timeZone),
+                    )}
+                  </HumText>
+                )}
+                <Group>
+                  {rows.map((row) => {
+                    const notice = row.kind === "start" ? startNotice : null;
+                    const effect = notice?.text ?? row.effect;
+                    return (
+                      <Press
+                        key={row.kind}
+                        label={`${row.label}. ${effect}`}
+                        // A held start is reviewed in this same sheet.
+                        onPress={() =>
+                          notice?.kind === "blocked"
+                            ? onPick(row)
+                            : leave(() => onPick(row))
+                        }
+                        pressedStyle={{
+                          backgroundColor: colors.surfaceElevated,
+                        }}
+                        style={styles.row}
+                      >
+                        <Icon
+                          name={
+                            notice
+                              ? notice.kind === "blocked"
+                                ? "lock"
+                                : "warning"
+                              : workOrderStatusIcon[row.to]
+                          }
+                          size={20}
+                          color={
+                            notice
+                              ? colors.amberText
+                              : row.kind === "cancel"
+                                ? colors.redlineText
+                                : colors.textSecondary
+                          }
+                        />
+                        <View style={styles.fill}>
+                          <HumText
+                            type="body-large"
+                            maxScale={titleScale(row.label)}
+                            color={
+                              row.kind === "cancel"
+                                ? colors.redlineText
+                                : colors.textPrimary
+                            }
+                            style={styles.strong}
+                          >
+                            {row.label}
+                          </HumText>
+                          <HumText
+                            type="body"
+                            color={
+                              notice ? colors.amberText : colors.textSecondary
+                            }
+                          >
+                            {effect}
+                          </HumText>
+                        </View>
+                        {row.kind === "cancel" ? null : (
+                          <Icon
+                            name="chevron-right"
+                            size={16}
+                            color={colors.textMuted}
+                          />
+                        )}
+                      </Press>
+                    );
+                  })}
+                  {onPutOnHold ? (
                     <Press
-                      key={row.kind}
-                      label={`${row.label}. ${effect}`}
-                      // A held start is reviewed in this same sheet.
-                      onPress={() =>
-                        notice?.kind === "blocked"
-                          ? onPick(row)
-                          : leave(() => onPick(row))
-                      }
+                      label={t(
+                        "mobile.work-orders.WorkOrdersScreen.MoveSheet.label",
+                      )}
+                      onPress={() => leave(onPutOnHold)}
+                      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                       style={styles.row}
                     >
-                      <Icon
-                        name={
-                          notice
-                            ? notice.kind === "blocked"
-                              ? "lock"
-                              : "warning"
-                            : workOrderStatusIcon[row.to]
-                        }
-                        size={20}
-                        color={
-                          notice
-                            ? colors.amberText
-                            : row.kind === "cancel"
-                              ? colors.redlineText
-                              : colors.textSecondary
-                        }
-                      />
+                      <Icon name="hold" size={20} color={colors.amberText} />
                       <View style={styles.fill}>
                         <HumText
                           type="body-large"
-                          maxScale={titleScale(row.label)}
-                          color={
-                            row.kind === "cancel"
-                              ? colors.redlineText
-                              : colors.textPrimary
-                          }
+                          maxScale={titleScale(
+                            t("mobile.work-orders.WorkOrdersScreen.MoveSheet"),
+                          )}
+                          color={colors.textPrimary}
                           style={styles.strong}
                         >
-                          {row.label}
+                          {t("mobile.work-orders.WorkOrdersScreen.MoveSheet")}
                         </HumText>
-                        <HumText
-                          type="body"
-                          color={
-                            notice ? colors.amberText : colors.textSecondary
-                          }
-                        >
-                          {effect}
+                        <HumText type="body" color={colors.textSecondary}>
+                          {t("mobile.work-orders.WorkOrdersScreen.MoveSheet.2")}
                         </HumText>
                       </View>
-                      {row.kind === "cancel" ? null : (
-                        <Icon
-                          name="chevron-right"
-                          size={16}
-                          color={colors.textMuted}
-                        />
-                      )}
+                      <Icon
+                        name="chevron-right"
+                        size={16}
+                        color={colors.textMuted}
+                      />
                     </Press>
-                  );
-                })}
-                {onPutOnHold ? (
-                  <Press
-                    label={t(
-                      "mobile.work-orders.WorkOrdersScreen.MoveSheet.label",
-                    )}
-                    onPress={() => leave(onPutOnHold)}
-                    style={styles.row}
-                  >
-                    <Icon name="hold" size={20} color={colors.amberText} />
-                    <View style={styles.fill}>
-                      <HumText
-                        type="body-large"
-                        maxScale={titleScale(
-                          t("mobile.work-orders.WorkOrdersScreen.MoveSheet"),
-                        )}
-                        color={colors.textPrimary}
-                        style={styles.strong}
-                      >
-                        {t("mobile.work-orders.WorkOrdersScreen.MoveSheet")}
-                      </HumText>
-                      <HumText type="body" color={colors.textSecondary}>
-                        {t("mobile.work-orders.WorkOrdersScreen.MoveSheet.2")}
-                      </HumText>
-                    </View>
-                    <Icon
-                      name="chevron-right"
-                      size={16}
-                      color={colors.textMuted}
-                    />
-                  </Press>
+                  ) : null}
+                </Group>
+                {note ? (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {note}
+                  </HumText>
                 ) : null}
-              </Group>
-              {note ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {note}
-                </HumText>
-              ) : null}
-              {ios ? null : (
-                <HumText type="body" color={colors.textSecondary}>
-                  {words.sheetFooter}
-                </HumText>
-              )}
-            </>
-          )}
-        </ScrollView>
-        {fit.cancel === "bottom" ? (
-          <TextButton label={words.cancel} onPress={onClose} />
-        ) : null}
+                {ios ? null : (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.sheetFooter}
+                  </HumText>
+                )}
+              </>
+            )}
+          </ScrollView>
+          {fit.cancel === "bottom" ? (
+            <TextButton label={words.cancel} onPress={close} />
+          ) : null}
+        </SheetCard>
       </View>
     </Modal>
   );
@@ -3686,7 +3684,7 @@ function ReasonFrame({
   if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="formSheet"
       onRequestClose={onCancel}
     >
@@ -4055,6 +4053,7 @@ function PlanScreen({
                   state={{ checked: on }}
                   role="checkbox"
                   onPress={() => set(toggleOther(form, p.id))}
+                  pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                   style={[styles.row, styles.floorRow]}
                 >
                   <HumText
@@ -4074,9 +4073,7 @@ function PlanScreen({
                       </HumText>
                     ) : null}
                   </HumText>
-                  {on ? (
-                    <Icon name="check" size={18} color={colors.textPrimary} />
-                  ) : null}
+                  <ChosenMark chosen={on} many />
                 </Press>
               </View>
             );
@@ -4136,19 +4133,17 @@ function PlanScreen({
               state={{ selected: form.day === d.day }}
               onPress={() => set({ ...form, day: d.day })}
               style={[
-                styles.chip,
-                styles.floorChip,
-                {
-                  borderColor:
-                    form.day === d.day ? colors.focus : colors.controlLine,
-                  backgroundColor:
-                    form.day === d.day ? colors.focusBg : colors.surface,
-                },
+                styles.dayChoice,
+                choiceLook(colors, form.day === d.day, {
+                  x: spacing.md,
+                  y: spacing.sm,
+                }),
               ]}
             >
               <HumText
                 type="body"
-                color={form.day === d.day ? colors.focus : colors.textPrimary}
+                color={form.day === d.day ? colors.link : colors.textPrimary}
+                style={form.day === d.day && styles.strong}
               >
                 {d.label}
               </HumText>
@@ -4238,6 +4233,7 @@ export function UrgencyList({
               role="radio"
               state={{ checked: u === value }}
               onPress={() => onChange(u)}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
               style={styles.row}
             >
               <View style={styles.fill}>
@@ -4248,9 +4244,7 @@ export function UrgencyList({
                   {urgencyLines[u]}
                 </HumText>
               </View>
-              {u === value ? (
-                <Icon name="check" size={16} color={colors.textPrimary} />
-              ) : null}
+              <ChosenMark chosen={u === value} />
             </Press>
           </View>
         ))}
@@ -4394,7 +4388,7 @@ function WorkOrderForm({
       : words.create;
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={close}
     >
@@ -4784,6 +4778,7 @@ export function AssetWorkSection({
             .filter(Boolean)
             .join(", ")}
           onPress={() => onOpen(w.id)}
+          pressedStyle={{ backgroundColor: colors.surfaceElevated }}
           style={styles.orderRow}
         >
           <WorkRowHeading order={w} />
@@ -5023,7 +5018,7 @@ function Fact({
    * `Proposed by Plant Copilot · confirmed by Priya Nair` for a value an
    * agent set (#572), or `Written by … under grant · 09:12` (#573).
    */
-  agentSet?: readonly ProvenanceText[] | undefined;
+  agentSet?: readonly string[] | undefined;
 }) {
   const { colors } = useShell();
   return (
@@ -5206,7 +5201,7 @@ export function Choice<T extends string | null>({
   onChange: (value: T) => void;
   disabled?: boolean;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const ios = platform === "ios";
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.value === value);
@@ -5228,18 +5223,16 @@ export function Choice<T extends string | null>({
               }
         }
         style={[
-          styles.input,
           styles.inline,
-          !ios && styles.outlined,
-          {
-            backgroundColor: disabled ? colors.surfaceSubtle : colors.surface,
-            borderColor: error ? colors.redline : colors.controlLine,
-          },
+          fieldBox(colors, platform, { wrong: !!error }),
+          fieldPadding(platform, 1),
+          disabled && { backgroundColor: colors.surfaceSubtle },
         ]}
       >
         <View style={styles.fill}>
           <HumText
             type="body-large"
+            text={type.fact}
             color={chosen ? colors.textPrimary : colors.textMuted}
           >
             {chosen?.label ?? placeholder ?? ""}
@@ -5308,17 +5301,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   // Gloved floor controls (#150): 50pt.
   floorRow: { minHeight: 50 },
-  floorChip: {
-    minHeight: 50,
-    borderWidth: 1,
-    borderRadius: phoneSizes.check.buttonRadius,
-  },
-  chip: {
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
+  dayChoice: {
+    minHeight: phoneSizes.check.buttonHeight,
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
   },
   empty: {
     alignItems: "center",
@@ -5361,10 +5346,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 48,
-    borderWidth: 1,
+    minHeight: phoneSizes.check.buttonHeight,
     gap: 6,
     maxWidth: "100%",
   },
@@ -5417,11 +5399,7 @@ const styles = StyleSheet.create({
   clipDetail: { overflow: "hidden" },
   footer: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   footerStacked: { flexDirection: "column", alignItems: "stretch" },
-  scrim: {
-    flex: 1,
-    backgroundColor: shadows.scrim,
-    marginBottom: -sheetRadius,
-  },
+  sheetRoom: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     gap: spacing.md,
     paddingHorizontal: screenMargin,
@@ -5439,14 +5417,4 @@ const styles = StyleSheet.create({
   },
   field: { gap: spacing.sm },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  input: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    fontFamily: nativeFontFamilies.sans,
-    fontSize: 17,
-  },
-  outlined: { minHeight: 56, borderWidth: 1 },
 });

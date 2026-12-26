@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { brandIllustrations, spokenText } from "@hum/session";
-import { type HumColors, phoneSizes, radius, spacing } from "@hum/tokens";
+import { humTheme, phoneSizes, spacing } from "@hum/tokens";
 import { useState } from "react";
 import {
   Pressable,
@@ -11,6 +11,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
+import { toneLook } from "../work-orders/blocks";
 import { ActionButton } from "./action-button";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
@@ -25,31 +26,8 @@ import {
   pill,
   quietLine,
 } from "./layout.ts";
-import type { SyncPill, Tone } from "./sync.ts";
+import type { SyncPill } from "./sync.ts";
 import { HumText, useShell } from "./ui";
-
-export function toneColors(colors: HumColors, tone: Tone) {
-  switch (tone) {
-    case "amber":
-      return { dot: colors.amber, text: colors.amberText, bg: colors.amberBg };
-    case "focus":
-      return { dot: colors.focus, text: colors.focus, bg: colors.focusBg };
-    case "clear":
-      return { dot: colors.clear, text: colors.clearText, bg: colors.clearBg };
-    case "redline":
-      return {
-        dot: colors.redline,
-        text: colors.redlineText,
-        bg: colors.redlineBg,
-      };
-    case "slate":
-      return {
-        dot: colors.textSecondary,
-        text: colors.textSecondary,
-        bg: colors.surfaceSubtle,
-      };
-  }
-}
 
 /** A bar or toolbar label: one line, grown to its cap and then held (#263). */
 export function BarText({
@@ -80,7 +58,7 @@ export function BarText({
 }
 
 /**
- * The sync pill in a full-screen bar. Only bars place it:
+ * The sync pill in a full-screen bar: an icon and words, no fill. Only bars place it:
  * `<ScreenBar kind="screen">` in `sites/ui.tsx`, the shell header, the inbox
  * item bar, the record bar and the scan bar. Each resolves `pill` once
  * (`shellSyncPill`, or a screen's own state) and draws this only when it is
@@ -91,17 +69,19 @@ export function BarText({
 export function BarPill({
   fit,
   pill: p,
+  onDark = false,
   onReview,
 }: {
   fit: PillFit;
+  /** On the scan bar, which is dark in both themes. */
+  onDark?: boolean;
   onReview?: () => void;
   /** The shell's pill, or a screen's own state in its place, such as `Fetching · WO-1042` (#409 rule 9). */
   pill: SyncPill;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
-  const c = toneColors(colors, p.tone);
-  const borderRadius = ios ? radius.pill : radius.md;
+  const { icon, color } = toneLook(onDark ? humTheme.dark : colors, p.tone);
   const scale = barScale(platform, "pill", fontScale);
   return (
     <Pressable
@@ -120,20 +100,18 @@ export function BarPill({
       onLongPress={showFullLabel?.bind(null, p.label)}
       style={({ pressed }) => [
         styles.pill,
-        { backgroundColor: c.bg, borderRadius, gap: pill.gap * scale },
+        { gap: pill.gap * scale },
         pressed && onReview !== undefined && { opacity: 0.72 },
       ]}
     >
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          styles.pillBorder,
-          { borderColor: c.dot, borderRadius },
-        ]}
+      <Icon
+        name={icon ?? "no-connection"}
+        size={pill.icon * scale}
+        color={color}
+        strokeWidth={1.75}
       />
-      <View style={[styles.pillDot, { backgroundColor: c.dot }]} />
       {/* i18n-ignore: "pill" names a bar label style, not words */}
-      <BarText label="pill" color={c.text}>
+      <BarText label="pill" color={color}>
         {fit === "full" ? p.label : p.word}
       </BarText>
     </Pressable>
@@ -265,11 +243,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     flexShrink: pill.shrink,
     minHeight: pill.height,
-    paddingHorizontal: pill.padX,
-    paddingVertical: spacing.unit,
   },
-  pillBorder: { borderWidth: 1, opacity: 0.35 },
-  pillDot: { width: pill.dot, height: pill.dot, borderRadius: radius.pill },
   empty: {
     alignItems: "center",
     gap: spacing.md,

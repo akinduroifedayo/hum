@@ -262,9 +262,9 @@ describe("every parts and stock screen, at every size and in both themes", () =>
         );
         for (const part of inFront(drawn)) {
           const style = styleOf(part);
-          // Only what is chosen has a line of 2, and a radio's own ring.
+          // Only what is chosen has a line of 2, and a radio's or tick box's own.
           const ring = around(drawn, part).some(
-            (p) => p.props.role === "radio",
+            (p) => p.props.role === "radio" || p.props.role === "checkbox",
           );
           assert.ok(
             (style.borderWidth ?? 0) <=

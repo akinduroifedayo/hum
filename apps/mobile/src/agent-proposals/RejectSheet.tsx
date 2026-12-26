@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { Field, PrimaryButton } from "../auth/ui";
 import { largeTextScale } from "../shell/layout.ts";
+import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, useShell } from "../shell/ui";
 import { useLeaveForm } from "../sites/leave-form.ts";
 import { rejectCopy } from "./copy.ts";
@@ -31,7 +32,8 @@ export function RejectSheet({
   const [reason, setReason] = useState("");
   const empty = reason.trim() === "";
   const leaveForm = useLeaveForm(!busy && !empty, null);
-  const close = () => leaveForm(onClose);
+  const motion = useSheetMotion();
+  const close = () => leaveForm(() => motion.leave(onClose));
   const send = () => {
     if (!empty && !busy) onReject(reason.trim());
   };
@@ -39,7 +41,7 @@ export function RejectSheet({
     <FormSheet
       title={rejectCopy.title(agent)}
       titleInBody
-      bottom
+      bottom={motion}
       onClose={close}
       confirm={
         ios
