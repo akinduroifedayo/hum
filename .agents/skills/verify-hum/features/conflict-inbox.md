@@ -29,6 +29,11 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 6. Open an approval, then its work order, then the Inbox from the dock, and go Back and Forward: Needs review shows, not the approval. Switch site with an approval open: nothing from the first site shows.
 7. Give Mei the Admin role, choose `Waiting for: everyone`, then take the role away as Ada. Within 15 seconds the switch and the others' rows go, and Mei's own queue stays.
 8. Change the estimate as Priya while Mei has the item open, block the item's read, and approve: `Your answer wasn’t recorded.` shows with `Check again` alone. Unblock it and check again: the change shows and the buttons come back.
+9. `Similar past fixes` (#1492): finish two work orders on an asset with time, a rate and a priced part, then raise a third above the limit there. Mei (Manager) reads `3 h 20 min, $386 in all`; Sam (Supervisor, labour closed) reads `$186 in parts`. With a service or another cost in it, Sam reads `excluding labour`. A missing price is said, and nothing priced shows no cost. On an asset with none: `No similar work finished yet`.
+10. `Brief`: point the site's AI at a fake provider on loopback. The page reads `AI`, `Brief`, the lines, `From` with their sources, then when it was written. Open a source and a fix, and go Back each time: the same approval shows. A Ctrl or Cmd press opens a work order in a new tab.
+11. Make the provider hang, then fail, then add a key it wasn't asked for. Two still bars hold the place for three seconds at most, then the page is the same without `Brief`, and a later answer doesn't come in. Approve, reject and reassign while it hangs: each goes through at once, and the foot never moves. Switch the feature off: no brief request is sent.
+12. With an item open and the network log showing, wait for the 15-second refresh: the item and the evidence are read again with `x-hum-automatic-read`, and the brief isn't. Change the estimate: both leave with the old figure. Make Mei a Supervisor: the labour cost and the brief written beside it go on the next refresh. End Mei's access: the item goes too. Sign out and in as Sam in the same tab: nothing of Mei's shows.
+13. Block only `/evidence`: `Couldn’t look for similar work` shows in that panel with `Try again`, and Approve still works.
 
 ## Gotchas
 
