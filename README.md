@@ -14,3 +14,16 @@ Taken from the real web app and server on a throwaway install, with the web code
 | `rotate-*` | Asking before a new signing secret | Nothing in the dialog |
 | `private-*` | Private addresses on, with focus back on the row after the sheet closed | As in the list |
 | `remove-*` | Asking before a webhook is removed | Nothing in the dialog |
+
+## Test, pause and resume answers (review of `62dbe73`)
+
+Taken with the web code of `d6c698a`, at 1440 and 390 wide. The answers of the three #1499 routes are mocked in the browser; the save in `test-not-sent-why-*` is the real server's, with the same test stand-in for the address check.
+
+| Files | State |
+| --- | --- |
+| `test-not-sent-*` | Hum refused the address at send time (`not_accepted`, `status: null`) |
+| `test-not-sent-why-*` | Then `Edit` and `Save webhook` with nothing changed |
+| `test-lost-*` | A test whose answer was lost |
+| `test-conflict-*` | The same test asked for again, answered `intent_conflict` |
+| `test-after-conflict-*` | The next press, a new test, accepted |
+| `pause-conflict-*` | A pause answered `intent_conflict` |
