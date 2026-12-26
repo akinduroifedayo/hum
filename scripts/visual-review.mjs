@@ -2,10 +2,26 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export function checkReview(body, head) {
-  const lines = (body ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("Visual review |"));
+  const lines = [];
+  let fence;
+  for (const line of (body ?? "")
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .split(/\r?\n/)) {
+    if (fence) {
+      if (line.trim().startsWith(fence) && /^(`+|~+)$/.test(line.trim()))
+        fence = undefined;
+      continue;
+    }
+    fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (
+      !fence &&
+      /^\s*(?:[-*+>]\s*|\d+[.)]\s*)?visual\s+review\s*\|/i.test(line)
+    ) {
+      if (!line.startsWith("Visual review |"))
+        throw Error("Use a plain visual review line.");
+      lines.push(line);
+    }
+  }
   if (!lines.length) throw Error("Declare the visual scope of this PR.");
   const seen = new Set();
   for (const line of lines) {
@@ -18,7 +34,7 @@ export function checkReview(body, head) {
       lines.length === 1 &&
       sha === undefined &&
       /\w/.test(verdict ?? "") &&
-      !/^(PASS|FAIL|BLOCKED|TODO|N\/A)$/i.test(verdict)
+      !/^(PASS|FAIL|BLOCKED|PENDING|concrete reason|TODO|N\/A)$/i.test(verdict)
     )
       return;
     if (!["Web", "iOS", "Android"].includes(platform) || seen.has(platform))

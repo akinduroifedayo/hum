@@ -20,6 +20,13 @@ test("keeps the before and after first and accepts distinct platform reviews", (
 test("a missing, stale, duplicate or incomplete review blocks shipping", () => {
   for (const body of [
     null,
+    "Visual review | None | concrete reason",
+    "Visual review | None | PENDING",
+    `<!--\n${pass}\n-->`,
+    `~~~md\n${pass}\n~~~`,
+    `    ${pass}`,
+    `${pass}\n- Visual review | iOS | FAIL`,
+    `${pass}\nvisual review| iOS | FAIL`,
     "",
     "Visual review | None | ",
     "Visual review | None | TODO",
