@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { once as emitted } from "node:events";
 import { after, before, test } from "node:test";
 import type { RuleAction } from "@hum/session";
+import pg from "pg";
 import type { TakeAction } from "../src/automation-engine.ts";
+import { runAutomationRules } from "../src/automation-engine.ts";
+import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { settleLateReading } from "../src/meters.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { automationPlant } from "./automation-plant.ts";
@@ -349,3 +353,194 @@ test("a held reading sends nothing until acceptance and then notifies once besid
   assert.deepEqual(await at.runs(bad), []);
   assert.deepEqual(await notices(), [{ person_id: tech }]);
 });
+
+async function noTrace(at: Plant, ids: string[]) {
+  for (const id of ids) assert.deepEqual(await at.runs(id), []);
+  for (const sql of [
+    "SELECT 1 FROM audit_entry WHERE source_id = ANY($1::uuid[]) OR caused_by_rule = ANY($1::uuid[])",
+    "SELECT 1 FROM hum_event WHERE caused_by_rule = ANY($1::uuid[]) OR payload->>'rule_id' = ANY($1::text[])",
+  ])
+    assert.equal((await h.pool.query(sql, [ids])).rowCount, 0, sql);
+}
+
+for (const unreadable of [false, true])
+  test(`one event runs only eligible versions in order, removed and author-lost rules unreadable: ${unreadable}`, async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const at = await plant();
+    const { site, planner } = at;
+    const other = await at.member("Sample Builder", "Planner");
+    const first = await at.on("First", raises("First"));
+    const edited = await at.on("Edited", raises("Original"));
+    const bad = await at.on("Future", raises("Future"));
+    const now = await at.on("Now", raises("Before"));
+    const crew = await at.make("site_crew", { site_id: site, name: "Crew C" });
+    const both: RuleAction[] = [
+      { kind: "fill_crew", value: crew },
+      ...raises("Forbidden"),
+    ];
+    const removed = await at.on("Removed", both);
+    const paused = await at.on("Paused", both);
+    const lost = await at.addOn(
+      other.person,
+      site,
+      at.rule({ name: "Lost", conditions: [], actions: both }),
+    );
+    await at.store(bad, LATER);
+    if (unreadable) for (const id of [removed, lost]) await at.store(id, LATER);
+    const event = await at.created();
+    const allowed = [first, edited, now];
+    const expected = await Promise.all(
+      allowed.map(async (id) => ({
+        id,
+        version: (await at.stored(id)).version,
+      })),
+    );
+    await at.store(edited, raises("Changed"));
+    await at.store(now, LATER);
+    await at.remove("automation_rule", removed, planner);
+    await at.edit("automation_rule", paused, {
+      state: "paused",
+      state_by: planner,
+      state_at: new Date(),
+    });
+    await at.edit("site_member", other.membership, { roles: ["Technician"] });
+    const before = await at.stored(bad);
+    for (let pass = 0; pass < 2; pass++) {
+      await at.deliver([event]);
+      assert.equal(await at.waits(event), false);
+      assert.deepEqual(
+        (
+          await h.pool.query(
+            `SELECT r.rule_id AS id,r.rule_version AS version FROM automation_rule_run r
+      JOIN audit_entry a ON a.record_id=r.id AND a.action='create' AND a.table_name='automation_rule_run'
+      WHERE r.event_id=$1 ORDER BY a.id`,
+            [event],
+          )
+        ).rows,
+        expected,
+      );
+      assert.deepEqual(
+        (
+          await h.pool.query(
+            "SELECT title,crew_id FROM work_order WHERE site_id=$1 ORDER BY code",
+            [site],
+          )
+        ).rows,
+        ["Seal leaks", "First", "Original", "Before"].map((title) => ({
+          title,
+          crew_id: null,
+        })),
+      );
+      await noTrace(at, [bad, removed, paused, lost]);
+      assert.deepEqual(await at.stored(bad), before);
+    }
+    await dispatchEvents(h.appPool);
+    assert.equal(
+      (
+        await h.pool.query(
+          "SELECT 1 FROM notification WHERE site_id=$1 AND kind='automation_rule_notice'",
+          [site],
+        )
+      ).rowCount,
+      0,
+    );
+    assert.deepEqual(
+      errors.mock.calls.map((c) => String(c.arguments[0])),
+      Array(2).fill(
+        `automation_rules skipped rule ${bad} for event ${event}: actions does not read`,
+      ),
+    );
+  });
+
+test("a stored-list database failure reaches the preview caller", async () => {
+  const at = await plant();
+  const id = await at.on("Later", raises("Later"));
+  await at.store(id, LATER);
+  const pool = new pg.Pool({ ...h.appPool.options, lock_timeout: 200 });
+  const holder = await h.pool.connect();
+  try {
+    await holder.query("BEGIN");
+    await holder.query("LOCK TABLE automation_rule IN ACCESS EXCLUSIVE MODE");
+    await assert.rejects(
+      createAutomationRulesService({ pool }).preview(
+        at.planner,
+        at.site,
+        at.rule({ actions: [{ kind: "fill_lead", value: at.tech }] }),
+      ),
+      { code: "55P03" },
+    );
+  } finally {
+    await holder.query("ROLLBACK");
+    holder.release();
+    await pool.end();
+  }
+});
+
+for (const failure of ["40001", "40P01", "idle", "during"])
+  test(`a connection or transaction failure beside an unreadable rule leaves the event waiting: ${failure}`, async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const at = await plant();
+    const bad = await at.on("Future", raises("Future"));
+    const beside = await at.beside();
+    await at.store(bad, LATER);
+    await at.deliver([]);
+    const event = await at.created();
+    const pool = new pg.Pool({ ...h.appPool.options, max: 1 });
+    const drop = async (pid: number) =>
+      assert.equal(
+        (await h.pool.query("SELECT pg_terminate_backend($1) AS ended", [pid]))
+          .rows[0].ended,
+        true,
+      );
+    try {
+      if (failure === "idle") {
+        const { rows } = await pool.query("SELECT pg_backend_pid() AS pid");
+        const error = emitted(pool, "error");
+        await drop(rows[0].pid);
+        const [lost] = await error;
+        assert.equal(lost.code, "57P01");
+        assert.equal(errors.mock.callCount(), 0);
+      } else {
+        pool.on("connect", (client) => client.on("error", () => {}));
+        let calls = 0;
+        const take: TakeAction = async (tx) => {
+          if (++calls === 2) {
+            if (failure === "during") {
+              const { rows } = await tx.client.query(
+                "SELECT pg_backend_pid() AS pid",
+              );
+              await drop(rows[0].pid);
+            } else
+              await tx.client.query(
+                `DO $$ BEGIN RAISE EXCEPTION USING ERRCODE='${failure}'; END $$`,
+              );
+          }
+          return { kind: "sample" };
+        };
+        const reading = runAutomationRules(pool, { take });
+        if (failure === "during")
+          await assert.rejects(
+            reading,
+            /connection|terminat|ECONNRESET|EPIPE/i,
+          );
+        else {
+          await reading;
+          assert.ok(
+            errors.mock.calls.some((c) =>
+              c.arguments
+                .join(" ")
+                .includes(`could not read event ${event}: error ${failure}`),
+            ),
+          );
+        }
+        assert.equal(calls, 2);
+      }
+      assert.ok(await at.waits(event));
+      await noTrace(at, [bad, ...Object.values(beside)]);
+      await at.deliver([event]);
+      await othersActedOnce(at, beside, event);
+      await noTrace(at, [bad]);
+    } finally {
+      await pool.end();
+    }
+  });
