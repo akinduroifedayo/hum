@@ -64,6 +64,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,
   /^\/api\/requester\//,
+  /^\/api\/public\/requests\/:token\/refusals$/,
   /^\/api\/sites\/:siteId\/my-requests(?:\/|$)/,
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
   /^\/api\/sites\/:siteId\/agent-proposals$/,

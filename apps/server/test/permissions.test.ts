@@ -389,12 +389,12 @@ describe("the route gate enforces ROUTE_RULES where a request enters", () => {
         ? routes.forbidAgentWrites()
         : routes.forbidAgents();
       gate.get("/api/sites/:siteId/storerooms", (c) => c.json({}));
-      gate.post("/api/sites/:siteId/pms", (c) => c.json({}));
+      gate.put("/api/sites/:siteId/hold-reasons", (c) => c.json({}));
       const seen = [];
       for (const [method, path] of [
         ["GET", "storerooms"],
         ["HEAD", "storerooms"],
-        ["POST", "pms"],
+        ["PUT", "hold-reasons"],
       ]) {
         const url = `http://hum.test/api/sites/${site}/${path}`;
         seen.push((await app.request(url, { method })).status);
