@@ -26,7 +26,7 @@ import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
-import { type AiConfig, createAiGateway } from "../src/ai.ts";
+import { type AiConfig, createAiGateway, createAiService } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createAskService } from "../src/ask.ts";
 import { createAssetsService } from "../src/assets.ts";
@@ -247,6 +247,7 @@ export function services(
       readablePurchaseCommentOrders: purchasing?.readableCommentOrders,
     }),
     audit: createAuditService({ pool }),
+    ...(ai && { ai: createAiService({ pool, ...ai }) }),
     people: createPeopleService({ pool, auth }),
     agents: createAgentsService({ pool }),
     agentProposals: createAgentProposalsService({ pool, now }),

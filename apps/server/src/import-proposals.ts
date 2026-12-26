@@ -18,6 +18,7 @@ import {
   MAX_IMPORT_ROWS,
 } from "@hum/session";
 import type { Pool } from "pg";
+import { holdRoles } from "./access.ts";
 import { type AiReceipt, type AiReceiptGateway, holdAiSettings } from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
 import { fileId, importAiInput, projectHeading } from "./import-ai-input.ts";
@@ -384,6 +385,7 @@ export function createImportProposals({
   ) =>
     withActor(pool, who.person, async ({ client }) => {
       await holdAiSettings(client, who.site);
+      await holdRoles(client, who.person);
       const lost = await importRefusal(client, who.person, who.site);
       if (lost) return lost;
       if (!(await ai.ready(who.site, "import_matching", client)))

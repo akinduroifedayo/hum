@@ -13,6 +13,7 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type Action,
   AI_FEATURES,
   type AiFeature,
   type AiInstall,
@@ -31,6 +32,8 @@ import type { Pool, PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
+  holdRoles,
+  mayDo,
   mayEditSite,
   rolesAt,
   siteVisibleTo,
@@ -476,10 +479,17 @@ export type AiSendResult =
         | "site_missing"
         | "feature_off"
         | "unavailable"
-        | "refused_field";
+        | "refused_field"
+        /** Who asked may not use the feature at the site now. */
+        | "not_allowed";
       field?: string;
     }
   | { sent: false; reason: "unreachable" };
+
+/** What a person needs at the site for a feature that goes out only in their name. */
+const SENDER_NEEDS: Partial<Record<AiFeature, Action>> = {
+  import_matching: "importRecords",
+};
 
 type Sent = Extract<AiSendResult, { sent: true }>;
 
@@ -504,6 +514,8 @@ export interface AiGateway {
     input: Record<string, unknown>,
     /** Ends the request before the gateway's own time limit. */
     signal?: AbortSignal,
+    /** Who asks. A feature in `SENDER_NEEDS` goes nowhere without them. */
+    person?: string,
   ): Promise<AiSendResult>;
 }
 
@@ -539,7 +551,7 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal) {
+    async send(siteId, feature, input, signal, person) {
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const answered = await withActor<
         | { response: Response; receipt: AiReceipt }
@@ -566,8 +578,16 @@ export function createAiGateway({
             field: payload.field,
           };
         const sent = JSON.stringify({ feature, data: payload.data });
+        const needs = SENDER_NEEDS[feature];
+        if (needs) {
+          if (!person) return { sent: false, reason: "not_allowed" };
+          await client.query("SAVEPOINT sender");
+          await holdRoles(client, person);
+          if (!(await mayStill(client, person, siteId, needs)))
+            return { sent: false, reason: "not_allowed" };
+        }
         try {
-          const response = await fetchImpl(
+          const started = fetchImpl(
             endpoint(policy.profile, policy.profile.request_path),
             {
               method: "POST",
@@ -580,6 +600,11 @@ export function createAiGateway({
               signal: signal ? AbortSignal.any([signal, limit]) : limit,
             },
           );
+          // Their roles are held until the request has started, never for its answer.
+          const [response] = await Promise.all([
+            started,
+            needs && client.query("ROLLBACK TO SAVEPOINT sender"),
+          ]);
           return {
             response,
             receipt: {
@@ -638,6 +663,21 @@ async function access(
   if (site.rowCount === 0) return { error: NOT_FOUND };
   const held = await rolesAt(db, personId, siteId);
   return mayEditSite(held) ? { held } : { error: NOT_ALLOWED };
+}
+
+async function mayStill(
+  client: PoolClient,
+  person: string,
+  siteId: string,
+  action: Action,
+): Promise<boolean> {
+  const site = await client.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [person, siteId],
+  );
+  return (
+    site.rowCount !== 0 && mayDo(await rolesAt(client, person, siteId), action)
+  );
 }
 
 /** Holds the site's AI settings as they are until this transaction ends. */

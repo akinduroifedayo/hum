@@ -44,7 +44,7 @@ X3,Pump,Out,17/04/2026,
 
 No screen asks for these yet. Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand-in that keeps each request body and answers as *Import matching* in the README says. Sign in as Ada and send the calls from her browser session.
 
-1. With Import matching off, `POST /api/sites/:siteId/imports/proposals` with a CSV. Verify `by_hand`, `ai_off` and no request at the stand-in. Turn it on in AI settings.
+1. Import matching is off until a site Admin switches it on, also after an upgrade and with site AI on. With it off, `POST /api/sites/:siteId/imports/proposals` with a CSV. Verify `by_hand`, `ai_off` and no request at the stand-in. Turn it on in AI settings.
 2. Answer 500 once. Verify `try_again` with both offers. Send the same `id` again with a good answer, then once more. Verify the same answer and one more request, with no cell, file name or unlisted heading in its body.
 3. Hang the stand-in and cancel the browser's request. Verify that the stand-in's connection closes.
 4. Preview the file, then import it with a made-up `proposals` id. Verify 409 `proposals_mismatch` and no new batch. Import with the real id, changing one match and leaving one out.

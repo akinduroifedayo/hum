@@ -113,6 +113,7 @@ export async function proposeImportMatches(
     "import_matching",
     input.data,
     signal ? AbortSignal.any([signal, limit]) : limit,
+    person,
   );
   const stopped = signal?.aborted
     ? "cancelled"
@@ -126,6 +127,8 @@ export async function proposeImportMatches(
     switch (answer.reason) {
       case "site_missing":
         return { error: "not_found" };
+      case "not_allowed":
+        return { error: "role_refused" };
       case "site_off":
       case "feature_off":
         return { outcome: "by_hand", why: "ai_off" };
