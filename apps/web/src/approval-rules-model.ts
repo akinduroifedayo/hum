@@ -19,7 +19,6 @@ import { typedCost } from "./work-orders-model.ts";
 
 type Conditions = Pick<ApprovalRule, "work_type" | "cost_over" | "place">;
 
-/** What a rule matches, as one sentence. */
 export function matchesText(rule: Conditions, currency: string): string {
   const type = rule.work_type && workTypeLabels[rule.work_type];
   const place = rule.place?.name;
@@ -57,7 +56,6 @@ export function decidesText({ approver, backup }: ApprovalRule): string {
       });
 }
 
-/** What is wrong with who decides now, or null when both still can. */
 export function goneText({ approver, backup }: ApprovalRule): string | null {
   const decides =
     approver.kind === "role" ? approver.holders > 0 : approver.can_decide;
@@ -98,7 +96,6 @@ export function overlapAbove(
   );
 }
 
-/** The list's ids with `id` put at `index`. */
 export function movedTo(
   rules: readonly ApprovalRule[],
   id: string,
@@ -243,7 +240,6 @@ export function parseApprovalRulesError(
     : null;
 }
 
-/** What a refused field says, beside the field itself. */
 export function refusedText(field: ApprovalRuleField): RuleProblems {
   if (field === "place") return { place: t("web.approvalRules.noPlace") };
   if (field === "approver" || field === "backup")

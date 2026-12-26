@@ -177,7 +177,6 @@ async function viewOf(db: Db, site: string, held: HeldRoles): Promise<Answer> {
   };
 }
 
-/** The first field that names someone or something the site can't use now. */
 async function refusedField(
   db: Db,
   site: string,
@@ -199,7 +198,6 @@ async function refusedField(
   return decides(rule.backup_person_id) ? null : "backup";
 }
 
-/** Who made the change that a save based on `version` would overwrite. */
 async function overwritten(
   db: Db,
   row: Row,
@@ -225,7 +223,6 @@ async function overwritten(
   };
 }
 
-/** Puts the rules in places 1, 2, 3…, writing only those that move. */
 async function place(tx: ActorTx, rules: readonly Row[]): Promise<void> {
   for (const [index, rule] of rules.entries())
     if (rule.position !== index + 1)

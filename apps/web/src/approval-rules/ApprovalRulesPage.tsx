@@ -48,7 +48,6 @@ const call = createCaller(humFetch, parseApprovalRulesError);
 
 type Refused = Failure<ApprovalRulesError>;
 
-/** Settings › Approval rules (#1476): which work needs a yes, and from whom. */
 export function ApprovalRulesPage({
   site,
   online,
@@ -73,7 +72,6 @@ export function ApprovalRulesPage({
   const addButton = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<ApprovalRulesView | null>(null);
   const [failed, setFailed] = useState(false);
-  /** What is being sent: `site`, or a rule's id. */
   const [sending, setSending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -81,7 +79,6 @@ export function ApprovalRulesPage({
     null,
   );
   const [removing, setRemoving] = useState<ApprovalRule | null>(null);
-  /** The rule just moved, whose button gets focus back. */
   const moved = useRef<{ id: string; way: "up" | "down" } | null>(null);
   const live = useRef(true);
   /** Counts answers, so a slower, older one never replaces a newer list. */
@@ -124,7 +121,6 @@ export function ApprovalRulesPage({
     };
   }, [load]);
 
-  /** Sends one change from the list; a refusal is told above it. */
   const send = async (what: string, path: string, init: Request) => {
     if (sending) return false;
     setSending(what);
