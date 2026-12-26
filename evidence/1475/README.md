@@ -17,3 +17,22 @@ The final head, `32937234f4968774317a2bee696a8bbc4e378957`, adds only a test sta
 | `10-work-order` | The work order approved from the confirmed request, naming the program under its words |
 
 The phone app was not run on a device. Its rows and lines are covered by tests.
+
+## Titles that quote a program's request
+
+Taken on a running Hum built from `cecd9dd10bd43d4612ebec61bfdf8a6eafa959b4`, with invented data, at 1440 and 390
+(`titles/`). "Line Watch" is an integration with the Raise requests grant.
+WO-0005 keeps the title Hum filled in, cut at 80 characters. WO-0006 is
+renamed by a person between shots 04 and 05.
+
+| Shot | Shows |
+| --- | --- |
+| 02-notification | Two assignments, each with the glyph and name |
+| 03-list | List rows: the title is cut, the name isn't |
+| 04-page-kept | Badge and name by the title, and "Raised by" under the description |
+| 05-page-changed | A person's title: no mark on it; the description keeps its own |
+| 06-needs-review | Needs review rows and the open clash |
+| 07-audit | Audit page. At 390, taken after the rename: WO-0006 has lost its mark |
+| 08-notification-after-change | The same notifications: WO-0006 has lost its mark |
+
+Hum prints no work order titles (only labels, by code), so there is no print shot.
