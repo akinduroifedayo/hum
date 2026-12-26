@@ -812,7 +812,12 @@ it("the end of a pull in flight cannot settle the requested rerun", async () => 
 it("shows held work while waiting to send, then searches when synced", async () => {
   for (const count of [1, 0]) {
     const draw = screen();
-    const order = { ...current, version: 0 };
+    const order = {
+      ...current,
+      code: null,
+      title: "Refit the guard",
+      version: 0,
+    };
     let reads = 0;
     const reader = async () => {
       reads++;
@@ -828,6 +833,7 @@ it("shows held work while waiting to send, then searches when synced", async () 
     tap(row, `Similar past fixes, ${count}`);
     const text = words(draw(props));
     assert.match(text, /Waiting to send/);
+    assert.match(text, /For Refit the guard, /);
     assert.doesNotMatch(text, /No signal|None yet|No similar/);
     assert.match(
       text,

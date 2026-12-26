@@ -17,7 +17,6 @@ import { Screen, useBottomInset } from "../shell/frame";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { SheetHeader, useArrivalFocus } from "../sites/ui";
-import { codeOf } from "./model.ts";
 import { FactBox } from "./RecordTop";
 import {
   fixText,
@@ -228,7 +227,7 @@ export function useSimilarFixes({
           typed={!!name}
           noun={noun}
           context={t("mobile.similar.context", {
-            code: codeOf(order),
+            code: order.code ?? order.title,
             place: context,
           })}
           zone={data.timeZone}
