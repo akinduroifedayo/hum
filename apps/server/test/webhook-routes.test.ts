@@ -58,9 +58,7 @@ describe("webhook routes", () => {
   const secretKey = randomBytes(32);
   let clock = new Date();
   let checks = 0;
-  /** What a save's address check does and finds. */
   let check: () => WebhookSaveCheckResult | Promise<WebhookSaveCheckResult>;
-  /** The service calls that got past the gate. */
   let reached: string[] = [];
   let app: ReturnType<typeof createApp>;
 

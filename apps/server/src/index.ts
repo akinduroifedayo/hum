@@ -175,7 +175,6 @@ if (devAi)
     "AI: nameplates, close-out drafts and draft weeks answered by the development fake",
   );
 
-/** The key in this variable, or null when it isn't set. */
 async function secretKeyIn(name: string): Promise<Buffer | null> {
   const value = process.env[name];
   if (!value) return null;
