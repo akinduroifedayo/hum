@@ -398,11 +398,11 @@ describe("people in the guided import (#1483)", () => {
       ),
       file(
         "crew.csv",
-        `Name,Email,Rate\nMoss B,moss11@example.test,\nIvy,,0\nAsha ${people},,40\nThorn,nope,\n`,
+        `Name,Email,Rate\nMoss B,moss12@example.test,\nIvy,,0\nAsha ${people},,40\nThorn,nope,\n`,
       ),
       file(
         "agency.csv",
-        "Name,Email,Rate\nMoss,MOSS11@example.test,31.50\nMoss B,,\n",
+        "Name,Email,Rate\nMoss,MOSS12@example.test,31.50\nMoss B,,\n",
       ),
     ];
     const byText = <T>(rows: T[]) => rows.map((r) => JSON.stringify(r)).sort();
@@ -452,7 +452,7 @@ describe("people in the guided import (#1483)", () => {
     });
     assert.deepEqual(first.same.stored[0], [
       '{"name":"Ivy","email":null,"rate":"0.00"}',
-      '{"name":"Moss","email":"moss11@example.test","rate":"31.50"}',
+      '{"name":"Moss","email":"moss12@example.test","rate":"31.50"}',
     ]);
     assert.equal(first.same.stored[1]?.length, 2);
     const undone = await sendUndo(first.report.id, await look(first.report.id));
