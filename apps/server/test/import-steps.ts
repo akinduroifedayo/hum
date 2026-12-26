@@ -16,6 +16,8 @@ const FILES = {
   location: { head: "ID,Name,Parent", columns: [null, "name", "parent"] },
 };
 
+type Kind = keyof typeof FILES;
+
 /** Assets or locations brought in from a CSV file, and undone, by the calls the Import page makes (#1478). */
 export async function importSteps(h: SyncHarness, site: string) {
   const { token } = await h.signIn(h.admin);
@@ -40,24 +42,35 @@ export async function importSteps(h: SyncHarness, site: string) {
         await call("POST", `${imports}/${id}/undo`, { digest }),
       );
   };
+  const fileOf = (kind: Kind, rows: string) => {
+    const { head, columns } = FILES[kind];
+    return {
+      file_name: `${kind}s.csv`,
+      file: Buffer.from(`${head}\n${rows}`).toString("base64"),
+      mapping: { kind, columns, identify: 0 },
+    };
+  };
+  const send = async (body: object): Promise<ImportReport> => {
+    const { digest } = parseImportPreview(
+      await call("POST", `${imports}/preview`, body),
+    );
+    return parseImportReport(
+      await call("POST", imports, { ...body, id: randomUUID(), digest }),
+    );
+  };
   return {
-    async bringIn(
-      rows: string,
-      kind: keyof typeof FILES = "asset",
-    ): Promise<ImportReport> {
-      const { head, columns } = FILES[kind];
-      const file = {
-        file_name: `${kind}s.csv`,
-        file: Buffer.from(`${head}\n${rows}`).toString("base64"),
-        mapping: { kind, columns, identify: 0 },
-      };
-      const { digest } = parseImportPreview(
-        await call("POST", `${imports}/preview`, file),
-      );
-      return parseImportReport(
-        await call("POST", imports, { ...file, id: randomUUID(), digest }),
-      );
-    },
+    bringIn: (rows: string, kind: Kind = "asset") => send(fileOf(kind, rows)),
+    /** One import of both files, so an undo can keep a location: a Retired asset of the same import is in it. */
+    bringInBoth: (rows: Record<Kind, string>) =>
+      send({
+        files: (["location", "asset"] as const).map((kind) => {
+          const { mapping, ...file } = fileOf(kind, rows[kind]);
+          return {
+            ...file,
+            sources: [{ sheet: null, header_row: 1, mappings: [mapping] }],
+          };
+        }),
+      }),
     retire: (asset: string) =>
       call("POST", `/assets/${asset}/retire`, {
         reason: "Scrapped",

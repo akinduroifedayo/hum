@@ -68,31 +68,23 @@ const takeAction: TakeAction = async (tx, { rule, event }, action) => {
 };
 
 /**
- * Whether the asset is gone: only an import's undo removes or hides one. The
- * undo holds its assets FOR UPDATE, so it lands wholly before this or after
- * the run.
+ * Whether the event's asset or location is gone: only an import's undo
+ * removes one, or keeps it hidden. The undo holds what it takes FOR UPDATE
+ * before it plans, so it lands wholly before this or after the run. A
+ * location's first, weaker lock lets this pass. The undo never waits for the
+ * site or a rule's author, so neither waits for the other in a circle.
  */
-async function assetGone(client: PoolClient, id: string): Promise<boolean> {
-  const { rows } = await client.query<{ gone: boolean }>(
-    `SELECT deleted_at IS NOT NULL OR undone_at IS NOT NULL AS gone
-     FROM asset WHERE id = $1 FOR KEY SHARE`,
+async function recordGone(
+  client: PoolClient,
+  { record_table: table, record_id: id }: ReadEvent,
+): Promise<boolean> {
+  if (table !== "asset" && table !== "location") return false;
+  const { rows } = await client.query(
+    `SELECT 1 FROM ${table}
+     WHERE id = $1 AND deleted_at IS NULL AND undone_at IS NULL FOR KEY SHARE`,
     [id],
   );
-  return rows[0]?.gone ?? true;
-}
-
-/**
- * The same for a location. The undo's first, weaker lock on it lets this pass;
- * its FOR UPDATE, taken before it plans, then waits for the run. It never waits
- * for the site, so neither waits for the other in a circle.
- */
-async function locationGone(client: PoolClient, id: string): Promise<boolean> {
-  const { rows } = await client.query<{ gone: boolean }>(
-    `SELECT deleted_at IS NOT NULL AS gone
-     FROM location WHERE id = $1 FOR KEY SHARE`,
-    [id],
-  );
-  return rows[0]?.gone ?? true;
+  return rows.length === 0;
 }
 
 async function runRules(
@@ -112,16 +104,7 @@ async function runRules(
   const rules = (await runnableRules(client, site)).filter(
     (rule) => rule.event === event.kind && on.includes(rule.switch_id),
   );
-  if (
-    event.record_table === "asset" &&
-    (await assetGone(client, event.record_id))
-  )
-    return;
-  if (
-    event.record_table === "location" &&
-    (await locationGone(client, event.record_id))
-  )
-    return;
+  if (await recordGone(client, event)) return;
 
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);

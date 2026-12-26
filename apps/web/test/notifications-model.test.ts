@@ -511,14 +511,15 @@ describe("opening the record", () => {
     }
   });
 
-  it("opens a paused automation rule on its own site's rules", () => {
+  it("opens the automation rule Hum paused, on its own site's rules", () => {
     const paused = row({
       kind: "automation_rule_paused",
       record_table: "automation_rule",
       record_id: "rule-1",
     });
     assert.deepEqual(recordTarget(paused), {
-      kind: "automation_rules",
+      kind: "automation_rule",
+      id: "rule-1",
       siteId: paused.site_id,
     });
     assert.deepEqual(recordTarget({ ...paused, site_id: null }), {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,11 +15,17 @@ import {
 import {
   type AutomationRuleInput,
   notificationWhat,
+  parseAutomationRuleRuns,
+  parseAutomationRules,
+  parseRulePreview,
   type Role,
 } from "@hum/session";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
-import { createNotificationsService } from "../src/notification-inbox.ts";
+import {
+  createNotificationsService,
+  type NotificationView,
+} from "../src/notification-inbox.ts";
 import { wakeText } from "../src/push.ts";
 import { createSmtpTestSender } from "../src/smtp-test.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
@@ -276,25 +283,101 @@ before(async () => {
 });
 after(() => h?.close());
 
-test("a server started normally runs a rule that is on and tells its people once", async (t) => {
+test("on a server started normally, a rule switched on tells its person once, about the right record, through a restart, a pause and a resume", async (t) => {
   const at = await plantIn(h);
-  const rule = await at.steps.addOn(
-    at.planner,
-    at.site,
-    telling("Hot bearing", at.tech),
+  let server = await serving(t, h);
+  const as = async (person: string) => {
+    const { token } = await h.signIn(person);
+    return async (method: string, url: string, body?: unknown) => {
+      const res = await fetch(`${await server.listening}/api/${url}`, {
+        method,
+        headers: callHeaders(h.bearer(token)),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const text = await res.text();
+      assert.ok(res.ok, `${url}: ${res.status} ${text}`);
+      return JSON.parse(text);
+    };
+  };
+  const [planner, tech] = [await as(at.planner), await as(at.tech)];
+  const base = `sites/${at.site}/automation-rules`;
+  const rule = randomUUID();
+  const input = telling("Hot bearing", at.tech);
+  const listed = async () => {
+    const { rules } = parseAutomationRules(await planner("GET", base));
+    return rules.find(({ id }) => id === rule) ?? assert.fail();
+  };
+  const breakdown = async (title: string): Promise<string> =>
+    (
+      await planner("POST", `sites/${at.site}/work-orders`, {
+        location_id: at.hall,
+        title,
+        work_type: "breakdown",
+        urgency: "normal",
+      })
+    ).work_order.id;
+  /** What the rule's page and the Technician's inbox say it did. */
+  const seen = async () => ({
+    week: (await listed()).runs.week,
+    did: parseAutomationRuleRuns(
+      await planner("GET", `${base}/${rule}/runs`),
+    ).runs.map((run) => run.record_id),
+    told: (
+      await tech("GET", `notifications?site=${at.site}`)
+    ).notifications.map((n: NotificationView) => [
+      n.what.kind,
+      n.record_table,
+      n.record_id,
+      n.update_count,
+    ]),
+  });
+  const once = (...orders: string[]) => ({
+    week: orders.length,
+    did: orders,
+    told: orders.map((id) => ["automation_rule_notice", "work_order", id, 1]),
+  });
+
+  await planner("POST", base, { ...input, id: rule });
+  const early = await breakdown("Before the rule was on");
+  const { key } = parseRulePreview(
+    await planner("POST", `${base}/preview`, {
+      event: input.event,
+      conditions: input.conditions,
+    }),
   );
-  const server = await serving(t, h);
-  const order = await raise(at);
+  await planner("POST", `${base}/${rule}/switch-on`, {
+    version: (await listed()).version,
+    preview_key: key,
+  });
+  assert.equal((await listed()).state.kind, "on");
+  const order = await breakdown("Seal leaks");
   await settled(at, server);
-  const runs = await ranAt(at);
-  assert.deepEqual(
-    runs.map((r) => [r.rule, r.record]),
-    [[rule, order]],
-  );
-  onceEach(runs);
+  assert.notEqual(order, early);
+  assert.deepEqual(await seen(), once(order));
+  onceEach(await ranAt(at));
 
   server.child.kill("SIGTERM");
   assert.equal(await server.exited, 0);
+  assert.equal(server.output().stderr.includes("automation"), false);
+  server = await serving(t, h);
+  await delay(2_500);
+  assert.deepEqual(await seen(), once(order), "after a restart");
+
+  await planner("POST", `${base}/${rule}/pause`, {
+    version: (await listed()).version,
+  });
+  await breakdown("While it was paused");
+  await settled(at, server);
+  await planner("POST", `${base}/${rule}/switch-on`, {
+    version: (await listed()).version,
+  });
+  await delay(2_500);
+  assert.deepEqual(await seen(), once(order), "after a pause and a resume");
+
+  const next = await breakdown("After it was resumed");
+  await settled(at, server);
+  assert.deepEqual(await seen(), once(next, order));
+  onceEach(await ranAt(at));
   assert.equal(server.output().stderr.includes("automation"), false);
 });
 

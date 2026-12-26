@@ -77,6 +77,7 @@ async function plantWithRule() {
   return {
     ...at,
     ruleId: rule,
+    imports,
     bringIn,
     undo: (batch: Awaited<ReturnType<typeof bringIn>>) =>
       imports.undo(batch.report),
@@ -260,16 +261,28 @@ test("undos race a running server with no deadlock, and no run follows one", asy
     await server.exited;
   });
   await server.listening;
+  await at.addOn(
+    at.planner,
+    at.site,
+    at.rule({ name: "Any place", event: "location_changed", conditions: [] }),
+  );
   for (let i = 0; i < 6; i++) {
-    const batch = await at.bringIn();
+    const batch = await at.imports.bringInBoth({
+      location: `H1-${i},Press hall ${i},\nH2,Paint bay,\n`,
+      asset: `${CSV}A4-${i},Old lathe ${i},Press hall ${i},\n`,
+    });
+    const id = (source: string) => importedAs(batch, source);
+    // The undo keeps the hall, hidden, and removes the bay.
+    await at.retire(id(`A4-${i}`));
     await Promise.all([
-      at.touch(batch.press),
-      at.touch(batch.pump),
-      at.touch(batch.fan),
+      ...["A1", "A2", "A3"].map((source) => at.touch(id(source))),
+      ...[`H1-${i}`, "H2"].map((source) =>
+        at.edit("location", id(source), { name: `Hall ${randomUUID()}` }),
+      ),
     ]);
     // A different moment of the server's second each time.
     await delay(i * 170);
-    await Promise.all([at.undo(batch), at.touch(at.pump)]);
+    await Promise.all([at.imports.undo(batch), at.touch(at.pump)]);
   }
   for (const end = Date.now() + 20_000; await at.waiting(); await delay(50))
     assert.ok(Date.now() < end, server.output().stderr);

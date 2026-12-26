@@ -227,7 +227,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
       `SELECT ${kind === "work_order" || kind === "asset" ? "r.code" : "NULL"} AS code,
               ${recordTitles[kind]} AS title,
               ${kind === "document" ? "r.title_message_key" : "NULL"} AS title_key,
-              r.deleted_at IS NULL AS live
+              r.deleted_at IS NULL ${kind === "asset" ? "AND r.undone_at IS NULL" : ""} AS live
        FROM ${kind} r WHERE r.id = $1 AND r.site_id = $2`,
       [id, siteId],
     );

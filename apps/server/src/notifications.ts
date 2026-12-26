@@ -375,7 +375,7 @@ export async function canRead(
       const res = await db.query<{ site_id: string }>(
         `SELECT r.site_id FROM ${recordTable} r JOIN site s ON s.id = r.site_id
          WHERE r.id = $1 AND r.deleted_at IS NULL AND s.deleted_at IS NULL
-           ${recordTable === "asset" ? "AND r.undone_at IS NULL" : ""}`,
+           ${recordTable === "pm" ? "" : "AND r.undone_at IS NULL"}`,
         [recordId],
       );
       const row = res.rows[0];
