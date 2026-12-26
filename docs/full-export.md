@@ -111,7 +111,9 @@ Every other value in the restored database is the package's own, stamps and sync
 | Settled | `agent_key.revoked_at` | null | now |
 | Settled | `agent_key.revoked_by` | `revoked_at` is null | the chosen Admin |
 | Settled | `hum_event.dispatched_at` | null | now |
-| Settled | `mail_delivery.outcome` | null | `not_sent` |
+| Settled | `mail_delivery.outcome` | null, or `sent` | `not_sent`, or `failed` if it was `sent` |
+| Settled | `mail_delivery.failure_reason` | `outcome` is `sent` | `interrupted` |
+| Settled | `mail_delivery.may_have_left` | the same | true |
 | Settled | `audit_export.state` | `preparing` | `ready` |
 | Settled | `audit_export.finished_at` | `preparing`, and null | now |
 | Settled | `audit_export.expires_at` | `preparing`, or `ready` and still to expire | now, or the package's value if earlier |
@@ -125,7 +127,7 @@ Every other value in the restored database is the package's own, stamps and sync
 | Settled | `report_schedule.next_run_at` | the same | null |
 | Settled | `closeout_draft.state` | `drafting` | `failed` |
 | Settled | `closeout_draft.failed_reason` | `state` is `drafting` | `unreachable` |
-| Settled | `agent_proposal.pending`, `agent_proposal.decided_by`, `agent_proposal.decided_at`, `agent_proposal.decision`, `agent_proposal.decision_reason`, `agent_proposal.undo_until`, `agent_proposal.undo_held_until` | `pending` is set | null |
+| Settled | `agent_proposal.pending`, `agent_proposal.decided_by`, `agent_proposal.decided_at`, `agent_proposal.decision`, `agent_proposal.decision_reason`, `agent_proposal.undo_until`, `agent_proposal.undo_held_until`, `agent_proposal.confirm_reached_at` | `pending` is set | null |
 | Settled | `sync_conflict.status` | `route` is `review_queue` and `undo_until` is set | `open` |
 | Settled | `sync_conflict.resolution`, `sync_conflict.resolved_value`, `sync_conflict.resolved_by`, `sync_conflict.resolved_at`, `sync_conflict.resolved_change_id`, `sync_conflict.reject_reason`, `sync_conflict.undo_until`, `sync_conflict.undo_held_until` | the same | null |
 | Settled | `pm_interval_look.cycle_index` | the PM's interval check is due | the PM's last completed cycle |
