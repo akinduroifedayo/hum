@@ -541,7 +541,7 @@ export const AUDIT_COLUMNS = perLanguage(
       // Read-only reads as its action (`audit.ts`): no time or id shows.
       agent: {
         ...RECORD,
-        ...hidden("organisation_id", "read_only_at", "read_only_by"),
+        ...hidden("organisation_id", "kind", "read_only_at", "read_only_by"),
         acts_for_id: person(
           t("server.audit-columns.AUDIT_COLUMNS.agent.acts_for_id"),
         ),
@@ -2294,6 +2294,10 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.description"),
         ),
         estimated_hours: hours,
+        estimated_cost: {
+          name: t("server.audit-columns.work_order.estimatedCost"),
+          show: (v) => (typeof v === "number" ? v.toFixed(2) : UNSHOWN),
+        },
         planned_headcount: count(sessionText("session.labour.crewSize")),
         labour_hours_override: {
           name: sessionText("session.labour.override"),

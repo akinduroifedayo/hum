@@ -83,6 +83,8 @@ export type IconId =
   | "source-import"
   | "source-sensor"
   | "source-agent"
+  | "source-integration"
+  | "source-automation"
   | "image"
   | "hold"
   | "timer"

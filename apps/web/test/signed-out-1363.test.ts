@@ -311,18 +311,21 @@ describe("a contractor's pages", () => {
   });
   const shell = (
     answer: () => Promise<unknown>,
+    works: Record<string, unknown> = {},
   ): { at: () => unknown; go: (page: string) => void } => {
     const drawn = mount(GuestShell as Drawn["type"], {
       session: {
         guest: { ends_on: "2027-01-15" },
         person: { id: "g1", name: "Noor Haddad", email: "noor@example.test" },
-        sites: [{ id: "s1", code: "D02", name: "Dallas Plant 02" }],
+        sites: [
+          { id: "s1", code: "D02", name: "Dallas Plant 02", currency: "USD" },
+        ],
         rolesAt: {},
         currentSiteCode: "D02",
       },
       personId: "g1",
       guests: { work: answer },
-      works: {},
+      works,
       onSignOut: () => {},
     });
     return {
@@ -380,6 +383,45 @@ describe("a contractor's pages", () => {
       [...order].sort((a, b) => a - b),
     );
     assert.equal(ready.match(/class="guest-list"/g)?.length, 2);
+  });
+
+  it("shows a work order's estimated cost, with no way to change it (#1469)", async () => {
+    for (const [estimated_cost, text] of [
+      [null, "None"],
+      [0, "$0"],
+      [4850, "$4,850"],
+    ] as const) {
+      const page = shell(async () => ({ ok: false }), {
+        detail: async () => ({
+          ok: true,
+          value: {
+            work_order: {
+              ...work("1", "closed", "Realign conveyor drive"),
+              description: null,
+              estimated_cost,
+            },
+            closeout: null,
+            late_closeout: [],
+            time: [],
+            media: [],
+            holds: [],
+          },
+        }),
+      });
+      one(page.at(), "Today").props.onOpen("1");
+      const { type, props } = one(page.at(), "Work");
+      const opened = mount(type, {
+        ...props,
+        guests: { closeOutSetting: async () => ({ ok: false }) },
+      });
+      opened.tree();
+      await settle();
+      const tree = opened.tree();
+      assert.equal(words(html(one(tree, "dl"))), `|Estimated cost|${text}|`);
+      assert.ok(
+        !elements(tree).some(({ props }) => props.children === "Edit estimate"),
+      );
+    }
   });
 
   it("says a list that is empty or didn't load in a panel of its own", async () => {

@@ -16,6 +16,7 @@
  *   Backlog and PM compliance views, everything on their Home and Monitor,
  *   reports and their formulas, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
+ *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
  *   the method or role.
@@ -72,6 +73,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/pm-compliance\/(?:explanation|dismissal)$/,
+  /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
   /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];
 

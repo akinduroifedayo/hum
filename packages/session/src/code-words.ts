@@ -51,6 +51,8 @@ const SOURCE_NAMES = perLanguage(
     Import: t("session.code-words.auditSource.import"),
     "Sensor feed": t("session.code-words.auditSource.sensorFeed"),
     Agent: t("session.code-words.auditSource.agent"),
+    Integration: t("session.code-words.auditSource.integration"),
+    "Automation rule": t("session.code-words.auditSource.automationRule"),
     Hum: t("session.code-words.auditSource.hum"),
   }),
 );

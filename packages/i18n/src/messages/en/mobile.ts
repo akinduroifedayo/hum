@@ -1177,6 +1177,8 @@ export const mobile = {
   "mobile.audit.copy.noMatchSentence": " or ",
   "mobile.audit.copy.noMatchSentence.2":
     "No {join} has made changes at {site}{value}.",
+  "mobile.audit.copy.noMatchSentence.program":
+    "No {join} has changed anything at {site}{value}.",
   "mobile.audit.copy.noMatchSentence.bits": "by {person}",
   "mobile.audit.copy.noMatchSentence.bits.2": "to {toLowerCase}",
   "mobile.audit.copy.noMatchSentence.bits.3": "on {record}",
@@ -5092,11 +5094,10 @@ export const mobile = {
     "Couldn’t reach Hum. Save the PM tolerance again when you’re connected.",
   "mobile.pms.copy.siteToleranceFailed":
     "Hum didn’t save the PM tolerance. Try again.",
-  "mobile.shell.copy.sheet.agents": "Agents",
-  "mobile.agents.copy.kindFilter.label": "Kind",
-  "mobile.agents.copy.kindFilter.people": "People",
-  "mobile.agents.copy.kindFilter.agents": "Agents",
+  "mobile.shell.copy.sheet.programs": "Agents and integrations",
+  "mobile.agents.copy.kindFilter.programs": "Agents & integrations",
   "mobile.agents.copy.agentRow.badge": "Agent",
+  "mobile.agents.copy.agentRow.integrationBadge": "Integration",
   "mobile.agents.copy.agentRow.serviceAccount":
     "Service account · acts for nobody",
   "mobile.agents.copy.agentRow.actsFor": "Acts for {name} · own key",
@@ -5107,11 +5108,12 @@ export const mobile = {
   "mobile.agents.copy.agentRow.keyEnding": "…{lastFour}",
   "mobile.agents.copy.agentRow.noKey": "—",
   "mobile.agents.copy.agentRow.everySite": "{role} · Every site",
-  "mobile.agents.copy.agentsEmpty.title": "No agents connected",
-  "mobile.agents.copy.agentsEmpty.body":
-    "Add an agent to give it a role and a key. It can read what that role can and propose changes for a person to confirm.",
-  "mobile.agents.copy.agentsEmpty.web": "Agents are added on the web.",
-  "mobile.agents.copy.agentScreen.title": "Agent",
+  "mobile.agents.copy.agentsEmpty.titleV2":
+    "No agents or integrations connected",
+  "mobile.agents.copy.agentsEmpty.bodyV2":
+    "Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.",
+  "mobile.agents.copy.agentsEmpty.webV2":
+    "Agents and integrations are added on the web.",
   "mobile.agents.copy.agentScreen.loading": "Loading agent",
   "mobile.agents.copy.agentScreen.loadFailed": "Couldn’t load this agent.",
   "mobile.agents.copy.agentScreen.roles": "Roles",
@@ -5133,8 +5135,8 @@ export const mobile = {
     "Key revoked · {name} · {time} · its calls are refused.",
   "mobile.agents.copy.agentScreen.lastActivity": "Last activity",
   "mobile.agents.copy.agentScreen.keyLastUsed": "Key last used",
-  "mobile.agents.copy.agentScreen.webOnlyGrants":
-    "Agents, grants and new keys are set on the web.",
+  "mobile.agents.copy.agentScreen.webOnlyGrantsV2":
+    "Agents, integrations, grants and new keys are set on the web.",
   "mobile.agents.copy.onlyAdmin.sites":
     "Only an Admin at {sites} can change {name}’s key.",
   "mobile.agents.copy.onlyAdmin.company":
@@ -5149,17 +5151,21 @@ export const mobile = {
   "mobile.agents.copy.onlyAdmin.listTwo": "{first} and {last}",
   "mobile.agents.copy.onlyAdmin.listMany": "{rest} and {last}",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
+  "mobile.agents.copy.revokeKey.refusedIntegration":
+    "revoke this integration’s key",
   "mobile.agents.copy.readOnly.refused": "change this agent’s read-only",
+  "mobile.agents.copy.readOnly.refusedIntegration":
+    "change this integration’s read-only",
   "mobile.agents.copy.readOnly.failed": "Hum couldn’t save that. Try again.",
   "mobile.agent-proposals.copy.queue.title": "Agent proposals",
-  "mobile.agent-proposals.copy.queue.sub":
-    "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
+  "mobile.agent-proposals.copy.queue.subV2":
+    "What agents and integrations want to change at {site}. Nothing is saved until a person confirms.",
   "mobile.agent-proposals.copy.queue.newChip": "New",
   "mobile.agent-proposals.copy.queue.newWorkOrder": "New work order · {place}",
   "mobile.agent-proposals.copy.queue.meta": "{agent} · {age}",
   "mobile.agent-proposals.copy.queue.emptyTitle": "Nothing to review",
-  "mobile.agent-proposals.copy.queue.emptyBody":
-    "New agent proposals show up here and in your Inbox.",
+  "mobile.agent-proposals.copy.queue.emptyBodyV2":
+    "New proposals show up here and in your Inbox.",
   "mobile.agent-proposals.copy.queue.failed": "Couldn’t load proposals",
   "mobile.agent-proposals.copy.queue.snackbar": "Couldn’t refresh proposals.",
   "mobile.agent-proposals.copy.queue.tryAgain": "Try again",
@@ -5169,6 +5175,8 @@ export const mobile = {
   "mobile.agent-proposals.copy.block.changed": "Changed",
   "mobile.agent-proposals.copy.block.notChanged":
     "Not changed since the proposal",
+  "mobile.agent-proposals.copy.block.alreadyMatches":
+    "Already matches the proposal",
   "mobile.agent-proposals.copy.block.keepFor": "For {field} keep:",
   "mobile.agent-proposals.copy.block.keepNow": "{value} (now)",
   "mobile.agent-proposals.copy.block.keepProposed": "{value} (proposed)",
@@ -5197,6 +5205,8 @@ export const mobile = {
   "mobile.agent-proposals.copy.block.priority": "Priority {p}",
   "mobile.agent-proposals.copy.block.spokenRow":
     "{field}, now {now}, proposed {proposed}",
+  "mobile.agent-proposals.copy.block.spokenStale":
+    "{field}, now {now}, proposed {proposed}, {status}",
   "mobile.agent-proposals.copy.block.failedTitle":
     "Couldn’t load this proposal",
   "mobile.agent-proposals.copy.block.failedChange":

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssignedBinCount,
   type CloseOutChanges,
@@ -51,6 +52,7 @@ import {
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Attachments, UploadCard } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { estimatedCostFact } from "../work-orders-model.ts";
 
 type GuestSession = Session & { guest: { ends_on: string } };
 type Load<T> =
@@ -583,6 +585,12 @@ function Work({
       {order.description ? (
         <p className="guest-body">{order.description}</p>
       ) : null}
+      <dl className="nq-facts">
+        <div>
+          <dt>{t("web.estimatedCost.label")}</dt>
+          <dd>{estimatedCostFact(order, site.currency)}</dd>
+        </div>
+      </dl>
 
       {assignedCount ? (
         <section

@@ -4,11 +4,13 @@ import { after, before, test } from "node:test";
 import {
   type ActorTx,
   createRecord,
+  type NamedSource,
   setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
 import {
+  type AgentKind,
   type GrantAction,
   makesNotification,
   parseAgentCallError,
@@ -546,10 +548,15 @@ test("a phone's queued and on-the-spot work raises the same events once, with th
 
 const why = { reason: "Bearing noise rose on the last three rounds" };
 
-async function addAgent(name: string, ...grants: GrantAction[]) {
+async function addAgent(
+  name: string,
+  grants: readonly GrantAction[] = [],
+  kind: AgentKind = "agent",
+) {
   const admin = (await h.signIn(h.admin)).token;
   const { agent, key } = parseAgentWithKey(
     await send(admin, "POST", "/api/agents", {
+      kind,
       name,
       acts_for_id: null,
       sites: [{ site_id: site, roles: ["Planner"] }],
@@ -635,7 +642,7 @@ const byAgent = (event: ReadEvent | undefined, agent: string) =>
   );
 
 test("a granted key's own calls raise one event for each asset and location it makes or edits", async () => {
-  const agent = await addAgent("Grant Bot", "editAssetsAndLocations");
+  const agent = await addAgent("Grant Bot", ["editAssetsAndLocations"]);
   const place = randomUUID();
   const pump = randomUUID();
   const calls = [
@@ -704,7 +711,7 @@ test("a granted key's own calls raise one event for each asset and location it m
 });
 
 test("a key's call or MCP tool sent again with its request ID raises no second event", async () => {
-  const agent = await addAgent("Retry Bot", "editAssetsAndLocations");
+  const agent = await addAgent("Retry Bot", ["editAssetsAndLocations"]);
   const made = async (name: string) => {
     const found = await h.pool.query<{ id: string }>(
       "SELECT id FROM location WHERE name = $1",
@@ -777,14 +784,13 @@ test("a key's call or MCP tool sent again with its request ID raises no second e
 });
 
 test("no grant lets a key make or move a work order, or write a PM; written as an agent, each raises its event", async () => {
-  const agent = await addAgent(
-    "Work Bot",
+  const agent = await addAgent("Work Bot", [
     "planWorkOrders",
     "editWorkOrders",
     "overridePriority",
     "editAssetsAndLocations",
     "triageRequests",
-  );
+  ]);
   const order = await createOrder("Balance the fan");
   const edited = await send(agent.key, "PATCH", `/api/work-orders/${order}`, {
     ...why,
@@ -965,11 +971,19 @@ test("an import, its first schedule and a quiet restore are audited and reach no
   assert.ok(seen.includes(imported.pump.id));
 });
 
-const importSources: { label: string; source: "import" }[] = [
-  { label: "an unnamed import", source: "import" },
-];
-for (const { label, source } of importSources)
-  test(`${label} stays quiet through Hum's own steps and later sources, and each is audited`, async () => {
+const namedSource = (kind: NamedSource["kind"], name: string): NamedSource => ({
+  kind,
+  id: randomUUID(),
+  name,
+  by: {
+    personId: id("Planner"),
+    role: { role: "Planner", company: false },
+  },
+});
+
+for (const named of [false, true])
+  test(`${named ? "a named" : "an unnamed"} import stays quiet through Hum's own steps and later sources, and each is audited`, async () => {
+    const source = named ? namedSource("import", "assets.csv") : "import";
     const steps = await as(h.admin, async (tx) => {
       await setAuditContext(tx, { source });
       const place = await createRecord(tx, "location", {
@@ -1001,13 +1015,21 @@ for (const { label, source } of importSources)
       });
       return [place.id, inner.id, after.id, last.id];
     });
-    const audited = await h.pool.query<{ source: string }>(
-      "SELECT source FROM audit_entry WHERE record_id = ANY($1::uuid[]) ORDER BY id",
+    const audited = await h.pool.query<{
+      source: string;
+      source_name: string | null;
+    }>(
+      "SELECT source, source_name FROM audit_entry WHERE record_id = ANY($1::uuid[]) ORDER BY id",
       [steps],
     );
     assert.deepEqual(
-      audited.rows.map((r) => r.source),
-      ["import", "hum", "import", "person"],
+      audited.rows.map((r) => [r.source, r.source_name]),
+      [
+        ["import", named ? "assets.csv" : null],
+        ["hum", null],
+        ["import", named ? "assets.csv" : null],
+        ["person", null],
+      ],
     );
     const raised = await h.pool.query(
       "SELECT kind FROM hum_event WHERE record_id = ANY($1::uuid[])",
@@ -1015,6 +1037,72 @@ for (const { label, source } of importSources)
     );
     assert.deepEqual(raised.rows, []);
   });
+
+test("an integration's key and an automation rule each name their source on the events they raise", async () => {
+  const gateway = await addAgent(
+    "Line Watch",
+    ["editAssetsAndLocations"],
+    "integration",
+  );
+  const bay = randomUUID();
+  await send(gateway.key, "POST", `/api/sites/${site}/locations`, {
+    ...why,
+    id: bay,
+    name: "Bay 40",
+    parent_id: line,
+  });
+  assert.deepEqual(
+    (await events(bay)).map((e) => [e.kind, e.actor, e.source]),
+    [["location_created", gateway.id, "integration"]],
+  );
+
+  const order = await createOrder("Check the gearbox");
+  const source = namedSource("automation_rule", "Hot bearing");
+  const hall = await as("system:automation", async (tx) => {
+    await setAuditContext(tx, { source });
+    const inner = await asSystem(
+      tx,
+      "rule_step",
+      ["system:pm", "", "", "hum"],
+      (hum) =>
+        createRecord(hum, "location", { site_id: site, name: "Hum bay" }),
+    );
+    await setAuditContext(tx, { role: { role: "Planner", company: false } });
+    await updateRecord(tx, "work_order", order, { status: "planned" });
+    await emitEvent(tx, {
+      kind: "work_reopened",
+      siteId: site,
+      recordId: order,
+    });
+    return inner.id;
+  });
+  const raised = await h.pool.query<{ kind: string; source: string }>(
+    "SELECT kind, source FROM hum_event WHERE record_id = $1 AND actor = 'system:automation' ORDER BY kind",
+    [order],
+  );
+  assert.deepEqual(
+    raised.rows.map((e) => [e.kind, e.source]),
+    [
+      ["work_order_status_moved", "automation_rule"],
+      ["work_reopened", "automation_rule"],
+    ],
+  );
+  assert.deepEqual(
+    (await events(hall)).map((e) => [e.kind, e.source]),
+    [["location_created", "hum"]],
+  );
+  const entry = await h.pool.query(
+    `SELECT source, source_id, source_name, source_by_id FROM audit_entry
+     WHERE record_id = $1 ORDER BY id DESC LIMIT 1`,
+    [order],
+  );
+  assert.deepEqual(entry.rows[0], {
+    source: "automation_rule",
+    source_id: source.id,
+    source_name: "Hot bearing",
+    source_by_id: id("Planner"),
+  });
+});
 
 test("nobody is notified because of these events, and none waits in the notifications queue", async () => {
   for (const kind of RECORD_KINDS) assert.equal(makesNotification(kind), false);

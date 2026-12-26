@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { AUDIT_SOURCES_HEADER, auditSources } from "@hum/session";
 import {
   type AuditEntryView,
   auditQuery,
@@ -107,6 +108,26 @@ describe("audit page parsing", () => {
     assert.throws(() =>
       parseAuditPage({ ...page, entries: [{ ...entry, source: "Robot" }] }),
     );
+  });
+
+  it("keeps which field names an integration, and nothing else as one (#1464)", () => {
+    const [field] = entry.fields;
+    const [parsed] = parseAuditPage({
+      ...page,
+      entries: [
+        {
+          ...entry,
+          fields: [
+            { ...field, program: "integration" },
+            { ...field, program: "robot" },
+          ],
+        },
+      ],
+    }).entries;
+    assert.deepEqual(parsed?.fields, [
+      { ...field, program: "integration" },
+      field,
+    ]);
   });
 
   it("keeps a clash's two values as a clash, and nothing else as one (#238)", () => {
@@ -218,7 +239,72 @@ describe("audit page parsing", () => {
   });
 });
 
+describe("a server that sends every source (#1464)", () => {
+  it("keeps the exact source, name and role", () => {
+    const by = { name: "Lena Ortiz", role: "Planner", company: false };
+    const sent = auditSources.map((source, i) => ({
+      ...entry,
+      id: `e${i}`,
+      source,
+      actorName: source,
+      ...(source === "Automation rule" || source === "Import"
+        ? { actorRole: null, sourceBy: by }
+        : {}),
+    }));
+    const counts = Object.fromEntries(auditSources.map((s) => [s, 1]));
+    const parsed = parseAuditPage({
+      ...page,
+      entries: sent,
+      activityCounts: counts,
+    });
+    assert.deepEqual(parsed.entries, sent);
+    assert.deepEqual(parsed.activityCounts, counts);
+  });
+});
+
+describe("a server from before Integration and Automation rule (#1464)", () => {
+  it("reads its page, its counts and its proposals", () => {
+    const sources = ["Person", "Import", "Sensor feed", "Agent", "Hum"];
+    const sent = sources.map((source, i) => ({
+      ...entry,
+      id: `e${i}`,
+      source,
+    }));
+    const parsed = parseAuditPage({
+      ...page,
+      entries: sent,
+      total: 5,
+      activityCounts: Object.fromEntries(sources.map((s) => [s, 1])),
+    });
+    assert.deepEqual(parsed.entries, sent);
+    assert.deepEqual(Object.keys(parsed.activityCounts), sources);
+    assert.equal(parsed.entries[0]?.proposedBy, "Plant Copilot");
+    assert.equal(parsed.entries[0]?.proposedByKind, undefined);
+  });
+});
+
 describe("audit api", () => {
+  it("names the sources it reads on every call (#1464)", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const api = createAuditApi(fakeFetch(() => json(null), calls));
+    await api.page(SITE, {});
+    await api.page(SITE, { record: "a1", table: "asset" });
+    await api.startExport(SITE, {});
+    await api.latestExport(SITE);
+    await api.download(SITE, "x1");
+    assert.equal(calls.length, 5);
+    for (const { url, init } of calls)
+      assert.equal(
+        new Headers(init?.headers).get(AUDIT_SOURCES_HEADER),
+        "Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum",
+        url,
+      );
+    assert.equal(
+      new Headers(calls[2]?.init?.headers).get("content-type"),
+      "application/json",
+    );
+  });
+
   it("gets one page for the site, with the session cookie", async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const api = createAuditApi(fakeFetch(() => json(page), calls));

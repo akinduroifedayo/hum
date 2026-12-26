@@ -169,7 +169,7 @@ export async function emitEvent(
            SELECT $6::uuid, NULL::uuid WHERE $1::uuid IS NULL) scope,
           (SELECT coalesce(current_setting('hum.actor', true), '') AS actor,
                   coalesce(NULLIF(current_setting('hum.source', true), ''),
-                           CASE WHEN hum_is_agent(current_setting('hum.actor', true)) THEN 'agent' ELSE 'person' END) AS source) a
+                           hum_actor_source(current_setting('hum.actor', true))) AS source) a
      WHERE NOT hum_is_quiet()`,
     [
       event.siteId,

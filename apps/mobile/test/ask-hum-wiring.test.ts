@@ -402,7 +402,7 @@ describe("reviewing a drafted follow-up", () => {
         id: "wo-1",
         fromToday: true,
         action: "hold",
-        toProposals: true,
+        proposalId: "proposal-2",
         toPickList: true,
       }),
       page,

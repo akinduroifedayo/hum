@@ -387,11 +387,11 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
 
   Hum refuses any other shape or an unknown ref. Write no words: Hum words each line and takes its number from the person's own results. It saves the chosen figures as undecided lines in that person's private handover and never sends its commentary or notes. The audit trail records who confirmed, edited or rejected each line, with the figures and words redacted. An edit adds that person's note beside the line and never changes the line's text.
 
-### Connect an outside agent
+### Connect an outside agent or integration
 
-An outside agent, such as an AI assistant, reads Hum and proposes changes with its own key. It works with AI off: Hum needs no AI provider for it.
+An outside program reads Hum and proposes changes with its own key. It is an agent, such as an AI assistant, or an integration, a program that isn’t AI, such as a sensor gateway. Both follow the same rules, and the audit trail names which one made each change. They work with AI off: Hum needs no AI provider for them.
 
-To issue a key, an Admin opens Manage on the web, then Agents, chooses Add agent, gives the agent roles at its sites, and copies the key, which Hum shows once. The key has no expiry; revoke it there and its next call is refused.
+To issue a key, an Admin opens Manage on the web, then Agents and integrations, chooses Add agent or integration, picks which it is, gives it roles at its sites, and copies the key, which Hum shows once. The kind can’t be changed later. The key has no expiry; revoke it there and its next call is refused.
 
 The key works two ways, both answered within the agent's roles at each site:
 

@@ -1,6 +1,6 @@
 import {
   auditEntryTitle,
-  auditProposedBy,
+  auditSourceBy,
   auditSourceName,
   auditUnderGrant,
 } from "@hum/session";
@@ -18,7 +18,7 @@ import {
   shownTime,
 } from "../audit-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { AuditFields, Marks, SourceTile } from "./AuditEntry.tsx";
+import { AuditFields, Marks, ProposedBy, SourceTile } from "./AuditEntry.tsx";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -52,7 +52,7 @@ export function EntryRail({
     if (overlay) closeRef.current?.focus();
   }, [overlay]);
   const role = roleText(entry);
-  const proposedBy = auditProposedBy(entry);
+  const sourceBy = auditSourceBy(entry);
   const underGrant = auditUnderGrant(entry);
   const openLabel = words.open(entry.code || entry.name);
   const target = entry.code ? `${openLabel} · ${entry.name}` : openLabel;
@@ -122,6 +122,7 @@ export function EntryRail({
                 {entry.source === "Hum" ? null : (
                   <p className="audit-rail-sub">{entry.actorName}</p>
                 )}
+                {sourceBy ? <p className="audit-rail-sub">{sourceBy}</p> : null}
               </div>
             </div>
           </section>
@@ -143,7 +144,7 @@ export function EntryRail({
         {entry.ai?.line ? (
           <p className="audit-reason">{entry.ai.line}</p>
         ) : null}
-        {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
+        <ProposedBy entry={entry} />
         {underGrant ? <p className="audit-reason">{underGrant}</p> : null}
         <AuditFields entry={entry} />
         {entry.reason ? (
