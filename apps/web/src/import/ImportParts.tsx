@@ -160,8 +160,11 @@ export function ImportCountsTable({
   onOpen: (filter: Filter, kind?: ImportKind) => void;
 }) {
   const omitted = omittedGroups(outcomes ?? []);
-  const [opened, setOpened] = useState<string | null>(null);
-  const records = omitted.find((g) => g.label === opened)?.records;
+  const [opened, setOpened] = useState<string | true | null>(null);
+  const records =
+    opened === true
+      ? outcomes?.filter((o) => o.result === "left_out")
+      : omitted.find((g) => g.label === opened)?.records;
   const deciding = groups.some((g) => g.left !== undefined);
   function row(
     kind: ImportKind | undefined,
@@ -174,7 +177,9 @@ export function ImportCountsTable({
       if (value === undefined)
         return <span title={t("web.import.unknownYet")}>–</span>;
       const n = words.number(value);
-      if (!value || (!kind && label === undefined)) return n;
+      const detail =
+        label ?? (!kind && filter === "left_out" ? true : undefined);
+      if (!value || (!kind && detail === undefined)) return n;
       return (
         <button
           type="button"
@@ -184,9 +189,9 @@ export function ImportCountsTable({
             n,
           })}
           onClick={() =>
-            label === undefined
+            detail === undefined
               ? onOpen(filter, kind)
-              : setOpened(opened === label ? null : label)
+              : setOpened(opened === detail ? null : detail)
           }
         >
           {n}
@@ -194,7 +199,7 @@ export function ImportCountsTable({
       );
     };
     return (
-      <tr key={label === undefined ? (kind ?? "total") : "omitted:" + label}>
+      <tr key={label === undefined ? (kind ?? "total") : `omitted:${label}`}>
         <th scope="row">
           {label !== undefined
             ? label || t("web.import.blank")
@@ -589,8 +594,8 @@ function ValueQuestion({
           disabled={!enabled}
         >
           {t("web.import.confirmRecords", {
-            count: optional ? count : total,
-            n: words.number(optional ? count : total),
+            count: optional && count ? count : total,
+            n: words.number(optional && count ? count : total),
           })}
         </button>
       </footer>

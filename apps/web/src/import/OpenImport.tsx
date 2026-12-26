@@ -382,6 +382,13 @@ export function OpenImport({
     setUnheard(null);
     setAsking(false);
     if (error.error === "preview_changed") {
+      if (
+        drafts.some((d) => d.placements?.length) &&
+        error.preview.outcomes.some(
+          (o) => o.reason?.code === "location_missing",
+        )
+      )
+        setDrafts(drafts.map((d) => ({ ...d, placements: undefined })));
       setCheck({ key, state: "done", preview: error.preview });
       setChanged(true);
       setTab("whole");

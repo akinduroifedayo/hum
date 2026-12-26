@@ -160,7 +160,7 @@ function resolvePlacements(
       if (o.kind === "asset" && o.reason?.code === "location_missing")
         missing.set(originKey(origin), originKey(first));
       if (o.kind === "location")
-        locations.set(originKey(origin), { id: plan.existing[i] ?? "@" + i });
+        locations.set(originKey(origin), { id: plan.existing[i] ?? `@${i}` });
     }
   }
   const omitted = new Set(

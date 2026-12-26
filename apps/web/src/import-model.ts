@@ -438,7 +438,7 @@ export function locationOptions(preview: ImportPreview) {
       options.push({ label: originLabel(o.name, origin), target: origin });
   }
   for (const { id, name, code } of preview.locations ?? [])
-    options.push({ label: name + " · " + code, target: { id } });
+    options.push({ label: `${name} · ${code}`, target: { id } });
   return options;
 }
 

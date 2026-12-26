@@ -747,21 +747,21 @@
 .import-values {
   table-layout: fixed;
 }
-.import-values :is(th, td) {
-  padding: var(--space-xs);
+.import-table.import-values :is(th, td) {
+  padding: var(--space-unit);
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.import-values th:first-child {
+.import-table.import-values th:first-child {
   position: static;
 }
-.import-values th:nth-child(2) {
+.import-table.import-values th:nth-child(2) {
   width: 56px;
 }
-.import-values th:last-child {
+.import-table.import-values th:last-child {
   width: 44%;
 }
-.import-values th p {
+.import-table.import-values th p {
   font-weight: 400;
   color: var(--text-secondary);
 }
