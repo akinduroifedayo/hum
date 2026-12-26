@@ -639,6 +639,7 @@ async function refusing<T>(
     if (!(err instanceof pg.DatabaseError)) throw err;
     const rule = err.constraint ?? /^[a-z0-9_]+$/.exec(err.message)?.[0];
     throw new PlanRefusedError(
+      // i18n-ignore: the server log
       [`${what} not added`, err.code, rule].filter(Boolean).join(", "),
       outcome,
     );
