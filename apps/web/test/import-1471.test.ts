@@ -1030,6 +1030,38 @@ describe("saved layout review", () => {
     assert.equal(button(list.tree(), "Confirm").props.disabled, true);
   });
 
+  it("returns focus to the form each time a rename or delete fails", async (t) => {
+    t.after(unmountAll);
+    const { SavedList } = await import("../src/import/SavedList.tsx");
+    for (const name of ["Rename", "Delete"]) {
+      let focused = 0;
+      const list = mount(
+        SavedList as Drawn["type"],
+        {
+          sets: [set],
+          when: () => "today",
+          online: true,
+          edit: async () => "failed",
+        },
+        (e) =>
+          e.type === "form"
+            ? { querySelector: () => ({ focus: () => focused++ }) }
+            : null,
+      );
+      button(list.tree(), name).props.onClick();
+      list.tree();
+      for (const times of [1, 2, 3]) {
+        assert.equal(focused, times, `${name}, after ${times - 1} failures`);
+        const sent = one(list.tree(), "form").props.onSubmit({
+          preventDefault: () => undefined,
+        });
+        list.tree();
+        await sent;
+        list.tree();
+      }
+    }
+  });
+
   it("reapplies the fitting set when the column names row is chosen again", (t) => {
     t.after(unmountAll);
     const page = openSaved();

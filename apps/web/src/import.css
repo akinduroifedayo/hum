@@ -841,6 +841,10 @@
 .import-table.import-answers th {
   overflow-wrap: normal;
 }
+/* Wide enough for a date's day and month at 200% text. */
+.import-table.import-answers th:first-child {
+  min-width: 80px;
+}
 .import-table.import-answers th:nth-child(2) {
   width: 1%;
 }

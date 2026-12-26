@@ -35,6 +35,11 @@ export function SavedList({
       back?.focus();
     }
   }, [editing]);
+  // The pressed button is off while Hum answers, so it can't keep the focus.
+  useEffect(() => {
+    if (error)
+      form.current?.querySelector<HTMLElement>("input, button")?.focus();
+  }, [error]);
   if (!sets.length) return null;
   return (
     <section className="form-panel">
@@ -57,6 +62,7 @@ export function SavedList({
                 onSubmit={async (event) => {
                   event.preventDefault();
                   setBusy(true);
+                  setError(null);
                   const problem = await edit(set.id, draft.name);
                   setBusy(false);
                   setError(problem);
