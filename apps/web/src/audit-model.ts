@@ -646,6 +646,7 @@ export function briefChange(entry: AuditEntryView): string | null {
   const checks = Object.values(readinessCheckLabels);
   const statuses = Object.values(workOrderStatusLabels);
   const title = auditEntryTitle(entry).toLowerCase();
+  // i18n-ignore: an audit source code; auditSourceName gives the word shown
   const integration = `${auditSourceName("Integration")} `;
   const changes = fields.flatMap(({ name, after }) => {
     if (after === null) return [];
