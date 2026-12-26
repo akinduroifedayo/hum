@@ -11,14 +11,12 @@ import {
 } from "@hum/session";
 import { createTimeSheetExports } from "../../src/time-sheet-exports.ts";
 import { noonZone, PASSWORD, type SyncHarness } from "../sync-harness.ts";
+import { Answer } from "./answer.ts";
 
 // The work of an invented plant (#1507): WP Fernbrook Dairy, whose orders sit
 // in every status Hum can store, with their holds, time, costs, close-outs,
 // route stops, locked weeks and time sheet exports. People do it all through
 // the app; only the master data has no call used here.
-
-// biome-ignore lint/suspicious/noExplicitAny: answers of many routes
-type Answer = any;
 
 const STAFF = {
   planner: ["WP Priya Lind", "Planner"],
@@ -69,7 +67,7 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     });
     const text = await res.text();
     assert.ok(res.ok, `${who} ${method} ${path}: ${res.status} ${text}`);
-    return JSON.parse(text);
+    return new Answer(JSON.parse(text), `${who} ${method} ${path}: answer`);
   }
   const at = (path: string) => `/api/sites/${site.id}/${path}`;
   const on = (order: string, path = "") =>
@@ -114,63 +112,72 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     email: "wp.kai.brandt@example.test",
     ends_on: addDays(today, 60),
   });
-  const joined = await api(null, "POST", `/api/links/${invited.link.token}`, {
+  const contractor = invited.get("guest").get("id").text();
+  const link = invited.get("link").get("token").text();
+  const joined = await api(null, "POST", `/api/links/${link}`, {
     password: PASSWORD,
     client: "phone",
     device_id: randomUUID(),
   });
-  people.contractor = { id: invited.guest.id, token: joined.token };
+  people.contractor = { id: contractor, token: joined.get("token").text() };
 
   // The site's own settings, with an entry added and one retired on its lists.
-  const edited = (
-    list: { key: string; name: string }[],
-    retire: string,
-    add: string,
-  ) => [
-    ...list.map(({ key, name }) => ({ key, name, retired: key === retire })),
+  const named = (list: Answer) =>
+    list.list().map((entry) => ({
+      key: entry.get("key").text(),
+      name: entry.get("name").text(),
+    }));
+  const lastKey = (list: Answer) => list.get(-1).get("key").text();
+  const edited = (list: Answer, retire: string, add: string) => [
+    ...named(list).map((entry) => ({
+      ...entry,
+      retired: entry.key === retire,
+    })),
     { key: null, name: add, retired: false },
   ];
   const holdList = await api("admin", "GET", at("hold-reasons"));
   const holdReasons = await api("admin", "PUT", at("hold-reasons"), {
-    version: holdList.version,
-    reasons: edited(holdList.reasons, "information", "Line in production"),
+    version: holdList.get("version").number(),
+    reasons: edited(
+      holdList.get("reasons"),
+      "information",
+      "Line in production",
+    ),
   });
-  const inProduction = holdReasons.reasons.at(-1).key;
+  const inProduction = lastKey(holdReasons.get("reasons"));
   const costList = await api("admin", "GET", at("other-cost-categories"));
+  const categories = costList.get("categories");
   const costCategories = await api(
     "admin",
     "PUT",
     at("other-cost-categories"),
     {
-      version: costList.version,
-      categories: edited(
-        costList.categories,
-        costList.categories.at(-1).key,
-        "Crane hire",
-      ),
+      version: costList.get("version").number(),
+      categories: edited(categories, lastKey(categories), "Crane hire"),
     },
   );
-  const craneHire = costCategories.categories.at(-1).key;
+  const craneHire = lastKey(costCategories.get("categories"));
   const closeOut = await api("admin", "GET", at("close-out-settings"));
   const lists = Object.fromEntries(
-    Object.entries<Answer>(closeOut.lists).map(([type, three]) => [
-      type,
-      Object.fromEntries(
-        Object.entries<Answer>(three).map(([which, list]) => [
-          which,
-          type === "corrective" && which === "cause"
-            ? edited(list, "design", "Washdown water")
-            : list.map((e: Answer) => ({
-                key: e.key,
-                name: e.name,
-                retired: false,
-              })),
-        ]),
-      ),
-    ]),
+    closeOut
+      .get("lists")
+      .entries()
+      .map(([type, three]) => [
+        type,
+        Object.fromEntries(
+          three
+            .entries()
+            .map(([which, list]) => [
+              which,
+              type === "corrective" && which === "cause"
+                ? edited(list, "design", "Washdown water")
+                : named(list).map((entry) => ({ ...entry, retired: false })),
+            ]),
+        ),
+      ]),
   );
   await api("admin", "PUT", at("close-out-settings"), {
-    version: closeOut.version,
+    version: closeOut.get("version").number(),
     rules: {
       ...DEFAULT_CLOSE_OUT_RULES,
       improvement: { required: [], close_automatically: true },
@@ -181,7 +188,7 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     ...defaultPrioritySetting,
     targets: { ...defaultPrioritySetting.targets, 2: 36 * 60 },
   });
-  const shift = await api("admin", "POST", at("shifts"), {
+  const created = await api("admin", "POST", at("shifts"), {
     name: "Days",
     start_time: "06:00",
     end_time: "14:00",
@@ -189,11 +196,13 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     days_of_week: [1, 2, 3, 4, 5, 6, 7],
     effective_on: "2000-01-01",
   });
-  const crew = await api("admin", "POST", at("crews"), {
+  const shift = created.get("id").text();
+  const crewed = await api("admin", "POST", at("crews"), {
     name: "Utilities",
-    shift_id: shift.id,
+    shift_id: shift,
     member_ids: [people.fitter.id, people.electrician.id],
   });
+  const crew = crewed.get("id").text();
 
   const create = async (fields: object, who: Who = "planner") =>
     (
@@ -203,7 +212,10 @@ export async function seedWork(h: SyncHarness): Promise<void> {
         urgency: "normal",
         ...fields,
       })
-    ).work_order.id as string;
+    )
+      .get("work_order")
+      .get("id")
+      .text();
   const plan = (order: string, changes: object) =>
     api("planner", "PATCH", on(order), changes);
   const move = (
@@ -236,7 +248,7 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     await plan(order, {
       lead_id: people.fitter.id,
       scheduled_day: day,
-      scheduled_shift_id: shift.id,
+      scheduled_shift_id: shift,
       ...changes,
     });
     await move("planner", order, "plan", "approved");
@@ -282,21 +294,24 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     started_at: ago(26 * 60),
     ended_at: ago(25 * 60),
   });
-  const labour = (await api("admin", "GET", at("labour"))).setting;
+  const labour = (await api("admin", "GET", at("labour"))).get("setting");
   const saved = await api("admin", "PUT", at("labour"), {
-    version: labour.version,
+    version: labour.get("version").number(),
     labour_cost_open: true,
     categories: [
-      ...labour.categories.map((c: Answer) => ({
-        key: c.key,
-        name: c.name,
-        multiplier: c.multiplier,
-        retired: false,
-      })),
+      ...labour
+        .get("categories")
+        .list()
+        .map((c) => ({
+          key: c.get("key").text(),
+          name: c.get("name").text(),
+          multiplier: c.get("multiplier").text(),
+          retired: false,
+        })),
       { key: null, name: "Call-out", multiplier: "2.5", retired: false },
     ],
   });
-  const callOut = saved.setting.categories.at(-1).key;
+  const callOut = lastKey(saved.get("setting").get("categories"));
   const rate = (target: object, amount: string | null, from = today) =>
     api("admin", "POST", at("labour-rates"), { target, rate: amount, from });
   const fitter = { kind: "person", person_id: people.fitter.id };
@@ -342,24 +357,30 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     amount: "165.00",
     reason: "Invoice came in lower",
   });
-  const line = (await api("supervisor", "GET", on(seal, "labour"))).lines.find(
-    (l: Answer) => l.category?.key === callOut,
-  );
+  const labourLines = await api("supervisor", "GET", on(seal, "labour"));
+  const line = labourLines
+    .get("lines")
+    .list()
+    .find((l) => {
+      const category = l.get("category");
+      return category.value !== null && category.get("key").text() === callOut;
+    });
+  assert.ok(line, "no labour line in the call-out category");
   await api(
     "supervisor",
     "POST",
-    `/api/work-order-time/${line.time_id}/category`,
+    `/api/work-order-time/${line.get("time_id").text()}/category`,
     {
       category: "normal",
       reason: "Worked inside the shift",
-      replaces: line.cost_id,
+      replaces: line.get("cost_id").text(),
     },
   );
   const fillIn = async (order: string, values: object) => {
     await api("fitter", "PATCH", on(order, "close-out"), values);
-    const { closeout } = await api("fitter", "GET", on(order));
+    const closeout = (await api("fitter", "GET", on(order))).get("closeout");
     return Object.fromEntries(
-      Object.keys(values).map((field) => [field, closeout[field]]),
+      Object.keys(values).map((field) => [field, closeout.get(field).value]),
     );
   };
   const repaired = {
@@ -426,7 +447,6 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     "Until the run ends",
   );
 
-  // Cancelled while on hold.
   const screen = await create({
     location_id: hall,
     title: "Move the wash screen",
@@ -444,7 +464,7 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     follow_up_of: seal,
   });
   await scheduled(guard, today, {
-    crew_id: crew.id,
+    crew_id: crew,
     scheduled_start_time: "07:30",
   });
   const mistaken = await hold("fitter", guard, "scheduled", "parts");
@@ -454,9 +474,11 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     reason: "Guard arrives tomorrow",
   });
 
-  // Planned: sent back from Scheduled, with its priority overridden.
   await move("supervisor", survey, "back", "scheduled", "Camera is on loan");
-  const { priority } = (await api("planner", "GET", on(survey))).work_order;
+  const priority = (await api("planner", "GET", on(survey)))
+    .get("work_order")
+    .get("priority")
+    .number();
   await api("planner", "POST", on(survey, "priority"), {
     from: priority,
     to: priority === 1 ? 2 : priority - 1,
@@ -498,10 +520,11 @@ export async function seedWork(h: SyncHarness): Promise<void> {
       },
     ],
   });
+  const receipts = pushed.get("receipts");
   assert.equal(
-    pushed.receipts[0].outcome,
+    receipts.get(0).get("outcome").text(),
     "applied",
-    JSON.stringify(pushed.receipts),
+    JSON.stringify(receipts.value),
   );
 
   await walkRoute();
@@ -538,26 +561,23 @@ export async function seedWork(h: SyncHarness): Promise<void> {
         { asset_id: mixer },
       ],
     });
-    const { open_work_order } = await api(
-      "planner",
-      "GET",
-      at(`routes/${route.pm.id}`),
-    );
-    const round = open_work_order.id;
+    const pm = route.get("pm").get("id").text();
+    const detail = await api("planner", "GET", at(`routes/${pm}`));
+    const round = detail.get("open_work_order").get("id").text();
     await started(round);
-    const { checkpoints, steps } = await api(
-      "fitter",
-      "GET",
-      on(round, "checklist"),
-    );
-    const decide = (checkpoint: Answer, result: object) =>
+    const checklist = await api("fitter", "GET", on(round, "checklist"));
+    const checkpoint = (index: number) =>
+      checklist.get("checkpoints").get(index).get("id").text();
+    const [first, second] = [checkpoint(0), checkpoint(1)];
+    const step = checklist.get("steps").get(0).get("id").text();
+    const decide = (checkpoint_id: string, result: object) =>
       api("fitter", "POST", on(round, "checkpoints/results"), {
         id: randomUUID(),
-        checkpoint_id: checkpoint.id,
+        checkpoint_id,
         ...result,
       });
-    await decide(checkpoints[0], { status: "done" });
-    await decide(checkpoints[1], {
+    await decide(first, { status: "done" });
+    await decide(second, {
       status: "skipped",
       reason: "Pump isolated for repair",
     });
@@ -567,7 +587,7 @@ export async function seedWork(h: SyncHarness): Promise<void> {
         title: "Secure the coupling guard",
         work_type: "corrective",
         follow_up_of: round,
-        follow_up_step_id: steps[0].id,
+        follow_up_step_id: step,
       },
       "fitter",
     );
@@ -647,7 +667,6 @@ export async function seedWork(h: SyncHarness): Promise<void> {
   }
 }
 
-/** Fails when the plant no longer holds one of the states it is here for. */
 async function assertStates(h: SyncHarness, site: string) {
   const states: Record<string, (string | null)[]> = {
     // Hum has no way to make a Requested order, so none is stored.

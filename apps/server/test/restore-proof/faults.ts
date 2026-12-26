@@ -20,7 +20,6 @@ export async function problemsOf(source: pg.Pool, restored: pg.Pool) {
   return [];
 }
 
-/** Puts the ids a fault returned in place of `$name` in the lines expected of it. */
 export const fill = (lines: string[], ids: Record<string, string>) =>
   lines.map((line) => line.replace(/\$(\w+)/g, (_, name) => String(ids[name])));
 
