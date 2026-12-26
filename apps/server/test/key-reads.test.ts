@@ -30,6 +30,7 @@ import {
 } from "../src/purchasing.ts";
 import { createReportRelationshipsService } from "../src/report-relationships.ts";
 import { createReportRuns } from "../src/report-runs.ts";
+import { createSimilarFixSummaries } from "../src/similar-fixes-summary.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { createWeekDrafts } from "../src/week-draft.ts";
 import {
@@ -115,6 +116,7 @@ const ALSO_ASKED: Readonly<Record<string, readonly string[]>> = {
 };
 
 const ESTIMATE = 1250.5;
+const SUMMARY = "The belt had worn out.";
 
 /** Replaces the values at one path; answers what they were. */
 function changeAt(
@@ -173,6 +175,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
   let agentId: string;
   let author: Headers;
   let combined: ReportCombination[];
+  let summariesAsked = 0;
   let ada: Headers;
   /** A work order whose own words are the two status names. */
   let literal: { id: string };
@@ -365,6 +368,17 @@ describe("every read a key is offered is open to it (#1467)", () => {
         }),
         timeSheetExports: createTimeSheetExports({ pool }),
         weekDrafts: createWeekDrafts({ pool, gateway }),
+        similarFixSummaries: createSimilarFixSummaries({
+          pool,
+          gateway: {
+            ready: async () => true,
+            send: async () => {
+              summariesAsked += 1;
+              return { sent: true, status: 200, body: { answer: SUMMARY } };
+            },
+          },
+          similarFixes: svc.workOrders.similarFixes,
+        }),
       },
     });
     ada = h.bearer((await h.signIn(h.admin)).token);
@@ -469,6 +483,14 @@ describe("every read a key is offered is open to it (#1467)", () => {
       await tx.client.query(
         "UPDATE work_order SET status = 'closed' WHERE id = $1",
         [finished.id],
+      );
+      await tx.client.query(
+        "INSERT INTO work_order_closeout (id, site_id, cause) VALUES ($1, $2, $3)",
+        [
+          finished.id,
+          site.id,
+          JSON.stringify({ key: "other", text: "Worn belt" }),
+        ],
       );
     });
     for (const body of ["approved", "to_plan"])
@@ -664,6 +686,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       get_work_order: { work_order_id: literal.id },
       get_serial_repair: { work_order_id: literal.id },
       get_similar_fixes: { work_order_id: literal.id },
+      get_similar_fixes_summary: { work_order_id: literal.id },
       list_serial_spares: { part_id: stock.spare_part_id },
       get_purchase_request: single,
       get_purchase_order: single,
@@ -672,6 +695,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
       get_allocated_held_amendment: many,
       list_work_order_proposals: { work_order_id: literal.id },
     };
+    await made(
+      person,
+      `/api/work-orders/${literal.id}/similar-fixes/summary`,
+      {},
+    );
   });
   after(() => data?.h.close());
 
@@ -832,6 +860,55 @@ describe("every read a key is offered is open to it (#1467)", () => {
       ["approved"],
     );
     assert.deepEqual(byTool.body, byKey.body);
+  });
+
+  it("shows a key the AI's lines over them, which only a person has the AI write", async () => {
+    const url = `/api/work-orders/${literal.id}/similar-fixes`;
+    const readBy = async (who: Headers) => {
+      const byKey = await call(who, "GET", `${url}/summary`);
+      const byTool = await tool(who, "get_similar_fixes_summary", {
+        work_order_id: literal.id,
+      });
+      const head = await call(who, "HEAD", `${url}/summary`);
+      assert.deepEqual(
+        [byKey.status, byTool.status, byTool.isError, head.status, head.body],
+        [200, 200, false, 200, null],
+      );
+      assert.deepEqual(byTool.body, byKey.body);
+      return byKey.body;
+    };
+    const { fixes } = (await call(key, "GET", url)).body;
+    const { summary } = await readBy(key);
+    assert.deepEqual([summary.text, summary.fixes], [SUMMARY, fixes]);
+
+    // A changed list has no lines until a person asks for them.
+    await withActor(data.h.pool, data.h.admin, async (tx) => {
+      // Past the lock on a closed work order.
+      await tx.client.query("SET LOCAL session_replication_role = replica");
+      await tx.client.query(
+        "UPDATE work_order_closeout SET cause = $1 WHERE id = $2",
+        [JSON.stringify({ key: "other", text: "Belt split" }), fixes[0].id],
+      );
+    });
+    const asked = summariesAsked;
+    for (const who of [key, technician.key, planner.key]) {
+      assert.deepEqual(await readBy(who), { ready: true, summary: null });
+      const post = await call(who, "POST", `${url}/summary`, {});
+      assert.deepEqual(
+        [post.status, post.body.error],
+        [403, "not_yet_for_agents"],
+      );
+    }
+    assert.equal(summariesAsked, asked);
+
+    const written = await call(technician.person, "POST", `${url}/summary`, {});
+    assert.deepEqual(
+      [written.status, written.body.summary.text, summariesAsked],
+      [200, SUMMARY, asked + 1],
+    );
+    for (const who of [key, technician.key, planner.key])
+      assert.deepEqual(await readBy(who), written.body);
+    assert.equal(summariesAsked, asked + 1);
   });
 
   it("gives a key each combined record its reader sees on the report page", async () => {
