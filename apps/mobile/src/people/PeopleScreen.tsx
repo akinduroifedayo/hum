@@ -333,8 +333,8 @@ export function PeopleScreen({
                     {
                       value: "agents",
                       label: list
-                        ? `${kindFilter.agents} · ${list.view.agents.length}`
-                        : kindFilter.agents,
+                        ? `${kindFilter.programs} · ${list.view.agents.length}`
+                        : kindFilter.programs,
                     },
                     { value: "roles", label: roleMatrixCopy.roles },
                   ]}

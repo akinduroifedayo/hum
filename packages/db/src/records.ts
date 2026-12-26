@@ -67,12 +67,39 @@ export interface AuditEntry {
   actor_role: string | null;
   actor_company_role: boolean | null;
   /** null is a person (the only source in the foundation). */
-  source: "person" | "hum" | "import" | "sensor_feed" | "agent" | null;
+  source:
+    | "person"
+    | "hum"
+    | "import"
+    | "sensor_feed"
+    | "agent"
+    | "integration"
+    | "automation_rule"
+    | null;
+  /** The automation rule or import batch that made the change, as it was named then. */
+  source_id: string | null;
+  source_name: string | null;
+  /** Who wrote the rule or ran the import, and their role then. */
+  source_by_id: string | null;
+  source_by_name: string | null;
+  source_by_role: string | null;
+  source_by_company_role: boolean | null;
   /** A change a device queued: its device and change id, and when it was made there. */
   device_id: string | null;
   change_id: string | null;
   made_at: Date | null;
   made_offline: boolean | null;
+}
+
+/** The rule or import a change came from, and the person who stands behind it. */
+export interface NamedSource {
+  kind: "automation_rule" | "import";
+  /** The automation rule's or the import batch's id. */
+  id: string;
+  /** The rule's name, or the import's file name. */
+  name: string;
+  /** The rule's author, or who ran the import, with the role they held. The database reads their name. */
+  by: { personId: string; role: { role: string; company: boolean } | null };
 }
 
 /**
@@ -84,7 +111,12 @@ export interface AuditEntry {
 export interface AuditContext {
   /** The role the actor acted in, and whether it was their company role. */
   role?: { role: string; company: boolean };
-  source?: "person" | "import" | "sensor_feed" | "agent";
+  /**
+   * An outside program needs none: the database tells an agent from an
+   * integration by its actor. An automation rule always comes named; an
+   * import is a bare "import" only when it has no batch.
+   */
+  source?: "person" | "import" | "sensor_feed" | "agent" | NamedSource;
   /** A change a device queued: the session's device, and its time on the device. */
   device?: {
     id: string;
@@ -146,7 +178,26 @@ export async function setAuditContext(
       ["hum.actor_role", context.role.role],
       ["hum.actor_company_role", String(context.role.company)],
     );
-  if (context.source) settings.push(["hum.source", context.source]);
+  if (context.source) {
+    const { source } = context;
+    const named = typeof source === "string" ? null : source;
+    settings.push(
+      ["hum.source", typeof source === "string" ? source : source.kind],
+      [
+        "hum.source_named",
+        named
+          ? JSON.stringify({
+              kind: named.kind,
+              id: named.id,
+              name: named.name,
+              by_id: named.by.personId,
+              by_role: named.by.role?.role ?? null,
+              by_company_role: named.by.role?.company ?? null,
+            })
+          : "",
+      ],
+    );
+  }
   if (context.device) {
     const made = context.device.madeAt;
     settings.push(

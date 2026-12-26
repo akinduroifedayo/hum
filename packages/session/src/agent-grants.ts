@@ -7,6 +7,7 @@ import {
   proposalFieldLabel,
   roleWithArticle,
 } from "./agent-proposals.ts";
+import type { AgentKind } from "./agents.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import {
   type Action,
@@ -465,13 +466,22 @@ export const agentGrantCopy = perLanguage(
     ({
       title: t("session.agentGrants.title"),
       titleAt: (site: string) => t("session.agentGrants.titleAt", { site }),
-      help: t("session.agentGrants.help"),
+      help: (kind: AgentKind | undefined) =>
+        kind === "integration"
+          ? t("session.agentGrants.helpIntegration")
+          : t("session.agentGrants.help"),
       pausedHelp: (agent: string) =>
         t("session.agentGrants.pausedHelp", { agent }),
       proposalsOnly: t("session.agentGrants.proposalsOnly"),
       paused: t("session.agentGrants.paused"),
-      notYetLine: t("session.agentGrants.notYetLine"),
-      notYet: t("session.agentGrants.notYet"),
+      notYetLine: (kind: AgentKind | undefined) =>
+        kind === "integration"
+          ? t("session.agentGrants.notYetLineIntegration")
+          : t("session.agentGrants.notYetLine"),
+      notYet: (kind: AgentKind | undefined) =>
+        kind === "integration"
+          ? t("session.agentGrants.notYetIntegration")
+          : t("session.agentGrants.notYet"),
       neverLine: t("session.agentGrants.neverLine"),
       never: t("session.agentGrants.never"),
       noSite: (agent: string) => t("session.agentGrants.noSite", { agent }),
@@ -512,12 +522,20 @@ export function agentGrantOnLine(
   }
 }
 
-/** `<N> more a Planner can do · not yet for agents`. */
-export function agentNotYetSummary(list: AgentGrantList): string {
-  return t("session.agentGrants.notYetMore", {
-    count: list.not_yet.length,
-    role: list.role ? roleWithArticle(list.role) : "",
-  });
+/** `<N> more a Planner can do · not yet for agents`, or for integrations. */
+export function agentNotYetSummary(
+  list: AgentGrantList,
+  kind: AgentKind | undefined,
+): string {
+  return t(
+    kind === "integration"
+      ? "session.agentGrants.notYetMoreIntegration"
+      : "session.agentGrants.notYetMore",
+    {
+      count: list.not_yet.length,
+      role: list.role ? roleWithArticle(list.role) : "",
+    },
+  );
 }
 
 /** The toast after a switch, repeating the row's promise. */

@@ -144,7 +144,7 @@ export function ProposalBlock({
   return (
     <View style={styles.block}>
       <View style={styles.head}>
-        <AgentName name={header.agent} />
+        <AgentName kind={view.agent.kind} name={header.agent} />
         <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {before}
           <HumText

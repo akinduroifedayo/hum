@@ -306,6 +306,7 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
       {
         id: agent.id,
         name: "Listing Bot",
+        kind: "agent",
         acts_for: null,
         company_role: null,
         roles: ["Manager"],

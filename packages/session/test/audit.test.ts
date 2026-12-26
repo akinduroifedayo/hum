@@ -3,9 +3,17 @@ import { describe, it } from "node:test";
 import { t as serverT } from "@hum/i18n/server";
 import {
   type AuditEntryView,
+  type AuditExport,
   type AuditField,
+  type AuditSource,
   auditDisplayFields,
+  auditExportAs,
+  auditPageAs,
+  auditProposedBy,
+  auditSourceBy,
   auditSources,
+  exactAuditFilter,
+  readableAuditSources,
 } from "../src/audit.ts";
 
 describe("audit sources", () => {
@@ -15,8 +23,110 @@ describe("audit sources", () => {
       "Import",
       "Sensor feed",
       "Agent",
+      "Integration",
+      "Automation rule",
       "Hum",
     ]);
+  });
+
+  it("names who wrote the rule or ran the import (#1464)", () => {
+    const by = { name: "Priya Nair", role: "Planner", company: false } as const;
+    const line = (source: AuditSource, sourceBy?: AuditEntryView["sourceBy"]) =>
+      auditSourceBy({ source, sourceBy } as AuditEntryView);
+    assert.equal(line("Automation rule", by), "Rule by Priya Nair, Planner");
+    assert.equal(
+      line("Import", { ...by, role: null }),
+      "Started by Priya Nair",
+    );
+    assert.equal(line("Import"), null);
+  });
+
+  it("says an integration proposed it, and an agent as before (#1464)", () => {
+    assert.equal(
+      auditProposedBy({
+        proposedBy: "Line Watch",
+        proposedByKind: "integration",
+      } as AuditEntryView),
+      "Proposed by Integration Line Watch",
+    );
+    assert.equal(
+      auditProposedBy({ proposedBy: "Plant Copilot" } as AuditEntryView),
+      "Proposed by Plant Copilot",
+    );
+  });
+});
+
+describe("audit sources for a client that knows fewer (#1464)", () => {
+  const first = ["Person", "Import", "Sensor feed", "Agent", "Hum"];
+  const all = readableAuditSources(auditSources.join(","));
+  const old = readableAuditSources(undefined);
+
+  it("reads the header, and falls back to the first five", () => {
+    assert.deepEqual(all, [...auditSources]);
+    for (const header of [undefined, "", "Robot", "integration, ,Weather"])
+      assert.deepEqual(readableAuditSources(header), first);
+    assert.deepEqual(readableAuditSources("Robot, Integration "), [
+      ...first.slice(0, 4),
+      "Integration",
+      "Hum",
+    ]);
+  });
+
+  it("turns a client's filter into exact sources, once each", () => {
+    const exact = (source: string, readable: typeof all) =>
+      exactAuditFilter({ kind: "Assets", source }, readable);
+    assert.deepEqual(exact("Hum,Agent", old), {
+      kind: "Assets",
+      source: "Automation rule,Hum,Agent,Integration",
+    });
+    assert.equal(exact("Hum,Agent", all)?.source, "Hum,Agent");
+    assert.equal(
+      exact("Agent,Hum", readableAuditSources("Integration"))?.source,
+      "Agent,Automation rule,Hum",
+    );
+    assert.equal(exact("Person,Integration", old), null);
+    assert.deepEqual(exactAuditFilter({ q: "motor" }, old), { q: "motor" });
+  });
+
+  it("adds a newer source's count to its older category's", () => {
+    const page = {
+      entries: [],
+      total: 10,
+      nextCursor: null,
+      timeZone: "UTC",
+      people: [],
+      activityCounts: {
+        Assets: 10,
+        Agent: 1,
+        Integration: 2,
+        "Automation rule": 3,
+        Hum: 4,
+      },
+    };
+    assert.deepEqual(auditPageAs(page, old).activityCounts, {
+      Assets: 10,
+      Agent: 3,
+      Hum: 7,
+    });
+    assert.deepEqual(auditPageAs(page, all), page);
+  });
+
+  it("says an export's kept filter in the reader's sources, without repeats", () => {
+    const job: AuditExport = {
+      state: "ready",
+      id: "x1",
+      count: 3,
+      startedAt: "2026-12-02T15:40:00.000Z",
+      finishedAt: "2026-12-02T15:41:00.000Z",
+      filter: { from: "2026-12-01", source: "Integration,Agent,Person" },
+    };
+    assert.deepEqual(auditExportAs(job, old).filter, {
+      from: "2026-12-01",
+      source: "Agent,Person",
+    });
+    assert.deepEqual(auditExportAs(job, all), job);
+    const { filter: _, ...hidden } = job;
+    assert.deepEqual(auditExportAs(hidden, old), hidden);
   });
 });
 

@@ -164,9 +164,9 @@ export function AgentScreen({
         callbacks.current.onChanged();
         return callbacks.current.onBack();
       }
-      if (settle(result, revokeKey.refused)) keep(result.value);
+      if (settle(result, revokeKey.refused(row?.kind))) keep(result.value);
     });
-  }, [api, id, keep, settle]);
+  }, [api, id, row?.kind, keep, settle]);
 
   useEffect(() => {
     if (live) load();
@@ -186,7 +186,7 @@ export function AgentScreen({
         setRevoking(null);
         const result = agentOutcome(answer);
         if (result.kind === "stale") return load();
-        if (!settle(result, revokeKey.refused)) return;
+        if (!settle(result, revokeKey.refused(detail.kind))) return;
         detailRequest.current++;
         callbacks.current.onChanged();
         if (!result.value.agent) return callbacks.current.onBack();
@@ -208,7 +208,7 @@ export function AgentScreen({
         if (ios) AccessibilityInfo.announceForAccessibility(readOnly.failed);
         return;
       }
-      if (!settle(result, readOnly.refused)) return;
+      if (!settle(result, readOnly.refused(detail.kind))) return;
       detailRequest.current++;
       callbacks.current.onChanged();
       if (!result.value.agent) return callbacks.current.onBack();
@@ -222,7 +222,7 @@ export function AgentScreen({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <PeopleHeader
-        title={ios ? null : agentScreen.title}
+        title={ios ? null : agentRow.badge(shown?.kind)}
         backLabel={peopleScreen.title}
         onBack={onBack}
       />
@@ -234,7 +234,7 @@ export function AgentScreen({
       >
         {shown ? (
           <View style={[styles.header, large && styles.stacked]}>
-            <AgentPlate />
+            <AgentPlate kind={shown.kind} />
             <View style={[styles.who, large ? null : styles.fill]}>
               <LargeTitle
                 text={shown.name}
@@ -251,7 +251,7 @@ export function AgentScreen({
                 text={type.fact}
                 color={colors.textSecondary}
               >
-                {[agentRow.badge, agentSubLine(shown)].join(" · ")}
+                {[agentRow.badge(shown.kind), agentSubLine(shown)].join(" · ")}
               </HumText>
             </View>
           </View>

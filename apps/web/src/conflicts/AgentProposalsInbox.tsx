@@ -3,6 +3,7 @@ import {
   type AgentProposalQueueRow,
   type AgentProposalSource,
   type AgentProposalView,
+  auditSourceName,
   isCreateProposal,
   type ProposalTarget,
   proposalTarget,
@@ -19,7 +20,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/badge.tsx";
 import type {
   AgentProposalsApi,
   ProposalFailure,
@@ -52,8 +52,11 @@ import {
   withDecided,
 } from "../agent-proposals-model.ts";
 import { agentsCopy } from "../agents-copy.ts";
+import { programSource } from "../agents-model.ts";
+import { SourceGlyph } from "../audit/AuditEntry.tsx";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import { inboxScreen } from "../conflicts-model.ts";
+import { ProgramBadge } from "../people/ProgramBadge.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
@@ -554,7 +557,15 @@ export function AgentProposalsInbox({
                         {whatChanges(r.fields, r.kind)}
                       </span>
                       <span className="inbox-who ap-who" title={r.agent.name}>
-                        <Icon id="source-agent" size={12} />
+                        <SourceGlyph
+                          source={programSource(r.agent)}
+                          size={12}
+                        />
+                        {r.agent.kind === "integration" ? (
+                          <span className="sr-only">
+                            {agentsCopy.integrationBadge}{" "}
+                          </span>
+                        ) : null}
                         <span>{r.agent.name}</span>
                       </span>
                     </RowSecond>
@@ -662,7 +673,7 @@ export function AgentProposalsInbox({
     !compact && detail?.kind === "loaded" && row ? (
       <aside
         className="shell-rail inbox-rail ap-rail"
-        aria-label={copy.aboutAgent}
+        aria-label={copy.about(detail.detail.proposal.agent.kind)}
       >
         <AgentRail detail={detail.detail} timeZone={timeZone} />
       </aside>
@@ -808,12 +819,12 @@ function AgentRail({
   const now = new Date();
   return (
     <div className="inbox-rail-body ap-rail-body">
-      <h3 className="inbox-rail-title">{copy.aboutAgent}</h3>
+      <h3 className="inbox-rail-title">{copy.about(proposal.agent.kind)}</h3>
       <dl className="inbox-kv is-rail">
         <div>
-          <dt>{copy.agent}</dt>
+          <dt>{auditSourceName(programSource(proposal.agent))}</dt>
           <dd className="ap-rail-agent">
-            <Badge variant="agent">{agentsCopy.badge}</Badge>
+            <ProgramBadge kind={proposal.agent.kind} />
             <span>{proposal.agent.name}</span>
           </dd>
         </div>
@@ -836,7 +847,9 @@ function AgentRail({
       </dl>
       {earlier.length > 0 ? (
         <>
-          <h3 className="inbox-rail-title">{copy.earlier}</h3>
+          <h3 className="inbox-rail-title">
+            {copy.earlier(proposal.agent.kind)}
+          </h3>
           <ul className="ap-earlier">
             {earlier.map((e) => (
               <li key={e.id}>

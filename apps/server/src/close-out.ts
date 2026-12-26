@@ -685,6 +685,7 @@ const CONTEXT = [
   "hum.made_at",
   "hum.made_offline",
   "hum.reason",
+  "hum.source_named",
 ] as const;
 
 async function setContext(tx: ActorTx, values: readonly string[]) {

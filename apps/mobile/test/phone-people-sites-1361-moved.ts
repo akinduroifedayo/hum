@@ -17,13 +17,15 @@ const search: Move = (lines, name) => {
   const counted = lines.some((line) => line.startsWith("[People · "));
   if (!name.startsWith("people:") || !counted) return lines;
   const agents = name === "people: no agents" ? 0 : AGENTS;
-  const all = lines.includes("[Agents] chosen") ? agents : PEOPLE;
+  const all = lines.includes("[Agents & integrations] chosen")
+    ? agents
+    : PEOPLE;
   const left = lines.find((line) => /^\d+$/.test(line));
   return lines
     .filter((line) => line !== left)
     .flatMap((line) => {
-      if (/^\[Agents\]/.test(line))
-        return [line.replace("Agents", `Agents · ${agents}`)];
+      if (/^\[Agents & integrations\]/.test(line))
+        return [line.replace("integrations", `integrations · ${agents}`)];
       if (line !== "[Clear filter]") return [line];
       return ["[Clear search]", ...(left ? [`${left} / ${all}`] : [])];
     });

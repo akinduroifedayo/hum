@@ -878,11 +878,16 @@
 
 .people-tabs {
   display: flex;
+  height: auto;
+  min-height: 32px;
   margin: 0 var(--filter-gutter) var(--space-sm);
 }
 
 .people-tabs button {
-  flex: 1;
+  flex: 1 0 auto;
+}
+.people-tabs .people-tab-programs {
+  flex-shrink: 1;
 }
 
 .people-role-counts {
@@ -1037,6 +1042,37 @@
 .people-role-matrix td .can-do-mark {
   display: inline-grid;
   vertical-align: middle;
+}
+
+/* What a program is and the mark it will carry (#1462, DESIGN.md "Adding one"):
+   the two cards stack when either would be under 180px. */
+.program-kinds {
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+.program-name {
+  overflow-wrap: anywhere;
+}
+.program-mark {
+  display: grid;
+  gap: var(--space-sm);
+  animation: audit-fade var(--duration-fade) var(--ease-out);
+}
+.program-mark-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.program-mark-time {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .program-mark {
+    animation: none;
+  }
 }
 
 /* Outside agents (#571, DESIGN.md "Admin: agents live in People"). */

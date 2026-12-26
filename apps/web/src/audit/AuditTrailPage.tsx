@@ -53,6 +53,7 @@ import {
   toggleSource,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
+import { ProgramName } from "../people/ProgramBadge.tsx";
 import { FilterFold, useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
@@ -290,11 +291,20 @@ export function MenuOption({
 }
 
 function WhoCell({ entry }: { entry: AuditEntryView }) {
+  if (entry.source === "Integration")
+    return (
+      <span className="audit-who is-program">
+        <SourceGlyph source="Integration" />
+        <ProgramName kind="integration" name={entry.actorName} />
+      </span>
+    );
   if (!isPerson(entry))
     return (
       <span className="audit-who">
         <SourceGlyph source={entry.source} />
-        <span>{auditSourceName(entry.source)}</span>
+        <span className="audit-who-source">
+          {auditSourceName(entry.source)}
+        </span>
         {entry.source === "Hum" ? null : (
           <span className="audit-muted"> · {entry.actorName}</span>
         )}

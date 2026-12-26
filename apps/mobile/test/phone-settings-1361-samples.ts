@@ -279,6 +279,10 @@ export const agentShows: Record<string, Show> = {
       ).tap("Read-only")
     ).says(),
   "Agents in People, one": rows("AgentRowView", { row: row(), onPress() {} }),
+  "Agents in People, an integration": rows("AgentRowView", {
+    row: row({ name: "Line Watch", kind: "integration" }),
+    onPress() {},
+  }),
   "Agents in People, read-only": rows("AgentRowView", {
     row: row({ read_only: true }),
     onPress() {},
