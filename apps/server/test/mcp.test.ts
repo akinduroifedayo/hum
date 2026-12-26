@@ -1559,7 +1559,17 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       assert.equal(key.status, 200, path);
       const { next_cursor, ...data } = key.body;
       assert.ok(next_cursor == null, path);
-      assert.deepEqual(data, human.body, path);
+      // Work orders and PMs name the stored `approved` to_plan for a key (#1453).
+      const named = path.includes("/work-orders") || path.includes("/pms");
+      assert.deepEqual(
+        named
+          ? JSON.parse(
+              JSON.stringify(data).replaceAll('"to_plan"', '"approved"'),
+            )
+          : data,
+        human.body,
+        path,
+      );
     }
     const args = { site_id: north, meter_id: meter, limit: 1 };
     const first = await tool(bot, "get_meter", args);

@@ -112,6 +112,43 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   "DELETE /api/push/device",
 ]);
 
+/** Protected reads with no MCP tool, each with the reason. Any other needs one. */
+const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
+  [
+    /^\/api\/(?:session|notifications|notification-settings|push\/wakes)(?:\/|$)/,
+    "a person's own sign-in, inbox and phone",
+  ],
+  [
+    /^\/api\/(?:guest|requester)\/|\/my-requests(?:\/|$)|\/refusals$/,
+    "a guest's or requester's own view",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/agent-proposals$/,
+    "the queue a person decides; an agent reads its own and each record's",
+  ],
+  [
+    /\/(?:backlog|pm-compliance|report-overview)-views$/,
+    "a person's own saved views",
+  ],
+  [
+    /\/home-(?:pins|report-pins|filters|widgets|layout-names|layouts|start)(?:\/|$)|\/monitor\//,
+    "a person's own Home and Monitor; the records behind them have their reads",
+  ],
+  [
+    /\/report-(?:drafts|templates|formulas|combinations|runs|handovers|library|folders|transfers|activity|trash|snapshots)(?:\/|$)/,
+    "a person's own report work; a key reads the published report and its numbers",
+  ],
+  [
+    /\/reports\/:id\/(?:views|grants|sharing|versions|dependents|schedules|snapshots)(?:\/|$)/,
+    "how a report's owner edits, shares and sends it",
+  ],
+  [/\/pm-compliance\/explanation$/, "chart Insights, with a person's dismissals"],
+  [
+    /\/(?:content|main-photo\/:photoId)$|^\/api\/flag-photos\/|\/audit\/exports\/:id$|\/time-sheet(?:\/exports\/:pressId)?$/,
+    "a file, which a key downloads over the API",
+  ],
+];
+
 /** Every route the full app serves, as `METHOD /path`. Building it calls no service. */
 function servedRoutes(): string[] {
   const app = createApp({
@@ -128,35 +165,24 @@ function servedRoutes(): string[] {
 }
 
 describe("every server action has an explicit permission rule (#67)", () => {
-  it("covers every protected JSON record read with a key and an MCP tool (#1467)", () => {
-    // Downloads use the file transport. Public links carry their own credential.
-    const downloads = new Set([
-      "/api/assets/:id/main-photo/:photoId",
-      "/api/sites/:siteId/audit/exports/:id",
-      "/api/flag-photos/:id",
-      "/api/sites/:siteId/time-sheet",
-      "/api/sites/:siteId/time-sheet/exports/:pressId",
-      "/api/media/:id/content",
-      "/api/document-versions/:id/content",
-    ]);
-    const routes = Object.entries(ROUTE_RULES).flatMap(([route, rule]) => {
-      const path = route.slice(4);
-      return route.startsWith("GET ") &&
-        rule.kind !== "public" &&
-        path !== "/api/public/requests/:token/refusals" &&
-        !downloads.has(path) &&
-        agentCall("GET", path) === "read"
-        ? [path]
-        : [];
-    });
-    assert.deepEqual(
-      [...MCP_READS.map((t) => t.path), "/api/comments"].sort(),
-      routes.sort(),
+  it("offers a key every protected read, over MCP too, or says why not (#1467)", () => {
+    const reads = Object.entries(ROUTE_RULES).flatMap(([route, rule]) =>
+      route.startsWith("GET ") && rule.kind !== "public"
+        ? [route.slice(4)]
+        : [],
     );
-    for (const { path, id } of MCP_READS) {
-      assert.equal(agentCall("HEAD", path), "read", path);
-      if (path.includes("/:id")) assert.ok(id, path);
-    }
+    const why = (path: string) =>
+      NOT_FOR_KEYS.filter(([route]) => route.test(path)).map(([, why]) => why);
+    // Its own tool, because it names the record by table and id.
+    const offered = [...MCP_READS.map((tool) => tool.path), "/api/comments"];
+    assert.deepEqual(
+      reads.filter((path) => why(path).length === 0).sort(),
+      [...offered].sort(),
+      "Give a new record read an MCP tool in mcp-reads.ts and a case in key-reads.test.ts, or say in NOT_FOR_KEYS why no key gets it.",
+    );
+    for (const path of offered) assert.equal(agentCall("GET", path), "read", path);
+    for (const [route] of NOT_FOR_KEYS)
+      assert.ok(reads.some((path) => route.test(path)), `${route} is stale`);
   });
 
   it("lists a rule for each route the app serves", () => {
