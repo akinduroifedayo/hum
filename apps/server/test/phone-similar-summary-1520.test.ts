@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, beforeEach, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { can, type Role, type SimilarFix } from "@hum/session";
@@ -26,6 +29,7 @@ const phoneSource = "../../mobile/src";
 const fixesModel = await import(`${phoneSource}/work-orders/similar-fixes.ts`);
 const summary = await import(`${phoneSource}/work-orders/similar-summary.ts`);
 const phoneStore = await import(`${phoneSource}/work-orders/store.ts`);
+const { storeFileName } = await import(`${phoneSource}/sync/person-store.ts`);
 const stock = await import(`${phoneSource}/parts/part-issue-queue.ts`);
 
 const SERVER = "https://hum.example.test";
@@ -65,15 +69,18 @@ interface Job {
 }
 
 const files = new Map<string, Map<string, string>>();
-const shelf = summary.summaryShelf((name: string) => {
-  const data = files.get(name) ?? new Map<string, string>();
-  files.set(name, data);
-  return {
-    getItemSync: (key: string) => data.get(key) ?? null,
-    setItemSync: (key: string, value: string) => void data.set(key, value),
-    clearSync: () => data.clear(),
-  };
-});
+/** The phone's kept lines as a fresh start of the app opens them: only `files` outlive it. */
+const openShelf = () =>
+  summary.summaryShelf((name: string) => {
+    const data = files.get(name) ?? new Map<string, string>();
+    files.set(name, data);
+    return {
+      getItemSync: (key: string) => data.get(key) ?? null,
+      setItemSync: (key: string, value: string) => void data.set(key, value),
+      clearSync: () => data.clear(),
+    };
+  });
+let shelf = openShelf();
 
 /** Rows in a state their own rules would take many steps to reach. */
 const act = <T>(work: Parameters<typeof withActor<T>>[2]) =>
@@ -210,8 +217,9 @@ function phoneOf(
   token: string,
   roles: Role[],
   guest = false,
+  file = ":memory:",
 ): Reader {
-  const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+  const store = DeviceStore.open(nodeSqliteDriver(file));
   const transport = summary.onCursorRefused(h.httpTransport(token), () =>
     shelf.clear(SERVER, id),
   );
@@ -225,7 +233,7 @@ function phoneOf(
 }
 
 async function member(role: Role) {
-  const id = await h.person(`Sample ${role}`);
+  const id = await h.person(`Sample ${role} ${++codes}`);
   await withActor(h.pool, h.admin, (tx) =>
     createRecord(tx, "site_member", {
       site_id: site,
@@ -246,10 +254,10 @@ const post = async (path: string, token: string, body: unknown) => {
   return res.json();
 };
 
-async function guest() {
+async function guest(email = "kai.brandt@northside.example") {
   const invited = (await post(`/api/sites/${site}/guests`, planner, {
     name: "Kai Brandt",
-    email: "kai.brandt@northside.example",
+    email,
     ends_on: "2099-12-31",
   })) as { guest: { id: string }; link: { token: string } };
   const { token } = (await post(`/api/links/${invited.link.token}`, "", {
@@ -563,6 +571,113 @@ it("keeps a guest's lines over only their work and time, until it is no longer t
   await pull(kai);
   assert.equal(phone(kai, id).order, undefined, "it has left their phone");
 });
+
+/** Closes the app for good and opens it for whoever signs in: their own files, by name. */
+const opensOn = (folder: string) => {
+  let last: Reader | undefined;
+  return async (who: Reader) => {
+    last?.device.store.close();
+    shelf = openShelf();
+    last = phoneOf(
+      who.id,
+      who.token,
+      who.roles,
+      who.guest,
+      join(folder, storeFileName(SERVER, who.id)),
+    );
+    return last;
+  };
+};
+
+for (const [left, signedOut] of [
+  ["signed out", true],
+  ["left their lines behind", false],
+] as const)
+  for (const [next, asGuest] of [
+    ["another technician who may see the same work", false],
+    ["a guest who may see only some of it", true],
+  ] as const)
+    it(`never gives ${next} the lines of someone who ${left} on the same phone`, async (t) => {
+      const folder = mkdtempSync(join(tmpdir(), "hum-phone-1520-"));
+      t.after(() => rmSync(folder, { recursive: true, force: true }));
+      const open = opensOn(folder);
+      const first = await member("Technician");
+      const second = asGuest
+        ? await guest(`${randomUUID()}@northside.example`)
+        : await member("Technician");
+      const HIDDEN = "Gearbox howls";
+      const asset = await machine();
+      const theirs = { assignees: [second.id], done: true, minutes: 0 };
+      const shared = [
+        await job(asset, { ...theirs, day: 12 }),
+        await job(asset, { ...theirs, day: 9 }),
+      ];
+      for (const { id } of shared) await addTime(id, second.id, 40);
+      const hidden = await job(asset, { day: 2, done: true, title: HIDDEN });
+      const { id } = await job(asset, { assignees: [second.id] });
+
+      let a = await open(first);
+      await pull(a);
+      assert.equal(
+        (await online(id, a)).text,
+        `${SAME_CAUSE_3} ${TOOK_40_MIN}`,
+      );
+      // Marked, so what is theirs can't pass for Hum's own answer to the next person.
+      const MARK = "Kept by the first person.";
+      const fileOf = (who: Reader) =>
+        files.get(summary.summaryFileName(SERVER, who.id));
+      for (const [key, text] of fileOf(a) ?? [])
+        fileOf(a)?.set(key, text.replace(SAME_CAUSE_3, MARK));
+      assert.equal(offline(id, a), `${MARK} ${TOOK_40_MIN}`);
+      const copyOf = (who: Reader) => {
+        const { held, orders } = phone(who, id);
+        return summary.heldCopy(held, orders);
+      };
+      const copy = copyOf(a);
+      assert.ok(copy);
+      if (signedOut) shelf.clear(SERVER, a.id);
+
+      const b = await open(second);
+      const kept = (who: Reader) => summariesOf(who).open().read(id, copy);
+      assert.equal(phone(b, id).orders.length, 0, "a store of their own");
+      assert.equal(kept(b), null);
+      await pull(b);
+      assert.equal(offline(id, b), null);
+      assert.equal(kept(b), null, "nor over the very list they were kept for");
+      if (!asGuest)
+        assert.equal(copyOf(b), copy, "only the person tells them apart");
+
+      const seen = asGuest ? shared : [...shared, hidden];
+      const codesOf = (list: { code?: string }[]) => list.map((f) => f.code);
+      assert.deepEqual(codesOf(phone(b, id).held), codesOf(seen));
+      const { fixes, text } = await online(id, b);
+      assert.deepEqual(codesOf(fixes), codesOf(seen));
+      const own = `The same cause was recorded on ${seen.length} of ${seen.length} work orders. ${TOOK_40_MIN}`;
+      assert.equal(text, own);
+      assert.equal(offline(id, b), own);
+
+      // Everything this phone holds for the second person, as it is on disk.
+      const onDisk = [
+        ...readdirSync(folder)
+          .filter((name) => name.includes(b.id))
+          .map((name) => readFileSync(join(folder, name), "latin1")),
+        ...(fileOf(b)?.values() ?? []),
+      ].join();
+      assert.ok(onDisk.includes((shared[0] as Job).code));
+      assert.ok(!onDisk.includes(MARK));
+      for (const secret of [hidden.id, hidden.code, HIDDEN])
+        assert.equal(onDisk.includes(secret), !asGuest, secret);
+
+      a = await open({ ...first, token: (await h.signIn(first.id)).token });
+      assert.equal(
+        offline(id, a),
+        signedOut ? null : `${MARK} ${TOOK_40_MIN}`,
+        signedOut ? "gone for them too" : "their file was there all along",
+      );
+      await online(id, a);
+      assert.equal(offline(id, a), `${SAME_CAUSE_3} ${TOOK_40_MIN}`);
+      a.device.store.close();
+    });
 
 for (const [minutes, usual, says] of [
   [[6, 6], 6, " Work usually took about 6 min."],
