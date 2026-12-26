@@ -1,4 +1,15 @@
-import { isObject, isUuid } from "./parse.ts";
+import {
+  amount,
+  bool,
+  isObject,
+  isUuid,
+  list,
+  named,
+  object,
+  oneOf,
+  str,
+  strOrNull,
+} from "./parse.ts";
 import {
   moveReasonProblem,
   type ReasonProblem,
@@ -34,8 +45,8 @@ export function decisionStopsStart(
   return decided.decision === "rejected" && !decided.started_before;
 }
 
-/** `version`: the work order's version the person was shown. */
-export type ApprovalDecisionInput = { version: number } & (
+/** `facts_version`: the item's, sent back as it came with the facts the person was shown. */
+export type ApprovalDecisionInput = { facts_version: string } & (
   | { decision: "approved" }
   | { decision: "rejected"; reason: string }
 );
@@ -44,6 +55,34 @@ export type ApprovalDecisionInput = { version: number } & (
 export interface ApprovalReassignInput {
   version: number;
   approver_person_id: string;
+}
+
+/** `approval_id`: the rejected approval the planner was shown. */
+export interface ApprovalSubmitInput {
+  approval_id: string;
+}
+
+/** What an approver goes by. A change to one of them asks them to look again. */
+export const approvalFacts = [
+  "title",
+  "description",
+  "work_type",
+  "asset",
+  "location",
+  "priority",
+  "urgency",
+  "finish_by",
+  "labour_hours",
+  "estimated_cost",
+  "reserved_parts",
+] as const;
+export type ApprovalFact = (typeof approvalFacts)[number];
+
+/** `by` is null when no one person made it, as when a part's price moved. */
+export interface ApprovalFactChange {
+  field: ApprovalFact;
+  by: { id: string; name: string } | null;
+  at: string;
 }
 
 /** A waiting approval after it was reassigned. */
@@ -64,7 +103,7 @@ export type ApprovalDecisionError =
   /** They asked for the work, and the rule leaves it to someone else (rule 11). */
   | { error: "approval_own_request" }
   /** What they were shown of the work has changed since. */
-  | { error: "approval_work_changed" }
+  | { error: "approval_work_changed"; changes: ApprovalFactChange[] }
   /** Its rule or its work order ended it, or another rule asks now. */
   | { error: "approval_ended" }
   /** Someone decided first, and that stands. */
@@ -89,6 +128,18 @@ export type ApprovalReassignError =
   /** Another Admin reassigned it since. */
   | { error: "approval_reassigned" };
 
+export type ApprovalSubmitError =
+  | { error: "not_found" | "role_refused" | "bad_request" }
+  | { error: "approval_needs_person" }
+  /** It isn't a rejection, or another approval has taken its place. */
+  | { error: "approval_not_rejected" }
+  | { error: "approval_ended" }
+  /** The work started, so the rejection stops nothing (rule 6). */
+  | { error: "work_order_started" }
+  /** Its rule is on, and the work is as it was when it was rejected (rule 8). */
+  | { error: "approval_nothing_changed" };
+
+const FACTS_VERSION_MAX = 1000;
 const isVersion = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) > 0;
 
@@ -96,17 +147,22 @@ const isVersion = (value: unknown): value is number =>
 export function readApprovalDecision(
   body: unknown,
 ): ApprovalDecisionInput | ApprovalDecisionError {
-  if (!isObject(body) || !isVersion(body.version))
+  if (!isObject(body)) return { error: "bad_request" };
+  const { facts_version, decision, reason } = body;
+  if (
+    typeof facts_version !== "string" ||
+    facts_version === "" ||
+    facts_version.length > FACTS_VERSION_MAX
+  )
     return { error: "bad_request" };
-  const { version, decision, reason } = body;
   if (decision === "approved" && reason === undefined)
-    return { version, decision };
+    return { facts_version, decision };
   if (decision !== "rejected") return { error: "bad_request" };
   const text = typeof reason === "string" ? reason.trim() : "";
   const problem = moveReasonProblem(text);
   return problem
     ? { error: "invalid", field: "reason", problem }
-    : { version, decision, reason: text };
+    : { facts_version, decision, reason: text };
 }
 
 export function readApprovalReassign(
@@ -122,4 +178,62 @@ export function readApprovalReassign(
     version: body.version,
     approver_person_id: body.approver_person_id.toLowerCase(),
   };
+}
+
+export function readApprovalSubmit(
+  body: unknown,
+): ApprovalSubmitInput | { error: "bad_request" } {
+  return isObject(body) && isUuid(body.approval_id)
+    ? { approval_id: body.approval_id.toLowerCase() }
+    : { error: "bad_request" };
+}
+
+export function parseApprovalDecision(value: unknown): ApprovalDecision {
+  const sent = object(value, "decided");
+  return {
+    approval_id: str(sent.approval_id, "decided.approval_id"),
+    work_order_id: str(sent.work_order_id, "decided.work_order_id"),
+    decision: oneOf(
+      sent.decision,
+      ["approved", "rejected"],
+      "decided.decision",
+    ),
+    reason: strOrNull(sent.reason, "decided.reason"),
+    by: named(sent.by, "decided.by"),
+    decided_as: oneOf(
+      sent.decided_as,
+      ["approver", "backup"],
+      "decided.decided_as",
+    ),
+    at: str(sent.at, "decided.at"),
+    rule: named(sent.rule, "decided.rule"),
+    estimated_cost:
+      sent.estimated_cost === null
+        ? null
+        : amount(sent.estimated_cost, "decided.estimated_cost"),
+    own_request: bool(sent.own_request, "decided.own_request"),
+    started_before: bool(sent.started_before, "decided.started_before"),
+  };
+}
+
+export function parseApprovalReassigned(value: unknown): ApprovalReassigned {
+  const sent = object(value, "reassigned");
+  return {
+    approval_id: str(sent.approval_id, "reassigned.approval_id"),
+    work_order_id: str(sent.work_order_id, "reassigned.work_order_id"),
+    version: amount(sent.version, "reassigned.version"),
+    approver: named(sent.approver, "reassigned.approver"),
+  };
+}
+
+/** The changes sent with `approval_work_changed`. */
+export function parseApprovalChanges(value: unknown): ApprovalFactChange[] {
+  return list(value, "changes").map((raw) => {
+    const change = object(raw, "change");
+    return {
+      field: oneOf(change.field, approvalFacts, "change.field"),
+      by: change.by === null ? null : named(change.by, "change.by"),
+      at: str(change.at, "change.at"),
+    };
+  });
 }

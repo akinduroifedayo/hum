@@ -56,6 +56,7 @@ export async function approvalsWaiting(
 ): Promise<Map<string, WaitingApproval>> {
   const { rows } = await db.query<{
     id: string;
+    version: number;
     site_id: string;
     work_order_id: string;
     started_before: boolean;
@@ -71,7 +72,7 @@ export async function approvalsWaiting(
     forbid_own_request: boolean;
     raised_by: string;
   }>(
-    `SELECT a.id, a.site_id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
+    `SELECT a.id, a.version, a.site_id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
             ${EMERGENCY} AS emergency, a.rule_id, a.rule_name, a.created_at AS asked_at,
             a.approver_person_id, approver.name AS approver_name, a.approver_role,
             a.backup_person_id, backup.name AS backup_name,
@@ -92,6 +93,7 @@ export async function approvalsWaiting(
       row.work_order_id,
       {
         id: row.id,
+        version: row.version,
         state: "waiting",
         started_before: row.started_before,
         emergency: row.emergency,
@@ -107,7 +109,7 @@ export async function approvalsWaiting(
               },
           backup: { id: row.backup_person_id, name: row.backup_name },
           forbid_own_request: row.forbid_own_request,
-          raised_by: row.raised_by,
+          askers: [row.raised_by],
           people: deciders.get(row.site_id) ?? [],
         }),
       },

@@ -12,6 +12,7 @@ import { type WorkOrder, workOrderOf } from "../src/work-orders.ts";
 
 const waiting: WaitingApproval = {
   id: "a1",
+  version: 1,
   state: "waiting",
   started_before: false,
   emergency: false,
@@ -61,6 +62,7 @@ test("anything else that is sent holds the start, and never throws", () => {
     { ...held, rule: "Big jobs" },
     asksNobody,
     saysNoEmergency,
+    { ...waiting, version: null },
     { ...waiting, waits_for: null },
     { ...waiting, waits_for: { id: "p1", name: "Grace Mensah" } },
     { ...waiting, waits_for: { kind: "crew", id: "c1", name: "Crew 1" } },
@@ -148,7 +150,7 @@ test("whoever can still decide is asked: the approver, else the backup, else nob
       approver,
       backup: sam,
       forbid_own_request: false,
-      raised_by: "p9",
+      askers: ["p9"],
       people,
     });
   assert.deepEqual(asked(person(grace), manager, backup), {
@@ -189,7 +191,7 @@ test("a rule that bars your own request leaves you out, on top of who has left",
       approver,
       backup: sam,
       forbid_own_request,
-      raised_by,
+      askers: ["p8", raised_by],
       people,
     });
   const both = [manager, backup, holder];

@@ -41,6 +41,28 @@ export function role(value: unknown, path: string): Role {
   return value;
 }
 
+/** Someone or something sent with its id and name. */
+export function named(
+  value: unknown,
+  path: string,
+): { id: string; name: string } {
+  const sent = object(value, path);
+  return {
+    id: str(sent.id, `${path}.id`),
+    name: str(sent.name, `${path}.name`),
+  };
+}
+
+/** One of the values a field may have. */
+export function oneOf<T extends string>(
+  value: unknown,
+  values: readonly T[],
+  path: string,
+): T {
+  const found = values.find((known) => known === value);
+  return found ?? unreadable(path);
+}
+
 export function bool(value: unknown, path: string): boolean {
   if (typeof value !== "boolean")
     throw new SessionViewError(`${path} is not true or false`);

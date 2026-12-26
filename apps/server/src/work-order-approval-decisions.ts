@@ -279,8 +279,9 @@ export function createWorkOrderApprovalDecisionsService({
         const own = await askedForWork(tx, asked.work_order_id, actor);
         if (own && asked.forbid_own_request)
           return { error: "approval_own_request" };
-        if (changedSince(asked.work_versions, DECIDED_ON, input.version))
-          return { error: "approval_work_changed" };
+        const seen = Number(input.facts_version);
+        if (!(seen > 0) || changedSince(asked.work_versions, DECIDED_ON, seen))
+          return { error: "approval_work_changed", changes: [] };
         await setAuditContext(tx, { role });
         await createRecord<RecordFields>(tx, "work_order_approval_decision", {
           approval_id: asked.id,

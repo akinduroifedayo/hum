@@ -137,7 +137,10 @@ async function asked(order: string) {
 
 async function send(who: string, order: string, body: object) {
   const { version } = await orderOf(order);
-  return decisions.decide(who, (await asked(order)).id, { version, ...body });
+  return decisions.decide(who, (await asked(order)).id, {
+    facts_version: String(version),
+    ...body,
+  });
 }
 const approve = (who: Who, order: string) =>
   send(id(who), order, { decision: "approved" });
@@ -526,7 +529,7 @@ it("answers the same decision sent again, and writes it once", async () => {
     const { id: approval } = await asked(order);
     const click = () =>
       decisions.decide(id("Grace"), approval, {
-        version,
+        facts_version: String(version),
         decision: "rejected",
         reason: "Too dear",
       });
@@ -571,7 +574,7 @@ it("decides on what the person saw, not on what changed under them", async () =>
   const order = await make();
   const { version } = await orderOf(order);
   const { id: approval } = await asked(order);
-  const body = { version, decision: "approved" };
+  const body = { facts_version: String(version), decision: "approved" };
   await edit(order, { estimated_cost: 9000 });
   assert.equal(
     await errorOf(decisions.decide(id("Grace"), approval, body)),
@@ -580,7 +583,10 @@ it("decides on what the person saw, not on what changed under them", async () =>
   const now = (await orderOf(order)).version;
   await edit(order, { lead_id: id("Dana") });
   const made = await decided(
-    decisions.decide(id("Grace"), approval, { ...body, version: now }),
+    decisions.decide(id("Grace"), approval, {
+      ...body,
+      facts_version: String(now),
+    }),
   );
   assert.equal(made.estimated_cost, 9000, "a new lead changes no decision");
 });
@@ -614,7 +620,7 @@ for (const [field, value] of Object.entries(SHOWN))
       await updateRecord(tx, "work_order", order, { [field]: value });
       await kept("ENABLE");
     });
-    const body = { version, decision: "approved" };
+    const body = { facts_version: String(version), decision: "approved" };
     assert.equal(
       await errorOf(decisions.decide(id("Grace"), approval, body)),
       "approval_work_changed",
@@ -654,7 +660,7 @@ it("refuses an approval its rule, its site or a cancel ended, and one another ru
   const stale = (await asked(order)).id;
   await edit(order, { work_type: "safety" });
   const { version } = await orderOf(order);
-  const body = { version, decision: "approved" };
+  const body = { facts_version: String(version), decision: "approved" };
   assert.equal(
     await errorOf(decisions.decide(id("Grace"), stale, body)),
     "approval_ended",
@@ -789,7 +795,7 @@ it("lets a reassignment and the old approver's answer meet only once", async () 
 it("finds nothing under an id that isn't an approval, or a body it can't read", async () => {
   await rule();
   const order = await make();
-  const good = { version: 1, decision: "approved" };
+  const good = { facts_version: "1", decision: "approved" };
   for (const unknown of ["nonsense", randomUUID(), order])
     assert.equal(
       await errorOf(decisions.decide(id("Grace"), unknown, good)),
@@ -799,7 +805,7 @@ it("finds nothing under an id that isn't an approval, or a body it can't read", 
   for (const body of [
     null,
     {},
-    { ...good, version: 0 },
+    { ...good, facts_version: "" },
     { ...good, reason: "" },
   ])
     assert.equal(

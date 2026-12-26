@@ -82,6 +82,9 @@ export interface ApprovalMark {
 export function approvalMark(order: Approved): ApprovalMark | null {
   const { approval, status } = order;
   if (!approval || status === "cancelled") return null;
+  // A decision that stops no start has no words here yet (#1488).
+  if (approval.state !== "waiting" && !approvalStopsStart(approval))
+    return null;
   const tone = approvalHolds(order) ? "waiting" : "quiet";
   if (approval.state === "waiting" && approval.started_before) {
     const text = t("web.workOrderApproval.startedBefore");
@@ -275,7 +278,7 @@ function askedBy(
     approver,
     backup,
     forbid_own_request,
-    raised_by: raisedBy,
+    askers: [raisedBy],
     people: [
       ...holders,
       ...(backup.can_decide ? [{ id: backup.id, roles: [] }] : []),

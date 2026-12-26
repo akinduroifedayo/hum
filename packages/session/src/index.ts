@@ -195,6 +195,8 @@ export * from "./week-pm-view.ts";
 export * from "./week-pms.ts";
 export * from "./week-pms-load.ts";
 export * from "./work-order-approval.ts";
+export * from "./work-order-approval-decision.ts";
+export * from "./work-order-approval-views.ts";
 export * from "./work-order-documents.ts";
 export * from "./work-order-lifecycle.ts";
 export * from "./work-order-priority.ts";
