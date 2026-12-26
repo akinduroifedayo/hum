@@ -123,6 +123,7 @@ function open(over: object = {}, props: object = {}, look: Look = {}) {
       },
       waitedPastDelay: true,
       online: true,
+      open: note("open"),
       refresh: note("refresh"),
       markRead: note("read"),
       recordOnPhone: () => true,
@@ -186,6 +187,23 @@ describe("the notifications at the largest text", () => {
 });
 
 describe("the Inbox tab on a phone", () => {
+  it("opens approvals from the waiting row", () => {
+    for (const platform of platforms) {
+      const { calls, show } = open(
+        {
+          approvals: {
+            count: 1,
+            oldest_at: new Date(NOW - 60000).toISOString(),
+            oldest_age_seconds: 60,
+          },
+        },
+        {},
+        { platform },
+      );
+      tap(button(show(), "Approvals, 1 waiting · oldest 1 min"));
+      assert.deepEqual(calls, [["list", "approvals"]]);
+    }
+  });
   it("lists what waits, then the notifications, in today's order", () => {
     for (const platform of platforms) {
       const { calls, show } = open(
@@ -398,7 +416,8 @@ describe("the Inbox tab on a phone", () => {
     );
     assert.ok(lines.includes(`[${readRow}]`));
     tap(button(show(), "Try again"));
-    assert.deepEqual(calls, [["refresh"]]);
+    // The feed is in view, so this opens it.
+    assert.deepEqual(calls, [["open"]]);
     // Android says it in the bar at the bottom of the screen.
     const android = screen(open(failed, {}, { platform: "android" }).show());
     assert.ok(!android.includes("[Try again]"));

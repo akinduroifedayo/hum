@@ -34,12 +34,17 @@ import {
   siteToday,
   subTypesFor,
 } from "@hum/session";
-import { type DeviceStore, httpTransport } from "@hum/sync/device";
+import {
+  type DeviceStore,
+  httpTransport,
+  TransportError,
+} from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,6 +56,7 @@ import type { PhoneProposals } from "./agent-proposals/phone.ts";
 import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
+import { useApprovals } from "./approvals/useApprovals.ts";
 import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -268,6 +274,10 @@ import {
 } from "./sync/lane.ts";
 import type { TokenLoss } from "./sync/person-store.ts";
 import {
+  approvalsApi,
+  approvalsReader,
+} from "./work-orders/approvals-saved.ts";
+import {
   checklistOf,
   recordResult,
   signOffChecklist,
@@ -323,17 +333,15 @@ import {
   holdReasonsOf,
   labourSettingOf,
   lateCloseOutShown,
-  logTime,
   moveWithCloseOut,
-  moveWorkOrder,
   overridePriority,
   partSuggestionsOf,
   planWorkOrder,
   putOnHold,
-  resumeWork,
   saveCloseOut,
   shiftsOf,
   sitePeopleOf,
+  startCommands,
   subTypesOf,
   timeSheetOf,
   undoHold,
@@ -356,7 +364,10 @@ import {
   weekRowsOf,
   withAnswer,
 } from "./work-orders/week-lock.ts";
-import { phoneWeekPms } from "./work-orders/week-pms-storage.ts";
+import {
+  phoneApprovals,
+  phoneWeekPms,
+} from "./work-orders/week-pms-storage.ts";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
@@ -446,6 +457,9 @@ export function SignedIn({
     scope: string;
     saved: Saved<AssetTypesView> | null;
   } | null>(null);
+  const resetApprovals = useRef<
+    ((sites: readonly string[]) => void) | undefined
+  >(undefined);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -524,7 +538,22 @@ export function SignedIn({
     reportSends.current = reports;
     const started = syncLane({
       store: opened,
-      transport,
+      transport: {
+        ...transport,
+        async pull(request, signal) {
+          try {
+            return await transport.pull(request, signal);
+          } catch (error) {
+            if (
+              live &&
+              error instanceof TransportError &&
+              error.refusedCursors?.length
+            )
+              resetApprovals.current?.(error.refusedCursors);
+            throw error;
+          }
+        },
+      },
       readPart,
       deleteFile,
       linkUp: linkUp.current,
@@ -749,6 +778,9 @@ export function SignedIn({
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
   });
+  // Read through a ref: a new approvals store would drop a typed rejection.
+  const recountApprovals = useRef(notifications.recount);
+  recountApprovals.current = notifications.recount;
   // Outside agents' proposals (#572), kept here for the Inbox row and badge on every tab.
   const agentProposals = useAgentProposals({
     server,
@@ -1019,12 +1051,63 @@ export function SignedIn({
       mayHandleFlags,
     ],
   );
+  // A guest isn't told of an approval, and Hum refuses their start itself.
+  const approvals = useMemo(
+    () =>
+      siteId && mayReadRecords && !guest
+        ? approvalsReader({
+            read: approvalsApi(server, token, siteId),
+            cache: phoneApprovals.cache({ server, personId, siteId }),
+            now: () => new Date(),
+            onChange: () => setRevision((r) => r + 1),
+          })
+        : null,
+    [server, token, personId, siteId, mayReadRecords, guest],
+  );
+  // A decision or a reassignment changes what waits, so Hum counts it again.
+  const refreshOrders = useCallback(() => {
+    approvals?.load();
+    recountApprovals.current();
+  }, [approvals]);
+  const workApprovals = useApprovals({
+    refreshOrders,
+    server,
+    token,
+    personId,
+    held,
+    siteId: ready && mayReadRecords && !guest && !role ? siteId : null,
+    online: connection === "online" && !networkDown,
+    syncedAt: profile.syncedAt,
+  });
+  useLayoutEffect(() => {
+    resetApprovals.current = workApprovals?.store.refusedCursors;
+  }, [workApprovals?.store]);
+  useEffect(() => () => approvals?.close(), [approvals]);
+  // Approvals aren't in sync, so each finished sync reads them again.
+  useEffect(() => {
+    void profile.syncedAt;
+    if (connection === "online" && !networkDown) approvals?.load();
+  }, [approvals, profile.syncedAt, connection, networkDown]);
   const workOrderData = useMemo(() => {
     void revision;
     return ready && mayReadRecords && siteId && store.current
-      ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
+      ? workOrdersOf(
+          store.current,
+          siteId,
+          flagActor,
+          assetNodes,
+          approvals?.known(),
+        )
       : { orders: [], pending: [], setting: defaultPrioritySetting, holds: [] };
-  }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
+  }, [
+    ready,
+    mayReadRecords,
+    siteId,
+    revision,
+    flagActor,
+    assetNodes,
+    approvals,
+  ]);
   const reportPhotos = useMemo(() => {
     void revision;
     const device = store.current;
@@ -2031,7 +2114,15 @@ export function SignedIn({
     assets: assetNodes,
     timeZone: currentSite(shown).time_zone,
     now,
+    approvals: approvals?.known(),
   });
+  const starts = (on: DeviceStore) =>
+    startCommands(on, {
+      siteId: currentSite(shown).id,
+      actor: flagActor,
+      assets: assetNodes,
+      approvals: () => approvals?.known(),
+    });
   const meterContext =
     siteId && opened && meterApi
       ? (notify: MetersContext["notify"]): MetersContext => {
@@ -2223,7 +2314,7 @@ export function SignedIn({
               createWorkOrder(opened, currentSite(session).id, input, override),
             ),
           edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
-          move: (id, move) => written(moveWorkOrder(opened, id, move)),
+          move: (id, move) => written(starts(opened).move(id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
           readiness: (id, command) =>
@@ -2239,8 +2330,8 @@ export function SignedIn({
           putOnHold: (order, reasonKey, note) =>
             written(putOnHold(opened, order, reasonKey, note)),
           resumeWork: (workOrderId, holdId) => {
-            const changeId = resumeWork(opened, workOrderId, holdId);
-            onLocalWrite();
+            const changeId = starts(opened).resume(workOrderId, holdId);
+            if (changeId) onLocalWrite();
             return changeId;
           },
           undoHold: (hold) => {
@@ -2249,7 +2340,7 @@ export function SignedIn({
             return outcome;
           },
           logTime: (order, entry) =>
-            written(logTime(opened, order, personId, entry)),
+            written(starts(opened).logTime(order, entry)),
           time: guest ? null : timeReader,
           estimate: estimates && {
             source: estimates,
@@ -2907,6 +2998,7 @@ export function SignedIn({
             onAssetsVisible={setAssetsVisible}
             inbox={{
               data: inbox,
+              approvals: workApprovals,
               requests,
               // A reader who can confirm none still sees the blocks on records (#575).
               proposals: proposalsShown

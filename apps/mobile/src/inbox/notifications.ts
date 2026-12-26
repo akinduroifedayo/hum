@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   can,
   isRole,
@@ -9,6 +10,7 @@ import {
   roleName,
   type SavedNotifications,
   siteDay,
+  type WaitingRow,
   type WorkOrderStatus,
   whenParts,
 } from "@hum/session";
@@ -51,7 +53,7 @@ export type NotificationIcon =
 // Waiting for you
 
 export interface WaitingRowView {
-  id: "requests" | "conflicts" | "agent_proposals";
+  id: "approvals" | "requests" | "conflicts" | "agent_proposals";
   icon: NotificationIcon;
   label: string;
   sub: string;
@@ -110,12 +112,29 @@ export function waitingRows(input: {
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
+  /** What waits for their approval, as Hum counts it (#1488); null hides the row. */
+  approvals?: WaitingRow | null;
   /** Outside agents' proposals this person could confirm (#572); null or absent hides the row. */
   agentProposals?: { count: number; oldestAt: string | null } | null;
   now: number;
 }): WaitingRowView[] {
-  const { held, inbox, requests, agentProposals, now } = input;
+  const { held, inbox, requests, approvals, agentProposals, now } = input;
   const rows: WaitingRowView[] = [];
+  if (approvals)
+    rows.push({
+      id: "approvals",
+      icon: "approval",
+      label: t("mobile.approvals.title"),
+      sub: approvals.count
+        ? line(
+            approvals.count,
+            approvals.oldest_at ? [approvals.oldest_at] : [],
+            now,
+          )
+        : t("mobile.approvals.empty"),
+      count: approvals.count,
+      tone: "neutral",
+    });
   if (requests) {
     const open = requests.rows.filter((r) => !r.queued);
     rows.push({
@@ -189,13 +208,17 @@ export function inboxBadge(input: {
   unread: number;
   /** Requests waiting for triage; 0 for a role that doesn't triage. */
   requestsWaiting: number;
+  approvals?: number;
   /** Agent proposals waiting for this person (#572): neutral, like requests. */
   agentProposals?: number;
 }): InboxBadge | null {
   if (input.needsReview > 0)
     return { count: input.needsReview, tone: "crimson" };
   const count =
-    input.unread + input.requestsWaiting + (input.agentProposals ?? 0);
+    input.unread +
+    (input.approvals ?? 0) +
+    input.requestsWaiting +
+    (input.agentProposals ?? 0);
   return count > 0 ? { count, tone: "neutral" } : null;
 }
 
@@ -303,8 +326,11 @@ export interface RowText {
   title: string;
   /** What happened, up to 2 lines. */
   what: string;
-  /** `Priya Nair, Planner`, or every name on a grouped row. */
-  who: string;
+  /**
+   * `Priya Nair, Planner`, or every name on a grouped row. Null when the words
+   * already name them, as an approval's do (#1488).
+   */
+  who: string | null;
   /** Mono: `09:41`, or `2 Dec · 09:41`. */
   when: string;
 }
@@ -312,6 +338,14 @@ export interface RowText {
 export function whatText(what: NotificationEntry["what"]): string {
   return notificationWhat(what.kind, what.params);
 }
+
+/** Who an approval's own words name: `Rejected by Grace Hall.` */
+const namedIn = ({ what }: Pick<NotificationEntry, "what">): string | null =>
+  what.kind === "approval_approved" ||
+  what.kind === "approval_rejected" ||
+  what.kind === "approval_reassigned"
+    ? (what.params.by ?? null)
+    : null;
 
 /** A row's words. A grouped row says `3 updates · latest: …`. */
 export function rowText(
@@ -321,15 +355,12 @@ export function rowText(
 ): RowText {
   const latest = whatText(row.what);
   const grouped = row.update_count > 1;
-  const names = grouped
-    ? [
-        ...new Set(
-          (row.items.length > 0 ? row.items : [row]).map((e) =>
-            e.actor ? e.actor.name : copy.hum,
-          ),
-        ),
-      ].join(", ")
-    : whoOf(row.actor);
+  const entries = grouped && row.items.length > 0 ? row.items : [row];
+  // The words name them already, here or in the opened updates.
+  const named = [row, ...entries].map(namedIn);
+  const others = entries.filter(
+    (e) => namedIn(e) === null && !(e.actor && named.includes(e.actor.name)),
+  );
   return {
     icon: kindIcon(row.kind, row.what.params.status),
     code: row.code,
@@ -337,7 +368,12 @@ export function rowText(
       row.title ||
       (copy.nouns[row.record_table] ?? copy.nouns.work_order ?? ""),
     what: grouped ? copy.updatesLatest(row.update_count, latest) : latest,
-    who: names,
+    who: grouped
+      ? [...new Set(others.map((e) => e.actor?.name ?? copy.hum))].join(", ") ||
+        null
+      : others.length > 0
+        ? whoOf(row.actor)
+        : null,
     when: whenText(row.at, now, timeZone),
   };
 }

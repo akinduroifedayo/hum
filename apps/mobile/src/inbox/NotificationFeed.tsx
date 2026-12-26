@@ -4,6 +4,7 @@ import {
   type NotificationFilter,
   notificationSettingsCopy,
   type Role,
+  type WaitingRow as WaitingCount,
   withNotificationsRead,
 } from "@hum/session";
 import { iconSize, motion, phoneSizes, spacing } from "@hum/tokens";
@@ -75,6 +76,10 @@ export interface PhoneNotifications {
   state: FeedState;
   waitedPastDelay: boolean;
   online: boolean;
+  /** What waits for this person's approval here, as Hum counts it. */
+  approvals: WaitingCount | null;
+  /** The person opened the feed, or asked for it again while it shows. */
+  open: () => void;
   refresh: () => void;
   markRead: (ids: readonly string[]) => void;
   /** The record is in this phone's store. */
@@ -87,7 +92,7 @@ export interface PhoneNotifications {
   openSettings?: () => void;
 }
 
-export type InboxList = "requests" | "conflicts" | "agent_proposals";
+export type InboxList = WaitingRowView["id"];
 
 /**
  * The Inbox tab's first screen (DESIGN.md "Notifications (#409)"): the
@@ -115,7 +120,14 @@ export function InboxHome({
   onTarget: (target: RowTarget) => void;
 }) {
   const now = Date.now();
-  const rows = waitingRows({ held, inbox, requests, agentProposals, now });
+  const rows = waitingRows({
+    held,
+    inbox,
+    requests,
+    approvals: feed?.approvals,
+    agentProposals,
+    now,
+  });
   return (
     <>
       {rows.length > 0 ? (
@@ -147,7 +159,8 @@ function WaitingRow({
   const { colors, type } = useShell();
   const crimson = row.tone === "crimson";
   // An empty Agent proposals row reads `Nothing to review` with no count (#572).
-  const counted = row.id !== "agent_proposals" || row.count > 0;
+  const counted =
+    (row.id !== "agent_proposals" && row.id !== "approvals") || row.count > 0;
   return (
     <ListRow
       leading={
@@ -274,7 +287,7 @@ function Feed({
         <LoadFailedNote
           title={copy.errorTitle}
           body={copy.errorBody}
-          action={{ label: copy.tryAgain, onPress: feed.refresh }}
+          action={{ label: copy.tryAgain, onPress: feed.open }}
         />
       ) : null}
       {skeleton ? (
@@ -348,6 +361,7 @@ function FeedRow({
   const [expanded, setExpanded] = useState(false);
   const [menu, setMenu] = useState(false);
   const text = rowText(row, now, timeZone);
+  const byline = [text.who, text.when].filter(Boolean).join(" · ");
   const grouped = row.update_count > 1 && row.items.length > 0;
   // #824 G2: only an unread row swipes, and its ⋯ menu and long-press are
   // the button backups.
@@ -366,7 +380,7 @@ function FeedRow({
             text.code,
             text.title,
             text.what,
-            `${text.who} · ${text.when}`,
+            byline,
             row.unread ? copy.unread : null,
           ]
             .filter(Boolean)
@@ -426,7 +440,7 @@ function FeedRow({
                   {copy.unread}
                 </HumText>
               ) : null}
-              {`${row.unread ? " · " : ""}${text.who} · ${text.when}`}
+              {`${row.unread ? " · " : ""}${byline}`}
             </HumText>
           </View>
         </Press>
