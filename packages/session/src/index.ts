@@ -181,6 +181,7 @@ export * from "./shift-instants.ts";
 export * from "./shortages.ts";
 export * from "./shortages-controller.ts";
 export * from "./show-more.ts";
+export * from "./similar-fixes.ts";
 export * from "./sites.ts";
 export * from "./spoken.ts";
 export * from "./today.ts";

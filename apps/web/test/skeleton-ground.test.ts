@@ -1196,6 +1196,9 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet", "bg-ground"],
     ),
   ],
+  "work-orders/SimilarFixes.tsx": [
+    recordPanel("Similar past fixes on the work order record page"),
+  ],
   "work-orders/WorkOrdersPage.tsx": [
     sheet("Work orders", ["work-orders/WorkOrdersPage.tsx", /shell-sheet/]),
     own(
