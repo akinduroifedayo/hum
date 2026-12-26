@@ -1316,7 +1316,9 @@ describe("files of two sources in one import (#1497)", () => {
 
     it("keeps what each source's refresh changed and what each file lacked", async () => {
       const { files } = await ready();
+      const was = await state();
       const ids = new Map((await records()).map((r) => [r.id, r]));
+      const { outcomes } = await previewSent(files);
       const { id } = await runSent(files);
       const { rows: refreshed } = await h.pool.query(
         "SELECT record_id, before FROM import_batch_refresh WHERE batch_id = $1",
@@ -1349,8 +1351,10 @@ describe("files of two sources in one import (#1497)", () => {
           (key) => [true, key],
         ),
       );
-      const plan = await call("GET", `${imports()}/${id}/undo`);
-      assert.deepEqual(parseImportUndo(plan.body), { state: "unavailable" });
+      // Undone (#1506), each source's go back, and a file still finds its own.
+      await undo(id);
+      assert.deepEqual(await state(), was);
+      assert.deepEqual((await previewSent(files)).outcomes, outcomes);
     });
 
     it("undone, a joint import of new records takes both sources' back, and each file revives its own", async () => {
@@ -1528,6 +1532,78 @@ describe("files of two sources in one import (#1497)", () => {
               ),
           );
         });
+
+    for (const turned of [false, true])
+      it(`a joint refresh goes back whole or not at all, and each system keeps its own numbers${turned ? ", files turned round" : ""} (#1506)`, async () => {
+        const first = await joined();
+        const was = await state();
+        const choice = { continues: first.id };
+        const parts = [
+          ...partsOf(
+            "x",
+            {
+              location: ["L1,Kiln Hall II,", "L2,Coil Bay,"],
+              asset: ["A1,Press II,L1,,S1", "A2,Guard,L2,,S2"],
+            },
+            choice,
+          ),
+          ...partsOf(
+            "y",
+            {
+              location: ["1,Tank Farm,", "2,Gate II,", "3,Slip,"],
+              // A number only X gave, now Y's as well.
+              asset: ["11,Mixer,3,,Oslo", "12,Motor II,1,,", "A1,Winch,1,,"],
+            },
+            choice,
+          ),
+        ];
+        if (turned) parts.reverse();
+        const seen = said(await preview(...parts));
+        const again = await run(...parts);
+        const before = await state();
+        const mine = await rowsOf("x");
+
+        // Y's edited mixer sits in the slip, so none of X's goes back either.
+        await rename("asset", "y 11", "Mixer by hand");
+        const path = `${imports()}/${again.id}/undo`;
+        const plan = parseImportUndo((await call("GET", path)).body);
+        assert.ok(plan.state === "blocked");
+        assert.deepEqual(
+          plan.dependents.map((d) => [d.kind, d.records.map((r) => r.name)]),
+          [["asset", ["Mixer by hand"]]],
+        );
+        assert.equal((await call("POST", path, { digest: "0" })).status, 409);
+        assert.deepEqual(await rowsOf("x"), mine);
+        assert.deepEqual(
+          await state(),
+          before.map((r) => r.replace("| Mixer |", "| Mixer by hand |")),
+        );
+
+        // Out of the slip and named as before, it is still left alone.
+        const at = async (key: string) => ({
+          location_id: await idOf("location", key),
+          parent_id: null,
+        });
+        const moved = await call(
+          "POST",
+          `/api/assets/${await idOf("asset", "y 11")}/move`,
+          { from: await at("y 3"), to: await at("y 1") },
+        );
+        assert.equal(moved.status, 200, JSON.stringify(moved.body));
+        await rename("asset", "y 11", "Mixer");
+        await undo(again.id);
+        assert.deepEqual(
+          await state(),
+          was.map((r) =>
+            r.includes("| y 11 |") ? r.replace("Halden", "Oslo") : r,
+          ),
+        );
+        // Each number means what it did, bar the one edited in Hum.
+        assert.deepEqual(
+          said(await preview(...parts)),
+          seen.map((o) => (o === "y 11 refreshed" ? "y 11 skipped edited" : o)),
+        );
+      });
 
     it("the same values under a number only X gave change nothing, and make nothing", async () => {
       await joined();
