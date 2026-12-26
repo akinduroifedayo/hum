@@ -74,6 +74,15 @@ export async function importsAt(
     assert.equal(res.status, status, path);
     return data;
   }
+  const preview = async (body: object) =>
+    parseImportPreview(await call(`${root}/preview`, body));
+  /** Imports one file, or a set of them, as its preview says. */
+  async function send(body: object) {
+    const { digest } = await preview(body);
+    return parseImportReport(
+      await call(root, { ...body, id: randomUUID(), digest }, 201),
+    );
+  }
   async function run(csv: string, kind: "location" | "asset" = "location") {
     const file = {
       file_name: `${kind}s.csv`,
@@ -87,10 +96,7 @@ export async function importsAt(
         identify: 0,
       },
     };
-    const { digest } = parseImportPreview(await call(`${root}/preview`, file));
-    return parseImportReport(
-      await call(root, { ...file, id: randomUUID(), digest }, 201),
-    );
+    return send(file);
   }
   const look = async (id: string) =>
     parseImportUndo(await call(`${root}/${id}/undo`));
@@ -105,6 +111,8 @@ export async function importsAt(
     app,
     api,
     run,
+    preview,
+    send,
     look,
     post,
     ready,

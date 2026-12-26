@@ -16,6 +16,7 @@ import {
   parseAgentProposalDetail,
 } from "@hum/session";
 import type pg from "pg";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createApp } from "../src/app.ts";
 import { openSession } from "../src/auth.ts";
 import {
@@ -381,8 +382,9 @@ const READINGS = "0172_meter_readings_from_keys.sql";
 const COMMENTS = "0173_work_order_comments_from_keys.sql";
 const RESTORES = files.filter((n) => /^0(179|180|199|211)_/.test(n));
 const UNDO = "0169_import_undo.sql";
+const SOURCES = "0171_import_sources.sql";
 
-describe("packages from before 0172 or 0173 (#1487)", () => {
+describe("packages from before 0171, 0172 or 0173 (#1487)", () => {
   let dir: string;
   before(async () => {
     server.migrations = files;
@@ -391,9 +393,18 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
   after(() => rm(dir, { recursive: true }));
 
   for (const [name, missing] of [
-    ["main before both", [UNDO, READINGS, COMMENTS, ...RESTORES]],
-    ["main with 0172 alone", [UNDO, COMMENTS, ...RESTORES]],
-    ["a Hum with every migration but these two", [READINGS, COMMENTS]],
+    [
+      "main before import undo",
+      [UNDO, SOURCES, READINGS, COMMENTS, ...RESTORES],
+    ],
+    ["main before all three", [SOURCES, READINGS, COMMENTS, ...RESTORES]],
+    ["main with 0171 alone", [READINGS, COMMENTS, ...RESTORES]],
+    ["main with 0172 alone", [SOURCES, COMMENTS, ...RESTORES]],
+    ["main with 0172 and 0173 but not 0171", [SOURCES, ...RESTORES]],
+    [
+      "a Hum with every migration but these three",
+      [SOURCES, READINGS, COMMENTS],
+    ],
     ["the current Hum", []],
   ] as const)
     it(`restores one from ${name}`, async () => {
@@ -425,12 +436,15 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         assert.ok(setup.ok);
         const admin = setup.view.person.id;
         const readings = has(READINGS);
+        const undo = has(UNDO);
+        const sources = has(SOURCES);
         await from.admin.query(
           `BEGIN;
            SET LOCAL session_replication_role = replica;
            CREATE TEMP TABLE made ON COMMIT DROP AS SELECT gen_random_uuid() AS agent,
              gen_random_uuid() AS key, gen_random_uuid() AS place, gen_random_uuid() AS asset,
-             gen_random_uuid() AS meter, gen_random_uuid() AS saved, s.id AS site, s.organisation_id AS org,
+             gen_random_uuid() AS meter, gen_random_uuid() AS saved, gen_random_uuid() AS live,
+             gen_random_uuid() AS gone, gen_random_uuid() AS pump, gen_random_uuid() AS hall, s.id AS site, s.organisation_id AS org,
              '${admin}'::uuid AS admin FROM site s;
            INSERT INTO person (id, organisation_id, name) SELECT agent, org, 'Line Watch' FROM made;
            INSERT INTO agent (id, organisation_id) SELECT agent, org FROM made;
@@ -450,20 +464,59 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
                ${readings ? ", asset, meter" : ""}
              FROM made, LATERAL (VALUES (NULL, NULL::uuid, NULL::timestamptz, NULL::jsonb, NULL::timestamptz),
                ('confirm', admin, now(), '{}', now() + interval '10 seconds')) v(pending, by, at, decision, until);
+           INSERT INTO import_batch (id, site_id, number, kind, file_name, headers, columns, digest, created_by
+               ${undo ? ", undone_at, undone_by" : ""} ${sources ? ", sources" : ""})
+             SELECT id, site, n, 'asset', 'pumps.csv', '["Name"]', '["name"]', repeat('0', 64), admin::text
+               ${undo ? ", CASE WHEN n = 2 THEN now() END, CASE WHEN n = 2 THEN admin::text END" : ""}
+               ${sources ? `, CASE WHEN n = 2 THEN '[{"name":"pumps.csv"},{"name":"halls.csv"}]'::jsonb END` : ""}
+             FROM made, LATERAL (VALUES (live, 1), (gone, 2)) b(id, n);
+           INSERT INTO import_batch_row (site_id, batch_id, position, rows, name, result, record_id, created_by)
+             SELECT site, live, 0, '[2]', 'Belt drive', 'new', asset, admin::text FROM made;
+           ${
+             undo
+               ? `INSERT INTO import_batch_row (site_id, batch_id, position, rows, name, result, record_id, created_by)
+                    SELECT site, gone, 0, '[2]', 'Old pump', 'new', pump, admin::text FROM made;
+                  INSERT INTO import_batch_kept (site_id, batch_id, record_id, reason, created_by)
+                    SELECT site, gone, pump, 'retired', admin::text FROM made;`
+               : ""
+           }
+           INSERT INTO location (id, site_id, code, name ${sources ? ", undone_at" : ""})
+             SELECT hall, site, 'H1', 'Hall 1' ${sources ? ", now()" : ""} FROM made;
+           INSERT INTO asset (id, site_id, location_id, code, name, state ${undo ? ", undone_at" : ""})
+             SELECT pump, site, hall, 'P-1', 'Old pump', 'retired' ${undo ? ", now()" : ""} FROM made;
+           ${
+             sources
+               ? `INSERT INTO import_batch_row (site_id, batch_id, position, rows, name, result, reason, record_id, created_by, kind, origins)
+                    SELECT site, gone, n, rows, label, result, reason, CASE WHEN n = 1 THEN hall END, admin::text, kind,
+                      jsonb_build_array(jsonb_build_object('source', 'halls.csv', 'row', n + 1))
+                    FROM made, LATERAL (VALUES (1, '[2]'::jsonb, 'Hall 1', 'new', NULL::jsonb, 'location'),
+                      (2, '[3]', 'Meter', 'left_out', '{"code":"left_out"}', NULL)) r(n, rows, label, result, reason, kind);
+                  INSERT INTO import_batch_kept (site_id, batch_id, record_id, reason, created_by)
+                    SELECT site, gone, hall, 'linked', admin::text FROM made;`
+               : ""
+           }
            COMMIT`,
         );
-        if (!has("0179_restore_completion.sql")) {
+        const csv = (name: string) => {
+          const copy = CSV_COPIES.find((c) => c.table === name)?.columns;
+          assert.ok(copy);
+          return copy;
+        };
+        if (!has("0179_restore_completion.sql"))
           back.push(without(LEFT_OUT, "restore_completion"));
+        if (!undo) {
           back.push(without(EXPORT_RECORDS, "import_batch_kept"));
-          const csv = CSV_COPIES.find((c) => c.table === "asset")?.columns;
-          assert.ok(csv);
-          back.push(without(csv, "undone_at"));
+          back.push(without(csv("asset"), "undone_at"));
         }
-        const path = join(dir, `${missing.length}.zip`);
+        if (!sources) back.push(without(csv("location"), "undone_at"));
+        const path = join(dir, `${name}.zip`);
         await exported(from.app, admin, path);
         for (const put of back.splice(0)) put();
 
-        into = await restoreInto(path, admin);
+        const dated = await editArchive(await readArchive(path), old, (m) => {
+          m.made_at = "2026-12-05T22:45:10.250Z";
+        });
+        into = await restoreInto(dated, admin);
         // It ends with the comparison of the whole schema with a new one.
         assert.deepEqual(into.result.ok, true, JSON.stringify(into.result));
         const { rows } = await into.db.app.query(
@@ -477,6 +530,69 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
           await table(into.db.app, "meter_reading"),
           await table(from.app, "meter_reading"),
         );
+        const added: Record<string, Row> = {
+          location: { undone_at: null },
+          asset: { undone_at: null },
+          import_batch: { undone_at: null, undone_by: null, sources: null },
+          import_batch_row: { kind: null, origins: null },
+          person: {},
+          site: {},
+        };
+        for (const [name, columns] of Object.entries(added))
+          assert.deepEqual(
+            await table(into.db.app, name),
+            (await table(from.app, name)).map((r) => ({ ...columns, ...r })),
+            name,
+          );
+        const kept = async (pool: pg.Pool) =>
+          (
+            await pool.query(
+              "SELECT to_jsonb(k) AS row FROM import_batch_kept k ORDER BY record_id",
+            )
+          ).rows;
+        assert.deepEqual(
+          await kept(into.db.app),
+          undo ? await kept(from.app) : [],
+        );
+
+        const api = services(into.db.app);
+        const signIn = (password: string) =>
+          api.auth.signIn({
+            email: "ena@mill.example",
+            password,
+            client: "phone",
+            device_id: randomUUID(),
+          });
+        assert.ok(!(await signIn("Sample access 42!")).ok);
+        const signedIn = await signIn("Sample restore phrase 77!");
+        assert.ok(signedIn.ok);
+        assert.equal(signedIn.view.person.id, admin);
+        const [site] = await table(from.app, "site");
+        const page = await createApp({
+          checkDatabase: async () => ({ version: "test" }),
+          services: api,
+        }).request(
+          `http://hum.test/api/sites/${site?.id}/audit?kind=Settings`,
+          {
+            headers: callHeaders({ authorization: `Bearer ${signedIn.token}` }),
+          },
+        );
+        const [entry] = parseAuditPage(await page.json()).entries;
+        assert.deepEqual(
+          [entry?.action, entry?.actorName, entry?.fields],
+          [
+            "Restored from an export",
+            "Ena West",
+            [
+              {
+                name: "Went back to",
+                before: null,
+                after: "5 Dec 2026, 23:45",
+              },
+            ],
+          ],
+        );
+
         const empty = {
           meter_id: null,
           returned_as: null,

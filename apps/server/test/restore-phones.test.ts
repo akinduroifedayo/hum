@@ -51,6 +51,7 @@ type Role = (typeof roles)[number];
 type Db = Awaited<ReturnType<typeof restoreDatabase>>;
 const pageSize = PHOTO_PAGE_LIMIT + 4;
 const main = join(dir, "main");
+const SOURCES = "0171_import_sources.sql";
 /** No release has these yet, and each needs the ones before it. */
 const RESTORES = [
   "0179_restore_completion.sql",
@@ -251,13 +252,14 @@ before(async () => {
   dump(source, join(dir, "early.dump"));
   await mkdir(main);
   for (const name of server.migrations.filter(
-    (n) => !n.startsWith("0169_") && !RESTORES.includes(n),
+    (n) => !n.startsWith("0169_") && n !== SOURCES && !RESTORES.includes(n),
   ))
     await copyFile(join(migrationsDir, name), join(main, name));
   await migrate(source.owner, main);
   // Match each release's registry while using the same writer and real SQL.
   const columns = CSV_COPIES.find((c) => c.table === "asset")?.columns;
-  assert.ok(columns);
+  const places = CSV_COPIES.find((c) => c.table === "location")?.columns;
+  assert.ok(columns && places);
   const receipt = Object.getOwnPropertyDescriptor(
     LEFT_OUT,
     "restore_completion",
@@ -267,8 +269,10 @@ before(async () => {
     "import_batch_kept",
   );
   const undone = Object.getOwnPropertyDescriptor(columns, "undone_at");
-  assert.ok(receipt && kept && undone);
+  const undonePlace = Object.getOwnPropertyDescriptor(places, "undone_at");
+  assert.ok(receipt && kept && undone && undonePlace);
   Reflect.deleteProperty(LEFT_OUT, "restore_completion");
+  Reflect.deleteProperty(places, "undone_at");
   try {
     Reflect.deleteProperty(EXPORT_RECORDS, "import_batch_kept");
     Reflect.deleteProperty(columns, "undone_at");
@@ -291,8 +295,9 @@ before(async () => {
     assert.ok(check.older && !check.manifest.left_out.restore_completion);
   } finally {
     Object.defineProperty(LEFT_OUT, "restore_completion", receipt);
+    Object.defineProperty(places, "undone_at", undonePlace);
   }
-  assert.deepEqual(await migrate(source.owner), RESTORES);
+  assert.deepEqual(await migrate(source.owner), [SOURCES, ...RESTORES]);
   await exported(source.app, admin, current);
   const api = phone(source.app);
   for (const role of roles) {
@@ -327,6 +332,26 @@ before(async () => {
     const heading = Buffer.from(files.get(csv) ?? []).toString();
     assert.ok(heading.endsWith(',"undone_at"\r\n'));
     replace(m, files, csv, heading.replace(',"undone_at"', ""));
+    // 0171 gave locations theirs, empty on every row here.
+    const copy = "csv/locations.csv";
+    const [head = "", ...rows] = Buffer.from(files.get(copy) ?? [])
+      .toString()
+      .split("\r\n");
+    assert.ok(head.endsWith(',"undone_at"') && rows.length > 1);
+    replace(
+      m,
+      files,
+      copy,
+      [
+        head.replace(',"undone_at"', ""),
+        ...rows.map((r) => r.replace(/,""$/, "")),
+      ].join("\r\n"),
+    );
+    const located = "records/location.jsonl";
+    const lines = new TextDecoder().decode(files.get(located));
+    const before = lines.replace(/,\s*"undone_at"\s*:\s*null/g, "");
+    assert.notEqual(before, lines);
+    replace(m, files, located, before);
     const path = "records/site.jsonl";
     const siteRows = new TextDecoder().decode(files.get(path));
     const oldRows = siteRows.replace(

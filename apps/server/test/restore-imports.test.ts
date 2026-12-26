@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { migrate, migrationFiles } from "@hum/db";
+import { createRecord, migrate, migrationFiles, withActor } from "@hum/db";
+import { parseImportReport } from "@hum/session";
 import type { PullResponse, PushResponse } from "@hum/sync";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { objectOf } from "./answers.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
@@ -147,7 +149,21 @@ test("the report and both Undo routes respect the receiving install's receipt", 
   });
   const live = await restored.report(latest.id);
   const digest = createHash("sha256")
-    .update(JSON.stringify([live.id, [live.outcomes[0]?.record_id], []]))
+    .update(
+      JSON.stringify([
+        live.id,
+        [
+          {
+            kind: "location",
+            id: live.outcomes[0]?.record_id,
+            parent_id: null,
+            location_id: null,
+            retired: false,
+          },
+        ],
+        [],
+      ]),
+    )
     .digest("hex");
   assert.equal(digest, stale);
   assert.deepEqual(
@@ -170,7 +186,7 @@ test("the report and both Undo routes respect the receiving install's receipt", 
     ...undone,
     restored: true,
   });
-  assert.deepEqual(await restored.post(assets.id, "old"), {
+  assert.deepEqual(parseImportReport(await restored.post(assets.id, "old")), {
     ...undone,
     restored: true,
   });
@@ -380,5 +396,229 @@ test("queued work, late review and replay across two restores", async (t) => {
     clock += REVIEW_UNDO_GRACE_MS + 1;
     assert.equal(await phone.api.sync.finalizeDue(), 1);
     assert.equal((await phone.look(live.id)).state, "restored");
+  }
+});
+
+test("a mixed import keeps what it recorded and what its undo hid across two restores", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-mixed-"));
+  const source = await database(t);
+  const { admin, site } = await startImports(source.app);
+  const from = await importsAt(source.app, site);
+  const csv = (name: string, text: string, kind: "location" | "asset") => ({
+    file_name: name,
+    file: Buffer.from(text).toString("base64"),
+    sources: [
+      {
+        sheet: null,
+        header_row: 1,
+        mappings: [
+          {
+            kind,
+            identify: 0,
+            columns:
+              kind === "asset"
+                ? [null, "name", "location", "parent"]
+                : [null, "name", "parent"],
+          },
+        ],
+      },
+    ],
+  });
+  const book = {
+    file_name: "plant-review.xlsx",
+    file: await readFile(
+      new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
+      "base64",
+    ),
+    sources: [
+      {
+        sheet: "Mixed",
+        header_row: 1,
+        split: {
+          column: 0,
+          choices: [
+            { value: "Location", kind: "location" },
+            { value: "Asset", kind: "asset" },
+            { value: "Meter", kind: "left_out" },
+            { value: "PM", kind: "left_out" },
+          ],
+        },
+        mappings: ["location", "asset"].map((kind) => ({
+          kind,
+          identify: 1,
+          columns: [null, "name", null, null, null],
+        })),
+        placements: [
+          { row: 3, target: { source: "plant-review.xlsx › Mixed", row: 2 } },
+        ],
+      },
+    ],
+  };
+  const set = {
+    files: [
+      csv(
+        "halls.csv",
+        "ID,Name,Parent\nL1,Kiln Hall,\nL2,Coil Bay,Kiln Hall\n",
+        "location",
+      ),
+      csv(
+        "pumps.csv",
+        "ID,Name,Location,Parent\nA1,Coil press,Coil Bay,\nA2,Coil pump,Coil Bay,Coil press\nA3,Quench fan,Kiln Hall,\n",
+        "asset",
+      ),
+      book,
+    ],
+  };
+  const pair = (hall: string, fan: string) => ({
+    files: [
+      csv("yard.csv", `ID,Name,Parent\n${hall},${hall},\n`, "location"),
+      csv(
+        "fans.csv",
+        `ID,Name,Location,Parent\n${fan},${fan},${hall},\n`,
+        "asset",
+      ),
+    ],
+  });
+  const first = await from.send(set);
+  const made = (name: string) => {
+    const id = first.outcomes.find((o) => o.name === name)?.record_id;
+    assert.ok(id, name);
+    return id;
+  };
+  await from.call(`/api/assets/${made("Coil pump")}/retire`, {
+    reason: "Scrapped",
+    children: "move_up",
+    child_ids: [],
+  });
+  const undone = await from.undo(first.id);
+  assert.deepEqual(
+    undone.kept.map((k) => [k.name, k.reason, k.location]).sort(),
+    [
+      ["Coil Bay", "linked", undefined],
+      ["Coil press", "linked", "Coil Bay"],
+      ["Coil pump", "retired", "Coil Bay"],
+      ["Kiln Hall", "linked", undefined],
+    ],
+  );
+  assert.deepEqual(undone.counts, {
+    new: 7,
+    no_change: 0,
+    skipped: 0,
+    left_out: 2,
+    error: 0,
+  });
+  const live = await from.send(pair("East Yard", "East fan"));
+  const stale = await from.ready(live.id);
+  const reports = [await from.report(first.id), await from.report(live.id)];
+  const places = (rows: PullResponse) =>
+    rows.pages
+      .flatMap((p) => p.rows)
+      .filter((r) => r.table === "location")
+      .map(({ row }) => [row.id, row.deleted_at, row.undone_at])
+      .sort();
+  type On = typeof from;
+  const looks = async (on: On) => ({
+    lists: await Promise.all(
+      ["locations", "assets"].map(async (kind) =>
+        Object.values(
+          objectOf(await on.call(`/api/sites/${site}/${kind}`)),
+        ).flatMap((v) => (Array.isArray(v) ? v.map((r) => r.name) : [])),
+      ),
+    ),
+    pulled: places(
+      (await on.call("/api/sync/pull", { cursors: {} })) as PullResponse,
+    ),
+    again: (await on.preview(set)).outcomes.map((o) => [
+      o.name,
+      o.result,
+      o.reason?.code,
+    ]),
+  });
+  const seen = await looks(from);
+  assert.equal(
+    seen.again.filter(([, , why]) => why === "kept_undone").length,
+    4,
+  );
+  const tables = [
+    "asset",
+    "location",
+    "import_batch",
+    "import_batch_row",
+    "import_batch_kept",
+  ];
+  const stored = async (h: Db) =>
+    (
+      await h.app.query(
+        `SELECT ${tables.map((name) => `(SELECT jsonb_agg(r ORDER BY r::text) FROM ${name} r) AS ${name}`).join()}`,
+      )
+    ).rows[0];
+
+  let h = source;
+  let old = [first, live];
+  let known = reports;
+  let digest = stale;
+  let view = seen;
+  for (const round of [1, 2]) {
+    const before = await stored(h);
+    const zip = await exported(h.app, admin, join(dir, `${round}.zip`));
+    h = await load(t, zip, admin);
+    assert.deepEqual(await stored(h), before);
+    const on = await importsAt(h.app, site, password);
+    assert.deepEqual(await looks(on), view);
+    for (const [i, batch] of old.entries()) {
+      const report = await on.report(batch.id);
+      assert.deepEqual(report, {
+        ...known[i],
+        restored: true,
+        undo_first: null,
+      });
+      if (report.undone) {
+        assert.deepEqual(await on.look(batch.id), { state: "undone" });
+        continue;
+      }
+      assert.deepEqual(await on.look(batch.id), { state: "restored" });
+      assert.deepEqual(await on.post(batch.id, digest, 409), {
+        error: "undo_changed",
+        undo: { state: "restored" },
+      });
+    }
+    const hall = made("Coil Bay");
+    for (const [name, values, refusal] of [
+      ["asset", { location_id: hall, name: "Fan" }, /asset_location_missing/],
+      ["location", { parent_id: hall, name: "Pit" }, /location_parent_missing/],
+      [
+        "document",
+        { location_id: hall, title: "Manual" },
+        /document_owner_missing/,
+      ],
+    ] as const)
+      await assert.rejects(
+        withActor(h.app, admin, (tx) =>
+          createRecord(tx, name, { site_id: site, ...values }),
+        ),
+        refusal,
+      );
+    assert.deepEqual(await stored(h), before);
+
+    const fresh = await on.send(pair(`Yard ${round}`, `Fan ${round}`));
+    const next = await on.send(pair(`Shed ${round}`, `Pump ${round}`));
+    assert.deepEqual((await on.report(fresh.id)).undo_first, {
+      id: next.id,
+      number: next.number,
+    });
+    assert.equal((await on.report(live.id)).undo_first, null);
+    assert.deepEqual(await on.look(live.id), { state: "restored" });
+    const plan = await on.look(next.id);
+    assert.ok(plan.state === "ready");
+    assert.deepEqual(plan.by_kind, {
+      asset: 1,
+      location: 1,
+      kept_locations: 0,
+    });
+    assert.ok((await on.undo(next.id)).undone);
+    digest = await on.ready(fresh.id);
+    old = [first, live, fresh, next];
+    known = await Promise.all(old.map((b) => on.report(b.id)));
+    view = await looks(on);
   }
 });

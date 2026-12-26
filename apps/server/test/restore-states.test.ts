@@ -209,11 +209,11 @@ test("imports are history, record events stay quiet and the receiving install ow
     );
   const stored = {
     import_batch:
-      "id site_id number kind file_name headers columns identify digest undone_at undone_by version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
+      "id site_id number kind file_name headers sources columns identify digest undone_at undone_by version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
     import_batch_kept:
       "site_id batch_id record_id reason sync_seq sync_txid created_at created_by",
     import_batch_row:
-      "id site_id batch_id position rows source_id name result reason parent location record_id cells sync_seq sync_txid created_at created_by",
+      "id site_id batch_id position rows kind origins source_id name result reason parent location record_id cells sync_seq sync_txid created_at created_by",
     approval_rule:
       "id site_id position name enabled work_type cost_over location_id asset_id approver_person_id approver_role backup_person_id forbid_own_request version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
     sync_era: "last_seq",
@@ -232,12 +232,13 @@ test("imports are history, record events stay quiet and the receiving install ow
     if (name === "sync_epoch") assert.equal(rule, undefined);
     else assert.ok(rule && !rule.withheld && !rule.inFiles);
   }
-  assert.ok(
+  assert.deepEqual(
     (
       await h.owner.query(
-        "SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='asset' AND column_name='undone_at' AND data_type='timestamp with time zone'",
+        "SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('asset','location') AND column_name='undone_at' AND data_type='timestamp with time zone' ORDER BY 1",
       )
-    ).rowCount,
+    ).rows.map((r) => r.table_name),
+    ["asset", "location"],
   );
   const links = await h.owner.query(
     `SELECT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgfoid='hum_undone_link()'::regprocedure AND tgname='hum_undone_link' AND tgenabled='O' ORDER BY 1`,
