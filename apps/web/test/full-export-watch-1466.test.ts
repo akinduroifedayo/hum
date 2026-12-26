@@ -180,7 +180,6 @@ function world() {
         refused: () => told.push("refused"),
       },
     });
-    /** Every step the start went through. */
     const steps: StartState[] = [];
     watch.subscribe(() => {
       const { start } = watch.snapshot();
@@ -374,7 +373,6 @@ describe("a start outranks a read", () => {
 });
 
 describe("a start whose answer never came", () => {
-  /** Two Admins with the panel open; Ada is about to press. */
   async function open() {
     const it = world();
     const a = it.browser(ADA);
