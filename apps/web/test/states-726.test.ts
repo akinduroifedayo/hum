@@ -225,11 +225,8 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     const note = page.slice(at, table);
     assert.match(
       note,
-      /list\.kind === "failed" && !online \? \(\s*<OfflineNote\s+body=\{\s*list\.at \? \(\s*<ListSentAt at=\{clockTime\(list\.at, timeZone\)\} \/>\s*\) : \(\s*words\.listOfflineBody\s*\)\s*\}/,
+      /list\.kind === "failed" && !online \? \(\s*<OfflineNote\s+body=\{\s*list\.at\s*\? words\.listOfflineBodyAt\(clockTime\(list\.at, timeZone\)\)\s*: words\.listOfflineBody\s*\}/,
     );
-    const sentAt = fn(page, "function ListSentAt");
-    assert.match(sentAt, /<span className="wo-mono">\{at\}<\/span>/);
-    assert.match(sentAt, /words\.listOfflineBodyAt\(at\)/);
     assert.equal(note.match(/<TryAgain\b/g)?.length, 1);
   });
 

@@ -233,7 +233,7 @@ export function WorkOrderDocuments({
           </div>
           <div className="doc-group">
             <h3 className="hum-type-meta doc-subhead">
-              {words.technicalCount(technical)}
+              {words.technical} <span className="at-count">{technical}</span>
             </h3>
             {technical === 0 ? (
               <p className="doc-empty">{words.empty}</p>

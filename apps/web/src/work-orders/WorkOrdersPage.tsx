@@ -2699,20 +2699,6 @@ function Search({
   );
 }
 
-/** The offline list note's sentence with the time Hum last sent it, in mono. */
-function ListSentAt({ at }: { at: string }) {
-  const text = words.listOfflineBodyAt(at);
-  const i = text.indexOf(at);
-  if (i < 0) return text;
-  return (
-    <>
-      {text.slice(0, i)}
-      <span className="wo-mono">{at}</span>
-      {text.slice(i + at.length)}
-    </>
-  );
-}
-
 function QueueSkeleton() {
   return (
     <div className="nq-list-skeleton" role="status" aria-busy="true">
@@ -2977,11 +2963,9 @@ function WorkOrderList({
           {list.kind === "failed" && !online ? (
             <OfflineNote
               body={
-                list.at ? (
-                  <ListSentAt at={clockTime(list.at, timeZone)} />
-                ) : (
-                  words.listOfflineBody
-                )
+                list.at
+                  ? words.listOfflineBodyAt(clockTime(list.at, timeZone))
+                  : words.listOfflineBody
               }
             />
           ) : list.kind === "failed" ? (
@@ -3081,11 +3065,6 @@ function WorkOrderList({
                   status: <StatusPill status={w.status} />,
                   priority: (
                     <span className="wo-row-priority" data-level={w.priority}>
-                      <span aria-hidden="true" className="priority-bars">
-                        <i />
-                        <i />
-                        <i />
-                      </span>
                       <span className="sr-only">
                         {words.priority(w.priority)}
                       </span>

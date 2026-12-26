@@ -6,7 +6,7 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 .rq-panel :is(p, ul, dl, dd, h2) {
@@ -51,7 +51,7 @@
   overflow: hidden;
   max-width: 100%;
   border: 1px solid var(--border-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .rq-photos a {
   min-width: 44px;

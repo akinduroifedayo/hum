@@ -496,8 +496,6 @@ button.loc-crumb {
   color: var(--text-muted);
   font-size: var(--type-meta-size);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .loc-rail-rows {
   margin-top: 0;

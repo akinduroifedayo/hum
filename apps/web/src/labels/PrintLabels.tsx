@@ -418,7 +418,7 @@ export function PrintLabels({
       >
         <div className="lst-picker-head">
           <h3 id={`${pickerId}-title`}>{words.pickerTitle}</h3>
-          <span className="lst-mono">{words.labelCount(summary.labels)}</span>
+          <span className="lst-count">{words.labelCount(summary.labels)}</span>
         </div>
         <SegmentedControl
           className="lst-segments"
@@ -566,9 +566,9 @@ export function PrintLabels({
                   disabled={page === 0}
                   onClick={() => setPageIndex(page - 1)}
                 >
-                  ‹
+                  <Icon id="chevron-right" size={16} />
                 </button>
-                <span className="lst-mono">{pageOf}</span>
+                <span className="lst-count">{pageOf}</span>
                 <button
                   type="button"
                   className="lst-icon-btn"
@@ -576,7 +576,7 @@ export function PrintLabels({
                   disabled={page >= pages.length - 1}
                   onClick={() => setPageIndex(page + 1)}
                 >
-                  ›
+                  <Icon id="chevron-right" size={16} />
                 </button>
               </div>
             ) : null}

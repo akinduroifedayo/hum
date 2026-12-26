@@ -234,7 +234,7 @@
   background: none;
   color: inherit;
   cursor: pointer;
-  transition: transform 140ms var(--ease-out);
+  transition: transform var(--duration-press) var(--ease-out);
 }
 .home-icon[aria-disabled="true"] {
   opacity: 0.4;

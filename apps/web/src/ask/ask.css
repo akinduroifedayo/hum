@@ -55,7 +55,7 @@
 @starting-style {
   .ask-panel {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.95);
   }
 }
 .shell .ask-panel:focus-visible,
@@ -543,8 +543,8 @@
 :is(.ask-starters, .ask-records) button {
   transition:
     transform var(--duration-press) var(--ease-out),
-    background-color var(--duration-press) ease,
-    color var(--duration-press) ease;
+    background-color var(--duration-press) var(--ease-out),
+    color var(--duration-press) var(--ease-out);
 }
 .ask-frame :is(.ask-icon, .ask-text, .ask-send, .ask-restore):active:enabled,
 :is(.ask-starters, .ask-records) button:active:enabled {
@@ -656,10 +656,10 @@
   .ask-panel,
   .ask-panel[data-glide],
   .ask-panel.is-sheet {
-    transition: opacity var(--duration-morph-exit) ease;
+    transition: opacity var(--duration-fade) var(--ease-out);
   }
   .ask-turns > li:last-child {
-    transition: opacity var(--duration-morph-exit) ease;
+    transition: opacity var(--duration-fade) var(--ease-out);
   }
   .ask-frame :is(.ask-icon, .ask-text, .ask-send, .ask-restore):active:enabled,
   :is(.ask-starters, .ask-records) button:active:enabled {

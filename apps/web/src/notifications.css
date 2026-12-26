@@ -210,8 +210,6 @@
   color: var(--text-muted);
   font-size: var(--type-meta-size);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .notif-rows,
 .notif-waiting,

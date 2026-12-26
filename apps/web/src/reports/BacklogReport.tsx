@@ -540,7 +540,7 @@ export function BacklogRow({
           {[...(note ? [note] : []), ...backlogOrderFacts(order)].join(" · ")}
         </span>
       </span>
-      <span className="pmc-group-rate">{codeOf(order)}</span>
+      <span className="blg-code">{codeOf(order)}</span>
       <span className="pmc-row-go">
         {onOpen ? <Icon id="chevron-right" size={14} /> : null}
       </span>

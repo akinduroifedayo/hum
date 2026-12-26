@@ -142,8 +142,6 @@
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .switcher-list {
   display: grid;
@@ -242,14 +240,14 @@
 .profile-initials {
   display: grid;
   place-items: center;
-  width: 52px;
+  width: 40px;
   flex: 0 0 auto;
   aspect-ratio: 1;
   border-radius: var(--radius-pill);
-  font-weight: 650;
-  font-size: 18px;
-  color: var(--tab-current-fg);
-  background: var(--tab-current-bg);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: var(--bg-tray);
 }
 .profile-identity > div {
   display: grid;
@@ -260,7 +258,8 @@
 }
 .profile-identity strong {
   color: var(--text-primary);
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 24px;
 }
 .profile-fields {
   margin: 0;
@@ -278,7 +277,7 @@
 .profile-fields dd {
   margin: 0;
   margin-inline-start: auto;
-  font-weight: 550;
+  font-weight: 500;
 }
 .profile-dialog summary {
   padding: var(--space-sm) 0;

@@ -1,9 +1,5 @@
 import type { AssetType } from "@hum/session";
-import { useId, useState } from "react";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/segmented-control.tsx";
+import { useState } from "react";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   activityLine,
@@ -16,7 +12,7 @@ import {
   shownDetail,
 } from "../asset-types-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
-import { onChoice } from "../segments.ts";
+import { SideTabs } from "../locations/SideTabs.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { Drawing } from "./Drawing.tsx";
 
@@ -45,11 +41,11 @@ export function TypeRail({
   onRetry: () => void;
 }) {
   const [tab, setTab] = useState<"details" | "activity">("details");
-  const panelId = useId();
   // The audit trail's Activity when the shell has it; else the type's own list.
   const record = useRecordActivity("asset_type", type.id, type.name);
   const shown = shownDetail(detail);
   const activity = shown?.type.id === type.id ? shown.activity : null;
+  const total = record ? record.total : (activity?.length ?? null);
   const people = activityPeople(activity ?? []);
   const archived = type.archivedAt !== null;
   const canEdit = editable && !archived;
@@ -111,8 +107,7 @@ export function TypeRail({
           <dt>{words.assetsUsing}</dt>
           <dd>
             <span className="at-rail-value">
-              <span className="at-mono">{words.number(type.siteCount)}</span>{" "}
-              {words.atSite(siteName)}
+              {words.number(type.siteCount)} {words.atSite(siteName)}
             </span>
             <span className="at-rail-sub">
               {words.acrossSites(type.totalCount)}
@@ -123,9 +118,7 @@ export function TypeRail({
           <dt>{words.extraFields}</dt>
           <dd>
             <span className="at-rail-value">
-              <span className="at-mono">
-                {words.number(type.fields.length)}
-              </span>{" "}
+              {words.number(type.fields.length)}{" "}
               {required > 0 ? words.requiredCount(required) : null}
             </span>
           </dd>
@@ -142,9 +135,7 @@ export function TypeRail({
           <dd>
             {summary ? (
               <>
-                <span className="at-chip is-mono">
-                  {words.crit(summary.level)}
-                </span>
+                <span className="at-chip">{words.crit(summary.level)}</span>
                 <span className="at-rail-sub">
                   {words.setsLevel(summary.question, summary.answer)}
                 </span>
@@ -225,57 +216,43 @@ export function TypeRail({
 
   return (
     <div className={`at-rail-inner${compact ? " is-inline" : ""}`}>
-      <div className="rail-head at-rail-head">
-        <SegmentedControl
-          className="rail-tabs"
-          aria-label={words.railTabs}
-          selectedKeys={[tab]}
-          onSelectionChange={onChoice<typeof tab>(setTab)}
-        >
-          <SegmentedControlItem id="details" aria-controls={panelId}>
-            {words.details}
-          </SegmentedControlItem>
-          <SegmentedControlItem id="activity" aria-controls={panelId}>
-            {record
-              ? record.total === null
-                ? words.activity
-                : words.activityCount(record.total)
-              : activity
-                ? words.activityCount(activity.length)
-                : words.activity}
-          </SegmentedControlItem>
-        </SegmentedControl>
-      </div>
-      <div id={panelId} className="rail-body at-rail-body">
+      <SideTabs
+        label={words.railTabs}
+        tabs={[
+          { id: "details", label: words.details },
+          {
+            id: "activity",
+            label: total === null ? words.activity : words.activityCount(total),
+          },
+        ]}
+        selected={tab}
+        onSelect={setTab}
+      >
         {body}
-      </div>
+      </SideTabs>
     </div>
   );
 }
 
 export function TypeRailSkeleton() {
   return (
-    <div className="at-rail-inner" aria-hidden="true">
-      <div className="rail-head at-rail-head">
-        <SegmentedControl
-          className="rail-tabs"
-          aria-label={words.railTabs}
-          selectedKeys={["details"]}
-        >
-          <SegmentedControlItem id="details" excludeFromTabOrder>
-            {words.details}
-          </SegmentedControlItem>
-          <SegmentedControlItem id="activity" excludeFromTabOrder>
-            {words.activity}
-          </SegmentedControlItem>
-        </SegmentedControl>
-      </div>
-      <div className="rail-body at-rail-skeleton">
-        {[88, 166, 88, 166, 88, 166, 88, 166].map((w, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed skeleton rows
-          <span key={i} className="hum-skeleton" style={{ width: w }} />
-        ))}
-      </div>
+    <div className="at-rail-inner" aria-hidden="true" inert>
+      <SideTabs
+        label={words.railTabs}
+        tabs={[
+          { id: "details", label: words.details },
+          { id: "activity", label: words.activity },
+        ]}
+        selected="details"
+        onSelect={() => {}}
+      >
+        <div className="at-rail-skeleton">
+          {[88, 166, 88, 166, 88, 166, 88, 166].map((w, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed skeleton rows
+            <span key={i} className="hum-skeleton" style={{ width: w }} />
+          ))}
+        </div>
+      </SideTabs>
     </div>
   );
 }
