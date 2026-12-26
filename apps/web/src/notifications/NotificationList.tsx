@@ -27,6 +27,7 @@ import {
   whoText,
 } from "../notifications-model.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -176,6 +177,7 @@ export function Row({
             ) : null}
             <span className="notif-title">{text.title}</span>
           </span>
+          <WordsBy by={text.by} />
           {text.grouped ? null : (
             <What mention={text.mention} text={text.what} />
           )}

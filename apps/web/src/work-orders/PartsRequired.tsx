@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/session";
 import { t as words } from "@hum/i18n/web";
 import {
+  creditedWords,
   pendingReservations,
   type ReservationClient,
   ReservationEditor,
@@ -54,7 +55,8 @@ export function PartsRequired(
     setPurchase({
       ...part,
       workOrderId: host.order.id,
-      job: host.order.code ?? host.order.title,
+      job:
+        host.order.code ?? creditedWords(host.order.title, host.order.title_by),
     });
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);

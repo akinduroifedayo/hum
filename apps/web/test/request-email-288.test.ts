@@ -269,7 +269,7 @@ describe("triage's closing line about the requester (#288)", () => {
     const sheet = fn(read("requests/TriagePage.tsx"), "function RequestSheet(");
     assert.match(
       sheet,
-      /\{saysNothingSent\(emailUpdates\) \? \(?\s*<p>\{words\.requesterSees\}<\/p>/,
+      /\{saysNothingSent\(emailUpdates, request\.raised_by\) \? \(?\s*<p>\{words\.requesterSees\}<\/p>/,
     );
     assert.equal(sheet.match(/words\.requesterSees/g)?.length, 1);
     const sees = t("web.triage-copy.triageCopy.requesterSees");

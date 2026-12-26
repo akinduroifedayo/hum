@@ -13,6 +13,7 @@ import {
   askScopeText,
   type BacklogOrder,
   backlogAssetText,
+  creditedWords,
   MAX_ASK_QUESTION_LENGTH,
 } from "@hum/session";
 import {
@@ -30,6 +31,7 @@ import { workOrdersCopy } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
 import { AskWindow } from "./AskWindow.tsx";
 import "./ask.css";
+import { WordsBy } from "../people/WordsBy.tsx";
 import {
   ASK_PANEL_ID,
   type AskStarter,
@@ -474,7 +476,10 @@ function Turns({
                 <p className="ask-draft-source">
                   {askRecordText({
                     code: answer.draft.source.code,
-                    name: answer.draft.source.title,
+                    name: creditedWords(
+                      answer.draft.source.title,
+                      answer.draft.source.title_by,
+                    ),
                   })}
                 </p>
                 <div className="ask-draft-actions">
@@ -522,6 +527,7 @@ function Records({
                 <span className="ask-record-title">{order.title}</span>
                 <span className="ask-record-meta">
                   <span className="ask-code">{codeOf(order)}</span>
+                  <WordsBy by={order.title_by} />
                   <span>{workOrdersCopy.priority(order.priority)}</span>
                   {order.asset ? (
                     <span>{backlogAssetText(order.asset)}</span>
