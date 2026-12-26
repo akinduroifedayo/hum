@@ -138,3 +138,8 @@ CREATE TRIGGER hum_undone_link
     'location_id', 'location', 'part_movement_scope',
     'recharged_asset_id', 'asset', 'part_movement_scope',
     'recharged_location_id', 'location', 'part_movement_scope');
+CREATE TRIGGER hum_undone_link
+  BEFORE INSERT OR UPDATE OF asset_id, location_id ON approval_rule
+  FOR EACH ROW EXECUTE FUNCTION hum_undone_link(
+    'asset_id', 'asset', 'approval_rule_place_missing',
+    'location_id', 'location', 'approval_rule_place_missing');

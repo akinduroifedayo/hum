@@ -9997,6 +9997,10 @@ export const web = {
     one: "{n} agent proposal waiting",
     other: "{n} agent proposals waiting",
   },
+  "web.import.undo.made.approval_rule": {
+    one: "{n} approval rule",
+    other: "{n} approval rules",
+  },
   "web.import.undo.more": {
     one: "And {n} more",
     other: "And {n} more",
