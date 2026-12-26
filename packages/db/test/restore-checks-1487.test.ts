@@ -189,7 +189,6 @@ describe("a backup's rows restore through their CHECKs (#1487)", () => {
   });
   after(() => close());
 
-  /** Runs `work` in a transaction that is always rolled back. */
   async function undone(work: (db: pg.PoolClient) => Promise<void>) {
     const db = await pool.connect();
     try {
