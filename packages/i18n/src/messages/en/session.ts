@@ -2104,6 +2104,7 @@ export const session = {
     "v{number} waiting for approval",
   "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
   "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
+  "session.work-order-lifecycle.workOrderStatusLabels.to_plan": "To plan",
   "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
   "session.work-order-lifecycle.workOrderStatusLabels.scheduled": "Scheduled",
   "session.work-order-lifecycle.workOrderStatusLabels.in_progress":
