@@ -130,21 +130,16 @@
   color: var(--text-secondary);
 }
 .fw-actions {
-  display: grid;
-  overflow: clip;
-  overflow-clip-margin: 4px;
   grid-column: 2 / -1;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 160ms var(--ease-out);
+  transition: opacity var(--duration-popover) var(--ease-out);
 }
 @starting-style {
   .fw-actions {
-    grid-template-rows: 0fr;
+    opacity: 0;
   }
 }
 .fw-actions > div {
   display: flex;
-  min-height: 0;
   flex-wrap: wrap;
   gap: var(--space-sm);
   padding-block: 8px 4px;
@@ -231,10 +226,5 @@
   .fw-head > .home-icon {
     width: 44px;
     height: 44px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .fw-actions {
-    transition: none;
   }
 }

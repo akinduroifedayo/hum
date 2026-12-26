@@ -867,8 +867,8 @@ describe("the one filled button", () => {
     ])
       assert.deepEqual(literal(file), [], file);
     const page = readFileSync(new URL("home/HomePage.tsx", src), "utf8");
-    assert.match(page, /filledButton\(sections, isEditing\)/);
-    for (const which of ["timer", "review", "report"])
+    assert.match(page, /filledButton\(\s*sections,\s*isEditing,/);
+    for (const which of ["timer", "review", "report", "first_week"])
       assert.match(page, new RegExp(`filled=\\{filled === "${which}"\\}`));
   });
 });
