@@ -4,6 +4,20 @@ import { session } from "./messages/en/session.ts";
 
 export const t = createTranslator({ ...session, ...partUsage });
 
+let toPlanKey: Extract<
+  keyof typeof session,
+  `session.work-order-lifecycle.workOrderStatusLabels.${"approved" | "to_plan"}`
+> = "session.work-order-lifecycle.workOrderStatusLabels.to_plan";
+
+/** Phones keep `Approved` until #1514 renames the status there and removes this. */
+export function keepPhoneStatusWord(): void {
+  toPlanKey = "session.work-order-lifecycle.workOrderStatusLabels.approved";
+}
+
+export function toPlanWord(): string {
+  return t(toPlanKey);
+}
+
 // These plain catalog messages can be attached to records. Unknown keys from
 // a newer server keep their saved wording on an older phone.
 type RecordKey = Extract<

@@ -13,7 +13,6 @@ import {
   proposedLine,
   siteClock,
   siteToday,
-  staleLine,
   triageDecisionOf,
   type Urgency,
   urgencies,
@@ -51,11 +50,12 @@ import {
   editsOf,
   isEmptyValue,
   keyOffNote,
-  latestStaleRow,
   mergeNote,
   type ProposalPick,
   priorityChange,
   priorityFor,
+  settledNote,
+  staleNote,
   type Typed,
   tableKind,
   typedProblem,
@@ -198,7 +198,7 @@ export function ProposalBlock({
     return () => document.removeEventListener("keydown", onKey);
   }, [editing, rejecting, busy]);
 
-  const stale = latestStaleRow(view);
+  const stale = staleNote(view, timeZone);
   const at = (iso: string) => siteClock(iso, timeZone);
   const keyOff = keyOffNote(view, new Date());
   const draftOf = (field: AgentProposalField) => drafts?.[field];
@@ -303,18 +303,10 @@ export function ProposalBlock({
           </span>
         </p>
       ) : null}
-      {deciding && stale?.changed_since ? (
+      {deciding && stale ? (
         <p className="inbox-note is-amber">
           <Icon id="alert" size={16} />
-          <span>
-            {staleLine(
-              stale,
-              view.agent.name,
-              at(stale.changed_since.at),
-              at(view.created_at),
-              view.kind,
-            )}
-          </span>
+          <span>{stale}</span>
         </p>
       ) : null}
 
@@ -382,7 +374,7 @@ export function ProposalBlock({
                           {copy.changed}
                         </span>
                       ) : (
-                        <span className="ap-small">{copy.notChanged}</span>
+                        <span className="ap-small">{settledNote(row)}</span>
                       )}
                     </>
                   ) : (

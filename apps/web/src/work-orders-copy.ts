@@ -71,7 +71,7 @@ export const workOrdersCopy = {
   noFilterMatches: t("web.work-orders-copy.workOrdersCopy.noFilterMatches"),
   emptyOpenTitle: t("web.work-orders-copy.workOrdersCopy.emptyOpenTitle"),
   emptyOpenBody: (site: string) =>
-    t("web.work-orders-copy.workOrdersCopy.emptyOpenBody", { site }),
+    t("web.work-orders-copy.workOrdersCopy.emptyOpenToPlan", { site }),
   emptyClosedTitle: t("web.work-orders-copy.workOrdersCopy.emptyClosedTitle"),
   emptyClosedBody: t("web.work-orders-copy.workOrdersCopy.emptyClosedBody"),
   loading: t("web.work-orders-copy.workOrdersCopy.loading"),
@@ -328,7 +328,7 @@ export const workOrdersCopy = {
     t("web.work-orders-copy.workOrdersCopy.followUpOf", { code, title }),
   followUpAsset: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.followUpAsset", { code }),
-  followUpLinks: t("web.work-orders-copy.workOrdersCopy.followUpLinks"),
+  followUpLinks: t("web.work-orders-copy.workOrdersCopy.followUpToPlan"),
   newIntro: t("web.work-orders-copy.workOrdersCopy.newIntro"),
   editTitle: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.editTitle", { code }),
@@ -378,12 +378,12 @@ export const workOrdersCopy = {
   priorityChangedToast: (code: string, p: Priority) =>
     t("web.work-orders-copy.workOrdersCopy.priorityChangedToast", { code, p }),
 
-  startsApproved: t("web.work-orders-copy.workOrdersCopy.startsApproved"),
+  startsToPlan: t("web.work-orders-copy.workOrdersCopy.startsToPlan"),
   createWorkOrder: t("web.work-orders-copy.workOrdersCopy.createWorkOrder"),
   saveChanges: t("web.work-orders-copy.workOrdersCopy.saveChanges"),
   saving: t("web.work-orders-copy.workOrdersCopy.saving"),
   createdToast: (code: string) =>
-    t("web.work-orders-copy.workOrdersCopy.createdToast", { code }),
+    t("web.work-orders-copy.workOrdersCopy.createdToPlan", { code }),
   saved: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.saved", { code }),
   noConnectionNote: t("web.work-orders-copy.workOrdersCopy.noConnectionNote"),

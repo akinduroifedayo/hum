@@ -24,6 +24,7 @@ import { createApp, SESSION_COOKIE } from "../src/app.ts";
 import { createAuditService } from "../src/audit.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import {
+  callHeaders,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -59,7 +60,7 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
   ) {
     return app.request(`http://hum.test${path}`, {
       method,
-      headers: { "content-type": "application/json", ...headers },
+      headers: callHeaders(headers),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }

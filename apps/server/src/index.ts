@@ -39,6 +39,8 @@ import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
 import { createHomeReportPinsService } from "./home-report-pins.ts";
 import { createHomeWidgetsService } from "./home-widgets.ts";
+import { API_PAGE_MAX, API_PAGE_SIZE } from "./key-pages.ts";
+import { pruneKeyCalls } from "./key-requests.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
@@ -255,6 +257,24 @@ const agentCallsPerMinute =
 if (agentCallsPerMinute === null) {
   console.error(
     "HUM_AGENT_CALLS_PER_MINUTE must be a whole number from 1 to 999999",
+  );
+  await pool.end();
+  process.exit(1);
+}
+/** A whole number of items from a setting, or `usual` when it is unset; null when it is anything else. */
+const pageSetting = (name: string, usual: number) => {
+  const value = process.env[name];
+  if (value === undefined || value === "") return usual;
+  return /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) : null;
+};
+const pageMax = pageSetting("HUM_API_PAGE_MAX", API_PAGE_MAX);
+const pageSize = pageSetting(
+  "HUM_API_PAGE_SIZE",
+  Math.min(API_PAGE_SIZE, pageMax ?? API_PAGE_SIZE),
+);
+if (pageMax === null || pageSize === null || pageSize > pageMax) {
+  console.error(
+    "HUM_API_PAGE_SIZE and HUM_API_PAGE_MAX must be whole numbers from 1 to 9999, the size no more than the max",
   );
   await pool.end();
   process.exit(1);
@@ -568,6 +588,10 @@ const sweepRecordings = () => {
   services?.closeOutDrafts
     .sweep()
     .catch((err) => console.error("could not resend close-out drafts:", err));
+  if (services)
+    pruneKeyCalls(pool).catch((err) =>
+      console.error("could not remove old API request IDs and pages:", err),
+    );
 };
 const retentionSweep = services
   ? setInterval(sweepRecordings, 60 * 60 * 1000).unref()
@@ -775,6 +799,7 @@ const server = serve(
       publicUrl,
       trustedProxy: process.env.HUM_TRUSTED_PROXY === "1",
       webApp,
+      pageSizes: { size: pageSize, max: pageMax },
     }).fetch,
     port,
     hostname,

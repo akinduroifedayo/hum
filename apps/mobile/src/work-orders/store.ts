@@ -11,6 +11,7 @@ import {
   type CloseOutValues,
   type ConfirmReason,
   checklistGate,
+  checkWorkOrderStart,
   closeOutAiFieldOf,
   closeOutChangesProblem,
   closeOutDraftOf,
@@ -174,10 +175,17 @@ export function workOrdersOf(
             urgency,
           )
         : null;
+    const startCheck = checkWorkOrderStart({
+      from: null,
+      to: "in_progress",
+      hasStarted: false,
+      readiness: [],
+    });
     const unsent =
       record.version === 0
         ? {
-            status: start ? "in_progress" : "approved",
+            status:
+              start && !("error" in startCheck) ? "in_progress" : "approved",
             ...(start ? { unplanned: true, lead_id: actor.id } : {}),
             status_since: at,
             created_by: actor.id,
@@ -258,6 +266,16 @@ export function workOrdersOf(
         ]
       : [];
   });
+  const startedOrders = new Set<string>();
+  for (const { site_id, data } of commands.length > 0
+    ? store.records("work_order_event")
+    : [])
+    if (
+      site_id === siteId &&
+      data.to_status === "in_progress" &&
+      typeof data.work_order_id === "string"
+    )
+      startedOrders.add(data.work_order_id);
   const shown = applyWorkOrderCommands(
     nodes,
     commands,
@@ -268,6 +286,7 @@ export function workOrdersOf(
       holds: pulledHolds(store).filter((h) => h.site_id === siteId),
       personId: actor.id,
     },
+    startedOrders,
   );
   return {
     orders: shown.orders,

@@ -69,7 +69,12 @@ const POLL_MS = 15_000;
 
 type Queue =
   | { kind: "loading" }
-  | { kind: "loaded"; rows: AgentProposalQueueRow[]; at: number }
+  | {
+      kind: "loaded";
+      rows: AgentProposalQueueRow[];
+      at: number;
+      kept: AgentProposalQueueRow | undefined;
+    }
   | { kind: "failed" };
 
 type Detail =
@@ -109,6 +114,7 @@ export function AgentProposalsInbox({
   segments,
   notify,
   onOpenRecord,
+  waiting,
   onCountsChanged,
 }: {
   api: AgentProposalsApi;
@@ -123,6 +129,8 @@ export function AgentProposalsInbox({
   segments: ReactNode;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onOpenRecord: (table: string, id: string) => void;
+  /** The tab's count, polled apart from the queue. */
+  waiting: number | null;
   onCountsChanged: () => void;
 }) {
   const [queue, setQueue] = useState<Queue>({ kind: "loading" });
@@ -151,10 +159,25 @@ export function AgentProposalsInbox({
   const rows = useMemo(() => trayRows(all, agent, gone), [all, agent, gone]);
   const index = rows.findIndex((r) => r.id === selected);
   const compact = layout === "compact";
-  const row = index >= 0 ? rows[index] : compact ? undefined : rows[0];
+  const kept = queue.kind === "loaded" ? queue.kept : undefined;
+  const showingKept =
+    kept &&
+    !gone.has(kept.id) &&
+    (!compact || pushed) &&
+    (selected === null || selected === kept.id) &&
+    (agent === null || agent === kept.agent.id);
+  const row =
+    index >= 0
+      ? rows[index]
+      : showingKept
+        ? kept
+        : compact
+          ? undefined
+          : rows[0];
   const screen = inboxScreen(layout, pushed, row !== undefined);
 
   const queueAsked = useRef(0);
+  const listed = useRef<number | null>(null);
   const closed = useRef(new Set<string>());
   const openId = useRef<string | null>(null);
   openId.current = compact && !pushed ? null : (row?.id ?? null);
@@ -174,9 +197,20 @@ export function AgentProposalsInbox({
       if (result.ok) {
         const read = result.value.proposals;
         const open = openId.current;
+        if (listed.current !== null && listed.current !== read.length)
+          counts.current();
+        listed.current = read.length;
         setQueue((was) => ({
           kind: "loaded",
-          rows: was.kind === "loaded" ? keepOpen(was.rows, read, open) : read,
+          rows: read,
+          kept:
+            was.kind === "loaded"
+              ? keepOpen(
+                  was.kept ? [...was.rows, was.kept] : was.rows,
+                  read,
+                  open,
+                )
+              : undefined,
           at: Date.now(),
         }));
         setGone((was) =>
@@ -212,6 +246,9 @@ export function AgentProposalsInbox({
   useEffect(() => {
     reloadQueue();
   }, [reloadQueue]);
+  useEffect(() => {
+    if (listed.current !== null && waiting !== listed.current) reloadQueue();
+  }, [waiting, reloadQueue]);
   const shownId = row?.id ?? null;
   useEffect(() => {
     if (shownId) loadDetail(shownId);
@@ -245,11 +282,14 @@ export function AgentProposalsInbox({
       backRef.current?.focus();
     } else if (screen === "list" && was === "detail") {
       main.scrollTop = listScroll.current;
-      main
-        .querySelector<HTMLElement>(
-          selected ? `[data-row-id="${CSS.escape(selected)}"]` : ".inbox-title",
-        )
-        ?.focus({ preventScroll: true });
+      const listed = selected
+        ? main.querySelector<HTMLElement>(
+            `[data-row-id="${CSS.escape(selected)}"]`,
+          )
+        : null;
+      (listed ?? main.querySelector<HTMLElement>(".inbox-title"))?.focus({
+        preventScroll: true,
+      });
     }
   });
 
@@ -269,6 +309,7 @@ export function AgentProposalsInbox({
     onClosed: (id) => {
       closed.current.add(id);
       reloadQueue();
+      if (shownId) loadDetail(shownId, true);
       counts.current();
     },
   });
@@ -393,8 +434,10 @@ export function AgentProposalsInbox({
   const move = (step: number) => {
     if (rows.length === 0) return;
     setUnsaved(null);
-    const at = Math.max(0, index);
-    const next = rows[(at + step + rows.length) % rows.length];
+    const ordered =
+      showingKept && kept ? trayRows([...rows, kept], agent, gone) : rows;
+    const at = showingKept ? ordered.indexOf(kept) : Math.max(0, index);
+    const next = ordered[(at + step + ordered.length) % ordered.length];
     if (next) setSelected(next.id);
   };
 
@@ -428,7 +471,13 @@ export function AgentProposalsInbox({
     setPushed(true);
   };
   const openSource = (s: AgentProposalSource) => onOpenRecord(s.kind, s.id);
-  const position = { at: Math.max(0, index) + 1, total: rows.length };
+  const position = showingKept
+    ? undefined
+    : { at: Math.max(0, index) + 1, total: rows.length };
+  const dismissKept = () =>
+    setQueue((was) =>
+      was.kind === "loaded" && was.kept ? { ...was, kept: undefined } : was,
+    );
   const crumb = row?.record?.code ?? newRecordWord(row?.kind ?? "create");
 
   const tray = (
@@ -450,6 +499,7 @@ export function AgentProposalsInbox({
                 className={`inbox-chip ap-chip${agent === c.id ? " is-on" : ""}`}
                 title={c.name}
                 onClick={() => {
+                  dismissKept();
                   setAgent(c.id);
                   setSelected(null);
                 }}
@@ -521,8 +571,8 @@ export function AgentProposalsInbox({
   const head = (
     <SheetHead
       crumbs={[conflictsCopy.title, copy.segment, crumb]}
-      position={position}
-      onMove={move}
+      {...(position && { position })}
+      {...(rows.length > 0 && { onMove: move })}
     />
   );
   const sheet =
@@ -535,7 +585,7 @@ export function AgentProposalsInbox({
         offline={!online}
         onRetry={reloadQueue}
       />
-    ) : queue.kind === "loaded" && rows.length === 0 ? (
+    ) : queue.kind === "loaded" && rows.length === 0 && !row ? (
       <EmptyView title={copy.emptyTitle} body={copy.emptyBody} />
     ) : compact && queue.kind === "loaded" && !row ? null : !row ||
       !detail ||
@@ -655,9 +705,15 @@ export function AgentProposalsInbox({
           <>
             <div className="inbox-pushed-head">
               <SheetHead
-                back={{ onBack: () => setPushed(false), ref: backRef }}
-                position={position}
-                onMove={move}
+                back={{
+                  onBack: () => {
+                    dismissKept();
+                    setPushed(false);
+                  },
+                  ref: backRef,
+                }}
+                {...(position && { position })}
+                {...(rows.length > 0 && { onMove: move })}
               />
             </div>
             <div className="inbox-work">{sheet}</div>

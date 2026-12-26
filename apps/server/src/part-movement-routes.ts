@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { ownPage } from "./key-pages.ts";
 import { parsePartMovement, partMovementId } from "./part-movement-input.ts";
 import type { PartMovementsService } from "./part-movements.ts";
 import { partUsageScope } from "./part-usage.ts";
@@ -30,9 +31,16 @@ export function registerPartMovementRoutes(
     async (c, { actor: person, siteId: site }) => {
       const part = partMovementId(c.req.param("partId"));
       if (!part) return c.json({ error: "not_found" }, 404);
-      const scope = partUsageScope(c.req.query());
+      const { query, limit } = ownPage(c, "cursor");
+      const scope = partUsageScope(query);
       if (!scope) return c.json({ error: "bad_request" }, 400);
-      return answer(c, await movements.usage(person, site, part, scope));
+      return answer(
+        c,
+        await movements.usage(person, site, part, {
+          ...scope,
+          limit: limit ?? scope.limit,
+        }),
+      );
     },
   );
 

@@ -12,11 +12,11 @@ import {
   siteToday,
   type WaitingCounts,
 } from "@hum/session";
-import { workOrderStatusIcon } from "@hum/tokens";
 import { clockText, dayLabel } from "./audit-model.ts";
 import { notificationsCopy as words } from "./notifications-copy.ts";
 import type { IconId } from "./shell-model.ts";
 import { age } from "./triage-model.ts";
+import { workOrderStatusIcon } from "./work-order-status-icon.ts";
 
 /**
  * The web notification inbox (#413, DESIGN.md "Notifications (#409)"): who

@@ -177,6 +177,7 @@ export function assetCostLines(input: {
     lines: readonly StockPartCostLine[];
   }[];
   query: AssetCostLinesQuery;
+  size?: number;
 }): AssetCostLines {
   const { timeZone, from, to, query } = input;
   const within = (at: string) => {
@@ -318,7 +319,7 @@ export function assetCostLines(input: {
     start === null
       ? matching
       : matching.filter((g) => order(placeOf(g), start) > 0);
-  const page = rest.slice(0, ROLLUP_PAGE);
+  const page = rest.slice(0, input.size ?? ROLLUP_PAGE);
   const last = page.at(-1);
   const more = rest.length - page.length;
   return {

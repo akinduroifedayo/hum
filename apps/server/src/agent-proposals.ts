@@ -68,6 +68,7 @@ import {
   type RequestState,
   type Role,
   rolesThatConfirm,
+  sameProposalValue,
   sortProposalFields,
   type TriageDecision,
   type TriageError,
@@ -106,6 +107,7 @@ import { workOrderCreateAction } from "./checklists.ts";
 import { holdUndo, releaseUndo, undoLeft, undoWindow } from "./conflicts.ts";
 import { canOpenDocument } from "./documents.ts";
 import { emitEvent } from "./events.ts";
+import { answerOnce, type SavedAnswer, savedJson } from "./key-requests.ts";
 import {
   applyLocationUpdate,
   readLocationFields,
@@ -382,6 +384,27 @@ function fieldsOf(
   return sortProposalFields(
     Object.keys(row.proposed).filter((f) => isProposalFieldOf(row.kind, f)),
     row.kind,
+  );
+}
+
+function leftEmpty(value: ProposalFieldValue | undefined): boolean {
+  return (
+    value == null ||
+    (typeof value === "object" && Object.keys(value).length === 0)
+  );
+}
+
+function changedSince(
+  row: ProposalRow,
+  current: Pick<OrderRow, "field_versions" | "values">,
+  field: AgentProposalField,
+): boolean {
+  return (
+    (current.field_versions[field] ?? 0) > (row.base_versions[field] ?? 0) &&
+    !sameProposalValue(
+      current.values[field] ?? null,
+      row.proposed[field] ?? null,
+    )
   );
 }
 
@@ -969,7 +992,7 @@ async function viewOf(
   for (const field of fields) {
     let changed: AgentProposalRow["changed_since"] = null;
     const version = current?.field_versions[field] ?? 0;
-    if (current && !written && version > (row.base_versions[field] ?? 0)) {
+    if (current && !written && changedSince(row, current, field)) {
       // Later edits to other fields carry this version too: the first entry made it.
       const by = await db.query<{ by_name: string | null; at: Date }>(
         `SELECT e.actor_name AS by_name, e.created_at AS at FROM audit_entry e
@@ -1204,6 +1227,7 @@ export interface AgentProposalsService {
   mine(
     agentId: string,
     before: string | null,
+    size?: number,
   ): Promise<AgentOwnProposals | { error: "role_refused" | "bad_request" }>;
   queue(
     personId: string,
@@ -1440,6 +1464,23 @@ function editOf(
   );
 }
 
+/** What the call is answered with, and what its agent must still hold to hear it again. */
+function savedAnswer(
+  result: object | { written: AgentWritten } | ProposalRow,
+): SavedAnswer | null {
+  if ("error" in result) return null;
+  if ("written" in result) {
+    const { written } = result as { written: AgentWritten };
+    return savedJson(
+      200,
+      { written },
+      { actions: written.under_grants, grants: written.under_grants },
+    );
+  }
+  const row = result as ProposalRow;
+  return savedJson(202, { proposal: ownOf(row) }, { actions: actionsOf(row) });
+}
+
 export function createAgentProposalsService({
   pool,
   now = Date.now,
@@ -1461,6 +1502,15 @@ export function createAgentProposalsService({
       throw err;
     }
   }
+
+  /** An agent's write, with its answer saved beside what it made (#1456). */
+  const writeOnce = <T extends object>(
+    caller: AgentCaller,
+    fn: (tx: ActorTx) => Promise<T>,
+  ): Promise<T | AgentProposalError> =>
+    write(caller.agentId, (tx) =>
+      answerOnce<object>(tx, caller.request, () => fn(tx), savedAnswer),
+    ) as Promise<T | AgentProposalError>;
 
   async function freshView(
     db: Db,
@@ -1562,7 +1612,7 @@ export function createAgentProposalsService({
     ]);
     if (taken.rowCount) return { error: "id_taken" };
     try {
-      const made = await withActor(pool, caller.agentId, async (tx) => {
+      const made = await writeOnce(caller, async (tx) => {
         const readOnly = await lockAgent(tx, caller.agentId);
         const tried = await dryRun(tx, async () => {
           const allowed = await workOrderCreateAction(
@@ -1603,7 +1653,7 @@ export function createAgentProposalsService({
           action: "planWorkOrders",
         });
       });
-      if ("error" in made) return made;
+      if ("error" in made) return made as ProposeResult;
       return { proposal: ownOf(made), created: true };
     } catch (err) {
       if (
@@ -1668,7 +1718,7 @@ export function createAgentProposalsService({
     caller: AgentCaller,
     call: Extract<ProposeCall, { kind: "change" | "priority" }>,
   ): Promise<ProposeResult> {
-    const result = await write(caller.agentId, async (tx) => {
+    const result = await writeOnce(caller, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
       const tried = await dryRun(tx, async () =>
         call.kind === "change"
@@ -1903,7 +1953,7 @@ export function createAgentProposalsService({
         ? written(made.code, ["editAssetsAndLocations"])
         : { error: "id_taken" };
     try {
-      const result = await write(caller.agentId, async (tx) => {
+      const result = await writeOnce(caller, async (tx) => {
         const readOnly = await lockAgent(tx, caller.agentId);
         const tried = await dryRun(tx, () => writeIt(tx));
         if ("error" in tried) return tried;
@@ -1981,7 +2031,7 @@ export function createAgentProposalsService({
       call.kind === "asset_change"
         ? applyAssetUpdate(tx, caller.agentId, id, call.changes)
         : applyLocationUpdate(tx, caller.agentId, id, call.changes);
-    const result = await write(caller.agentId, async (tx) => {
+    const result = await writeOnce(caller, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
       const tried = await dryRun(tx, () => apply(tx));
       if ("error" in tried) return tried;
@@ -2080,7 +2130,7 @@ export function createAgentProposalsService({
           : { kind: "reject", reason: t.requester_reason };
     const decide = (tx: ActorTx) =>
       applyTriageDecision(tx, caller.agentId, call.requestId, decision);
-    const result = await write(caller.agentId, async (tx) => {
+    const result = await writeOnce(caller, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
       const tried = await dryRun(tx, () => decide(tx));
       if ("error" in tried)
@@ -2382,7 +2432,7 @@ export function createAgentProposalsService({
     const values: Record<string, ProposalFieldValue> = {};
     const outcomes: Record<string, ProposalOutcome> = {};
     for (const field of fields) {
-      const stale = (seen[field] ?? 0) > (row.base_versions[field] ?? 0);
+      const stale = changedSince(row, order, field);
       const edit = body.edits?.[field];
       const choice = stale ? body.choices?.[field] : undefined;
       if (stale && edit === undefined && choice === undefined)
@@ -2634,7 +2684,7 @@ export function createAgentProposalsService({
     const values: Record<string, ProposalFieldValue> = {};
     const outcomes: Record<string, ProposalOutcome> = {};
     for (const field of fields) {
-      const stale = (seen[field] ?? 0) > (row.base_versions[field] ?? 0);
+      const stale = changedSince(row, current, field);
       const edit = body.edits?.[field];
       const choice = stale ? body.choices?.[field] : undefined;
       if (stale && edit === undefined && choice === undefined)
@@ -3209,7 +3259,7 @@ export function createAgentProposalsService({
       }
     },
 
-    async mine(agentId, before) {
+    async mine(agentId, before, size = PAGE) {
       if (!(await isAgent(pool, agentId))) return { error: "role_refused" };
       await finalizeDue();
       const res = await pool.query<ProposalRow>(
@@ -3218,12 +3268,12 @@ export function createAgentProposalsService({
            AND ($2::uuid IS NULL OR (p.created_at, p.id) <
                 (SELECT b.created_at, b.id FROM agent_proposal b WHERE b.id = $2 AND b.agent_id = $1))
          ORDER BY p.created_at DESC, p.id DESC LIMIT $3`,
-        [agentId, before, PAGE + 1],
+        [agentId, before, size + 1],
       );
-      const rows = res.rows.slice(0, PAGE);
+      const rows = res.rows.slice(0, size);
       return {
         proposals: rows.map(ownOf),
-        next: res.rows.length > PAGE ? (rows.at(-1)?.id ?? null) : null,
+        next: res.rows.length > size ? (rows.at(-1)?.id ?? null) : null,
       };
     },
 
@@ -3278,7 +3328,9 @@ export function createAgentProposalsService({
             ? { id: record.id, code: record.code, title: record.title }
             : null,
           place_name: place ? (place.asset?.name ?? place.location.name) : null,
-          fields: fieldsOf(row),
+          fields: isCreateProposal(row.kind)
+            ? fieldsOf(row).filter((f) => !leftEmpty(row.proposed[f]))
+            : fieldsOf(row),
           agent: { id: row.agent_id, name: row.agent_name },
           created_at: row.created_at.toISOString(),
         });
