@@ -4,11 +4,16 @@ import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
 import { actingAs, matchesRule } from "./automation-match.ts";
 import { type RunnableRule, runnableRules } from "./automation-rules.ts";
+import {
+  lockRuleAuthors,
+  pauseIfRunningTooOften,
+  SYSTEM_AUTOMATION,
+} from "./automation-safety.ts";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
 import { emitEvent, type Json } from "./events.ts";
 
 /**
- * Runs automation rules (#1494, Automation rules 5 to 7 and 10): each
+ * Runs automation rules (#1494, Automation rules 5 to 7, 9 and 10): each
  * committed event runs every rule that is on and matches it, once, in list
  * order. The runs, what their actions write and the event's mark are one
  * transaction, so a failure leaves none of them and the event is tried again.
@@ -19,7 +24,6 @@ import { emitEvent, type Json } from "./events.ts";
  * ships with the server's loop does, so no older event runs a rule.
  */
 export const AUTOMATION_READER = "automation_rules";
-const SYSTEM_AUTOMATION = "system:automation";
 
 /** One rule's run for one event, with the rule as it was matched. */
 export interface RuleRun {
@@ -78,6 +82,7 @@ async function runRules(
   await client.query("SELECT 1 FROM site WHERE id = $1 FOR NO KEY UPDATE", [
     site,
   ]);
+  await lockRuleAuthors(client, site);
   const rules = (await runnableRules(client, site)).filter(
     (rule) => rule.event === event.kind && on.includes(rule.switch_id),
   );
@@ -116,7 +121,7 @@ async function runRules(
       ],
     );
     const id = rows[0]?.id;
-    if (!id) continue;
+    if (!id || (await pauseIfRunningTooOften(tx, rule, id))) continue;
     const did: Json[] = [];
     for (const action of rule.actions) {
       const done = await take(tx, { id, rule, event }, action);

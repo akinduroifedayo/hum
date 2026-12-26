@@ -179,6 +179,7 @@ interface ListRow {
 interface ItemRow {
   notification_id: string;
   kind: string;
+  record_id: string;
   payload: Record<string, unknown>;
   actor_name: string | null;
   actor_role: string | null;
@@ -196,7 +197,7 @@ async function inboxOwner(
 async function whatOf(
   personId: string,
   item: ItemRow,
-  names: Record<"crews" | "shifts" | "rules", Map<string, string>>,
+  names: Record<"crews" | "shifts" | "rules" | "authors", Map<string, string>>,
 ): Promise<NotificationWhat | null> {
   if (!isNotificationKind(item.kind)) return null;
   const kind = item.kind;
@@ -220,6 +221,10 @@ async function whatOf(
   } else if (kind === "automation_rule_notice") {
     params.rule = names.rules.get(String(p.rule_id)) ?? null;
     params.started_by = isNotificationKind(p.started_by) ? p.started_by : null;
+  } else if (kind === "automation_rule_paused") {
+    params.rule = names.rules.get(item.record_id) ?? null;
+    params.author = names.authors.get(String(p.author_id)) ?? null;
+    params.reason = p.reason === "author_gone" ? p.reason : "too_many_runs";
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
 }
@@ -294,6 +299,7 @@ async function load(
               WHEN 'pm' THEN pm.title
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
               WHEN 'home_default' THEN hd.name
+              WHEN 'automation_rule' THEN automation_rule.name
               WHEN 'part_stock_alert' THEN stock_part.name
               WHEN 'report_run' THEN report_run.name
               WHEN 'purchase_order' THEN po_vendor.name
@@ -340,6 +346,7 @@ async function load(
      LEFT JOIN asset ast ON n.record_table = 'asset' AND ast.id = n.record_id
      LEFT JOIN location loc ON n.record_table = 'location' AND loc.id = n.record_id
      LEFT JOIN pm ON n.record_table = 'pm' AND pm.id = n.record_id
+     LEFT JOIN automation_rule ON n.record_table = 'automation_rule' AND automation_rule.id = n.record_id
      LEFT JOIN report_run ON n.record_table = 'report_run' AND report_run.id = n.record_id
      WHERE n.person_id = $1
        AND ($2::boolean IS FALSE OR n.read_at IS NULL)
@@ -430,7 +437,7 @@ async function load(
       ? []
       : (
           await db.query<ItemRow>(
-            `SELECT i.notification_id, e.kind, e.payload, p.name AS actor_name,
+            `SELECT i.notification_id, e.kind, e.record_id, e.payload, p.name AS actor_name,
                     e.actor_role, e.created_at
              FROM notification_item i
              JOIN hum_event e ON e.id = i.event_id
@@ -443,6 +450,7 @@ async function load(
   const crewIds = new Set<string>();
   const shiftIds = new Set<string>();
   const ruleIds = new Set<string>();
+  const authorIds = new Set<string>();
   for (const item of items) {
     if (typeof item.payload.crew_id === "string")
       crewIds.add(item.payload.crew_id);
@@ -450,6 +458,11 @@ async function load(
       shiftIds.add(item.payload.shift_id);
     if (typeof item.payload.rule_id === "string")
       ruleIds.add(item.payload.rule_id);
+    if (item.kind === "automation_rule_paused") {
+      ruleIds.add(item.record_id);
+      if (typeof item.payload.author_id === "string")
+        authorIds.add(item.payload.author_id);
+    }
   }
   const names = {
     crews: new Map(
@@ -473,6 +486,14 @@ async function load(
         await db.query<{ id: string; name: string }>(
           "SELECT id, name FROM automation_rule WHERE id = ANY($1::uuid[])",
           [[...ruleIds]],
+        )
+      ).rows.map((r) => [r.id, r.name]),
+    ),
+    authors: new Map(
+      (
+        await db.query<{ id: string; name: string }>(
+          "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+          [[...authorIds]],
         )
       ).rows.map((r) => [r.id, r.name]),
     ),

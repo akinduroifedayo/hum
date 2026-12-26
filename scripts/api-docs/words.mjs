@@ -1060,4 +1060,6 @@ export const EVENTS = {
   pm_created: "A preventive maintenance plan was created.",
   pm_changed: "A preventive maintenance plan's details changed.",
   automation_rule_notice: "An automation rule told people about a record.",
+  automation_rule_paused:
+    "Hum paused an automation rule: it ran more than 100 times in an hour, or its author can no longer build rules at the site.",
 };

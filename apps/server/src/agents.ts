@@ -628,6 +628,13 @@ export function createAgentsService({
           const organisationId = org.rows[0]?.organisation_id;
           if (!organisationId)
             throw new Error(`person ${actorId} has no organisation`);
+          // Before the person's lock, the order of every role change.
+          const refused = await requesterSitesProblem(
+            tx,
+            request.sites
+              .filter((s) => s.roles.includes("Requester"))
+              .map((s) => s.site_id),
+          );
           if (request.acts_for_id !== null) {
             // A staff person with access whom the Admin can see, locked
             // so their sign-in can't turn into a guest's meanwhile.
@@ -653,12 +660,6 @@ export function createAgentsService({
               return ACTS_FOR_INVALID;
           }
           await actOnPeople(tx, actor, request.company_role ? null : siteIds);
-          const refused = await requesterSitesProblem(
-            tx,
-            request.sites
-              .filter((s) => s.roles.includes("Requester"))
-              .map((s) => s.site_id),
-          );
           if (refused) return agentError(refused);
           await createRecord(tx, "person", {
             id: agentId,

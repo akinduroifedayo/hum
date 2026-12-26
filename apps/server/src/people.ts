@@ -77,6 +77,7 @@ import {
   lockedUntil,
   openSession,
 } from "./auth.ts";
+import { pauseRulesWithoutAuthor } from "./automation-safety.ts";
 import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import { hashPassword, newPasswordProblem } from "./passwords.ts";
 
@@ -622,6 +623,20 @@ export async function lockPerson(tx: ActorTx, personId: string) {
 }
 
 /**
+ * Locks the key of every site of the person's organisation, before the
+ * person: pausing their automation rules raises an event at each rule's site,
+ * and a site's settings lock the site before any person.
+ */
+async function lockSiteKeys(tx: ActorTx, personId: string) {
+  await tx.client.query(
+    `SELECT 1 FROM site
+     WHERE organisation_id = (SELECT organisation_id FROM person WHERE id = $1)
+     ORDER BY id FOR KEY SHARE`,
+    [personId],
+  );
+}
+
+/**
  * Locks the organisation (never its key, so adding records under it goes on),
  * so whether another company-level Admin remains is decided one change at a
  * time. Taken after the person's lock.
@@ -682,6 +697,7 @@ export async function changeCompanyRole(
   if (current === "Admin" && !(await anotherCompanyAdmin(tx, record.id)))
     return { error: "last_admin" };
   await updateRecord(tx, "person", record.id, { company_role: change.role });
+  await pauseRulesWithoutAuthor(tx, record.id);
   if (current === "Storekeeper" || change.role === "Storekeeper") {
     const sites = await tx.client.query<{ id: string }>(
       `SELECT s.id FROM site s JOIN person p ON p.organisation_id = s.organisation_id
@@ -741,6 +757,7 @@ export async function changeSiteRoles(
   else if (change.roles.length === 0)
     await removeRecord(tx, "site_member", row.id, { roles: [] });
   else await updateRecord(tx, "site_member", row.id, { roles: change.roles });
+  await pauseRulesWithoutAuthor(tx, record.id);
   if (current.includes("Storekeeper") !== change.roles.includes("Storekeeper"))
     await refreshSitePartReadiness(tx, [change.site_id]);
   return null;
@@ -1114,6 +1131,7 @@ export function createPeopleService({
         pool,
         actorId,
         async (tx): Promise<PeopleError | null> => {
+          await lockSiteKeys(tx, personId);
           await lockPerson(tx, personId);
           // Ending a company-level Admin and a role change both decide
           // whether another one remains.
@@ -1136,6 +1154,7 @@ export function createPeopleService({
             access_ended_by: actorId,
             access_generation: (generation.rows[0]?.n ?? 0) + 1,
           });
+          await pauseRulesWithoutAuthor(tx, personId);
           await endOpenSessions(tx, personId, "access_ended");
           if (record.link_kind)
             await updateRecord(tx, "login", record.login_id, NO_LINK);
@@ -1287,14 +1306,15 @@ export function createPeopleService({
               requesterProblem = await requesterSitesProblem(tx, [
                 change.site_id,
               ]);
-            } else if (change.roles.length > 0 && change.from.length === 0) {
-              // A new membership also locks its site via the foreign key.
+            } else {
+              // A new membership, or a rule paused for its author's sake,
+              // also locks its site via the foreign key.
               await tx.client.query(
                 "SELECT 1 FROM site WHERE id = $1 FOR KEY SHARE",
                 [change.site_id],
               );
             }
-          }
+          } else await lockSiteKeys(tx, personId);
           await lockPerson(tx, personId);
           if (change.scope === "company") await lockOrganisation(tx, personId);
           const access = await readPersonAccess(tx.client, actorId, personId);

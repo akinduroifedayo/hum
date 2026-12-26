@@ -46,7 +46,8 @@ export type NotificationEventRecord =
   | "part_transfer_site"
   | "purchase_request"
   | "purchase_order"
-  | "report_run";
+  | "report_run"
+  | "automation_rule";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -75,7 +76,7 @@ export type RecipientRule =
   /** The people a comment mentions: `payload.person_ids` and the members of `payload.crew_ids` at the site. */
   | { kind: "mentioned" }
   /**
-   * Whoever an automation rule names: `payload.person_ids`, people holding one
+   * Whoever an automation rule, or Hum pausing one, names: `payload.person_ids`, people holding one
    * of `payload.roles` at the site and the members of its crews in
    * `payload.crew_ids`, but never `payload.skip_person_id`.
    */
@@ -735,6 +736,17 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "ruleNames" },
     what: "session.notifications.what.automationRule",
   },
+  /**
+   * Hum paused a rule by itself (`payload.reason`; Automation rules 5 and 9).
+   * `payload.person_ids` has its author when it ran too often, `payload.roles` the Admins.
+   */
+  automation_rule_paused: {
+    record: "automation_rule",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "ruleNames" },
+    what: "session.notifications.what.automationRulePaused",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;
@@ -779,10 +791,14 @@ export interface NotificationWhatParams {
   more?: number | null;
   /** pm_work_orders_summary: how many of its work orders the reader can read. */
   count?: number | null;
-  /** automation_rule_notice: the rule's name. */
+  /** automation_rule_notice, automation_rule_paused: the rule's name. */
   rule?: string | null;
   /** automation_rule_notice: the kind of the event that started the rule. */
   started_by?: NotificationKind | null;
+  /** automation_rule_paused: why Hum paused it. */
+  reason?: "too_many_runs" | "author_gone" | null;
+  /** automation_rule_paused: who had written the rule. */
+  author?: string | null;
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
@@ -835,6 +851,17 @@ export function notificationWhat(
             rule: params.rule,
           })
         : t("session.notifications.what.automationRule");
+    case "automation_rule_paused": {
+      const { rule, reason, author } = params;
+      if (rule && reason === "too_many_runs")
+        return t("session.notifications.what.rulePausedTooManyRuns", { rule });
+      if (rule && author && reason === "author_gone")
+        return t("session.notifications.what.rulePausedAuthorGone", {
+          rule,
+          author,
+        });
+      return t("session.notifications.what.automationRulePaused");
+    }
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }

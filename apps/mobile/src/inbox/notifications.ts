@@ -280,6 +280,7 @@ export function kindIcon(
     case "pm_work_orders_summary":
       return "clock";
     case "automation_rule_notice":
+    case "automation_rule_paused":
       return "source-automation";
     default:
       return "inbox";

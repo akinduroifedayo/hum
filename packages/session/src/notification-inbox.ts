@@ -132,6 +132,9 @@ function params(v: unknown): NotificationWhatParams {
   if (typeof v.count === "number") out.count = v.count;
   if (typeof v.rule === "string") out.rule = v.rule;
   if (isNotificationKind(v.started_by)) out.started_by = v.started_by;
+  if (v.reason === "too_many_runs" || v.reason === "author_gone")
+    out.reason = v.reason;
+  if (typeof v.author === "string") out.author = v.author;
   return out;
 }
 

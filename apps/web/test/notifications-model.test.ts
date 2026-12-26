@@ -521,6 +521,8 @@ describe("opening the record", () => {
         if (kind === "pm_work_orders_summary") continue;
         // Web has no Home to open yet, so its default lands there too (#1282).
         if (kind === "home_default_changed") continue;
+        // Web has no page of automation rules yet, so a pause lands there too (#1504).
+        if (kind === "automation_rule_paused") continue;
         const target = recordTarget(
           row({ kind, record_table: table, record_id: "x1" }),
         );

@@ -2519,6 +2519,12 @@ export const session = {
   "session.notifications.what.pmChanged": "PM changed",
   "session.notifications.what.automationRule": "Automation rule",
   "session.notifications.what.byAutomationRule": "{what} · rule “{rule}”",
+  "session.notifications.what.automationRulePaused":
+    "Automation rule paused by Hum",
+  "session.notifications.what.rulePausedTooManyRuns":
+    "Hum paused “{rule}”. It ran more than 100 times in an hour.",
+  "session.notifications.what.rulePausedAuthorGone":
+    "Hum paused “{rule}”. {author} can’t build rules here any more.",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":

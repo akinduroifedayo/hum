@@ -30,6 +30,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import type { HeldRoles } from "./access.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
+import { lockRuleAuthors } from "./automation-safety.ts";
 
 type Db = Pool | PoolClient;
 type Answer = AutomationRulesView | AutomationRulesError;
@@ -390,9 +391,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         [site],
       );
       if (locked.rows.length === 0) return NOT_FOUND;
-      await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
-        actor,
-      ]);
+      await lockRuleAuthors(tx.client, site, actor);
       const access = await ruleAccess(tx.client, actor, site);
       if ("error" in access) return access;
       const role = actingAs(access.held, ruleBuilderRoles);
