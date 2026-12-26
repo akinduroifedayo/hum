@@ -53,6 +53,7 @@ Start each journey on the named site and check the role before acting. On a phon
 | [Meters](meters.md) | Record a reading and decide one that needs checking |
 | [Parts](parts.md) | Add a part and bin, count it, issue it and read the balance back |
 | [Purchasing](purchasing.md) | Take a request through approval to a purchase order |
+| [Automation rules](automation-rules.md) | Switch a rule on, let Hum pause it, open the notice and resume it |
 | [Notifications](notifications.md) | Read a notification and change one push setting |
 | [Batch seeds](batch-seeds.md) | Extra records for device check batches: a checklist that arrives late, an empty Audit trail, a locked person, all four asset states, long names, locked and draft weeks |
 | [Milestone 5 checks](m5-reports-and-home.md) | Build, publish and drill into a report, then check drafts, snapshots, delivery, Home by role, Ask Hum and the phone’s Reports |
