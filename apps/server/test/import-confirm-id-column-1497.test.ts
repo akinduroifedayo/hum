@@ -627,6 +627,145 @@ describe("confirming a renamed ID column (#1497)", () => {
     });
   });
 
+  describe("needs a number its source knows, from a file with the same ID column", () => {
+    const yes = { confirmed_id_column: 0 };
+    const page = (file_name: string, csv: string, choice: Choice) =>
+      sheet("location", csv, { file_name, ...choice });
+    const noneShared = (source: string, batch = 1) => ({
+      error: "no_shared_ids",
+      batch,
+      source,
+      kind: "location",
+    });
+    const SHARES = "L1,Kiln Hall\nL2,Coil Bay\n";
+    const NEW = "N1,Annex\nN2,Yard\n";
+
+    it("another file's numbers don't speak for it, in either order", async () => {
+      const { id: continues } = await first();
+      const known = page("a.csv", `ID,Name\n${SHARES}`, { continues });
+      const renamed = page("a.csv", `Tag,Title\n${SHARES}`, {
+        continues,
+        ...yes,
+      });
+      const more = page("a.csv", `Tag,Title\n${SHARES}L8,Dock 2\n`, {
+        continues,
+      });
+      for (const a of [known, renamed, more])
+        for (const choice of [yes, {}]) {
+          const b = page("b.csv", `Nr,Title\n${NEW}`, { continues, ...choice });
+          await refused([a, b], noneShared("b.csv"));
+          await refused([b, a], noneShared("b.csv"));
+        }
+    });
+
+    it("nor do another sheet's", async () => {
+      const { id: continues } = await first();
+      const file = await workbook({
+        One: `ID,Name\n${SHARES}`,
+        Two: `Nr,Title\n${NEW}`,
+      });
+      const one = { sheet: "One" };
+      for (const choice of [yes, {}]) {
+        const two = { sheet: "Two", ...choice };
+        for (const sheets of [
+          [one, two],
+          [two, one],
+        ])
+          await refused(
+            [
+              {
+                file_name: "book.xlsx",
+                file,
+                sources: sheets.map((s) => ({
+                  header_row: 1,
+                  mappings: [mappingOf("location", "ID,Name")],
+                  continues,
+                  ...s,
+                })),
+              },
+            ],
+            noneShared("book.xlsx › Two"),
+          );
+      }
+    });
+
+    it("nor do those of a file that continues another source", async () => {
+      const was = await first();
+      const other = await run(
+        sheet("location", "Key,Title\nK1,Tank Farm\n", { continues: null }),
+      );
+      const a = page("a.csv", `Tag,Title\n${SHARES}`, {
+        continues: was.id,
+        ...yes,
+      });
+      const b = page("b.csv", `Tag,Title\n${NEW}`, {
+        continues: other.id,
+        ...yes,
+      });
+      await refused([a, b], noneShared("b.csv", 2));
+      await refused([b, a], noneShared("b.csv", 2));
+    });
+
+    it("a second page of the same renamed export can be all new, once each page is confirmed", async () => {
+      const { id: continues } = await first();
+      const pages = (one: Choice, two: Choice) => [
+        page("page-1.csv", `Tag,Title\n${SHARES}`, { continues, ...one }),
+        page("page-2.csv", `Tag,Title\n${NEW}`, { continues, ...two }),
+      ];
+      for (const files of [pages(yes, {}), pages(yes, {}).reverse()])
+        await refused(files, unconfirmed("page-2.csv", "location", "N1"));
+      const files = pages(yes, yes);
+      assert.equal((await preview(...files.toReversed())).counts.new, 2);
+      const report = await run(...files);
+      assert.deepEqual(results(report), [
+        ["L1", "no_change", null],
+        ["L2", "no_change", null],
+        ["N1", "new", null],
+        ["N2", "new", null],
+      ]);
+      assert.equal(await total("location"), 5);
+      const again = await preview(...pages({}, {}));
+      assert.deepEqual([again.counts.new, again.counts.no_change], [0, 4]);
+    });
+
+    it("a page under a heading the source has used can be all new, as before", async () => {
+      const { id: continues } = await first();
+      for (const choice of [{ continues }, {}]) {
+        const files = [
+          page("page-1.csv", `ID,Name\n${SHARES}`, choice),
+          page("page-2.csv", `ID,Name\n${NEW}`, choice),
+        ];
+        for (const sent of [files, files.toReversed()]) {
+          const { counts } = await preview(...sent);
+          assert.deepEqual([counts.new, counts.no_change], [2, 2]);
+        }
+      }
+    });
+
+    it("a known number it holds itself is its own, though another file holds it too", async () => {
+      const { id: continues } = await first();
+      const files = (choice: Choice) => [
+        page("a.csv", `ID,Name\n${SHARES}`, { continues }),
+        page("b.csv", "Nr,Title\nL1,Kiln Hall\nN1,Annex\n", {
+          continues,
+          ...choice,
+        }),
+      ];
+      for (const sent of [files({}), files({}).reverse()])
+        await refused(sent, unconfirmed("b.csv", "location", "N1"));
+      const seen = await preview(...files(yes));
+      assert.deepEqual(results(seen), [
+        ["L1", "no_change", null],
+        ["L2", "no_change", null],
+        ["N1", "new", null],
+      ]);
+      assert.deepEqual(
+        seen.outcomes[0]?.origins?.map((o) => o.source),
+        ["a.csv", "b.csv"],
+      );
+    });
+  });
+
   describe("the digest covers it", () => {
     /** Confirms other files under the preview of the first, and expects nothing written. */
     async function swapped(

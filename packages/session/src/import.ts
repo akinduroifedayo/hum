@@ -262,7 +262,10 @@ export type ImportRefusal = {
    * could be: `continues` names one, or null for a source of its own.
    */
   | { error: "source_unclear"; batches: ImportBatchName[] }
-  /** The import it is said to continue has none of its old numbers. */
+  /**
+   * The import it is said to continue has none of its old numbers. Under a
+   * new ID heading, only files of that source with the same ID column count.
+   */
   | { error: "no_shared_ids"; batch: number }
   /**
    * No file of the source it continues had its identifying column, which was

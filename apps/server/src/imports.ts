@@ -230,14 +230,23 @@ async function planFor(
   const plan = placements.size
     ? planImportSet(file.files, site, placements)
     : initial;
-  for (const [kind, { answers }] of registers)
+  const isKnown = (o: ImportOutcome, i: number) =>
+    !!plan.existing[i] || o.reason?.code === "source_id_ambiguous";
+  const isIn = (o: ImportOutcome, names: ReadonlySet<string>) =>
+    !!o.origins?.some(({ source }) => names.has(source));
+  for (const [kind, { answers }] of registers) {
+    for (const [{ name }, { batch, unproven }] of answers)
+      if (
+        !plan.outcomes.some(
+          (o, i) =>
+            o.kind === kind &&
+            isKnown(o, i) &&
+            (unproven === null || isIn(o, unproven.files)),
+        )
+      )
+        return { error: "no_shared_ids", batch, source: name, kind };
     for (const [source, { batch, unproven }] of answers) {
       const { name, mapping, confirmed_id_column } = source;
-      const where = { source: name, kind };
-      const isKnown = (o: ImportOutcome, i: number) =>
-        !!plan.existing[i] || o.reason?.code === "source_id_ambiguous";
-      if (!plan.outcomes.some((o, i) => o.kind === kind && isKnown(o, i)))
-        return { error: "no_shared_ids", batch, ...where };
       if (unproven === null || confirmed_id_column === mapping.identify)
         continue;
       // A number Hum doesn't have, in a column its source never named: a new
@@ -248,18 +257,20 @@ async function planFor(
           o.kind === kind &&
           o.source_id !== null &&
           o.result !== "left_out" &&
-          o.origins?.some((from) => from.source === name) &&
+          isIn(o, new Set([name])) &&
           !isKnown(o, i),
       );
       if (unknown?.source_id)
         return {
           error: "identifier_unconfirmed",
           batch,
-          heading: unproven,
+          heading: unproven.heading,
           value: unknown.source_id,
-          ...where,
+          source: name,
+          kind,
         };
     }
+  }
   for (const o of file.omitted.sort((a, b) =>
     (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
   )) {

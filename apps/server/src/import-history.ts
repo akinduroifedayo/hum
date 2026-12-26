@@ -40,8 +40,17 @@ export interface ImportRegister {
 
 export interface ImportAnswer {
   batch: number;
-  /** What its source called the identifying column, when no file of it had the heading this one gives. */
-  unproven: string | null;
+  /** Set when no file of its source had the heading this one gives its identifying column. */
+  unproven: {
+    /** What its source called the column. */
+    heading: string;
+    /**
+     * The files that can show it holds the source's numbers: this one and the
+     * others of the source with the same identifying column. An export can be
+     * capped, so one page of it may hold only new records (rule 10).
+     */
+    files: ReadonlySet<string>;
+  } | null;
 }
 
 export interface ImportRegisters {
@@ -241,7 +250,16 @@ export async function registersOf(
           batch: loaded.find((l) => l.id === source.continues)?.number ?? 0,
           unproven: its.some((l) => sameIdColumn(l, layout))
             ? null
-            : idHeading(its.at(-1) ?? layout),
+            : {
+                heading: idHeading(its.at(-1) ?? layout),
+                files: new Set(
+                  group.flatMap((f) =>
+                    answerOf(f) === answer && sameIdColumn(layoutOf(f), layout)
+                      ? [f.name]
+                      : [],
+                  ),
+                ),
+              },
         });
         continue;
       }
