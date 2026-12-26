@@ -137,32 +137,40 @@ async function loadedAt(
   siteId: string,
   before?: { number: number; created_at: Date },
 ): Promise<Loaded[]> {
-  const hasRow = (results: "$2" | "$3") => `EXISTS (
-         SELECT 1 FROM import_batch_row r
-         WHERE r.batch_id = b.id AND r.result = ANY (${results}::text[])
-           AND coalesce(r.kind, b.kind) = coalesce(s -> 'mapping' ->> 'kind', b.kind)
-           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(
-             jsonb_build_object('source', s ->> 'name')))
-           AND (b.undone_at IS NULL OR b.undone_at > $5 OR EXISTS (
-             SELECT 1 FROM import_batch_kept k
-             WHERE k.batch_id = b.id AND k.record_id = r.record_id)))`;
   const { rows } = await db.query<
-    Loaded & { kept: Pick<Loaded, "first_import" | "first_system"> }
+    Omit<Loaded, "holds" | "found"> & {
+      first: Pick<Loaded, "first_import" | "first_system">;
+      has:
+        | { kind: ImportKind; files: string[] | null; holds: boolean }[]
+        | null;
+    }
   >(
-    `SELECT b.id, b.number, coalesce(s -> 'mapping' ->> 'kind', b.kind) AS kind,
+    // One pass over the rows: a check for each file costs so much on paper that
+    // PostgreSQL compiles the query first, which takes far longer than running it.
+    `WITH has AS (
+       SELECT r.batch_id, coalesce(r.kind, b.kind) AS kind,
+         jsonb_path_query_array(r.origins, '$[*].source') AS files,
+         bool_or(r.result = ANY ($2::text[])) AS holds
+       FROM import_batch b JOIN import_batch_row r ON r.batch_id = b.id
+       LEFT JOIN import_batch_kept k ON k.batch_id = b.id AND k.record_id = r.record_id
+       WHERE b.site_id = $1 AND r.result = ANY ($3::text[])
+         AND (b.undone_at IS NULL OR b.undone_at > $5 OR k.record_id IS NOT NULL)
+       GROUP BY 1, 2, 3)
+     SELECT b.id, b.number, coalesce(s -> 'mapping' ->> 'kind', b.kind) AS kind,
        s ->> 'name' AS name, coalesce(s ->> 'name', b.file_name) AS file,
        b.continues -> coalesce(s -> 'mapping' ->> 'kind', b.kind) AS continues,
        (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}') FROM jsonb_each(s) e
-        WHERE e.key IN ('first_import', 'first_system')) AS kept,
+        WHERE e.key IN ('first_import', 'first_system')) AS first,
        s ->> 'first_file' AS first_file, s -> 'links_by_number' AS links_by_number,
        coalesce(s -> 'headers', b.headers) AS headers,
        coalesce(s -> 'mapping' -> 'columns', b.columns) AS columns,
        CASE WHEN b.sources IS NULL THEN b.identify
          ELSE (s -> 'mapping' ->> 'identify')::int END AS identify,
-       ${hasRow("$2")} AS holds,
-       ${hasRow("$3")} AS found
+       h.has
      FROM import_batch b
      LEFT JOIN LATERAL jsonb_array_elements(b.sources) s ON true
+     LEFT JOIN (SELECT batch_id, jsonb_agg(has) AS has FROM has GROUP BY 1) h
+       ON h.batch_id = b.id
      WHERE b.site_id = $1 AND (b.sources IS NULL OR s -> 'mapping' <> 'null'::jsonb)
        AND b.number < coalesce($4::int, b.number + 1)
      ORDER BY b.number`,
@@ -174,7 +182,18 @@ async function loadedAt(
       before?.created_at ?? null,
     ],
   );
-  return rows.map(({ kept, ...row }) => ({ ...row, ...kept }));
+  return rows.map(({ first, has, ...row }) => {
+    const its = (has ?? []).filter(
+      ({ kind, files }) =>
+        kind === row.kind && (row.name === null || files?.includes(row.name)),
+    );
+    return {
+      ...row,
+      ...first,
+      holds: its.some(({ holds }) => holds),
+      found: its.length > 0,
+    };
+  });
 }
 
 /**

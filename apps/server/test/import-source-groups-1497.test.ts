@@ -1698,6 +1698,37 @@ describe("which system each file is from (#1497)", () => {
           "x P1 refreshed",
           "x A1 no_change",
         ]);
+        // Its places, new ones too, are still where its machines are. A number
+        // that both have since is nobody's to pick.
+        const fan = { asset: ["B3,Fan,K2,,"] };
+        const at = async (id: string) =>
+          (
+            await preview(
+              again(report, filesOf("y", { asset: [`B3,Fan,${id},,`] })),
+            )
+          ).outcomes[0];
+        assert.equal((await at("K2"))?.location, "Gate");
+        const gate = await codeOf("location", "y K2");
+        await run(
+          again(
+            first,
+            filesOf("x", { location: ["L1,Kiln Hall,", "K2,Weir,"] }),
+          ),
+        );
+        const matches = [gate, await codeOf("location", "x K2")].map(
+          (value) => ({ by: "code", value }),
+        );
+        for (const files of [
+          again(report, filesOf("y", fan)),
+          again(first, filesOf("x", fan)),
+        ])
+          assert.deepEqual((await preview(files)).outcomes[0]?.reason, {
+            code: "ambiguous",
+            field: "location",
+            value: "K2",
+            matches,
+          });
+        assert.equal((await at(gate))?.location, "Gate");
       });
 
       it(`${format}: said to be one system, every file has all it made`, async () => {
