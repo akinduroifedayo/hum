@@ -1,6 +1,6 @@
 # AI settings
 
-Site Admins can inspect the active provider and see which data each AI feature would send. The self-hosted fixture starts with AI off.
+Site Admins can inspect the active provider and see which data each AI feature would send. The self-hosted fixture starts with AI off. Import matching is off at every site until an Admin turns it on, also with AI on. Every other feature starts on.
 
 ## Sub-features
 

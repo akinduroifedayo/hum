@@ -196,6 +196,7 @@ describe("asking the site's AI to match an import (#1486)", () => {
       profile_id: "plant-model",
     });
     assert.ok(!("error" in on), JSON.stringify(on));
+    await ai.setFeature(sam, site, "import_matching", true);
   });
 
   it("sends exactly the request README documents, and places its reply", async () => {

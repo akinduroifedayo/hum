@@ -18,6 +18,7 @@ import {
   type AiSettingsView,
   type AiSetupMode,
   type AiStatus,
+  aiFeatureOn,
   aiFeatures,
   isAiSetupMode,
 } from "@hum/session";
@@ -362,7 +363,7 @@ function statusOf(policy: Policy): AiStatus {
 
 function featuresOf(row: AiRow | null): Record<AiFeature, boolean> {
   return Object.fromEntries(
-    aiFeatures.map((f) => [f, row?.features[f] !== false]),
+    aiFeatures.map((f) => [f, aiFeatureOn(f, row?.features[f])]),
   ) as Record<AiFeature, boolean>;
 }
 

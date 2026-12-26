@@ -237,6 +237,17 @@ export const AI_FEATURES: Record<
   },
 }));
 
+/** Features that send nothing at a site until its Admin turns them on. */
+const OPT_IN: ReadonlySet<AiFeature> = new Set(["import_matching"]);
+
+/**
+ * What a site's stored switch for `feature` means. An opt-in feature is on
+ * only when it is exactly `true`. Any other is on unless it is `false`.
+ */
+export function aiFeatureOn(feature: AiFeature, stored: unknown): boolean {
+  return OPT_IN.has(feature) ? stored === true : stored !== false;
+}
+
 export function isAiFeature(value: unknown): value is AiFeature {
   return (aiFeatures as readonly unknown[]).includes(value);
 }

@@ -24,6 +24,8 @@ import {
   type AuditSource,
   agentProposalKinds,
   agentRowLabel,
+  aiFeatureOn,
+  aiFeatures,
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
@@ -2335,8 +2337,8 @@ function labourFields(
   ];
 }
 
-const onOff = (value: unknown) =>
-  value === false ? t("server.audit.onOff") : t("server.audit.onOff.2");
+const onOff = (on: boolean) =>
+  on ? t("server.audit.onOff.2") : t("server.audit.onOff");
 
 function mailFields(row: Row, show: Show): AuditField[] {
   const fields: AuditField[] = [];
@@ -2400,13 +2402,16 @@ function aiFields(row: Row, show: Show): AuditField[] {
   if (changed.has("features")) {
     const was = (before.features ?? {}) as Record<string, unknown>;
     const now = (after.features ?? {}) as Record<string, unknown>;
-    for (const [feature, { label }] of Object.entries(AI_FEATURES))
-      if (onOff(now[feature]) !== onOff(was[feature]))
+    for (const feature of aiFeatures) {
+      const wasOn = aiFeatureOn(feature, was[feature]);
+      const isOn = aiFeatureOn(feature, now[feature]);
+      if (isOn !== wasOn)
         fields.push({
-          name: label,
-          before: onOff(was[feature]),
-          after: onOff(now[feature]),
+          name: AI_FEATURES[feature].label,
+          before: onOff(wasOn),
+          after: onOff(isOn),
         });
+    }
   }
   return fields;
 }

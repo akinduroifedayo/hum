@@ -86,8 +86,11 @@ describe("saved matches on their way past the AI (#1480, #1486)", () => {
     const off = await t.match(site, uploads);
     assert.ok("why" in off && off.why === "ai_off");
     assert.equal(t.requests.length, 1);
+    const never = await t.match(await t.newSite({ matching: false }), uploads);
+    assert.ok("why" in never && never.why === "ai_off");
+    assert.deepEqual(t.requests, []);
 
-    for (const { uploads } of [on, alone, off]) {
+    for (const { uploads } of [on, alone, off, never]) {
       const sheet = uploads[0]?.sheets[0];
       assert.ok(sheet?.state === "mapped" && sheet.mapped);
       assert.deepEqual(sheet.mapped, choices);

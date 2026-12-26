@@ -185,7 +185,8 @@ export async function startImportAi() {
         res.end(typeof body === "string" ? body : JSON.stringify(body));
       };
     },
-    async newSite(): Promise<string> {
+    /** `matching: false` leaves import matching as every site starts: off. */
+    async newSite({ matching = true } = {}): Promise<string> {
       requests.length = 0;
       const site = await h.createSite(
         `Plant ${randomUUID().slice(0, 8)}`,
@@ -198,6 +199,7 @@ export async function startImportAi() {
         profile_id: "plant-model",
       });
       assert.ok(!("error" in on), JSON.stringify(on));
+      if (matching) await ai.setFeature(sam, site.id, "import_matching", true);
       return site.id;
     },
     match: (site: string, uploads: ImportAiUpload[]) =>
