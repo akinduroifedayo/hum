@@ -611,6 +611,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
+  "web.ai-copy.aiCopy.useFeature.similar_fixes":
+    "Use AI to sum up similar past fixes",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -10166,4 +10168,8 @@ export const web = {
   "web.similarFixes.loading": "Looking for similar work",
   "web.similarFixes.failed": "Couldn’t look for similar work",
   "web.similarFixes.offline": "Connect to Hum to look for similar work.",
+  "web.similarFixes.ai": "AI",
+  "web.similarFixes.from": "From",
+  "web.similarFixes.writtenToday": "Written today, {time}",
+  "web.similarFixes.writtenOn": "Written {day}, {time}",
 } as const satisfies Catalog;

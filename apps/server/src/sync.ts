@@ -38,6 +38,7 @@ import {
   requestDescriptionProblem,
   seesCommentHistory,
   titleProblem,
+  validEstimatedCost,
 } from "@hum/session";
 import {
   type Change,
@@ -3260,6 +3261,13 @@ export function createSyncService({
         !(change.op === "update" && entry.updateOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
+    if (
+      entry.table === "work_order" &&
+      change.fields.estimated_cost != null &&
+      (typeof change.fields.estimated_cost !== "number" ||
+        !validEstimatedCost(change.fields.estimated_cost))
+    )
+      return refuse(change, "invalid", "estimated_cost_invalid");
     if (
       entry.table === "comment" &&
       change.fields.photos !== undefined &&
