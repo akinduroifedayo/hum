@@ -21,6 +21,7 @@ import { canRead, dispatchEvents } from "../src/notifications.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
+  callHeaders,
   noCloseOutRequired,
   readyToSchedule,
   type SyncHarness,
@@ -76,7 +77,7 @@ describe("outside agents' grants and read-only (#573)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
@@ -1022,7 +1023,7 @@ describe("outside agents' grants and read-only (#573)", () => {
       await grants("Same Bot", north, "editWorkOrders");
       const wo = await newOrder("Check filler air supply");
       const res = await agentEdit("Same Bot", wo, { estimated_hours: 2 });
-      assert.deepEqual(res, { status: 400, body: { error: "bad_request" } });
+      assert.deepEqual([res.status, res.body.error], [400, "bad_request"]);
     });
 
     it("keeps a create a proposal under a grant, and a retry answers with the same proposal", async () => {

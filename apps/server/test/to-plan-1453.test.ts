@@ -11,7 +11,11 @@ import {
 import { keyAnswer } from "../src/key-status.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { reportResultsNow } from "../src/report-cost.ts";
-import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  callHeaders,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 type Headers = Record<string, string>;
 type Refusal = { error: string };
@@ -45,9 +49,8 @@ describe("the work order status To plan (#1453)", () => {
       {
         method,
         headers: {
-          "content-type": "application/json",
           accept: "application/json, text/event-stream",
-          ...who,
+          ...callHeaders(who),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       },
@@ -318,12 +321,16 @@ describe("the work order status To plan (#1453)", () => {
         [planned.status, planned.body.error],
         [403, "not_yet_for_agents"],
       );
-      const viaTool = await tool("propose_work_order_changes", {
+      const viaTool = await tool<Refusal>("propose_work_order_changes", {
+        call_id: randomUUID(),
         work_order_id: order,
         ...why,
         status,
       });
-      assert.equal(viaTool.isError, true, JSON.stringify(viaTool.body));
+      assert.deepEqual(
+        [viaTool.isError, viaTool.body.error],
+        [true, "bad_request"],
+      );
     }
     const kept = await read<OrderDetail>(key, `/api/work-orders/${order}`);
     assert.equal(kept.work_order.status, "to_plan");

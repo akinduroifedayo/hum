@@ -426,6 +426,17 @@ A proposal changes nothing until a person confirms it in the Agent proposals tab
 
 Each key may make 120 calls a minute, shared between the API and the MCP server: one MCP request is one call, a tool call included. Set `HUM_AGENT_CALLS_PER_MINUTE` to a whole number to change that; Hum won't start with anything else in it. A call over the limit gets 429 with `Retry-After`, the seconds until the key's minute is up.
 
+Every write also needs the caller's own request ID, as the `X-Hum-Request-Id` header or a tool's `call_id`. Sending the same request again with the same ID within 24 hours gets the first answer and makes no second change:
+
+```sh
+curl -X POST -H "Authorization: Bearer $HUM_AGENT_KEY" -H "Content-Type: application/json" \
+  -H "X-Hum-Request-Id: 6f1c2f0e-6a53-4f7e-9d0a-3f2f1f0b7c11" \
+  -d '{"name":"Bay 4","parent_id":null,"reason":"New bay marked out"}' \
+  https://<your hum>/api/sites/<site id>/locations
+```
+
+Lists come 100 items at a time, or up to 500 with `limit`; send an answer's `next_cursor` back as `cursor` for the next page. Set `HUM_API_PAGE_SIZE` and `HUM_API_PAGE_MAX` to change the two numbers. Every error has an `error` code and a `message`. [API version 1](docs/api-version-1.md) has the details, every error code and the measured limits.
+
 ## Run the phone app
 
 ### On your own phone, with a development build
