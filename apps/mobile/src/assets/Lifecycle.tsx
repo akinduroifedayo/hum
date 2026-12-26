@@ -9,12 +9,12 @@ import {
   eventActor,
   type LiveAssetState,
   liveAssetStates,
-  movedOutOf,
+  movedOutRows,
   movedOutUntil,
   moveTargets,
+  namedArrival,
   type PlaceRef,
   placeName,
-  recentArrival,
   retiredChildrenLine,
   retirement,
   retirePlan,
@@ -530,12 +530,9 @@ export function ArrivalNote({
   timeZone: string;
 }) {
   const now = new Date();
-  const event = recentArrival(events, asset.id, now);
-  if (!event) return null;
-  const from = placeName(tree, {
-    location_id: event.from_location_id,
-    parent_id: event.from_parent_id,
-  });
+  const arrival = namedArrival(tree, events, asset.id, now);
+  if (!arrival) return null;
+  const { event, from } = arrival;
   return (
     <Note
       tone="neutral"
@@ -564,14 +561,7 @@ export function MovedOutSection({
   onOpen: (id: string) => void;
 }) {
   const now = new Date();
-  const rows = movedOutOf(events, place, now, (event) => {
-    const asset = tree.get(event.asset_id);
-    return place.kind === "location"
-      ? asset?.location_id === place.id &&
-          (event.from_location_id !== event.to_location_id ||
-            asset.parent_id === null)
-      : asset?.parent_id === place.id;
-  });
+  const rows = movedOutRows(tree, events, place, now);
   if (rows.length === 0) return null;
   return (
     <Section
@@ -580,26 +570,20 @@ export function MovedOutSection({
       count={rows.length}
       foot={words.movedOutNote}
     >
-      {rows.map((event) => {
-        const asset = tree.get(event.asset_id);
-        return (
-          <InfoRow
-            key={event.id}
-            label={asset?.name ?? ""}
-            detail={words.movedOutRow(
-              placeName(tree, {
-                location_id: event.to_location_id,
-                parent_id: event.to_parent_id,
-              }),
-              whenText(event.created_at, now, timeZone),
-              event.actor_name,
-              dayText(movedOutUntil(event), timeZone),
-            )}
-            value={asset?.code ?? undefined}
-            onPress={asset ? () => onOpen(asset.id) : undefined}
-          />
-        );
-      })}
+      {rows.map(({ event, asset, to }) => (
+        <InfoRow
+          key={event.id}
+          label={asset.name}
+          detail={words.movedOutRow(
+            to,
+            whenText(event.created_at, now, timeZone),
+            event.actor_name,
+            dayText(movedOutUntil(event), timeZone),
+          )}
+          value={asset.code ?? undefined}
+          onPress={() => onOpen(asset.id)}
+        />
+      ))}
     </Section>
   );
 }

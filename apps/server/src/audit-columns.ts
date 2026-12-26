@@ -674,6 +674,9 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.asset.requests_paused"),
         ),
         main_photo: mainPhoto,
+        undone_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.undone_at"),
+        ),
       },
       asset_type: {
         ...RECORD,

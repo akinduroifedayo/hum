@@ -34,6 +34,7 @@ import {
   parseApprovalRules,
   parseImportPreview,
   parseImportReport,
+  parseImportUndo,
   type Role,
 } from "@hum/session";
 import type pg from "pg";
@@ -1858,6 +1859,96 @@ describe("where each earlier restore happened (#1487)", () => {
       assert.ok(made.about.hum.migrations.includes("0185_sync_era.sql"));
     }
   });
+});
+
+test("an export after an import is undone holds what it removed, what it kept and why", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Hall 1" }),
+  );
+  const { report } = await importCsv(
+    h,
+    token,
+    site,
+    "asset",
+    "assets.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+      ["Location", "location"],
+      ["Under", "parent"],
+    ],
+    [
+      ["A1", "Coil press", "Hall 1", ""],
+      ["A2", "Coil pump", "Hall 1", "Coil press"],
+      ["A3", "Quench fan", "Hall 1", ""],
+    ],
+  );
+  const [press, pump, fan] = report.outcomes.map((o) => o.record_id as string);
+  const sent = async (method: string, path: string, body?: unknown) => {
+    const res = await call(h, h.app, token, method, path, body);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  await sent("POST", `/api/assets/${pump}/retire`, {
+    reason: "Scrapped",
+    children: "move_up",
+    child_ids: [],
+  });
+  const undo = `/api/sites/${site}/imports/${report.id}/undo`;
+  const ready = parseImportUndo(await sent("GET", undo));
+  assert.ok(ready.state === "ready");
+  await sent("POST", undo, { digest: ready.digest });
+
+  const page = await make(h, token);
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  const made = unpack(bytes);
+  t.after(made.remove);
+
+  const [batch] = await sameAsStored(h, made, "import_batch");
+  assert.ok(batch?.undone_at);
+  assert.equal(batch.undone_by, h.admin);
+  const kept = await sameAsStored(h, made, "import_batch_kept", "record_id");
+  assert.deepEqual(
+    new Map(kept.map((k) => [k.record_id, [k.batch_id, k.reason]])),
+    new Map([
+      [pump, [report.id, "retired"]],
+      [press, [report.id, "linked"]],
+    ]),
+  );
+  const assets = new Map(
+    (await sameAsStored(h, made, "asset")).map((a) => [a.id, a]),
+  );
+  assert.equal(assets.size, 3);
+  assert.ok(assets.get(fan)?.deleted_at);
+  assert.equal(assets.get(fan)?.undone_at, null);
+  for (const id of [press, pump]) {
+    assert.equal(assets.get(id)?.deleted_at, null);
+    assert.equal(assets.get(id)?.undone_at, batch.undone_at);
+  }
+
+  const [heading = [], ...rows] = made
+    .read("csv/assets.csv")
+    .toString("utf8")
+    .slice(1)
+    .trimEnd()
+    .split("\r\n")
+    .map((line) => line.slice(1, -1).split('","'));
+  const cell = (row: readonly string[], name: string) =>
+    row[heading.indexOf(name)];
+  const marks = await h.pool.query<{ row: string[] }>(
+    `SELECT ARRAY[id::text, coalesce(deleted_at::text, ''), coalesce(undone_at::text, '')] AS row
+     FROM asset ORDER BY id`,
+  );
+  assert.deepEqual(
+    rows.map((row) =>
+      ["id", "removed_at", "undone_at"].map((name) => cell(row, name)),
+    ),
+    marks.rows.map(({ row }) => row),
+  );
 });
 
 test("an export holds one moment while people keep working, and blocks none of them", async (t) => {

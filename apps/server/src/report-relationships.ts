@@ -105,7 +105,7 @@ async function assetsOf(db: PoolClient, site: string): Promise<ReportRow[]> {
     field_values: AssetValues;
   }>(
     `SELECT id, code, name, asset_type_id, state, field_values
-     FROM asset WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code`,
+     FROM asset WHERE site_id = $1 AND deleted_at IS NULL AND undone_at IS NULL ORDER BY code`,
     [site],
   );
   return rows.map((asset) => ({

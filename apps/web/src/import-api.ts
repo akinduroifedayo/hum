@@ -5,9 +5,11 @@ import {
   type ImportPreview,
   type ImportReport,
   type ImportRequest,
+  type ImportUndo,
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
+  parseImportUndo,
   type RunImportRequest,
 } from "@hum/session";
 import * as api from "./api-call.ts";
@@ -41,6 +43,10 @@ function parseError(body: unknown): ImportCallError | null {
       return "preview" in body
         ? { error: body.error, preview: parseImportPreview(body.preview) }
         : null;
+    case "undo_changed":
+      return "undo" in body
+        ? { error: body.error, undo: parseImportUndo(body.undo) }
+        : null;
     case "file":
       return typeof problem === "string"
         ? ({ error: "file", problem, row } as {
@@ -66,6 +72,14 @@ export interface ImportApi {
     siteId: string,
     request: RunImportRequest,
   ): Promise<ImportResultOf<ImportReport>>;
+  /** What undoing it now would do. */
+  undoPlan(siteId: string, id: string): Promise<ImportResultOf<ImportUndo>>;
+  /** Undoes exactly what `digest` names. */
+  undo(
+    siteId: string,
+    id: string,
+    digest: string,
+  ): Promise<ImportResultOf<ImportReport>>;
 }
 
 export function createImportApi(
@@ -74,14 +88,12 @@ export function createImportApi(
   const call = api.createCaller(fetchImpl, parseError);
   const at = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/imports`;
+  const batch = (siteId: string, id: string) =>
+    `${at(siteId)}/${encodeURIComponent(id)}`;
   return {
     list: (siteId) => call(at(siteId), { method: "GET" }, parseImportBatches),
     report: (siteId, id) =>
-      call(
-        `${at(siteId)}/${encodeURIComponent(id)}`,
-        { method: "GET" },
-        parseImportReport,
-      ),
+      call(batch(siteId, id), { method: "GET" }, parseImportReport),
     preview: (siteId, body, signal) =>
       call(
         `${at(siteId)}/preview`,
@@ -90,5 +102,13 @@ export function createImportApi(
       ),
     run: (siteId, body) =>
       call(at(siteId), { method: "POST", body }, parseImportReport),
+    undoPlan: (siteId, id) =>
+      call(`${batch(siteId, id)}/undo`, { method: "GET" }, parseImportUndo),
+    undo: (siteId, id, digest) =>
+      call(
+        `${batch(siteId, id)}/undo`,
+        { method: "POST", body: { digest } },
+        parseImportReport,
+      ),
   };
 }
