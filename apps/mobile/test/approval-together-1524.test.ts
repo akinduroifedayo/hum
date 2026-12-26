@@ -22,10 +22,12 @@ import type { useNotifications } from "../src/inbox/useNotifications.ts";
 import {
   decide,
   notificationRequest,
+  TAP_DATA_KEYS,
   type TapTarget,
   tapTarget,
 } from "../src/push/receive.ts";
 import { tapPlan } from "../src/push/tap.ts";
+import type { useTapInTheClear } from "../src/shell/window-leave.ts";
 import {
   at,
   brief,
@@ -64,23 +66,55 @@ const first = {
 };
 type Now = typeof first;
 
+const sent = (id: string, site: string | null | undefined) => ({
+  title: "WO-30 Repair pump",
+  body: "Waiting for your approval.",
+  record_table: "work_order",
+  record_id: `job-${id}`,
+  site_id: site,
+  code: "WO-30",
+  approval_id: id,
+});
 /** The tap a phone gives back for the push that says `id` waits at `site`. */
-function pushOf(id: string, site = MAPLE.id): TapTarget {
+function pushOf(id: string, ...at: (string | null | undefined)[]) {
+  const site = at.length > 0 ? at[0] : MAPLE.id;
   const shown = decide(
     { wakeId: "w1", sealed: null },
-    JSON.stringify({
-      title: "WO-30 Repair pump",
-      body: "Waiting for your approval.",
-      notification_id: "n1",
-      record_table: "work_order",
-      record_id: `job-${id}`,
-      site_id: site,
-      code: "WO-30",
-      approval_id: id,
-    }),
+    JSON.stringify({ ...sent(id, site), notification_id: "n1" }),
     null,
   );
   return tapTarget(notificationRequest(shown, "w1", false).content.data);
+}
+/**
+ * The same from an iPhone, where the extension writes the record under `body`.
+ * Swift doesn't run here: these are the keys approval-push-1523.test.ts reads
+ * in its source.
+ */
+function iphonePushOf(id: string, approval: boolean, site = MAPLE.id) {
+  const words = sent(id, site);
+  return tapTarget({
+    hum_wake: "w1",
+    hum_scope: "scope",
+    body: {
+      [TAP_DATA_KEYS.table]: words.record_table,
+      [TAP_DATA_KEYS.id]: words.record_id,
+      [TAP_DATA_KEYS.site]: site,
+      [TAP_DATA_KEYS.code]: words.code,
+      ...(approval && { [TAP_DATA_KEYS.approval]: id }),
+    },
+  });
+}
+/** A tap that a fetched wake of this kind leads to. */
+function wokenOf(id: string, kind: string) {
+  const { title, body, ...record } = sent(id, MAPLE.id);
+  const shown = decide({ wakeId: "w1", sealed: null }, null, {
+    wake_id: "w1",
+    text: { title, body },
+    notification: { ...record, id: "n1", kind },
+  });
+  return tapTarget({
+    body: notificationRequest(shown, "w1", false).content.data,
+  });
 }
 
 function phone(t: TestContext, start: Partial<Now> = {}) {
@@ -208,6 +242,12 @@ function phone(t: TestContext, start: Partial<Now> = {}) {
   const nav: { at: { siteId: string; id: string } | null } = { at: null };
   let refreshed = 0;
   let ready = true;
+  /** The sites Hum last said they have. */
+  let sites = [MAPLE, CEDAR];
+  let pressed: TapTarget | null = null;
+  let clear: TapTarget | null = null;
+  const asks: { leave: () => void; stay: () => void }[] = [];
+  let landed: ReturnType<typeof tapPlan>["open"] | "top" = null;
   // As SignedIn has it: what changes an approval makes Hum count again.
   const refreshOrders = () => {
     refreshed += 1;
@@ -239,6 +279,8 @@ function phone(t: TestContext, start: Partial<Now> = {}) {
         stores.push(store);
         return store;
       },
+      showDiscardSheet: (_: string, leave: () => void, stay: () => void) =>
+        void asks.push({ leave, stay }),
       useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
       AppState: {
         currentState: "active",
@@ -250,9 +292,11 @@ function phone(t: TestContext, start: Partial<Now> = {}) {
       "inbox/useFeedOpening.ts",
       "approvals/useApprovals.ts",
       "approvals/useTappedApproval.ts",
+      "shell/window-leave.ts",
     ],
   );
   t.after(() => mounted.unmount());
+  const noWindow = { current: null };
   const draw = () =>
     mounted.show((named) => ({
       children: h(() => {
@@ -270,6 +314,16 @@ function phone(t: TestContext, start: Partial<Now> = {}) {
           wholeSites,
         });
         got.phone = approvals;
+        // As ApprovalScreen and PhoneShell have it: words not sent are a form.
+        (named("useLeaveForm") as (lost: boolean, words: null) => void)(
+          !!approvals?.store.state().reason,
+          null,
+        );
+        clear = (
+          named("useTapInTheClear") as typeof useTapInTheClear<TapTarget>
+        )(pressed, noWindow, () => {
+          pressed = null;
+        });
         const atInbox = nav.at?.siteId !== now.siteId;
         got.tapped = (named("useTappedApproval") as typeof useTappedApproval)({
           store: ready ? approvals?.store : undefined,
@@ -320,6 +374,26 @@ function phone(t: TestContext, start: Partial<Now> = {}) {
     await settle();
   };
   const store = () => stores.at(-1) ?? assert.fail("no store");
+  async function opens(tap: TapTarget) {
+    const plan = () =>
+      tapPlan(tap, {
+        siteId: now.siteId,
+        sites,
+        rows: [],
+        onPhone: () => true,
+      });
+    const { switchSite } = plan();
+    if (switchSite)
+      await show({ siteId: switchSite === MAPLE.code ? MAPLE.id : CEDAR.id });
+    pressed = null;
+    if (nav.at) store().open(null);
+    nav.at = null;
+    const { open, scrollToTop } = plan();
+    landed = scrollToTop ? "top" : open;
+    got.tapped?.(open?.kind === "approval" ? open.id : null);
+    if (scrollToTop) got.opened?.();
+    await show();
+  }
   return {
     hum,
     show,
@@ -332,24 +406,29 @@ function phone(t: TestContext, start: Partial<Now> = {}) {
     ready(now: boolean) {
       ready = now;
     },
-    /** Presses it: another site opens first, as the shell does. */
+    /** Access given or ended, as the next session answer says it. */
+    sites(now: typeof sites) {
+      sites = now;
+    },
+    asks,
+    landed: () => landed,
+    /** Presses it: a form is asked about, another site opens, as in the shell. */
     async press(tap: TapTarget) {
-      const plan = () =>
-        tapPlan(tap, {
-          siteId: now.siteId,
-          sites: [MAPLE, CEDAR],
-          rows: [],
-          onPhone: () => true,
-        });
-      const { switchSite } = plan();
-      if (switchSite)
-        await show({ siteId: switchSite === MAPLE.code ? MAPLE.id : CEDAR.id });
-      if (nav.at) store().open(null);
-      nav.at = null;
-      const { open } = plan();
-      assert.ok(open?.kind === "approval");
-      got.tapped?.(open.id);
-      await show();
+      landed = null;
+      pressed = tap;
+      draw();
+      draw();
+      if (clear !== tap) return;
+      await opens(tap);
+    },
+    /** What the person answers about the words they would lose. */
+    async answer(choice: "leave" | "stay") {
+      const tap = pressed;
+      asks.shift()?.[choice]();
+      draw();
+      draw();
+      if (choice === "leave" && tap && clear === tap) await opens(tap);
+      else await show();
     },
     /** From the list, as its row does. */
     async pick(id: string) {
@@ -704,4 +783,256 @@ test("a push for an approval answered or ended meanwhile says so, with no brief 
       assert.deepEqual(openings(asked), ["a"]);
       assert.ok(!asked.some(({ path }) => path.endsWith("/brief")));
     });
+});
+
+test("an iPhone's tap opens the approval that waits, and the work order for any other push", async (t) => {
+  for (const [from, tap] of [
+    ["sealed", iphonePushOf("a", true)],
+    ["fetched", wokenOf("a", "approval_waiting")],
+  ] as const)
+    await t.test(from, async (t) => {
+      const p = phone(t);
+      await p.show();
+      p.asked();
+      await p.press(tap);
+      assert.deepEqual(p.nav.at, { siteId: MAPLE.id, id: "a" });
+      assert.deepEqual(listed(p.store().state()), ["WO-1"]);
+      words(p.page(), "Brief");
+      assert.deepEqual(openings(p.asked()), ["a"]);
+    });
+  for (const [from, tap] of [
+    ["sealed", iphonePushOf("a", false)],
+    ["decided", wokenOf("a", "approval_approved")],
+    ["rejected", wokenOf("a", "approval_rejected")],
+    ["assigned", wokenOf("a", "assigned")],
+  ] as const)
+    await t.test(`other, ${from}`, async (t) => {
+      const p = phone(t);
+      await p.show();
+      p.asked();
+      await p.press(tap);
+      const landed = p.landed();
+      assert.ok(landed && landed !== "top" && landed.kind === "open");
+      assert.deepEqual([landed.table, landed.id], ["work_order", "job-a"]);
+      assert.equal(p.store().state().id, null);
+      assert.deepEqual(openings(p.asked()), []);
+    });
+});
+
+/** No approval was read, nor shown, nor counted as opened. */
+function nothingOf(p: Phone) {
+  const asked = p.asked().map(({ path }) => path);
+  assert.deepEqual(
+    asked.filter((path) => /approvals\/\w+(\/|$)/.test(path)),
+    [],
+  );
+  assert.equal(p.nav.at, null);
+  assert.equal(p.store().state().id, null);
+  assert.equal(p.store().state().item, null);
+  assert.equal(p.store().state().evidence, null);
+  return asked;
+}
+
+test("a push for a site that isn't known to be theirs opens the top of the Inbox, and nothing of the approval", async (t) => {
+  for (const site of ["site-9", null, undefined, " ", CEDAR.id])
+    for (const online of [true, false])
+      await t.test(`${site}, ${online ? "online" : "offline"}`, async (t) => {
+        const p = phone(t);
+        await p.show();
+        // This phone still holds it, from when it was theirs to read.
+        await p.pick("a");
+        p.store().open(null);
+        p.nav.at = null;
+        p.sites([MAPLE]);
+        await p.show({ online });
+        p.asked();
+        await p.press(pushOf("a", site));
+        assert.equal(p.landed(), "top");
+        const asked = nothingOf(p);
+        assert.equal(
+          asked.filter((path) => path.includes("opened=1")).length,
+          online ? 1 : 0,
+          "the feed is what they opened",
+        );
+      });
+});
+
+test("a tap still waiting for its site's approvals is dropped once the site goes, or another push takes over", async (t) => {
+  for (const by of ["access ended", "going elsewhere", "a push to the top"])
+    await t.test(by, async (t) => {
+      const p = phone(t);
+      p.ready(false);
+      await p.show();
+      p.asked();
+      await p.press(pushOf("a"));
+      if (by === "access ended") {
+        p.sites([CEDAR]);
+        await p.show({ siteId: CEDAR.id });
+        // Given back later, with approvals ready this time.
+        p.sites([MAPLE, CEDAR]);
+        await p.show({ siteId: MAPLE.id });
+      } else if (by === "going elsewhere") {
+        p.nav.at = { siteId: MAPLE.id, id: "b" };
+        await p.show();
+        p.nav.at = null;
+        await p.show();
+      } else await p.press(pushOf("a", "site-9"));
+      p.ready(true);
+      await p.show();
+      nothingOf(p);
+    });
+});
+
+test("a pushed approval asks before it takes a half-written rejection's place", async (t) => {
+  for (const next of [pushOf("b"), pushOf("c", CEDAR.id), pushOf("a", null)])
+    await t.test(
+      `${next.kind === "record" && `${next.approvalId} at ${next.siteId}`}`,
+      async (t) => {
+        const p = phone(t);
+        await p.show();
+        await p.pick("a");
+        const typed = "Check the seal first";
+        p.store().draft("a", typed);
+        await p.show();
+        const first = p.store();
+        p.asked();
+        await p.press(next);
+        assert.equal(p.asks.length, 1);
+        assert.equal(p.landed(), null, "nothing opens while it asks");
+        await p.answer("stay");
+        assert.equal(p.store(), first);
+        assert.equal(first.state().item?.approval_id, "a");
+        assert.equal(first.state().reason, typed);
+        assert.deepEqual(p.nav.at, { siteId: MAPLE.id, id: "a" });
+        words(p.page(), typed);
+        assert.deepEqual(openings(p.asked()), []);
+
+        await p.press(next);
+        await p.answer("leave");
+        assert.ok(p.landed());
+        assert.equal(p.store().state().reason, "");
+        assert.ok(!JSON.stringify(p.store().state()).includes(typed));
+      },
+    );
+});
+
+test("across a role change only their own words stay, and only on that approval", async (t) => {
+  for (const online of [true, false])
+    await t.test(online ? "online" : "offline", async (t) => {
+      const p = phone(t, { held: ["Manager"] });
+      p.synced(2, false);
+      await p.show();
+      await p.pick("a");
+      const typed = "Check the seal first";
+      p.store().draft("a", typed);
+      await p.show({ online });
+      p.hum.hold = (path) => /approvals/.test(path);
+      p.hum.evidence = (id) => evidence(id, { similar: [unlaboured(1)] });
+      p.hum.brief = () => off;
+      await p.show({ held: ["Supervisor"] });
+      const { item, evidence: seen, queue: rows, reason } = p.store().state();
+      assert.deepEqual([item, seen, rows, reason], [null, null, null, typed]);
+      assert.deepEqual(
+        read(p.page()).filter((line) => line !== typed),
+        [
+          "This approval is no longer available.",
+          "What you typed",
+          "[Copy what I typed]",
+        ],
+      );
+      await p.release();
+      await p.release();
+      assert.equal(p.store().state().reason, typed);
+      assert.doesNotMatch(p.held(), priced);
+      if (online) assert.equal(p.store().state().item?.approval_id, "a");
+      const store = p.store();
+      store.open("b");
+      assert.equal(store.state().reason, "", "another approval");
+      store.open("a");
+      store.draft("a", typed);
+      await p.show({ siteId: CEDAR.id });
+      assert.equal(p.store().state().reason, "", "another site");
+      await p.show({ siteId: MAPLE.id, token: "other", personId: "you" });
+      p.store().open("a");
+      assert.equal(p.store().state().reason, "", "another account");
+    });
+});
+
+test("labour that closes as they type leaves the words and the approval", async (t) => {
+  for (const online of [true, false])
+    await t.test(online ? "online" : "offline", async (t) => {
+      const p = phone(t);
+      await p.show();
+      await p.pick("a");
+      const typed = "Check the seal first";
+      p.store().draft("a", typed);
+      await p.show({ online });
+      assert.match(p.held(), priced);
+      p.hum.evidence = (id) => evidence(id, { similar: [unlaboured(1)] });
+      p.hum.brief = () => off;
+      p.synced(2, false);
+      await p.show();
+      assert.equal(p.store().state().reason, typed);
+      assert.equal(p.store().state().item?.approval_id, "a");
+      words(p.page(), typed);
+      assert.doesNotMatch(p.held(), priced);
+      assert.ok(!read(p.page()).some((line) => priced.test(line)));
+    });
+});
+
+test("a role or labour lost while a tap waits, or its approval loads, leaves nothing of before", async (t) => {
+  // A Technician can still be named an approver, so Hum is asked and refuses.
+  for (const lost of [
+    "role",
+    "their name",
+    "labour by role",
+    "labour at the site",
+  ])
+    for (const when of ["waiting", "loading"])
+      for (const online of [true, false])
+        await t.test(
+          `${lost}, ${when}, ${online ? "online" : "offline"}`,
+          async (t) => {
+            const p = phone(t, {
+              held: [lost === "labour by role" ? "Manager" : "Supervisor"],
+            });
+            if (lost === "labour by role") p.synced(2, false);
+            await p.show();
+            await p.pick("a");
+            assert.match(p.held(), priced);
+            p.store().open(null);
+            p.nav.at = null;
+            p.ready(when !== "waiting");
+            await p.show();
+            p.hum.hold = (path) => path.endsWith("/a");
+            p.asked();
+            await p.press(pushOf("a"));
+            if (!online) await p.show({ online });
+            p.hum.hold = () => false;
+            const gone = lost === "role" || lost === "their name";
+            p.hum.refuses = gone;
+            p.hum.evidence = (id) => evidence(id, { similar: [unlaboured(1)] });
+            p.hum.brief = () => off;
+            if (lost === "labour at the site") p.synced(3, false);
+            await p.show({
+              held: [
+                lost === "role" ? "Viewer" : gone ? "Technician" : "Supervisor",
+              ],
+            });
+            p.ready(true);
+            await p.show();
+            await p.release();
+            const { item } = p.store().state();
+            assert.doesNotMatch(JSON.stringify(p.store().state()), priced);
+            assert.ok(!read(p.page()).some((line) => priced.test(line)));
+            assert.equal(lines(p.store().state()), null);
+            if (gone) assert.equal(item, null);
+            else if (online)
+              assert.deepEqual(listed(p.store().state()), ["WO-1"]);
+            const opened = openings(p.asked()).length;
+            assert.ok(opened <= 1);
+            if (when === "waiting" && (!online || lost === "role"))
+              assert.equal(opened, 0);
+          },
+        );
 });

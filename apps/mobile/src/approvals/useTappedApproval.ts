@@ -4,7 +4,8 @@ import type { PhoneApprovals } from "./useApprovals.ts";
 /**
  * Opens the approval a tapped push names, once the open site's store can take
  * it: on a cold start the tap comes before the site's approvals do. Someone
- * who has gone elsewhere meanwhile, or to another site, stays there.
+ * who goes elsewhere meanwhile, or to another site, drops the tap: it never
+ * opens once they are back.
  */
 export function useTappedApproval({
   store,
@@ -22,11 +23,13 @@ export function useTappedApproval({
     null,
   );
   useEffect(() => {
-    if (tapped === null || !store) return;
+    if (tapped === null) return;
+    const stays = tapped.siteId === siteId && atInbox;
+    if (stays && !store) return;
     setTapped(null);
-    if (tapped.siteId !== siteId || !atInbox) return;
+    if (!stays || !store) return;
     store.open(tapped.id);
     show(tapped.id);
-  }, [tapped, store]);
+  }, [tapped, store, siteId, atInbox]);
   return (id) => setTapped(id === null ? null : { siteId, id });
 }
