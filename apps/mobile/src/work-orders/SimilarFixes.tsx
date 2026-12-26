@@ -177,7 +177,12 @@ export function SimilarFixes({
           onRequestClose={close}
           animationType={reduceMotion ? "none" : "slide"}
         >
-          <Screen style={{ flex: 1, backgroundColor: colors.canvas }}>
+          <Screen
+            style={{ flex: 1, backgroundColor: colors.canvas }}
+            // On iOS the earlier record doesn't hide what it covers.
+            accessibilityElementsHidden={!!nested}
+            importantForAccessibility={nested ? "no-hide-descendants" : "auto"}
+          >
             <SheetHeader
               style={{ paddingHorizontal: screenMargin }}
               fullScreen

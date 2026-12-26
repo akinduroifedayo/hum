@@ -395,6 +395,31 @@ it("opens the earlier record inside the task but outside the screen that consume
   assert.doesNotMatch(path, /\/InsetScreen/);
 });
 
+it("hides the list from screen readers only while an earlier record covers it", async () => {
+  const draw = screen();
+  const f = fix(job(1));
+  const props = {
+    reader: async () => ({ kind: "ok", value: [f] }),
+    record: (_: string, close: () => void) =>
+      h("Press", { label: "Back", onPress: close }),
+  };
+  const hidden = () => {
+    const list = draw(props).parts.find((p) => p.path.endsWith("/InsetScreen"));
+    assert.ok(list);
+    return [
+      list.props.accessibilityElementsHidden,
+      list.props.importantForAccessibility,
+    ];
+  };
+  tap(draw(props), "Similar past fixes, Looking for similar work");
+  await Promise.resolve();
+  assert.deepEqual(hidden(), [false, "auto"]);
+  tap(draw(props), model.fixText(f, "This conveyor", "UTC").label);
+  assert.deepEqual(hidden(), [true, "no-hide-descendants"]);
+  tap(draw(props), "Back");
+  assert.deepEqual(hidden(), [false, "auto"]);
+});
+
 it("draws a purchase window only on the deepest open record", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const { workForms } = await import("./form-cases-1363-work.ts");
