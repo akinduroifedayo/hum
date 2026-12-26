@@ -80,7 +80,7 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
                               WHERE m.site_id = r.site_id AND m.person_id = author.id::text
                                 AND m.deleted_at IS NULL AND m.roles && $2::text[])) AS author_builds,
             r.state, r.hum_reason, r.state_at, by.name AS state_by_name, r.switch_id,
-            r.install_id = (SELECT id FROM sync_epoch) AS set_here, r.previewed
+            r.state_seq > (SELECT base_seq FROM sync_epoch) AS set_here, r.previewed
      FROM automation_rule r
      JOIN person author ON author.id = r.author_id
      LEFT JOIN person by ON by.id = r.state_by
@@ -308,13 +308,12 @@ async function addedAs(
   );
 }
 
-/** This install, and the database's time. */
-async function hereAndNow(db: Db): Promise<{ install: string; at: Date }> {
-  const { rows } = await db.query<{ install: string; at: Date }>(
-    "SELECT id AS install, clock_timestamp() AS at FROM sync_epoch",
+/** A new number for `state_seq`, above this install's `base_seq`, and the database's time. */
+async function hereAndNow(db: Db): Promise<{ seq: string; at: Date }> {
+  const { rows } = await db.query<{ seq: string; at: Date }>(
+    "SELECT nextval('hum_sync_seq') AS seq, clock_timestamp() AS at",
   );
-  if (!rows[0]) throw new Error("sync_epoch is empty; run the migrations");
-  return rows[0];
+  return rows[0] as { seq: string; at: Date };
 }
 
 const jsonColumns = (values: Partial<AutomationRuleInput>) =>
@@ -459,14 +458,14 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
               : ID_REFUSED;
           const refused = await refusedField(tx.client, site, read.rule);
           if (refused) return refused;
-          const { install } = await hereAndNow(tx.client);
+          const { seq } = await hereAndNow(tx.client);
           await createRecord<RecordFields>(tx, "automation_rule", {
             ...jsonColumns(read.rule),
             id,
             site_id: site,
             position: rules.length + 1,
             author_id: actor,
-            install_id: install,
+            state_seq: seq,
           });
           return undefined;
         });
@@ -539,14 +538,14 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         const key = previewKey(rule.site_id, rule);
         if (needsPreview(rule) && sent !== key)
           return { error: "preview_needed" };
-        const { install, at } = await hereAndNow(tx.client);
+        const { seq, at } = await hereAndNow(tx.client);
         await updateRecord(tx, "automation_rule", id, {
           state: "on",
           hum_reason: null,
           state_at: at,
           state_by: actor,
           switch_id: randomUUID(),
-          install_id: install,
+          state_seq: seq,
           previewed: key,
           // Rule 5, also when that author may build again since.
           ...(rule.author_builds && rule.hum_reason !== "author_gone"

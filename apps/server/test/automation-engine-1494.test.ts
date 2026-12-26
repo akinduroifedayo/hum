@@ -432,9 +432,7 @@ test("only a rule that is on, set here, by an author who may still build runs", 
   await steps.pause(planner, at.site, await on("Paused"));
   for (const hum_reason of ["too_many_runs", "author_gone"])
     await edit("automation_rule", await on(hum_reason), { ...hum, hum_reason });
-  await edit("automation_rule", await on("Restored"), {
-    install_id: randomUUID(),
-  });
+  await edit("automation_rule", await on("Restored"), { state_seq: 0 });
   await on("Demoted", demoted.person);
   await on("Left", left.person);
   await edit("site_member", demoted.membership, { roles: ["Technician"] });

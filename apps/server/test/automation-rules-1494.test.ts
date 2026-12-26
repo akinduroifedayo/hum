@@ -526,7 +526,6 @@ test("switching on needs a preview of the conditions as they are now", async () 
 test("the six states are stored, listed and switched on by their own rules", async () => {
   const at = await plant();
   const admin = (await member(at.site, "Admin")).person;
-  const old = randomUUID();
   const hum = { state: "paused_by_hum", state_by: null, state_at: new Date() };
   const cases = [
     ["new", {}],
@@ -534,7 +533,7 @@ test("the six states are stored, listed and switched on by their own rules", asy
     ["paused", { state: "paused" }],
     ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }],
     ["author_gone", { ...hum, hum_reason: "author_gone" }],
-    ["restored", { install_id: old }],
+    ["restored", { state_seq: 0 }],
   ] as const;
   const ids: string[] = [];
   for (const [name, values] of cases) {
@@ -722,7 +721,7 @@ test("switching on refuses a rule that changed after the person saw it, and a ne
     ["paused", { state: "paused" }],
     ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }],
     ["author_gone", { ...hum, hum_reason: "author_gone" }],
-    ["restored", { install_id: randomUUID() }],
+    ["restored", { state_seq: 0 }],
   ] as const)
     for (const change of changes) {
       const id = await add(at.site, { name });
@@ -781,12 +780,12 @@ test("whoever resumes a rule paused for its author's sake writes it from then on
   for (const [name, values, by, writes] of [
     ["paused", { state: "paused" }, manager, author],
     ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }, manager, author],
-    ["restored", { install_id: randomUUID() }, admin, author],
+    ["restored", { state_seq: 0 }, admin, author],
     // Its author may build rules again.
     ["author_gone", { ...hum, hum_reason: "author_gone" }, manager, manager],
     [
       "author_gone, restored",
-      { ...hum, hum_reason: "author_gone", install_id: randomUUID() },
+      { ...hum, hum_reason: "author_gone", state_seq: 0 },
       admin,
       admin,
     ],

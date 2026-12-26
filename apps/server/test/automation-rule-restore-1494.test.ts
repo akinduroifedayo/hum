@@ -1,0 +1,416 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { createRecord, migrate, migrationsDir, withActor } from "@hum/db";
+import { freshDatabase } from "@hum/db/testing";
+import type { AutomationRuleInput, Role } from "@hum/session";
+import type { Pool } from "pg";
+import { createAutomationRulesService } from "../src/automation-rules.ts";
+import { writePackage } from "../src/full-export-build.ts";
+import { dispatchEvents } from "../src/notifications.ts";
+import { insertWorkOrder } from "../src/work-orders.ts";
+import { automationSteps } from "./automation-steps.ts";
+import { unpack } from "./full-export-package.ts";
+import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+
+/** Automation rules through a full export and a restore (#1494, Import, export and restore rules 29 and 31). */
+
+type Package = ReturnType<typeof unpack>;
+type Steps = Awaited<ReturnType<typeof automationSteps>>;
+
+const STATES = ["New", "On", "Paused", "Too many runs", "Author gone"] as const;
+
+let h: SyncHarness;
+let source: Package;
+let identity: string;
+let site: string;
+let hall: string;
+let planner: string;
+let manager: string;
+let admin: string;
+let tech: string;
+const ids = new Map<string, string>();
+const opened: { close: () => Promise<void> }[] = [];
+const unpacked: Package[] = [];
+
+const as = <T>(pool: Pool, fn: Parameters<typeof withActor<T>>[2]) =>
+  withActor(pool, planner, fn);
+const raise = async (pool: Pool, title: string) =>
+  (
+    await as(pool, (tx) =>
+      insertWorkOrder(tx, planner, site, {
+        asset_id: null,
+        location_id: hall,
+        title,
+        work_type: "breakdown",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: null,
+        urgency: "normal",
+      }),
+    )
+  ).id;
+const eventOf = async (pool: Pool, record: string) => {
+  const { rows } = await pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'work_order_created'",
+    [record],
+  );
+  return rows[0]?.id ?? assert.fail("no event");
+};
+const runs = async (pool: Pool) =>
+  (
+    await pool.query<{ rule: string; event: string }>(
+      "SELECT rule_id AS rule, event_id AS event FROM automation_rule_run",
+    )
+  ).rows;
+const identityOf = async (pool: Pool) =>
+  (await pool.query<{ id: string }>("SELECT id FROM sync_epoch")).rows[0]
+    ?.id as string;
+
+/** A real package of everything in `pool`, unzipped. */
+async function exported(pool: Pool): Promise<Package> {
+  const db = await pool.connect();
+  const chunks: Uint8Array[] = [];
+  try {
+    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await writePackage(
+      {
+        db,
+        snapshotAt: new Date(),
+        madeBy: admin,
+        humVersion: "0.0.0",
+        async progress() {},
+      },
+      new WritableStream({ write: (chunk) => void chunks.push(chunk) }),
+    );
+  } finally {
+    await db.query("ROLLBACK");
+    db.release();
+  }
+  const made = unpack(Buffer.concat(chunks));
+  unpacked.push(made);
+  return made;
+}
+
+/** The files of `made` that hold `id`: with dashes or without, in any letter case. */
+const holding = (made: Package, id: string) =>
+  made.paths.filter((name) =>
+    made
+      .read(name)
+      .toString("latin1")
+      .toLowerCase()
+      .replaceAll("-", "")
+      .includes(id.replaceAll("-", "").toLowerCase()),
+  );
+
+/**
+ * Loads a package in the order the restore (#1487) does, in one transaction:
+ * every row as it is with ordinary triggers off, the sequences past the rows,
+ * then a new identity.
+ */
+async function restored(made: Package, readerFirst = false) {
+  const db = await freshDatabase();
+  opened.push(db);
+  if (readerFirst)
+    await db.pool.query("SELECT hum_add_event_reader('automation_rules')");
+  const client = await db.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    for (const table of Object.keys(made.about.records)) {
+      const { rows } = await client.query<{ names: string }>(
+        `SELECT string_agg(quote_ident(attname), ', ') AS names FROM pg_attribute
+         WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped
+           AND attgenerated = ''`,
+        [table],
+      );
+      await client.query(
+        `INSERT INTO "${table}" (${rows[0]?.names}) OVERRIDING SYSTEM VALUE
+         SELECT ${rows[0]?.names} FROM json_populate_recordset(NULL::"${table}", $1)`,
+        [`[${made.lines(table).join(",")}]`],
+      );
+    }
+    const { rows: stamped } = await client.query<{ name: string }>(
+      `SELECT table_name AS name FROM information_schema.columns
+       WHERE table_schema = 'public' AND column_name = 'sync_seq'`,
+    );
+    const highest = stamped.map(
+      ({ name }) => `SELECT max(sync_seq) AS n FROM "${name}"`,
+    );
+    await client.query(
+      `SELECT setval('hum_sync_seq', (SELECT max(n) + 1 FROM (${highest.join(" UNION ALL ")}) x), false),
+              setval(pg_get_serial_sequence('audit_entry', 'id'),
+                     (SELECT max(id) + 1 FROM audit_entry), false)`,
+    );
+    await client.query("SET LOCAL session_replication_role = origin");
+    await client.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+  return db;
+}
+
+const statesIn = async (pool: Pool) =>
+  (await rulesIn(pool)).map((rule) => [rule.name, rule.state.kind]);
+const rulesIn = async (pool: Pool) => {
+  const view = await createAutomationRulesService({ pool }).list(planner, site);
+  return "error" in view ? assert.fail(view.error) : view.rules;
+};
+
+before(async () => {
+  h = await startSyncHarness();
+  identity = await identityOf(h.pool);
+  const add = async (name: string, ...roles: Role[]) => {
+    const person = await h.person(name);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person,
+        roles,
+      }),
+    );
+    return person;
+  };
+  site = (await h.createSite("Example Mill", [])).id;
+  planner = await add("Sample Planner", "Planner");
+  manager = await add("Sample Manager", "Manager");
+  admin = await add("Sample Admin", "Admin");
+  tech = await add("Sample Technician", "Technician");
+
+  hall = await as(h.pool, async (tx) => {
+    const made = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Hall",
+    });
+    return made.id;
+  });
+
+  const steps = await automationSteps(h.appPool, h.pool);
+  for (const name of STATES) {
+    const rule: AutomationRuleInput = {
+      name,
+      event: "work_order_created",
+      conditions: [{ kind: "work_type", value: "breakdown" }],
+      actions: [{ kind: "notify", people: [tech], roles: [], crews: [] }],
+    };
+    ids.set(
+      name,
+      name === "New"
+        ? await steps.add(planner, site, rule)
+        : await steps.addOn(planner, site, rule),
+    );
+  }
+  await steps.deliver([
+    await eventOf(h.pool, await raise(h.appPool, "Belt torn")),
+  ]);
+  await steps.pause(planner, site, ids.get("Paused") as string);
+  for (const [name, hum_reason] of [
+    ["Too many runs", "too_many_runs"],
+    ["Author gone", "author_gone"],
+  ])
+    await withActor(h.appPool, "system:automation", (tx) =>
+      tx.client.query(
+        `UPDATE automation_rule SET state = 'paused_by_hum', state_by = NULL,
+           hum_reason = $2, state_at = now() WHERE id = $1`,
+        [ids.get(name as string), hum_reason],
+      ),
+    );
+  // Waits for the engine when the package is made.
+  await raise(h.appPool, "Seal leaks");
+  source = await exported(h.pool);
+});
+after(async () => {
+  for (const made of unpacked) made.remove();
+  for (const db of opened) await db.close();
+  await h?.close();
+});
+
+test("a package holds every rule, run and event whole, and nowhere the identity of the install that made it", async () => {
+  assert.deepEqual(
+    source
+      .records("automation_rule")
+      .map((r) => [r.name, r.state])
+      .sort(),
+    [
+      ["Author gone", "paused_by_hum"],
+      ["New", "new"],
+      ["On", "on"],
+      ["Paused", "paused"],
+      ["Too many runs", "paused_by_hum"],
+    ],
+  );
+  assert.equal(source.records("automation_rule_run").length, 4);
+  const on = source.records("automation_rule").find((r) => r.name === "On");
+  assert.ok(on.switch_id && on.previewed && Number(on.state_seq) > 0);
+  const events = source
+    .records("hum_event")
+    .filter((e) => e.kind === "work_order_created");
+  assert.deepEqual(events.map((e) => e.rules_on.length).sort(), [1, 4]);
+  for (const event of events) {
+    assert.ok(event.rules_on.includes(on.switch_id));
+    assert.equal(event.facts.record.work_type, "breakdown");
+  }
+  const entries = source
+    .records("audit_entry")
+    .filter((e) => e.table_name === "automation_rule");
+  assert.ok(entries.length >= 12);
+  assert.ok(entries.every((e) => "state_seq" in e.after_value));
+
+  assert.ok(holding(source, on.switch_id).length >= 3, "the search finds ids");
+  assert.equal(await identityOf(h.pool), identity);
+  assert.deepEqual(holding(source, identity), []);
+});
+
+test("after a restore every rule is off, only an Admin switches one on, and it runs for later events alone", async () => {
+  for (const readerFirst of [false, true]) {
+    const db = await restored(source, readerFirst);
+    const off = STATES.map((name) => [name, "restored"]);
+    assert.deepEqual(await statesIn(db.appPool), off);
+    assert.deepEqual(
+      (
+        await db.pool.query("SELECT state FROM automation_rule ORDER BY name")
+      ).rows.map((r) => r.state),
+      ["paused_by_hum", "new", "on", "paused", "paused_by_hum"],
+      "the row keeps what it said",
+    );
+    const waiting = await db.pool.query("SELECT 1 FROM hum_event_read");
+    assert.equal(waiting.rowCount, 0, "no restored event waits for a reader");
+
+    const before = await runs(db.pool);
+    const steps: Steps = await automationSteps(db.appPool, db.pool);
+    const on = ids.get("On") as string;
+    const { rows: old } = await db.pool.query<{ id: string }>(
+      "SELECT id FROM hum_event ORDER BY created_at",
+    );
+    // Even one handed over by hand runs nothing.
+    await db.pool.query(
+      `INSERT INTO hum_event_read (event_id, reader, ready_at)
+       SELECT id, 'automation_rules', now() FROM hum_event`,
+    );
+    await steps.deliver(old.map((e) => e.id));
+
+    for (const id of ids.values())
+      await steps.edit(planner, site, id, { name: `Edited ${id.slice(0, 8)}` });
+    await steps.edit(manager, site, on, { name: "On", conditions: [] });
+    await steps.reorder(planner, site, [...ids.values()].reverse());
+    assert.ok(
+      (await rulesIn(db.appPool)).every((r) => r.state.kind === "restored"),
+    );
+    const early = await eventOf(db.pool, await raise(db.appPool, "Early"));
+    await steps.deliver([early]);
+    assert.deepEqual(await runs(db.pool), before);
+
+    const rules = createAutomationRulesService({ pool: db.appPool });
+    const rule = (await rulesIn(db.appPool)).find((r) => r.id === on);
+    assert.ok(rule);
+    const preview = await rules.preview(planner, site, rule);
+    assert.ok("key" in preview);
+    const asked = { version: rule.version, preview_key: preview.key };
+    for (const by of [planner, manager])
+      assert.deepEqual(await rules.switchOn(by, site, on, asked), {
+        error: "admin_only",
+      });
+    assert.deepEqual(
+      await rules.switchOn(admin, site, on, { version: rule.version }),
+      { error: "preview_needed" },
+    );
+    await steps.switchOn(admin, site, on);
+    assert.deepEqual(
+      (await rulesIn(db.appPool))
+        .filter((r) => r.state.kind !== "restored")
+        .map((r) => [r.id, r.state.kind]),
+      [[on, "on"]],
+    );
+    const late = await eventOf(db.pool, await raise(db.appPool, "Late"));
+    await steps.deliver([...old.map((e) => e.id), early, late]);
+    assert.deepEqual(
+      (await runs(db.pool)).filter(
+        (run) => !before.some((b) => b.event === run.event),
+      ),
+      [{ rule: on, event: late }],
+    );
+    await dispatchEvents(db.appPool);
+    const told = await db.pool.query(
+      `SELECT DISTINCT person_id FROM notification_item
+       WHERE event_id IN (SELECT id FROM hum_event WHERE caused_by_rule = $1)`,
+      [on],
+    );
+    assert.deepEqual(told.rows, [{ person_id: tech }]);
+
+    const again = await exported(db.pool);
+    assert.deepEqual(holding(again, await identityOf(db.pool)), []);
+    const third = await restored(again);
+    assert.ok(
+      (await rulesIn(third.appPool)).every((r) => r.state.kind === "restored"),
+    );
+  }
+});
+
+test("a rule from before its state had a number is off", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-0193-"));
+  try {
+    for (const file of fs.readdirSync(migrationsDir))
+      if (file < "0193")
+        fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+    const db = await freshDatabase(dir);
+    opened.push(db);
+    const { at, person } = await withActor(
+      db.pool,
+      "system:sample",
+      async (tx) => {
+        const { id: organisation_id } = await createRecord(tx, "organisation", {
+          name: "Example Foods",
+        });
+        const person = (
+          await createRecord(tx, "person", {
+            organisation_id,
+            name: "Sample Admin",
+            company_role: "Admin",
+          })
+        ).id;
+        const at = (
+          await createRecord(tx, "site", {
+            organisation_id,
+            name: "Example Mill",
+            code: "P01",
+            time_zone: "UTC",
+            currency: "EUR",
+          })
+        ).id;
+        await createRecord(tx, "automation_rule", {
+          site_id: at,
+          position: 1,
+          name: "On before",
+          event: "work_order_created",
+          conditions: "[]",
+          actions:
+            '[{"kind":"notify","people":[],"roles":["Manager"],"crews":[]}]',
+          author_id: person,
+          state: "on",
+          state_at: new Date(),
+          state_by: person,
+          switch_id: randomUUID(),
+          previewed: "x",
+          install_id: await identityOf(db.pool),
+        });
+        return { at, person };
+      },
+    );
+    await migrate(db.pool);
+    const view = await createAutomationRulesService({ pool: db.appPool }).list(
+      person,
+      at,
+    );
+    assert.ok("rules" in view);
+    assert.deepEqual(
+      view.rules.map((r) => r.state),
+      [{ kind: "restored" }],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
+});
