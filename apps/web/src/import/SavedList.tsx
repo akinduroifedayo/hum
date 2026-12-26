@@ -1,14 +1,17 @@
 import { t } from "@hum/i18n/web";
 import type { SavedMatches } from "@hum/session";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { statesCopy } from "../states-copy.ts";
 
 export function SavedList({
   sets,
   when,
+  online,
   edit,
 }: {
   sets: SavedMatches[];
   when: (iso: string) => string;
+  online: boolean;
   edit: (id: string, name: string | null) => Promise<string | null>;
 }) {
   const [draft, setDraft] = useState<{
@@ -17,13 +20,28 @@ export function SavedList({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const button = useId();
+  const opener = useRef<string | null>(null);
+  const editing = draft && `${button}${draft.id}${draft.name === null}`;
+  useEffect(() => {
+    if (editing) {
+      opener.current = editing;
+      form.current?.querySelector<HTMLElement>("input, button")?.focus();
+    } else if (opener.current) {
+      const back = document.getElementById(opener.current) ?? title.current;
+      opener.current = null;
+      back?.focus();
+    }
+  }, [editing]);
   if (!sets.length) return null;
   return (
     <section className="form-panel">
-      <h2>
+      <h2 ref={title} tabIndex={-1}>
         {t("web.import.matches")}, {sets.length}
       </h2>
-      <ul className="import-past">
+      <ul className="import-past import-sets">
         {sets.map((set) => (
           <li key={set.id}>
             <strong>{set.name}</strong>
@@ -35,6 +53,7 @@ export function SavedList({
             </span>
             {draft?.id === set.id ? (
               <form
+                ref={form}
                 onSubmit={async (event) => {
                   event.preventDefault();
                   setBusy(true);
@@ -59,14 +78,15 @@ export function SavedList({
                   />
                 )}
                 {error ? (
-                  <p role="alert">
+                  <p className="hum-field-error" role="alert">
                     {t(
                       error === "matches_taken"
                         ? "web.import.nameTaken"
-                        : "web.import.checkFailed",
+                        : "web.import.setFailed",
                     )}
                   </p>
                 ) : null}
+                {online ? null : <p>{statesCopy.noConnection}</p>}
                 <div className="import-actions">
                   <button
                     className="hum-btn hum-btn--secondary"
@@ -79,7 +99,7 @@ export function SavedList({
                   <button
                     type="submit"
                     className="hum-btn hum-btn--primary"
-                    disabled={busy || draft.name?.trim() === ""}
+                    disabled={!online || busy || draft.name?.trim() === ""}
                   >
                     {t(
                       draft.name === null
@@ -95,6 +115,7 @@ export function SavedList({
                   <button
                     type="button"
                     key={String(name === null)}
+                    id={`${button}${set.id}${name === null}`}
                     className="ai-text-button"
                     disabled={busy}
                     onClick={() => {

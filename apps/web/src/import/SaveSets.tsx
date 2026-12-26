@@ -74,7 +74,9 @@ export function SaveSets({
                   </label>
                 )}
                 {taken === name ? (
-                  <p role="alert">{t("web.import.nameTaken")}</p>
+                  <p className="hum-field-error" role="alert">
+                    {t("web.import.nameTaken")}
+                  </p>
                 ) : null}
               </fieldset>
             );

@@ -977,6 +977,7 @@ describe("saved layout review", () => {
     t.after(unmountAll);
     const { ValueQuestion } = await import("../src/import/ValueQuestion.tsx");
     const areas: ImportTable = {
+      header_row: 1,
       headers: ["ID", "Area"],
       rows: [
         { row: 2, cells: ["X1", "Coil Bay"] },
@@ -1005,6 +1006,28 @@ describe("saved layout review", () => {
       shown([{ column: 1, matches: [{ from: "Coil Bay", to: "Coil Bay" }] }]),
       ["No match", "No match"],
     );
+  });
+
+  it("says a failed rename didn't go through, and waits for the connection", async (t) => {
+    t.after(unmountAll);
+    const { SavedList } = await import("../src/import/SavedList.tsx");
+    const props = { sets: [set], when: () => "today", online: true };
+    const list = mount(SavedList as Drawn["type"], {
+      ...props,
+      edit: async () => "failed",
+    });
+    button(list.tree(), "Rename").props.onClick();
+    await one(list.tree(), "form").props.onSubmit({
+      preventDefault: () => undefined,
+    });
+    const alert = elements(list.tree()).find((e) => e.props.role === "alert");
+    assert.equal(
+      alert?.props.children,
+      "Hum couldn’t confirm that change. Try again.",
+    );
+    assert.equal(button(list.tree(), "Confirm").props.disabled, false);
+    list.update({ ...props, online: false });
+    assert.equal(button(list.tree(), "Confirm").props.disabled, true);
   });
 
   it("reapplies the fitting set when the column names row is chosen again", (t) => {

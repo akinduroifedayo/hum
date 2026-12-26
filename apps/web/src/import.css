@@ -15,6 +15,7 @@
 }
 .import-page h1:focus,
 .import-question h2:focus,
+.import-page .form-panel > h2:focus,
 .import-records:focus {
   outline: none;
 }
@@ -833,9 +834,65 @@
   width: 100%;
   margin-block-start: var(--space-unit);
 }
+/* The answers take the room, and a chosen one wraps before it is cut. */
+.import-answers {
+  table-layout: auto;
+}
+.import-table.import-answers th {
+  overflow-wrap: normal;
+}
+.import-table.import-answers th:nth-child(2) {
+  width: 1%;
+}
+.import-table.import-answers th:last-child {
+  width: 56%;
+}
+.import-value-target button {
+  height: auto;
+  min-height: var(--height-input);
+  padding-block: 4px;
+}
+.import-value-target button > [data-slot="field-value"] {
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+@media (pointer: coarse) {
+  .import-value-target button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 767px) {
+  .import-table.import-answers th:last-child {
+    width: 64%;
+  }
+}
+.import-ask > .state-skeleton {
+  width: 100%;
+}
+.import-source {
+  min-width: 0;
+  max-width: 100%;
+}
+.import-set {
+  min-width: 0;
+  max-width: min(100%, 360px);
+}
+.import-sets li {
+  grid-template-columns: minmax(0, 1fr);
+}
+.import-sets strong {
+  overflow-wrap: anywhere;
+}
+.import-sets .hum-input,
+.import-save .hum-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
 .import-save,
 .import-save label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-sm);
 }
 .import-save {
@@ -858,6 +915,15 @@
   gap: 6px;
   min-width: 0;
   text-align: start;
+}
+.import-grid .import-value-button > .import-file {
+  flex: none;
+  max-width: 50%;
+}
+.import-grid .import-value-button > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The Select portal can still cover the next answer while it closes. */

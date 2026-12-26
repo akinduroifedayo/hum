@@ -122,7 +122,7 @@ export function ValueQuestion({
         </button>
       </header>
       <div className="import-question-body">
-        <table className="import-table import-values">
+        <table className="import-table import-values import-answers">
           <thead>
             <tr>
               <th>{t("web.import.inFile")}</th>

@@ -9866,7 +9866,7 @@ export const web = {
     other: "Leave out the other {n} columns",
   },
   "web.import.needsName": "Match one column to Name first.",
-  "web.import.needsDecisions": "Every column needs a choice first.",
+  "web.import.needsChoices": "Every column and value needs a choice first.",
   "web.import.import.location": {
     one: "Import {n} location",
     other: "Import {n} locations",
@@ -9990,6 +9990,7 @@ export const web = {
   },
   "web.import.uses": "Uses “{name}”",
   "web.import.noMatches": "None",
+  "web.import.setFailed": "Hum couldn’t confirm that change. Try again.",
   "web.import.renameSet": "Rename",
   "web.import.deleteSet": "Delete",
   "web.import.deleteNote":

@@ -189,7 +189,9 @@ export function OpenImport({
   const work = useRef<HTMLDivElement>(null);
   const records = useRef<HTMLElement>(null);
   /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
-  const focusNext = useRef<number | "identify" | "records" | null>(null);
+  const focusNext = useRef<
+    number | "identify" | "records" | { values: number } | null
+  >(null);
 
   const mapping = requestOf(drafts);
   const toSave = (offer: SaveOffer): SaveMatches => {
@@ -251,9 +253,14 @@ export function OpenImport({
       records.current.focus({ preventScroll: true });
       return;
     }
-    const target = work.current?.querySelector<HTMLElement>(
-      `[data-column="${next}"] button`,
-    );
+    const target =
+      typeof next === "object"
+        ? work.current?.querySelector<HTMLElement>(
+            `[data-column="${next.values}"] .import-value-button`,
+          )
+        : work.current?.querySelector<HTMLElement>(
+            `[data-column="${next}"] button`,
+          );
     if (!target) return;
     focusNext.current = null;
     target.focus();
@@ -278,32 +285,34 @@ export function OpenImport({
     const fits = matchingLayouts(sets, d.table);
     if (!fits.length) return null;
     return (
-      <Select
-        aria-label={t("web.import.matches")}
-        value={d.saved === undefined ? "" : (d.saved?.id ?? "none")}
-        onChange={(event) => {
-          const next = fits.find((set) => set.id === event.target.value);
-          replace(d, applySet(d, next ?? null));
-          setActive(d.source.name);
-          setTab(drafts.length > 1 ? "whole" : "sheet");
-          setPanel(null);
-          setFilter("all");
-          setOnlyToDecide(false);
-          setChanged(false);
-        }}
-      >
-        {d.saved === undefined ? (
-          <option value="" disabled>
-            {t("web.import.whichSet")}
-          </option>
-        ) : null}
-        <option value="none">{t("web.import.noMatches")}</option>
-        {fits.map((set) => (
-          <option key={set.id} value={set.id}>
-            {t("web.import.uses", { name: set.name })}
-          </option>
-        ))}
-      </Select>
+      <div className="import-set">
+        <Select
+          aria-label={t("web.import.matches")}
+          value={d.saved === undefined ? "" : (d.saved?.id ?? "none")}
+          onChange={(event) => {
+            const next = fits.find((set) => set.id === event.target.value);
+            replace(d, applySet(d, next ?? null));
+            setActive(d.source.name);
+            setTab(drafts.length > 1 ? "whole" : "sheet");
+            setPanel(null);
+            setFilter("all");
+            setOnlyToDecide(false);
+            setChanged(false);
+          }}
+        >
+          {d.saved === undefined ? (
+            <option value="" disabled>
+              {t("web.import.whichSet")}
+            </option>
+          ) : null}
+          <option value="none">{t("web.import.noMatches")}</option>
+          {fits.map((set) => (
+            <option key={set.id} value={set.id}>
+              {t("web.import.uses", { name: set.name })}
+            </option>
+          ))}
+        </Select>
+      </div>
     );
   };
   const sourceName = draft?.source.name;
@@ -465,7 +474,7 @@ export function OpenImport({
     setPanel(null);
     focusNext.current =
       typeof panel === "number"
-        ? panel
+        ? { values: panel }
         : panel === "split" && draft.split
           ? draft.split.column
           : "identify";
@@ -513,7 +522,7 @@ export function OpenImport({
     left > 0
       ? questions.some((q) => q.values)
         ? words.decisions(left)
-        : t("web.import.needsDecisions")
+        : t("web.import.needsChoices")
       : !mapping
         ? t("web.import.needsName")
         : counts?.new === 0

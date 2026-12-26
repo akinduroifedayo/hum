@@ -362,10 +362,13 @@ export function ImportPage({
                 <SavedList
                   sets={sets}
                   when={when}
+                  online={online}
                   edit={async (id, name) => {
                     const result = await api.matches(site.id, { id, name });
-                    if (result.ok) setSets(result.value);
-                    else refuse(result.error.error);
+                    if (result.ok) {
+                      setSets(result.value);
+                      if (!result.value.length) heading.current?.focus();
+                    } else refuse(result.error.error);
                     return result.ok ? null : result.error.error;
                   }}
                 />
