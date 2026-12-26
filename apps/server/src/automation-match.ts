@@ -187,15 +187,15 @@ export async function ruleAccess(
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
-/**
- * How often a rule would have matched in the last 30 days on the site's
- * calendar (Automation rule 8), for someone who may build the site's rules.
- */
 const readingOf = ({ record }: RuleFacts): Pick<RuleMatch, "reading"> =>
   typeof record.value === "number" && typeof record.unit === "string"
     ? { reading: { value: record.value, unit: record.unit } }
     : {};
 
+/**
+ * How often a rule would have matched in the last 30 days on the site's
+ * calendar (Automation rule 8), for someone who may build the site's rules.
+ */
 export async function previewRule(
   db: Pool | PoolClient,
   personId: string,

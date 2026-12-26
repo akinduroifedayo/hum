@@ -1049,6 +1049,41 @@ test("a rule is saved only with a title, work type, urgency, limit and meter tha
   ]);
 });
 
+test("a second work order to raise is refused as a rule is added, edited and previewed", async () => {
+  const at = await plant();
+  const rules = createAutomationRulesService({ pool: h.appPool });
+  const good = overLimit(at);
+  const twice = {
+    ...good,
+    actions: [ACTION, { ...ACTION, title: "Grease the bearing" }],
+  };
+  const id = randomUUID();
+  const saved = await rules.add(planner, at.site, { id, ...good });
+  assert.ok("rules" in saved);
+  const { name: _, ...asked } = twice;
+  assert.deepEqual(
+    {
+      add: await rules.add(planner, at.site, { id: randomUUID(), ...twice }),
+      edit: await rules.edit(planner, at.site, id, {
+        version: saved.rules[0]?.version,
+        ...twice,
+      }),
+      preview: await rules.preview(planner, at.site, asked),
+    },
+    {
+      add: { error: "invalid", field: "actions" },
+      edit: { error: "invalid", field: "actions" },
+      preview: { error: "invalid", field: "actions" },
+    },
+  );
+  const listed = await rules.list(planner, at.site);
+  assert.ok("rules" in listed);
+  assert.deepEqual(
+    listed.rules.map(({ actions }) => actions),
+    [[ACTION]],
+  );
+});
+
 test("an event with no asset, or on a retired one, raises nothing and is not tried again", async (t) => {
   const errors = t.mock.method(console, "error", () => {});
   const at = await plant();

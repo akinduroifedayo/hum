@@ -427,7 +427,9 @@ export function readRuleTrigger(
 
 /**
  * Reads a rule's actions, or null when one can't be used, doesn't fit the
- * event, or fills a gap that another of them fills.
+ * event, fills a gap that another of them fills, or raises a second work order.
+ * A rule has one open work order on an asset, so a second could only match the
+ * first again.
  */
 export function readRuleActions(
   value: unknown,
@@ -435,6 +437,8 @@ export function readRuleActions(
 ): RuleAction[] | null {
   const actions = readAll(value, readAction);
   if (!actions) return null;
+  if (actions.filter(({ kind }) => kind === "raise_work_order").length > 1)
+    return null;
   const planning = actions.filter(isPlanningAction);
   if (planning.length > 0 && !isWorkOrderEvent(event)) return null;
   const targets = planning.flatMap(planningTargets);

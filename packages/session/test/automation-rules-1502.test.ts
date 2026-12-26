@@ -9,6 +9,7 @@ import {
   type RuleEventKind,
   raisedByRuleOf,
   readAutomationRuleInput,
+  readRuleActions,
   ruleEventConditions,
 } from "../src/index.ts";
 
@@ -88,6 +89,15 @@ test("work can be raised from every event about an asset or with one", () => {
     events.filter((event) => !mayRaiseWork(event)),
     ["location_created", "location_changed"],
   );
+});
+
+test("a rule raises work once, however many people it tells", () => {
+  const read = (...actions: object[]) =>
+    readRuleActions(actions, "meter_reading_confirmed");
+  const other = { ...raises, title: "Grease the bearing", urgency: "normal" };
+  assert.equal(read(raises, other), null);
+  assert.equal(read(raises, told, raises), null);
+  assert.deepEqual(read(told, raises, told), [told, raises, told]);
 });
 
 test("what raised a work order reads whole, and anything unreadable in it is refused", () => {
