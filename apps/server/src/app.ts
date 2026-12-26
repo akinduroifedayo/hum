@@ -14,7 +14,6 @@ import {
   type AssetTypeDetail,
   type AssetTypeError,
   AUDIT_SOURCES_HEADER,
-  AUTOMATIC_READ_HEADER,
   type AuditError,
   type AuthError,
   agentCallReason,
@@ -335,7 +334,12 @@ import {
   type RequestsError,
   type RequestsService,
 } from "./requests.ts";
-import { createRouteGate, type GatedRoute, type Permit } from "./route-gate.ts";
+import {
+  createRouteGate,
+  type GatedRoute,
+  isAutomatic,
+  type Permit,
+} from "./route-gate.ts";
 import {
   readCrewChange,
   readNewCrew,
@@ -1454,9 +1458,7 @@ export function createApp({
     "GET /api/work-order-approvals/:id",
   ]);
   const isPassive = (c: Context, route: GatedRoute) =>
-    passive.has(route) ||
-    (passiveWhenAutomatic.has(route) &&
-      c.req.header(AUTOMATIC_READ_HEADER) === "1");
+    passive.has(route) || (passiveWhenAutomatic.has(route) && isAutomatic(c));
   const gate = createRouteGate(app, {
     pool: access,
     identify: async (c, route) => {
@@ -2739,6 +2741,7 @@ export function createApp({
         req.personId,
         req.id,
         c.req.query("break_in") === "1",
+        isAutomatic(c),
       );
       if ("error" in result) return workOrderError(c, result);
       return c.json(
@@ -2834,7 +2837,11 @@ export function createApp({
     app.get("/api/work-orders/:id", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await workOrders.detail(req.personId, req.id);
+      const result = await workOrders.detail(
+        req.personId,
+        req.id,
+        isAutomatic(c),
+      );
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
@@ -4891,8 +4898,7 @@ export function createApp({
 
     // Only an opened list or notification tells its reader of a rejection
     // (Approval rule 7), never a badge or a timer. It is the client's word.
-    const opened = (c: Context, says: boolean) =>
-      says && c.req.header(AUTOMATIC_READ_HEADER) !== "1";
+    const opened = (c: Context, says: boolean) => says && !isAutomatic(c);
 
     app.get("/api/notifications", async (c) => {
       const who = await identify(c);

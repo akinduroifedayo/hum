@@ -6,7 +6,7 @@ import type {
 import type { Context } from "hono";
 import type { Pool } from "pg";
 import { rolesAt, siteVisibleTo } from "./access.ts";
-import type { RouteGate, Target } from "./route-gate.ts";
+import { isAutomatic, type RouteGate, type Target } from "./route-gate.ts";
 import type { WorkOrderApprovalDecisionsService } from "./work-order-approval-decisions.ts";
 import {
   approvalItem,
@@ -108,7 +108,7 @@ export function mountWorkOrderApprovalRoutes(
         id: auth.actor,
         held: auth.heldRoles,
       });
-      if (!("error" in item) && item.state === "rejected")
+      if (!("error" in item) && item.state === "rejected" && !isAutomatic(c))
         await toldOf(pool, auth.actor, [item.work_order.id]);
       return answer(c, item);
     },

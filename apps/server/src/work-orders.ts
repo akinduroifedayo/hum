@@ -187,14 +187,17 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
   downtime: ReturnType<typeof createDowntimeService>;
   /** Checklists: building, templates, results and the sign-off (#171). */
   checklists: ChecklistsService;
+  /** `automatic` when a timer asks, which tells the person of no rejection. */
   list(
     personId: string,
     siteId: string,
     includeBreakIn?: boolean,
+    automatic?: boolean,
   ): Promise<SiteWorkOrdersView | WorkOrderError>;
   detail(
     personId: string,
     id: string,
+    automatic?: boolean,
   ): Promise<WorkOrderDetail | WorkOrderError>;
   similarFixes(
     personId: string,
@@ -417,6 +420,7 @@ async function readDetail(
   db: Db,
   id: string,
   personId: string,
+  automatic = false,
 ): Promise<WorkOrderDetail> {
   const events = await db.query(
     `SELECT ${EVENT_COLUMNS} FROM work_order_event e
@@ -437,6 +441,7 @@ async function readDetail(
   const [approved] = await withApprovals(db, [order], {
     id: personId,
     held: await rolesOnWorkOrder(db, personId, order),
+    automatic,
   });
   return {
     work_order: approved as WorkOrder,
@@ -463,8 +468,9 @@ async function readGuestDetail(
   db: Db,
   id: string,
   guestId: string,
+  automatic = false,
 ): Promise<WorkOrderDetail> {
-  const full = await readDetail(db, id, guestId);
+  const full = await readDetail(db, id, guestId, automatic);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -1417,7 +1423,7 @@ export function createWorkOrdersService({
     downtime: createDowntimeService(pool),
     checklists: createChecklistsService({ pool }),
 
-    async list(personId, siteId, includeBreakIn) {
+    async list(personId, siteId, includeBreakIn, automatic) {
       const held = await readableSite(pool, personId, siteId);
       if (!held) return { error: "not_found" };
       const subTypes = await pool.query(
@@ -1428,7 +1434,11 @@ export function createWorkOrdersService({
       );
       const orders = await workOrdersAt(pool, siteId);
       return {
-        work_orders: await withApprovals(pool, orders, { id: personId, held }),
+        work_orders: await withApprovals(pool, orders, {
+          id: personId,
+          held,
+          automatic,
+        }),
         ...(includeBreakIn
           ? {
               break_in_work_order_ids: await breakInWorkOrderIds(
@@ -1667,11 +1677,12 @@ export function createWorkOrdersService({
       };
     },
 
-    async detail(personId, id) {
+    async detail(personId, id, automatic) {
       const visible = await visibleOrder(personId, id);
       if (!visible) return { error: "not_found" };
-      if (visible.held.guest) return readGuestDetail(pool, id, personId);
-      const detail = await readDetail(pool, id, personId);
+      if (visible.held.guest)
+        return readGuestDetail(pool, id, personId, automatic);
+      const detail = await readDetail(pool, id, personId, automatic);
       const photos = await pool.query<{ id: string }>(
         `SELECT m.id FROM request r
          JOIN media m ON m.request_id = r.id AND m.site_id = r.site_id

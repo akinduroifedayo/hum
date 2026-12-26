@@ -23,6 +23,8 @@ type Db = Pool | PoolClient;
 export interface ApprovalReader {
   id: string;
   held: HeldRoles;
+  /** A timer asks and not the person, so the answer tells them of nothing (rule 7). */
+  automatic?: boolean;
 }
 
 /** SQL: approval `a` is the last one its work order was asked about in. */

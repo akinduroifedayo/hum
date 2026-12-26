@@ -136,13 +136,13 @@ export function useWorkOrders({
   site.current = siteId;
 
   const loadList = useCallback(
-    (background: boolean) => {
+    (background: boolean, automatic = false) => {
       const asked = siteId;
       const revision = writeVersion.current;
       const request = ++listRequest.current;
       pendingList.current = request;
       void api
-        .list(asked)
+        .list(asked, automatic)
         .then((result) => {
           if (
             site.current !== asked ||
@@ -185,19 +185,21 @@ export function useWorkOrders({
 
   useEffect(() => {
     if (!active || !online || !watchQueue) return;
-    const refresh = () => {
+    const refresh = (automatic: boolean) => {
       if (
         !document.hidden &&
         !pendingList.current &&
         !pendingWrites.current.get(siteId)
       )
-        loadList(true);
+        loadList(true, automatic);
     };
-    const timer = window.setInterval(refresh, 2000);
-    document.addEventListener("visibilitychange", refresh);
+    // Coming back to the tab is the person's own read.
+    const back = () => refresh(false);
+    const timer = window.setInterval(() => refresh(true), 2000);
+    document.addEventListener("visibilitychange", back);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [active, online, watchQueue, loadList, siteId]);
 

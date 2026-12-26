@@ -134,7 +134,11 @@ export type SiteWorkOrdersView = WorkOrdersView & {
 };
 
 export interface WorkOrdersApi {
-  list(siteId: string): Promise<WorkOrdersResult<SiteWorkOrdersView>>;
+  /** `automatic` when a timer asks, which isn't the person's activity and tells them nothing. */
+  list(
+    siteId: string,
+    automatic?: boolean,
+  ): Promise<WorkOrdersResult<SiteWorkOrdersView>>;
   detail(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
   estimatedCostSuggestion(
     id: string,
@@ -545,6 +549,10 @@ export function createWorkOrdersApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): WorkOrdersApi {
   const call = api.createCaller(fetchImpl, parseWorkOrderError);
+  const callAgain = api.createCaller(
+    api.automaticReads(fetchImpl),
+    parseWorkOrderError,
+  );
   const callHoldReasons = api.createCaller(fetchImpl, parseHoldReasonsError);
   const callCloseOutSetting = api.createCaller(
     fetchImpl,
@@ -572,8 +580,8 @@ export function createWorkOrdersApi(
       : null,
   );
   return {
-    list: (siteId) =>
-      call(
+    list: (siteId, automatic = false) =>
+      (automatic ? callAgain : call)(
         `/api/sites/${encodeURIComponent(siteId)}/work-orders?break_in=1`,
         { method: "GET" },
         parsed(parseSiteWorkOrdersView),

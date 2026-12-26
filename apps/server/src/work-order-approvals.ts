@@ -58,7 +58,7 @@ export async function withApprovals<W extends { id: string }>(
   reader: ApprovalReader,
 ): Promise<(W & { approval: WorkOrderApproval | null })[]> {
   const shown = await readApprovals(db, orders, reader.held);
-  await tellRejections(db, reader.id, shown);
+  if (!reader.automatic) await tellRejections(db, reader.id, shown);
   return shown;
 }
 
