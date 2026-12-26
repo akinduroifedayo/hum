@@ -619,7 +619,9 @@ it("keeps links through Show more, failure and Try again; a missing route leaves
     () => {},
     () => {},
   );
+  const destinations: string[] = [];
   const { show, calls } = open({
+    place: (node: { host: string }) => destinations.push(node.host),
     upgrades: {
       store,
       get list() {
@@ -637,11 +639,17 @@ it("keeps links through Show more, failure and Try again; a missing route leaves
   words(offline, phone.notificationCopy.errorTitle);
   store.connect(true);
   await tap(button(offline, "Try again"));
-  await tap(button(show(), "Show more"));
+  const ready = show();
+  assert.deepEqual(destinations, [
+    button(ready, "No code yet, Inspect hose").path,
+  ]);
+  await tap(button(ready, "Show more"));
   const failed = show();
+  assert.equal(destinations.at(-1), button(failed, "Try again").path);
   button(failed, "No code yet, Inspect hose");
   await tap(button(failed, "Try again"));
-  button(show(), "WO-54, Check seal");
+  const added = show();
+  assert.equal(destinations.at(-1), button(added, "WO-54, Check seal").path);
   await tap(button(show(), "2 work orders"));
   await tap(button(show(), "2 work orders"));
   const old = show();

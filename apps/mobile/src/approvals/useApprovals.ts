@@ -117,8 +117,14 @@ export function useApprovals(options: {
     return upgrades.close;
   }, [upgrades, permitted, roles]);
   useLayoutEffect(() => upgrades.connect(connected), [upgrades, connected]);
+  // A new snapshot can be just a local read mark or a badge recount.
+  // Only a successful feed refresh advances savedAt.
+  const lastFeed = useRef(state.saved?.savedAt);
   useLayoutEffect(() => {
-    void upgrades.reconcile(state.saved?.rows ?? []);
+    const saved = state.saved;
+    const refreshed = saved?.savedAt !== lastFeed.current;
+    lastFeed.current = saved?.savedAt;
+    void upgrades.reconcile(saved?.rows ?? [], refreshed);
   }, [upgrades, state.saved]);
   return siteId
     ? {

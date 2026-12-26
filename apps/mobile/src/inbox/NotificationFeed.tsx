@@ -85,7 +85,7 @@ import type { UpgradeList, upgradeJourney } from "./upgrade-orders.ts";
 /** What the Inbox tab needs from the person's feed (`useNotifications`, SignedIn). */
 export interface PhoneNotifications {
   heading?: RefObject<HostInstance | null>;
-  place?: (node: HostInstance) => void;
+  place?: (node: HostInstance, stillWanted?: () => boolean) => void;
   upgrades?: {
     journey: ReturnType<typeof upgradeJourney>;
     store: UpgradeList;
@@ -423,7 +423,8 @@ function FeedRow({
   const destination = useRef<HostInstance>(null);
   const focus = list?.focus;
   useEffect(() => {
-    if (focus && destination.current) place?.(destination.current);
+    if (focus && destination.current && upgrades?.store.wantsFocus(focus))
+      place?.(destination.current, () => upgrades.store.wantsFocus(focus));
   }, [focus]);
   const expanded = upgrades ? !!list && list.state !== "folded" : updatesOpen;
   const label = upgrades
@@ -548,7 +549,9 @@ function FeedRow({
       {upgrades || grouped ? (
         <>
           <Press
-            ref={focus?.order === null ? destination : undefined}
+            ref={
+              focus?.order === null && !focus.retry ? destination : undefined
+            }
             label={label}
             state={{ expanded }}
             onPress={
@@ -614,6 +617,7 @@ function FeedRow({
               {list.state === "failed" ||
               (list.state === "ready" && list.next !== null) ? (
                 <TextButton
+                  ref={focus?.retry ? destination : undefined}
                   label={
                     list.state === "failed" ? copy.tryAgain : copy.moreOrders
                   }

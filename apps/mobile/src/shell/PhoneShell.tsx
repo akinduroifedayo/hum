@@ -3063,13 +3063,26 @@ function Frame({
     !screen &&
     !accessibilityHidden;
   const feedOpened = useFeedOpening(feed, feedVisible);
+  const upgradeStore = feed?.upgrades?.store;
+  useLayoutEffect(() => {
+    if (!upgradeStore) return;
+    const watch = () =>
+      upgradeStore.watch(feedVisible && AppState.currentState === "active");
+    watch();
+    const subscription = AppState.addEventListener("change", watch);
+    return () => {
+      subscription.remove();
+      upgradeStore.watch(false);
+    };
+  }, [upgradeStore, feedVisible]);
   const feedHeading = useRef<HostInstance>(null);
-  function placeInFeed(node: HostInstance) {
+  function placeInFeed(node: HostInstance, stillWanted?: () => boolean) {
     const scroll = bodyScroll.current;
     const content = scroll?.getInnerViewRef();
     if (!scroll || !content) return;
     node.measureLayout(content, (_x, y) => {
-      if (scroll !== bodyScroll.current) return;
+      if (scroll !== bodyScroll.current || (stillWanted && !stillWanted()))
+        return;
       scroll.scrollTo({
         y: Math.max(0, y - spacing.lg),
         animated: false,
@@ -3241,6 +3254,8 @@ function Frame({
       // Kept a real view: hiding a flattened one moves what is in it to a new
       // parent, and Android closes and reopens a window that moves, on top.
       collapsable={false}
+      onFocus={upgradeStore?.focusMoved}
+      onTouchStart={upgradeStore?.focusMoved}
       accessibilityElementsHidden={accessibilityHidden}
       importantForAccessibility={
         accessibilityHidden ? "no-hide-descendants" : "auto"

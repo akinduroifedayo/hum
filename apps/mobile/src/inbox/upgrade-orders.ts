@@ -9,7 +9,12 @@ import { type ApiOptions, apiCaller } from "../auth/api.ts";
 import { automaticReads, humFetch } from "../auth/server.ts";
 import { type RowTarget, rowTarget } from "./notifications.ts";
 
-type Page = UpgradeOrdersPage | "gone" | "unsupported" | "denied" | "failed";
+type Page =
+  | (UpgradeOrdersPage & { version?: string })
+  | "gone"
+  | "unsupported"
+  | "denied"
+  | "failed";
 
 export function upgradeReader(
   server: string,
@@ -24,11 +29,13 @@ export function upgradeReader(
     signal: AbortSignal,
   ): Promise<Page> => {
     let status = 0;
+    let version: string | undefined;
     const call = apiCaller(server, (body) => ({ body }), {
       ...options,
       fetch: async (url, init) => {
         const reply = await send(url, init);
         status = reply.status;
+        version = reply.headers.get("X-Hum-Orders-Version") ?? undefined;
         return reply;
       },
     });
@@ -54,7 +61,7 @@ export function upgradeReader(
     if (body && typeof body === "object" && "count" in body && body.count === 0)
       return "gone";
     try {
-      return parseUpgradeOrdersPage(body);
+      return { ...parseUpgradeOrdersPage(body), version };
     } catch {
       return "unsupported";
     }
@@ -66,11 +73,12 @@ interface List {
   site: string;
   count: number;
   feedCount: number;
+  version?: string;
   orders: UpgradeOrder[];
   next: string | null;
   state: "loading" | "ready" | "failed" | "folded" | "gone";
-  /** A new request to place focus. Null order means the disclosure. */
-  focus?: { order: string | null };
+  /** A null order means the disclosure unless retry is set. */
+  focus?: { order: string | null; retry?: boolean };
 }
 
 type Ask = { after: string | null; reloaded?: boolean; seek?: string };
@@ -85,6 +93,10 @@ export function upgradeList(
   let list: List | null = null;
   let request: AbortController | null = null;
   let online = false;
+  let visible = true;
+  let checking = false;
+  let followButton = false;
+  let destination: List["focus"];
   let retry: Ask | null = null;
   let focused: string | null = null;
   // Keep a focused link mounted through a replacement spanning several pages.
@@ -92,35 +104,70 @@ export function upgradeList(
   function show(next: List | null) {
     if (!next?.orders.length) replacement = null;
     list = next;
+    destination = next?.focus;
     for (const notify of listeners) notify();
   }
   function stop() {
     request?.abort();
     request = null;
+    checking = false;
+  }
+  function focusMoved() {
+    followButton = false;
+    destination = undefined;
   }
   function close() {
     stop();
+    focusMoved();
     focused = null;
     retry = null;
     show(null);
   }
 
-  // A request holds only identifiers while waiting. A late answer can
-  // neither reach a new opening nor retain the previous list's titles.
-  async function load(ask: Ask): Promise<void> {
+  function failed() {
+    if (!list || !retry) return;
+    // After a known change the old links cannot be trusted, including
+    // when the connection drops halfway through restoring a focused link.
+    const discard = retry.reloaded;
+    const focus = followButton
+      ? { order: null, retry: true }
+      : discard && focused
+        ? { order: null }
+        : undefined;
+    followButton = false;
+    if (discard) {
+      focused = null;
+      retry = { ...retry, after: null };
+    }
+    show({
+      ...list,
+      ...(discard && { orders: [], next: null, version: undefined }),
+      state: "failed",
+      focus,
+    });
+  }
+
+  // A check never replaces the person's retry cursor or publishes a
+  // loading state. A press can supersede it, never the reverse.
+  async function load(ask: Ask, check = false): Promise<void> {
     if (!list) return;
     stop();
-    if (ask.after === null) replacement = null;
-    retry = ask;
+    if (!check) {
+      if (ask.after === null) replacement = null;
+      retry = ask;
+      if (!online) return failed();
+    }
     const pending = new AbortController();
     request = pending;
-    show({ ...list, focus: undefined, state: online ? "loading" : "failed" });
-    if (!online || !list) return;
+    checking = check;
+    if (!check) show({ ...list, focus: undefined, state: "loading" });
+    if (!list || request !== pending) return;
     const page = await read(list.id, list.site, ask.after, pending.signal);
     if (request !== pending || !list) return;
     request = null;
+    checking = false;
     if (page === "failed") {
-      show({ ...list, state: "failed" });
+      if (!check) failed();
       return;
     }
     if (page === "denied") {
@@ -130,9 +177,11 @@ export function upgradeList(
     }
     if (page === "gone" || page === "unsupported") {
       retry = null;
+      focusMoved();
       focused = null;
       show({
         ...list,
+        focus: undefined,
         state: page === "gone" ? "gone" : "folded",
         orders: [],
         next: null,
@@ -144,7 +193,15 @@ export function upgradeList(
 
     // Keep the current links until the replacement arrives. One restart
     // per action suffices even if another decision races the replacement.
-    if (!ask.reloaded && page.count !== list.count) {
+    const changed =
+      page.count !== list.count ||
+      (list.version !== undefined &&
+        page.version !== undefined &&
+        list.version !== page.version);
+    if (check && !changed) return;
+    // A changed background check already has the fresh first page.
+    const replacing = check || ask.reloaded;
+    if (!replacing && changed) {
       list = { ...list, count: page.count };
       return load({ after: null, reloaded: true, seek: ask.seek });
     }
@@ -157,13 +214,14 @@ export function upgradeList(
     const next = {
       ...list,
       count: page.count,
+      version: ask.after === null ? page.version : list.version,
       orders: [...orders.values()],
       next: page.next,
     };
-    if (ask.reloaded && focused && !orders.has(focused) && page.next !== null) {
+    if (replacing && focused && !orders.has(focused) && page.next !== null) {
       replacement = next.orders;
-      list = { ...list, count: page.count };
-      return load({ ...ask, after: page.next });
+      list = { ...list, count: page.count, version: next.version };
+      return load({ ...ask, after: page.next, reloaded: true });
     }
     replacement = null;
     if (ask.seek && !orders.has(ask.seek) && page.next !== null) {
@@ -171,11 +229,15 @@ export function upgradeList(
       return load({ ...ask, after: page.next });
     }
     retry = null;
-    const focus = ask.seek
-      ? { order: orders.has(ask.seek) ? ask.seek : null }
-      : focused && !orders.has(focused)
-        ? { order: null }
-        : undefined;
+    const oldIds = followButton ? new Set(list.orders.map((o) => o.id)) : null;
+    const focus = oldIds
+      ? { order: next.orders.find((o) => !oldIds.has(o.id))?.id ?? null }
+      : ask.seek
+        ? { order: orders.has(ask.seek) ? ask.seek : null }
+        : focused && !orders.has(focused)
+          ? { order: null }
+          : undefined;
+    followButton = false;
     if (focus) focused = null;
     show({ ...next, state: "ready", focus });
   }
@@ -184,6 +246,7 @@ export function upgradeList(
     if (row.kind !== "approval_upgrade_summary" || !row.site_id) return;
     const count = row.what.params.count ?? 0;
     stop();
+    focusMoved();
     focused = null;
     list = {
       id: row.id,
@@ -206,21 +269,45 @@ export function upgradeList(
       };
     },
     close,
-    connect(value: boolean) {
-      online = value;
-      if (!online && list?.state === "loading") {
-        stop();
-        show({ ...list, state: "failed" });
+    watch(value: boolean) {
+      visible = value;
+      if (!visible) {
+        if (checking) stop();
+        focusMoved();
       }
     },
-    reconcile(rows: readonly NotificationView[]) {
+    focusMoved,
+    wantsFocus(target: NonNullable<List["focus"]>) {
+      return visible && target === destination;
+    },
+    connect(value: boolean) {
+      online = value;
+      if (!online && checking) stop();
+      if (!online && list?.state === "loading") {
+        stop();
+        failed();
+      }
+    },
+    reconcile(rows: readonly NotificationView[], refreshed = false) {
       if (!list) return;
       const row = rows.find(
         (r) => r.id === list?.id && r.site_id === list.site,
       );
       const count = row?.what.params.count;
       if (!count) return close();
-      if (list.state === "gone" || count === list.feedCount) return;
+      if (list.state === "gone") return;
+      if (count === list.feedCount) {
+        if (
+          refreshed &&
+          visible &&
+          online &&
+          !request &&
+          list.version &&
+          (list.state === "ready" || list.state === "failed")
+        )
+          return load({ after: null }, true);
+        return;
+      }
       list = { ...list, feedCount: count };
       if (count === list.count) return;
       list = { ...list, count };
@@ -228,8 +315,10 @@ export function upgradeList(
       return load({ after: null, reloaded: true, seek: retry?.seek });
     },
     focus(order: string, on: boolean) {
-      if (on) focused = order;
-      else if (focused === order) focused = null;
+      if (on) {
+        focusMoved();
+        focused = order;
+      } else if (focused === order) focused = null;
     },
     reopen(row: NotificationView, order: string) {
       return start(row, order);
@@ -237,6 +326,7 @@ export function upgradeList(
     toggle(row: NotificationView) {
       if (list?.id === row.id && list.state !== "folded") {
         stop();
+        focusMoved();
         focused = null;
         retry = null;
         show({
@@ -251,9 +341,16 @@ export function upgradeList(
       return start(row);
     },
     more() {
-      if (list?.state === "failed" && retry) return load(retry);
-      if (list?.state === "ready" && list.next !== null)
-        return load({ after: list.next });
+      const ask =
+        list?.state === "failed"
+          ? retry
+          : list?.state === "ready" && list.next !== null
+            ? { after: list.next }
+            : null;
+      if (!ask) return;
+      focused = null;
+      followButton = true;
+      return load(ask);
     },
     target(
       order: UpgradeOrder,

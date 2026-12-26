@@ -8,6 +8,7 @@ import {
   type SavedNotifications,
   UPGRADE_PAGE_SIZE,
 } from "@hum/session";
+import { approvalApi } from "../src/approvals/api.ts";
 import type { Fetch } from "../src/auth/api.ts";
 import { feedState } from "../src/inbox/notification-feed.ts";
 import {
@@ -56,6 +57,14 @@ async function upgrade(n: number, rule = {}) {
   await sumUpUpgrade(a.h.appPool);
   await post.dispatch();
   return ids;
+}
+
+async function queue(who = "Manager") {
+  const answer = await approvalApi(server, a.tokens.get(who), {
+    fetch: send,
+  }).queue(a.site, "me");
+  assert.ok(answer.kind === "ok");
+  return answer.value.items.map((item) => item.work_order.id);
 }
 
 async function phone(
@@ -118,6 +127,7 @@ async function phone(
   }
   return {
     inbox,
+    refreshed,
     row,
     store,
     counts,
@@ -132,7 +142,7 @@ async function phone(
 
 for (const n of [1, 2, 25, 26, 60]) {
   it(`pages all ${n} live orders without changing the feed, badge or saved titles`, async () => {
-    const ids = await upgrade(n);
+    await upgrade(n);
     const { store, row, counts, paths, shelf, intercept } = await phone();
     const was = counts();
     const headers: string[] = [];
@@ -148,8 +158,8 @@ for (const n of [1, 2, 25, 26, 60]) {
     while (store.snapshot()?.next) await store.more();
     assert.equal(store.snapshot()?.count, n);
     assert.deepEqual(
-      new Set(store.snapshot()?.orders.map((o) => o.id)),
-      new Set(ids),
+      store.snapshot()?.orders.map((o) => o.id),
+      await queue(),
     );
     assert.deepEqual(headers, Array(Math.ceil(n / 25)).fill("1"));
     assert.deepEqual(counts(), was);
@@ -185,7 +195,7 @@ for (const n of [1, 2, 25, 26, 60]) {
 }
 
 it("keeps the first page on failure, retries once and removes a decision at the cursor", async () => {
-  const ids = await upgrade(26);
+  await upgrade(26);
   const { store, row, intercept } = await phone(a.tokens.get("Supervisor"));
   await store.toggle(row);
   const first = store.snapshot()?.orders;
@@ -199,8 +209,8 @@ it("keeps the first page on failure, retries once and removes a decision at the 
   intercept(send);
   await Promise.all([store.more(), store.more()]);
   assert.deepEqual(
-    new Set(store.snapshot()?.orders.map((o) => o.id)),
-    new Set(ids.filter((id) => id !== boundary)),
+    store.snapshot()?.orders.map((o) => o.id),
+    await queue("Supervisor"),
   );
   assert.equal(store.snapshot()?.count, 25);
   assert.equal(store.snapshot()?.next, null);
@@ -852,4 +862,264 @@ it("a focused link on page two stays mounted through a count change", async () =
     link("later"),
   ]);
   assert.equal(store.snapshot()?.focus, undefined);
+});
+
+it("matches Approvals by request time with approval IDs breaking a tie across pages", async () => {
+  const jobs = await upgrade(27);
+  const client = await a.h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(
+      `WITH ranked AS (
+         SELECT id, row_number() OVER (ORDER BY work_order_id DESC) AS n
+         FROM work_order_approval WHERE work_order_id = ANY($1::uuid[])
+       )
+       UPDATE work_order_approval a SET created_at =
+         date_trunc('milliseconds', now()) - interval '1 minute' +
+         least(r.n, 25) * interval '1 microsecond'
+       FROM ranked r WHERE r.id = a.id`,
+      [jobs],
+    );
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+  const expected = (
+    await a.h.pool.query(
+      "SELECT work_order_id FROM work_order_approval WHERE work_order_id = ANY($1::uuid[]) ORDER BY created_at, id",
+      [jobs],
+    )
+  ).rows.map((r: { work_order_id: string }) => r.work_order_id);
+  assert.deepEqual(await queue(), expected);
+  const { store, row } = await phone();
+  await store.toggle(row);
+  assert.deepEqual(
+    store.snapshot()?.orders.map((o) => o.id),
+    expected.slice(0, 25),
+  );
+  await store.more();
+  assert.deepEqual(
+    store.snapshot()?.orders.map((o) => o.id),
+    expected,
+  );
+});
+
+for (const trigger of ["later page", "feed refresh"]) {
+  it(`detects a same-count reassignment on a ${trigger}`, async () => {
+    await upgrade(27);
+    const [one, two] = await queue();
+    assert.ok(one && two);
+    await calls.good(calls.reassign("Admin", one, a.id("Planner")));
+    const { store, row, refreshed, inbox, paths } = await phone();
+    await store.toggle(row);
+    assert.equal(store.snapshot()?.orders[0]?.id, two);
+    await calls.good(calls.reassign("Admin", two, a.id("Planner")));
+    await calls.good(calls.reassign("Admin", one, a.id("Manager")));
+    if (trigger === "later page") await store.more();
+    else {
+      await refreshed();
+      await store.reconcile(inbox.snapshot().rows, true);
+    }
+    assert.equal(
+      paths.filter((p) => p.includes("/work-orders?")).length,
+      trigger === "later page" ? 3 : 2,
+    );
+    assert.equal(store.snapshot()?.orders[0]?.id, one);
+    assert.equal(store.snapshot()?.count, 26);
+    assert.deepEqual(
+      store.snapshot()?.orders.map((o) => o.id),
+      (await queue()).slice(0, 25),
+    );
+    assert.ok(
+      !paths.some(
+        (p) =>
+          p.includes("/read") || p.includes("opened=") || p.includes("/seen"),
+      ),
+    );
+  });
+}
+
+it("a failed replacement removes unverified links and retries at the start", async () => {
+  const reads: (string | null)[] = [];
+  const { row, store } = changing(2, async (_id, _site, after) => {
+    reads.push(after);
+    if (reads.length === 1) return page(2, ["old"], cursor);
+    if (reads.length === 2) return "failed";
+    return page(1, ["new"]);
+  });
+  await store.toggle(row);
+  store.focus("old", true);
+  await store.reconcile([
+    { ...row, what: { ...row.what, params: { count: 1 } } },
+  ]);
+  assert.deepEqual(store.snapshot()?.orders, []);
+  assert.equal(store.snapshot()?.focus?.order, null);
+  assert.equal(store.snapshot()?.state, "failed");
+  await store.more();
+  assert.deepEqual(reads, [null, null, null]);
+  assert.deepEqual(store.snapshot()?.orders, [link("new")]);
+});
+
+it("Show more focuses the first addition once unless focus moved", async () => {
+  const hold = Promise.withResolvers<ReturnType<typeof page>>();
+  const { row, store } = changing(4, async (_id, _site, after) =>
+    after === null
+      ? page(4, ["first"], cursor)
+      : after === cursor
+        ? page(4, ["first", "second", "third"], "last")
+        : hold.promise,
+  );
+  await store.toggle(row);
+  assert.equal(store.snapshot()?.focus, undefined);
+  await store.more();
+  assert.equal(store.snapshot()?.focus?.order, "second");
+  const loading = store.more();
+  store.focus("first", true);
+  hold.resolve(page(4, ["last"]));
+  await loading;
+  assert.equal(store.snapshot()?.focus, undefined);
+});
+
+it("a feed check stays silent and runs only once, online and in view", async () => {
+  const first = { ...page(2, ["present"], cursor), version: "original" };
+  let calls = 0;
+  const { store, row } = changing(2, async () => {
+    calls++;
+    return calls === 3 ? "failed" : first;
+  });
+  const check = () => store.reconcile([row], true);
+  await store.toggle(row);
+  const original = store.snapshot();
+  let paints = 0;
+  store.subscribe(() => paints++);
+  await store.reconcile([row]);
+  store.watch(false);
+  await check();
+  store.watch(true);
+  store.connect(false);
+  await check();
+  store.connect(true);
+  assert.equal(calls, 1);
+  await check();
+  await check();
+  assert.equal(calls, 3);
+  assert.equal(store.snapshot(), original);
+  assert.equal(paints, 0);
+  await store.toggle(row);
+  await check();
+  assert.equal(calls, 3);
+});
+
+it("background checks yield to Show more and ignore late answers after leaving", async () => {
+  const first = { ...page(2, ["a"], cursor), version: "first" };
+  const delayed = Promise.withResolvers<"gone">();
+  const last = Promise.withResolvers<typeof first>();
+  const signals: AbortSignal[] = [];
+  const { store, row } = changing(2, async (_id, _site, after, signal) => {
+    signals.push(signal);
+    if (signals.length === 1) return first;
+    if (after !== null) return last.promise;
+    return delayed.promise;
+  });
+  await store.toggle(row);
+  const poll = store.reconcile([row], true);
+  const next = store.more();
+  assert.equal(signals[1]?.aborted, true);
+  await store.reconcile([row], true);
+  assert.equal(signals.length, 3);
+  assert.equal(signals[2]?.aborted, false);
+  last.resolve({ ...page(2, ["b"]), version: "first" });
+  await next;
+  const away = store.reconcile([row], true);
+  store.watch(false);
+  assert.equal(signals[3]?.aborted, true);
+  delayed.resolve("gone");
+  await Promise.all([poll, away]);
+  assert.deepEqual(store.snapshot()?.orders, [link("a"), link("b")]);
+});
+
+it("without a version the phone still pages by count", async () => {
+  const calls: (string | null)[] = [];
+  const { store, row } = changing(2, async (_id, _site, after) => {
+    calls.push(after);
+    return after === null ? page(2, ["one"], cursor) : page(2, ["two"]);
+  });
+  await store.toggle(row);
+  await store.reconcile([row], true);
+  await store.more();
+  assert.deepEqual(calls, [null, cursor]);
+  assert.deepEqual(store.snapshot()?.orders, [link("one"), link("two")]);
+});
+
+it("a terminal answer to a feed check clears every link", async () => {
+  for (const terminal of ["denied", "gone", "unsupported"] as const) {
+    let reads = 0;
+    const { store, row } = changing(1, async () =>
+      ++reads === 1
+        ? { ...page(1, ["private"]), version: "original" }
+        : terminal,
+    );
+    await store.toggle(row);
+    await store.reconcile([row], true);
+    assert.equal(store.snapshot()?.orders.length ?? 0, 0);
+    assert.equal(
+      store.snapshot()?.state,
+      terminal === "gone"
+        ? "gone"
+        : terminal === "unsupported"
+          ? "folded"
+          : undefined,
+    );
+  }
+});
+
+it("a version change followed by signal loss clears stale titles, even on a late reply", async () => {
+  const held = Promise.withResolvers<ReturnType<typeof page>>();
+  const calls: (string | null)[] = [];
+  const { store, row } = changing(2, async (_id, _site, after) => {
+    calls.push(after);
+    if (calls.length === 1)
+      return { ...page(2, ["old"], cursor), version: "original" };
+    if (calls.length === 2)
+      return { ...page(2, ["new"], cursor), version: "replacement" };
+    if (calls.length === 3) return held.promise;
+    return { ...page(2, ["fresh", "later"]), version: "newest" };
+  });
+  await store.toggle(row);
+  store.focus("old", true);
+  const check = store.reconcile([row], true);
+  await Promise.resolve();
+  assert.equal(store.snapshot()?.state, "loading");
+  assert.deepEqual(store.snapshot()?.orders, [link("old")]);
+  store.connect(false);
+  held.resolve(page(2, ["late"]));
+  await check;
+  assert.equal(store.snapshot()?.state, "failed");
+  assert.deepEqual(store.snapshot()?.orders, []);
+  assert.equal(store.snapshot()?.focus?.order, null);
+  store.connect(true);
+  await store.more();
+  assert.deepEqual(calls, [null, null, cursor, null]);
+  assert.deepEqual(store.snapshot()?.orders, [link("fresh"), link("later")]);
+});
+
+it("moving elsewhere cancels focus during a read or while the native view is measuring", async () => {
+  const failure = Promise.withResolvers<"failed">();
+  let reads = 0;
+  const { store, row } = changing(2, async () => {
+    if (++reads === 1) return page(2, ["first"], cursor);
+    return failure.promise;
+  });
+  await store.toggle(row);
+  const next = store.more();
+  store.focusMoved();
+  failure.resolve("failed");
+  await next;
+  assert.equal(store.snapshot()?.focus, undefined);
+  await store.more();
+  const retry = store.snapshot()?.focus ?? assert.fail();
+  assert.ok(retry.retry && store.wantsFocus(retry));
+  store.focusMoved();
+  assert.equal(store.wantsFocus(retry), false);
 });
