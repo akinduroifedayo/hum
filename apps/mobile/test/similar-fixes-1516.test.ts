@@ -180,8 +180,12 @@ function screen() {
       AbortController,
       FactBox: "Press",
       Lane: "Icon",
-      FullScreenTask: "View",
-      Screen: "View",
+      FullScreenTask: function Task(props: Record<string, unknown>) {
+        return h("View", props);
+      },
+      Screen: function InsetScreen(props: Record<string, unknown>) {
+        return h("View", props);
+      },
       SheetScrollView: "View",
       SheetHeader: "View",
       StepButton: "Press",
@@ -192,7 +196,13 @@ function screen() {
   );
   return (props: object) =>
     view
-      .show(() => ({ data: source(), order: current, online: true, ...props }))
+      .show(() => ({
+        data: source(),
+        order: current,
+        online: true,
+        onRecordOpen: () => {},
+        ...props,
+      }))
       .at(-1) as Drawn;
 }
 it("drops stale answers across viewers, roles, sites, offline and retry, and returns to the same list", async () => {
@@ -341,4 +351,95 @@ it("switches to held notes during a pending request, without fetching again unti
   props.online = true;
   assert.doesNotMatch(words(draw(props)), /Loose guard|Belt slipping/);
   assert.equal(calls, 2);
+});
+
+it("keeps the open list across rebuilt orders and version bumps, then reloads on an asset change", async () => {
+  const draw = screen();
+  let calls = 0;
+  const reader = async () => {
+    calls++;
+    return { kind: "ok", value: [fix(job(1))] };
+  };
+  tap(draw({ reader }), "Similar past fixes, Looking for similar work");
+  await Promise.resolve();
+  assert.match(words(draw({ reader })), /Belt slipping/);
+  for (const version of [current.version, current.version + 1]) {
+    const order = { ...current, version };
+    const updated = draw({ reader, order, data: source([order, ...prior]) });
+    assert.equal(calls, 1);
+    assert.match(words(updated), /Belt slipping/);
+  }
+  const order = { ...current, asset_id: "another" };
+  assert.doesNotMatch(
+    words(draw({ reader, order, data: source([order, ...prior]) })),
+    /Belt slipping/,
+  );
+  assert.equal(calls, 2);
+});
+
+it("opens the earlier record inside the task but outside the screen that consumes the top inset", async () => {
+  const draw = screen();
+  const f = fix(job(1));
+  const props = {
+    reader: async () => ({ kind: "ok", value: [f] }),
+    record: () => h("View", { testID: "earlier" }),
+  };
+  tap(draw(props), "Similar past fixes, Looking for similar work");
+  await Promise.resolve();
+  tap(draw(props), model.fixText(f, "This conveyor", "UTC").label);
+  const path = draw(props).parts.find(
+    (p) => p.props.testID === "earlier",
+  )?.path;
+  assert.ok(path);
+  assert.match(path, /\/Task/);
+  assert.doesNotMatch(path, /\/InsetScreen/);
+});
+
+it("draws a purchase window only on the deepest open record", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { workForms } = await import("./form-cases-1363-work.ts");
+  const { openForm } = await import("./form-exits-1363.ts");
+  const form = workForms["Cancel a work order"];
+  assert.ok(form);
+  const base = form.props(() => {});
+  const reader = async (id: string) => ({
+    kind: "ok",
+    value: [fix(job(id === current.id ? 2 : 1))],
+  });
+  const { screen } = await openForm(
+    {
+      ...form,
+      start: undefined,
+      names: {
+        ...form.names,
+        AbortController,
+        FullScreenTask: "View",
+        Screen: "View",
+        SheetHeader: "View",
+        useBottomInset: () => 0,
+        useShellStatus: () => ({ connection: "online", sync: world.sync }),
+      },
+      given: {
+        order: current,
+        data: {
+          ...(base.data as object),
+          orders: [current, ...prior],
+          similar: { reader },
+        },
+      },
+    },
+    { platform: "android" },
+  );
+  for (const n of [2, 1]) {
+    await screen.last("Similar past fixes, 1");
+    await screen.last(model.fixText(fix(job(n)), "This asset", "UTC").label);
+  }
+  await screen.with({ over: h("View", { testID: "purchase" }) });
+  const purchases = screen
+    .drawn()
+    .parts.filter((p) => p.props.testID === "purchase");
+  assert.deepEqual(
+    purchases.map((p) => p.path.split("/WorkOrderPage").length - 1),
+    [3],
+  );
 });

@@ -1,7 +1,13 @@
 import { t } from "@hum/i18n/mobile";
 import type { SimilarFix } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useWindowDimensions, View } from "react-native";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
@@ -30,18 +36,44 @@ function useFixes(
   viewer: string,
 ) {
   const [attempt, retry] = useState(0);
+  const { id, site_id, asset_id, location_id, work_type, status } = order;
+  const synced = order.version > 0;
   const request = useMemo(
-    () => ({ reader, order, online, attempt, viewer }),
-    [reader, order, online, attempt, viewer],
+    () => ({
+      reader,
+      viewer,
+      online,
+      attempt,
+      id,
+      site_id,
+      asset_id,
+      location_id,
+      work_type,
+      status,
+      synced,
+    }),
+    [
+      reader,
+      viewer,
+      online,
+      attempt,
+      id,
+      site_id,
+      asset_id,
+      location_id,
+      work_type,
+      status,
+      synced,
+    ],
   );
   const [loaded, setLoaded] = useState<{
     request: typeof request;
     fixes: SimilarFix[] | null;
   } | null>(null);
   useEffect(() => {
-    if (!request.online || !request.order.version) return;
+    if (!request.online || !request.synced) return;
     const control = new AbortController();
-    void request.reader(request.order.id, control.signal).then((answer) => {
+    void request.reader(request.id, control.signal).then((answer) => {
       if (!control.signal.aborted)
         setLoaded({
           request,
@@ -51,7 +83,7 @@ function useFixes(
     return () => control.abort();
   }, [request]);
   return {
-    result: !order.version
+    result: !synced
       ? []
       : loaded?.request === request
         ? loaded.fixes
@@ -66,11 +98,13 @@ export function SimilarFixes({
   reader,
   online,
   record,
+  onRecordOpen,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   reader: Reader;
   online: boolean;
+  onRecordOpen: (open: boolean) => void;
   record: (id: string, close: () => void) => ReactNode;
 }) {
   const { colors, type, reduceMotion } = useShell();
@@ -91,6 +125,13 @@ export function SimilarFixes({
         : heldFixes(data, order, new Date().toISOString()),
     [online, result, data, order],
   );
+  const nested =
+    allowed && open && selected && visible.has(selected) ? selected : null;
+  useLayoutEffect(() => {
+    if (!nested) return;
+    onRecordOpen(true);
+    return () => onRecordOpen(false);
+  }, [nested, onRecordOpen]);
   if (!allowed) return null;
   const title = t("mobile.similar.title");
   const count =
@@ -157,10 +198,8 @@ export function SimilarFixes({
               retry={retry}
               select={select}
             />
-            {selected && visible.has(selected)
-              ? record(selected, () => select(null))
-              : null}
           </Screen>
+          {nested ? record(nested, () => select(null)) : null}
         </FullScreenTask>
       )}
     </>
