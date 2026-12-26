@@ -223,7 +223,11 @@ import {
 } from "../priority/PrioritySettingsPage.tsx";
 import { createReportBuilderApi } from "../report-builder-api.ts";
 import { type ReportLanding, reportLanding } from "../report-link.ts";
-import { createReportOpenings, reportOnScreen } from "../report-opened.ts";
+import {
+  createReportOpenings,
+  type ReportOpening,
+  reportOnScreen,
+} from "../report-opened.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import type { ReportLeaveGuard } from "../reports/builder/useReportLeave.ts";
@@ -1901,7 +1905,9 @@ export function Shell({
     startAsset.current(null);
   }, [addingAsset, page, assets.editable]);
   // A report the first Admin opened, told once it is on the screen.
-  const tellReportOpened = useRef<(report: string | null) => void>(() => {});
+  const tellReportOpened = useRef<(report: ReportOpening["report"]) => void>(
+    () => {},
+  );
   tellReportOpened.current = (report) =>
     firstWeek.reportOpened(site.id, report);
   const [reportOpenings] = useState(() =>

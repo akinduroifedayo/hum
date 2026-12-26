@@ -2,6 +2,7 @@ import {
   type FirstWeek,
   type FirstWeekStep,
   firstWeekProgress,
+  type OwnReport,
 } from "@hum/session";
 import type { KeyValueStore } from "../device.ts";
 import type { FirstWeekApi } from "../first-week-api.ts";
@@ -251,7 +252,7 @@ export function createFirstWeekStore({
       if (state.staying) set({ staying: false });
     },
     /** Told only while the report step waits. If it fails, nobody is bothered. */
-    reportOpened(site: string, report: string | null) {
+    reportOpened(site: string, report: string | { own: OwnReport }) {
       const { list } = state;
       const step = list?.steps.find((each) => each.step === "report");
       if (none || list?.site_id !== site || !step?.known || step.done) return;

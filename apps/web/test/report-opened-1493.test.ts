@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { createFirstWeekApi } from "../src/first-week-api.ts";
 import {
   createReportOpenings,
+  type ReportOpening,
   type ReportsScreen,
   reportOnScreen,
 } from "../src/report-opened.ts";
@@ -24,7 +26,7 @@ describe("A report the first Admin opened (#1493)", () => {
         ...closed,
         loaded: { ...closed.loaded, overview: true },
       }),
-      { key: "overview", report: null },
+      { key: "overview", report: { own: "overview" } },
     );
     // Another tab's old answer isn't this one's.
     assert.equal(
@@ -79,7 +81,7 @@ describe("A report the first Admin opened (#1493)", () => {
   });
 
   it("is told once for each opening, not for each read", () => {
-    const told: (string | null)[] = [];
+    const told: ReportOpening["report"][] = [];
     const openings = createReportOpenings((report) => told.push(report));
     const r1 = { key: "report:r1", report: "r1" };
     openings.show(r1);
@@ -91,17 +93,37 @@ describe("A report the first Admin opened (#1493)", () => {
     openings.left();
     openings.show(r1);
     assert.deepEqual(told, ["r1", "r1"]);
-    openings.show({ key: "overview", report: null });
-    assert.deepEqual(told, ["r1", "r1", null]);
+    const own = { own: "overview" } as const;
+    openings.show({ key: "overview", report: own });
+    assert.deepEqual(told, ["r1", "r1", own]);
   });
 
   it("isn't told again for one the library already recorded", () => {
-    const told: (string | null)[] = [];
+    const told: ReportOpening["report"][] = [];
     const openings = createReportOpenings((report) => told.push(report));
     openings.recorded("r1");
     openings.show({ key: "report:r1", report: "r1" });
     assert.deepEqual(told, []);
     openings.show({ key: "report:r2", report: "r2" });
     assert.deepEqual(told, ["r2"]);
+  });
+
+  it("sends a saved report's id, or the key of one of Hum's own", async () => {
+    const sent: unknown[] = [];
+    const api = createFirstWeekApi(async (_, init) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ saved: true });
+    });
+    await api.reportOpened("i", "s", "r1");
+    await api.reportOpened("i", "s", { own: "backlog" });
+    assert.deepEqual(sent, [
+      { install: "i", site_id: "s", report_id: "r1" },
+      {
+        install: "i",
+        site_id: "s",
+        report_id: null,
+        own_report: "backlog",
+      },
+    ]);
   });
 });

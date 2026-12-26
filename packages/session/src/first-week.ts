@@ -25,10 +25,37 @@ export type FirstWeekStep = (typeof firstWeekSteps)[number];
 export const isFirstWeekStep = (value: unknown): value is FirstWeekStep =>
   (firstWeekSteps as readonly unknown[]).includes(value);
 
+/**
+ * Hum's own reports. Hum stores none of them, so an open names one by its key
+ * and each client says it in its own words.
+ */
+export const ownReports = ["overview", "pm-compliance", "backlog"] as const;
+export type OwnReport = (typeof ownReports)[number];
+
+export const isOwnReport = (value: unknown): value is OwnReport =>
+  (ownReports as readonly unknown[]).includes(value);
+
+/** What finished imports made at the site that is still there, and when the first and last of them ran. */
+export interface FirstWeekImported {
+  assets: number;
+  locations: number;
+  first_at: string;
+  last_at: string;
+}
+
 /** What is there now, for a step's line of fact. */
 export interface FirstWeekCounts {
-  /** `imports` is the finished ones at the site; an import is never part done. */
-  data: { assets: number; parts: number; imports: number };
+  /**
+   * `imports` is the finished ones at the site; an import is never part done.
+   * `imported` is null, or left out by an older Hum, when they made nothing
+   * that is still there. The other counts don't say what was made by hand.
+   */
+  data: {
+    assets: number;
+    parts: number;
+    imports: number;
+    imported?: FirstWeekImported | null;
+  };
   labels: { assets: number; labelled: number };
   /** `others` is everyone with access at the site but the first Admin. */
   people: { others: number; invited: number; joined: number };
@@ -44,6 +71,8 @@ export interface FirstWeekDone {
   by_name: string | null;
   /** The work order's code or the report's name, for those two steps. */
   record: string | null;
+  /** Which of Hum's own reports was opened, when that is known. `record` is then null. */
+  own_report?: OwnReport;
 }
 
 /** One step, or only its name when Hum couldn't read it this time. */
@@ -140,25 +169,49 @@ export function firstWeekProgress(
   };
 }
 
-const COUNTS: { [S in FirstWeekStep]: readonly (keyof FirstWeekCounts[S])[] } =
-  {
-    data: ["assets", "parts", "imports"],
-    labels: ["assets", "labelled"],
-    people: ["others", "invited", "joined"],
-    pms: ["pms", "on", "imported_off"],
-    close: ["work_orders", "complete", "closed"],
-    report: ["closed_this_week"],
-  };
+const COUNTS: {
+  [S in FirstWeekStep]: readonly Exclude<
+    keyof FirstWeekCounts[S],
+    "imported"
+  >[];
+} = {
+  data: ["assets", "parts", "imports"],
+  labels: ["assets", "labelled"],
+  people: ["others", "invited", "joined"],
+  pms: ["pms", "on", "imported_off"],
+  close: ["work_orders", "complete", "closed"],
+  report: ["closed_this_week"],
+};
+
+function timeOrNull(value: unknown, path: string): string | null {
+  const time = strOrNull(value, path);
+  if (time !== null && Number.isNaN(Date.parse(time))) unreadable(path);
+  return time;
+}
 
 function doneOf(value: unknown, path: string): FirstWeekDone | null {
   if (value === null) return null;
-  const { at, by_name, record } = object(value, path);
-  const time = strOrNull(at, `${path}.at`);
-  if (time !== null && Number.isNaN(Date.parse(time))) unreadable(`${path}.at`);
+  const { at, by_name, record, own_report } = object(value, path);
   return {
-    at: time,
+    at: timeOrNull(at, `${path}.at`),
     by_name: strOrNull(by_name, `${path}.by_name`),
     record: strOrNull(record, `${path}.record`),
+    // A report this client doesn't know is one it has no name for.
+    ...(isOwnReport(own_report) && { own_report }),
+  };
+}
+
+function importedOf(value: unknown, path: string): FirstWeekImported | null {
+  if (value === null || value === undefined) return null;
+  const { assets, locations, first_at, last_at } = object(value, path);
+  return {
+    assets: amount(assets, `${path}.assets`),
+    locations: amount(locations, `${path}.locations`),
+    first_at:
+      timeOrNull(first_at, `${path}.first_at`) ??
+      unreadable(`${path}.first_at`),
+    last_at:
+      timeOrNull(last_at, `${path}.last_at`) ?? unreadable(`${path}.last_at`),
   };
 }
 
@@ -171,17 +224,22 @@ export function parseFirstWeek(body: unknown): FirstWeek {
     if (each.step !== step) unreadable(step);
     if (!bool(each.known, `${step}.known`)) return { step, known: false };
     const counts = object(each.counts, `${step}.counts`);
+    const imported =
+      step === "data" && importedOf(counts.imported, "data.imported");
     return {
       step,
       known: true,
       done: doneOf(each.done, `${step}.done`),
       skipped: bool(each.skipped, `${step}.skipped`),
-      counts: Object.fromEntries(
-        COUNTS[step].map((name) => [
-          name,
-          amount(counts[name], `${step}.${name}`),
-        ]),
-      ),
+      counts: {
+        ...Object.fromEntries(
+          COUNTS[step].map((name) => [
+            name,
+            amount(counts[name], `${step}.${name}`),
+          ]),
+        ),
+        ...(imported && { imported }),
+      },
     };
   });
   return {

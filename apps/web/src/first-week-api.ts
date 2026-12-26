@@ -2,6 +2,7 @@ import {
   type FirstWeek,
   type FirstWeekRefusal,
   type FirstWeekStep,
+  type OwnReport,
   parseFirstWeek,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
@@ -46,12 +47,19 @@ export function createFirstWeekApi(fetchImpl: Fetch = humFetch) {
       write("PUT", "visibility", { install, hidden }),
     completionSeen: (install: string) =>
       write("PUT", "completion-seen", { install }),
-    /** A null report is one of Hum's own. */
+    /** A saved report by its id, or one of Hum's own by its key. */
     reportOpened: (
       install: string,
       site_id: string,
-      report_id: string | null,
-    ) => write("POST", "report-opened", { install, site_id, report_id }),
+      report: string | { own: OwnReport },
+    ) =>
+      write("POST", "report-opened", {
+        install,
+        site_id,
+        ...(typeof report === "string"
+          ? { report_id: report }
+          : { report_id: null, own_report: report.own }),
+      }),
   };
 }
 

@@ -2,6 +2,7 @@ import {
   type FirstWeekRefusal,
   isFirstWeekInstall,
   isFirstWeekStep,
+  isOwnReport,
 } from "@hum/session";
 import type { Context } from "hono";
 import type { FirstWeekService } from "./first-week.ts";
@@ -74,16 +75,26 @@ export function mountFirstWeekRoutes(gate: RouteGate, list: FirstWeekService) {
 
   gate.post("/api/first-week/report-opened", async (c, { actor }) => {
     c.header("Cache-Control", "no-store");
-    const { install, site_id, report_id } = await bodyOf(c);
+    const { install, site_id, report_id, own_report } = await bodyOf(c);
     if (
       !isFirstWeekInstall(install) ||
       !isUuid(site_id) ||
-      !(report_id === null || isUuid(report_id))
+      !(report_id === null || isUuid(report_id)) ||
+      // A saved report has a name of its own.
+      (report_id !== null && (own_report ?? null) !== null)
     )
       return c.json(BAD_REQUEST, 400);
+    // A key Hum doesn't know, as a newer phone may send, is never kept. The
+    // open still counts, without a name.
+    const own = isOwnReport(own_report) ? own_report : null;
     return answer(
       c,
-      await list.recordReportOpened(actor, install, site_id, report_id),
+      await list.recordReportOpened(
+        actor,
+        install,
+        site_id,
+        report_id ?? { own },
+      ),
     );
   });
 }

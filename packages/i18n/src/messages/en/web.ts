@@ -10167,6 +10167,17 @@ export const web = {
     "{what} here so far. Import from the system you use now, or add your first assets by hand.",
   "web.firstWeek.data.done": "{what}, the first on {day}",
   "web.firstWeek.data.doneToday": "{what}, the first today",
+  "web.firstWeek.data.locations": {
+    one: "{shown} location",
+    other: "{shown} locations",
+  },
+  "web.firstWeek.data.imported": "{assets} and {locations}",
+  "web.firstWeek.data.cameIn": "{what} came in on {day}",
+  "web.firstWeek.data.cameInToday": "{what} came in today",
+  "web.firstWeek.data.cameInLast":
+    "{what} came in by import, the last on {day}",
+  "web.firstWeek.data.cameInLastToday":
+    "{what} came in by import, the last today",
   "web.firstWeek.data.import": "Import",
   "web.firstWeek.data.addAsset": "Add an asset",
   "web.firstWeek.labels.title": "Print QR labels",

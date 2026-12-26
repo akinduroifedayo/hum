@@ -15,7 +15,7 @@ type Change = Partial<{
   done: readonly FirstWeekStep[];
   skipped: readonly FirstWeekStep[];
   unknown: readonly FirstWeekStep[];
-  counts: Partial<Record<FirstWeekStep, Record<string, number>>>;
+  counts: Partial<Record<FirstWeekStep, Record<string, unknown>>>;
   by: Partial<Record<FirstWeekStep, Partial<FirstWeekDone>>>;
 }>;
 

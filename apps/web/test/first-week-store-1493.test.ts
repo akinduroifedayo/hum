@@ -74,7 +74,11 @@ function server(start: FirstWeek | null) {
         if (world.list) world.list = { ...world.list, completion_seen: true };
       }),
     reportOpened: (install, site, report) =>
-      write(install, `report ${site} ${report}`, () => {}),
+      write(
+        install,
+        `report ${site} ${typeof report === "string" ? report : report.own}`,
+        () => {},
+      ),
   };
   return { world, api };
 }
@@ -365,7 +369,7 @@ describe("Your first week on Home (#1493)", () => {
   it("tells Hum a report was opened only while that step waits", async () => {
     const waiting = await opened(firstWeek());
     waiting.store.reportOpened(SITE, "r1");
-    waiting.store.reportOpened("another-site", null);
+    waiting.store.reportOpened("another-site", { own: "backlog" });
     await settle();
     assert.deepEqual(
       waiting.world.calls.filter((call) => call.startsWith("report")),
@@ -373,7 +377,7 @@ describe("Your first week on Home (#1493)", () => {
     );
     for (const list of [null, firstWeek({ done: ["report"] })]) {
       const { store, world } = await opened(list);
-      store.reportOpened(SITE, null);
+      store.reportOpened(SITE, { own: "backlog" });
       await settle();
       assert.deepEqual(world.calls, ["read"]);
     }

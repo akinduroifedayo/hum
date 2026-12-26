@@ -9,6 +9,7 @@ import {
   type FirstWeekStepState,
   firstWeekProgress,
   firstWeekSteps,
+  type OwnReport,
   siteToday,
   weekStartOf,
 } from "@hum/session";
@@ -37,6 +38,8 @@ interface Occurrence {
   by_name: string | null;
   /** Null only for a report Hum doesn't store. */
   record_id: string | null;
+  /** Which report that was, unless the client that opened it didn't say. */
+  own_report?: OwnReport;
 }
 
 interface ListRow {
@@ -115,6 +118,9 @@ const INVITED_HERE = `e.table_name = 'login' AND e.after_value ->> 'link_kind' =
     "c.site_id = $1 AND c.after_value ->> 'person_id' = e.after_value ->> 'person_id'",
     "c.after_value ->> 'deleted_at' IS NULL",
   )})`;
+
+/** SQL: the format of a time in an answer. */
+const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 
 /** What does each step, as a condition on audit entry `e`, and its record. */
 const FIRSTS: Record<
@@ -266,7 +272,7 @@ export async function noteReportOpened(
   tx: ActorTx,
   person: string,
   site: string,
-  report: string | null,
+  report: string | { own: OwnReport | null },
   at = new Date(),
 ): Promise<boolean> {
   // Everyone else's opens, and every later one, stop here and lock nothing.
@@ -283,7 +289,9 @@ export async function noteReportOpened(
     report: {
       at: at.toISOString(),
       by_name: rows[0]?.name ?? null,
-      record_id: report,
+      ...(typeof report === "string"
+        ? { record_id: report }
+        : { record_id: null, ...(report.own && { own_report: report.own }) }),
     },
   });
   return true;
@@ -351,9 +359,10 @@ export function createFirstWeekService({
     db: Db,
     person: string,
     step: FirstWeekStep,
-    { at, by_name, record_id }: Occurrence,
+    { at, by_name, record_id, own_report }: Occurrence,
   ): Promise<FirstWeekDone> {
-    if (record_id === null) return { at, by_name, record: null };
+    if (record_id === null)
+      return { at, by_name, record: null, ...(own_report && { own_report }) };
     const { rows } = await db.query<{ name: string | null }>(
       RECORDS[step],
       step === "report" ? [record_id, person] : [record_id],
@@ -438,7 +447,19 @@ export function createFirstWeekService({
                 AND organisation_id = (SELECT organisation_id FROM site WHERE id = $1)
                 AND (site_id IS NULL OR site_id = $1)) AS parts,
              (SELECT count(*)::int FROM import_batch WHERE site_id = $1
-                AND deleted_at IS NULL) AS imports`,
+                AND deleted_at IS NULL) AS imports,
+             (SELECT CASE WHEN count(*) > 0 THEN jsonb_build_object(
+                  'assets', count(a.id), 'locations', count(l.id),
+                  'first_at', to_char(min(b.created_at) AT TIME ZONE 'UTC', ${ISO}),
+                  'last_at', to_char(max(b.created_at) AT TIME ZONE 'UTC', ${ISO})) END
+              FROM import_batch b
+              JOIN import_batch_row r ON r.batch_id = b.id AND r.result = 'new'
+              LEFT JOIN asset a ON b.kind = 'asset' AND a.id = r.record_id
+                AND a.deleted_at IS NULL
+              LEFT JOIN location l ON b.kind = 'location' AND l.id = r.record_id
+                AND l.deleted_at IS NULL
+              WHERE b.site_id = $1 AND b.deleted_at IS NULL
+                AND (a.id IS NOT NULL OR l.id IS NOT NULL)) AS imported`,
         ),
         await stateOf(
           "labels",
@@ -560,18 +581,21 @@ export function createFirstWeekService({
     /**
      * The first Admin chose to look at a report outside the library: the
      * screen says so, because the server can't tell that from a fetch.
-     * `report` names a saved one; Hum's own reports have none.
+     * `report` names a saved one, or says which of Hum's own it was.
      */
     recordReportOpened: (
       person: string,
       install: string,
       site: string,
-      report: string | null = null,
+      report: string | { own: OwnReport | null },
     ): Promise<Saved> =>
       withActor(pool, person, async (tx) => {
         if (!(await holdList(tx, person))) return NOT_FOUND;
         if ((await installOf(tx.client)) !== install) return INSTALL_CHANGED;
-        if (report && !(await openReport(tx.client, person, site, report)))
+        if (
+          typeof report === "string" &&
+          !(await openReport(tx.client, person, site, report))
+        )
           return NOT_FOUND;
         const noted = await noteReportOpened(
           tx,

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { inLocale, untranslatedWords } from "@hum/i18n";
-import { type FirstWeekStep, firstWeekProgress } from "@hum/session";
+import {
+  type FirstWeekStep,
+  firstWeekProgress,
+  type OwnReport,
+  ownReports,
+} from "@hum/session";
 import {
   countText,
   factText,
@@ -12,7 +17,7 @@ import {
   stepTitle,
 } from "../src/home/first-week-model.ts";
 import { filledButton } from "../src/home/home-model.ts";
-import { firstWeek } from "./first-week-sample.ts";
+import { DONE, firstWeek } from "./first-week-sample.ts";
 
 const AT = { timeZone: "UTC", now: new Date("2026-12-30T12:00:00Z") };
 const six = [
@@ -151,8 +156,55 @@ describe("Your first week, its words (#1493)", () => {
       }),
       "Work closed by week, today",
     );
-    // One of Hum's own reports has no stored name.
+    // An open that didn't say which of Hum's own reports it was.
     assert.equal(fact("report", { done }), "Opened on Mon 21 Dec");
+  });
+
+  it("names Hum's own report by its key, as its page is called", () => {
+    const opened = (own_report: OwnReport, at = AT.now.toISOString()) =>
+      fact("report", { done: six, by: { report: { own_report, at } } });
+    assert.deepEqual(
+      ownReports.map((report) => opened(report)),
+      ["Reports overview, today", "PM compliance, today", "Backlog, today"],
+    );
+    assert.equal(opened("backlog", DONE.at ?? ""), "Backlog, Mon 21 Dec");
+  });
+
+  it("says what came in by import and when, and never of what was made by hand", () => {
+    const now = AT.now.toISOString();
+    const at = DONE.at ?? "";
+    const came = (
+      assets: number,
+      locations: number,
+      first_at = at,
+      last_at = at,
+    ) =>
+      fact("data", {
+        done: six,
+        counts: {
+          data: {
+            assets: 500,
+            parts: 1304,
+            imports: 2,
+            imported: { assets, locations, first_at, last_at },
+          },
+        },
+      });
+    assert.equal(came(412, 0), "412 assets came in on Mon 21 Dec");
+    assert.equal(came(1, 0, now, now), "1 asset came in today");
+    assert.equal(came(0, 15), "15 locations came in on Mon 21 Dec");
+    assert.equal(
+      came(412, 1),
+      "412 assets and 1 location came in on Mon 21 Dec",
+    );
+    assert.equal(
+      came(412, 15, at, now),
+      "412 assets and 15 locations came in by import, the last today",
+    );
+    assert.equal(
+      came(412, 15, "2026-12-18T09:00:00.000Z"),
+      "412 assets and 15 locations came in by import, the last on Mon 21 Dec",
+    );
   });
 
   it("still says a step is done when its record can't be read any more", () => {

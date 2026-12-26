@@ -1,13 +1,16 @@
 import { t } from "@hum/i18n/web";
 import {
+  backlogCopy,
   dayLabel,
   dayWithYear,
   type FirstWeek,
+  type FirstWeekImported,
   type FirstWeekProgress,
   type FirstWeekStep,
   type FirstWeekStepState,
   firstWeekProgress,
   firstWeekSteps,
+  type OwnReport,
   siteToday,
 } from "@hum/session";
 
@@ -122,8 +125,32 @@ function doneOn(at: string | null, context: At): string {
     : t("web.firstWeek.doneOn", { day });
 }
 
+/** What imports brought in, and the day, or the last of the days, they ran. */
+function importedFact(imported: FirstWeekImported, context: At): string {
+  const { assets, locations, first_at, last_at } = imported;
+  const what =
+    assets > 0 && locations > 0
+      ? t("web.firstWeek.data.imported", {
+          assets: t("web.firstWeek.data.assets", counted(assets)),
+          locations: t("web.firstWeek.data.locations", counted(locations)),
+        })
+      : assets > 0
+        ? t("web.firstWeek.data.assets", counted(assets))
+        : t("web.firstWeek.data.locations", counted(locations));
+  const day = dayOf(last_at, context);
+  if (dayOf(first_at, context) === day)
+    return day === null
+      ? t("web.firstWeek.data.cameInToday", { what })
+      : t("web.firstWeek.data.cameIn", { what, day });
+  return day === null
+    ? t("web.firstWeek.data.cameInLastToday", { what })
+    : t("web.firstWeek.data.cameInLast", { what, day });
+}
+
+/** What came in by import when anything did, else what is there, whoever made it. */
 function dataFact({ counts, done }: Of<"data">, context: At): string {
-  const { assets, parts } = counts;
+  const { assets, parts, imported } = counts;
+  if (imported) return importedFact(imported, context);
   const held = [
     assets > 0 ? t("web.firstWeek.data.assets", counted(assets)) : null,
     parts > 0 ? t("web.firstWeek.data.parts", counted(parts)) : null,
@@ -188,13 +215,25 @@ function closeFact({ counts, done }: Of<"close">, context: At): string {
     : t("web.firstWeek.close.none");
 }
 
+/** The name each of Hum's own reports has on its page. */
+function ownReportName(report: OwnReport): string {
+  switch (report) {
+    case "overview":
+      return t("web.report-viewer.overview");
+    case "pm-compliance":
+      return t("web.pm-compliance.title");
+    case "backlog":
+      return backlogCopy.title;
+  }
+}
+
 function reportFact({ counts, done }: Of<"report">, context: At): string {
   if (!done)
     return counts.closed_this_week > 0
       ? t("web.firstWeek.report.closed", counted(counts.closed_this_week))
       : t("web.firstWeek.report.none");
   if (done.at === null) return doneOn(null, context);
-  const { record } = done;
+  const record = done.own_report ? ownReportName(done.own_report) : done.record;
   const day = dayOf(done.at, context);
   if (record === null)
     return day === null

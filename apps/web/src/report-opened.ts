@@ -19,8 +19,8 @@ export interface ReportsScreen {
 
 export interface ReportOpening {
   key: string;
-  /** Null for one of Hum's own reports. */
-  report: string | null;
+  /** The saved report, or which of Hum's own. */
+  report: string | { own: ReportView };
 }
 
 /**
@@ -34,7 +34,7 @@ export function reportOnScreen(
   if (!screen || screen.page === "builder") return null;
   if (screen.page === null)
     return screen.loaded[screen.view]
-      ? { key: screen.view, report: null }
+      ? { key: screen.view, report: { own: screen.view } }
       : null;
   const opened = screen[screen.page];
   return opened?.ready
@@ -43,7 +43,9 @@ export function reportOnScreen(
 }
 
 /** Tells each opening once, however often the report is read while it is open. */
-export function createReportOpenings(tell: (report: string | null) => void) {
+export function createReportOpenings(
+  tell: (report: ReportOpening["report"]) => void,
+) {
   let last: string | null = null;
   return {
     show(opening: ReportOpening | null) {

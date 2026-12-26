@@ -717,7 +717,7 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     await open(ada, home, mine);
     await open(ada, home, await report(ada, home));
     assert.deepEqual(
-      await service.recordReportOpened(h.admin, install, home),
+      await service.recordReportOpened(h.admin, install, home, { own: null }),
       { saved: true },
       "a later open is fine",
     );
@@ -850,18 +850,27 @@ describe("first week steps one thing alone does, each on a fresh install (#1493)
     const second = await h.person("Second Admin", "Admin");
     const refused = { error: "not_found" };
     const opened = service.recordReportOpened;
-    assert.deepEqual(await opened(second, install, home), refused);
-    assert.deepEqual(await opened(h.admin, install, depot), refused);
+    const own = { own: "backlog" } as const;
+    assert.deepEqual(await opened(second, install, home, own), refused);
+    assert.deepEqual(await opened(h.admin, install, depot, own), refused);
     assert.deepEqual(
       await opened(h.admin, install, home, randomUUID()),
       refused,
     );
     assert.equal((await step("report")).done, null);
 
-    assert.deepEqual(await opened(h.admin, install, home), { saved: true });
+    assert.deepEqual(await opened(h.admin, install, home, own), {
+      saved: true,
+    });
     const { done } = await step("report");
     assert.ok(done?.at);
-    assert.deepEqual([done.by_name, done.record], ["Ada Admin", null]);
+    assert.deepEqual(
+      [done.by_name, done.record, done.own_report],
+      ["Ada Admin", null, "backlog"],
+    );
+    // A later one changes nothing.
+    await opened(h.admin, install, home, { own: "overview" });
+    assert.deepEqual((await step("report")).done, done);
   });
 });
 
@@ -998,7 +1007,7 @@ describe("the first week list Hum keeps (#1493)", () => {
         await service.hide(who, install),
         await service.show(who, install),
         await service.markCompletionSeen(who, install),
-        await service.recordReportOpened(who, install, home),
+        await service.recordReportOpened(who, install, home, { own: null }),
       ])
         assert.deepEqual(answer, refused);
     }
@@ -1018,7 +1027,7 @@ describe("the first week list Hum keeps (#1493)", () => {
       await service.hide(h.admin, install),
       await service.skip(h.admin, install, "data"),
       await service.markCompletionSeen(h.admin, install),
-      await service.recordReportOpened(h.admin, install, home),
+      await service.recordReportOpened(h.admin, install, home, { own: null }),
     ])
       assert.deepEqual(answer, refused);
     await callOn(h, other, "POST", `/api/people/${h.admin}/restore`, {});
@@ -1125,7 +1134,7 @@ describe("the first week list Hum keeps (#1493)", () => {
       service.hide(h.admin, install),
       service.show(h.admin, install),
       service.markCompletionSeen(h.admin, install),
-      service.recordReportOpened(h.admin, install, home),
+      service.recordReportOpened(h.admin, install, home, { own: null }),
     ])
       assert.deepEqual(await change, saved);
     assert.deepEqual(await told(), before);
@@ -1228,6 +1237,22 @@ describe("the first week list Hum keeps (#1493)", () => {
         { done: { data: { ...first, record_id: null } } },
         /first_week_list_done/,
       ],
+      // Only a report of Hum's own has a key, and only one Hum knows.
+      [
+        { done: { data: { ...first, own_report: "backlog" } } },
+        /first_week_list_done/,
+      ],
+      ...[
+        { record_id: randomUUID(), own_report: "backlog" },
+        { own_report: "Costs at Example Foods" },
+        { own_report: null },
+      ].map(
+        (wrong) =>
+          [
+            { done: { report: { ...allDone().report, ...wrong } } },
+            /first_week_list_done/,
+          ] as const,
+      ),
       [{ completion_seen: true }, /first_week_list_seen_when_done/],
       [{ person_id: randomUUID() }, /first_week_list_scope_kept/],
     ] as const)
@@ -1553,7 +1578,17 @@ describe("the first week list and finished imports (#1493, #1471)", () => {
       [first.done.by_name, first.done.record],
       ["Ada Admin", null],
     );
-    assert.deepEqual(first.counts, { assets: 0, parts: 0, imports: 1 });
+    assert.deepEqual(first.counts, {
+      assets: 0,
+      parts: 0,
+      imports: 1,
+      imported: {
+        assets: 0,
+        locations: 1,
+        first_at: first.done.at,
+        last_at: first.done.at,
+      },
+    });
     assert.equal((await kept()).record_id, sent.id);
     await callOn(h, ada, "POST", `/api/sites/${home}/imports`, sent, 201);
     assert.deepEqual(await data(), first);
@@ -1585,7 +1620,15 @@ describe("the first week list and finished imports (#1493, #1471)", () => {
     await byHand();
     const { done, counts } = await data();
     assert.equal(done?.by_name, "Ada Admin");
-    assert.deepEqual(counts, { assets: 3, parts: 0, imports: 1 });
+    const { imported, ...there } = counts;
+    assert.deepEqual(there, { assets: 3, parts: 0, imports: 1 });
+    // Two of the three came in; the third was made by hand.
+    assert.deepEqual(imported, {
+      assets: 2,
+      locations: 0,
+      first_at: done.at,
+      last_at: done.at,
+    });
     assert.equal((await kept()).record_id, id);
   });
 
@@ -1595,8 +1638,46 @@ describe("the first week list and finished imports (#1493, #1471)", () => {
     await bringIn(pumps);
     const { done, counts } = await data();
     assert.ok(done?.at);
-    assert.deepEqual(counts, { assets: 3, parts: 0, imports: 2 });
+    const { imported, ...there } = counts;
+    assert.deepEqual(there, { assets: 3, parts: 0, imports: 2 });
+    assert.deepEqual([imported?.assets, imported?.locations], [2, 1]);
+    const { rows } = await h.pool.query<{ created_at: Date }>(
+      "SELECT created_at FROM import_batch ORDER BY number",
+    );
+    assert.deepEqual(
+      [imported?.first_at, imported?.last_at],
+      rows.map(({ created_at }) => created_at.toISOString()),
+    );
     assert.equal((await kept()).record_id, asset);
+  });
+
+  it("says nothing came in once everything an import made is removed", async () => {
+    await bringIn(places);
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM location WHERE name = 'Pump room'",
+    );
+    await withActor(h.pool, h.admin, (tx) =>
+      removeRecord(tx, "location", rows[0]?.id as string),
+    );
+    const { done, counts } = await data();
+    assert.ok(done);
+    assert.deepEqual(counts, { assets: 0, parts: 0, imports: 1 });
+  });
+
+  it("leaves the other steps as they are when what came in can't be read", async () => {
+    await bringIn(places);
+    await h.pool.query("ALTER TABLE import_batch_row RENAME TO moved_away");
+    const failed: FirstWeekStep[] = [];
+    const quiet = createFirstWeekService({
+      pool: h.appPool,
+      onStepError: (step) => failed.push(step),
+    });
+    const { steps } = await listOf(quiet, h.admin);
+    assert.deepEqual(failed, ["data"]);
+    assert.deepEqual(
+      steps.map(({ known }) => known),
+      [false, true, true, true, true, true],
+    );
   });
 });
 
@@ -1692,7 +1773,7 @@ describe("first run and the first week list (#1493)", () => {
     for (const answer of [
       await service.skip(admin, install, "data"),
       await service.markCompletionSeen(admin, install),
-      await service.recordReportOpened(admin, install, site),
+      await service.recordReportOpened(admin, install, site, { own: null }),
     ])
       assert.deepEqual(answer, { error: "not_found" });
     assert.deepEqual(await byNow(db.appPool), {});

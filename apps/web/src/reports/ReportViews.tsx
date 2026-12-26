@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web";
-import { backlogCopy } from "@hum/session";
+import { backlogCopy, type OwnReport } from "@hum/session";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -7,7 +7,7 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-export type ReportView = "overview" | "pm-compliance" | "backlog";
+export type ReportView = OwnReport;
 
 export function ReportViews({
   view,

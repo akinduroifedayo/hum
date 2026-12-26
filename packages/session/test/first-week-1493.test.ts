@@ -114,6 +114,50 @@ describe("parseFirstWeek (#1493)", () => {
     assert.deepEqual(parseFirstWeek({ ...asSent(), steps }).steps, steps);
   });
 
+  it("reads which of Hum's own reports it was, and nothing for one it doesn't know", () => {
+    const opened = {
+      at: "2026-12-21T09:00:00.000Z",
+      by_name: null,
+      record: null,
+    };
+    for (const [own_report, read] of [
+      ["backlog", { own_report: "backlog" }],
+      ["energy-use", {}],
+      [undefined, {}],
+      [null, {}],
+    ] as const) {
+      const sent = asSent();
+      sent.steps[5].done = { ...opened, own_report };
+      const { steps } = parseFirstWeek(sent);
+      assert.deepEqual(steps[5].known && steps[5].done, { ...opened, ...read });
+    }
+  });
+
+  it("reads what imports brought in, from a Hum that says so", () => {
+    const imported = {
+      assets: 412,
+      locations: 0,
+      first_at: "2026-12-21T09:00:00.000Z",
+      last_at: "2026-12-22T09:00:00.000Z",
+    };
+    const read = (value: unknown) => {
+      const sent = asSent();
+      sent.steps[0].counts.imported = value;
+      const [data] = parseFirstWeek(sent).steps;
+      return data.known && data.counts;
+    };
+    const counts = { assets: 412, parts: 1304, imports: 1 };
+    assert.deepEqual(read(imported), { ...counts, imported });
+    for (const none of [null, undefined]) assert.deepEqual(read(none), counts);
+    for (const wrong of [
+      {},
+      { ...imported, assets: "412" },
+      { ...imported, last_at: null },
+      { ...imported, first_at: "Monday" },
+    ])
+      assert.throws(() => read(wrong));
+  });
+
   it("refuses a list without a readable install", () => {
     for (const install of [
       undefined,

@@ -148,6 +148,16 @@ describe("the first week routes (#1493)", () => {
         "/first-week/report-opened",
         { install, site_id: home, report_id: "backlog" },
       ],
+      [
+        "POST",
+        "/first-week/report-opened",
+        {
+          install,
+          site_id: home,
+          report_id: randomUUID(),
+          own_report: "backlog",
+        },
+      ],
     ];
     for (const [method, path, body] of every())
       if (body)
@@ -161,7 +171,7 @@ describe("the first week routes (#1493)", () => {
           `${"a".repeat(64)}\n`,
         ])
           wrong.push([method, path, { ...body, install }]);
-    assert.equal(wrong.length, 9 + 4 * 7);
+    assert.equal(wrong.length, 10 + 4 * 7);
     for (const [method, path, body] of wrong)
       assert.deepEqual(
         await call(ada, method, path, body),
@@ -170,6 +180,40 @@ describe("the first week routes (#1493)", () => {
       );
     assert.equal((await row()).version, 1);
   });
+
+  for (const [what, own_report, kept] of [
+    [
+      "the key of the one it was",
+      "pm-compliance",
+      { own_report: "pm-compliance" },
+    ],
+    ["no name for a client that says none, as an older phone", undefined, {}],
+    ["no name for a key Hum doesn't know", "energy-use", {}],
+    ["no name for text a client made up", "Costs at Example Foods", {}],
+    ["no name for anything but text", { overview: true }, {}],
+  ] as const)
+    it(`keeps an open of Hum's own report with ${what}`, async () => {
+      const body = { install, site_id: home, report_id: null, own_report };
+      assert.deepEqual(
+        await call(ada, "POST", "/first-week/report-opened", body),
+        SAVED,
+      );
+      const { at, ...rest } = (await row()).done.report;
+      assert.ok(at);
+      assert.deepEqual(rest, {
+        by_name: "Ada Admin",
+        record_id: null,
+        ...kept,
+      });
+      const shown = (await read()).steps[5];
+      assert.ok(shown.known);
+      assert.deepEqual(shown.done, {
+        at,
+        by_name: "Ada Admin",
+        record: null,
+        ...kept,
+      });
+    });
 
   it("answers the same for a report that is missing and one the first Admin can't read", async () => {
     const depot = (await h.createSite("Example Depot", [])).id;
