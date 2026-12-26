@@ -401,6 +401,7 @@ describe("below 768", () => {
       OpenImport as Drawn["type"],
       {
         siteId: "site",
+        inHum: [],
         siteName: "Plant",
         open: {
           issues: [],

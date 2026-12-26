@@ -143,7 +143,7 @@
 .sites-body.import-ask {
   padding-inline: var(--space-2xl);
 }
-.import-ask > .form-panel {
+.import-ask > :is(.form-panel, .import-note) {
   box-sizing: border-box;
   width: 100%;
 }

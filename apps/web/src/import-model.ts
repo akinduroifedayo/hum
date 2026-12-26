@@ -235,6 +235,57 @@ export const identifierChoices = (table: ImportTable) =>
     .map((_, column) => ({ column, ...importColumnFacts(table, column) }))
     .filter(({ samples }) => samples.length > 0);
 
+const cell = (cells: readonly string[], at: number) => (cells[at] ?? "").trim();
+
+function groupsBy(rows: readonly string[][], column: number) {
+  const groups = new Map<string, string[][]>();
+  for (const cells of rows) {
+    const value = cell(cells, column);
+    if (value !== "") groups.set(value, [...(groups.get(value) ?? []), cells]);
+  }
+  return [...groups.values()];
+}
+
+/** Whether some column tells a record from the others. Its rows can be several, if they agree on something. */
+const tellsApart = (rows: readonly string[][], columns: readonly number[]) =>
+  columns.some((column) =>
+    groupsBy(rows, column).some(
+      ([first = [], ...rest]) =>
+        rest.length === 0 ||
+        columns.some(
+          (other) =>
+            other !== column &&
+            cell(first, other) !== "" &&
+            rest.every((cells) => cell(cells, other) === cell(first, other)),
+        ),
+    ),
+  );
+
+const answers = new WeakMap<ImportTable, boolean>();
+
+/**
+ * Whether any column could identify a record of this file, as it is or once a
+ * column says what each row is. While one could, the Admin is asked.
+ */
+export function canIdentify(table: ImportTable): boolean {
+  const known = answers.get(table);
+  if (known !== undefined) return known;
+  const rows = table.rows.map(({ cells }) => cells);
+  const columns = table.headers.map((_, index) => index);
+  const answer =
+    tellsApart(rows, columns) ||
+    columns.some((split) =>
+      groupsBy(rows, split).some((group) =>
+        tellsApart(
+          group,
+          columns.filter((c) => c !== split),
+        ),
+      ),
+    );
+  answers.set(table, answer);
+  return answer;
+}
+
 /** How many records the file holds, once its rows are told apart by this column. */
 export function recordCount(table: ImportTable, column: number | null): number {
   if (column === null) return table.rows.length;

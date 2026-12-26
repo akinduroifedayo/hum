@@ -1571,7 +1571,10 @@ describe("with the import's own layout", () => {
     assert.equal(asked.length, 1);
     const note = () =>
       elements(page.tree()).find((e) => nameOf(e) === "ImportNote");
-    assert.equal(note()?.props.title, "fans.csv can’t be imported again");
+    assert.equal(
+      note()?.props.title,
+      "fans.csv needs a column that identifies each record",
+    );
     assert.match(
       String(note()?.props.children),
       /^Assets came into Plant from an import before\. .*can’t tell which are already here\.$/,
@@ -1593,5 +1596,105 @@ describe("with the import's own layout", () => {
     only?.props.onClick();
     await page.settle();
     assert.equal(page.counts().new, 2, "the other file carries on");
+  });
+});
+
+describe("a file with nothing to tell its records apart", () => {
+  afterEach(unmountAll);
+  // Every type stands in every area, twice.
+  const CROSS = sourceOf(
+    "cross.csv",
+    [
+      "Type,Area,Make",
+      ...["Pump", "Fan"].flatMap((type) =>
+        ["Yard", "Bay"].flatMap((area) =>
+          ["Vex", "Orl"].map((make) => `${type},${area},${make}`),
+        ),
+      ),
+    ].join("\n"),
+  );
+  const both = ["location", "asset"];
+  const again = (page: Page) =>
+    page.notes().filter(([title]) => /imported again/.test(String(title)));
+  const leave = (page: Page) => {
+    const note = elements(page.tree()).find((e) => nameOf(e) === "ImportNote");
+    const actions = drawnIn(note?.props.actions).filter(
+      (e) => e.type === "button",
+    );
+    assert.deepEqual(
+      actions.map((e) => e.props.children),
+      ["Leave it out"],
+    );
+    actions[0]?.props.onClick();
+  };
+  const buttons = (page: Page) =>
+    elements(page.tree())
+      .filter((e) => /hum-btn/.test(String(e.props.className)))
+      .map((e) => [
+        e.props.children,
+        /--primary/.test(e.props.className) ? "filled" : "outlined",
+      ]);
+
+  it("is refused before any question, and the healthy file carries on", async () => {
+    const page = open([CROSS, ROOMS], { inHum: both });
+    assert.equal(again(page).length, 1);
+    assert.equal(again(page)[0]?.[0], "cross.csv can’t be imported again");
+    assert.equal(one(page.tree(), "KindQuestion").props.file, "rooms.csv");
+    page.kind("location");
+    page.identify(0);
+    page.choose("Name", "location.name");
+    page.choose("Parent", "location.parent");
+    page.tab("whole");
+    await page.settle();
+    assert.equal(again(page).length, 1);
+    assert.equal(page.counts().new, 2);
+    assert.deepEqual(
+      page.asked.at(-1)?.files.map((f) => f.file_name),
+      ["rooms.csv"],
+    );
+    leave(page);
+    await page.settle();
+    assert.equal(again(page).length, 0);
+    assert.match(String(page.said()), /cross\.csv/);
+    assert.equal(page.counts().new, 2);
+    page.press("Undo");
+    await page.settle();
+    assert.equal(again(page).length, 1, "Undo brings its line back");
+    assert.equal(page.counts().new, 2);
+  });
+
+  it("alone, leaves no Import and one filled Choose files", () => {
+    const page = open([CROSS], { inHum: both });
+    assert.equal(again(page).length, 1);
+    assert.deepEqual(buttons(page), [["Choose files", "filled"]]);
+    leave(page);
+    assert.equal(again(page).length, 0);
+    assert.deepEqual(buttons(page), [["Choose files", "filled"]]);
+    page.press("Undo");
+    assert.equal(again(page).length, 1);
+  });
+
+  it("is asked like any other while an answer could still bring it in", () => {
+    const twoLines = sourceOf(
+      "parts.csv",
+      "ID,Name,Part\nR1,Hall,belt\nR1,Hall,seal\nR2,Bay,belt\nR2,Bay,seal",
+    );
+    const perKind = sourceOf(
+      "kinds.csv",
+      "Kind,Name\nLocation,Hall\nAsset,Hall\nLocation,Bay\nAsset,Bay",
+    );
+    for (const [why, source, inHum] of [
+      ["no import before", CROSS, []],
+      ["another kind can come in", CROSS, ["asset"]],
+      ["a column that names each", ROOMS, both],
+      ["two lines for each record", twoLines, both],
+      ["a name for each once the kinds are apart", perKind, both],
+    ] as const) {
+      const page = open([source], { inHum: [...inHum] });
+      assert.equal(again(page).length, 0, why);
+      page.kind("asset");
+      assert.equal(again(page).length, 0, why);
+      unmountAll();
+    }
   });
 });

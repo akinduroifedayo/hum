@@ -51,15 +51,28 @@ export function dialogLines(
   ];
 }
 
-/** Why nothing would come in, as it is. */
-export function nothingComesIn(counts: ImportCounts, files: number): string {
-  if (counts.error > 0) return t("web.import.noneYet");
-  if (counts.left_out === importTotal(counts))
-    return words.allLeftOut(counts.left_out);
-  if (counts.left_out > 0) return t("web.import.noneNewLeft");
-  return files > 1
-    ? t("web.import.nothingNewFiles")
-    : t("web.import.nothingNew");
+/** What a check found. `refreshed` is for when an import can also update records (#1497). */
+type Found = ImportCounts & { refreshed?: number };
+
+/** How many records an import would add or refresh. */
+export const comesIn = (counts: Found): number =>
+  counts.new + (counts.refreshed ?? 0);
+
+/**
+ * Why pressing `Import` would do nothing, or null when it would do something.
+ * Records of a kind Hum can't import are left out like any other.
+ */
+export function nothingComesIn(counts: Found, files: number): string | null {
+  if (comesIn(counts) > 0) return null;
+  const total = importTotal(counts);
+  if (total === 0) return t("web.import.noneNewLeft");
+  if (counts.error === total) return t("web.import.noneYet");
+  if (counts.left_out === total) return words.allLeftOut(total);
+  if (counts.no_change + counts.skipped === total)
+    return files > 1
+      ? t("web.import.nothingNewFiles")
+      : t("web.import.nothingNew");
+  return t("web.import.noneNewLeft");
 }
 
 /** The line that says where the import stands. */
@@ -78,7 +91,7 @@ export function importHeadline({
   named: boolean;
   singleKind?: ImportKind;
   files: number;
-  counts: ImportCounts | null;
+  counts: Found | null;
   /** Hum answered for these choices, though perhaps with a refusal or a failure. */
   answered: boolean;
   online: boolean;
@@ -89,7 +102,10 @@ export function importHeadline({
       : words.decisions(left);
   if (!named) return t("web.import.needsName");
   if (counts) {
-    if (counts.new === 0) return nothingComesIn(counts, files);
+    const nothing = nothingComesIn(counts, files);
+    if (nothing) return nothing;
+    // Only refreshed records. #1497 brings the words for them.
+    if (counts.new === 0) return t("web.import.nothingSaved");
     return singleKind
       ? words.stateReady(singleKind, counts.new)
       : t("web.import.setReady", {

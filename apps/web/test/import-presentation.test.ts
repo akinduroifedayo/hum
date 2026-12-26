@@ -14,6 +14,7 @@ import {
   kindsInHum,
   leftOutByFile,
   noneRefused,
+  nothingComesIn,
 } from "../src/import/import-lines.ts";
 import {
   QUESTION_WIDTH,
@@ -476,34 +477,49 @@ describe("the line that says where the import stands", () => {
       ...more,
     });
 
-  it("says no records can come in while errors stand, whatever else is here", () => {
-    const text = "No records can come in yet.";
-    assert.equal(line({ counts: some({ error: 7 }) }), text);
-    assert.equal(line({ counts: some({ error: 1 }) }), text);
-    assert.equal(line({ counts: some({ error: 1, no_change: 4 }) }), text);
-    assert.equal(line({ files: 3, counts: some({ error: 2 }) }), text);
-  });
+  const noneYet = "No records can come in yet.";
+  const noneNew = "No new records come in.";
+  const nothingHere = "Nothing in this file is new.";
+  const zeroWork: [string, Partial<ImportCounts>, string, number?][] = [
+    ["all errors", { error: 7 }, noneYet],
+    ["one error", { error: 1 }, noneYet],
+    ["all errors, several files", { error: 7 }, noneYet, 3],
+    ["errors and no change", { error: 1, no_change: 4 }, noneNew],
+    ["errors and left out", { error: 1, left_out: 4 }, noneNew],
+    [
+      "no change, skipped and left out",
+      { no_change: 1, skipped: 1, left_out: 1 },
+      noneNew,
+    ],
+    ["all left out", { left_out: 4 }, "Every record is left out."],
+    ["the one left out", { left_out: 1 }, "The only record is left out."],
+    ["all here", { no_change: 3 }, nothingHere],
+    [
+      "all here, some with other values",
+      { no_change: 3, skipped: 1 },
+      nothingHere,
+    ],
+    [
+      "all here, several files",
+      { no_change: 3 },
+      "Nothing in these files is new.",
+      3,
+    ],
+    ["no records", {}, noneNew],
+  ];
+  for (const [name, counts, text, files = 1] of zeroWork)
+    it(`${name}: ${text}`, () => {
+      assert.equal(line({ files, counts: some(counts) }), text);
+    });
 
-  it("says nothing is new only where that is the reason", () => {
-    const here = some({ no_change: 3 });
-    assert.equal(line({ counts: here }), "Nothing in this file is new.");
-    assert.notEqual(line({ files: 3, counts: here }), line({ counts: here }));
-    assert.doesNotMatch(line({ files: 3, counts: here }), /this file/);
-  });
-
-  it("says when every record was left out", () => {
-    assert.equal(
-      line({ counts: some({ left_out: 1 }) }),
-      "The only record is left out.",
-    );
-    assert.equal(
-      line({ counts: some({ left_out: 4 }) }),
-      "Every record is left out.",
-    );
-    assert.equal(
-      line({ counts: some({ left_out: 1, no_change: 2 }) }),
-      "No new records come in.",
-    );
+  it("never says nothing comes in while something would, new or refreshed", () => {
+    const nothing = new Set([noneYet, ...zeroWork.map(([, , text]) => text)]);
+    for (const [name, counts] of zeroWork)
+      for (const more of [{ new: 1 }, { refreshed: 1 }]) {
+        const found = { ...some(counts), ...more };
+        assert.equal(nothingComesIn(found, 1), null, name);
+        assert.ok(!nothing.has(line({ counts: found })), name);
+      }
   });
 
   it("says what comes in when something does", () => {

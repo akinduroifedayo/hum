@@ -30,6 +30,7 @@ import {
   addKind,
   assignColumn,
   type ColumnChoice,
+  canIdentify,
   cellText,
   changeHeader,
   changeKind,
@@ -131,6 +132,8 @@ type Focus =
   | "place"
   | { asked: string };
 
+const isPending = (d: Draft) => !d.matches.length && !d.split;
+
 const refusals: readonly string[] = [
   "needs_identifying_column",
   "imported_without_ids",
@@ -173,12 +176,21 @@ export function OpenImport({
     issues: open.issues,
     last: null,
   }));
-  const { drafts, issues, last } = decisions;
+  const { issues, last } = decisions;
+  // Whatever its kind, a file with nothing to tell its records apart by can't
+  // come in after an import of every kind. It is out before it is asked about.
+  const isOut = (d: Draft) =>
+    isPending(d) &&
+    d.table !== null &&
+    importKinds.every((k) => inHum.includes(k)) &&
+    !canIdentify(d.table);
+  const refusedFiles = decisions.drafts.filter(isOut);
+  const drafts = decisions.drafts.filter((d) => !isOut(d));
   const [asked, setAsked] = useState<Asked | null>(null);
   const [active, setActive] = useState("");
   const [selected, setSelected] = useState<ImportKind>("location");
   const [tab, setTab] = useState<"whole" | "sheet">("sheet");
-  const pending = drafts.find((d) => !d.matches.length && !d.split);
+  const pending = drafts.find(isPending);
   const askedDraft = asked && drafts.find((d) => d.source.name === asked.file);
   const draft =
     askedDraft ??
@@ -311,26 +323,59 @@ export function OpenImport({
     <OfflineNote body={t("web.import.offline")} />
   ) : null;
 
-  const notices = issues.map((issue, index) =>
-    issue.excluded ? (
-      <p className="import-by" key={index}>
-        <span className="import-file">{issue.file}</span> {issue.text}
-      </p>
-    ) : (
-      <ImportNote key={index} title={issue.file}>
-        {issue.text}
+  const notices = [
+    ...refusedFiles.map((d) => (
+      <ImportNote
+        key={`refused-${d.source.name}`}
+        title={t("web.import.again", { file: d.source.name })}
+        actions={
+          <button
+            className="ai-text-button"
+            type="button"
+            onClick={() => omit(d)}
+          >
+            {t("web.import.leaveFileOut")}
+          </button>
+        }
+      >
+        {t("web.import.noColumn")}
       </ImportNote>
+    )),
+    ...issues.map((issue, index) =>
+      issue.excluded ? (
+        <p className="import-by" key={index}>
+          <span className="import-file">{issue.file}</span> {issue.text}
+        </p>
+      ) : (
+        <ImportNote key={index} title={issue.file}>
+          {issue.text}
+        </ImportNote>
+      ),
     ),
-  );
-  const isPending = (d: Draft) => !d.matches.length && !d.split;
+  ];
   const swap = (d: Draft, next: Draft) =>
     drafts.map((v) => (v === d ? next : v));
   const confirm = (
     said: string,
     next: Draft[],
-    { column, issues }: { column?: number; issues?: OpenFiles["issues"] } = {},
+    {
+      column,
+      issues,
+      omitted = [],
+    }: {
+      column?: number;
+      issues?: OpenFiles["issues"];
+      omitted?: Draft[];
+    } = {},
   ) => {
-    setDecisions(commit(decisions, said, next, issues));
+    setDecisions(
+      commit(
+        decisions,
+        said,
+        [...next, ...refusedFiles.filter((d) => !omitted.includes(d))],
+        issues,
+      ),
+    );
     answered.current =
       draft && column !== undefined
         ? { file: draft.source.name, column }
@@ -347,7 +392,7 @@ export function OpenImport({
     setFilter("all");
     setOnlyToDecide(false);
     // A question that comes back takes focus itself.
-    if (back.drafts.some(isPending)) return;
+    if (back.drafts.some((d) => isPending(d) && !isOut(d))) return;
     const at = answered.current;
     focusNext.current =
       tab === "whole"
@@ -360,6 +405,7 @@ export function OpenImport({
     const file = d.source.name;
     const rest = drafts.filter((v) => v !== d);
     confirm(t("web.import.did.omit", { file }), rest, {
+      omitted: [d],
       issues: [
         ...issues,
         { file, excluded: true, text: t("web.import.excluded") },
@@ -399,7 +445,30 @@ export function OpenImport({
       </button>
     </>
   ) : null;
-  if (!draft) return null;
+  if (!draft)
+    return (
+      <>
+        {heard}
+        <div className="sites-body">
+          <h1 ref={heading} tabIndex={-1} className="sr-only">
+            {t("web.import.wholeTab")}
+          </h1>
+          <div className="settings-page import-ask">
+            {fileProblem}
+            {notices}
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              data-focus="state"
+              onClick={onAnother}
+            >
+              {t("web.import.chooseFiles")}
+            </button>
+            {didLine ? <div className="import-source">{didLine}</div> : null}
+          </div>
+        </div>
+      </>
+    );
   const what =
     askedDraft && asked
       ? asked.what
@@ -446,7 +515,11 @@ export function OpenImport({
                     swap(draft, next),
                   );
                   setAsked(asked?.under ?? null);
-                  if (!asked?.under && !isPending(next))
+                  if (isOut(next)) {
+                    setTab("whole");
+                    if (!drafts.some((d) => d !== draft && isPending(d)))
+                      focusNext.current = "state";
+                  } else if (!asked?.under && !isPending(next))
                     focusNext.current = tab === "whole" ? "state" : "identify";
                 }}
               />
@@ -638,15 +711,14 @@ export function OpenImport({
     }
   };
 
+  const nothing = counts && nothingComesIn(counts, drafts.length);
   const blocked =
     left > 0
       ? t("web.import.needsDecisions")
       : !mapping
         ? t("web.import.needsName")
-        : counts?.new === 0
-          ? nothingComesIn(counts, drafts.length)
-          : null;
-  const ready = counts !== null && counts.new > 0;
+        : nothing;
+  const ready = counts !== null && !nothing;
   const another = (primary: boolean) => (
     <button
       type="button"
@@ -703,7 +775,7 @@ export function OpenImport({
           </button>
         </>
       ) : null}
-      {current?.state === "refused" || counts?.new === 0 ? (
+      {current?.state === "refused" || nothing ? (
         another(true)
       ) : (
         <>
@@ -1015,7 +1087,11 @@ export function OpenImport({
       ) : null}
       {current?.state === "refused" ? (
         <ImportNote
-          title={words.refusalTitle(current.refusal, name, sharedKind)}
+          title={words.refusalTitle(
+            current.refusal,
+            name,
+            !refusedSource?.table || canIdentify(refusedSource.table),
+          )}
           actions={
             refusedSource && drafts.length > 1 ? (
               <button

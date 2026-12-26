@@ -9790,6 +9790,8 @@ export const web = {
   "web.import.confirmRow": "Confirm row {row}",
   "web.import.omit": "Leave this sheet out",
   "web.import.leaveFileOut": "Leave it out",
+  "web.import.noColumn":
+    "It has no column that identifies each record, so Hum can’t tell which ones are already here.",
   "web.import.excluded": "Left out of this import",
   "web.import.source": "File or sheet",
   "web.import.total": "Total",

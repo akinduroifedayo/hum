@@ -199,9 +199,9 @@ export const importCopy = {
           total: t("web.import.count.records", counted(total)),
         });
   },
-  refusalTitle: (refusal: ImportRefusal, name: string, sharedKind: boolean) => {
+  refusalTitle: (refusal: ImportRefusal, name: string, canAnswer: boolean) => {
     const file = refusal.source ?? name;
-    if (refusal.error === "needs_identifying_column" && sharedKind)
+    if (refusal.error === "needs_identifying_column" && canAnswer)
       return t("web.import.missingIdentifier", { file });
     return refusal.error === "identified_by_other_column"
       ? t("web.import.refusedFile", { file })
