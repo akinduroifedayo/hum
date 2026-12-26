@@ -336,6 +336,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/notifications": "person_only",
       "/api/notifications/waiting": "person_only",
       "/api/notifications/:id": "person_only",
+      "/api/notifications/:id/work-orders": "person_only",
       "/api/notification-settings": "person_only",
       "/api/push/wakes/:wakeId": "person_only",
       "/api/sites/:siteId/agent-proposals": "person_only",
