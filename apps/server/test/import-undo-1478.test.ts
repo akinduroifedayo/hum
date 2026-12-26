@@ -11,6 +11,7 @@ import {
   type ImportUndo,
   parseAssetActivity,
   parseAssetsView,
+  parseAssetWorkView,
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
@@ -385,6 +386,82 @@ describe("undoing an import (#1478)", () => {
       child_ids: [],
     });
     assert.equal((await rowOf("asset", line)).state, "retired");
+  });
+
+  describe("hidden assets under an asset that isn't", () => {
+    /** Line, with Coil press kept under it as `linked`, and Belt if it is asked for. */
+    async function lineOver(belt: boolean) {
+      const yard = await make("location", { name: "Yard" });
+      const line = await make("asset", { name: "Line", location_id: yard });
+      const pumps = await run(
+        "asset",
+        "ID,Name,Location,Parent\nA1,Coil press,Yard,Line\nA2,Coil pump,Yard,Coil press\n",
+      );
+      await retire(idOf(pumps, "A2"));
+      await undo(pumps);
+      const press = idOf(pumps, "A1");
+      const row = await rowOf("asset", press);
+      assert.ok(row.undone_at && row.state === "in_service");
+      const child_ids = belt
+        ? [
+            await make("asset", {
+              name: "Belt",
+              location_id: yard,
+              parent_id: line,
+            }),
+          ]
+        : [];
+      return { line, press, child_ids };
+    }
+
+    it("aren't counted with its work", async () => {
+      const { line } = await lineOver(true);
+      const { body } = await call(
+        ada,
+        "GET",
+        `/api/assets/${line}/work-orders`,
+      );
+      assert.equal(parseAssetWorkView(body)?.child_assets, 1);
+    });
+
+    for (const children of ["move_up", "retire"])
+      for (const belt of [false, true])
+        it(`${children}: go along when it retires with ${belt ? "a child asset" : "none"}, uncounted`, async () => {
+          const { line, press, child_ids } = await lineOver(belt);
+          await command(line, {
+            kind: "retire",
+            reason: "Line closed",
+            children,
+            child_ids,
+          });
+          const { rows } = await h.pool.query(
+            `SELECT kind, children, child_count FROM asset_event
+             WHERE asset_id = $1 AND kind = 'retire'`,
+            [line],
+          );
+          const up = children === "move_up";
+          assert.deepEqual(rows, [
+            {
+              kind: "retire",
+              children: belt ? (up ? "moved_up" : "retired") : null,
+              child_count: belt ? 1 : null,
+            },
+          ]);
+          for (const id of [press, ...child_ids]) {
+            const { parent_id, state } = await rowOf("asset", id);
+            assert.deepEqual(
+              [parent_id, state],
+              up ? [null, "in_service"] : [line, "retired"],
+            );
+            const own = await h.pool.query(
+              "SELECT kind FROM asset_event WHERE asset_id = $1 AND cause_asset_id = $2",
+              [id, line],
+            );
+            assert.deepEqual(own.rows, [
+              { kind: up ? "moved_up" : "retired_with_parent" },
+            ]);
+          }
+        });
   });
 
   it("anything made since on an imported record stops it, and nothing changes", async () => {

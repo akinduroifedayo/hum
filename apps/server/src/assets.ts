@@ -893,17 +893,23 @@ interface TreeRow {
   state: AssetState;
 }
 
+/** `undone` is one an undone import kept, which nobody is shown. */
+type ChildRow = TreeRow & { undone: boolean };
+
 /** Every live asset below `id`, parents before their children. */
-async function liveBelow(db: Db, id: string): Promise<TreeRow[]> {
-  const res = await db.query<TreeRow>(
+async function liveBelow(db: Db, id: string): Promise<ChildRow[]> {
+  const res = await db.query<ChildRow>(
     `WITH RECURSIVE below AS (
-       SELECT a.id, a.parent_id, a.location_id, a.state, 1 AS depth
+       SELECT a.id, a.parent_id, a.location_id, a.state,
+              a.undone_at IS NOT NULL AS undone, 1 AS depth
        FROM asset a WHERE a.parent_id = $1 AND a.deleted_at IS NULL
        UNION ALL
-       SELECT a.id, a.parent_id, a.location_id, a.state, below.depth + 1
+       SELECT a.id, a.parent_id, a.location_id, a.state,
+              a.undone_at IS NOT NULL, below.depth + 1
        FROM asset a JOIN below ON a.parent_id = below.id
        WHERE a.deleted_at IS NULL)
-     SELECT id, parent_id, location_id, state FROM below ORDER BY depth, id`,
+     SELECT id, parent_id, location_id, state, undone FROM below
+     ORDER BY depth, id`,
     [id],
   );
   return res.rows;
@@ -1093,7 +1099,7 @@ export async function applyAssetCommand(
     }
     case "retire": {
       if (current.state === "retired") return { error: "asset_retired" };
-      const direct = await tx.client.query<TreeRow & { undone: boolean }>(
+      const direct = await tx.client.query<ChildRow>(
         `SELECT id, parent_id, location_id, state, undone_at IS NOT NULL AS undone
          FROM asset WHERE parent_id = $1 AND deleted_at IS NULL AND state <> 'retired'
          ORDER BY id`,
@@ -1130,15 +1136,16 @@ export async function applyAssetCommand(
           );
         }
       await updateRecord(tx, "asset", id, { state: "retired" });
+      const counted = changed.filter((a) => !a.undone).length;
       await event(
         current,
         "retire",
         { state: "retired" },
-        changed.length > 0
+        counted > 0
           ? {
               reason,
               children: command.children === "move_up" ? "moved_up" : "retired",
-              child_count: changed.length,
+              child_count: counted,
             }
           : { reason },
       );
