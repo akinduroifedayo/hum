@@ -7,9 +7,7 @@ export interface Limits {
   maxFileBytes: number;
 }
 
-/** The caller must stage regular files privately, refusing links and special
- * files before opening them. Blobs cannot attest to their filesystem origin.
- * Supplied paths are labels only, never locations to open. */
+/** Supplied paths are labels only, never locations to open. */
 export interface StagedFile {
   size: number;
   range(offset: number, length: number): Promise<Uint8Array>;

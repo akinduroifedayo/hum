@@ -3,7 +3,11 @@ import { test } from "node:test";
 import { MEDIA_PART_BYTES } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
-import { planAttachments } from "../src/import-attachments.ts";
+import {
+  inspectAttachments,
+  matchAttachments,
+  type NamedFiles,
+} from "../src/import-attachments.ts";
 
 const limits = {
   entries: 50,
@@ -11,6 +15,15 @@ const limits = {
   expandedBytes: 1000,
   maxFileBytes: 10,
 };
+async function planAttachments(
+  rows: readonly NamedFiles[],
+  source: Parameters<typeof inspectAttachments>[0],
+  limits: Parameters<typeof inspectAttachments>[1],
+  describe: Parameters<typeof inspectAttachments>[2],
+) {
+  const files = await inspectAttachments(source, limits, describe);
+  return matchAttachments(rows, files, limits.maxFileBytes);
+}
 const id = "00000000-0000-4000-8000-000000000001";
 function describe(name: string) {
   return name.endsWith(".jpg")
@@ -42,7 +55,7 @@ test("one accounting for a folder and a ZIP, including every use of a shared fil
   ];
   const rows = [
     {
-      row: "A",
+      row: 1,
       names: [
         "pump.jpg",
         "guide.pdf",
@@ -53,7 +66,7 @@ test("one accounting for a folder and a ZIP, including every use of a shared fil
         "empty.pdf",
       ],
     },
-    { row: "B", names: ["guide.pdf"] },
+    { row: 2, names: ["guide.pdf"] },
   ];
   const plan = await planAttachments(rows, files, limits, describe);
   assert.deepEqual(
@@ -64,13 +77,13 @@ test("one accounting for a folder and a ZIP, including every use of a shared fil
   assert.deepEqual(
     plan.matched.map((m) => [m.row, m.file.path]),
     [
-      ["A", "a/pump.jpg"],
-      ["A", "guide.pdf"],
-      ["B", "guide.pdf"],
+      [1, "a/pump.jpg"],
+      [1, "guide.pdf"],
+      [2, "guide.pdf"],
     ],
   );
-  assert.deepEqual(plan.missing, [{ row: "A", name: "lost.pdf" }]);
-  assert.deepEqual(plan.links, [{ row: "A", name: "HTTP://old.invalid/page" }]);
+  assert.deepEqual(plan.missing, [{ row: 1, name: "lost.pdf" }]);
+  assert.deepEqual(plan.links, [{ row: 1, name: "HTTP://old.invalid/page" }]);
   assert.deepEqual(
     plan.extra.map((f) => f.path),
     ["other.pdf"],
@@ -102,7 +115,7 @@ test("unsafe paths, invalid metadata and unsupported kinds stay local to the ent
     file("a\0.pdf"),
   ];
   const plan = await planAttachments(
-    [{ row: "1", names }],
+    [{ row: 1, names }],
     files,
     limits,
     (name) => {
@@ -130,7 +143,7 @@ test("unsafe paths, invalid metadata and unsupported kinds stay local to the ent
   ]);
   assert.deepEqual(
     plan.rejected.find((r) => r.path === "bad.jpg")?.references,
-    [{ row: "1", name: "bad.jpg" }],
+    [{ row: 1, name: "bad.jpg" }],
   );
 });
 
@@ -150,7 +163,7 @@ test("NFC basenames and literal ZIP duplicates are ambiguous, even with a differ
   )
     bytes[at] = 120;
   files[3] = file("x.pdf", "too big for the site");
-  const rows = [{ row: "1", names: ["café.pdf", "x.pdf", "ok.pdf"] }];
+  const rows = [{ row: 1, names: ["café.pdf", "x.pdf", "ok.pdf"] }];
   const plan = await planAttachments(rows, new Blob([bytes]), limits, describe);
   assert.deepEqual(plan, await planAttachments(rows, files, limits, describe));
   assert.deepEqual(
@@ -187,7 +200,7 @@ test("a corrupt member and a traversal path do not hide the next match", async (
     bytes.readUInt16LE(local + 28);
   bytes[start] = 255;
   const plan = await planAttachments(
-    [{ row: "1", names: ["broken.pdf", "yes.pdf"] }],
+    [{ row: 1, names: ["broken.pdf", "yes.pdf"] }],
     new Blob([bytes]),
     limits,
     describe,
@@ -245,7 +258,7 @@ test("bounded ZIP reads and Hum part hashes at the exact site limit", async () =
   }
   for (const source of [files, new Staged([await zip(files)])]) {
     const plan = await planAttachments(
-      [{ row: "1", names: ["guide.pdf"] }],
+      [{ row: 1, names: ["guide.pdf"] }],
       source,
       budget,
       describe,
@@ -311,7 +324,7 @@ test("ZIP external attributes refuse special files regardless of creator OS", as
   );
   const supplied: string[] = [];
   const plan = await planAttachments(
-    [{ row: "1", names: [...rejected, ...valid] }],
+    [{ row: 1, names: [...rejected, ...valid] }],
     new Blob([await writer.close()]),
     limits,
     (name) => {
@@ -367,7 +380,7 @@ test("folder, ZIP and row names reject absolute paths, traversal, drives and str
   }
   for (const source of [files, new Blob([bytes])]) {
     const plan = await planAttachments(
-      [{ row: "1", names: [...unsafe, "ok.pdf"] }],
+      [{ row: 1, names: [...unsafe, "ok.pdf"] }],
       source,
       limits,
       describe,

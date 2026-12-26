@@ -136,6 +136,9 @@ export function UndoImport({
                   asking.by_kind?.[k] ?? (k === kind ? asking.removed : 0);
                 return n > 0 ? <p key={k}>{words.undoGoes(k, n)}</p> : null;
               })}
+              {asking.attachments ? (
+                <p>{words.undoGoesFiles(asking.attachments)}</p>
+              ) : null}
               {asking.kept.retired > 0 ? (
                 <p>{words.undoStays("retired", asking.kept.retired)}</p>
               ) : null}

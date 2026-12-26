@@ -1,5 +1,6 @@
 import {
   assetNameProblem,
+  attachmentNames,
   type ImportDifference,
   type ImportField,
   type ImportKind,
@@ -21,6 +22,7 @@ import {
   nameplateFields,
   nameplateProblem,
 } from "@hum/session";
+import type { NamedFiles } from "./import-attachments.ts";
 
 export interface SiteRecord {
   id: string;
@@ -60,6 +62,8 @@ export interface ImportPlan {
   existing: (string | null)[];
   /** What to write, each parent before what goes under it. */
   records: PlannedRecord[];
+  /** The files the rows name, by outcome. Only a new record gets them. */
+  files: NamedFiles[];
 }
 
 type Values = Partial<Record<ImportField, string>>;
@@ -77,6 +81,8 @@ interface FileRecord {
   rows: number[];
   source_id: string | null;
   values: Values;
+  /** Every file its rows name. Rows that differ only here are still one record. */
+  files: Set<string>;
   /** Every name its rows give it: more than one only when they differ. */
   names: Set<string>;
   own: ImportReason | null;
@@ -95,9 +101,22 @@ const rulesOf = (mapping: ImportMapping) =>
       rule.column,
       "matches" in rule
         ? new Map(rule.matches.map(({ from, to }) => [from, to]))
-        : rule.order,
+        : "order" in rule
+          ? rule.order
+          : null,
     ]),
   );
+
+/** One row's file names. A column nobody split holds one name in each cell. */
+function filesOf(mapping: ImportMapping, cells: readonly string[]): string[] {
+  const column = mapping.columns.indexOf("attachments");
+  if (column < 0) return [];
+  const rule = mapping.rules?.find((r) => r.column === column);
+  return attachmentNames(
+    cells[column] ?? "",
+    rule && "separator" in rule ? rule.separator : "none",
+  );
+}
 
 /** One row's values as confirmed, and what stops them. Leaving the record out wins. */
 function valuesOf(
@@ -109,7 +128,7 @@ function valuesOf(
   let problem: ImportReason | null = null;
   for (const [index, field] of mapping.columns.entries()) {
     const raw = cell(index);
-    if (!field || !raw) continue;
+    if (!field || !raw || field === "attachments") continue;
     const rule = rules.get(index);
     values[field] = raw;
     if (field === "installed_on") {
@@ -141,7 +160,9 @@ function recordsOf(
       const { values, problem } = valuesOf(mapping, rules, cell);
       const source_id =
         mapping.identify === null ? null : cell(mapping.identify) || null;
-      if (links && !source_id && !Object.keys(values).length) continue;
+      const files = filesOf(mapping, cells);
+      if (links && !source_id && !Object.keys(values).length && !files.length)
+        continue;
       const mixedLocation =
         mapping.kind === "asset" ? links?.get(row) : undefined;
       const extra = cells
@@ -165,6 +186,7 @@ function recordsOf(
         earlier.record.rows.push(row);
         if (name) earlier.record.origins.push({ source: name, row });
         if (values.name) earlier.record.names.add(values.name);
+        for (const file of files) earlier.record.files.add(file);
         if (earlier.key !== key || earlier.record.own?.code === "rows_differ")
           earlier.record.own = {
             code: "rows_differ",
@@ -180,6 +202,7 @@ function recordsOf(
         mixedLocation,
         source_id,
         values,
+        files: new Set(files),
         names: new Set(values.name ? [values.name] : []),
         own,
         existing: null,
@@ -264,7 +287,12 @@ export function planImportSet(
   site: SiteRecords,
   placements?: Map<string, ManualLocation>,
 ): ImportPlan {
-  const plan: ImportPlan = { outcomes: [], existing: [], records: [] };
+  const plan: ImportPlan = {
+    outcomes: [],
+    existing: [],
+    records: [],
+    files: [],
+  };
   const places = new Finder();
   const locations = new Map(site.locations.map((l) => [l.id, l]));
   for (const location of site.locations)
@@ -340,6 +368,14 @@ export function planImportSet(
     plan.outcomes.push(...part.outcomes);
     plan.existing.push(...part.existing);
     plan.records.push(...part.records);
+    records.forEach(({ files }, i) => {
+      if (files.size)
+        plan.files.push({
+          row: offset + i,
+          names: [...files],
+          held: part.outcomes[i]?.result !== "new",
+        });
+    });
   }
   for (const kind of importKinds) add(kind);
   return plan;
@@ -353,7 +389,7 @@ function planKind(
   places: Finder,
   prior: ImportPlan,
   locationOutcomes: Map<string, number>,
-): ImportPlan {
+): Omit<ImportPlan, "files"> {
   const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
 
   const bySource = new Map<string, (SiteRecord | SiteAsset)[]>();
@@ -620,6 +656,7 @@ function differencesFrom(
 ): ImportDifference[] {
   const differences: ImportDifference[] = [];
   for (const field of importFields[mapping.kind]) {
+    if (field === "attachments") continue;
     if (
       !mapping.columns.includes(field) &&
       !(field === "location" && file.location?.startsWith("@"))

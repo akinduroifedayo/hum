@@ -3,37 +3,57 @@ import { constants } from "node:fs";
 import { type FileHandle, open, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type {
+  ImportError,
+  ImportFileSent,
+  ImportSupply,
+  ImportSupplyProblem,
+} from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { actingRole, rolesAt, siteVisibleTo } from "./access.ts";
 import {
+  attachmentEntries,
   basename,
-  type Source,
+  type Entry,
   type StagedFile,
 } from "./import-attachment-reader.ts";
-import { planAttachments } from "./import-attachments.ts";
+import {
+  attachmentReport,
+  inspectAttachments,
+  matchAttachments,
+  type NamedFiles,
+  type SuppliedFile,
+} from "./import-attachments.ts";
 
-export class StageFailure extends Error {
-  status: 400 | 403 | 404 | 409 | 413 | 422;
-  constructor(status: StageFailure["status"]) {
-    super("attachment_stage");
-    this.status = status;
+export class AttachmentFailure extends Error {
+  problem: ImportSupplyProblem | "bad_request" | "not_found" | "role_refused";
+  constructor(problem: AttachmentFailure["problem"]) {
+    super(`attachments_${problem}`);
+    this.problem = problem;
   }
 }
-export async function scope(
+
+/** What a failed supply answers, like every other refusal of an import. */
+export const attachmentError = ({ problem }: AttachmentFailure): ImportError =>
+  problem === "bad_request" ||
+  problem === "not_found" ||
+  problem === "role_refused"
+    ? { error: problem }
+    : { error: "attachments", problem };
+
+/** The site's limit, if this person may import there. `lock` holds both until the transaction ends. */
+async function limitAt(
   db: Pool | PoolClient,
   actor: string,
   site: string,
   lock = false,
-) {
-  const { rows } = await db.query<{
-    organisation_id: string;
-    max_file_bytes: string;
-  }>(
+): Promise<number> {
+  const { rows } = await db.query<{ max_file_bytes: string }>(
     // i18n-ignore: SQL row lock held through the import transaction.
-    `SELECT s.organisation_id,s.max_file_bytes FROM site s WHERE s.id=$2 AND ${siteVisibleTo("$1")} ${lock ? "FOR SHARE" : ""}`,
+    `SELECT s.max_file_bytes FROM site s WHERE s.id=$2 AND ${siteVisibleTo("$1")} ${lock ? "FOR SHARE" : ""}`,
     [actor, site],
   );
-  if (!rows[0]) throw new StageFailure(404);
+  if (!rows[0]) throw new AttachmentFailure("not_found");
   if (lock) {
     await db.query("SELECT id FROM person WHERE id=$1 FOR SHARE", [actor]);
     await db.query(
@@ -41,18 +61,14 @@ export async function scope(
       [actor, site],
     );
   }
-  const role = actingRole(await rolesAt(db, actor, site), "importRecords");
-  if (!role) throw new StageFailure(403);
-  return {
-    role,
-    organisation_id: rows[0].organisation_id,
-    maxFileBytes: Number(rows[0].max_file_bytes),
-  };
+  if (!actingRole(await rolesAt(db, actor, site), "importRecords"))
+    throw new AttachmentFailure("role_refused");
+  return Number(rows[0].max_file_bytes);
 }
 
 // Anonymous scratch file. Remove only the new empty directory entry before
 // receiving bytes. No later read reopens a name, even on cancellation or crash.
-export async function attachmentScratch() {
+async function scratchFile() {
   const path = join(tmpdir(), randomUUID());
   const f = await open(
     path,
@@ -71,192 +87,332 @@ export async function attachmentScratch() {
     throw err;
   }
 }
-async function stamp(f: FileHandle) {
-  const s = await f.stat({ bigint: true });
-  if (!s.isFile() || s.nlink !== 0n) throw new StageFailure(409);
-  return [s.dev, s.ino, s.size, s.ctimeNs].join("/");
-}
-export async function sealedFile(f: FileHandle, size: number) {
-  const identity = await stamp(f);
-  if ((await f.stat()).size !== size) throw new StageFailure(409);
-  async function check() {
-    if ((await stamp(f)) !== identity) throw new StageFailure(409);
-  }
-  return {
-    size,
-    check,
-    async range(offset: number, length: number) {
-      if (
-        !Number.isSafeInteger(offset) ||
-        offset < 0 ||
-        !Number.isSafeInteger(length) ||
-        length < 0 ||
-        length > limits.metadataBytes ||
-        offset + length > size
-      )
-        throw new StageFailure(409);
-      await check();
-      const data = Buffer.alloc(length);
-      for (let at = 0; at < length; ) {
-        const { bytesRead } = await f.read(data, at, length - at, offset + at);
-        if (!bytesRead) throw new StageFailure(409);
-        at += bytesRead;
-      }
-      await check();
-      return data;
-    },
-  };
-}
 
+/** What one supply may hold. */
 const limits = {
   entries: 10000,
   metadataBytes: 8 * 1024 ** 2,
   expandedBytes: 1024 ** 3,
 };
-const slots = 256;
+/** What a server holds for every import at once. A new supply is refused, never an old one dropped. */
+const supplies = 64;
+const heldBytes = 4 * limits.expandedBytes;
+/** Since the supply was last used. */
 const lifetime = 60 * 60 * 1000;
-type Stage = {
+
+interface Member {
+  path: string;
+  zip: boolean;
+  /** Where its bytes start in the supply's file. A file over the limit has a size and no bytes. */
+  start: number;
+  size: number;
+  sha256: string | null;
+  inspected?: { maxFileBytes: number; files: SuppliedFile[] };
+}
+/** One supply: a single file on disk that every member is appended to. */
+interface Stage {
   actor: string;
   site: string;
-  path: string | null;
-  file?: FileHandle;
-  blob?: StagedFile & { check(): Promise<void> };
-  digest?: string;
-  expires: number;
-  timer?: NodeJS.Timeout;
-  batch?: string;
-  cancel?: () => void;
-};
-const stores = new WeakMap<Pool, Map<string, Stage>>();
-function store(pool: Pool) {
-  let map = stores.get(pool);
-  if (!map) {
-    map = new Map();
-    stores.set(pool, map);
+  file: Promise<FileHandle>;
+  members: Map<string, Member>;
+  end: number;
+  uploads: number;
+  /** Uploads, previews and the import itself use the file one after another. */
+  turn: Promise<unknown>;
+  ended: AbortController;
+  timer: NodeJS.Timeout;
+}
+interface Store {
+  stages: Map<string, Stage>;
+  bytes: number;
+}
+const stores = new WeakMap<Pool, Store>();
+function storeOf(pool: Pool): Store {
+  let store = stores.get(pool);
+  if (!store) {
+    store = { stages: new Map(), bytes: 0 };
+    stores.set(pool, store);
   }
-  return map;
-}
-function discard(map: Map<string, Stage>, id: string, s: Stage) {
-  if (map.get(id) === s) {
-    map.delete(id);
-    clearTimeout(s.timer);
-    s.cancel?.();
-    return s.file?.close();
-  }
-}
-function owned(pool: Pool, actor: string, site: string, id: string) {
-  const s = store(pool).get(id);
-  if (!s || s.actor !== actor || s.site !== site || s.expires <= Date.now())
-    throw new StageFailure(404);
-  return s;
-}
-export async function cancelStage(
-  pool: Pool,
-  actor: string,
-  site: string,
-  id: string,
-) {
-  await scope(pool, actor, site);
-  const s = owned(pool, actor, site, id);
-  return discard(store(pool), id, s);
+  return store;
 }
 
-export async function uploadAttachment(
+const memberKey = (path: string, zip: boolean) => JSON.stringify([zip, path]);
+
+function discard(store: Store, id: string, stage: Stage) {
+  if (store.stages.get(id) !== stage) return;
+  store.stages.delete(id);
+  store.bytes -= stage.end;
+  clearTimeout(stage.timer);
+  stage.ended.abort();
+  void stage.file.then((f) => f.close()).catch(() => {});
+}
+
+function owned(store: Store, actor: string, site: string, id: string): Stage {
+  const stage = store.stages.get(id);
+  if (!stage || stage.actor !== actor || stage.site !== site)
+    throw new AttachmentFailure("gone");
+  return stage;
+}
+
+function openStage(store: Store, actor: string, site: string, id: string) {
+  if (store.stages.size >= supplies) throw new AttachmentFailure("full");
+  const stage: Stage = {
+    actor,
+    site,
+    file: scratchFile(),
+    members: new Map(),
+    end: 0,
+    uploads: 0,
+    turn: Promise.resolve(),
+    ended: new AbortController(),
+    timer: setTimeout(() => discard(store, id, stage), lifetime).unref(),
+  };
+  store.stages.set(id, stage);
+  return stage;
+}
+
+function inTurn<T>(stage: Stage, work: () => Promise<T>): Promise<T> {
+  const turn = stage.turn.then(() => {
+    live(stage);
+    stage.timer.refresh();
+    return work();
+  });
+  stage.turn = turn.catch(() => {});
+  return turn;
+}
+
+function live(stage: Stage) {
+  if (stage.ended.signal.aborted) throw new AttachmentFailure("gone");
+}
+
+function bytesOf(stage: Stage, { start, size }: Member): StagedFile {
+  return {
+    size,
+    async range(offset, length) {
+      if (offset < 0 || length < 0 || offset + length > size)
+        throw new RangeError("attachment range");
+      live(stage);
+      const file = await stage.file;
+      const data = Buffer.alloc(length);
+      for (let at = 0; at < length; ) {
+        const { bytesRead } = await file.read(
+          data,
+          at,
+          length - at,
+          start + offset + at,
+        );
+        if (!bytesRead) throw new AttachmentFailure("gone");
+        at += bytesRead;
+      }
+      return data;
+    },
+  };
+}
+
+const sourceOf = (stage: Stage, member: Member) =>
+  member.zip
+    ? bytesOf(stage, member)
+    : [{ path: member.path, blob: bytesOf(stage, member) }];
+
+async function inspectMember(
+  stage: Stage,
+  member: Member,
+  maxFileBytes: number,
+): Promise<SuppliedFile[]> {
+  if (member.inspected?.maxFileBytes === maxFileBytes)
+    return member.inspected.files;
+  // The limit went up, and Hum was never sent the bytes that fit it now.
+  if (member.sha256 === null && member.size <= maxFileBytes)
+    throw new AttachmentFailure("gone");
+  try {
+    const files = await inspectAttachments(
+      sourceOf(stage, member),
+      { ...limits, maxFileBytes },
+      (_, bytes) => {
+        const type = mime(bytes);
+        return {
+          kind: type === "image/jpeg" ? "photo" : "document",
+          mime: type,
+          id: randomUUID(),
+        };
+      },
+    );
+    live(stage);
+    member.inspected = { maxFileBytes, files };
+    return files;
+  } catch (error) {
+    live(stage);
+    if (error instanceof AttachmentFailure) throw error;
+    throw new AttachmentFailure(
+      error instanceof RangeError ? "too_large" : "unreadable",
+    );
+  }
+}
+
+/** Appends a request's bytes to the supply's file, and answers their size and checksum. */
+async function receive(
+  store: Store,
+  stage: Stage,
+  request: Pick<Request, "body" | "signal">,
+  maxBytes: number,
+) {
+  const file = await stage.file;
+  const start = stage.end;
+  const hash = createHash("sha256");
+  const reader = request.body?.getReader();
+  const stop = () => void reader?.cancel().catch(() => {});
+  const ended = AbortSignal.any([request.signal, stage.ended.signal]);
+  if (ended.aborted) stop();
+  ended.addEventListener("abort", stop, { once: true });
+  try {
+    while (reader) {
+      const { value, done } = await reader.read();
+      live(stage);
+      if (done) break;
+      const at = stage.end;
+      if (
+        at + value.length - start > maxBytes ||
+        at + value.length > limits.expandedBytes
+      )
+        throw new AttachmentFailure("too_large");
+      if (store.bytes + value.length > heldBytes)
+        throw new AttachmentFailure("full");
+      stage.end += value.length;
+      store.bytes += value.length;
+      hash.update(value);
+      for (let written = 0; written < value.length; ) {
+        const { bytesWritten } = await file.write(
+          value,
+          written,
+          value.length - written,
+          at + written,
+        );
+        written += bytesWritten;
+      }
+      stage.timer.refresh();
+    }
+  } finally {
+    ended.removeEventListener("abort", stop);
+    reader?.releaseLock();
+  }
+  if (request.signal.aborted) throw new AttachmentFailure("gone");
+  return { start, size: stage.end - start, sha256: hash.digest("hex") };
+}
+
+/** Takes back what the last upload wrote. */
+async function rewind(store: Store, stage: Stage, start: number) {
+  if (stage.ended.signal.aborted) return;
+  store.bytes -= stage.end - start;
+  stage.end = start;
+  await (await stage.file).truncate(start);
+}
+
+/**
+ * Adds one file, or one ZIP, to a supply. The same path again replaces the
+ * one before it, so a retry never makes a second copy. With `declared`, only
+ * the size is sent: enough for a file over the site's limit.
+ */
+export async function addAttachment(
   pool: Pool,
   actor: string,
   site: string,
   id: string,
-  path: string | null,
+  { path, zip, declared }: { path: string; zip: boolean; declared?: number },
   request: Pick<Request, "body" | "signal">,
-) {
-  const { maxFileBytes } = await scope(pool, actor, site);
+): Promise<ImportFileSent> {
+  const maxFileBytes = await limitAt(pool, actor, site);
   if (
     !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id) ||
-    (path !== null && (!basename(path) || path.length > 4096))
+    path.length > 4096 ||
+    (zip ? !path : !basename(path)) ||
+    (declared !== undefined && (zip || !Number.isSafeInteger(declared)))
   )
-    throw new StageFailure(400);
-  const map = store(pool);
-  const previous = map.has(id) ? owned(pool, actor, site, id) : undefined;
-  if (previous && (!previous.digest || previous.path !== path))
-    throw new StageFailure(409);
-  if (!previous && map.size >= slots) throw new StageFailure(413);
-  const s: Stage = previous ?? {
-    actor,
-    site,
-    path,
-    expires: Date.now() + lifetime,
-  };
-  if (!previous) {
-    map.set(id, s);
-    s.timer = setTimeout(() => {
-      void discard(map, id, s)?.catch(() => {});
-    }, lifetime).unref();
-  }
-  const hash = createHash("sha256");
-  let size = 0;
+    throw new AttachmentFailure("bad_request");
+  if (declared !== undefined && declared <= maxFileBytes)
+    return { max_file_bytes: maxFileBytes, send: true };
+  const store = storeOf(pool);
+  const stage = store.stages.has(id)
+    ? owned(store, actor, site, id)
+    : openStage(store, actor, site, id);
+  stage.uploads++;
   try {
-    if (!previous) s.file = await attachmentScratch();
-    if (map.get(id) !== s) throw new StageFailure(409);
-    const reader = request.body?.getReader();
-    const stop = () => {
-      void reader?.cancel().catch(() => {});
-    };
-    if (!previous) s.cancel = stop;
-    if (request.signal.aborted) stop();
-    request.signal.addEventListener("abort", stop, { once: true });
-    try {
-      while (reader) {
-        const { value, done } = await reader.read();
-        if (map.get(id) !== s) throw new StageFailure(409);
-        if (done) break;
-        size += value.length;
-        if (size > limits.expandedBytes) throw new StageFailure(413);
-        hash.update(value);
-        if (!previous && (path === null || size <= maxFileBytes)) {
-          for (let at = 0; at < value.length; ) {
-            const n = await s.file?.write(value, at, value.length - at);
-            if (!n?.bytesWritten) throw new StageFailure(409);
-            at += n.bytesWritten;
-          }
+    return await inTurn(stage, async () => {
+      const start = stage.end;
+      try {
+        const sent =
+          declared === undefined
+            ? await receive(
+                store,
+                stage,
+                request,
+                zip ? limits.expandedBytes : maxFileBytes,
+              )
+            : { start, size: declared, sha256: null };
+        const max = await limitAt(pool, actor, site);
+        const key = memberKey(path, zip);
+        const before = stage.members.get(key);
+        if (before?.sha256 && before.sha256 === sent.sha256)
+          await rewind(store, stage, start);
+        else {
+          const member: Member = { path, zip, ...sent };
+          await inspectMember(stage, member, max);
+          let entries = 0,
+            names = 0,
+            bytes = 0;
+          const kept = new Map(stage.members).set(key, member);
+          for (const { inspected } of kept.values())
+            for (const file of inspected?.files ?? []) {
+              entries++;
+              names += Buffer.byteLength(file.path);
+              if ("digest" in file) bytes += file.size;
+            }
+          if (
+            entries > limits.entries ||
+            names > limits.metadataBytes ||
+            bytes > limits.expandedBytes
+          )
+            throw new AttachmentFailure("too_large");
+          live(stage);
+          stage.members.set(key, member);
         }
+        return { max_file_bytes: max, send: false };
+      } catch (error) {
+        await rewind(store, stage, start);
+        live(stage);
+        throw error;
       }
-    } finally {
-      request.signal.removeEventListener("abort", stop);
-      if (!previous) delete s.cancel;
-      reader?.releaseLock();
-    }
-    if (request.signal.aborted) throw new StageFailure(409);
-    await scope(pool, actor, site);
-    if (map.get(id) !== s) throw new StageFailure(409);
-    const digest = hash.digest("hex");
-    if (previous) {
-      if (previous.digest !== digest) throw new StageFailure(409);
-    } else if (s.file) {
-      // Oversized folder entries are report-only. Never expose partial bytes
-      // if the site raises its limit before a later preview.
-      if (path !== null && size > maxFileBytes) {
-        await s.file.close();
-        delete s.file;
-        s.blob = {
-          size,
-          async check() {},
-          async range() {
-            throw new StageFailure(409);
-          },
-        };
-      } else s.blob = await sealedFile(s.file, size);
-      if (map.get(id) !== s) throw new StageFailure(409);
-      s.digest = digest;
-    }
-    return { id, size, maxFileBytes };
-  } catch (error) {
-    if (!previous) {
-      clearTimeout(s.timer);
-      if (map.get(id) === s) map.delete(id);
-      await s.file?.close();
-    }
-    throw error;
+    });
+  } finally {
+    stage.uploads--;
+    if (!stage.uploads && !stage.members.size) discard(store, id, stage);
   }
+}
+
+/** Takes the named files back out of a supply, or lets all of it go. */
+export async function dropAttachments(
+  pool: Pool,
+  actor: string,
+  site: string,
+  id: string,
+  files?: readonly { path: string; zip: boolean }[],
+) {
+  await limitAt(pool, actor, site);
+  const store = storeOf(pool);
+  const stage = owned(store, actor, site, id);
+  if (files)
+    await inTurn(stage, async () => {
+      for (const { path, zip } of files)
+        stage.members.delete(memberKey(path, zip));
+    });
+  if (!files || (!stage.uploads && !stage.members.size))
+    discard(store, id, stage);
+}
+
+/** Once an import holds its files, the staged ones go. */
+export function releaseAttachments(pool: Pool, actor: string, id: string) {
+  const store = storeOf(pool);
+  const stage = store.stages.get(id);
+  if (stage?.actor === actor) discard(store, id, stage);
 }
 
 // Only identify inline types from bytes. Other documents use Hum's download fallback.
@@ -275,113 +431,82 @@ function mime(b: Buffer) {
     return "image/webp";
   return "application/octet-stream";
 }
-export type Selection = {
-  ids: readonly string[];
-  rows: readonly { row: string; names: readonly string[] }[];
-};
-/** Safe response for the future import preview. Never serialize staging resources. */
-export async function previewAttachments(
-  pool: Pool,
-  actor: string,
-  site: string,
-  input: Selection,
+/** Rows can name more files than a supply holds. This stops a cell of separators, not a real export. */
+const references = 50000;
+
+export type MatchedFiles = Awaited<ReturnType<typeof settle>>;
+
+function settle(
+  rows: readonly NamedFiles[],
+  members: readonly Member[],
+  maxFileBytes: number,
+  entries: (paths: ReadonlySet<string>) => AsyncGenerator<Entry>,
 ) {
-  const { plan, digest } = await inspectSelection(pool, actor, site, input);
-  return { plan, digest };
-}
-export async function inspectSelection(
-  pool: Pool,
-  actor: string,
-  site: string,
-  input: Selection,
-  tx?: { client: PoolClient; batch: string },
-) {
-  const db = tx?.client ?? pool;
-  const access = await scope(db, actor, site, !!tx);
-  const { ids, rows } = input;
-  if (ids.length > slots || new Set(ids).size !== ids.length)
-    throw new StageFailure(400);
-  let refs = 0,
-    text = 0;
-  if (rows.length > limits.entries) throw new StageFailure(413);
-  for (const { row, names } of rows) {
-    for (const name of names) {
-      text += Buffer.byteLength(row) + Buffer.byteLength(name);
-      if (++refs > limits.entries || text > limits.metadataBytes)
-        throw new StageFailure(413);
-    }
-  }
-  const entries = ids.map((id) => {
-    const s = owned(pool, actor, site, id);
-    // An outer rollback can leave the reservation in memory. The owner can
-    // still preview the same bytes, but only the reserved batch may write.
-    if (!s.blob || (tx && s.batch && s.batch !== tx.batch))
-      throw new StageFailure(409);
-    if (!s.file && s.blob.size <= access.maxFileBytes)
-      throw new StageFailure(409);
-    return { id, s, blob: s.blob };
-  });
-  const first = entries[0];
-  const source: Source =
-    entries.length === 1 && first?.s.path === null
-      ? first.blob
-      : entries.map(({ s, blob }) => {
-          if (s.path === null) throw new StageFailure(400);
-          return { path: s.path, blob };
-        });
-  const budget = { ...limits, maxFileBytes: access.maxFileBytes };
-  function check() {
-    for (const { id, s } of entries)
-      if (owned(pool, actor, site, id) !== s) throw new StageFailure(409);
-  }
-  const plan = await planAttachments(rows, source, budget, (_, bytes) => {
-    const type = mime(bytes);
-    return {
-      kind: type === "image/jpeg" ? "photo" : "document",
-      mime: type,
-      id: randomUUID(),
-    };
-  }).catch((error) => {
-    throw error instanceof StageFailure
-      ? error
-      : new StageFailure(error instanceof RangeError ? 413 : 422);
-  });
-  for (const { blob } of entries) await blob.check();
-  if (
-    !tx &&
-    (await scope(pool, actor, site)).maxFileBytes !== access.maxFileBytes
-  )
-    throw new StageFailure(409);
-  check();
-  // Reused names can amplify a long ZIP path many times in a persisted report.
-  for (const m of plan.matched) {
-    text += Buffer.byteLength(m.file.path);
-    if (text > limits.metadataBytes) throw new StageFailure(413);
-  }
-  const digest = createHash("sha256")
-    .update(
-      JSON.stringify([
-        site,
-        actor,
-        entries.map(({ id, s }) => [id, s.digest]),
-        plan,
-      ]),
-    )
-    .digest("hex");
+  let count = 0;
+  for (const { names } of rows) count += names.length;
+  if (count > references) throw new AttachmentFailure("too_large");
+  const plan = matchAttachments(
+    rows,
+    members.flatMap((m) => m.inspected?.files ?? []),
+    maxFileBytes,
+  );
+  // One file on many records is written once for each.
+  let bytes = 0;
+  for (const { file } of plan.matched) bytes += file.size;
+  if (bytes > limits.expandedBytes) throw new AttachmentFailure("too_large");
   return {
-    plan,
-    digest,
-    source,
-    budget,
-    access,
-    check,
-    async claim() {
-      if (!tx) throw new StageFailure(409);
-      for (const { blob } of entries) await blob.check();
-      check();
-      for (const { s } of entries)
-        if (s.batch && s.batch !== tx.batch) throw new StageFailure(409);
-      for (const { s } of entries) s.batch = tx.batch;
-    },
+    matched: plan.matched,
+    report: attachmentReport(plan),
+    digest: createHash("sha256")
+      .update(
+        JSON.stringify([
+          members.map(({ path, zip, sha256 }) => [path, zip, sha256]),
+          plan,
+        ]),
+      )
+      .digest("hex"),
+    entries,
   };
+}
+
+/**
+ * Matches a supply to the names the planned rows give, and holds its bytes
+ * still while `work` uses them. `lock` holds the person's access and the
+ * site's limit as well, so what `work` writes is what they allow.
+ */
+export async function withAttachments<T>(
+  pool: Pool,
+  { db, lock }: { db: Pool | PoolClient; lock: boolean },
+  { actor, site }: { actor: string; site: string },
+  rows: readonly NamedFiles[],
+  supply: ImportSupply | undefined,
+  work: (files: MatchedFiles) => Promise<T>,
+): Promise<T> {
+  const maxFileBytes = await limitAt(db, actor, site, lock);
+  if (!supply)
+    return work(settle(rows, [], maxFileBytes, async function* () {}));
+  const stage = owned(storeOf(pool), actor, site, supply.id);
+  if (stage.uploads || stage.members.size !== supply.files)
+    throw new AttachmentFailure("gone");
+  return inTurn(stage, async () => {
+    // Uploads finish in any order, so theirs would change the digest.
+    const members = [...stage.members.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([, member]) => member);
+    if (members.length !== supply.files) throw new AttachmentFailure("gone");
+    for (const member of members)
+      await inspectMember(stage, member, maxFileBytes);
+    const result = await work(
+      settle(rows, members, maxFileBytes, async function* (paths) {
+        for (const member of members)
+          if (member.zip || paths.has(member.path))
+            yield* attachmentEntries(sourceOf(stage, member), {
+              ...limits,
+              maxFileBytes,
+            });
+      }),
+    );
+    live(stage);
+    return result;
+  });
 }

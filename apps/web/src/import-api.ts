@@ -2,6 +2,7 @@ import {
   type ImportBatch,
   type ImportError,
   type ImportFileProblem,
+  type ImportFileSent,
   type ImportPreview,
   type ImportReport,
   type ImportRequest,
@@ -9,7 +10,9 @@ import {
   type ImportSource,
   type ImportUndo,
   type ImportUpload,
+  importSupplyProblems,
   parseImportBatches,
+  parseImportFileSent,
   parseImportPreview,
   parseImportReport,
   parseImportSources,
@@ -20,6 +23,7 @@ import {
   type SaveMatches,
 } from "@hum/session";
 import * as api from "./api-call.ts";
+import type { PickedFile } from "./import-supply.ts";
 
 export type ImportCallError =
   | ImportError
@@ -75,6 +79,10 @@ function parseError(body: unknown): ImportCallError | null {
       return "undo" in body
         ? { error: body.error, undo: parseImportUndo(body.undo) }
         : null;
+    case "attachments": {
+      const known = importSupplyProblems.find((p) => p === problem);
+      return known ? { error: "attachments", problem: known } : null;
+    }
     case "file":
       return typeof problem === "string"
         ? ({ ...from, error: "file", problem, row } as {
@@ -114,6 +122,20 @@ export interface ImportApi {
           save?: SaveMatches[];
         }),
   ): Promise<ImportResultOf<ImportReport>>;
+  /** Sends one photo, document or ZIP beside the files, or with `sized` only its size. */
+  attach(
+    siteId: string,
+    supply: string,
+    file: PickedFile,
+    sized: boolean,
+    signal: AbortSignal,
+  ): Promise<ImportResultOf<ImportFileSent>>;
+  /** Takes the named files back, or without `files` all of them. */
+  detach(
+    siteId: string,
+    supply: string,
+    files?: readonly Pick<PickedFile, "path" | "zip">[],
+  ): Promise<ImportResultOf<null>>;
   /** What undoing it now would do. */
   undoPlan(siteId: string, id: string): Promise<ImportResultOf<ImportUndo>>;
   /** Undoes exactly what `digest` names. */
@@ -152,6 +174,28 @@ export function createImportApi(
       ),
     run: (siteId, body) =>
       call(at(siteId), { method: "POST", body }, parseImportReport),
+    attach: (siteId, supply, { path, zip, file }, sized, signal) =>
+      call(
+        `${at(siteId)}/attachments/${supply}`,
+        {
+          method: "PUT",
+          signal,
+          bytes: sized ? null : file,
+          headers: {
+            "x-file-name": encodeURIComponent(path),
+            ...(zip && { "x-attachment-kind": "zip" }),
+            ...(sized && { "x-file-size": String(file.size) }),
+          },
+        },
+        parseImportFileSent,
+      ),
+    detach: (siteId, supply, files) =>
+      call(
+        `${at(siteId)}/attachments/${supply}/cancel`,
+        // The page may be closing.
+        { method: "POST", body: files ? { files } : {}, keepalive: !files },
+        () => null,
+      ),
     undoPlan: (siteId, id) =>
       call(`${batch(siteId, id)}/undo`, { method: "GET" }, parseImportUndo),
     undo: (siteId, id, digest) =>

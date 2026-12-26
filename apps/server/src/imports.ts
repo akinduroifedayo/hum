@@ -8,6 +8,7 @@ import {
 import { recordText } from "@hum/i18n/session";
 import {
   countImport,
+  type ImportAttachments,
   type ImportBatch,
   type ImportBatchOutcome,
   type ImportCounts,
@@ -29,6 +30,14 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
+import { bindAttachments } from "./import-attachment-bind.ts";
+import {
+  AttachmentFailure,
+  attachmentError,
+  type MatchedFiles,
+  releaseAttachments,
+  withAttachments,
+} from "./import-attachment-stage.ts";
 import {
   editMatches,
   MatchesTaken,
@@ -72,7 +81,11 @@ export interface ImportsService {
     body: unknown,
   ): ReturnType<typeof editMatches>;
   /** What importing the file would do. Saves nothing. */
-  preview(siteId: string, body: unknown): Promise<ImportPreview | ImportError>;
+  preview(
+    personId: string,
+    siteId: string,
+    body: unknown,
+  ): Promise<ImportPreview | ImportError>;
   /** Imports the file exactly as the preview its digest names, or saves nothing. */
   run(
     personId: string,
@@ -311,6 +324,46 @@ async function planFor(
   };
 }
 
+/** The plan with what came of its files, or as it is when it has none. */
+async function withFiles<T>(
+  pool: Pool,
+  on: { db: Db; lock: boolean },
+  at: { actor: string; site: string },
+  file: ReadSet,
+  planned: Planned,
+  work: (planned: Planned, files: MatchedFiles | null) => Promise<T>,
+): Promise<T> {
+  const { supply, files } = file;
+  if (!supply && !files.some((f) => f.mapping.columns.includes("attachments")))
+    return work(planned, null);
+  const { plan, preview } = planned;
+  return withAttachments(pool, on, at, plan.files, supply, (matched) =>
+    work(
+      {
+        plan,
+        preview: {
+          ...preview,
+          attachments: matched.report,
+          digest: createHash("sha256")
+            .update(preview.digest + matched.digest)
+            .digest("hex"),
+        },
+      },
+      matched,
+    ),
+  );
+}
+
+/** A supply Hum can't use is an answer, not a fault. */
+async function answering<T>(work: () => Promise<T>): Promise<T | ImportError> {
+  try {
+    return await work();
+  } catch (err) {
+    if (err instanceof AttachmentFailure) return attachmentError(err);
+    throw err;
+  }
+}
+
 const BATCH_COLUMNS = `b.id, b.number, b.kind, b.sources, b.file_name, b.created_at,
   p.name AS created_by, b.headers, b.digest, b.created_by AS person_id,
   b.undone_at, u.name AS undone_by`;
@@ -353,8 +406,10 @@ async function readReport(
   siteId: string,
   id: string,
 ): Promise<ImportReport | null> {
-  const found = await db.query<DbBatch>(
-    `SELECT ${BATCH_COLUMNS} FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
+  const found = await db.query<
+    DbBatch & { attachments: ImportAttachments | null }
+  >(
+    `SELECT ${BATCH_COLUMNS}, b.attachments->'report' AS attachments FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
     [id, siteId],
   );
   const batch = found.rows[0];
@@ -382,6 +437,7 @@ async function readReport(
   return {
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
+    ...(batch.attachments && { attachments: batch.attachments }),
     outcomes: outcomes.rows,
     kept: kept.rows.map(({ location, ...row }) =>
       location ? { ...row, location } : row,
@@ -577,11 +633,21 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
     read: readSources,
     matches: (site) => savedMatches(pool, site),
     editMatches: (actor, site, body) => editMatches(pool, actor, site, body),
-    async preview(siteId, body) {
+    async preview(personId, siteId, body) {
       const file = await readRequest(body);
       if ("error" in file) return file;
       const planned = await planFor(pool, siteId, file);
-      return "error" in planned ? planned : planned.preview;
+      if ("error" in planned) return planned;
+      return answering(() =>
+        withFiles(
+          pool,
+          { db: pool, lock: false },
+          { actor: personId, site: siteId },
+          file,
+          planned,
+          async ({ preview }) => preview,
+        ),
+      );
     },
 
     async run(personId, siteId, body) {
@@ -597,57 +663,105 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       const saves = readSaves(save, file.sources ?? []);
       if (!saves) return { error: "bad_request" };
       const batchId = id.toLowerCase();
-      try {
-        return await withActor(pool, personId, async (tx) => {
-          const at = await importingAt(tx, siteId);
-          if ("error" in at) return at;
-          const { site, held } = at;
+      const who = { actor: personId, site: siteId };
+      const write = () =>
+        withActor(
+          pool,
+          personId,
+          async (tx): Promise<ImportReport | ImportError> => {
+            const at = await importingAt(tx, siteId);
+            if ("error" in at) return at;
+            const { site, held } = at;
 
-          const sent = await tx.client.query<DbBatch & { site_id: string }>(
-            "SELECT site_id, created_by AS person_id, digest FROM import_batch WHERE id = $1",
-            [batchId],
-          );
-          const earlier = sent.rows[0];
-          if (earlier) {
-            const same =
-              earlier.site_id === siteId &&
-              earlier.person_id === personId &&
-              earlier.digest === digest;
-            const report = same
-              ? await readReport(tx.client, siteId, batchId)
-              : null;
-            return report ?? { error: "id_taken" };
-          }
+            const sent = await tx.client.query<DbBatch & { site_id: string }>(
+              "SELECT site_id, created_by AS person_id, digest FROM import_batch WHERE id = $1",
+              [batchId],
+            );
+            const earlier = sent.rows[0];
+            if (earlier) {
+              const same =
+                earlier.site_id === siteId &&
+                earlier.person_id === personId &&
+                earlier.digest === digest;
+              const report = same
+                ? await readReport(tx.client, siteId, batchId)
+                : null;
+              return report ?? { error: "id_taken" };
+            }
 
-          const planned = await planFor(tx.client, siteId, file);
-          if ("error" in planned) return planned;
-          if (planned.preview.digest !== digest)
-            return { error: "preview_changed", preview: planned.preview };
-          if (planned.plan.records.length === 0)
-            return { error: "nothing_new" };
-          if (saves.length > 0) {
-            const role = actingRole(held, "importRecords");
-            if (!role) return { error: "role_refused" };
-            await setAuditContext(tx, { role });
-            await saveMatches(tx, site.organisation_id, saves);
-          }
-          await writeImport(tx, held, site, batchId, file, planned);
-          const report = await readReport(tx.client, siteId, batchId);
-          if (!report) throw new Error(`import ${batchId} is gone`);
-          return report;
-        });
-      } catch (err) {
-        if (err instanceof MatchesTaken)
-          return { error: "matches_taken", name: err.message };
-        if (
-          !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
-        )
-          throw err;
+            const plan = await planFor(tx.client, siteId, file);
+            if ("error" in plan) return plan;
+            return withFiles(
+              pool,
+              { db: tx.client, lock: true },
+              who,
+              file,
+              plan,
+              async (planned, files) => {
+                if (planned.preview.digest !== digest)
+                  return { error: "preview_changed", preview: planned.preview };
+                if (planned.plan.records.length === 0)
+                  return { error: "nothing_new" };
+                const role = actingRole(held, "importRecords");
+                if (!role) return { error: "role_refused" };
+                if (saves.length > 0) {
+                  await setAuditContext(tx, { role });
+                  await saveMatches(tx, site.organisation_id, saves);
+                }
+                await writeImport(tx, held, site, batchId, file, planned);
+                if (files) {
+                  const names = importFileNames(file).join(", ");
+                  await nameSource(tx, role, batchId, names);
+                  await bindAttachments(
+                    tx,
+                    { site_id: siteId, organisation_id: site.organisation_id },
+                    batchId,
+                    files,
+                  );
+                }
+                const report = await readReport(tx.client, siteId, batchId);
+                if (!report) throw new Error(`import ${batchId} is gone`);
+                return report;
+              },
+            );
+          },
+        );
+      const replan = async () => {
         const planned = await planFor(pool, siteId, file);
         if ("error" in planned) return planned;
-        if (planned.preview.digest === digest) throw err;
-        return { error: "preview_changed", preview: planned.preview };
-      }
+        return withFiles(
+          pool,
+          { db: pool, lock: false },
+          who,
+          file,
+          planned,
+          async ({ preview }) => preview,
+        );
+      };
+      return answering(async (): Promise<ImportReport | ImportError> => {
+        try {
+          const result = await write();
+          // Only after the commit: a rollback leaves them for another try.
+          if (file.supply && !("error" in result))
+            releaseAttachments(pool, personId, file.supply.id);
+          return result;
+        } catch (err) {
+          if (err instanceof MatchesTaken)
+            return { error: "matches_taken", name: err.message };
+          if (
+            !(
+              err instanceof PlanRefused ||
+              assetRefusal(err) ||
+              treeRefusal(err)
+            )
+          )
+            throw err;
+          const preview = await replan();
+          if ("error" in preview) return preview;
+          if (preview.digest === digest) throw err;
+          return { error: "preview_changed", preview };
+        }
+      });
     },
 
     async list(siteId) {

@@ -1473,6 +1473,7 @@ It opens to the right of its column, or to the left if there is no room, or else
 | `31 named in a file, not supplied` | With `Add them` until the import runs |
 | `18 supplied, not named in any file` | They aren't kept |
 | `4 names used twice` | Two supplied files share a name, so Hum can't tell which one is meant. Neither is kept |
+| `12 for records that aren't new` | The name matches, but the record was already in Hum or doesn't come in, so nothing is added to it |
 | `57 links to the old system` | A web address isn't a file. The address stays in the report only |
 | `2 too large or of a kind Hum doesn't take` | Each says which, with the site's limit |
 

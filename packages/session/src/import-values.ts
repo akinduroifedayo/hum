@@ -2,7 +2,7 @@ import { isAssetDate } from "./asset-types.ts";
 import type { ImportTable } from "./import-csv.ts";
 
 export type DateOrder = "day" | "month";
-export type Separator = ";" | "," | "/" | "\n" | "none";
+export type Separator = (typeof separators)[number];
 export interface ValueMatch {
   from: string;
   /** null leaves the entire record out. */
@@ -10,7 +10,11 @@ export interface ValueMatch {
 }
 export type ColumnRule =
   | { column: number; matches: ValueMatch[] }
-  | { column: number; order: DateOrder | null };
+  | { column: number; order: DateOrder | null }
+  /** How a cell that names several files is split. */
+  | { column: number; separator: Separator };
+
+export const separators = [";", ",", "/", "\n", "none"] as const;
 
 const months =
   // i18n-ignore: English month names accepted in source files.
@@ -79,6 +83,26 @@ export function importTokens(cell: string, field: CellField): string[] | null {
       : [cell];
   return [...new Set(parts.map((part) => part.trim()).filter(Boolean))];
 }
+
+/** A web address the old system holds. Hum never fetches one. */
+export const isFileLink = (name: string) =>
+  /^(?:[a-z][a-z\d+.-]*:\/\/|www\.)/i.test(name.trim());
+
+/** The files a cell names, each once. An address is never cut at its slashes. */
+export function attachmentNames(cell: string, separator: Separator): string[] {
+  if (separator !== "/")
+    return importTokens(cell, { multiple: true, separator }) ?? [];
+  const links = cell.match(/[a-z][a-z\d+.-]*:\/\/\S+/gi) ?? [];
+  const rest = links.reduce((text, link) => text.replace(link, "/"), cell);
+  return [
+    ...new Set([...links, ...rest.split("/").map((part) => part.trim())]),
+  ].filter(Boolean);
+}
+
+/** Whether a cell could name several files, so the Admin says how to split it. */
+export const mayHoldSeveral = (cell: string): boolean =>
+  /[;,\n]/.test(cell) ||
+  (cell.includes("/") && !/^\s*\S+:\/\/\S+\s*$/.test(cell));
 
 /** Count each record once even when a row or a token repeats. */
 export function columnExamples(

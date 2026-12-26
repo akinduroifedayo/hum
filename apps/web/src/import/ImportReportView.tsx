@@ -11,6 +11,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
+import { FilesPanel } from "./ImportFiles.tsx";
 import { ImportCountsTable, ImportFilters, KeptList } from "./ImportParts.tsx";
 import {
   DownloadErrors,
@@ -192,6 +193,9 @@ export function ImportReportView({
         onOpen={open}
       />
       <p>{words.sum(report.counts, importTotal(report.counts))}</p>
+      {report.attachments ? (
+        <FilesPanel found={report.attachments} outcomes={report.outcomes} />
+      ) : null}
       <div className="import-actions">
         {download}
         {undo}

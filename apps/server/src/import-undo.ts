@@ -31,6 +31,8 @@ export interface UndoPlan {
   created: Map<string, Created>;
   /** To mark and keep, with why. */
   keep: Map<string, ImportKeptReason>;
+  /** Documents to archive: Hum never deletes one, so its file stays whole. */
+  documents: string[];
 }
 
 /** The newest import still in Hum at the site: the only one that can be undone. */
@@ -60,6 +62,35 @@ async function createdBy(db: Db, batchId: string): Promise<Created[]> {
  LEFT JOIN location l ON coalesce(r.kind,b.kind)='location' AND l.id=r.record_id AND l.deleted_at IS NULL
  WHERE r.batch_id=$1 AND r.result='new' AND (a.id IS NOT NULL OR l.id IS NOT NULL)
  ORDER BY r.position`,
+    [batchId],
+  );
+  return rows;
+}
+
+interface ImportedDocument {
+  id: string;
+  archived: boolean;
+}
+
+/**
+ * The photos and documents the batch attached that hold nothing of anyone
+ * else's: no later version, note or setting. They go with their records. Any
+ * other one stops the undo, like a document added since.
+ */
+async function documentsOf(
+  db: Db,
+  batchId: string,
+): Promise<ImportedDocument[]> {
+  const { rows } = await db.query<ImportedDocument>(
+    `SELECT d.id, d.archived_at IS NOT NULL AS archived
+     FROM import_batch b
+     CROSS JOIN LATERAL jsonb_array_elements(b.attachments -> 'links') link
+     JOIN document d ON d.id = (link ->> 'document')::uuid
+     WHERE b.id = $1 AND (d.archived_at IS NOT NULL OR d.version = 1)
+       AND NOT EXISTS (SELECT 1 FROM document_version v
+         WHERE v.document_id = d.id AND v.id <> (link ->> 'version')::uuid)
+       AND NOT EXISTS (SELECT 1 FROM document_note n WHERE n.document_id = d.id)
+     ORDER BY d.id`,
     [batchId],
   );
   return rows;
@@ -206,6 +237,7 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       code: "NULL",
       name: "x.title",
       key: "x.title_message_key",
+      where: "x.id <> ALL ($3::uuid[])",
     },
   ],
   meter: [
@@ -290,11 +322,12 @@ const DEPENDENTS_SQL = importDependentKinds
   // i18n-ignore: SQL
   .join(" UNION ALL ");
 
-/** What was made since on these records, by kind. */
+/** What was made since on these records, by kind, but for the batch's own `documents`. */
 async function dependentsOn(
   db: Db,
   siteId: string,
   ids: readonly string[],
+  documents: readonly string[],
 ): Promise<ImportDependents[]> {
   const { rows } = await db.query<{
     kind: ImportDependentKind;
@@ -304,7 +337,7 @@ async function dependentsOn(
     key: string | null;
     kept: ImportKeptReason | null;
     link: string;
-  }>(`${DEPENDENTS_SQL} ORDER BY seq, id`, [siteId, ids]);
+  }>(`${DEPENDENTS_SQL} ORDER BY seq, id`, [siteId, ids, documents]);
   return importDependentKinds.flatMap((kind) => {
     const found = rows.filter((r) => r.kind === kind);
     if (found.length === 0) return [];
@@ -340,7 +373,12 @@ export async function planUndo(
   );
   const batch = found.rows[0];
   if (!batch) return null;
-  const nothing = { remove: [], keep: new Map(), created: new Map() };
+  const nothing = {
+    remove: [],
+    keep: new Map(),
+    created: new Map(),
+    documents: [],
+  };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
   const first = await newestBatch(db, siteId);
   if (first && first.id !== batchId)
@@ -349,15 +387,23 @@ export async function planUndo(
   const created = new Map(
     (await createdBy(db, batchId)).map((r) => [r.id, r] as const),
   );
-  const dependents = await dependentsOn(db, siteId, [...created.keys()]);
+  const attached = await documentsOf(db, batchId);
+  const dependents = await dependentsOn(
+    db,
+    siteId,
+    [...created.keys()],
+    attached.map(({ id }) => id),
+  );
   if (dependents.length > 0)
     return { undo: { state: "blocked", dependents }, ...nothing };
   const keep = keptOf(created);
   const remove = childrenFirst(created).filter(({ id }) => !keep.has(id));
   const kept = { retired: 0, linked: 0 };
   for (const reason of keep.values()) kept[reason]++;
+  const documents = attached.filter((d) => !d.archived).map(({ id }) => id);
   return {
     created,
+    documents,
     undo: {
       state: "ready",
       ...([...created.values()].some((x) => x.kind !== batch.kind)
@@ -372,9 +418,17 @@ export async function planUndo(
           }
         : {}),
       digest: createHash("sha256")
-        .update(JSON.stringify([batchId, [...created.values()], [...keep]]))
+        .update(
+          JSON.stringify([
+            batchId,
+            [...created.values()],
+            [...keep],
+            ...(documents.length > 0 ? [documents] : []),
+          ]),
+        )
         .digest("hex"),
       removed: remove.length,
+      ...(documents.length > 0 && { attachments: documents.length }),
       kept,
     },
     remove,
@@ -386,7 +440,8 @@ export async function planUndo(
  * Holds everything the batch created until the undo ends. A write that
  * names one of them waits for that, then `hum_undone_link` refuses it; one
  * already under way finishes first, and the plan read after this sees it.
- * Each table's locks are taken in the order its other writers take them.
+ * Each table's locks are taken in the order its other writers take them:
+ * archiving a document locks it before the asset whose main photo it was.
  */
 export async function lockCreated(
   tx: ActorTx,
@@ -405,6 +460,14 @@ export async function lockCreated(
       "SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2::text, 0))",
       [table, siteId],
     );
+  await tx.client.query(
+    `SELECT 1 FROM document WHERE id IN (
+       SELECT (link ->> 'document')::uuid FROM import_batch b
+       CROSS JOIN LATERAL jsonb_array_elements(b.attachments -> 'links') link
+       WHERE b.id = $1)
+     ORDER BY id FOR UPDATE`,
+    [batchId],
+  );
   await tree("asset");
   await rows("asset", "UPDATE");
   // i18n-ignore: SQL lock
@@ -418,7 +481,7 @@ export async function writeUndo(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  { remove, keep, created }: UndoPlan,
+  { remove, keep, created, documents }: UndoPlan,
 ): Promise<void> {
   const { rows } = await tx.client.query<{ at: Date }>(
     "SELECT clock_timestamp() AS at FROM import_batch WHERE id = $1",
@@ -426,6 +489,11 @@ export async function writeUndo(
   );
   const batch = rows[0];
   if (!batch) throw new Error(`import ${batchId} is gone`);
+  for (const id of documents)
+    await updateRecord(tx, "document", id, {
+      archived_at: batch.at,
+      archived_by: tx.actor,
+    });
   for (const { id, kind } of remove) await removeRecord(tx, kind, id);
   for (const id of keep.keys()) {
     const record = created.get(id);

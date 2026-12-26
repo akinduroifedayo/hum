@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { MEDIA_MIME_TYPES, MEDIA_PART_BYTES, partCountOf } from "@hum/session";
+import {
+  type ImportAttachments,
+  type ImportFileRefusal,
+  isFileLink,
+  MEDIA_MIME_TYPES,
+  MEDIA_PART_BYTES,
+  partCountOf,
+} from "@hum/session";
 import { commentPhotos } from "./comments.ts";
 import { readDocumentFile } from "./documents.ts";
 import {
@@ -10,7 +17,13 @@ import {
   type Source,
 } from "./import-attachment-reader.ts";
 
-type Reference = { row: string; name: string };
+/** The files one record names, by its place in the plan. `held` when it isn't new. */
+export interface NamedFiles {
+  row: number;
+  names: readonly string[];
+  held?: boolean;
+}
+type Reference = { row: number; name: string };
 type Describe = (name: string, prefix: Buffer) => Description | null;
 type Description = { kind: "photo" | "document"; id: string; mime: string };
 type FileInfo = { path: string; size: number };
@@ -18,10 +31,8 @@ type Candidate = FileInfo & {
   description: Pick<Description, "kind" | "mime">;
   digest: string;
 };
-type Rejection = FileInfo & {
-  reason: "invalid" | "empty" | "file_too_large" | "unsupported" | "unreadable";
-};
-type File = Candidate | Rejection;
+type Rejection = FileInfo & { reason: ImportFileRefusal };
+export type SuppliedFile = Candidate | Rejection;
 
 // Hum's digest hashes the binary hashes of upload parts, independent of read boundaries.
 async function digestOf(entry: Entry, budget: { remaining: number }) {
@@ -60,7 +71,7 @@ async function inspect(
   limits: Limits,
   budget: { remaining: number },
   describe: Describe,
-): Promise<File> {
+): Promise<SuppliedFile> {
   const { path, size } = entry;
   if (!name || entry.invalid || !Number.isSafeInteger(size) || size < 0)
     return { path, size, reason: "invalid" };
@@ -96,19 +107,28 @@ async function inspect(
     : { path, size, reason: "unsupported" };
 }
 
-function match(
-  rows: readonly { row: string; names: readonly string[] }[],
-  files: File[],
+/** Settles every name and every file once, by file name alone. */
+export function matchAttachments(
+  rows: readonly NamedFiles[],
+  files: readonly SuppliedFile[],
   maxFileBytes: number,
 ) {
-  const matched: { row: string; name: string; file: Candidate }[] = [],
+  const matched: (Reference & { file: Candidate })[] = [],
     missing: Reference[] = [],
+    notNew: Reference[] = [],
     links: Reference[] = [],
     invalid: Reference[] = [],
     extra: Candidate[] = [],
     rejected: (Rejection & { references: Reference[] })[] = [],
-    ambiguous: { name: string; files: File[]; references: Reference[] }[] = [];
-  const groups = new Map<string, { files: File[]; references: Reference[] }>();
+    ambiguous: {
+      name: string;
+      files: SuppliedFile[];
+      references: Reference[];
+    }[] = [];
+  const groups = new Map<
+    string,
+    { files: SuppliedFile[]; references: (Reference & { held: boolean })[] }
+  >();
   function group(name: string) {
     let g = groups.get(name);
     if (!g) {
@@ -117,14 +137,19 @@ function match(
     }
     return g;
   }
-  for (const { row, names } of rows)
+  for (const { row, names, held = false } of rows) {
+    const seen = new Set<string>();
     for (const name of names) {
       const ref = { row, name };
       const key = basename(name);
-      if (/^https?:/i.test(name.trim())) links.push(ref);
+      if (isFileLink(name)) links.push(ref);
       else if (!key) invalid.push(ref);
-      else group(key).references.push(ref);
+      else if (!seen.has(key)) {
+        seen.add(key);
+        group(key).references.push({ ...ref, held });
+      }
     }
+  }
   for (const file of files) {
     const key = basename(file.path);
     if (key) group(key).files.push(file);
@@ -132,18 +157,22 @@ function match(
   }
   for (const [name, g] of groups) {
     const file = g.files[0];
-    if (!file) {
-      for (const ref of g.references) missing.push(ref);
-    } else if (g.files.length > 1) ambiguous.push({ name, ...g });
-    else if ("reason" in file)
-      rejected.push({ ...file, references: g.references });
-    else if (!g.references.length) extra.push(file);
-    else for (const ref of g.references) matched.push({ ...ref, file });
+    const references = g.references.map(({ held, ...ref }) => ref);
+    if (!file) missing.push(...references);
+    else if (g.files.length > 1)
+      ambiguous.push({ name, files: g.files, references });
+    else if ("reason" in file) rejected.push({ ...file, references });
+    else if (!references.length) extra.push(file);
+    else
+      for (const { held, ...ref } of g.references)
+        if (held) notNew.push(ref);
+        else matched.push({ ...ref, file });
   }
   return {
     maxFileBytes,
     matched,
     missing,
+    notNew,
     links,
     invalid,
     extra,
@@ -152,14 +181,42 @@ function match(
   };
 }
 
-/** The caller supplies mapped names and provisional upload metadata. Recheck
- * type, site limit and digest against the staged bytes at final upload. */
-export async function planAttachments(
-  rows: readonly { row: string; names: readonly string[] }[],
+/** What the preview shows and the batch keeps: names and counts, no digests. */
+export function attachmentReport(
+  plan: ReturnType<typeof matchAttachments>,
+): ImportAttachments {
+  const ref = ({ row, name }: Reference) => ({ outcome: row, name });
+  const outcomes = (refs: Reference[]) => [...new Set(refs.map((r) => r.row))];
+  return {
+    max_file_bytes: plan.maxFileBytes,
+    matched: plan.matched.map(ref),
+    missing: [
+      ...plan.missing.map(ref),
+      ...plan.invalid.map((r) => ({ ...ref(r), invalid: true as const })),
+    ],
+    not_new: plan.notNew.map(ref),
+    links: plan.links.map(ref),
+    extra: plan.extra.map(({ path, size }) => ({ path, size })),
+    ambiguous: plan.ambiguous.map(({ name, files, references }) => ({
+      name,
+      files: files.map((f) => f.path),
+      outcomes: outcomes(references),
+    })),
+    rejected: plan.rejected.map(({ path, size, reason, references }) => ({
+      path,
+      size,
+      reason,
+      outcomes: outcomes(references),
+    })),
+  };
+}
+
+/** Reads every file of one source once, within the limits. */
+export async function inspectAttachments(
   source: Source,
   limits: Limits,
   describe: Describe,
-) {
+): Promise<SuppliedFile[]> {
   for (const n of [
     limits.entries,
     limits.metadataBytes,
@@ -169,10 +226,10 @@ export async function planAttachments(
     if (!Number.isSafeInteger(n) || n <= 0)
       throw new RangeError("attachment budget");
   const budget = { remaining: limits.expandedBytes };
-  const files: File[] = [];
+  const files: SuppliedFile[] = [];
   for await (const entry of attachmentEntries(source, limits))
     files.push(
       await inspect(entry, basename(entry.path), limits, budget, describe),
     );
-  return match(rows, files, limits.maxFileBytes);
+  return files;
 }

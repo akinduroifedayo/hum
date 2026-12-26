@@ -84,8 +84,14 @@ function joinRule(
       ? null
       : { column: either.column, order: orders[0] ?? null };
   }
+  if ("separator" in either) {
+    const chosen = [a, b].flatMap((r) =>
+      r && "separator" in r ? [r.separator] : [],
+    );
+    return new Set(chosen).size > 1 ? null : either;
+  }
   // A column whose values one file kept as they are has nothing to join.
-  if (!a || !b || "order" in a || "order" in b) return null;
+  if (!a || !b || !("matches" in a && "matches" in b)) return null;
   const matches = joinPairs(
     a.matches.map(({ from, to }) => [from, to] as const),
     b.matches.map(({ from, to }) => [from, to] as const),
