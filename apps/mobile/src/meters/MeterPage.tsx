@@ -117,7 +117,7 @@ export function MeterPage({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       onRequestClose={onBack}
       presentationStyle="fullScreen"
     >

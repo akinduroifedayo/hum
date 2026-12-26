@@ -1303,7 +1303,8 @@ describe("undoing an import (#1478)", () => {
     assert.deepEqual((await adding)?.body, refused);
   });
 
-  it("an agent's proposal that races the undo never waits on a removed record", async () => {
+  /** An agent that may only propose work at the site. */
+  const planningAgent = async (): Promise<Headers> => {
     const added = await call(ada, "POST", "/api/agents", {
       name: "Bay Bot",
       acts_for_id: null,
@@ -1311,7 +1312,11 @@ describe("undoing an import (#1478)", () => {
       company_role: null,
     });
     assert.equal(added.status, 201, JSON.stringify(added.body));
-    const bot = h.bearer(parseAgentWithKey(added.body).key.key);
+    return h.bearer(parseAgentWithKey(added.body).key.key);
+  };
+
+  it("an agent's proposal that races the undo never waits on a removed record", async () => {
+    const bot = await planningAgent();
     for (const { path, link, error } of [
       { path: "assets", link: "location_id", error: "asset_location_missing" },
       {
@@ -1350,6 +1355,74 @@ describe("undoing an import (#1478)", () => {
         ),
         1,
       );
+    }
+  });
+
+  it("a proposal on an asset moved off a place as it was undone takes the asset's new place, or is refused", async () => {
+    const yard = await make("location", { name: "Yard" });
+    const bot = await planningAgent();
+    for (const removed of [false, true]) {
+      const halls = await run("location", HALLS);
+      const hoist = await make("asset", {
+        name: "Hoist",
+        location_id: idOf(halls, "L2"),
+      });
+      const request = { ...bot, "x-hum-request-id": randomUUID() };
+      const propose = () =>
+        call(request, "POST", `/api/sites/${site}/work-orders`, {
+          asset_id: hoist,
+          location_id: null,
+          title: "Check the hoist rope",
+          work_type: "corrective",
+          urgency: "normal",
+          reason: "Seen on the last round",
+        });
+      const left = async () =>
+        (
+          await h.pool.query(
+            `SELECT (SELECT count(*)::int FROM agent_proposal WHERE site_id = $1) AS proposals,
+               (SELECT count(*)::int FROM hum_event
+                WHERE site_id = $1 AND kind = 'agent_proposal_made') AS events,
+               (SELECT count(*)::int FROM notification WHERE site_id = $1) AS notifications,
+               (SELECT count(*)::int FROM audit_entry
+                WHERE site_id = $1 AND table_name = 'agent_proposal') AS trail`,
+            [site],
+          )
+        ).rows[0];
+      const before = await left();
+
+      // It has read the asset's place, and its row waits to be saved.
+      let asking: ReturnType<typeof propose> | undefined;
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query("LOCK TABLE agent_proposal IN SHARE MODE");
+        asking = propose();
+        await waiting();
+        await move(hoist, yard);
+        await undo(halls);
+        if (removed)
+          await withActor(h.pool, h.admin, (other) =>
+            removeRecord(other, "asset", hoist),
+          );
+      });
+      const answer = await asking;
+      assert.ok(answer);
+      if (removed) {
+        assert.equal(answer.status, 409, JSON.stringify(answer.body));
+        assert.equal((answer.body as Values).error, "work_order_asset_missing");
+        assert.deepEqual(await left(), before);
+        continue;
+      }
+      assert.equal(answer.status, 202, JSON.stringify(answer.body));
+      const { rows } = await h.pool.query(
+        "SELECT proposed ->> 'location_id' AS place FROM agent_proposal WHERE site_id = $1",
+        [site],
+      );
+      assert.deepEqual(rows, [{ place: yard }]);
+      const once = await left();
+      assert.deepEqual([once.proposals, once.events, once.trail], [1, 1, 1]);
+      // The same request sent again is answered as it was, and makes nothing.
+      assert.deepEqual(await propose(), answer);
+      assert.deepEqual(await left(), once);
     }
   });
 

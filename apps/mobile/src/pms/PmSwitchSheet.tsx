@@ -11,6 +11,7 @@ import { StyleSheet, View } from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, useShell } from "../shell/ui";
 import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import type { PmDetail, PmsApi } from "./api.ts";
@@ -94,7 +95,8 @@ export function PmControlSheet({
   const { colors } = useShell();
   const order = notice?.order ?? null;
   const leave = useLeaveForm(changed && !notice?.closeOnly, editing);
-  const close = () => leave(onClose);
+  const motion = useSheetMotion();
+  const close = () => leave(() => motion.leave(onClose));
   const confirm = notice?.closeOnly
     ? undefined
     : {
@@ -106,7 +108,7 @@ export function PmControlSheet({
   return (
     <FormSheet
       title={title}
-      bottom={footer}
+      bottom={footer ? motion : undefined}
       confirm={footer ? undefined : confirm}
       footer={
         footer ? (

@@ -74,12 +74,13 @@ export interface EmailFailure {
   server: string | null;
 }
 
-/** Account emails and scheduled reports are sends with their own event. */
+/** Account emails, scheduled reports and full exports are sends with their own event. */
 export type EmailEvent =
   | NotificationKind
   | "invite"
   | "password_reset"
-  | "report_schedule";
+  | "report_schedule"
+  | "full_export";
 
 interface DeliverySend {
   id: string;
@@ -251,7 +252,12 @@ export function parseEmailFailure(
 }
 
 function parseEmailEvent(v: unknown): EmailEvent | null {
-  if (v === "invite" || v === "password_reset" || v === "report_schedule")
+  if (
+    v === "invite" ||
+    v === "password_reset" ||
+    v === "report_schedule" ||
+    v === "full_export"
+  )
     return v;
   return isNotificationKind(v) ? v : null;
 }
