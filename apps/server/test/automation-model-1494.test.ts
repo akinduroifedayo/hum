@@ -33,7 +33,7 @@ interface Event {
 interface State {
   rules: Rule[];
   record: Record<Field, string | null>;
-  /** Fields a person emptied: blank on purpose. */
+  /** Fields a person cleared: blank on purpose, unlike one never filled. */
   emptied: Field[];
   arrived: Event[];
   ran: string[];
@@ -107,7 +107,10 @@ const edit =
   (state) => ({
     ...state,
     record: { ...state.record, [field]: value },
-    emptied: value === null ? [...state.emptied, field] : state.emptied,
+    emptied:
+      value === null && state.record[field] !== null
+        ? [...state.emptied, field]
+        : state.emptied,
   });
 
 /** Written apart from `matchesRule`, for the equality conditions used here. */
@@ -237,7 +240,7 @@ const cases: Case[] = [
     ["", "", "e1, e2", "-, -"],
   ],
   [
-    "a rule paused between arrival and processing does nothing, also once resumed",
+    "a rule paused before its event is handled never runs for it, also once resumed",
     [b],
     [e1, turn("b", false), go, turn("b", true), go],
     nothing,
@@ -261,14 +264,32 @@ const cases: Case[] = [
     ["e1/c, e1/b", "e1/c crew_id=C", "e1, e1/c", "C, -"],
   ],
   [
-    "a value a person set before processing stays",
+    "a match on a field a person filled counts as run, with no action and no event",
+    [b, lead],
+    [e1, edit("crew_id", "D"), go, go],
+    ["e1/b, e1/lead", "e1/lead lead_id=Sam", "e1, e1/lead", "D, Sam"],
+  ],
+  [
+    "a field a person set and cleared before any rule stays blank, for later events too",
     [b],
-    [e1, edit("crew_id", "D"), go],
-    ["e1/b", "", "e1", "D, -"],
+    [edit("crew_id", "D"), edit("crew_id", null), e1, go, e2, deliver("e2")],
+    ["e1/b, e2/b", "", "e1, e2", "-, -"],
+  ],
+  [
+    "clearing one field leaves a never-filled one for a rule",
+    [b, lead],
+    [edit("crew_id", "D"), edit("crew_id", null), e1, go],
+    ["e1/b, e1/lead", "e1/lead lead_id=Sam", "e1, e1/lead", "-, Sam"],
+  ],
+  [
+    "clearing a field that was never filled changes nothing, so a rule fills it",
+    [b],
+    [edit("crew_id", null), e1, go],
+    onlyB,
   ],
   ...["D", null].map(
     (value): Case => [
-      `a person's ${value ?? "emptying"} over a rule's value stays`,
+      `a rule's value that a person ${value ? "changed" : "cleared"} stays so, for later events too`,
       [b],
       [e1, go, edit("crew_id", value), go, e2, deliver("e2")],
       ["e1/b, e2/b", "e1/b crew_id=B", "e1, e1/b, e2", `${value ?? "-"}, -`],
