@@ -12,6 +12,7 @@ import {
 } from "@hum/session";
 import type { Pool } from "pg";
 import { createAiGateway, createAiService, parseAiConfig } from "../src/ai.ts";
+import { createApp } from "../src/app.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createReportDraftAsks } from "../src/report-draft-asks.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -28,6 +29,7 @@ import {
   server,
 } from "./restore-fixture.ts";
 import { assertQuiet, seedQuiet } from "./restore-quiet.ts";
+import { PASSWORD, services } from "./sync-harness.ts";
 
 /** The one local server that never had a token. */
 const NO_TOKEN = ["local", "local", "local"] as const;
@@ -464,6 +466,81 @@ async function restoreInto(t: TestContext, path: string, personId: string) {
   }
   return h.app;
 }
+
+test("no session from before a full export is restored reads or saves the AI settings", async (t) => {
+  const migrations = server.migrations;
+  t.after(() => {
+    server.migrations = migrations;
+  });
+  const dir = await mkdtemp(join(tmpdir(), "restore-ai-session-"));
+  const path = join(dir, "export.zip");
+  const tokens = { web: "", phone: "" };
+  let site = "";
+  let calls = 0;
+  const ask = async (pool: Pool, client: "web" | "phone") => {
+    const app = createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: {
+        ...services(pool),
+        ai: createAiService({
+          pool,
+          config: installs.self_host,
+          fetch: async () => {
+            calls++;
+            return Response.json({});
+          },
+        }),
+      },
+    });
+    const origin = "http://hum.test";
+    const answers = [];
+    for (const [method, rest, body] of [
+      ["GET", "", undefined],
+      ["PATCH", "/features", { feature: "ask_hum", on: false }],
+    ] as const) {
+      const res = await app.request(`${origin}/api/sites/${site}/ai${rest}`, {
+        method,
+        headers: {
+          origin,
+          "content-type": "application/json",
+          ...(client === "web"
+            ? { cookie: `hum_session=${tokens.web}` }
+            : { authorization: `Bearer ${tokens.phone}` }),
+        },
+        ...(body && { body: JSON.stringify(body) }),
+      });
+      const { error } = (await res.json()) as { error?: string };
+      answers.push([res.status, error]);
+    }
+    return answers;
+  };
+  const person = await fixture(path, async (pool, admin, _, __, h) => {
+    const found = await pool.query("SELECT id FROM site WHERE code='HOME'");
+    site = found.rows[0].id;
+    for (const client of ["web", "phone"] as const) {
+      const signed = await services(pool).auth.signIn({
+        email: "ada@example.test",
+        password: PASSWORD,
+        client,
+        device_id: randomUUID(),
+      });
+      assert.ok(signed.ok);
+      assert.equal(signed.view.person.id, admin);
+      tokens[client] = signed.token;
+      assert.deepEqual(await ask(h.appPool, client), [
+        [200, undefined],
+        [200, undefined],
+      ]);
+    }
+  });
+  const pool = await restoreInto(t, path, person);
+  for (const client of ["web", "phone"] as const)
+    assert.deepEqual(await ask(pool, client), [
+      [401, "signed_out"],
+      [401, "signed_out"],
+    ]);
+  assert.equal(calls, 0);
+});
 
 test("a site without AI settings takes the default of the Hum it is restored into", async (t) => {
   const migrations = server.migrations;
