@@ -8,6 +8,7 @@ import {
   type AuditEntryView,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
+  parseAgentProposalQueue,
   parseAgentWithKey,
   parseWorkOrderProposals,
   type Role,
@@ -19,6 +20,7 @@ import { dispatchEvents } from "../src/notifications.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
+  callHeaders,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -69,7 +71,7 @@ describe("outside agents' proposals (#572)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
@@ -390,7 +392,7 @@ describe("outside agents' proposals (#572)", () => {
     const reason = "This agent’s role can’t make this change at this site.";
     assert.deepEqual(edit, {
       status: byHand.status,
-      body: { ...byHand.body, reason },
+      body: { ...byHand.body, reason, message: reason },
     });
     assert.deepEqual([edit.status, edit.body.error], [403, "role_refused"]);
     const schedule = await call(
@@ -499,7 +501,11 @@ describe("outside agents' proposals (#572)", () => {
         res,
         {
           status: 403,
-          body: { error: "person_only", reason: "A person always does this." },
+          body: {
+            error: "person_only",
+            reason: "A person always does this.",
+            message: "A person always does this.",
+          },
         },
         path,
       );
@@ -579,7 +585,11 @@ describe("outside agents' proposals (#572)", () => {
       );
       assert.deepEqual(res, {
         status: 403,
-        body: { error: "person_only", reason: "A person always does this." },
+        body: {
+          error: "person_only",
+          reason: "A person always does this.",
+          message: "A person always does this.",
+        },
       });
     }
     await proposeChange("Plant Copilot", wo, {
@@ -1885,7 +1895,7 @@ describe("outside agents' proposals (#572)", () => {
         estimated_hours: 2,
       },
     );
-    assert.deepEqual(res, { status: 400, body: { error: "bad_request" } });
+    assert.deepEqual([res.status, res.body.error], [400, "bad_request"]);
   });
 
   it("leaves a person's own create, edit and priority change as before, with no proposal", async () => {
@@ -1923,5 +1933,63 @@ describe("outside agents' proposals (#572)", () => {
     );
     assert.equal(setting.rowCount, 0);
     assert.equal(aiCalls, 0);
+  });
+
+  it("does not ask for a stale choice when a person saved the proposed estimate", async () => {
+    const wo = await newOrder("Inspect the transfer belt");
+    const proposal = await proposeChange("Plant Copilot", wo, {
+      estimated_hours: 3.5,
+    });
+    const changed = await call(as("Priya"), "PATCH", `/api/work-orders/${wo}`, {
+      estimated_hours: 3.5,
+    });
+    assert.equal(changed.status, 200);
+    const view = await viewOf("Priya", proposal);
+    assert.equal(view.rows[0]?.now?.value, 3.5);
+    assert.equal(view.rows[0]?.changed_since, null);
+    const confirmed = await call(
+      as("Priya"),
+      "POST",
+      `/api/agent-proposals/${proposal}/confirm`,
+      { seen: view.seen },
+    );
+    assert.equal(confirmed.status, 200);
+    assert.equal(await pastUndo(), 1);
+  });
+
+  it("lists supplied create fields and explicit update clears in the queue", async () => {
+    const wo = await newOrder("Check the return roller");
+    const cleared = await proposeChange("Plant Copilot", wo, {
+      estimated_hours: null,
+    });
+    const createId = randomUUID();
+    const created = await call(
+      as("Plant Copilot"),
+      "POST",
+      `/api/sites/${north}/work-orders`,
+      {
+        ...why,
+        id: createId,
+        asset_id: filler,
+        title: "Inspect the feed chute",
+        work_type: "corrective",
+        urgency: "low",
+      },
+    );
+    assert.equal(created.status, 202);
+    const queue = await call(
+      as("Priya"),
+      "GET",
+      `/api/sites/${north}/agent-proposals`,
+    );
+    assert.equal(queue.status, 200);
+    const rows = parseAgentProposalQueue(queue.body).proposals;
+    assert.deepEqual(rows.find((row) => row.id === cleared)?.fields, [
+      "estimated_hours",
+    ]);
+    assert.deepEqual(rows.find((row) => row.id === createId)?.fields, [
+      "title",
+      "work_type",
+    ]);
   });
 });

@@ -428,6 +428,28 @@ const MUTANTS = {
     mutant: "no_catch_up",
     breaks: ["CatchUpKeepsUp"],
   },
+  // An imported PM's assets change before its schedule starts (#1018): apps/server/src/pms.ts
+  // before the fix, a start only once every stop is Retired, then startAt in pm-plan-edit.ts.
+  pm_early_retire_forgotten: {
+    instance: "pm",
+    mutant: "early_retire_forgotten",
+    breaks: ["RetiredStopStaysOff"],
+  },
+  pm_early_retire_waits_for_all: {
+    instance: "pm",
+    mutant: "early_retire_waits_for_all",
+    breaks: ["RetiredStopStaysOff"],
+  },
+  pm_early_start_ends_on: {
+    instance: "pm",
+    mutant: "early_start_ends_on",
+    breaks: ["ImportStartsSwitchedOff"],
+  },
+  pm_early_start_keeps_order: {
+    instance: "pm",
+    mutant: "early_start_keeps_order",
+    breaks: ["ImportStartsSwitchedOff"],
+  },
   // A route's stops and checkpoints (#522).
   pm_restop_keeps_checkpoints: {
     instance: "pm_route",
@@ -527,6 +549,10 @@ const WITNESSES = {
   NeverResumedAfterPausedSkip: "pm",
   NeverStartedSwitchedOff: "pm",
   NeverRaisedNow: "pm",
+  NeverImportStartedEnded: "pm",
+  NeverImportedRouteStartedEnded: "pm",
+  NeverImportedRouteStartedWithoutStop: "pm",
+  NeverImportStartedPaused: "pm",
   NeverShiftedWhileOpen: "pm_meter",
   NeverCorrectedWhileOpen: "pm_meter",
   NeverCorrectedAfterCatchUp: "pm_meter",

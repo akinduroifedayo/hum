@@ -1877,11 +1877,22 @@ export async function applyAssetStateToPms(
   for (const { id } of pms.rows) {
     const { order, meter } = await lockOrderAndMeter(tx, site, id);
     const pm = await readPm(tx.client, site, id, true);
-    const state = pm?.schedule;
-    if (!pm || !state || state.ended) continue;
+    if (!pm || pm.schedule?.ended) continue;
+    const state = pm.schedule;
+    if (
+      !state &&
+      (!pm.switched_off_by_import ||
+        !Object.values(assetsNow(pm, stopIds(pm))).includes("retired"))
+    )
+      continue;
     const today = localDay(now, pm);
-    const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
     const facts = await factsOf(tx.client, pm, meter, now);
+    if (!state) {
+      const { step, columns } = stepWithMeter(pm, null, facts, today);
+      await persistSystem(tx, pm, step, null, undefined, columns);
+      continue;
+    }
+    const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
     const day = Math.max(state.day, made);
     const { step, columns } = stepWithMeter(
       pm,

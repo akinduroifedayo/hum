@@ -84,7 +84,7 @@ export const triageCopy = {
     t("web.triage-copy.triageCopy.finishLine", { within, by }),
   openWorkNote: (asset: string, code: string, status: string, p: Priority) =>
     t("web.triage-copy.triageCopy.openWorkNote", { asset, code, status, p }),
-  startsApproved: t("web.triage-copy.triageCopy.startsApproved"),
+  startsToPlan: t("web.triage-copy.triageCopy.startsToPlan"),
   approveAndCreate: t("web.triage-copy.triageCopy.approveAndCreate"),
   titleBlank: t("web.triage-copy.triageCopy.titleBlank"),
   titleTooLong: t("web.triage-copy.triageCopy.titleTooLong"),

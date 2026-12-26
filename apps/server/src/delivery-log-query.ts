@@ -169,5 +169,5 @@ export function deliveryRecipientsSql(sends: string): string {
   )
   SELECT *, id IS NULL AS outside
   FROM (SELECT * FROM people UNION ALL SELECT * FROM outside) choices
-  ORDER BY id IS NULL, name, id LIMIT 50`;
+  ORDER BY id IS NULL, name, id LIMIT $4::integer`;
 }

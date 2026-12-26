@@ -734,7 +734,7 @@ test("work orders are a kind in the audit trail and show as Work on their asset'
   assert.equal(kind[0]?.reason, "Parts discontinued");
   assert.deepEqual(
     kind[0]?.fields.find((f) => f.name === "Status"),
-    { name: "Status", before: "Approved", after: "Cancelled" },
+    { name: "Status", before: "To plan", after: "Cancelled" },
   );
   assert.deepEqual(
     kind[1]?.fields.find((f) => f.name === "Estimated duration"),
