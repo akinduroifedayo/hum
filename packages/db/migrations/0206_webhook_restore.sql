@@ -45,39 +45,39 @@ LANGUAGE sql IMMUTABLE AS $$
   END
 $$;
 
--- Whether a webhook may hear of an event that names no site (Event rules 1 and
--- 3). An agent's goes only where the agent works and the webhook's account is
--- Admin, so that no other site has even a skipped row to say it exists. A
--- part, vendor or document that every site shares goes to each of them, and
--- the payload decides the rest. Any other goes nowhere until it is placed here.
-CREATE FUNCTION hum_webhook_hears(site uuid, account uuid, record_table text, record uuid)
+-- Whether a webhook may hear of an event (Event rules 1 and 3). One that names
+-- a site is that site's. An agent's names none: it goes only where the agent
+-- works. With its grants, it goes only to accounts that are Admin there, so
+-- that no other has even a skipped row to say the agent exists. A part, vendor
+-- or document that every site shares goes to each of them, and the payload
+-- decides the rest. Any other goes nowhere until it is placed here.
+CREATE FUNCTION hum_webhook_hears(
+  site uuid, account uuid, event_site uuid, record_table text, record uuid)
 RETURNS boolean LANGUAGE sql STABLE AS $$
-  SELECT CASE
-    WHEN record_table IN ('part', 'vendor', 'document') THEN true
-    WHEN record_table = 'agent' THEN
-      EXISTS (SELECT FROM person p
-              LEFT JOIN site_member m ON m.person_id = p.id::text AND m.site_id = site AND m.deleted_at IS NULL
-              WHERE p.id = record AND (p.company_role IS NOT NULL OR cardinality(m.roles) > 0))
-      AND EXISTS (SELECT FROM person p
-              LEFT JOIN site_member m ON m.person_id = p.id::text AND m.site_id = site AND m.deleted_at IS NULL
-              WHERE p.id = account AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
-                AND 'Admin' = ANY (m.roles || p.company_role))
-    ELSE false
+  SELECT CASE WHEN record_table NOT IN ('agent', 'agent_grant')
+    THEN event_site = site OR event_site IS NULL AND record_table IN ('part', 'vendor', 'document')
+    ELSE (event_site = site OR event_site IS NULL AND EXISTS (
+        SELECT FROM person p
+        LEFT JOIN site_member m ON m.person_id = p.id::text AND m.site_id = site AND m.deleted_at IS NULL
+        WHERE p.id = record AND (p.company_role IS NOT NULL OR cardinality(m.roles) > 0)))
+      AND EXISTS (
+        SELECT FROM person p
+        LEFT JOIN site_member m ON m.person_id = p.id::text AND m.site_id = site AND m.deleted_at IS NULL
+        WHERE p.id = account AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+          AND 'Admin' = ANY (m.roles || p.company_role))
   END
 $$;
 
--- As 0194 made it, and now for an event that names no site too: at every site
--- of its organisation that may hear of it.
+-- As 0194 made it, and now for an event that names no site too.
 CREATE OR REPLACE FUNCTION hum_webhook_subscribers() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO webhook_event (event_id, epoch, subscribed, switched_off)
   SELECT NEW.id, (SELECT id FROM sync_epoch), array_agg(w.id),
          coalesce(array_agg(w.id) FILTER (WHERE w.off_reason IS NOT NULL), '{}')
-  FROM webhook w
+  FROM webhook w JOIN site s ON s.id = w.site_id
   WHERE w.deleted_at IS NULL AND NEW.kind = ANY(w.events)
-    AND (w.site_id = NEW.site_id OR NEW.site_id IS NULL
-         AND w.site_id IN (SELECT id FROM site WHERE organisation_id = NEW.organisation_id AND deleted_at IS NULL)
-         AND hum_webhook_hears(w.site_id, w.account_id, NEW.record_table, NEW.record_id))
+    AND s.organisation_id = NEW.organisation_id AND s.deleted_at IS NULL
+    AND hum_webhook_hears(w.site_id, w.account_id, NEW.site_id, NEW.record_table, NEW.record_id)
   HAVING count(*) > 0;
 
   -- A clean restore target must have no reader rows of its own. Register

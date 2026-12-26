@@ -216,7 +216,11 @@ test("an agent's events reach Admins' webhooks where it works, leave no trace el
   const admin = await f.hook(here, "Admin", AGENT_KINDS);
   const far = await f.hook(there, "Admin", AGENT_KINDS);
   const silent = [
-    await f.hook(here, "Manager", ["agent_added", "agent_key_issued"]),
+    await f.hook(here, "Manager", [
+      "agent_added",
+      "agent_key_issued",
+      "agent_grant_given",
+    ]),
     await f.hook(nowhere, "Admin", AGENT_KINDS),
   ];
 
