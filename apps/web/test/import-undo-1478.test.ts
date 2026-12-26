@@ -59,7 +59,6 @@ const heldUpBy = (records: object[], count = records.length) => ({
   dependents: [{ kind: "asset", count, on: 1, records }],
 });
 
-/** Every word in a tree, in order. */
 function text(node: unknown): string {
   if (typeof node === "string" || typeof node === "number") return `${node}`;
   if (Array.isArray(node)) return node.map(text).join("");

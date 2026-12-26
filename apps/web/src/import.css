@@ -638,7 +638,6 @@
   overflow-y: auto;
   list-style: none;
 }
-/* The list around it scrolls. */
 .import-dependents .import-kept {
   max-height: none;
 }
