@@ -154,6 +154,17 @@ function wholeAnswer(answer: Answer): Answer {
   return rest;
 }
 
+/** What a key doesn't read until approvals open to keys (#1488). */
+const NOT_FOR_KEYS: Record<string, (answer: Answer) => void> = {
+  get_work_order: (answer) => delete answer.work_order.approval,
+  list_work_orders: withoutApprovals,
+  list_asset_work_orders: withoutApprovals,
+  list_approval_rules: (answer) => delete answer.waiting,
+};
+function withoutApprovals(answer: Answer) {
+  for (const order of answer.work_orders) delete order.approval;
+}
+
 /** A person's answer as a key with the same roles must read it. */
 function asKeyReads(tool: string, answer: Answer): Answer {
   const expected = structuredClone(answer);
@@ -161,6 +172,7 @@ function asKeyReads(tool: string, answer: Answer): Answer {
     changeAt(expected, path.split("."), (status) =>
       status === "approved" ? "to_plan" : status,
     );
+  NOT_FOR_KEYS[tool]?.(expected);
   return expected;
 }
 
