@@ -329,11 +329,12 @@ describe("parts in the guided import (#1482)", () => {
       site_id: site.id,
       name: "Sample line",
     });
-    return createRecord(tx, "asset", {
+    const { id } = await createRecord(tx, "asset", {
       site_id: site.id,
       location_id: location.id,
       name: "Sample pump",
     });
+    return { id, location_id: location.id };
   }
 
   const newPm = async (
@@ -434,8 +435,8 @@ describe("parts in the guided import (#1482)", () => {
     return input;
   };
 
-  /** Waits until a connection queues for a site's stock lock, or `work` ends without queueing. */
-  async function queuedForStockLock(work: Promise<unknown>) {
+  /** Waits until `work` queues for a lock of this `kind`, and fails if it ends first. */
+  async function queued(work: Promise<unknown>, kind = "advisory") {
     let ended = false;
     const end = () => {
       ended = true;
@@ -443,13 +444,14 @@ describe("parts in the guided import (#1482)", () => {
     work.then(end, end);
     for (let tries = 0; tries < 200 && !ended; tries++) {
       const waiting = await h.pool.query(
-        `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+        `SELECT 1 FROM pg_stat_activity
+         WHERE wait_event_type = 'Lock' AND wait_event = $1 AND datname = current_database()`,
+        [kind],
       );
       if (waiting.rowCount) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    assert.fail("never waited for the site's stock lock");
+    assert.fail("never waited for the lock");
   }
 
   /** The atlas file imported, and what its first part is. */
@@ -794,7 +796,7 @@ describe("parts in the guided import (#1482)", () => {
       await stockLedger(tx).lockSites([site.id]);
       await removeRecord(tx, "storeroom_bin", bin);
       writing = confirm(send, digest);
-      await queuedForStockLock(writing);
+      await queued(writing);
       const written = await h.pool.query(
         `SELECT w.relation::regclass::text AS name FROM pg_locks q
          JOIN pg_locks w ON w.pid = q.pid AND w.mode = 'RowExclusiveLock'
@@ -907,6 +909,105 @@ describe("parts in the guided import (#1482)", () => {
     }
     assert.equal((await confirm(body, digest)).status, 201);
   });
+
+  it("reports an old number too long to book as its row's error, and takes the same number without stock", async () => {
+    // Two UTF-16 units each: 101 characters, 202 units.
+    const long = "🔩".repeat(101);
+    const send = answered(
+      `ID,Name,Quantity,Cost\n${long},Sample bolt,2,1\n${long}🔧,Sample nut,,\n`,
+    );
+    const seen = await preview(send);
+    const res = await confirm(send, seen.digest);
+    assert.equal(res.status, 201, JSON.stringify(res.body).slice(0, 80));
+    assert.deepEqual(why(seen), ["too_long", "new"]);
+    assert.deepEqual(why(parseImportReport(res.body)), ["too_long", "new"]);
+  });
+
+  it("answers a write refused with nothing changed as a failure, not a new preview, keeps nothing, and works once the cause is gone", async (t) => {
+    const send = {
+      ...answered(),
+      save: [{ sources: [FILE], name: `Refused ${randomUUID()}` }],
+    };
+    const { digest } = await preview(answered());
+    const id = randomUUID();
+    // Every part starts tracking serial numbers, which an import never has.
+    await h.pool.query(`
+      CREATE FUNCTION test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN NEW.tracks_serial_spares := true; RETURN NEW; END $$;
+      CREATE TRIGGER test_refuse BEFORE INSERT ON part
+        FOR EACH ROW EXECUTE FUNCTION test_refuse()`);
+    const logged = t.mock.method(console, "error", () => {});
+    try {
+      const untouched = await everything();
+      const res = await confirm(send, digest, { id });
+      assert.deepEqual(res, { status: 500, body: "Internal Server Error" });
+      assert.deepEqual(await everything(), untouched);
+      assert.equal((await preview(answered())).digest, digest);
+    } finally {
+      await h.pool.query(
+        "DROP TRIGGER test_refuse ON part; DROP FUNCTION test_refuse()",
+      );
+    }
+    assert.deepEqual(
+      logged.mock.calls.map(({ arguments: [err] }) => String(err)),
+      [
+        "Error: import refused at record 1: opening stock withheld, invalid_serial_number",
+      ],
+    );
+    const done = await confirm(send, digest, { id });
+    assert.equal(done.status, 201, JSON.stringify(done.body));
+    assert.deepEqual(await confirm(send, digest, { id }), done);
+    assert.equal((await stock()).length, 2);
+  });
+
+  for (const kind of ["part", "asset", "location"] as const)
+    for (const when of ["before", "while"] as const)
+      it(`gives a new preview when what a ${kind} file needs is removed ${when} it writes`, async () => {
+        const hall = await withActor(h.pool, h.admin, (tx) =>
+          createRecord(tx, "location", { site_id: site.id, name: "Kiln Hall" }),
+        );
+        const send = {
+          part: answered(),
+          asset: { files: [file("asset", PLANT.asset)] },
+          location: {
+            files: [file("location", "ID,Name,Parent\nL2,Bay,Kiln Hall\n")],
+          },
+        }[kind];
+        const seen = await preview(send);
+        assert.ok(seen.counts.new > 0);
+        const remove = (tx: ActorTx) =>
+          kind === "part"
+            ? removeRecord(tx, "storeroom_bin", bin)
+            : removeRecord(tx, "location", hall.id);
+        // Held here, the first record it writes waits, with the plan made.
+        const held = {
+          part: `code:${site.organisation_id}:part`,
+          asset: `asset:${site.id}`,
+          location: `location:${site.id}`,
+        }[kind];
+        let sent: Promise<Answered> | undefined;
+        await withActor(h.pool, h.admin, async (tx) => {
+          if (when === "while") {
+            await tx.client.query(
+              "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+              [held],
+            );
+            sent = confirm(send, seen.digest);
+            await queued(sent);
+          }
+          await remove(tx);
+        });
+        const again = changed(await (sent ?? confirm(send, seen.digest)));
+        assert.notEqual(again.digest, seen.digest);
+        assert.equal(again.counts.new, 0);
+        const left = await h.pool.query(
+          `SELECT id FROM import_batch WHERE site_id = $1
+           UNION ALL SELECT id FROM part WHERE site_id = $1
+           UNION ALL SELECT id FROM asset WHERE site_id = $1`,
+          [site.id],
+        );
+        assert.deepEqual(left.rows, []);
+      });
 
   it("lets a company or site Admin import and undo, and nobody else, whoever can book stock by hand", async () => {
     const send = answered();
@@ -1453,7 +1554,7 @@ describe("parts in the guided import (#1482)", () => {
     await withActor(h.appPool, importer, async (tx) => {
       assert.ok(!("error" in (await issue(tx, moved.shelf))));
       undoing = sendUndo(moved.batch, digest);
-      await queuedForStockLock(undoing);
+      await queued(undoing);
     });
     assert.ok(undoing);
     assert.equal(refusedUndo(await undoing).state, "blocked");
@@ -1471,7 +1572,7 @@ describe("parts in the guided import (#1482)", () => {
       issuing = withActor(h.appPool, importer, (other) =>
         issue(other, gone.shelf),
       );
-      await queuedForStockLock(issuing);
+      await queued(issuing);
     });
     assert.deepEqual(await issuing, { error: "not_found" });
     assert.deepEqual(await stock(), []);
@@ -1507,7 +1608,7 @@ describe("parts in the guided import (#1482)", () => {
         call("POST", `${site.id}/parts/${first}/bins`, { bin_id: spare }),
         call("PATCH", `${site.id}/parts/${first}`, { name: "Renamed" }),
       ]);
-      await queuedForStockLock(waiting);
+      await queued(waiting);
       await new Promise((resolve) => setTimeout(resolve, 300));
     });
     assert.deepEqual(
@@ -1530,7 +1631,7 @@ describe("parts in the guided import (#1482)", () => {
     await withActor(h.appPool, importer, async (tx) => {
       await stockLedger(tx).lockSites([site.id]);
       undoing = sendUndo(batch, digest);
-      await queuedForStockLock(undoing);
+      await queued(undoing);
       await tx.client.query(
         "SELECT 1 FROM part WHERE id = ANY ($1::uuid[]) FOR UPDATE NOWAIT",
         [ids],
@@ -1539,10 +1640,15 @@ describe("parts in the guided import (#1482)", () => {
     assert.equal((await undoing)?.status, 200);
   });
 
-  it("takes the assets' lock before the stock lock, as an asset's own change does", async () => {
+  it("takes the assets' lock before the stock lock when the batch has both, as an asset's own change does", async () => {
     const report = await load(plant());
     const digest = digestOf(await look(report.id));
-    const next = answered("ID,Name,Quantity,Cost\nN1,Sample gasket,1,1\n");
+    const next = {
+      files: [
+        ...answered("ID,Name,Quantity,Cost\nN1,Sample gasket,1,1\n").files,
+        file("location", "ID,Name\nL2,Sample yard\n"),
+      ],
+    };
     const seen = (await preview(next)).digest;
     for (const start of [
       () => confirm(next, seen),
@@ -1555,7 +1661,7 @@ describe("parts in the guided import (#1482)", () => {
           [site.id],
         );
         waiting = start();
-        await queuedForStockLock(waiting);
+        await queued(waiting);
         const free = await tx.client.query<{ held: boolean }>(
           "SELECT pg_try_advisory_xact_lock(hashtextextended('part-reservations:' || $1::text, 0)) AS held",
           [site.id],
@@ -1563,6 +1669,70 @@ describe("parts in the guided import (#1482)", () => {
         assert.equal(free.rows[0]?.held, true);
       });
       assert.notEqual((await waiting)?.status, 500);
+    }
+  });
+
+  it("holds only its own site's stock when it has parts alone, so assets, locations and other sites carry on", async () => {
+    const [asset, elsewhere] = await withActor(h.pool, h.admin, async (tx) => [
+      await newAsset(tx),
+      await createRecord(tx, "location", { site_id: site.id, name: "Yard" }),
+    ]);
+    const other = await h.createSite("South Mill", [importer]);
+    const { batch, first } = await imported();
+    const digest = digestOf(await look(batch));
+    const next = answered("ID,Name,Quantity,Cost\nN1,Sample gasket,1,1\n");
+    const lockOf = (tx: ActorTx, key: string) =>
+      tx.client.query<{ free: boolean }>(
+        "SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS free",
+        [key],
+      );
+    // Retiring it or changing its state would wait: its PMs hold parts.
+    let [from, to] = [asset.location_id, elsewhere.id].map((location_id) => ({
+      location_id,
+      parent_id: null,
+    }));
+    for (const { start, stop, kind } of [
+      {
+        start: () => sendUndo(batch, digest),
+        stop: `SELECT 1 FROM part WHERE id = '${first}' FOR UPDATE`,
+        kind: "transactionid",
+      },
+      {
+        start: async () => confirm(next, (await preview(next)).digest),
+        stop: `SELECT pg_advisory_xact_lock(hashtextextended('code:${site.organisation_id}:part', 0))`,
+        kind: "advisory",
+      },
+    ]) {
+      let waiting: Promise<Answered> | undefined;
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query(stop);
+        waiting = start();
+        await queued(waiting, kind);
+        for (const [key, free] of [
+          [`import:${site.id}`, false],
+          [`part-reservations:${site.id}`, false],
+          [`import:${other.id}`, true],
+          [`part-reservations:${other.id}`, true],
+          [`asset:${other.id}`, true],
+        ] as const)
+          assert.equal((await lockOf(tx, key)).rows[0]?.free, free, key);
+        await withActor(h.pool, h.admin, async (edit) => {
+          await edit.client.query("SET LOCAL lock_timeout = '2s'");
+          await newAsset(edit);
+        });
+        const moved = await Promise.race([
+          h.app.request(`/api/assets/${asset.id}/move`, {
+            method: "POST",
+            headers: { "content-type": "application/json", ...ada },
+            body: JSON.stringify({ from, to }),
+          }),
+          new Promise<null>((done) => setTimeout(done, 5000, null).unref()),
+        ]);
+        assert.equal(moved?.status, 200, await moved?.text());
+        [from, to] = [to, from];
+      });
+      const done = await waiting;
+      assert.ok(done && done.status < 300, JSON.stringify(done?.body));
     }
   });
 
@@ -1946,7 +2116,7 @@ describe("parts in the guided import (#1482)", () => {
         });
         assert.ok("pm" in made, JSON.stringify(made));
         undoing = undoWith(saved.batch, saved.removing, neverCalled);
-        await queuedForStockLock(undoing);
+        await queued(undoing);
       });
       assert.ok(undoing);
       assert.deepEqual(blockers(await undoing), [["pm", [pmId]]]);
@@ -1959,7 +2129,7 @@ describe("parts in the guided import (#1482)", () => {
       await asImport(gone.batch, async (tx) => {
         await undoIn(tx, gone.batch);
         saving = personsPm(asset.id, gone.first);
-        await queuedForStockLock(saving);
+        await queued(saving);
       });
       assert.equal(
         ((await saving) as { problem?: string }).problem,

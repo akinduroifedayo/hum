@@ -24,7 +24,7 @@ import {
   importFileNames,
   siteToday,
 } from "@hum/session";
-import type { Pool, PoolClient } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import {
   actingRole,
   type HeldRoles,
@@ -610,8 +610,40 @@ const nameSource = (
     source: { kind: "import", id, name, by: { personId: tx.actor, role } },
   });
 
-/** Thrown to put everything back when the database refuses a planned record. */
-class PlanRefused extends Error {}
+/**
+ * Thrown to put everything back when a planned record can't be written. The
+ * server's log shows it, so it names the record by its place, never its values.
+ */
+class PlanRefusedError extends Error {
+  constructor(why: string, outcome?: number) {
+    super(
+      outcome === undefined
+        ? `import refused: ${why}`
+        : `import refused at record ${outcome + 1}: ${why}`,
+    );
+  }
+}
+
+/**
+ * A database error quotes the row it refused, safety text included, so what
+ * the log gets is only its code and the rule's name.
+ */
+async function refusing<T>(
+  what: string,
+  outcome: number,
+  write: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await write();
+  } catch (err) {
+    if (!(err instanceof pg.DatabaseError)) throw err;
+    const rule = err.constraint ?? /^[a-z0-9_]+$/.exec(err.message)?.[0];
+    throw new PlanRefusedError(
+      [`${what} not added`, err.code, rule].filter(Boolean).join(", "),
+      outcome,
+    );
+  }
+}
 
 async function writeRecord(
   tx: ActorTx,
@@ -621,10 +653,10 @@ async function writeRecord(
   record: PlannedRecord,
   parent_id: string | null,
 ): Promise<string> {
-  const { name, location_id } = record;
+  const { name, location_id, outcome } = record;
   if (kind === "location")
     return (await writeNewLocation(tx, held, site.id, { name, parent_id })).id;
-  if (location_id === null) throw new PlanRefused();
+  if (location_id === null) throw new PlanRefusedError("no location", outcome);
   const stored = assetCreateValues(site.id, {
     name,
     parent_id,
@@ -636,7 +668,8 @@ async function writeRecord(
     model: record.model,
     installed_on: record.installed_on,
   });
-  if ("error" in stored) throw new PlanRefused();
+  if ("error" in stored)
+    throw new PlanRefusedError(`asset values, ${stored.error}`, outcome);
   const made = await writeNewAsset(
     tx,
     tx.actor,
@@ -645,7 +678,8 @@ async function writeRecord(
     stored,
     processNameplateProofs,
   );
-  if ("error" in made) throw new PlanRefused();
+  if ("error" in made)
+    throw new PlanRefusedError(`asset not added, ${made.error}`, outcome);
   return String(made.id);
 }
 
@@ -658,7 +692,7 @@ async function writeParts(
   parts: readonly PlannedPart[],
 ): Promise<Map<number, string>> {
   const ids = new Map<number, string>();
-  const stocked: OpeningBalanceRowInput[] = [];
+  const stocked: (OpeningBalanceRowInput & { outcome: number })[] = [];
   for (const { outcome, source_id, stock, ...details } of parts) {
     const { id } = await createRecord(tx, "part", {
       organisation_id: site.organisation_id,
@@ -666,7 +700,8 @@ async function writeParts(
       ...details,
     });
     ids.set(outcome, id);
-    if (stock) stocked.push({ source_ref: source_id, part_id: id, ...stock });
+    if (stock)
+      stocked.push({ outcome, source_ref: source_id, part_id: id, ...stock });
   }
   if (stocked.length === 0) return ids;
   const booked = await bookOpeningRows(tx, held, site.id, {
@@ -675,14 +710,16 @@ async function writeParts(
     sourceRefOptional: true,
     rows: stocked,
   });
-  if (
-    "error" in booked ||
-    stocked.some(({ part_id }, i) => {
-      const row = booked.rows[i];
-      return row?.status !== "posted" || row.part_id !== part_id;
-    })
-  )
-    throw new PlanRefused();
+  if ("error" in booked)
+    throw new PlanRefusedError(`opening stock not booked, ${booked.error}`);
+  for (const [i, { outcome, part_id }] of stocked.entries()) {
+    const row = booked.rows[i];
+    if (row?.status !== "posted" || row.part_id !== part_id)
+      throw new PlanRefusedError(
+        `opening stock ${row?.status}, ${row?.reason}`,
+        outcome,
+      );
+  }
   return ids;
 }
 
@@ -696,13 +733,13 @@ async function writeImport(
   now: Date,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
-  if (!role) throw new PlanRefused();
+  if (!role) throw new PlanRefusedError("no role to import");
   // The Admin role is what let them import, whatever else they hold.
   const acting: HeldRoles = role.company
     ? { company: role.role, site: [] }
     : { company: null, site: [role.role] };
   const first = file.files[0];
-  if (!first) throw new PlanRefused();
+  if (!first) throw new PlanRefusedError("no file");
   const { kind, columns, identify } = first.mapping;
   const auditAs = (name: string) => nameSource(tx, role, id, name);
   let sourceName = importFileNames(file).join(", ");
@@ -736,10 +773,14 @@ async function writeImport(
     const { parent } = record;
     const parentId =
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
-    if (parent && parentId === null) throw new PlanRefused();
+    if (parent && parentId === null)
+      throw new PlanRefusedError("parent not written", record.outcome);
     const recordKind = plan.outcomes[record.outcome]?.kind ?? kind;
     if (recordKind !== "location" && recordKind !== "asset")
-      throw new PlanRefused();
+      throw new PlanRefusedError(
+        `a ${recordKind} among the assets`,
+        record.outcome,
+      );
     ids[record.outcome] = await writeRecord(
       tx,
       acting,
@@ -759,33 +800,45 @@ async function writeImport(
   }
   // A planned id stands for the record its outcome became, by now written.
   const written = new Map(ids.map((made, i) => [plannedId(i), made]));
-  const real = (planned: string) => {
+  const real = (planned: string, outcome: number) => {
     const made = written.has(planned) ? written.get(planned) : planned;
-    if (!made) throw new PlanRefused();
+    if (!made) throw new PlanRefusedError("link not written", outcome);
     return made;
   };
-  const settle = (outcome: number, made: { id: string } | { code: string }) => {
-    if (!("id" in made)) throw new PlanRefused();
+  const settle = async (
+    outcome: number,
+    what: "meter" | "PM",
+    write: () => Promise<{ id: string } | { field: string; code: string }>,
+  ) => {
+    await writeAs(sourceOf(outcome));
+    const made = await refusing(what, outcome, write);
+    if (!("id" in made))
+      throw new PlanRefusedError(
+        `${what} not added, ${made.field} ${made.code}`,
+        outcome,
+      );
     ids[outcome] = made.id;
     written.set(plannedId(outcome), made.id);
   };
   for (const { outcome, fields, ...meter } of plan.upkeep?.meters ?? []) {
-    await writeAs(sourceOf(outcome));
-    const asset_id = real(fields.asset_id);
+    const asset_id = real(fields.asset_id, outcome);
     const planned = { ...meter, fields: { ...fields, asset_id } };
-    settle(outcome, await writeImportedMeter(tx, site.id, planned, now));
+    await settle(outcome, "meter", () =>
+      writeImportedMeter(tx, site.id, planned, now),
+    );
   }
   for (const { outcome, draft, safety } of plan.upkeep?.pms ?? []) {
-    await writeAs(sourceOf(outcome));
     const planned = {
       safety,
       draft: {
         ...draft,
-        asset_id: real(draft.asset_id),
-        ...(draft.meter_id && { meter_id: real(draft.meter_id) }),
+        asset_id: real(draft.asset_id, outcome),
+        ...(draft.meter_id && { meter_id: real(draft.meter_id, outcome) }),
       },
     };
-    settle(outcome, await writeImportedPm(tx, site.id, planned, now));
+    await settle(outcome, "PM", () =>
+      writeImportedPm(tx, site.id, planned, now),
+    );
   }
   const cellsOf = new Map(
     file.files.map((f) => [
@@ -914,7 +967,11 @@ export function createImportsService({
 
           const kinds = kindsOf(file.files);
           if (kinds.has("part") || kinds.has("meter"))
-            await lockStock(tx, siteId);
+            await lockStock(
+              tx,
+              siteId,
+              [...kinds].some((kind) => kind !== "part"),
+            );
           if (kinds.has("pm"))
             await tx.client.query(
               "SELECT 1 FROM meter WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id FOR SHARE",
@@ -941,13 +998,16 @@ export function createImportsService({
         if (err instanceof MatchesTaken)
           return { error: "matches_taken", name: err.message };
         if (
-          !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
+          !(
+            err instanceof PlanRefusedError ||
+            assetRefusal(err) ||
+            treeRefusal(err)
+          )
         )
           throw err;
         const planned = await planFor(pool, siteId, file, new Date(now()));
         if ("error" in planned) return planned;
-        if (planned.preview.digest === digest && !(err instanceof PlanRefused))
-          throw err;
+        if (planned.preview.digest === digest) throw err;
         return { error: "preview_changed", preview: planned.preview };
       }
     },
