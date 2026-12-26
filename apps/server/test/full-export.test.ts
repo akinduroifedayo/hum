@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import fs from "node:fs";
 import { after, before, describe, it, test } from "node:test";
-import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  migrationsDir,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import {
   type AddAgentRequest,
   type FullExportContents,
@@ -218,7 +225,8 @@ describe("a full export's package", () => {
 
   before(async () => {
     h = await startSyncHarness();
-    siteA = (await h.createSite("Dallas Plant 02", [])).id;
+    const planner = await h.person("Priya Nair");
+    siteA = (await h.createSite("Dallas Plant 02", [planner], ["Planner"])).id;
     siteB = (await h.createSite("Fort Worth Plant 05", [])).id;
     token = (await h.signIn(h.admin)).token;
     const organisation = (
@@ -268,6 +276,23 @@ describe("a full export's package", () => {
           finish_by: new Date(),
         })
       ).id;
+      for (const [name, estimated_cost] of [
+        ["free", "0"],
+        ["dearest", "9999999999.99"],
+      ] as const)
+        ids[name] = (
+          await createRecord(tx, "work_order", {
+            site_id: siteA,
+            location_id: ids.hallA,
+            title: `The ${name} job`,
+            work_type: "corrective",
+            urgency: "normal",
+            priority: 3,
+            target_from: new Date(),
+            finish_by: new Date(),
+            estimated_cost,
+          })
+        ).id;
       ids.part = (
         await createRecord(tx, "part", {
           organisation_id: organisation,
@@ -538,6 +563,37 @@ describe("a full export's package", () => {
       ],
     );
     await entry("asset", null, { body: ORDINARY_BODY });
+    // An estimate a planner sets, as the web app sends it (#1610).
+    const plannerToken = (await h.signIn(planner)).token;
+    const order = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/sites/${siteA}/work-orders`,
+      {
+        title: "Replace the pump seal",
+        asset_id: ids.pump,
+        location_id: null,
+        work_type: "corrective",
+        urgency: "normal",
+      },
+    );
+    assert.equal(order.status, 201);
+    ids.priced = (
+      (await order.json()) as { work_order: { id: string } }
+    ).work_order.id;
+    for (const estimated_cost of [9999999999.99, 438.27]) {
+      const saved = await call(
+        h,
+        h.app,
+        plannerToken,
+        "PATCH",
+        `/api/work-orders/${ids.priced}`,
+        { estimated_cost },
+      );
+      assert.equal(saved.status, 200);
+    }
     // An event's own copy of what changed (#1454).
     await plant(
       h.pool,
@@ -595,7 +651,13 @@ describe("a full export's package", () => {
     const { about } = made;
     assert.equal(about.format, "hum-full-export");
     assert.equal(about.format_version, 1);
-    assert.match(about.hum.schema, /^\d{4}_\w+\.sql$/);
+    assert.deepEqual(
+      about.hum.migrations,
+      fs
+        .readdirSync(migrationsDir)
+        .filter((name) => name.endsWith(".sql"))
+        .sort(),
+    );
     assert.equal(about.made_at, page.latest?.snapshot_at);
     assert.equal(about.organisation.name, "Example Foods Ltd");
     assert.deepEqual(about.made_by, { id: h.admin, name: "Ada Admin" });
@@ -655,6 +717,54 @@ describe("a full export's package", () => {
     assert.match(cost, /"stock_value":"900719925474\.0990"/);
     assert.match(cost, /"average_cost":"0\.1000"/);
     assert.match(cost, /"created_at":"2026-03-04T05:06:07\.123456\+00:00"/);
+  });
+
+  it("holds an estimated cost exactly, in its record, its history and the CSV", () => {
+    const orders = made.records("work_order");
+    for (const [id, stored] of [
+      [ids.priced, "438.27"],
+      [ids.free, "0"],
+      [ids.dearest, "9999999999.99"],
+      [ids.order, null],
+    ])
+      assert.equal(orders.find((o) => o.id === id)?.estimated_cost, stored);
+    const changes = made
+      .lines("audit_entry")
+      .filter(
+        (line) =>
+          line.includes(`"record_id":"${ids.priced}"`) &&
+          line.includes('"action":"update"'),
+      );
+    assert.deepEqual(
+      changes
+        .map((line) => JSON.parse(line))
+        .map((e) => [
+          e.before_value.estimated_cost,
+          e.after_value.estimated_cost,
+        ]),
+      [
+        [null, 9999999999.99],
+        [9999999999.99, 438.27],
+      ],
+    );
+    assert.match(changes[0] ?? "", /"estimated_cost": 9999999999\.99[,}]/);
+    assert.match(changes[1] ?? "", /"estimated_cost": 438\.27[,}]/);
+
+    const [heading = "", ...rows] = made
+      .read("csv/work-orders.csv")
+      .toString("utf8")
+      .split("\r\n");
+    assert.match(heading, /"estimated_hours","estimated_cost","scheduled_day"/);
+    const place = heading.split(",").indexOf('"estimated_cost"');
+    for (const [id, cell] of [
+      [ids.priced, "438.27"],
+      [ids.free, "0"],
+      [ids.dearest, "9999999999.99"],
+      [ids.order, ""],
+    ] as const) {
+      const row = rows.find((text) => text.startsWith(`"${id}"`)) ?? "";
+      assert.equal(row.split(",")[place]?.replaceAll('"', ""), cell);
+    }
   });
 
   it("holds every site's records, linked by Hum's own ids", () => {
@@ -1089,6 +1199,29 @@ test("only a company-level Admin starts, sees or downloads one, and only while t
   await assert.rejects(new Response(body).arrayBuffer());
   assert.deepEqual(await statuses(tokens.other), [404, 404, 404, 404]);
   assert.deepEqual(await statuses(tokens.admin), [202, 200, 200, 200]);
+});
+
+test("names every migration, so one that landed late is missed", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const { token } = await h.signIn(h.admin);
+  const hum = async () => {
+    const page = await make(h, token);
+    const { bytes } = await downloaded(h, token, page.latest?.id as string);
+    const made = unpack(bytes);
+    t.after(() => made.remove());
+    return made.about.hum;
+  };
+  const all = await hum();
+  const late = "0161_api_repeats_and_pages.sql";
+  await h.pool.query("DELETE FROM schema_migration WHERE name = $1", [late]);
+  const fewer = await hum();
+  assert.notDeepEqual(fewer, all);
+  assert.equal(fewer.migrations.at(-1), all.migrations.at(-1));
+  assert.deepEqual(
+    fewer.migrations,
+    all.migrations.filter((name) => name !== late),
+  );
 });
 
 test("one is built at a time, and everyone sees the same one", async (t) => {

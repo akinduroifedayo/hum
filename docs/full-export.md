@@ -21,7 +21,7 @@ It is a plain ZIP, with ZIP64 above 4 GB. Text is UTF-8. A reader ignores a file
 | --- | --- |
 | `format`, `format_version` | `hum-full-export`, `1` |
 | `hum.version` | The Hum release that made it; `0.0.0` for one that isn't a release |
-| `hum.schema` | The last database migration it had, such as `0163_full_export.sql`. The number orders versions |
+| `hum.migrations` | The name of every database migration it had, in name order. The last one alone says too little: a migration can reach an install after one with a higher number |
 | `made_at`, `made_by`, `organisation` | The moment it holds, the Admin who started it, and whose it is |
 | `records.<type>` | `path`, `count`, `withheld` (columns left out, with why) and `in_files` (columns whose value is under `files/`) |
 | `copies` | Each CSV, its record type and row count |
@@ -58,8 +58,8 @@ A new table or column stops the tests, and the export itself, until `full-export
 
 What the restore can rely on, and what it has to settle:
 
-1. Check `format`, then `hum.schema`: refuse a package newer than the server. Check every `sha256`, and that no file is missing, before writing anything.
-2. Bring an older package forward by loading it at its own schema, then migrating.
+1. Check `format`, then `hum.migrations`: refuse a package that names a migration the server doesn't have. Check every `sha256`, and that no file is missing, before writing anything.
+2. Bring an older package forward: build a database with exactly the migrations it names, load it, then apply the rest.
 3. Load rows as they are, ids, versions and audit entries included. Set `hum_sync_seq` past the highest `sync_seq`, and the identity of `audit_entry` past its highest `id`.
 4. Keep the new install's own `sync_epoch`.
 5. Rebuild bytes from `files/`: `media_part` and `document_part` have the size and checksum of each piece.

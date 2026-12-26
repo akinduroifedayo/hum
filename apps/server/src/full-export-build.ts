@@ -354,9 +354,9 @@ export async function writePackage(
   }
 
   const { rows: about } = await db.query<{
-    schema: string;
+    migrations: string[];
     organisation: { id: string; name: string };
-  }>(`SELECT (SELECT max(name) FROM schema_migration) AS schema,
+  }>(`SELECT (SELECT json_agg(name ORDER BY name COLLATE "C") FROM schema_migration) AS migrations,
         (SELECT json_build_object('id', id, 'name', name) FROM organisation
          WHERE deleted_at IS NULL) AS organisation`);
   const { rows: maker } = await db.query(
@@ -367,7 +367,7 @@ export async function writePackage(
     {
       format: "hum-full-export",
       format_version: PACKAGE_FORMAT,
-      hum: { version: humVersion, schema: about[0]?.schema },
+      hum: { version: humVersion, migrations: about[0]?.migrations },
       made_at: snapshotAt.toISOString(),
       made_by: maker[0],
       organisation: about[0]?.organisation,
