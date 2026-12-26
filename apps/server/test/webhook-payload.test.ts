@@ -52,6 +52,7 @@ import {
   services,
   startSyncHarness,
 } from "./sync-harness.ts";
+import { everyKindOfProposal } from "./webhook-proposals.ts";
 
 interface Account {
   id: string;
@@ -2563,121 +2564,16 @@ async function trailShows(
   return { id: told.record_id, site_id: site, entry };
 }
 
-/** One proposal of every kind an agent can make, by kind, each with the record it links. */
-async function everyKind(copilot: Awaited<ReturnType<typeof proposer>>) {
-  const order = await createOrder("Check the hot gearbox");
-  const { priority } = (
-    await h.pool.query<{ priority: number }>(
-      "SELECT priority FROM work_order WHERE id = $1",
-      [order],
-    )
-  ).rows[0] as { priority: number };
-  const [asset, bay, filler] = await as(h.admin, async (tx) => [
-    await createRecord(tx, "asset", {
-      site_id: site,
-      name: "Packer fan",
-      location_id: line,
-    }),
-    await createRecord(tx, "location", { site_id: site, name: "Packing bay" }),
-    await createRecord(tx, "asset", {
-      site_id: site,
-      name: "Filler",
-      location_id: line,
-    }),
-  ]);
-  const meter = text(
-    await api(
-      "Planner",
-      "POST",
-      `/api/sites/${site}/assets/${filler.id}/meters`,
-      { name: "Strokes", kind: "counter", unit: "strokes" },
-    ),
-    "meter.id",
-  );
-  const request = randomUUID();
-  await as(id("Technician"), (tx) =>
-    createRecord(tx, "request", {
-      id: request,
-      site_id: site,
-      asset_id: motor,
-      location_id: line,
-      description: "Guard is loose",
-      token_hash: createHash("sha256").update(request).digest("hex"),
-      device_hash: "b".repeat(64),
-      ip_hash: "b".repeat(64),
-    }),
-  );
-  const at = `/api/sites/${site}`;
-  const work = { asset_id: motor, location_id: null, work_type: "corrective" };
-  const ask = async (
-    table: string | null,
-    linked: string | null,
-    ...proposed: Parameters<typeof copilot.propose>
-  ) => ({ table, linked, id: await copilot.propose(...proposed) });
-  return {
-    create: await ask(null, null, "POST", `${at}/work-orders`, {
-      ...work,
-      title: "Replace the gearbox",
-      urgency: "normal",
-    }),
-    change: await ask(
-      "work_order",
-      order,
-      "PATCH",
-      `/api/work-orders/${order}`,
-      {
-        estimated_hours: 7,
-      },
-    ),
-    priority: await ask(
-      "work_order",
-      order,
-      "POST",
-      `/api/work-orders/${order}/priority`,
-      { from: priority, to: priority === 2 ? 3 : 2 },
-    ),
-    asset_create: await ask(null, null, "POST", `${at}/assets`, {
-      id: randomUUID(),
-      name: "Labeller L-9",
-      location_id: line,
-    }),
-    asset_change: await ask(
-      "asset",
-      asset.id,
-      "PATCH",
-      `/api/assets/${asset.id}`,
-      {
-        model: "PF-20",
-      },
-    ),
-    location_create: await ask(null, null, "POST", `${at}/locations`, {
-      id: randomUUID(),
-      name: "Bay 7",
-      parent_id: line,
-    }),
-    location_change: await ask(
-      "location",
-      bay.id,
-      "PATCH",
-      `/api/locations/${bay.id}`,
-      { name: "Packing bay A" },
-    ),
-    triage: await ask(
-      "request",
-      request,
-      "POST",
-      `/api/requests/${request}/decision`,
-      { kind: "approve", title: "Refit the guard", work_type: "corrective" },
-    ),
-    meter_reading: await ask(
-      "asset",
-      filler.id,
-      "POST",
-      `${at}/meters/${meter}/readings`,
-      { value: 120, recorded_at: new Date(Date.now() - 60_000).toISOString() },
-    ),
-  } satisfies Record<AgentProposalKind, object>;
-}
+const everyKind = async (copilot: Awaited<ReturnType<typeof proposer>>) =>
+  everyKindOfProposal(h, {
+    site,
+    location: line,
+    asset: motor,
+    order: await createOrder("Check the hot gearbox"),
+    asker: id("Technician"),
+    asPlanner: (method, path, body) => api("Planner", method, path, body),
+    propose: copilot.propose,
+  });
 
 /** Every envelope's proposal is safe to send: no address, key, source, proposed value's column or decider's list. */
 const nothingKept = (envelope: WebhookEnvelope) =>

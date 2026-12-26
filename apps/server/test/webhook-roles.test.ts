@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { type ActorTx, createRecord, withActor } from "@hum/db";
 import {
+  type AgentProposalKind,
   backlogViewSettings,
   can,
   type NotificationKind,
@@ -31,6 +32,7 @@ import {
   type SyncHarness,
   startSyncHarness,
 } from "./sync-harness.ts";
+import { everyKindOfProposal } from "./webhook-proposals.ts";
 
 // The event picker's table, `rolesSee`, against what `webhookPayload` answers
 // each role for a real record of every group (#1490; Webhook rule 3).
@@ -38,6 +40,7 @@ import {
 let h: SyncHarness;
 let site: string;
 let organisation: string;
+let proposals: Awaited<ReturnType<typeof everyKindOfProposal>>;
 const people = new Map<Role, { id: string; token: string }>();
 /** One event of each group, about a record none of the roles' people made. */
 const events = new Map<WebhookEventGroupId, ReadEvent>();
@@ -400,6 +403,19 @@ before(async () => {
     }),
   );
 
+  proposals = await everyKindOfProposal(h, {
+    site,
+    location: made.place,
+    asset: made.asset,
+    order: pmOrder,
+    asker: personOf("Technician").id,
+    asPlanner: (method, path, body) => by("Planner", method, path, body),
+    propose: async (method, path, body) =>
+      parseAgentProposalAnswer(
+        await call(key.key, method, path, { reason: "An example", ...body }),
+      ).proposal.id,
+  });
+
   for (const kind of [
     "work_order_created",
     "request_waiting",
@@ -447,6 +463,38 @@ test("the event picker says a role sees a group exactly when the payload sends i
   assert.deepEqual(wrong, []);
   assert.equal(events.size, 18, "each other group has its event");
   assert.ok(neverSent("report_run"));
+});
+
+test("the picker's word on proposals holds for every kind: each role it names is sent some, and no other role any", async () => {
+  const sees = roles.filter((role) =>
+    rolesSee([role], webhookEventGroup("agent_proposal_made")),
+  );
+  // One that made no record needs the whole trail and the right to make it.
+  const expected: Record<AgentProposalKind, Role[]> = {
+    create: [],
+    change: sees,
+    priority: sees,
+    asset_create: ["Manager", "Admin"],
+    asset_change: sees,
+    location_create: ["Manager", "Admin"],
+    location_change: sees,
+    triage: sees,
+    meter_reading: sees,
+  };
+  const got: Record<string, Role[]> = {};
+  for (const [kind, { id }] of Object.entries(proposals)) {
+    const { rows } = await h.pool.query<ReadEvent>(
+      "SELECT * FROM hum_event WHERE kind = 'agent_proposal_made' AND record_id = $1",
+      [id],
+    );
+    const sent: Role[] = [];
+    for (const role of roles)
+      if (await sends(rows[0] as ReadEvent, role)) sent.push(role);
+    got[kind] = sent;
+  }
+  const sorted = (by: Record<string, Role[]>) =>
+    Object.fromEntries(Object.entries(by).map(([k, v]) => [k, [...v].sort()]));
+  assert.deepEqual(sorted(got), sorted(expected));
 });
 
 test("a grant goes with its agent", async () => {
