@@ -50,7 +50,6 @@ export const OFF = { ai_on: false, ready: false, brief: null };
 export const NOT_WAITING = { ai_on: true, ready: false, brief: null };
 export const UNWRITTEN = { ai_on: true, ready: true, brief: null };
 
-/** A promise, and what settles it. */
 export function signal() {
   let fire = () => {};
   const fired = new Promise<void>((done) => {
@@ -63,7 +62,6 @@ interface Reply {
   status?: number;
   body: string;
 }
-/** What the provider was sent, as the bytes it received. */
 export const received: { path: string; body: string }[] = [];
 let reply: () => Promise<Reply>;
 export const provider = {
@@ -178,7 +176,6 @@ interface Past {
   remedy?: string;
   parts?: { name: string; quantity: number }[];
 }
-/** A finished work order, with only what its close-out says. */
 export async function past({
   asset = press,
   day = 1,
@@ -281,7 +278,6 @@ export async function stock(
   );
   return movement;
 }
-/** A part bought for the work order itself and received. */
 export async function bought(
   order: string,
   part: string,
@@ -303,7 +299,6 @@ export async function bought(
   );
 }
 
-/** Work that waits for approval, and its approval's id. */
 export async function waiting(over: object = {}) {
   const order = await make({ urgency: "high", ...over });
   return { order, approval: (await latest(order)).id };
@@ -351,7 +346,6 @@ export const briefIn = ({ what, body }: Answer): ApprovalBrief =>
 export const briefFor = async (who: Caller, order: string, body?: unknown) =>
   briefIn(await good(postBrief(who, order, body)));
 
-/** The fields an `approval_work_changed` answer names. */
 export function movedIn({ what, status, body }: Answer) {
   assert.deepEqual(
     [status, errorIn(what, body)],
