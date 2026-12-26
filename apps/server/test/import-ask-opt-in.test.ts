@@ -630,6 +630,34 @@ describe("Ask Hum on an import waits for an Admin to turn import matching on (#1
       }
     });
 
+  it("stores no proposals when a removal is being saved as the reply arrives", async () => {
+    const site = await connectedSite();
+    await switchTo(selfHost, site, "import_matching", true);
+    const member = await membership(site);
+    let removal: Promise<unknown> = Promise.resolve();
+    t.hold(async (res) => {
+      // Only the storing step waits for this. Any check before it still sees the old role.
+      await new Promise<void>((begun) => {
+        removal = withActor(t.h.pool, t.h.admin, async (tx) => {
+          await lockPerson(tx, t.sam);
+          await updateRecord(tx, "site_member", member, { roles: ["Planner"] });
+          begun();
+          await waiting(1);
+        });
+      });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(answerTo(t.requests.at(-1) ?? "")));
+    });
+    try {
+      assert.equal(await paths.matching(site), "role_refused");
+      await removal;
+    } finally {
+      choosesAll();
+    }
+    assert.equal(t.requests.length, 1);
+    assert.equal(await proposalSets(site), 0);
+  });
+
   it("sends no summary of an import reviewed while it was on", async () => {
     const site = await t.newSite({ matching: false });
     await switchTo(selfHost, site, "import_matching", true);
