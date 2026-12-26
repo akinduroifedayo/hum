@@ -1,6 +1,6 @@
 # Automation rules: states for a visual review
 
-Named states of rules that raise work from meter readings (#1502), for a reviewer who didn't build them. The journeys are in [Automation rules](automation-rules.md). [dev-fixture-automation.mjs](../../../../scripts/dev-fixture-automation.mjs) builds the states.
+Named states of rules that raise work from meter readings (#1502), for a reviewer who didn't build them. Follow [visual review](../references/visual-review.md): it says who may review, what evidence each platform needs and how to report. This page only says how to reach each state. The journeys are in [Automation rules](automation-rules.md). [dev-fixture-automation.mjs](../../../../scripts/dev-fixture-automation.mjs) builds the states.
 
 ## Build them
 
@@ -21,13 +21,13 @@ The task: a Planner makes a rule that raises work when a reading passes a limit,
 | Web | Yes | The list, the editor and its preview, `Raised by rule` on a work order, Activity, the Inbox and `Manage` |
 | iOS, Android | Yes, each on its own | The Inbox shows two new notices, from a rule and from Hum pausing one, with a new icon. A notice about a location or a PM opens that record. Work Hum raised syncs to the phone with no person as its creator. The app draws no rules page, and nothing about the rule on a work order: `apps/mobile` doesn't read `raised_by_rule` |
 
-A narrow browser is the web at that width. It says nothing about a phone.
+Each affected platform gets its own review, and a narrow browser can't stand in for a phone. For the phones, start with [ios.md](../references/ios.md) and [android.md](../references/android.md).
 
-References: `DESIGN.md` › *Automation rules (#412)*, which has no boards; the shipped *Work order approvals* settings page for the rows, and a request's origin on a work order for `Raised by rule`.
+References, to compare with a shipped screen: `DESIGN.md` › *Automation rules (#412)*, which has no boards; the shipped *Work order approvals* settings page for the rows, and a request's origin on a work order for `Raised by rule`.
 
 ## States
 
-Priya opens the rules by `Manage`, then `Manage` at the top of the page. They have no address of their own. Ada chooses a site after signing in. All are at D02 unless the row says otherwise. For every row: light and dark, 1440, 900 and 390 wide, and 200% page zoom.
+Priya opens the rules by `Manage`, then `Manage` at the top of the page. They have no address of their own. Ada chooses a site after signing in. All are at D02 unless the row says otherwise. For Before, run the plain fixture on `main`: `Check cooling fan F-304 vibration` and `Manage` are in both. The rules pages and `Raised by rule` are new, so label those shots Preview. For every row: light and dark, 1440, 900 and 390 wide, and 200% page zoom.
 
 | State | Account | Open | Expect |
 |---|---|---|---|
