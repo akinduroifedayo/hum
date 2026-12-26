@@ -23,6 +23,7 @@ import {
   readyToSchedule,
   type SyncHarness,
 } from "../sync-harness.ts";
+import { Answer } from "./answer.ts";
 import {
   csv,
   hex,
@@ -37,9 +38,6 @@ import { HUM_MAIL } from "./mail-key.ts";
 // with its photos, recordings, documents, checklists, comments and requests in
 // every state Hum can store. People do it all through the app and its
 // services; only master data and the retention sweep's purge are written here.
-
-// biome-ignore lint/suspicious/noExplicitAny: answers of many routes
-type Answer = any;
 
 const STAFF = {
   planner: ["FL Nora Whitlow", "Planner"],
@@ -154,7 +152,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     );
     const text = await res.text();
     assert.ok(res.ok, `${who} ${method} ${path}: ${res.status} ${text}`);
-    return JSON.parse(text);
+    return new Answer(JSON.parse(text), `${method} ${path}`);
   }
   const at = (path: string) => `/api/sites/${site.id}/${path}`;
   const on = (order: string, path = "") =>
@@ -165,7 +163,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     change: Pick<Change, "table" | "fields"> & Partial<Change>,
   ): Promise<string> {
     const record_id = change.record_id ?? randomUUID();
-    const { receipts } = await api(who, "POST", "/api/sync/push", {
+    const answer = await api(who, "POST", "/api/sync/push", {
       changes: [
         {
           change_id: randomUUID(),
@@ -178,7 +176,12 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
         },
       ],
     });
-    assert.equal(receipts[0].outcome, "applied", JSON.stringify(receipts));
+    const receipts = answer.get("receipts");
+    assert.equal(
+      receipts.get(0).get("outcome").text(),
+      "applied",
+      JSON.stringify(receipts.value),
+    );
     return record_id;
   }
 
@@ -190,7 +193,10 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
         urgency: "normal",
         ...fields,
       })
-    ).work_order.id as string;
+    )
+      .get("work_order")
+      .get("id")
+      .text();
   const move = (who: Who, order: string, kind: string, from: string) =>
     api(who, "POST", on(order, kind), { from });
   const start = async (order: string) => {
@@ -212,13 +218,14 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     file: MadeFile,
     parts = file.parts.length,
   ) {
-    let last: Answer;
+    let last: Answer | undefined;
     for (const [index, bytes] of file.parts.slice(0, parts).entries())
       last = await api(who, "PUT", `${path}/${id}/parts/${index}`, bytes, {
         "x-hum-part-sha256": hex(bytes),
       });
-    if (parts < file.parts.length) return assert.equal(last?.verified_at, null);
-    assert.ok(last?.verified_at);
+    if (parts < file.parts.length)
+      return assert.equal(last?.get("verified_at").value, null);
+    assert.ok(last?.get("verified_at").value);
     sentFiles.set(id, file);
   }
 
@@ -271,24 +278,20 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       file_name: string,
       { mime_type = "application/pdf", ...extra }: Record<string, unknown> = {},
     ) => {
-      const { document_id, version_id } = await api(
-        who,
-        "POST",
-        "/api/documents",
-        {
-          owner,
-          title,
-          file: {
-            version_id: randomUUID(),
-            file_name,
-            mime_type,
-            ...file.meta,
-          },
-          ...extra,
+      const made = await api(who, "POST", "/api/documents", {
+        owner,
+        title,
+        file: {
+          version_id: randomUUID(),
+          file_name,
+          mime_type,
+          ...file.meta,
         },
-      );
-      await upload(who, "/api/document-versions", version_id, file);
-      return { id: document_id as string, version: version_id as string };
+        ...extra,
+      });
+      const version = made.get("version_id").text();
+      await upload(who, "/api/document-versions", version, file);
+      return { id: made.get("document_id").text(), version };
     };
     const revise = async (
       document: string,
@@ -296,7 +299,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       file: MadeFile,
       parts?: number,
     ) => {
-      const { version_id } = await api(
+      const made = await api(
         "planner",
         "POST",
         `/api/documents/${document}/versions`,
@@ -307,14 +310,9 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
           ...file.meta,
         },
       );
-      await upload(
-        "planner",
-        "/api/document-versions",
-        version_id,
-        file,
-        parts,
-      );
-      return version_id as string;
+      const version = made.get("version_id").text();
+      await upload("planner", "/api/document-versions", version, file, parts);
+      return version;
     };
     const approve = (version: string) =>
       api("supervisor", "POST", `/api/document-versions/${version}/approve`, {
@@ -428,7 +426,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     );
 
     // A PM's instruction, copied to its work order without copying bytes.
-    const { pm } = await api("planner", "POST", at("pms"), {
+    const plan = await api("planner", "POST", at("pms"), {
       asset_id: motor,
       title: "Grease the drive motor",
       interval_days: 30,
@@ -436,17 +434,18 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       start_on: addDays(today, -28),
       lead_days: 3,
     });
+    const pm = plan.get("pm").get("id").text();
     const grease = await add(
       "planner",
-      { kind: "pm", id: pm.id },
+      { kind: "pm", id: pm },
       "Grease the bearings",
       await pdf(["Two strokes of EP2 for each bearing."]),
       "grease.pdf",
     );
-    const planned = await api("planner", "GET", at(`pms/${pm.id}`));
-    await api("planner", "POST", at(`pms/${pm.id}/apply`), {
-      pm_version: planned.version.number,
-      work_order_id: planned.open_work_order.id,
+    const planned = await api("planner", "GET", at(`pms/${pm}`));
+    await api("planner", "POST", at(`pms/${pm}/apply`), {
+      pm_version: planned.get("version").get("number").number(),
+      work_order_id: planned.get("open_work_order").get("id").text(),
     });
     const { rows } = await h.pool.query<{ id: string }>(
       "SELECT id FROM document_version WHERE copied_from_id = $1",
@@ -464,7 +463,11 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
           required: true,
           ...step,
         })
-      ).steps.at(-1).id as string;
+      )
+        .get("steps")
+        .get(-1)
+        .get("id")
+        .text();
     const guard = await addStep(belt, {
       section: "Before start",
       title: "Transfer guard in place",
@@ -493,7 +496,9 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
 
     const save = async (name: string) =>
       (await api("planner", "POST", on(belt, "checklist/template"), { name }))
-        .template.id as string;
+        .get("template")
+        .get("id")
+        .text();
     const template = await save("Belt and burner check");
     await api("planner", "POST", on(burner, "checklist/apply-template"), {
       template_id: template,
@@ -529,18 +534,20 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       made_offline: true,
     });
 
-    const { steps } = await api("fitter", "GET", on(burner, "checklist"));
-    for (const step of steps)
+    const checklist = await api("fitter", "GET", on(burner, "checklist"));
+    for (const step of checklist.get("steps").list()) {
+      const kind = step.get("kind").text();
       await record(
         "fitter",
         burner,
-        step.id,
-        step.kind === "pass_fail"
+        step.get("id").text(),
+        kind === "pass_fail"
           ? { outcome: "pass" }
-          : step.kind === "reading"
+          : kind === "reading"
             ? { reading: 41 }
             : { note: "Second burner lights slowly." },
       );
+    }
     await api("fitter", "POST", on(burner, "checklist/sign-off"), {
       id: randomUUID(),
     });
@@ -732,14 +739,14 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       who: Who | null = null,
     ) => {
       const id = randomUUID();
-      const { token } = await api(who, "POST", "/api/public/requests", {
+      const sent = await api(who, "POST", "/api/public/requests", {
         id,
         label: labelToken({ kind: "asset", id: motor }),
         description,
         photos: [],
         ...extra,
       });
-      return { id, token: token as string };
+      return { id, token: sent.get("token").text() };
     };
     let urgency: object | null = null;
     const suggestions = createRequestSuggestions({
