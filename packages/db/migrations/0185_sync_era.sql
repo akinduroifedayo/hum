@@ -20,8 +20,10 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+-- After the row is written, so with the base_seq hum_sync_epoch_base gave it.
 CREATE TRIGGER hum_sync_era_end AFTER UPDATE OF id ON sync_epoch
-  FOR EACH ROW WHEN (NEW.base_seq > 0) EXECUTE FUNCTION hum_sync_era_end();
+  FOR EACH ROW WHEN (NEW.id IS DISTINCT FROM OLD.id AND NEW.base_seq > 0)
+  EXECUTE FUNCTION hum_sync_era_end();
 -- Also when a loader has turned ordinary triggers off for its session.
 ALTER TABLE sync_epoch ENABLE ALWAYS TRIGGER hum_sync_era_end;
 

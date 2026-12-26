@@ -466,6 +466,28 @@ describe("a write whose transaction ID restored rows already carry (#1487)", () 
     await restore();
   }
 
+  /** Work with the technician's timer running, then put on hold by them. */
+  async function onHold() {
+    const order = await makeOrder();
+    await api("Planner", "PATCH", `/api/work-orders/${order}`, {
+      lead_id: id("Technician"),
+    });
+    await move(order, "plan", "approved");
+    await readyToSchedule(h.appPool, id("Planner"), order);
+    await move(order, "schedule", "planned");
+    await move(order, "start", "scheduled", "Technician");
+    await api("Technician", "POST", `/api/work-orders/${order}/time`, {
+      kind: "start",
+    });
+    const held = await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${order}/hold`,
+      { from: "in_progress", reason_key: "parts" },
+    );
+    return { order, hold: held.holds[0] };
+  }
+
   it("an event tells only what its own transaction changed, after each of two restores", async () => {
     const order = await makeOrder();
     const pump = await makeAsset("Feed Pump P-1");
@@ -590,24 +612,7 @@ describe("a write whose transaction ID restored rows already carry (#1487)", () 
 
   it("a late entry's stop goes on Closed work only in the transaction that accepted its start", async () => {
     const technician = id("Technician");
-    const order = await makeOrder();
-    await api("Planner", "PATCH", `/api/work-orders/${order}`, {
-      lead_id: technician,
-    });
-    await move(order, "plan", "approved");
-    await readyToSchedule(h.appPool, id("Planner"), order);
-    await move(order, "schedule", "planned");
-    await move(order, "start", "scheduled", "Technician");
-    await api("Technician", "POST", `/api/work-orders/${order}/time`, {
-      kind: "start",
-    });
-    const held = await api(
-      "Technician",
-      "POST",
-      `/api/work-orders/${order}/hold`,
-      { from: "in_progress", reason_key: "parts" },
-    );
-    const [hold] = held.holds;
+    const { order, hold } = await onHold();
     await api("Technician", "POST", `/api/work-orders/${order}/resume`, {
       hold_id: hold.id,
     });
@@ -656,4 +661,43 @@ describe("a write whose transaction ID restored rows already carry (#1487)", () 
       /work_order_locked/,
     );
   });
+
+  for (const [what, change] of [
+    [
+      "an edit",
+      async (order: string) => {
+        await api("Planner", "PATCH", `/api/work-orders/${order}`, {
+          description: "Bring the long ladder",
+        });
+        return lastWrite(order);
+      },
+    ],
+    [
+      "a timer started",
+      async (order: string) => {
+        const timer = await withActor(h.appPool, id("Technician"), (tx) =>
+          createRecord(tx, "work_order_time", {
+            site_id: site,
+            work_order_id: order,
+            person_id: id("Technician"),
+            kind: "start",
+            started_at: new Date(),
+          }),
+        );
+        return timer.sync_txid;
+      },
+    ],
+  ] as const)
+    it(`Undo of a hold is refused after ${what} since, though it carries the hold's ID`, async () => {
+      const { order, hold } = await onHold();
+      const held = await lastWrite(order);
+      await restore();
+      await sameId(held, await change(order));
+      await assert.rejects(
+        api("Technician", "POST", `/api/work-orders/${order}/undo-hold`, {
+          hold_id: hold.id,
+        }),
+        /work_order_changed_since_hold/,
+      );
+    });
 });

@@ -223,6 +223,30 @@ describe("the eras between restores (#1487)", () => {
       await assert.rejects(pool.query(change), /add-only/i);
   });
 
+  it("writing the same identity back ends none, and a new one does, with ordinary triggers on or off", async (t) => {
+    const { pool, close } = await freshDatabase();
+    const connection = await pool.connect();
+    t.after(() => {
+      connection.release();
+      return close();
+    });
+    for (const [role, first] of [
+      ["origin", 100],
+      ["replica", 200],
+    ] as const) {
+      await connection.query(`SET session_replication_role = ${role}`);
+      await connection.query("SELECT setval('hum_sync_seq', $1)", [first]);
+      await restore(connection);
+      const was = await eras(pool);
+      assert.equal(was.at(-1), first);
+      await connection.query("SELECT setval('hum_sync_seq', $1)", [first + 50]);
+      await connection.query("UPDATE sync_epoch SET id = id");
+      assert.deepEqual(await eras(pool), was);
+      await restore(connection);
+      assert.deepEqual(await eras(pool), [...was, first + 50]);
+    }
+  });
+
   it("a restore in one transaction ends the era of the rows it loaded, before its own audit entry", async (t) => {
     const { pool, close } = await freshDatabase();
     t.after(close);
