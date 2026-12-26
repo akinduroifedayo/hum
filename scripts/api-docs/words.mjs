@@ -551,7 +551,7 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/reports/:id/numbers": {
       is: "The figures and breakdowns for a published report the key can read.",
-      more: "The figures and combined records follow the key's access to the underlying records. A combined record that cannot be calculated can give a problem under its own id. In backlog figures, the To plan status group uses the key `to_plan`. Other groups keep their own keys and labels. The answer includes comparisons when the report asks for one.",
+      more: "Each chart appears in `results` in report order. A chart whose filter refers to a record that has left the site has `error: record_not_here` and a message in place of figures. Other charts and combined records still appear. The figures follow the key's access to the underlying records. A combined record that cannot be calculated can give a problem under its own id. `labour` is null when none of the readable charts use costs. In backlog figures, the To plan status group uses the key `to_plan`. Other groups keep their own keys and labels. Comparisons appear when the report asks for one.",
     },
     "GET /api/sites/:siteId/schedule-setup": {
       is: "The site's shifts, crews and the people in them.",

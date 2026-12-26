@@ -236,12 +236,22 @@ describe("the API reference (#1468)", () => {
     const report = "/api/sites/{siteId}/reports/{id}";
     const numbers = paths[`${report}/numbers`].get;
     assert.deepEqual(numbers["x-hum-mcp-tools"], ["get_report_numbers"]);
+    assert.equal(numbers.responses[409], undefined);
     assert.match(numbers.description, /status group uses the key `to_plan`/);
     assert.match(
       paths[report].get.description,
       /`work_order.status` uses `to_plan`/,
     );
     const result = numbers.responses[200].content["application/json"].schema;
+    const { results, labour } = result.allOf[0].properties;
+    const stale = results.items.anyOf.find((entry) => entry.properties.error);
+    assert.deepEqual(stale.properties.error.enum, ["record_not_here"]);
+    assert.deepEqual(stale.required, ["id", "measure", "error", "message"]);
+    assert.equal(stale.properties.figures, undefined);
+    assert.ok(
+      results.items.anyOf.some(({ required }) => required.includes("figures")),
+    );
+    assert.ok(labour.type.includes("null"));
     const cases = result.allOf[0].properties.combined.items.anyOf;
     assert.ok(
       cases.some(

@@ -20551,7 +20551,7 @@
      "Planning and performance"
     ],
     "summary": "The figures and breakdowns for a published report the key can read.",
-    "description": "The figures and combined records follow the key's access to the underlying records. A combined record that cannot be calculated can give a problem under its own id. In backlog figures, the To plan status group uses the key `to_plan`. Other groups keep their own keys and labels. The answer includes comparisons when the report asks for one.",
+    "description": "Each chart appears in `results` in report order. A chart whose filter refers to a record that has left the site has `error: record_not_here` and a message in place of figures. Other charts and combined records still appear. The figures follow the key's access to the underlying records. A combined record that cannot be calculated can give a problem under its own id. `labour` is null when none of the readable charts use costs. In backlog figures, the To plan status group uses the key `to_plan`. Other groups keep their own keys and labels. Comparisons appear when the report asks for one.",
     "parameters": [
      {
       "name": "siteId",
@@ -20620,337 +20620,383 @@
             "results": {
              "type": "array",
              "items": {
-              "type": "object",
-              "properties": {
-               "previous": {
+              "anyOf": [
+               {
                 "type": "object",
                 "properties": {
-                 "details": {
-                  "$ref": "#/components/schemas/ReportChartDetails"
+                 "id": {
+                  "type": "string"
                  },
-                 "unit": {
+                 "measure": {
                   "type": "string",
                   "enum": [
-                   "hours",
-                   "money",
-                   "percent",
-                   "stock_units",
-                   "work_orders"
+                   "backlog_count",
+                   "backlog_hours",
+                   "cost_labour",
+                   "cost_other",
+                   "cost_parts",
+                   "cost_services",
+                   "cost_total",
+                   "downtime",
+                   "parts_issued",
+                   "parts_net_used",
+                   "parts_returned",
+                   "pm_compliance",
+                   "time_between_stops",
+                   "time_to_repair"
                   ]
                  },
-                 "calculation": {
-                  "description": "How the value is worked out; null when there is none.",
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "scope": {
+                 "error": {
                   "type": "string",
                   "enum": [
-                   "site",
-                   "subset"
+                   "record_not_here"
                   ]
                  },
-                 "total": {
-                  "$ref": "#/components/schemas/ReportFigure"
-                 },
-                 "groups": {
-                  "type": "array",
-                  "items": {
-                   "$ref": "#/components/schemas/ReportGroupFigure"
-                  }
-                 },
-                 "gaps": {
-                  "type": "array",
-                  "items": {
-                   "$ref": "#/components/schemas/ReportGap"
-                  }
-                 },
-                 "target": {
-                  "description": "On stops and total cost only, and only for a reader who may know it.",
-                  "anyOf": [
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "whole_site_only"
-                      ]
-                     }
-                    },
-                    "required": [
-                     "state"
+                 "message": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "id",
+                 "measure",
+                 "error",
+                 "message"
+                ]
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "previous": {
+                  "type": "object",
+                  "properties": {
+                   "details": {
+                    "$ref": "#/components/schemas/ReportChartDetails"
+                   },
+                   "unit": {
+                    "type": "string",
+                    "enum": [
+                     "hours",
+                     "money",
+                     "percent",
+                     "stock_units",
+                     "work_orders"
                     ]
                    },
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "no_target_set"
-                      ]
-                     }
-                    },
-                    "required": [
-                     "state"
+                   "calculation": {
+                    "description": "How the value is worked out; null when there is none.",
+                    "type": [
+                     "null",
+                     "string"
                     ]
                    },
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "no_data",
-                       "off_target",
-                       "on_target"
-                      ]
-                     },
-                     "direction": {
-                      "type": "string",
-                      "enum": [
-                       "at_least",
-                       "at_most"
-                      ]
-                     },
-                     "entered": {
-                      "type": "number"
-                     },
-                     "applied": {
-                      "type": "number"
-                     },
-                     "days": {
-                      "type": [
-                       "null",
-                       "number"
-                      ]
-                     }
-                    },
-                    "required": [
-                     "state",
-                     "direction",
-                     "entered",
-                     "applied",
-                     "days"
+                   "scope": {
+                    "type": "string",
+                    "enum": [
+                     "site",
+                     "subset"
                     ]
                    },
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "off_target",
-                       "on_target"
+                   "total": {
+                    "$ref": "#/components/schemas/ReportFigure"
+                   },
+                   "groups": {
+                    "type": "array",
+                    "items": {
+                     "$ref": "#/components/schemas/ReportGroupFigure"
+                    }
+                   },
+                   "gaps": {
+                    "type": "array",
+                    "items": {
+                     "$ref": "#/components/schemas/ReportGap"
+                    }
+                   },
+                   "target": {
+                    "description": "On stops and total cost only, and only for a reader who may know it.",
+                    "anyOf": [
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "whole_site_only"
+                        ]
+                       }
+                      },
+                      "required": [
+                       "state"
                       ]
                      },
-                     "monthly": {
-                      "type": "number"
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "no_target_set"
+                        ]
+                       }
+                      },
+                      "required": [
+                       "state"
+                      ]
                      },
-                     "scaled": {
-                      "type": "number"
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "no_data",
+                         "off_target",
+                         "on_target"
+                        ]
+                       },
+                       "direction": {
+                        "type": "string",
+                        "enum": [
+                         "at_least",
+                         "at_most"
+                        ]
+                       },
+                       "entered": {
+                        "type": "number"
+                       },
+                       "applied": {
+                        "type": "number"
+                       },
+                       "days": {
+                        "type": [
+                         "null",
+                         "number"
+                        ]
+                       }
+                      },
+                      "required": [
+                       "state",
+                       "direction",
+                       "entered",
+                       "applied",
+                       "days"
+                      ]
+                     },
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "off_target",
+                         "on_target"
+                        ]
+                       },
+                       "monthly": {
+                        "type": "number"
+                       },
+                       "scaled": {
+                        "type": "number"
+                       }
+                      },
+                      "required": [
+                       "state",
+                       "monthly",
+                       "scaled"
+                      ]
                      }
-                    },
-                    "required": [
-                     "state",
-                     "monthly",
-                     "scaled"
                     ]
                    }
+                  },
+                  "required": [
+                   "details",
+                   "unit",
+                   "calculation",
+                   "scope",
+                   "total",
+                   "groups",
+                   "gaps"
+                  ]
+                 },
+                 "id": {
+                  "type": "string"
+                 },
+                 "measure": {
+                  "type": "string",
+                  "enum": [
+                   "backlog_count",
+                   "backlog_hours",
+                   "cost_labour",
+                   "cost_other",
+                   "cost_parts",
+                   "cost_services",
+                   "cost_total",
+                   "downtime",
+                   "parts_issued",
+                   "parts_net_used",
+                   "parts_returned",
+                   "pm_compliance",
+                   "time_between_stops",
+                   "time_to_repair"
+                  ]
+                 },
+                 "figures": {
+                  "type": "object",
+                  "properties": {
+                   "details": {
+                    "$ref": "#/components/schemas/ReportChartDetails"
+                   },
+                   "unit": {
+                    "type": "string",
+                    "enum": [
+                     "hours",
+                     "money",
+                     "percent",
+                     "stock_units",
+                     "work_orders"
+                    ]
+                   },
+                   "calculation": {
+                    "description": "How the value is worked out; null when there is none.",
+                    "type": [
+                     "null",
+                     "string"
+                    ]
+                   },
+                   "scope": {
+                    "type": "string",
+                    "enum": [
+                     "site",
+                     "subset"
+                    ]
+                   },
+                   "total": {
+                    "$ref": "#/components/schemas/ReportFigure"
+                   },
+                   "groups": {
+                    "type": "array",
+                    "items": {
+                     "$ref": "#/components/schemas/ReportGroupFigure"
+                    }
+                   },
+                   "gaps": {
+                    "type": "array",
+                    "items": {
+                     "$ref": "#/components/schemas/ReportGap"
+                    }
+                   },
+                   "target": {
+                    "description": "On stops and total cost only, and only for a reader who may know it.",
+                    "anyOf": [
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "whole_site_only"
+                        ]
+                       }
+                      },
+                      "required": [
+                       "state"
+                      ]
+                     },
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "no_target_set"
+                        ]
+                       }
+                      },
+                      "required": [
+                       "state"
+                      ]
+                     },
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "no_data",
+                         "off_target",
+                         "on_target"
+                        ]
+                       },
+                       "direction": {
+                        "type": "string",
+                        "enum": [
+                         "at_least",
+                         "at_most"
+                        ]
+                       },
+                       "entered": {
+                        "type": "number"
+                       },
+                       "applied": {
+                        "type": "number"
+                       },
+                       "days": {
+                        "type": [
+                         "null",
+                         "number"
+                        ]
+                       }
+                      },
+                      "required": [
+                       "state",
+                       "direction",
+                       "entered",
+                       "applied",
+                       "days"
+                      ]
+                     },
+                     {
+                      "type": "object",
+                      "properties": {
+                       "state": {
+                        "type": "string",
+                        "enum": [
+                         "off_target",
+                         "on_target"
+                        ]
+                       },
+                       "monthly": {
+                        "type": "number"
+                       },
+                       "scaled": {
+                        "type": "number"
+                       }
+                      },
+                      "required": [
+                       "state",
+                       "monthly",
+                       "scaled"
+                      ]
+                     }
+                    ]
+                   }
+                  },
+                  "required": [
+                   "details",
+                   "unit",
+                   "calculation",
+                   "scope",
+                   "total",
+                   "groups",
+                   "gaps"
                   ]
                  }
                 },
                 "required": [
-                 "details",
-                 "unit",
-                 "calculation",
-                 "scope",
-                 "total",
-                 "groups",
-                 "gaps"
-                ]
-               },
-               "id": {
-                "type": "string"
-               },
-               "measure": {
-                "type": "string",
-                "enum": [
-                 "backlog_count",
-                 "backlog_hours",
-                 "cost_labour",
-                 "cost_other",
-                 "cost_parts",
-                 "cost_services",
-                 "cost_total",
-                 "downtime",
-                 "parts_issued",
-                 "parts_net_used",
-                 "parts_returned",
-                 "pm_compliance",
-                 "time_between_stops",
-                 "time_to_repair"
-                ]
-               },
-               "figures": {
-                "type": "object",
-                "properties": {
-                 "details": {
-                  "$ref": "#/components/schemas/ReportChartDetails"
-                 },
-                 "unit": {
-                  "type": "string",
-                  "enum": [
-                   "hours",
-                   "money",
-                   "percent",
-                   "stock_units",
-                   "work_orders"
-                  ]
-                 },
-                 "calculation": {
-                  "description": "How the value is worked out; null when there is none.",
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "scope": {
-                  "type": "string",
-                  "enum": [
-                   "site",
-                   "subset"
-                  ]
-                 },
-                 "total": {
-                  "$ref": "#/components/schemas/ReportFigure"
-                 },
-                 "groups": {
-                  "type": "array",
-                  "items": {
-                   "$ref": "#/components/schemas/ReportGroupFigure"
-                  }
-                 },
-                 "gaps": {
-                  "type": "array",
-                  "items": {
-                   "$ref": "#/components/schemas/ReportGap"
-                  }
-                 },
-                 "target": {
-                  "description": "On stops and total cost only, and only for a reader who may know it.",
-                  "anyOf": [
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "whole_site_only"
-                      ]
-                     }
-                    },
-                    "required": [
-                     "state"
-                    ]
-                   },
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "no_target_set"
-                      ]
-                     }
-                    },
-                    "required": [
-                     "state"
-                    ]
-                   },
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "no_data",
-                       "off_target",
-                       "on_target"
-                      ]
-                     },
-                     "direction": {
-                      "type": "string",
-                      "enum": [
-                       "at_least",
-                       "at_most"
-                      ]
-                     },
-                     "entered": {
-                      "type": "number"
-                     },
-                     "applied": {
-                      "type": "number"
-                     },
-                     "days": {
-                      "type": [
-                       "null",
-                       "number"
-                      ]
-                     }
-                    },
-                    "required": [
-                     "state",
-                     "direction",
-                     "entered",
-                     "applied",
-                     "days"
-                    ]
-                   },
-                   {
-                    "type": "object",
-                    "properties": {
-                     "state": {
-                      "type": "string",
-                      "enum": [
-                       "off_target",
-                       "on_target"
-                      ]
-                     },
-                     "monthly": {
-                      "type": "number"
-                     },
-                     "scaled": {
-                      "type": "number"
-                     }
-                    },
-                    "required": [
-                     "state",
-                     "monthly",
-                     "scaled"
-                    ]
-                   }
-                  ]
-                 }
-                },
-                "required": [
-                 "details",
-                 "unit",
-                 "calculation",
-                 "scope",
-                 "total",
-                 "groups",
-                 "gaps"
+                 "id",
+                 "measure",
+                 "figures"
                 ]
                }
-              },
-              "required": [
-               "id",
-               "measure",
-               "figures"
               ]
              }
             },
@@ -21129,26 +21175,6 @@
      "401": {
       "$ref": "#/components/responses/401"
      },
-     "403": {
-      "description": "`forbidden`: This key may not make this call.",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Error"
-        }
-       }
-      },
-      "headers": {
-       "X-Hum-Api-Version": {
-        "$ref": "#/components/headers/X-Hum-Api-Version"
-       }
-      },
-      "x-hum-errors": [
-       {
-        "code": "forbidden"
-       }
-      ]
-     },
      "404": {
       "description": "`not_found`: There is nothing here that this key can see.",
       "content": {
@@ -21166,26 +21192,6 @@
       "x-hum-errors": [
        {
         "code": "not_found"
-       }
-      ]
-     },
-     "409": {
-      "description": "`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Error"
-        }
-       }
-      },
-      "headers": {
-       "X-Hum-Api-Version": {
-        "$ref": "#/components/headers/X-Hum-Api-Version"
-       }
-      },
-      "x-hum-errors": [
-       {
-        "code": "conflict"
        }
       ]
      },
@@ -54444,10 +54450,10 @@
    "ReportChart": {
     "anyOf": [
      {
-      "$ref": "#/components/schemas/ReportBacklogChart"
+      "$ref": "#/components/schemas/ReportComplianceChart"
      },
      {
-      "$ref": "#/components/schemas/ReportComplianceChart"
+      "$ref": "#/components/schemas/ReportBacklogChart"
      },
      {
       "$ref": "#/components/schemas/ReportReliabilityChart"
@@ -54463,38 +54469,6 @@
    "ReportChartDates": {
     "description": "A dated chart's own days or moving period, or the report's shared one.",
     "anyOf": [
-     {
-      "type": "object",
-      "properties": {
-       "kind": {
-        "type": "string",
-        "enum": [
-         "inherit"
-        ]
-       }
-      },
-      "required": [
-       "kind"
-      ]
-     },
-     {
-      "type": "object",
-      "properties": {
-       "kind": {
-        "type": "string",
-        "enum": [
-         "own"
-        ]
-       },
-       "dates": {
-        "$ref": "#/components/schemas/ReportDates"
-       }
-      },
-      "required": [
-       "kind",
-       "dates"
-      ]
-     },
      {
       "type": "object",
       "properties": {
@@ -54538,6 +54512,38 @@
        "kind",
        "from",
        "to"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "inherit"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "own"
+        ]
+       },
+       "dates": {
+        "$ref": "#/components/schemas/ReportDates"
+       }
+      },
+      "required": [
+       "kind",
+       "dates"
       ]
      }
     ]
@@ -64108,7 +64114,7 @@
   {
    "name": "get_report_numbers",
    "title": "Get report numbers",
-   "description": "Current results for a shared report's charts and combined records, without saving a run. A combined record Hum can't answer says why.",
+   "description": "Current results for a shared report's charts and combined records, without saving a run. A chart or combined record Hum can't answer has an error instead of figures, and the rest still answer.",
    "call": "GET /api/sites/:siteId/reports/:id/numbers",
    "input": {
     "type": "object",

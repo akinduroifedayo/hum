@@ -811,8 +811,20 @@ export function createAnalyzer(program, root) {
         ts.isSpreadAssignment(p) ? codesOf(p.expression, env, get) : [],
       );
       const own = at.properties.find((p) => p.name?.getText() === "error");
-      return own && ts.isPropertyAssignment(own)
-        ? literals(own.initializer)
+      const value =
+        own && ts.isPropertyAssignment(own) && bare(own.initializer);
+      if (
+        value &&
+        ts.isPropertyAccessExpression(value) &&
+        value.name.text === "error" &&
+        ts.isIdentifier(value.expression) &&
+        env.held.has(symbolOf(value.expression))
+      ) {
+        const possible = errorsIn(typeOf(value.expression, env)).codes;
+        return literals(value).filter((code) => possible.includes(code));
+      }
+      return value
+        ? literals(value)
         : own
           ? literals(/** @type {ts.Node} */ (own.name))
           : spread;
