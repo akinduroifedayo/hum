@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
@@ -10,15 +10,13 @@ import {
   parseAgentWithKey,
   type Role,
 } from "@hum/session";
+import { mediaDigest, sha256, sha256Hex } from "@hum/sync";
 import { createAgentsService } from "../src/agents.ts";
-import {
-  createAiGateway,
-  createAiService,
-  loadAiConfig,
-} from "../src/ai.ts";
+import { createAiGateway, createAiService, loadAiConfig } from "../src/ai.ts";
 import { createAiAcceptance } from "../src/ai-acceptance.ts";
 import { createApp } from "../src/app.ts";
 import { createAssetTypesService } from "../src/asset-types.ts";
+import { PAGE_SIZE } from "../src/audit.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
 import { MCP_READS } from "../src/mcp-reads.ts";
 import { ROUTE_RULES } from "../src/permissions.ts";
@@ -57,7 +55,6 @@ const STAFF: Role[] = [
 const NO_RECORD = new Set([
   "get_allocated_held_amendment",
   "get_allocated_order",
-  "get_bin_count_assignment",
   "get_held_amendment",
   "get_home_default",
   "get_media_peaks",
@@ -65,7 +62,6 @@ const NO_RECORD = new Set([
   "get_part_transfer",
   "get_pm_draft",
   "get_proposal",
-  "get_serial_repair",
   "get_serial_spare_cycle",
   "get_stock_alert",
   "list_media_parts",
@@ -77,6 +73,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
   let person: Headers;
   let key: Headers;
   let ada: Headers;
+  let companyKey: Headers;
+  let reader: string;
   let args: Record<string, string>;
   /** Arguments for the tools whose `request_id` or `order_id` is another record's. */
   let own: Record<string, Record<string, string>>;
@@ -100,8 +98,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
     );
     const text = await res.text();
-    const json = /^[{[]/.test(text) ? text : text.match(/^data: (.+)$/m)?.[1];
-    return { status: res.status, body: JSON.parse(json ?? "null") };
+    const json = text.match(/^data: (.+)$/m)?.[1] ?? text;
+    return { status: res.status, body: JSON.parse(json) };
   }
 
   async function made(
@@ -135,13 +133,14 @@ describe("every read a key is offered is open to it (#1467)", () => {
     name: string,
     sites: AddAgentRequest["sites"],
     actsFor: string | null = null,
+    company_role: AddAgentRequest["company_role"] = null,
   ) {
     const added = parseAgentWithKey(
       await made(ada, "/api/agents", {
         name,
         acts_for_id: actsFor,
         sites,
-        company_role: null,
+        company_role,
       }),
     );
     return {
@@ -169,7 +168,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     );
     const extra = name === "get_part_costs" ? ["asset_id"] : [];
     const query = new URLSearchParams(
-      [...required, ...extra].map((arg) => [
+      [...required, ...extra].map((arg): [string, string] => [
         name === "list_people" ? "site" : arg,
         value(arg),
       ]),
@@ -185,11 +184,12 @@ describe("every read a key is offered is open to it (#1467)", () => {
       pool,
       policy: signedInPurchasing,
     });
+    const clock = Date.now();
     const svc = services(
       pool,
       undefined,
       undefined,
-      Date.now,
+      () => clock,
       undefined,
       purchasing,
     );
@@ -199,6 +199,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
       throw new Error("no AI provider here");
     };
     app = createApp({
+      // Compare the same first page of audit entries.
+      pageSizes: { size: PAGE_SIZE, max: 500 },
       checkDatabase: async () => ({ version: "test" }),
       services: {
         ...svc,
@@ -232,7 +234,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       },
     });
     ada = h.bearer((await h.signIn(h.admin)).token);
-    const reader = await h.person("Rhea Sands");
+    reader = await h.person("Rhea Sands");
     await withActor(h.pool, h.admin, (tx) =>
       createRecord(tx, "site_member", {
         site_id: site.id,
@@ -245,9 +247,13 @@ describe("every read a key is offered is open to it (#1467)", () => {
       { site_id: site.id, roles: STAFF },
     ]);
     key = agent.headers;
+    companyKey = (await addAgent("Company Admin", [], null, "Admin")).headers;
+    const other = await addAgent("Idle Reader", [
+      { site_id: site.id, roles: ["Viewer"] },
+    ]);
 
     const root = `/api/sites/${site.id}`;
-    const today = dayIn("UTC", new Date());
+    const today = dayIn("UTC", new Date(clock));
     const records = await withActor(h.pool, h.admin, async (tx) => {
       const type = await createRecord(tx, "asset_type", {
         organisation_id: site.organisation_id,
@@ -275,11 +281,27 @@ describe("every read a key is offered is open to it (#1467)", () => {
       title: "Press guide",
       file: {
         mime_type: "application/pdf",
-        size: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        version_id: randomUUID(),
+        byte_size: bytes.length,
+        part_size: 64 * 1024,
+        part_count: 1,
+        digest: mediaDigest([sha256(bytes)]),
         file_name: "press-guide.pdf",
       },
     });
+    const upload = await app.request(
+      `/api/document-versions/${document.version_id}/parts/0`,
+      {
+        method: "PUT",
+        headers: {
+          ...person,
+          "content-type": "application/octet-stream",
+          "x-hum-part-sha256": sha256Hex(bytes),
+        },
+        body: bytes,
+      },
+    );
+    assert.ok(upload.ok, await upload.text());
     const meter = await made(
       person,
       `${root}/assets/${records.asset.id}/meters`,
@@ -300,15 +322,16 @@ describe("every read a key is offered is open to it (#1467)", () => {
       start_on: today,
       lead_days: 2,
     });
-    const sent = await made(person, "/api/requester/requests", {
-      id: randomUUID(),
+    const requestId = randomUUID();
+    await made(person, "/api/requester/requests", {
+      id: requestId,
       label: labelToken({ kind: "asset", id: records.asset.id }),
       description: "Press leaks at the seal",
       photos: [],
     });
     const report = randomUUID();
     await made(
-      person,
+      ada,
       `${root}/reports/${report}`,
       {
         revision: 0,
@@ -318,7 +341,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       "PUT",
     );
     await made(
-      person,
+      ada,
       `${root}/reports/${report}/audiences`,
       { audience: { kind: "site" }, access: "viewer" },
       "PUT",
@@ -356,18 +379,17 @@ describe("every read a key is offered is open to it (#1467)", () => {
       asset_id: records.asset.id,
       asset_type_id: records.type.id,
       location_id: records.location.id,
-      request_id: sent.request?.id ?? sent.id,
+      request_id: requestId,
       meter_id: meter.meter.id,
       pm_id: pm.pm.id,
       number: "1",
-      route_id: route.route.id,
+      route_id: route.pm.id,
       from: today,
       to: today,
-      until: today,
       measure: "backlog",
       report_id: report,
-      person_id: reader,
-      agent_id: agent.id,
+      person_id: buyer,
+      agent_id: other.id,
       week_start: "2026-12-21",
       part_id: fixture.part.id,
       storeroom_id: fixture.room.id,
@@ -390,7 +412,13 @@ describe("every read a key is offered is open to it (#1467)", () => {
       request_id: submitted.request.id,
       order_id: ordered.request.order.id,
     };
+    const interval = {
+      from: new Date(clock - 86400000).toISOString(),
+      to: new Date(clock).toISOString(),
+    };
     own = {
+      get_part_usage: { from: interval.from, until: interval.to },
+      get_backlog_change: interval,
       get_purchase_request: purchase,
       get_purchase_order: purchase,
       get_allocated_order: purchase,
@@ -400,35 +428,79 @@ describe("every read a key is offered is open to it (#1467)", () => {
   });
   after(() => data?.h.close());
 
-  it("answers the key and its tool as it answers a person with the same roles", async () => {
+  it("answers the key and its tool as it answers a person with the same roles", async (t) => {
+    // A stock suggestion includes the time it was observed.
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
     const wrong: string[] = [];
     const absent: string[] = [];
     /** What the API names differently for a key (#1453), and its page field. */
-    const asPerson = (body: Answer) => {
+    const asPerson = (body: Answer, hand: Answer) => {
+      if (body === null) return null;
       const { next_cursor: _, ...rest } = body;
       return JSON.parse(
-        JSON.stringify(rest).replaceAll('"to_plan"', '"approved"'),
+        JSON.stringify("next_cursor" in hand ? body : rest).replaceAll(
+          '"to_plan"',
+          '"approved"',
+        ),
       );
     };
     const check = async (read: (typeof MCP_READS)[0]) => {
       const { input, url } = callOf(read);
-      const byHand = await call(person, "GET", url);
-      const byKey = await call(key, "GET", url);
-      const byTool = await tool(key, read.name, input);
+      const company =
+        read.name === "get_push_mode" || read.name === "list_push_log";
+      const caller = company ? companyKey : key;
+      const byHand = await call(company ? ada : person, "GET", url);
+      const byKey = await call(caller, "GET", url);
+      const byTool = await tool(caller, read.name, input);
       const say = (why: string) =>
         wrong.push(
           `${read.name} ${why}: person ${byHand.status}, key ${byKey.status} ${JSON.stringify(byKey.body).slice(0, 160)}`,
         );
+      if (read.name === "list_my_proposals") {
+        assert.deepEqual(byHand, {
+          status: 403,
+          body: { error: "role_refused" },
+        });
+        assert.deepEqual(byKey, {
+          status: 200,
+          body: { proposals: [], next: null, next_cursor: null },
+        });
+        assert.deepEqual(byTool, {
+          status: 200,
+          isError: false,
+          body: byKey.body,
+        });
+        return;
+      }
       if (byHand.status === 404) absent.push(read.name);
-      else if (byHand.status !== 200) return say("needs a call a person can make");
+      else if (byHand.status !== 200)
+        return say("needs a call a person can make");
       if (byKey.status !== byHand.status) return say("refuses the key");
       if (byTool.status !== 200 || byTool.isError !== byKey.status >= 400)
         return say("answers its tool otherwise");
       try {
         assert.deepEqual(byTool.body, byKey.body);
-        if (byHand.status === 200)
-          assert.deepEqual(asPerson(byKey.body), byHand.body);
-        else assert.equal(byKey.body.error, byHand.body.error);
+        if (byHand.status === 200) {
+          // Check caller-specific fields exactly for both identities.
+          const expected = structuredClone(byHand.body);
+          if (read.name === "list_people") {
+            assert.deepEqual(
+              byHand.body.people
+                .filter((p: Answer) => p.you)
+                .map((p: Answer) => p.id),
+              [reader],
+            );
+            for (const p of expected.people) {
+              assert.equal(p.you, p.id === reader);
+              p.you = false;
+            }
+          }
+          if (read.name === "get_mail_service") {
+            assert.equal(byHand.body.recipient, "rhea.sands@example.test");
+            expected.recipient = null;
+          }
+          assert.deepEqual(asPerson(byKey.body, expected), expected);
+        } else assert.equal(byKey.body.error, byHand.body.error);
       } catch (error) {
         say(`differs: ${(error as Error).message.slice(0, 400)}`);
       }
@@ -489,12 +561,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     };
 
     const quiet = await addAgent("Quiet Reader", sites);
-    await made(
-      ada,
-      `/api/agents/${quiet.id}/read-only`,
-      { on: true },
-      "PUT",
-    );
+    await made(ada, `/api/agents/${quiet.id}/read-only`, { on: true }, "PUT");
     assert.deepEqual(await answers(quiet.headers), new Set([200]));
 
     const helper = await addAgent("Omar's Helper", sites, sponsor);

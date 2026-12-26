@@ -23,7 +23,11 @@ const compliance = ["days", "from", "to", "crew", "location", "asset", "plan"];
 // i18n-ignore: MCP protocol names, route patterns and tool descriptions
 export const MCP_READS: readonly ReadTool[] = [
   { name: "get_label", path: "/api/labels/:token" },
-  { name: "list_sites", path: "/api/sites", description: "The sites this agent can read, with their ids." },
+  {
+    name: "list_sites",
+    path: "/api/sites",
+    description: "The sites this agent can read, with their ids.",
+  },
   {
     name: "list_work_orders",
     path: `${site}/work-orders`,
@@ -32,21 +36,49 @@ export const MCP_READS: readonly ReadTool[] = [
     description:
       "A site's work orders, or only those in one status. Also returns the site's shifts, crews, people and sub-types, for planning proposals.",
   },
-  { name: "get_work_order", path: "/api/work-orders/:id", id: "work_order_id", description: "One work order in full." },
+  {
+    name: "get_work_order",
+    path: "/api/work-orders/:id",
+    id: "work_order_id",
+    description: "One work order in full.",
+  },
   {
     name: "get_work_order_labour",
     path: "/api/work-orders/:id/labour",
-    id: "work_order_id", description: "Time logged on a work order. Labour cost shows only where this agent's role may see money at the site." },
-  { name: "list_assets", path: `${site}/assets`, description: "A site's assets." },
-  { name: "get_asset", path: "/api/assets/:id", id: "asset_id", description: "One asset in full." },
-  { name: "list_locations", path: `${site}/locations`, description: "A site's locations." },
+    id: "work_order_id",
+    description:
+      "Time logged on a work order. Labour cost shows only where this agent's role may see money at the site.",
+  },
+  {
+    name: "list_assets",
+    path: `${site}/assets`,
+    description: "A site's assets.",
+  },
+  {
+    name: "get_asset",
+    path: "/api/assets/:id",
+    id: "asset_id",
+    description: "One asset in full.",
+  },
+  {
+    name: "list_locations",
+    path: `${site}/locations`,
+    description: "A site's locations.",
+  },
   { name: "get_location", path: `${site}/locations/:id`, id: "location_id" },
-  { name: "list_requests", path: `${site}/requests`, description: "A site's maintenance requests." },
+  {
+    name: "list_requests",
+    path: `${site}/requests`,
+    description: "A site's maintenance requests.",
+  },
   { name: "get_request", path: `${site}/requests/:id`, id: "request_id" },
   {
     name: "list_my_proposals",
     path: "/api/agent-proposals/mine",
-    query: ["before"], description: "This agent's own proposals, newest first, each with its outcome once a person decides." },
+    query: ["before"],
+    description:
+      "This agent's own proposals, newest first, each with its outcome once a person decides.",
+  },
   {
     name: "list_asset_types",
     path: `${site}/asset-types`,

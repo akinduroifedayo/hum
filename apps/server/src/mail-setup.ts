@@ -34,10 +34,10 @@ type MailRow = RecordFields &
   };
 
 export type MailSetupView =
-  | { status: "off"; recipient: string }
+  | { status: "off"; recipient: string | null }
   | {
       status: "on";
-      recipient: string;
+      recipient: string | null;
       settings: MailSettings;
       password_saved: boolean;
       delivery: MailDeliveryStatus;
@@ -86,7 +86,7 @@ export type MailTestSender = (message: {
 async function view(
   db: Pool | PoolClient,
   row: MailRow | null,
-  recipient: string,
+  recipient: string | null,
 ): Promise<MailSetupView> {
   if (!row) return { status: "off", recipient };
   const { host, port, security, username, from_name, from_address } = row;
@@ -149,6 +149,30 @@ async function deliveryStatus(
   };
 }
 
+async function readAccess(
+  db: Pool | PoolClient,
+  personId: string,
+  siteId: string,
+): Promise<
+  | { recipient: string | null; held: HeldRoles }
+  | { error: "not_found" | "not_allowed" }
+> {
+  const site = await db.query<{ email: string | null }>(
+    `SELECT l.email FROM site s
+     LEFT JOIN login l ON l.person_id = $1 AND l.organisation_id = s.organisation_id
+       AND l.deleted_at IS NULL
+     WHERE s.id = $2 AND ${siteVisibleTo("$1")}
+       AND (l.email IS NOT NULL OR EXISTS (SELECT 1 FROM agent WHERE id = $1))`,
+    [personId, siteId],
+  );
+  const recipient = site.rows[0]?.email;
+  if (recipient === undefined) return { error: "not_found" } as const;
+  const held = await rolesAt(db, personId, siteId);
+  if (!mayEditSite(held)) return { error: "not_allowed" } as const;
+  return { recipient, held };
+}
+
+// Agents have no login address for test mail. Keep writes login-only.
 async function access(
   db: Pool | PoolClient,
   personId: string,
@@ -157,18 +181,10 @@ async function access(
   | { recipient: string; held: HeldRoles }
   | { error: "not_found" | "not_allowed" }
 > {
-  const site = await db.query<{ email: string }>(
-    `SELECT l.email FROM site s
-     JOIN login l ON l.person_id = $1 AND l.organisation_id = s.organisation_id
-       AND l.deleted_at IS NULL
-     WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
-    [personId, siteId],
-  );
-  const recipient = site.rows[0]?.email;
-  if (!recipient) return { error: "not_found" } as const;
-  const held = await rolesAt(db, personId, siteId);
-  if (!mayEditSite(held)) return { error: "not_allowed" } as const;
-  return { recipient, held };
+  const allowed = await readAccess(db, personId, siteId);
+  if ("error" in allowed) return allowed;
+  if (!allowed.recipient) return { error: "not_found" } as const;
+  return { recipient: allowed.recipient, held: allowed.held };
 }
 
 async function readSetup(db: Pool | PoolClient, siteId: string) {
@@ -195,7 +211,7 @@ export function createMailSetup({
       personId: string,
       siteId: string,
     ): Promise<MailSetupView | MailSetupError> {
-      const allowed = await access(pool, personId, siteId);
+      const allowed = await readAccess(pool, personId, siteId);
       if ("error" in allowed) return { error: allowed.error };
       return view(pool, await readSetup(pool, siteId), allowed.recipient);
     },
@@ -310,7 +326,7 @@ export function createMailSetup({
       personId: string,
       siteId: string,
     ): Promise<{ count: number } | MailSetupError> {
-      const allowed = await access(pool, personId, siteId);
+      const allowed = await readAccess(pool, personId, siteId);
       if ("error" in allowed) return { error: allowed.error };
       return { count: await countWaitingMail(pool, siteId) };
     },
