@@ -21,6 +21,7 @@ import {
   fixText,
   heldFixes,
   liveFixes,
+  type PhoneFix,
   type similarReader,
   visibleOrders,
 } from "./similar-fixes.ts";
@@ -260,7 +261,7 @@ function FixList({
   retry,
   select,
 }: {
-  fixes: SimilarFix[] | null | undefined;
+  fixes: PhoneFix[] | null | undefined;
   mode: "live" | "offline" | "waiting";
   typed: boolean;
   noun: string;
@@ -351,7 +352,7 @@ function FixRow({
   zone,
   onPress,
 }: {
-  fix: SimilarFix;
+  fix: PhoneFix;
   here: string;
   zone: string;
   onPress: () => void;
@@ -391,9 +392,11 @@ function FixRow({
         <HumText type="meta" color={colors.textSecondary}>
           {where}
         </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {date}
-        </HumText>
+        {date && (
+          <HumText type="meta" color={colors.textSecondary}>
+            {date}
+          </HumText>
+        )}
       </View>
       {note && (
         <HumText type="body" color={colors.textSecondary}>

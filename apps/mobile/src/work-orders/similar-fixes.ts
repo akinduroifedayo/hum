@@ -152,11 +152,15 @@ function stock(data: Source, w: WorkOrder) {
     }));
 }
 
+export type PhoneFix = Omit<SimilarFix, "completed_at"> & {
+  completed_at: string | null;
+};
+
 export function heldFixes(
   data: Source,
   order: WorkOrder,
   now: string,
-): SimilarFix[] {
+): PhoneFix[] {
   const visible = visibleOrders(data, order);
   if (!visible.has(order.id)) return [];
   const finished = (w: WorkOrder) =>
@@ -203,23 +207,27 @@ export function heldFixes(
           ? (sheet.people.find((p) => p.person_id === data.personId)
               ?.total_ms ?? 0)
           : sheet.worked_ms,
-        completed_at: at,
+        completed_at:
+          data.guest && w.status === "closed" && !dates?.has(w.id) ? null : at,
         other_asset: null,
       };
     });
 }
 
-export function fixText(fix: SimilarFix, here: string, zone: string) {
+export function fixText(fix: PhoneFix, here: string, zone: string) {
   const other = fix.other_asset;
   const where = other
     ? t("mobile.similar.same", { asset: other.code ?? other.name })
     : here;
-  const date = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: zone,
-  }).format(new Date(fix.completed_at));
+  const date =
+    fix.completed_at === null
+      ? null
+      : new Intl.DateTimeFormat("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: zone,
+        }).format(new Date(fix.completed_at));
   const fields = [
     { label: t("mobile.similar.cause"), value: fix.cause },
     { label: t("mobile.similar.remedy"), value: fix.remedy },

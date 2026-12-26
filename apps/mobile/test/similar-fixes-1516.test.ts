@@ -695,3 +695,35 @@ it("shows held work while waiting to send, then searches when synced", async () 
     assert.equal(reads, 1);
   }
 });
+
+it("omits unknown guest completion dates from the row and speech", () => {
+  const closed = job(1);
+  for (const [guest, status, event, expected] of [
+    [true, "closed", false, null],
+    [true, "complete", false, "12 Aug 2026"],
+    [false, "closed", false, "12 Aug 2026"],
+    [true, "closed", true, "10 Aug 2026"],
+  ] as const) {
+    const data = {
+      ...source([current, { ...closed, status }]),
+      guest,
+      similar: {
+        reader: model.similarReader("https://hum.example.test", "test"),
+        completions: () =>
+          event
+            ? new Map([[closed.id, "2026-08-10T12:00:00Z"]])
+            : new Map<string, string>(),
+      },
+    };
+    const [f] = model.heldFixes(data, current, at);
+    assert.ok(f);
+    const text = model.fixText(f, "This conveyor", "UTC");
+    assert.equal(text.date, expected);
+    const row = mount(world, file, "FixRow", { fixText: model.fixText }).show(
+      () => ({ fix: f, here: "This conveyor", zone: "UTC" }),
+    )[0];
+    assert.ok(row);
+    assert.equal(words(row).includes("Aug"), !!expected);
+    assert.equal(text.label.includes("Aug"), !!expected);
+  }
+});
