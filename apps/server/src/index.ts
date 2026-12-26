@@ -17,6 +17,7 @@ import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
+import { createAutomationRulesService } from "./automation-rules.ts";
 import { createBacklogService } from "./backlog.ts";
 import { createBacklogViewsService } from "./backlog-views.ts";
 import { createChartInsights } from "./chart-insights.ts";
@@ -410,6 +411,7 @@ const services = databaseUrl
       homeWidgets: createHomeWidgetsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
       homeDefaults: createHomeDefaultsService({ pool }),
+      automationRules: createAutomationRulesService({ pool }),
       ask: createAskService({
         pool,
         gateway: createAiGateway({

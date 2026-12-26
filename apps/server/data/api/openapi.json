@@ -37731,6 +37731,172 @@
     ]
    }
   },
+  "/api/sites/{siteId}/automation-rules": {
+   "get": {
+    "operationId": "get-api-sites-siteid-automation-rules",
+    "tags": [
+     "Site settings and notifications"
+    ],
+    "summary": "A site's automation rules, in the order they run.",
+    "description": "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on and pauses them. choices, what a rule can name, never comes to a key.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/AutomationRulesView"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "role_refused"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [],
+     "roles": [
+      "Planner",
+      "Manager",
+      "Admin"
+     ],
+     "words": "Planner, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "list_automation_rules"
+    ]
+   }
+  },
   "/api/sites/{siteId}/close-out-settings": {
    "get": {
     "operationId": "get-api-sites-siteid-close-out-settings",
@@ -44550,6 +44716,274 @@
      "timeZone",
      "people",
      "activityCounts"
+    ]
+   },
+   "AutomationRule": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "author": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "name"
+      ]
+     },
+     "state": {
+      "$ref": "#/components/schemas/AutomationRuleState"
+     },
+     "needs_preview": {
+      "description": "Switching it on needs the key of a preview of its conditions as they are.",
+      "type": "boolean"
+     },
+     "refs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleRef"
+      }
+     },
+     "name": {
+      "type": "string"
+     },
+     "event": {
+      "type": "string",
+      "enum": [
+       "asset_changed",
+       "asset_created",
+       "location_changed",
+       "location_created",
+       "pm_changed",
+       "pm_created",
+       "work_order_created",
+       "work_order_status_moved"
+      ]
+     },
+     "conditions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleCondition"
+      }
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/NotifyAction"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "author",
+     "state",
+     "needs_preview",
+     "refs",
+     "name",
+     "event",
+     "conditions",
+     "actions"
+    ]
+   },
+   "AutomationRuleChoices": {
+    "description": "What someone who may build rules picks from.",
+    "type": "object",
+    "properties": {
+     "shift": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "asset": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "location": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "crew": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "person": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "asset_type": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "raised_by": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "sub_type": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     }
+    },
+    "required": [
+     "shift",
+     "asset",
+     "location",
+     "crew",
+     "person",
+     "asset_type",
+     "raised_by",
+     "sub_type"
+    ]
+   },
+   "AutomationRuleState": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "new"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "on"
+        ]
+       },
+       "by": {
+        "type": "string"
+       },
+       "at": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "by",
+       "at"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "paused"
+        ]
+       },
+       "by": {
+        "type": "string"
+       },
+       "at": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "by",
+       "at"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "paused_by_hum"
+        ]
+       },
+       "reason": {
+        "type": "string",
+        "enum": [
+         "author_gone",
+         "too_many_runs"
+        ]
+       },
+       "at": {
+        "description": "Null until Hum has recorded the pause.",
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "reason",
+       "at"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "restored"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     }
+    ]
+   },
+   "AutomationRulesView": {
+    "type": "object",
+    "properties": {
+     "rules": {
+      "description": "In the order they run.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AutomationRule"
+      }
+     },
+     "choices": {
+      "description": "With the list, for someone who may build rules.",
+      "$ref": "#/components/schemas/AutomationRuleChoices"
+     }
+    },
+    "required": [
+     "rules"
     ]
    },
    "Backlog": {
@@ -51780,6 +52214,53 @@
      "key",
      "read",
      "decision"
+    ]
+   },
+   "NotifyAction": {
+    "description": "Tells everyone it names, once each, in their inbox and as they have chosen. Being named gives nobody a record: whether each may read it is checked when the notice is sent, and nothing here says so before.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "notify"
+      ]
+     },
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "roles": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "Admin",
+        "Manager",
+        "Planner",
+        "Requester",
+        "Storekeeper",
+        "Supervisor",
+        "Team lead",
+        "Technician",
+        "Viewer"
+       ]
+      }
+     },
+     "crews": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "kind",
+     "people",
+     "roles",
+     "crews"
     ]
    },
    "NumberedBaseline": {
@@ -60119,6 +60600,232 @@
      "required"
     ]
    },
+   "RuleChoice": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "work_type": {
+      "description": "Of a work sub-type; null for anything else.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "breakdown",
+       "corrective",
+       "improvement",
+       "inspection",
+       "preventive",
+       "safety",
+       null
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "code",
+     "name",
+     "work_type"
+    ]
+   },
+   "RuleCondition": {
+    "description": "One condition. All of a rule's must match; \"or\" is a second rule.",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "work_type"
+        ]
+       },
+       "value": {
+        "type": "string",
+        "enum": [
+         "breakdown",
+         "corrective",
+         "improvement",
+         "inspection",
+         "preventive",
+         "safety"
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "priority"
+        ]
+       },
+       "value": {
+        "type": "number",
+        "enum": [
+         1,
+         2,
+         3,
+         4
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "urgency"
+        ]
+       },
+       "value": {
+        "type": "string",
+        "enum": [
+         "emergency",
+         "high",
+         "low",
+         "normal"
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "criticality"
+        ]
+       },
+       "value": {
+        "type": "string",
+        "enum": [
+         "A",
+         "B",
+         "C",
+         "D"
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "title_words"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "asset",
+         "asset_type",
+         "crew",
+         "location",
+         "raised_by",
+         "shift",
+         "sub_type"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     }
+    ]
+   },
+   "RuleRef": {
+    "description": "Something a rule names, as it is now.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "asset",
+       "asset_type",
+       "crew",
+       "location",
+       "person",
+       "raised_by",
+       "shift",
+       "sub_type"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "gone": {
+      "description": "Archived, removed or without access here: that part does nothing until it is changed.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "code",
+     "name",
+     "gone"
+    ]
+   },
    "SafetyApproval": {
     "description": "A work order's instructions and its asset's technical documents: the one place that decides which rows and which version each viewer sees. The server's answer and the phone's offline copy both come from here.",
     "type": "object",
@@ -66245,6 +66952,34 @@
    "title": "List approval rules",
    "description": "A site's approval rules, in order: the first one switched on that matches a work order says who decides. on is the site's own switch.",
    "call": "GET /api/sites/:siteId/approval-rules",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "list_automation_rules",
+   "title": "List automation rules",
+   "description": "A site's automation rules, in the order they run, for an agent whose role there may build them: Planner, Manager or Admin. A person makes every change to them.",
+   "call": "GET /api/sites/:siteId/automation-rules",
    "input": {
     "type": "object",
     "properties": {

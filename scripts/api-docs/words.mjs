@@ -910,6 +910,10 @@ export const AREAS = {
       is: "A site's approval rules, in the order they are read.",
       more: "The first rule switched on that matches a work order names who decides. on is the site's own switch. choices, the people and places a rule can name, comes only to an Admin.",
     },
+    "GET /api/sites/:siteId/automation-rules": {
+      is: "A site's automation rules, in the order they run.",
+      more: "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on and pauses them. choices, what a rule can name, never comes to a key.",
+    },
     "GET /api/sites/:siteId/close-out-settings": {
       is: "What the site asks for when work is closed out.",
     },
