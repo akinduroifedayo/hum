@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { freshDatabase } from "@hum/db/testing";
 import { AGENT_KEY_PREFIX } from "@hum/session";
+import { proposedThenMoved } from "../../../scripts/sample-days.mjs";
 
 /**
  * `scripts/dev-fixture-agents.mjs` on top of `dev-fixture.mjs`, against a real
@@ -94,6 +95,18 @@ describe("the sample outside agents", () => {
     assert.equal(requests, 20);
   });
 
+  it("leaves a proposal out of date once a person moves its work order", async () => {
+    const found = await rows<{ proposed: string; now: string }>(
+      `SELECT a.proposed ->> 'scheduled_day' AS proposed, w.scheduled_day::text AS now
+       FROM agent_proposal a JOIN work_order w ON w.id = a.work_order_id
+       WHERE a.status = 'waiting'
+         AND a.reason = 'Fits the planned shutdown window next week.'`,
+    );
+    assert.equal(found.length, 1);
+    assert.ok(found[0]?.proposed && found[0].now);
+    assert.notEqual(found[0].proposed, found[0].now);
+  });
+
   it("prints no key and leaves none it used working", async () => {
     assert.ok(!printed.includes(AGENT_KEY_PREFIX));
     assert.deepEqual(
@@ -109,4 +122,23 @@ describe("the sample outside agents", () => {
     await script("dev-fixture-agents.mjs");
     assert.deepEqual(await stored(), before);
   });
+});
+
+it("moves the sample work to a later workday, whichever day the script runs", () => {
+  const days = [21, 22, 23, 24, 25, 26, 27].map((date) => {
+    const { proposed, moved } = proposedThenMoved(
+      new Date(Date.UTC(2026, 11, date, 23, 59)),
+    );
+    return [date, proposed, moved];
+  });
+  assert.deepEqual(days, [
+    [21, "2026-12-28", "2026-12-29"],
+    [22, "2026-12-29", "2026-12-30"],
+    [23, "2026-12-30", "2026-12-31"],
+    [24, "2026-12-31", "2027-01-01"],
+    [25, "2027-01-01", "2027-01-04"],
+    // A Saturday and a Sunday run both propose the Monday.
+    [26, "2027-01-04", "2027-01-05"],
+    [27, "2027-01-04", "2027-01-05"],
+  ]);
 });
