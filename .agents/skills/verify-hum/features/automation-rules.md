@@ -24,4 +24,4 @@ Preconditions: Ada, Priya and Mei online. Mei holds only Manager at D02.
 
 ## Gotchas
 
-`Switch on` and `Resume` wait for the preview. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. Hum counts runs since the rule was last switched on, so a resumed rule starts again from none.
+`Switch on` and `Resume` wait for the preview. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. After Hum pauses a rule for this, its count starts again from none. Pausing and resuming it yourself doesn’t reset the count.
