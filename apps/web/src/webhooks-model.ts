@@ -268,9 +268,13 @@ export function testText(
   const time = siteClock(at, timeZone);
   switch (outcome) {
     case "accepted":
-      return t("web.webhooks.test.accepted", { name, status, time });
+      return status === null
+        ? t("web.webhooks.test.acceptedNoStatus", { name, time })
+        : t("web.webhooks.test.accepted", { name, status, time });
     case "not_accepted":
-      return t("web.webhooks.test.refused", { status, time });
+      return status === null
+        ? t("web.webhooks.test.notSent")
+        : t("web.webhooks.test.refused", { status, time });
     case "no_answer":
       return t("web.webhooks.test.noAnswer", { time });
   }

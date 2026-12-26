@@ -331,8 +331,20 @@ describe("what the page reads", () => {
     };
     assert.throws(() => parseWebhookTested({ ...accepted, replayed: 1 }));
     assert.throws(() =>
-      parseWebhookTested({ ...accepted, status: null, replayed: false }),
+      parseWebhookTested({ ...accepted, status: "200", replayed: false }),
     );
+  });
+
+  it("takes a test that got no status, whatever its outcome", () => {
+    for (const outcome of ["accepted", "not_accepted", "no_answer"]) {
+      const tested = {
+        outcome,
+        at: NOW.toISOString(),
+        status: null,
+        replayed: false,
+      };
+      assert.deepEqual(parseWebhookTested(tested), tested);
+    }
   });
 
   it("keeps an event it doesn't know, so an edit doesn't drop it", async () => {
@@ -748,6 +760,126 @@ describe("changing one", () => {
   });
 });
 
+describe("sending a test, pausing and resuming", () => {
+  beforeEach(() => openDesk([webhook()]));
+  const id = webhook().id;
+  const tested = (patch: object = {}): Answer => ({
+    status: 200,
+    body: {
+      outcome: "accepted",
+      at: NOW.toISOString(),
+      status: 200,
+      replayed: false,
+      ...patch,
+    },
+  });
+  const saved = (patch: Partial<SiteWebhook>): Answer => ({
+    status: 200,
+    body: { webhook: webhook(patch), replayed: false },
+  });
+  const paused = {
+    version: 2,
+    off: { reason: "paused", since: NOW.toISOString() },
+  } as const;
+  const no = (error: string): Answer => ({ status: 409, body: { error } });
+  const ways = [
+    { name: "test", press: () => desk.test(id), done: tested() },
+    { name: "pause", press: () => desk.pause(id), done: saved(paused) },
+    {
+      name: "resume",
+      press: () => desk.resume(id),
+      done: saved({ version: 2 }),
+    },
+  ];
+  const next = (name: string, fate: { lose?: true; instead?: Answer }) =>
+    hum.next.set(`POST /${id}/${name}`, fate);
+  const said = () => desk.get().results[id]?.text;
+
+  it("says a test wasn't sent when Hum refuses the address", async () => {
+    next("test", {
+      instead: tested({ outcome: "not_accepted", status: null }),
+    });
+    await desk.test(id);
+    assert.deepEqual(desk.get().results[id], {
+      text: "Not sent. Hum can’t use this address any more. Open Edit and save it to see why.",
+      wrong: true,
+    });
+  });
+
+  for (const { name, press, done } of ways) {
+    it(`asks for the same ${name} again after a lost answer`, async () => {
+      next(name, { lose: true, instead: done });
+      await press();
+      assert.equal(
+        said(),
+        "Hum didn’t answer. Try again. Nothing is done twice.",
+      );
+      assert.equal(hum.writes().length, 1, "nothing is sent again by itself");
+      next(name, { instead: done });
+      await press();
+      const [first, second] = hum.writes();
+      assert.deepEqual(first?.body, second?.body);
+    });
+
+    it(`takes a new id for a ${name} after a conflict`, async () => {
+      next(name, { lose: true });
+      await press();
+      next(name, { instead: no("intent_conflict") });
+      await press();
+      assert.equal(hum.writes().length, 2, "nothing is sent again by itself");
+      assert.equal(
+        said(),
+        name === "test"
+          ? "Hum may have sent this test already. Send another if it didn’t arrive."
+          : "Hum may have done this already. Check its state here before you try again.",
+      );
+      next(name, { instead: done });
+      await press();
+      const [first, second, third] = hum.writes();
+      assert.equal(first?.body.intent, second?.body.intent);
+      assert.notEqual(second?.body.intent, third?.body.intent);
+    });
+
+    it(`takes a new id for a ${name} once Hum has refused it`, async () => {
+      next(name, { instead: no("webhook_secret_unavailable") });
+      await press();
+      assert.equal(hum.writes().length, 1, "nothing is sent again by itself");
+      next(name, { instead: done });
+      await press();
+      const [first, second] = hum.writes();
+      assert.notEqual(first?.body.intent, second?.body.intent);
+    });
+  }
+
+  it("asks for the same test even when the webhook has changed since", async () => {
+    hum.webhooks.set(id, webhook({ version: 2 }));
+    next("test", { lose: true });
+    await desk.test(id);
+    assert.equal(desk.get().webhooks[0]?.version, 2);
+    next("test", { instead: tested({ replayed: true }) });
+    await desk.test(id);
+    const [first, second] = hum.writes();
+    assert.deepEqual(first?.body, second?.body);
+    next("test", { instead: tested() });
+    await desk.test(id);
+    assert.equal(hum.writes()[2]?.body.version, 2);
+  });
+
+  it("tests what was saved since, once the lost one's words are gone", async () => {
+    next("test", { lose: true });
+    await desk.test(id);
+    desk.edit(id);
+    desk.type({ name: "Shift board" });
+    await desk.save();
+    assert.equal(said(), undefined);
+    next("test", { instead: tested() });
+    await desk.test(id);
+    const [first, , last] = hum.writes();
+    assert.equal(last?.body.version, 2);
+    assert.notEqual(first?.body.intent, last?.body.intent);
+  });
+});
+
 describe("the row", () => {
   it("says what state it is in, in words and to a screen reader", () => {
     const since = "2026-12-24T14:10:00.000Z";
@@ -824,6 +956,14 @@ describe("the row", () => {
         at.timeZone,
       ),
       "No answer by 14:05.",
+    );
+    assert.equal(
+      testText(
+        "Line board",
+        { ...answered, outcome: "accepted", status: null },
+        at.timeZone,
+      ),
+      "Accepted. Line board answered at 14:05.",
     );
     const off = (reason: "paused" | "failures" | "restore") =>
       testWaits(webhook({ off: { reason, since: NOW.toISOString() } }));

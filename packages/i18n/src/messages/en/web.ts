@@ -10043,6 +10043,8 @@ export const web = {
     "Hum couldn’t read that. Nothing changed. Reload the page, then try again.",
   "web.webhooks.failure.changedSince":
     "This was changed again after you saved it. Check it before you go on.",
+  "web.webhooks.failure.mayBeDone":
+    "Hum may have done this already. Check its state here before you try again.",
   "web.webhooks.failure.settingChanged":
     "Private addresses changed while this was saving. Try again.",
   "web.webhooks.failure.accountUnavailable":
@@ -10075,6 +10077,11 @@ export const web = {
   "web.webhooks.test.paused": "Resume it first, then test.",
   "web.webhooks.test.restore": "Switch it on first, then test.",
   "web.webhooks.test.accepted": "Accepted. {name} answered {status} at {time}.",
+  "web.webhooks.test.acceptedNoStatus": "Accepted. {name} answered at {time}.",
+  "web.webhooks.test.notSent":
+    "Not sent. Hum can’t use this address any more. Open Edit and save it to see why.",
+  "web.webhooks.test.mayBeSent":
+    "Hum may have sent this test already. Send another if it didn’t arrive.",
   "web.webhooks.test.refused": "Not accepted. It answered {status} at {time}.",
   "web.webhooks.test.noAnswer": "No answer by {time}.",
   "web.webhooks.private.title": "Private addresses",

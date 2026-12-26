@@ -209,6 +209,11 @@ export function createWebhooksDesk({
    * when their secret then dated from.
    */
   const unsure = new Map<string, string | null>();
+  /**
+   * Tests whose answer was lost, and the version each was for. While its words
+   * show, pressing again asks for that same test, so it isn't sent twice.
+   */
+  const lostTests = new Map<string, number>();
   /** The id of the webhook being added. */
   let adding: string | null = null;
 
@@ -226,6 +231,7 @@ export function createWebhooksDesk({
     visit += 1;
     intents.clear();
     unsure.clear();
+    lostTests.clear();
     adding = null;
   };
   const refuse = () => {
@@ -273,6 +279,7 @@ export function createWebhooksDesk({
   const result = (id: string, text: string, wrong: boolean) =>
     set({ results: { ...state.results, [id]: { text, wrong } }, said: text });
   const clearResult = (id: string) => {
+    lostTests.delete(id);
     const { [id]: _, ...results } = state.results;
     set({ results });
   };
@@ -457,6 +464,7 @@ export function createWebhooksDesk({
   async function fromRow(
     id: string,
     send: (webhook: SiteWebhook) => Promise<WebhookFailure | null>,
+    conflict?: string,
   ) {
     const webhook = find(id);
     if (!webhook || state.sending) return;
@@ -467,7 +475,12 @@ export function createWebhooksDesk({
     if (!live || mine !== visit) return;
     set({ sending: null });
     if (!failure) return;
-    result(id, wordsFor(failure).text, true);
+    const { text } = wordsFor(failure);
+    result(
+      id,
+      failure.error === "intent_conflict" ? (conflict ?? text) : text,
+      true,
+    );
     // The row shows what is there now, beside what went wrong.
     await load();
   }
@@ -486,8 +499,8 @@ export function createWebhooksDesk({
     const intent = intents.of(change, version);
     const answer = await heard(send(id, { intent, version }));
     if (!answer) return null;
+    if (answer.ok || !mayBeDone(answer.error)) intents.settle(change);
     if (!answer.ok) return answer.error;
-    intents.settle(change);
     done(answer.value);
     return null;
   }
@@ -693,29 +706,48 @@ export function createWebhooksDesk({
     issueAfterRestore: (id) =>
       fromRow(id, (webhook) => issue(webhook, "switchOn")),
     pause: (id) =>
-      fromRow(id, (webhook) =>
-        sendOnce("pause", webhook, api.pause, (saved) => {
-          put(saved.webhook);
-          set({ said: t("web.webhooks.isPaused", { name: webhook.name }) });
-        }),
+      fromRow(
+        id,
+        (webhook) =>
+          sendOnce("pause", webhook, api.pause, (saved) => {
+            put(saved.webhook);
+            set({ said: t("web.webhooks.isPaused", { name: webhook.name }) });
+          }),
+        t("web.webhooks.failure.mayBeDone"),
       ),
     resume: (id) =>
-      fromRow(id, (webhook) =>
-        sendOnce("resume", webhook, api.resume, (saved) => {
-          put(saved.webhook);
-          result(id, t("web.webhooks.isOn", { name: webhook.name }), false);
-        }),
+      fromRow(
+        id,
+        (webhook) =>
+          sendOnce("resume", webhook, api.resume, (saved) => {
+            put(saved.webhook);
+            result(id, t("web.webhooks.isOn", { name: webhook.name }), false);
+          }),
+        t("web.webhooks.failure.mayBeDone"),
       ),
-    test: (id) =>
-      fromRow(id, (webhook) =>
-        sendOnce("test", webhook, api.test, (tested) =>
-          result(
-            id,
-            testText(webhook.name, tested, site.time_zone),
-            tested.outcome !== "accepted",
-          ),
-        ),
-      ),
+    test: (id) => {
+      const lost = lostTests.get(id);
+      return fromRow(
+        id,
+        async (webhook) => {
+          const version = lost ?? webhook.version;
+          const failure = await sendOnce(
+            "test",
+            { ...webhook, version },
+            api.test,
+            (tested) =>
+              result(
+                id,
+                testText(webhook.name, tested, site.time_zone),
+                tested.outcome !== "accepted",
+              ),
+          );
+          if (failure && mayBeDone(failure)) lostTests.set(id, version);
+          return failure;
+        },
+        t("web.webhooks.test.mayBeSent"),
+      );
+    },
     allow: (to) => allow(to),
     landed: () => set({ land: null }),
   };

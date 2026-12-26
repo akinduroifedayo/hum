@@ -20,11 +20,13 @@ export interface WebhookAction extends WebhookIntent {
   version: number;
 }
 
-/** `status` is the HTTP status it answered with. */
-export type WebhookTested = { at: string; replayed: boolean } & (
-  | { outcome: "accepted" | "not_accepted"; status: number }
-  | { outcome: "no_answer"; status: number | null }
-);
+export interface WebhookTested {
+  outcome: "accepted" | "not_accepted" | "no_answer";
+  at: string;
+  /** The HTTP status it answered with. Null with `not_accepted` means Hum refused the address and sent nothing. */
+  status: number | null;
+  replayed: boolean;
+}
 
 const offReasons: readonly WebhookOffReason[] = [
   "restore",
@@ -70,16 +72,18 @@ export function parseWebhookSending(v: unknown): WebhookSending {
 export function parseWebhookTested(v: unknown): WebhookTested {
   const { outcome, at, status, replayed } = object(v);
   if (typeof replayed !== "boolean") throw new Error("bad test");
-  const answered = { at: time(at), replayed };
-  if (outcome === "no_answer")
-    return {
-      ...answered,
-      outcome,
-      status: status === null ? null : count(status),
-    };
-  if (outcome !== "accepted" && outcome !== "not_accepted")
+  if (
+    outcome !== "accepted" &&
+    outcome !== "not_accepted" &&
+    outcome !== "no_answer"
+  )
     throw new Error("bad outcome");
-  return { ...answered, outcome, status: count(status) };
+  return {
+    outcome,
+    at: time(at),
+    status: status === null ? null : count(status),
+    replayed,
+  };
 }
 
 export interface WebhookSendingApi<Saved, E> {
