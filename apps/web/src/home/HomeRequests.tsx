@@ -42,6 +42,7 @@ import {
   WidgetFailed,
 } from "./HomeParts.tsx";
 import { buttonClass, HomeRow, StateNote } from "./HomeRow.tsx";
+import type { FilledButton } from "./home-model.ts";
 import { type HomeVisit, useController, useStore } from "./useHome.ts";
 
 const REFRESH_MS = 60_000;
@@ -292,8 +293,8 @@ export function RequestsHome({
   api: RequestsApi;
   marks: RequestReadMarks;
   visit: HomeVisit;
-  /** Whether `Report a problem` is the page's one filled button. */
-  filled: boolean;
+  /** The page's one filled button. */
+  filled: FilledButton | null;
   context: HomeContext;
 }) {
   const { siteId } = context;
@@ -365,7 +366,7 @@ export function RequestsView({
   onReport,
 }: {
   state: MyRequestsState;
-  filled: boolean;
+  filled: FilledButton | null;
   /** Whether the person just came back from a report, so its button takes focus. */
   focusReport?: boolean;
   context: Pick<HomeContext, "timeZone" | "online">;
@@ -402,7 +403,7 @@ export function RequestsView({
                 type="button"
                 // biome-ignore lint/a11y/noAutofocus: the report the person closed held focus.
                 autoFocus={focusReport}
-                className={buttonClass(filled)}
+                className={buttonClass(filled === "report")}
                 disabled={!online}
                 onClick={() => onReport(null)}
               >

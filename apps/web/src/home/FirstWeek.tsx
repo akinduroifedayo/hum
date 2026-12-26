@@ -38,6 +38,8 @@ import {
   firstWeekPanel,
 } from "./first-week-store.ts";
 import type { HomeContext } from "./HomeParts.tsx";
+import { buttonClass } from "./HomeRow.tsx";
+import type { FilledButton } from "./home-model.ts";
 import type { HomeVisit } from "./useHome.ts";
 import "./first-week.css";
 
@@ -149,7 +151,7 @@ function Step({
           <div>
             <button
               type="button"
-              className={`hum-btn${filled ? "" : " hum-btn--secondary"}`}
+              className={buttonClass(filled)}
               disabled={!online}
               onClick={() => onGo(action.go, step.step)}
             >
@@ -285,8 +287,8 @@ export function FirstWeekPanel({
 }: {
   home: FirstWeekHome;
   state: FirstWeekState;
-  /** Whether the next step's button is the page's one filled button. */
-  filled: boolean;
+  /** The page's one filled button. */
+  filled: FilledButton | null;
   visit: HomeVisit;
   context: HomeContext;
 }) {
@@ -416,7 +418,7 @@ export function FirstWeekPanel({
             key={step.step}
             step={step}
             next={step.step === progress.next}
-            filled={filled}
+            filled={filled === "first_week"}
             busy={state.reading}
             context={{ ...context, now }}
             onGo={go}

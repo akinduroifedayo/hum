@@ -6,6 +6,7 @@ import {
   type CrewHomeData,
   type CrewOrder,
   createMonitor,
+  crewHomeView,
   currentSite,
   DEFAULT_HOLD_REASONS,
   defaultPrioritySetting,
@@ -27,8 +28,10 @@ import { memoryStore, webRequestReadMarks } from "../src/device.ts";
 import {
   createFirstWeekStore,
   type FirstWeekState,
-  firstWeekPanel,
+  firstWeekStepShown,
 } from "../src/home/first-week-store.ts";
+import type { FilledButton } from "../src/home/home-model.ts";
+import { homeJobsOf } from "../src/home-jobs.ts";
 import { createMyRequests } from "../src/my-requests-controller.ts";
 import { requestsCopy } from "../src/requests-copy.ts";
 import type { DetailState } from "../src/work-orders-model.ts";
@@ -75,7 +78,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { CrewSections, GuestWork, ShiftSections, SiteWork } = await import(
   "../src/home/HomeWork.tsx"
 );
-const { filledButton, homeSections } = await import(
+const { filledButton, homeButtons, homeSections } = await import(
   "../src/home/home-model.ts"
 );
 const { RequestsView } = await import("../src/home/HomeRequests.tsx");
@@ -212,35 +215,54 @@ const groupsOf = (html: string) =>
     ),
   }));
 
+const CATEGORIES = ["Labour", "Travel"].map((name) => ({
+  key: name.toLowerCase(),
+  name,
+  multiplier: "1",
+  retired_at: null,
+  retired_by: null,
+}));
+const shiftInput = (
+  works: ReturnType<typeof worksOf>,
+  session: Session,
+  job: string | null,
+) => ({
+  session,
+  personId: ME,
+  works,
+  chosen: job,
+  holdReasons: DEFAULT_HOLD_REASONS,
+  now: NOW,
+});
 const shift = (
   works: ReturnType<typeof worksOf>,
   {
     job = null,
     online = true,
     session = withRole(sampleSession, "Technician"),
-    isFilled = true,
+    categories = CATEGORIES,
+    fill = "timer",
   }: {
     job?: string | null;
     online?: boolean;
     session?: Session;
-    isFilled?: boolean;
+    categories?: typeof CATEGORIES;
+    fill?: FilledButton | null;
   } = {},
-) =>
-  renderToStaticMarkup(
+) => {
+  const input = shiftInput(works, session, job);
+  return renderToStaticMarkup(
     createElement(ShiftSections, {
-      session,
-      personId: ME,
       works,
-      holdReasons: DEFAULT_HOLD_REASONS,
-      categories: [
-        { key: "labour", name: "Labour" },
-        { key: "travel", name: "Travel" },
-      ],
-      visit: { job },
-      filled: isFilled,
+      input,
+      jobs: homeJobsOf(input),
+      categories,
+      onChoose: () => {},
+      filled: fill,
       context: { ...context, online },
     }),
   );
+};
 
 const crewJob = (id: string, over: Partial<CrewOrder> = {}): CrewOrder => ({
   id,
@@ -264,13 +286,10 @@ const holding = (...held: Role[]): Session => ({
     [sampleSession.currentSiteCode]: held,
   },
 });
-const crew = (
-  session: Session,
+/** Home's reads with the crew's as given, or still on its way, failed, or too old to show. */
+const crewRead = (
   mine: MyWork | null,
-  over: Partial<CrewHomeData> = {},
-  works: ReturnType<typeof worksOf> | null = null,
-  isFilled = true,
-  props: Partial<ComponentProps<typeof CrewSections>> = {},
+  over: Partial<CrewHomeData> | "loading" | "failed" | "expired" = {},
 ) => {
   const { filters } = openingBacklogView;
   const noRead = async () => ({ kind: "failed", reason: "failed" }) as const;
@@ -295,7 +314,7 @@ const crew = (
         hold: { reason: "Waiting for a fitting", since: AT },
       }),
     ],
-    ...over,
+    ...(typeof over === "string" ? {} : over),
   };
   const state: MonitorState = {
     ...initial,
@@ -303,10 +322,26 @@ const crew = (
       ...initial.widgets,
       crew: {
         ...initial.widgets.crew,
-        value: { site_id: site.id, as_of: AT, filters, data },
+        value:
+          typeof over === "string"
+            ? null
+            : { site_id: site.id, as_of: AT, filters, data },
+        failure: over === "failed" ? "failed" : null,
+        expired: over === "expired",
       },
     },
   };
+  return { monitor, state };
+};
+const crew = (
+  session: Session,
+  mine: MyWork | null,
+  over: Parameters<typeof crewRead>[1] = {},
+  works: ReturnType<typeof worksOf> | null = null,
+  fill: FilledButton | null = "review",
+  props: Partial<ComponentProps<typeof CrewSections>> = {},
+) => {
+  const { monitor, state } = crewRead(mine, over);
   return renderToStaticMarkup(
     createElement(CrewSections, {
       show: ["my_work", "reviews", "crew"],
@@ -315,7 +350,7 @@ const crew = (
       state,
       works,
       beside: null,
-      filled: isFilled,
+      filled: fill,
       context,
       ...props,
     }),
@@ -342,14 +377,14 @@ const requests = async (
     filter = "all",
     may_report = true,
     online = true,
-    isFilled = true,
+    fill = "report",
     focusReport,
   }: {
     select?: string;
     filter?: "all" | "unread";
     may_report?: boolean;
     online?: boolean;
-    isFilled?: boolean;
+    fill?: FilledButton | null;
     focusReport?: boolean;
   } = {},
 ) => {
@@ -368,7 +403,7 @@ const requests = async (
   return renderToStaticMarkup(
     createElement(RequestsView, {
       state,
-      filled: isFilled,
+      filled: fill,
       focusReport,
       context: { ...context, online },
       onFilter: () => {},
@@ -578,7 +613,7 @@ describe("a crew's Home", () => {
             })),
           },
           null,
-          true,
+          "review",
           props,
         ).matchAll(/data-span="([a-z]+)".*?<h2[^>]*>([^<]*)|TALL ([^<]*)/g),
       ].map(([, span, title, rows]) => (span ? `${title}: ${span}` : rows));
@@ -763,14 +798,16 @@ describe("my requests", () => {
 
 describe("the one filled button", () => {
   const working = order("working", { status: "in_progress" });
-  const timed = worksOf([working], {
-    working: loaded(working, [timing("working", ME)]),
-  });
+  const waiting = order("waiting");
+  const read = (job: WorkOrder, time: WorkOrderTime[] = []) =>
+    worksOf([job], { [job.id]: loaded(job, time) });
+  const timed = read(working, [timing("working", ME)]);
   const mine: MyWork = {
     kind: "active",
     order_id: "active",
     since: "2026-12-22T14:15:00.000Z",
   };
+  const REVIEWS = { attention: ["held", "first", "second"] };
   const noList: FirstWeekState = {
     list: null,
     counted: null,
@@ -781,74 +818,102 @@ describe("the one filled button", () => {
     staying: false,
     asked: 0,
   };
+  const step: FirstWeekState = { ...noList, list: firstWeek() };
+
+  interface Shown {
+    customizing?: boolean;
+    online?: boolean;
+    week?: FirstWeekState;
+    works?: ReturnType<typeof worksOf>;
+    job?: string | null;
+    /** Null until they are read. */
+    categories?: typeof CATEGORIES | null;
+    crew?: Parameters<typeof crewRead>[1];
+  }
   /**
-   * Every filled button on this person's Home, with something waiting in every
-   * section and their first week list as given. Built as HomePage builds it.
+   * This person's Home as its parts draw it: with something waiting in every
+   * section, unless told otherwise. The page asks for the same button.
    */
-  const filledFor = async (
+  const homeOf = async (
     session: Session,
-    customizing = false,
-    week = noList,
+    {
+      customizing = false,
+      online = true,
+      week = noList,
+      works = timed,
+      job = null,
+      categories = CATEGORIES,
+      crew: crewData = REVIEWS,
+    }: Shown = {},
   ) => {
     const sections = homeSections(session);
-    const which = filledButton(
-      sections,
+    if (sections[0] === "guest")
+      return renderToStaticMarkup(
+        createElement(GuestWork, {
+          personId: ME,
+          works,
+          visit: { job },
+          context,
+        }),
+      );
+    if (sections[0] === "requests")
+      return requests([request("sent")], { select: "sent" });
+    const { state } = crewRead(mine, crewData);
+    const fill = filledButton(
+      homeButtons({
+        session,
+        sections,
+        jobs: homeJobsOf(shiftInput(works, session, job)),
+        categories,
+        crew: crewHomeView({
+          session,
+          monitor: state,
+          surface: "web",
+          now: NOW,
+        }),
+        opens: true,
+        firstWeekStep: firstWeekStepShown(week, SITE),
+      }),
       customizing,
-      firstWeekPanel(week, SITE) === "list",
     );
-    const alone = sections[0] === "guest" || sections[0] === "requests";
-    const parts = [
-      alone
-        ? ""
-        : renderToStaticMarkup(
-            createElement(FirstWeekPanel, {
-              home: {
-                store: createFirstWeekStore({
-                  api: {} as never,
-                  kept: memoryStore(),
-                  personId: ME,
-                }),
-                onGo: () => {},
-                onHidden: () => {},
-                onNotSaved: () => {},
-              },
-              state: week,
-              filled: which === "first_week",
-              visit: { firstWeek: null, firstWeekAsked: 0 } as never,
-              context: { ...context, siteId: SITE },
-            }),
-          ),
-      sections.includes("guest")
-        ? renderToStaticMarkup(
-            createElement(GuestWork, {
+    return [
+      renderToStaticMarkup(
+        createElement(FirstWeekPanel, {
+          home: {
+            store: createFirstWeekStore({
+              api: {} as never,
+              kept: memoryStore(),
               personId: ME,
-              works: timed,
-              visit: { job: null },
-              context,
             }),
-          )
-        : "",
+            onGo: () => {},
+            onHidden: () => {},
+            onNotSaved: () => {},
+          },
+          state: week,
+          filled: fill,
+          visit: { firstWeek: null, firstWeekAsked: 0 } as never,
+          context: { ...context, online, siteId: SITE },
+        }),
+      ),
       sections.includes("my_shift")
-        ? shift(timed, { session, isFilled: which === "timer" })
-        : "",
-      sections.includes("crew")
-        ? crew(
+        ? shift(works, {
             session,
-            mine,
-            { attention: ["held", "first", "second"] },
-            null,
-            which === "review",
-          )
-        : "",
-      sections.includes("requests")
-        ? await requests([request("sent")], {
-            select: "sent",
-            isFilled: which === "report",
+            job,
+            online,
+            categories: categories ?? [],
+            fill,
           })
         : "",
-    ];
-    return filled(parts.join(""));
+      sections.includes("crew")
+        ? crew(session, mine, crewData, null, fill)
+        : "",
+      sections.includes("requests")
+        ? await requests([request("sent")], { select: "sent", fill })
+        : "",
+    ].join("");
   };
+  const filledFor = async (session: Session, shown?: Shown) =>
+    filled(await homeOf(session, shown));
 
   const homes: [Role[], string[]][] = [
     [["Requester"], ["Report a problem"]],
@@ -874,8 +939,10 @@ describe("the one filled button", () => {
   ];
   for (const [held, expected] of homes)
     it(`${held.join(" and ")}: ${expected.join() || "none"}`, async () => {
-      assert.deepEqual(await filledFor(holding(...held)), expected);
-      assert.deepEqual(await filledFor(holding(...held), true), []);
+      const session = holding(...held);
+      assert.deepEqual(await filledFor(session), expected);
+      if (homeSections(session)[0] !== "requests")
+        assert.deepEqual(await filledFor(session, { customizing: true }), []);
     });
 
   const steps = ["data", "labels", "people", "pms", "close", "report"] as const;
@@ -887,6 +954,7 @@ describe("the one filled button", () => {
       { list: firstWeek({ done: ["data"], skipped: ["labels"] }) },
       "Invite people",
     ],
+    "the next step unknown": [{ list: firstWeek({ unknown: ["data"] }) }, null],
     "only skipped steps left": [
       { list: firstWeek({ done: ["data"], skipped: steps.slice(1) }) },
       null,
@@ -896,27 +964,173 @@ describe("the one filled button", () => {
     loading: [{ expected: SITE }, null],
     failed: [{ expected: SITE, failed: true }, null],
   };
-  const people: [Role[], string[], boolean][] = [
-    [["Technician"], ["Stop timer"], true],
-    [["Supervisor"], ["Review"], true],
-    [["Requester"], ["Report a problem"], false],
-    [["Viewer"], [], true],
-    [["Admin"], [], true],
-    [["Admin", "Technician"], ["Stop timer"], true],
-    [["Admin", "Supervisor"], ["Review"], true],
+  const quiet: Shown = { works: worksOf([]), crew: {} };
+  const people: [Role[], string[]][] = [
+    [["Technician"], ["Stop timer"]],
+    [["Supervisor"], ["Review"]],
+    [["Viewer"], []],
+    [["Admin"], []],
+    [["Admin", "Technician"], ["Stop timer"]],
+    [["Admin", "Supervisor"], ["Review"]],
+    [["Admin", "Technician", "Supervisor"], ["Review"]],
   ];
-  for (const [held, before, hasPanel] of people)
+  for (const [held, before] of people)
     for (const [name, [state, next]] of Object.entries(weeks))
       it(`${held.join(" and ")}, first week list: ${name}`, async () => {
         const week = { ...noList, ...state };
         const session = holding(...held);
-        const own = next && hasPanel ? [next] : [];
-        assert.deepEqual(
-          await filledFor(session, false, week),
-          before.length > 0 ? before : own,
-        );
-        assert.deepEqual(await filledFor(session, true, week), []);
+        const own = next ? [next] : [];
+        // With something to time or review, and with nothing.
+        for (const [shown, expected] of [
+          [{}, before.length > 0 ? before : own],
+          [quiet, own],
+        ] as const) {
+          const home = { ...shown, week };
+          assert.deepEqual(await filledFor(session, home), expected);
+          const customized = { ...home, customizing: true };
+          assert.deepEqual(await filledFor(session, customized), []);
+        }
       });
+
+  describe("Admin and Technician, with a next step", () => {
+    const held = order("held", { status: "on_hold" });
+    const both = worksOf([working, waiting], {
+      working: loaded(working, [timing("working", ME)]),
+    });
+    const refused = { error: "unreachable" } as never;
+    const cases: Record<string, [Shown, string]> = {
+      "Start timer": [{ works: read(waiting) }, "Start timer"],
+      "Stop timer": [{ works: timed }, "Stop timer"],
+      "Start timer, off without a connection": [
+        { works: read(waiting), online: false },
+        "Start timer",
+      ],
+      "Stop timer, off without a connection": [
+        { works: timed, online: false },
+        "Stop timer",
+      ],
+      "an empty shift": [{ works: worksOf([]) }, "Import"],
+      "a chosen work order on hold, which has no timer": [
+        { works: read(held) },
+        "Import",
+      ],
+      "a shift that couldn't be read": [
+        {
+          works: {
+            ...timed,
+            list: { kind: "failed", failure: refused } as never,
+          },
+        },
+        "Import",
+      ],
+      "a chosen work order that couldn't be read": [
+        {
+          works: worksOf([working], {
+            working: { kind: "failed", failure: refused, tried: AT } as never,
+          }),
+        },
+        "Import",
+      ],
+      "a running timer and no time types to stop it with": [
+        { works: timed, categories: [] },
+        "Import",
+      ],
+    };
+    for (const [name, [shown, expected]] of Object.entries(cases))
+      it(`with ${name}: ${expected}`, async () => {
+        assert.deepEqual(
+          await filledFor(holding("Admin", "Technician"), {
+            ...shown,
+            week: step,
+          }),
+          [expected],
+        );
+      });
+
+    const unread: Record<string, Shown> = {
+      "the shift": {
+        works: { ...timed, list: { kind: "loading" } as never },
+      },
+      "the chosen work order": { works: both, job: "waiting" },
+      "the time types a running timer stops with": {
+        works: timed,
+        categories: null,
+      },
+    };
+    for (const [name, shown] of Object.entries(unread))
+      it(`fills nothing until ${name} is read, so no fill moves`, async () => {
+        const html = await homeOf(holding("Admin", "Technician"), {
+          ...shown,
+          week: step,
+        });
+        assert.deepEqual(filled(html), []);
+        assert.match(html, /hum-btn--secondary">Import</);
+      });
+  });
+
+  describe("Admin and Supervisor, with a next step", () => {
+    const cases: Record<string, [Shown["crew"], string[]]> = {
+      "a review waiting": [REVIEWS, ["Review"]],
+      "nothing to review": [{}, ["Import"]],
+      "something that needs attention but no review": [
+        { attention: ["held"] },
+        ["Import"],
+      ],
+      "a crew that couldn't be read": ["failed", ["Import"]],
+      "a crew read too long ago to show": ["expired", ["Import"]],
+      "a crew still being read": ["loading", []],
+    };
+    for (const roles of [
+      ["Admin", "Supervisor"],
+      // Their Home has the crew and no `My shift`, so it has no timer to press.
+      ["Admin", "Supervisor", "Technician"],
+    ] as const)
+      for (const [name, [data, expected]] of Object.entries(cases))
+        it(`${roles.join(" and ")} with ${name}: ${expected.join() || "none yet"}`, async () => {
+          const html = await homeOf(holding(...roles), {
+            crew: data,
+            week: step,
+          });
+          assert.deepEqual(filled(html), expected);
+          assert.doesNotMatch(html, /Start timer|Stop timer/);
+        });
+  });
+
+  it("always outlines Add an asset, beside a filled Import and an outlined one", async () => {
+    for (const shown of [quiet, {}]) {
+      const html = await homeOf(holding("Admin", "Technician"), {
+        ...shown,
+        week: step,
+      });
+      assert.match(html, /hum-btn hum-btn--secondary">Add an asset</);
+    }
+  });
+
+  it("fills Review where someone may open the work order, and nothing in its place", () => {
+    const session = holding("Admin", "Supervisor");
+    const { state } = crewRead(mine, REVIEWS);
+    const buttons = (opens: boolean) =>
+      homeButtons({
+        session,
+        sections: homeSections(session),
+        jobs: { state: "hidden" },
+        categories: null,
+        crew: crewHomeView({
+          session,
+          monitor: state,
+          surface: "web",
+          now: NOW,
+        }),
+        opens,
+        firstWeekStep: false,
+      });
+    assert.equal(filledButton(buttons(true), false), "review");
+    assert.equal(filledButton(buttons(false), false), null);
+    const html = crew(session, mine, REVIEWS, null, "review", {
+      context: { ...context, openOrder: undefined },
+    });
+    assert.deepEqual(filled(html), []);
+  });
 
   it("a guest has none", async () => {
     assert.deepEqual(
@@ -956,28 +1170,6 @@ describe("the one filled button", () => {
       "HomeWork.tsx",
     ])
       assert.deepEqual(literal(file), [], file);
-    const page = readFileSync(new URL("home/HomePage.tsx", src), "utf8");
-    // One choice for the page, from everything it depends on, and one for the
-    // Home that is only requests. Every section takes its own part of it.
-    assert.deepEqual(
-      [...page.matchAll(/filledButton\(([\s\S]*?)\)(?= === "report"|;)/g)].map(
-        ([, asked]) => asked?.replace(/\s+/g, " ").replace(/^ |,? $/g, ""),
-      ),
-      [
-        "sections, false",
-        'sections, isEditing, firstWeekPanel(week, siteId) === "list"',
-      ],
-    );
-    assert.deepEqual(
-      [...page.matchAll(/ filled=\{(.*)\}/g)].map(([, given]) => given).sort(),
-      [
-        'filled === "first_week"',
-        'filled === "report"',
-        'filled === "review"',
-        'filled === "timer"',
-        'filledButton(sections, false) === "report"',
-      ],
-    );
   });
 });
 
