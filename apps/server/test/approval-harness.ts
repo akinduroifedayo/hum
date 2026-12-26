@@ -129,10 +129,8 @@ export async function approvalOf(
   const detail = await ok(call(who, "GET", `/api/work-orders/${order}`));
   const approval = workOrderOf(detail.work_order)?.approval;
   assert.ok(approval !== undefined, "a staff answer says it");
-  assert.ok(
-    approval === null || approval.state === "waiting",
-    "staff read all of it",
-  );
+  if (approval !== null && approval.state !== "waiting")
+    assert.fail(`staff read all of it: ${JSON.stringify(approval)}`);
   return approval;
 }
 export const ruleOf = async (order: string) =>
