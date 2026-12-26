@@ -1,0 +1,41 @@
+Hum at 3d9bec477fbd234e6634100beab0f79e92d326e8, invented fixture, Chromium, desktop 1280x900 and 390x844
+1 MCP propose on WO-0001: 200 event: message
+data: {"result":{"content":[{"type":"text","text":"{\"proposal\":{\"id\":\"f41bf48b-a3be-4a85-8fc9-1fc7938662b9\",\"kind\":\"comment\",\"site_id\
+2 confirm at 390, toast: Confirmed Plant Copilot’s comment on WO-0001 | Undo ; comments then: 0
+3 REST propose on WO-0002: 202
+4 save and confirm at desktop, toast: Confirmed Plant Copilot’s comment on WO-0002 | Undo ; comments then: 0
+  WO-0001 comments 7967 ms after its confirm: 0
+  after the wait: WO-0001 1 WO-0002 1
+5 thread desktop Agent | Plant Copilot | 03:06 | Same bearing noise as last week. @Dana Reyes can you check the coupling first? | Confirmed by Priya Nair
+  thread desktop Agent | Plant Copilot | 03:06 | Vibration is up 20% since Monday. @Dana Reyes please check the mounts. Use the short ladder. | Edited and confirmed by Priya Nair
+5 thread 390 Agent | Plant Copilot | 03:06 | Same bearing noise as last week. @Dana Reyes can you check the coupling first? | Confirmed by Priya Nair
+  thread 390 Agent | Plant Copilot | 03:06 | Vibration is up 20% since Monday. @Dana Reyes please check the mounts. Use the short ladder. | Edited and confirmed by Priya Nair
+6 edit without the grant: 202 comment_edit
+  block desktop Edit buttons: 0 ["Can be confirmed until 03:20","Nothing saved until you confirm"]
+  block 390 Edit buttons: 0 ["Can be confirmed until 03:20","Nothing saved until you confirm"]
+  confirm, toast: Confirmed Plant Copilot’s edit to its comment on WO-0001 | Undo
+  thread Agent | Plant Copilot | 03:06 | Same bearing noise as Monday. @Dana Reyes can you check the coupling first? | edited · Confirmed by Priya Nair | edited, Confirmed by Priya Nair
+7 second edit waits: 202
+  MCP withdraw while both pages show it: 200 event: message
+data: {"result":{"content":[{"type":"text","text":"{\"written\":{\"target\":\"work_order\",\"record_id\":\"6c4f1041-f4ea-4056-9e59-66fa1461a270\",\"work_order_id\":\"6c4f1041-f4ea-4056-
+  Confirm still shown desktop 1
+  refused desktop The comment was withdrawn, so this edit can’t be confirmed. Nothing changed.
+  Confirm still shown 390 1
+  refused 390 The comment was withdrawn, so this edit can’t be confirmed. Nothing changed.
+8 withdrawn thread desktop Agent | Plant Copilot | 03:06 | Withdrawn by Plant Copilot · 03:07 | Withdrawn by Plant Copilot, 03:07
+8 withdrawn thread 390 Agent | Plant Copilot | 03:06 | Withdrawn by Plant Copilot · 03:07 | Withdrawn by Plant Copilot, 03:07
+9 proposal on WO-0004: 202
+  Viewer desktop Confirm buttons: 0 Agent | Plant Copilot | proposed 03:07 · acting as Planner at D02 | proposed 03:07, acting as Planner at D02 | Field | Proposed | Comment | Fan guard bolts are M8. | Why: From the parts list. | No sources given | No support given. | Only a Technician or a Team lead or a Planner or a Storekeeper or a
+  Viewer 390 Confirm buttons: 0 Agent | Plant Copilot | proposed 03:07 · acting as Planner at D02 | proposed 03:07, acting as Planner at D02 | Comment | Fan guard bolts are M8. | Why: From the parts list. | No sources given | No support given. | Only a Technician or a Team lead or a Planner or a Storekeeper or a Supervisor or a Ma
+10 refused, mention of someone who can't read it: 409 mention_refused | Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.
+10 refused, message to the requester: 400 comment_input_invalid | Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.
+10 refused, comment on an asset: 403 person_only | A person always does this.
+12 audit desktop ["· Plant Copilot",", Plant Copilot","· Plant Copilot",", Plant Copilot","· Plant Copilot",", Plant Copilot","Comment withdrawn","· Plant Copilot",", Plant Copilot","Agent proposal confirmed · Edit a comment","Agent proposal confirmed, Edit a comment","Plant Copilot"," · Comment",", Comment"]
+MISSED 390 TimeoutError: locator.click: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for getByText(/^Audit trail/).first()[22m
+[2m    - locator resolved to <button type="button" class="settings-item">…</button>[22m
+[2m  -
+11 direct write, sent twice with one request ID: [[200,["commentOnWorkOrders"]],[200,["commentOnWorkOrders"]]] comments: 1
+  thread desktop Agent | Plant Copilot | 03:09 | Guard fixings are in stock. @Dana Reyes they are in bin A-4. | Written under grant
+  thread 390 Agent | Plant Copilot | 03:09 | Guard fixings are in stock. @Dana Reyes they are in bin A-4. | Written under grant
