@@ -456,6 +456,8 @@ export function SignedIn({
   >(undefined);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
+  /** The sites this phone has pulled every page of since it opened the store. */
+  const [wholeSites, setWholeSites] = useState<readonly string[]>([]);
   const refresh = useRef(() => {});
   const refreshKeptDocuments = useRef(() => {});
   const askAgain = useRef(() => {});
@@ -491,6 +493,7 @@ export function SignedIn({
       return;
     }
     store.current = opened;
+    setWholeSites([]);
     const stopHearing = humReplies.subscribe(server, () =>
       opened.heardFromHum(),
     );
@@ -558,6 +561,7 @@ export function SignedIn({
         setRevision((r) => r + 1);
       },
       onSynced: () => {
+        setWholeSites(Object.keys(opened.cursors()));
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
@@ -1057,6 +1061,9 @@ export function SignedIn({
     token,
     personId,
     held,
+    device: ready ? store.current : null,
+    revision,
+    wholeSites,
     siteId: ready && mayReadRecords && !guest && !role ? siteId : null,
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,

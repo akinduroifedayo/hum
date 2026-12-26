@@ -8,7 +8,13 @@ import {
   type Role,
 } from "@hum/session";
 import type { ApprovalApi } from "./api.ts";
-import { type EvidenceView, evidenceVisit, stillSeen } from "./evidence.ts";
+import {
+  type EvidenceView,
+  evidenceVisit,
+  stillSeen,
+  withoutLabour,
+} from "./evidence.ts";
+import type { LabourSeen } from "./labour.ts";
 
 export type Action =
   | { kind: "approve" }
@@ -73,6 +79,22 @@ export function approvalStore(
     // A role change invalidates all server reads. Only this person's own words survive.
     if (roles !== null) deny();
     roles = key;
+  }
+  let labour: string | null = null;
+  /**
+   * Clears labour cost when this phone learns it is closed, and only then: Hum
+   * may since have opened it, so a later answer with labour in it stands. The
+   * version tells of a setting that opened and closed again between two syncs.
+   */
+  function setLabour(seen: LabourSeen) {
+    if (!seen) return;
+    const key = `${seen.cost} ${seen.version}`;
+    if (key === labour) return;
+    labour = key;
+    if (seen.cost) return;
+    for (const kept of cache.values())
+      kept.evidence &&= withoutLabour(kept.evidence);
+    visit.closeLabour(state.online);
   }
   let state = initial;
   const listeners = new Set<() => void>();
@@ -461,6 +483,7 @@ export function approvalStore(
     },
     refusedCursors,
     setRoles,
+    setLabour,
     connect,
     open,
     load,

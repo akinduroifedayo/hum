@@ -1,4 +1,5 @@
 import { can, type Role } from "@hum/session";
+import type { DeviceStore } from "@hum/sync/device";
 import {
   useEffect,
   useLayoutEffect,
@@ -7,6 +8,7 @@ import {
 } from "react";
 import { AppState } from "react-native";
 import { approvalApi } from "./api.ts";
+import { labourSeen } from "./labour.ts";
 import { approvalStore } from "./store.ts";
 
 export type PhoneApprovals = NonNullable<ReturnType<typeof useApprovals>>;
@@ -17,6 +19,11 @@ export function useApprovals(options: {
   refreshOrders: (() => void) | undefined;
   siteId: string | null;
   held: readonly Role[];
+  /** What this phone synced, read again with each `revision`. */
+  device: Pick<DeviceStore, "confirmedRecords"> | null;
+  revision: number;
+  /** The sites whose every page has come in. */
+  wholeSites: readonly string[];
   online: boolean;
   syncedAt: number | string | null;
 }) {
@@ -26,6 +33,9 @@ export function useApprovals(options: {
     personId,
     siteId,
     held,
+    device,
+    revision,
+    wholeSites,
     online,
     syncedAt,
     refreshOrders,
@@ -48,6 +58,18 @@ export function useApprovals(options: {
   );
   useLayoutEffect(() => store.activate(), [store]);
   useLayoutEffect(() => store.setRoles(held), [store, held]);
+  const labour = useMemo(() => {
+    void revision;
+    return device && siteId
+      ? labourSeen(
+          device,
+          siteId,
+          { roles: roles ? (roles.split(",") as Role[]) : [] },
+          wholeSites.includes(siteId),
+        )
+      : null;
+  }, [device, siteId, roles, wholeSites, revision]);
+  useLayoutEffect(() => store.setLabour(labour), [store, labour]);
   const connected = !!siteId && enabled && online;
   useLayoutEffect(() => store.connect(connected), [store, connected]);
   useEffect(() => {

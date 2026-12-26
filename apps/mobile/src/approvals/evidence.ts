@@ -29,18 +29,35 @@ export interface EvidenceAccess {
   labour_hidden: boolean;
 }
 
+/** A view with no labour cost in it, or null when its similar work has some. */
+export function withoutLabour(view: EvidenceView): EvidenceView | null {
+  const { similar, brief } = view;
+  if (
+    typeof similar !== "string" &&
+    similar.some((work) => !work.cost.excludes_labour)
+  )
+    return null;
+  // Its words don't say whether labour is in the cost they name.
+  return brief &&
+    brief !== "awaited" &&
+    brief.lines.some((line) => line.fact === "similar_cost")
+    ? { ...view, brief: null }
+    : view;
+}
+
 /** A kept view without what its reader may no longer see. */
 export function stillSeen(
   view: EvidenceView,
   { ai_on, labour_hidden }: EvidenceAccess,
 ): EvidenceView | null {
-  if (
-    labour_hidden &&
-    typeof view.similar !== "string" &&
-    view.similar.some((work) => !work.cost.excludes_labour)
-  )
-    return null;
-  return ai_on ? view : { ...view, brief: null };
+  const { similar } = view;
+  // A brief beside work that already leaves labour out was written without it.
+  const plain =
+    typeof similar !== "string" &&
+    similar.length > 0 &&
+    similar.every((work) => work.cost.excludes_labour);
+  const seen = labour_hidden && !plain ? withoutLabour(view) : view;
+  return seen && !ai_on ? { ...seen, brief: null } : seen;
 }
 
 /** What can be read with no signal: only what this phone fetched. */
@@ -209,6 +226,24 @@ export function evidenceVisit({
       rereading = false;
       view = withoutSignal(view);
       return view;
+    },
+    /**
+     * Labour cost closed to this person. What has it goes, with every answer
+     * asked for before, and with signal both are asked for again.
+     */
+    closeLabour(online: boolean) {
+      if (!target) return;
+      asking?.abort();
+      asking = null;
+      const seen = withoutLabour(view);
+      if (!seen) stop();
+      else if (writing || seen.brief !== view.brief) stopBrief();
+      view = seen ?? LOADING;
+      if (view.brief === "awaited") view = { ...view, brief: null };
+      if (!online) view = withoutSignal(view);
+      show(view);
+      // An item being read again asks for its own.
+      if (online && !rereading) void ask(target);
     },
     /** The item left the screen. */
     leave() {

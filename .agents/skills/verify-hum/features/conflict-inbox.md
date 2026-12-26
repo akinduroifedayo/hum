@@ -41,7 +41,7 @@ Preconditions: as on the web, with step 9's finished work and step 10's fake pro
 
 1. Open `Inbox` → `Approvals` and an item. `Brief` comes first with its `AI` mark and sources, then the facts, then `Similar past fixes`. Open a source and a past fix, and go back each time: the same approval shows.
 2. Make the provider hang: the facts and the similar work can be read and Approve works at once. After three seconds the placeholder goes, and a late answer doesn't come in. Switch the feature off: the page is the same without `Brief`.
-3. Close labour costs to Mei's role with the item open: on the next refresh the labour cost and the brief written with it go.
+3. Open labour cost at the site and read two approvals as Sam (Supervisor), the second on an asset with no similar work. With the second open, close labour cost as Ada and wait for the phone's next sync. Turn on airplane mode and open the first: its labour cost, totals and brief are gone. Mei (Manager) keeps hers. Then take the Manager role from Mei, leaving Supervisor: after the next sync hers go too.
 4. Turn on airplane mode with the item open: the similar work and the brief stay with the time they were fetched. An item never opened online says nothing was fetched.
 5. Change the estimate as Priya, then sign out and in as Sam: neither the old brief nor anything of Mei's shows.
 6. Set text to 200%: nothing is cut off, and a screen reader reads each fix as one button.

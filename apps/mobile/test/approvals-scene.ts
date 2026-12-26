@@ -12,7 +12,11 @@ import {
 } from "@hum/session";
 import { approvalApi } from "../src/approvals/api.ts";
 import * as approvalWords from "../src/approvals/copy.ts";
-import { approvalStore, canAnswer } from "../src/approvals/store.ts";
+import {
+  type ApprovalState,
+  approvalStore,
+  canAnswer,
+} from "../src/approvals/store.ts";
 import { stage } from "./draw-part.ts";
 import { NOW, ZONE } from "./inbox-1352.ts";
 import { slot } from "./inbox-screen.ts";
@@ -255,8 +259,27 @@ export function setup(admin = false, refresh?: () => void) {
   store.setRoles([admin ? "Admin" : "Supervisor"]);
   const close = store.activate();
   store.connect(true);
-  return { store, close, calls, asked, server };
+  return { store, close, calls, asked, server, api };
 }
+export const later = () => Promise.withResolvers<unknown>();
+export const settle = async () => {
+  for (let i = 0; i < 6; i += 1) await tick();
+};
+/** An approver whose Hum has one similar work order and AI on. */
+export function phone(admin = false) {
+  const scene = setup(admin);
+  scene.server.evidence = (id) => evidence(id, { similar: [work(1)] });
+  scene.server.brief = (id, facts) => brief(id, facts);
+  return scene;
+}
+export const listed = (state: ApprovalState) => {
+  const similar = state.evidence?.similar;
+  return typeof similar === "object" ? similar.map((w) => w.code) : similar;
+};
+export const lines = (state: ApprovalState) => {
+  const shown = state.evidence?.brief;
+  return shown && shown !== "awaited" ? shown.lines.length : (shown ?? null);
+};
 export function screen(
   store: ReturnType<typeof approvalStore>,
   platform: "ios" | "android" = "ios",

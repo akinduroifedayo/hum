@@ -6,18 +6,20 @@ import {
   similarText,
   writtenText,
 } from "../src/approvals/copy.ts";
-import type { ApprovalState } from "../src/approvals/store.ts";
 import {
   at,
   brief,
   decided,
   evidence,
   item,
+  later,
+  lines,
+  listed,
   off,
   PM,
+  phone,
   screen,
-  setup,
-  tick,
+  settle,
   unlaboured,
   work,
 } from "./approvals-scene.ts";
@@ -32,26 +34,6 @@ import {
 } from "./inbox-screen.ts";
 
 // Similar past work and the AI brief beside an approval on the phone (#1524).
-
-const later = () => Promise.withResolvers<unknown>();
-const settle = async () => {
-  for (let i = 0; i < 6; i += 1) await tick();
-};
-/** An approver whose Hum has one similar work order and AI on. */
-function phone(admin = false) {
-  const scene = setup(admin);
-  scene.server.evidence = (id) => evidence(id, { similar: [work(1)] });
-  scene.server.brief = (id, facts) => brief(id, facts);
-  return scene;
-}
-const listed = (state: ApprovalState) => {
-  const similar = state.evidence?.similar;
-  return typeof similar === "object" ? similar.map((w) => w.code) : similar;
-};
-const lines = (state: ApprovalState) => {
-  const shown = state.evidence?.brief;
-  return shown && shown !== "awaited" ? shown.lines.length : (shown ?? null);
-};
 
 test("the facts, then similar work, can be read and decided before anything slower answers", async () => {
   const { store, server, calls, asked } = phone();
