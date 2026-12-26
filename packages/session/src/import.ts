@@ -46,6 +46,14 @@ interface SourceChoices {
    * a single source once the kind has come in before.
    */
   continues?: string | null;
+  /**
+   * The column the Admin says holds the same IDs as the import `continues`
+   * names, under a new heading: the answer to `identifier_unconfirmed`, and to
+   * nothing else. It only goes with an import's id, never with null. It counts
+   * for a mapping while it equals its `identify`; send none once that,
+   * `continues`, the header row or the file changes.
+   */
+  confirmed_id_column?: number;
 }
 export interface ImportSelection extends SourceChoices {
   sheet: string | null;
@@ -259,7 +267,7 @@ export type ImportRefusal = {
   /**
    * No file of the source it continues had its identifying column, which was
    * `heading` then, and Hum doesn't have the number `value`: a new record, or
-   * a number of another sort.
+   * a number of another sort. `confirmed_id_column` says it is a new record.
    */
   | {
       error: "identifier_unconfirmed";
@@ -761,6 +769,13 @@ function parseBatch(value: unknown, path: string): ImportBatch {
                         ? null
                         : recordId(source.continues, path),
                   }),
+              ...(source.confirmed_id_column === undefined
+                ? {}
+                : {
+                    confirmed_id_column:
+                      readConfirmedIdColumn(source, headers.length) ??
+                      unreadable(path),
+                  }),
               mapping:
                 source.mapping === null && source.split
                   ? null
@@ -946,6 +961,19 @@ export function readImportSplit(
     choices.push({ value: c.value, kind: c.kind });
   }
   return { column: raw.column, choices };
+}
+
+/** The column a source's choices confirm, or null when they can't: it needs the import it continues. */
+export function readConfirmedIdColumn(
+  choice: Record<string, unknown>,
+  width: number,
+): number | null {
+  const column = choice.confirmed_id_column;
+  return isPosition(column) &&
+    column < width &&
+    typeof choice.continues === "string"
+    ? column
+    : null;
 }
 
 export function readPlacements(raw: unknown): ImportPlacement[] | null {
