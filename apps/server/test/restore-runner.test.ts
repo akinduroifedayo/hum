@@ -138,14 +138,17 @@ describe("carrying out a restore as the owner", {
     const early = new Promise<never>((_, reject) => {
       tell = reject;
     });
-    const nothingYet = async (at: string) => {
+    const heard = async (check: () => Promise<void>) => {
       try {
-        assert.deepEqual(await world(), empty, `visible before ${at}`);
-        assert.deepEqual(await read(), [], at);
+        await check();
       } catch (err) {
         tell(err);
         throw err;
       }
+    };
+    const nothingYet = async (at: string) => {
+      assert.deepEqual(await world(), empty, `visible before ${at}`);
+      assert.deepEqual(await read(), [], at);
     };
     const [mine, other] = [i.browser(), i.browser()];
     await mine.upload(zip);
@@ -163,39 +166,44 @@ describe("carrying out a restore as the owner", {
         if (!step && !isLoad(sql)) return run();
         // The runner's own COMMIT, before it takes an order.
         if (!steps.length && !step?.startsWith("ALTER")) return run();
-        // As the app, which gives up after 2 seconds instead of waiting.
-        await nothingYet(step ?? sql.slice(0, 40));
-        const [own, all, stranger, , available] = await Promise.all([
-          i.progress(token),
-          i.progress(null),
-          other.get("progress"),
-          other.send("GET", "setup"),
-          i.jobs.available(),
-        ]);
-        assert.ok(available);
-        assert.ok(own.state === "restoring" && own.mine, step);
-        seen.push(own);
-        assert.deepEqual(all, {
-          state: "restoring",
-          mine: false,
-          organisation: "",
-          completed: own.completed,
-          total: own.total,
-          groups: [],
-        });
-        assert.equal(stranger.body.state, "restoring");
-        assert.equal(stranger.body.details, undefined);
-        if (!steps.includes("SELECT restore_staging.finish")) {
-          const locks = (await loader.query(
-            `SELECT c.relname FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+        await heard(async () => {
+          // As the app, which gives up after 2 seconds instead of waiting.
+          await nothingYet(step ?? sql.slice(0, 40));
+          const [own, all, stranger, , available] = await Promise.all([
+            i.progress(token),
+            i.progress(null),
+            other.get("progress"),
+            other.send("GET", "setup"),
+            i.jobs.available(),
+          ]);
+          assert.ok(available);
+          assert.ok(own.state === "restoring" && own.mine, step);
+          seen.push(own);
+          assert.deepEqual(all, {
+            state: "restoring",
+            mine: false,
+            organisation: "",
+            completed: own.completed,
+            total: own.total,
+            groups: [],
+          });
+          assert.equal(stranger.body.state, "restoring");
+          assert.equal(stranger.body.details, undefined);
+          if (!steps.includes("SELECT restore_staging.finish")) {
+            const locks = (await loader.query(
+              `SELECT c.relname FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
              WHERE l.pid = pg_backend_pid()
                AND c.relnamespace = 'restore_staging'::regnamespace`,
-          )) as { rows: unknown[] };
-          assert.deepEqual(locks.rows, [], step);
-        }
+            )) as { rows: unknown[] };
+            assert.deepEqual(locks.rows, [], step);
+          }
+        });
         if (step) steps.push(step);
         const result = await run();
-        if (step === "COMMIT") arrived = await world();
+        if (step === "COMMIT")
+          await heard(async () => {
+            arrived = await world();
+          });
         // Long enough, once, for a count to be due while records come in.
         if (/"part"|"pm"|"person"/.test(sql) && !held) {
           held = true;
