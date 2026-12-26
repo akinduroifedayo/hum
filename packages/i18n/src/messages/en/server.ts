@@ -539,6 +539,7 @@ export const server = {
   "server.audit.auditCsv.header.19": "Reason",
   "server.audit.auditCsv.role": " (company)",
   "server.audit.auditCsv.underGrant": "Under grant",
+  "server.audit.agentProposal.closedAs": "Why it closed",
   "server.audit.auditCsv": "Yes",
   "server.audit.auditCsv.2": "No",
   "server.audit-columns.NOT_AVAILABLE": "Not available",

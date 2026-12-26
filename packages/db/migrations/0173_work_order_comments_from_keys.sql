@@ -16,9 +16,12 @@ ALTER TABLE agent_proposal
     'priority', 'asset_create', 'asset_change', 'location_create',
     'location_change', 'triage', 'meter_reading', 'comment', 'comment_edit')),
   DROP CONSTRAINT agent_proposal_closed_as_check,
+  -- An edit nobody can confirm any more says what stopped it: the last four
+  -- are a confirm made in time that could not be saved after the 15 minutes.
   ADD CONSTRAINT agent_proposal_closed_as_check CHECK (closed_as IN ('closed',
     'cancelled', 'retired', 'request_decided', 'comment_withdrawn',
-    'comment_edit_window')),
+    'comment_edit_window', 'comment_changed', 'role_refused',
+    'mention_refused', 'not_saved')),
   ADD COLUMN comment_id uuid REFERENCES comment (id),
   -- `agent_proposal_work_order` says which record each kind before this links.
   ADD CONSTRAINT agent_proposal_comment CHECK (CASE kind

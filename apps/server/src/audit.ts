@@ -22,6 +22,7 @@ import {
   type AuditKind,
   type AuditPage,
   type AuditSource,
+  agentProposalClosedAs,
   agentProposalKinds,
   agentRowLabel,
   auditActivityKinds,
@@ -31,6 +32,7 @@ import {
   auditSourceName,
   auditSources,
   type CloseOutRule,
+  closedLine,
   closeOutFieldLabels,
   commandFields,
   conflictFieldLabel,
@@ -1540,6 +1542,15 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
   if (row.before_value?.status === after.status) return [];
   if (after.status === "rejected")
     return [own("agent_id"), own("decision_reason")];
+  const closedAs = agentProposalClosedAs.find((c) => c === after.closed_as);
+  if (isCommentProposal(kind) && closedAs)
+    return [
+      {
+        name: t("server.audit.agentProposal.closedAs"),
+        before: null,
+        after: closedLine(row.code ?? "", closedAs),
+      },
+    ];
   if (after.status !== "confirmed") return [];
   const decision = objectOf(after.decision);
   const saved = objectOf(decision.values);

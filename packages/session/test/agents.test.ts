@@ -308,6 +308,20 @@ describe("why a proposal closed, in Last activity (#1473)", () => {
     );
   });
 
+  it("says what stopped an edit confirmed in time, never that time ran out", () => {
+    assert.deepEqual(
+      ["comment_changed", "role_refused", "mention_refused", "not_saved"].map(
+        (closed_as) => line(closed_as),
+      ),
+      [
+        "Closed because the comment changed",
+        "Closed because who confirmed it can’t save it any more",
+        "Closed because someone it mentions can’t read the work order",
+        "Closed because Hum couldn’t save it",
+      ],
+    );
+  });
+
   it("keeps the line of a closed or cancelled work order, and of another record", () => {
     assert.equal(line("closed"), "Closed with the work order");
     assert.equal(line("cancelled"), "Closed with the work order");

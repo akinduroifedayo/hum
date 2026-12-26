@@ -420,7 +420,16 @@ export type AgentProposalClosedAs =
   | "request_decided"
   /** An edit whose comment the program withdrew, or whose time ran out (#1473). */
   | "comment_withdrawn"
-  | "comment_edit_window";
+  | "comment_edit_window"
+  /**
+   * An edit confirmed in time that couldn't be saved, once its 15 minutes were
+   * over: the comment changed, who confirmed it can't save it any more, someone
+   * it mentions can't read the work order, or Hum couldn't.
+   */
+  | "comment_changed"
+  | "role_refused"
+  | "mention_refused"
+  | "not_saved";
 
 export const agentProposalClosedAs: readonly AgentProposalClosedAs[] = [
   "closed",
@@ -429,6 +438,10 @@ export const agentProposalClosedAs: readonly AgentProposalClosedAs[] = [
   "request_decided",
   "comment_withdrawn",
   "comment_edit_window",
+  "comment_changed",
+  "role_refused",
+  "mention_refused",
+  "not_saved",
 ];
 
 /** How a request was decided by a person while a triage proposal waited. */
@@ -1071,6 +1084,14 @@ export function closedLine(
       return t("session.agentProposals.closed.commentWithdrawn");
     case "comment_edit_window":
       return t("session.agentProposals.closed.commentEditWindow");
+    case "comment_changed":
+      return t("session.agentProposals.closed.commentChanged");
+    case "role_refused":
+      return t("session.agentProposals.closed.roleRefused");
+    case "mention_refused":
+      return t("session.agentProposals.closed.mentionRefused");
+    case "not_saved":
+      return t("session.agentProposals.closed.notSaved");
   }
 }
 

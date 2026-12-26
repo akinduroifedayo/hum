@@ -432,4 +432,41 @@ describe("a program's comment on a work order (#1473)", () => {
     );
     assert.equal(undoneLine({ ...comment, state: "confirmed" }), null);
   });
+
+  it("reads what stopped an edit confirmed in time, and says that (#1473)", () => {
+    for (const [closed_as, line] of [
+      [
+        "comment_changed",
+        "The comment changed before this edit was saved, so this can’t be confirmed. Nothing changed.",
+      ],
+      [
+        "role_refused",
+        "The person who confirmed this edit can’t save it any more, so it closed. Nothing changed.",
+      ],
+      [
+        "mention_refused",
+        "Someone this edit mentions can no longer read the work order, so it closed. Nothing changed.",
+      ],
+      [
+        "not_saved",
+        "Hum couldn’t save this edit, so it closed. Nothing changed.",
+      ],
+    ] as const) {
+      const read = parseAgentProposalView({
+        ...comment,
+        state: "closed",
+        closed_as,
+      });
+      assert.equal(read.closed_as, closed_as);
+      assert.equal(undoneLine(read), line);
+      const late = parseAgentProposalError({
+        error: "already_decided",
+        state: "closed",
+        decided: { by_name: null, at: "2026-12-09T08:20:00.000Z" },
+        closed_as,
+      });
+      assert.ok(late?.error === "already_decided");
+      assert.equal(late.closed_as, closed_as);
+    }
+  });
 });

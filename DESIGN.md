@@ -4690,7 +4690,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
 - **Export CSV dialog (`56-05`), 480px:**
   - Title `Export audit trail`. Body `A CSV file with every entry that matches your filters. Entries stay in Hum after you export.`
   - Summary: Site, Filters, Entries.
-  - `Each row has` list: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Source, Run (file or feed name and start time; empty for a person), Who and their role at the time, Email (Admin exports only), Record code and name, Change, Field, Was, Now, AI decision (`Confirmed`, `Edited`, `Cleared` or empty; added by #154, AI rule 6), Reason. CSV only. The CSV is never grouped: a run of 1,248 changes is 1,248 rows.
+  - `Each row has` list: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Source, Run (file or feed name and start time; empty for a person), Who and their role at the time, Email (Admin exports only), Record code and name, Change, Field, Was, Now, AI decision (`Confirmed`, `Edited`, `Cleared` or empty; added by #154, AI rule 6), Reason. What an outside program wrote has one more row in its change: Field `Confirmed by` with the person in Now, or `Under grant` with the grant's row label (#1473). CSV only. The CSV is never grouped: a run of 1,248 changes is 1,248 rows.
   - Time zone note. Buttons: `Cancel` and primary `Export 1,284 entries` (the count is always on the button).
   - iOS/Android: `Export` sits in the top app bar.
   - At or under the background-export threshold this dialog is unchanged and the file downloads at once. Over it, see **Background export**.
@@ -6698,7 +6698,7 @@ Each uses the proposal block as it is: badge and name, `proposed 07:52, acting a
   - A withdrawal goes ahead at once, with or without the grant, because a withdrawal is always accepted. It is never a proposal. A program set to read only can't withdraw either, because read only stops every write; nobody else can withdraw it for the program, so an Admin lets it write again first. Any edit of that comment still waiting closes with it.
   - With the comment grant, an edit happens directly too. Without it, the edit is a proposal of its own on the work order and in the queue. It shows `Comment`, `Now` → `Proposed`, both in full, and the row reads `Edit a comment`. If the edit adds a mention, `Tells` names only the people the edit adds.
   - Anyone whose own role can comment on that work order can confirm the edit, the same people who can confirm a new comment. They let the program's own edit through; they aren't editing it. So the block has `Confirm` and `Reject` and no `Edit`.
-  - It has to be confirmed inside the same 15 minutes, and the block says until when: `Can be confirmed until 08:35`. After that it closes, and the program gets the reason.
+  - It has to be confirmed inside the same 15 minutes, and the block says until when: `Can be confirmed until 08:35`. After that it closes, and the program gets the reason. Time is the reason only when no confirm came in time. A confirm that came in time but can't be saved closes with what stopped it.
   - An edited comment names whoever confirmed the words now shown, or ends `Written under grant`. So nobody's name stands beside words they didn't confirm.
 
 **Meter reading**

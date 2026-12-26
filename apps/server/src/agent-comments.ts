@@ -93,6 +93,8 @@ export interface CommentNow {
    * counts them: an edit, or a person's confirm of one, reaches Hum by then.
    */
   edit_until: Date;
+  /** Whether the database's clock is past `edit_until`. */
+  over: boolean;
 }
 
 export async function readCommentNow(
@@ -108,6 +110,7 @@ export async function readCommentNow(
     work_order_id: string | null;
     created_by: string;
     created_at: Date;
+    over: boolean;
     number: number;
     version_id: string;
     kind: string;
@@ -115,6 +118,7 @@ export async function readCommentNow(
     mentions: unknown;
   }>(
     `SELECT c.id, c.work_order_id, c.created_by, c.created_at,
+       clock_timestamp() > c.created_at + interval '15 minutes' AS over,
        v.number, v.id AS version_id, v.kind, v.body, v.mentions
      FROM comment c JOIN comment_version v ON v.comment_id = c.id
      WHERE c.id = $1 AND ${latestCommentVersion("v")}`,
@@ -134,6 +138,7 @@ export async function readCommentNow(
       mentions: commentMentionsOf(row.mentions) ?? [],
     },
     edit_until: new Date(row.created_at.getTime() + COMMENT_EDIT_MS),
+    over: row.over,
   };
 }
 

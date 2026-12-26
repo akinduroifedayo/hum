@@ -749,13 +749,24 @@ export function agentActivityOutcome(item: AgentActivityItem): string | null {
     case "rejected":
       return t("session.agentGrants.outcome.rejected", { name });
     case "closed":
-      if (outcome.closed_as === "comment_withdrawn")
-        return t("session.agentGrants.outcome.commentWithdrawn");
-      if (outcome.closed_as === "comment_edit_window")
-        return t("session.agentGrants.outcome.commentEditWindow");
-      return (item.target ?? "work_order") === "work_order"
-        ? t("session.agentGrants.outcome.closed")
-        : t("session.agentGrants.outcome.closedRecord");
+      switch (outcome.closed_as) {
+        case "comment_withdrawn":
+          return t("session.agentGrants.outcome.commentWithdrawn");
+        case "comment_edit_window":
+          return t("session.agentGrants.outcome.commentEditWindow");
+        case "comment_changed":
+          return t("session.agentGrants.outcome.commentChanged");
+        case "role_refused":
+          return t("session.agentGrants.outcome.roleRefused");
+        case "mention_refused":
+          return t("session.agentGrants.outcome.mentionRefused");
+        case "not_saved":
+          return t("session.agentGrants.outcome.notSaved");
+        default:
+          return (item.target ?? "work_order") === "work_order"
+            ? t("session.agentGrants.outcome.closed")
+            : t("session.agentGrants.outcome.closedRecord");
+      }
   }
 }
 

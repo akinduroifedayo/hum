@@ -1250,6 +1250,14 @@ async function commentView(
 
 type LapsedAs = "comment_withdrawn" | "comment_edit_window";
 
+/** What can stop the save of an edit a person confirmed in time. */
+const STOPPED = [
+  "comment_changed",
+  "role_refused",
+  "mention_refused",
+  "not_saved",
+] as const satisfies readonly AgentProposalClosedAs[];
+
 /** Why an edit of a comment can't be confirmed any more; null while it can. */
 function lapsedAs(comment: CommentNow, now: number): LapsedAs | null {
   if (comment.withdrawn) return "comment_withdrawn";
@@ -3611,8 +3619,10 @@ export function createAgentProposalsService({
   /**
    * Posts a confirmed comment whose Undo closed (#1473). Every check of the
    * person's confirm runs again: one that fails now sends it back with why, or
-   * closes an edit no one can confirm any more. An edit confirmed inside the
-   * comment's 15 minutes may be saved after them; the database decides.
+   * closes an edit no one can confirm any more, saying what stopped it. An edit
+   * confirmed inside the comment's 15 minutes may be saved after them; the
+   * database decides. Any other error rolls it all back, still confirmed, for
+   * the next `finalizeDue`.
    */
   async function finalizeComment(
     tx: ActorTx,
@@ -3628,7 +3638,7 @@ export function createAgentProposalsService({
     if (!holds) refused = "role_refused";
     else if (comment?.withdrawn) refused = "comment_withdrawn";
     else if (comment && comment.version !== decision.versions.comment)
-      refused = "not_saved";
+      refused = "comment_changed";
     if (holds) await actAs(tx, held, actionsOf(row));
     const done =
       refused === null &&
@@ -3647,18 +3657,16 @@ export function createAgentProposalsService({
         }
       }));
     if (!done) {
-      const lapsed =
-        refused === "comment_withdrawn" || refused === "comment_edit_window"
-          ? refused
-          : comment && lapsedAs(comment, now());
-      if (lapsed) await closeLapsed(tx, row, lapsed);
+      const why = STOPPED.find((w) => w === refused) ?? "not_saved";
+      if (comment?.withdrawn) await closeLapsed(tx, row, "comment_withdrawn");
+      else if (comment && (comment.over || lapsedAs(comment, now())))
+        // It was confirmed in time, so time isn't what stopped it.
+        await closeLapsed(tx, row, why);
       else
         await backToWaiting(
           tx,
           row.id,
-          refused === "mention_refused" || refused === "role_refused"
-            ? refused
-            : "not_saved",
+          why === "comment_changed" ? "not_saved" : why,
         );
       return true;
     }
@@ -3720,9 +3728,13 @@ export function createAgentProposalsService({
     );
 
   /** Closes an edit no one can confirm any more, as the system. */
-  async function closeLapsed(tx: ActorTx, row: ProposalRow, lapsed: LapsedAs) {
+  async function closeLapsed(
+    tx: ActorTx,
+    row: ProposalRow,
+    why: LapsedAs | (typeof STOPPED)[number],
+  ) {
     await actAsHum(tx);
-    await closeProposal(tx, row, lapsed, {
+    await closeProposal(tx, row, why, {
       id: row.agent_id,
       at: new Date(now()),
     });
@@ -4265,11 +4277,14 @@ export function createAgentProposalsService({
           !row.pending ||
           row.decided_by !== personId
         )
-          throw new Refused(
-            row.status !== "waiting"
-              ? { error: "undo_too_late" }
-              : { error: "undo_unavailable" },
-          );
+          throw new Refused({
+            // An edit that closed was never saved, so no Undo came too late.
+            error:
+              row.status === "waiting" ||
+              (row.status === "closed" && isCommentProposal(row.kind))
+                ? "undo_unavailable"
+                : "undo_too_late",
+          });
         if (!row.undo_until || now() >= row.undo_until.getTime())
           throw new Refused({ error: "undo_too_late" });
         await updateRecord(tx, "agent_proposal", row.id, {

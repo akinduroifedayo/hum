@@ -2663,6 +2663,14 @@ export const session = {
     "The comment was withdrawn, so this edit can’t be confirmed. Nothing changed.",
   "session.agentProposals.closed.commentEditWindow":
     "The 15 minutes to edit the comment ran out, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.commentChanged":
+    "The comment changed before this edit was saved, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.roleRefused":
+    "The person who confirmed this edit can’t save it any more, so it closed. Nothing changed.",
+  "session.agentProposals.closed.mentionRefused":
+    "Someone this edit mentions can no longer read the work order, so it closed. Nothing changed.",
+  "session.agentProposals.closed.notSaved":
+    "Hum couldn’t save this edit, so it closed. Nothing changed.",
   "session.agentProposals.returned.role_refused":
     "{agent}’s proposal is waiting again. Your roles here changed, so nothing was saved.",
   "session.agentProposals.returned.flag_changed":
@@ -2841,6 +2849,13 @@ export const session = {
     "Closed when the comment was withdrawn",
   "session.agentGrants.outcome.commentEditWindow":
     "Closed when the 15 minutes to edit ran out",
+  "session.agentGrants.outcome.commentChanged":
+    "Closed because the comment changed",
+  "session.agentGrants.outcome.roleRefused":
+    "Closed because who confirmed it can’t save it any more",
+  "session.agentGrants.outcome.mentionRefused":
+    "Closed because someone it mentions can’t read the work order",
+  "session.agentGrants.outcome.notSaved": "Closed because Hum couldn’t save it",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
   "session.pm-meter.trigger.time": "Time",

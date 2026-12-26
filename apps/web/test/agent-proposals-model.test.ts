@@ -1322,6 +1322,24 @@ describe("a program's comment on a work order (#1473)", () => {
     );
   });
 
+  it("shows what stopped an edit confirmed in time, not that time ran out", () => {
+    for (const [closed_as, says] of [
+      ["comment_changed", /comment changed/],
+      ["role_refused", /person who confirmed/],
+      ["mention_refused", /can no longer read the work order/],
+      ["not_saved", /couldn’t save/],
+    ] as const) {
+      const mode = blockMode(
+        { ...change, state: "closed", closed_as },
+        true,
+        TZ,
+      );
+      assert.ok(mode.kind === "closed");
+      assert.match(mode.line, says);
+      assert.doesNotMatch(mode.line, /15 minutes/);
+    }
+  });
+
   it("asks until Hum has finished, then says why it wasn't posted", async () => {
     const decided = { by_name: "Priya Nair", at: "2026-12-09T08:14:00.000Z" };
     const outcome = (...reads: AgentProposalView[]) =>
