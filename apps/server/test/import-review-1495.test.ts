@@ -15,6 +15,7 @@ import {
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createApp } from "../src/app.ts";
+import { ImportReview } from "../src/import-ai-review.ts";
 import { csv, startImportAi } from "./import-ai-harness.ts";
 import { type HarnessAi, services } from "./sync-harness.ts";
 
@@ -765,6 +766,73 @@ describe("deciding the values of an import with its AI (#1486, #1495)", () => {
         (await preview([dated("day")], said(id, "accept"))).status,
         409,
       );
+    });
+
+    it("refuses an answer given under another header row", async () => {
+      const twice = csv(
+        "twice.csv",
+        "Name,Installed On,Serial Number,Location\nName,Installed On,Serial Number,Location\nCoil pump,03/04/2021,SN-1,Coil Bay\nTumbler,25/12/2019,SN-3,Coil Bay",
+      );
+      const under = (header_row: number, order?: "day") =>
+        mapped(
+          twice,
+          [mapping("asset", COLUMNS, ...(order ? [{ column: 1, order }] : []))],
+          { header_row },
+        );
+      const id = await shown("day", [under(2)]);
+      assert.equal(
+        (await preview([under(2, "day")], said(id, "accept"))).status,
+        200,
+      );
+      const res = await preview([under(1, "day")], said(id, "accept"));
+      assert.deepEqual(
+        [res.status, res.body],
+        [409, { error: "review_mismatch" }],
+      );
+    });
+
+    it("runs nothing when the decisions don't convert, or only into part of a mapping", async (test) => {
+      const none = await kept();
+      const { digest } = await seen([dated("day")]);
+      const rows = { sheet: "f1s1", records: 3, undecided: [], left_out: [] };
+      const sheet = dated("day").sources[0]?.mappings[0];
+      for (const result of [
+        { outcome: "refused", refusals: [] },
+        { outcome: "row_errors", errors: [], rest: [], audit: [] },
+        {
+          outcome: "converted",
+          audit: [],
+          sheets: [{ ...rows, runs: "with_rows", partial_mapping: sheet }],
+        },
+        {
+          outcome: "converted",
+          audit: [],
+          sheets: [{ ...rows, runs: "alone", mapping: null }],
+        },
+      ]) {
+        const convert = test.mock.method(
+          ImportReview.prototype,
+          "convert",
+          () => result as never,
+        );
+        const asked = [
+          await preview([dated("day")]),
+          await t.call("POST", imports(), {
+            files: [dated("day")],
+            id: randomUUID(),
+            digest,
+          }),
+        ];
+        assert.equal(convert.mock.callCount(), 2);
+        convert.mock.restore();
+        for (const { status, body } of asked)
+          assert.deepEqual(
+            [status, body],
+            [409, { error: "review_mismatch" }],
+            JSON.stringify(result),
+          );
+      }
+      assert.deepEqual(await kept(), none);
     });
 
     it("writes no decision for an import that is left, refused or sent again", async () => {

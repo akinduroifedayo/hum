@@ -460,6 +460,9 @@ describe("the open import with dates to ask about", () => {
     at.match();
     await settle();
     at.first();
+    at.get("ValueQuestion").onReject();
+    at.get("LastAnswer").onUndo();
+    assert.equal(at.get("ValueQuestion").ask.state, "proposed");
     at.get("ValueQuestion").onConfirm({ column: 1, order: "month" });
     at.get("LastAnswer").onUndo();
     assert.equal(at.get("ValueQuestion").ask.state, "proposed");
@@ -526,6 +529,7 @@ describe("the open import with dates to ask about", () => {
       at.match();
       await settle();
       assert.deepEqual(at.asked, []);
+      assert.equal(at.status(), undefined, "it says so once");
       at.first();
       assert.equal(at.get("ValueQuestion").ask, null);
       at.get("ValueQuestion").onConfirm({ column: 1, order: "day" });
