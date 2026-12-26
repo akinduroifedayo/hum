@@ -1168,6 +1168,26 @@ describe("the first week list Hum keeps (#1493)", () => {
     assert.deepEqual(stepOf(list, "close").done, NOTHING);
   });
 
+  it("goes back in from a backup, which PostgreSQL restores with an empty search path", async () => {
+    await write({ done: allDone() });
+    await write({ skipped: ["people"], completion_seen: true }, h.admin);
+    const client = await h.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('search_path', '', true)");
+      await client.query(
+        "CREATE TABLE public.restored (LIKE public.first_week_list INCLUDING CONSTRAINTS)",
+      );
+      const { rowCount } = await client.query(
+        "INSERT INTO public.restored SELECT * FROM public.first_week_list",
+      );
+      assert.equal(rowCount, 1);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+
   it("settles what nobody has read, even while the first Admin has no access", async () => {
     await addAsset();
     await withActor(h.pool, "system:test", (tx) =>

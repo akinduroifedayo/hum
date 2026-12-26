@@ -13,15 +13,17 @@ LANGUAGE sql IMMUTABLE AS $$
   SELECT ARRAY['data', 'labels', 'people', 'pms', 'close', 'report']
 $$;
 
+-- pg_restore empties the search path while it checks each row it loads, so a
+-- check that calls another of Hum's functions sets its own.
 CREATE FUNCTION hum_first_week_skipped_fits(skipped text[]) RETURNS boolean
-LANGUAGE sql IMMUTABLE AS $$
+LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
   SELECT skipped <@ hum_first_week_steps()
     AND cardinality(skipped) = (SELECT count(DISTINCT s) FROM unnest(skipped) AS s)
 $$;
 
 -- Only a report can have no record: Hum's own reports aren't stored.
 CREATE FUNCTION hum_first_week_done_fits(done jsonb) RETURNS boolean
-LANGUAGE sql IMMUTABLE AS $$
+LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
   SELECT jsonb_typeof(done) = 'object' AND NOT EXISTS (
     SELECT 1 FROM jsonb_each(done) AS d(step, first)
     WHERE NOT coalesce(
