@@ -1,0 +1,131 @@
+Full export (#1466, PR #1603), final proof on a running Hum
+Commit 2744313f6e43c7203fb7a4d2287f6ab6ca0b097d, started with verify-hum, invented fixture data, two Admins in separate Chromium contexts.
+Lines starting with == give the full_export rows and full_export audit entries before and after each case.
+
+   3.4s  Ada gives Mei the company-level role Admin, through the API: 200
+   3.4s  == Settings: Import, Approval rules and Full export, and each opens
+   3.9s    ada sees: (another page) | 
+   4.4s    ada sees: Drop a CSV file here | Choose file
+   4.4s    Ada opens Import; the tray has Import: true, Approval rules: true, Full export: true
+   4.6s    ada sees: No approval rules yet | Add the first rule
+   4.6s    Ada opens Approval rules; the tray has Import: true, Approval rules: true, Full export: true
+   4.7s    Ada opens Full export; the tray has Import: true, Approval rules: true, Full export: true
+   4.7s    ada sees: Take everything as it is now | Make a full export
+   4.9s    ada sees: Provider | English (off)
+   5.1s    ada sees: Provider | Provider setupOn · Own key · Own agent · Local model on self-host · Off On, Own key, Own a
+   5.6s    on AI settings (heading "AI settings") the tray has Full export: true
+   5.7s    ada sees: Priority table | 
+   5.9s    ada sees: Priority table | Priority 1, Priority 1, Priority 1, Priority 1, Priority 1, Priority 2, Priority 2, Priori
+   6.5s    on Priority (heading "Priority") the tray has Full export: true
+   6.7s    ada sees: Offered on work orders | Add reason (off), Waiting for parts, Rename,  (off), , Retire, Waiting for machine access,
+   7.2s    on Hold reasons (heading "Hold reasons") the tray has Full export: true
+   7.3s    ada sees: Required to complete | 
+   7.5s    ada sees: Required to complete | Breakdown, Corrective, Preventive, Inspection, Safety, Improvement, Rename,  (off), , Reti
+   7.9s    on Close-out (heading "Close-out") the tray has Full export: true
+   8.1s    ada sees: Limits | QR codes7 active · 0 paused 7 active, 0 paused
+   8.6s    on Request links (heading "Request links") the tray has Full export: true
+   8.8s    ada sees: Shifts | 
+   8.9s    ada sees: Shifts | Add shift,  (off), , Edit, Archive, Edit, Archive, Add crew, Edit, Archive, Edit, Archive
+   9.4s    on Crews & shifts (heading "Crews & shifts") the tray has Full export: true
+   9.4s  == Ada switches approval rules on and adds one rule
+   9.5s    ada sees: No approval rules yet | Add the first rule
+  11.4s    ada sees: Rules, read from the top | Add rule,  (off),  (off), 
+  17.8s    the page shows: 1 |  | Kiln jobs, "größer" than most |  | Estimated cost over $2,500.50 |  | Priya Nair decides. Ada Admin is the backup.
+  17.8s    tray rows in the picture: People & roles, Agents and integrations, Asset types, Audit trail, Full export, Labour and cost, Priority, Hold reasons, Close-out, Request links, Notifications, Crews & shifts, Purchasing, AI settings, Import
+  17.9s  == Ada imports a small CSV in the browser
+  18.2s    ada sees: What does places.csv hold? | Confirm (off), Choose another file
+  18.3s    ada sees: What does places.csv hold? | Confirm, Choose another file
+  18.5s    ada sees: (another page) | 
+  21.7s    import done: [{"number":1,"kind":"location","file_name":"places.csv"}]
+  25.3s    ada sees: Take everything as it is now | Make a full export
+  25.5s    mei sees: (another page) | 
+  26.3s    mei sees: Take everything as it is now | Make a full export
+  27.0s  == A lost answer, real 60 s, build ends first: before 0 rows, 0 audit
+  27.0s    ada presses "Make a full export"
+  27.1s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":null}
+  27.1s    ada sees: Take everything as it is now | Starting… (off)
+  27.1s    Hum answered 202; the browser gets nothing
+  27.8s    build ended 0.8s after the press
+  29.2s    mei sees: Ready to download | Make a new one
+  82.0s    from here Ada's reads wait, so the page has nothing to settle it
+  87.0s    ada: the browser gives up on its POST (net::ERR_ABORTED)
+  95.1s    68.2s after the press, 1 read(s) waiting; the page is at "Take everything as it is now"; looks that found a start button: 0
+  95.1s    the reads go through
+  95.2s    ada sees: Ready to download | Make a new one | toast: ready
+  95.3s    first start button 68.3s after the press
+  99.8s  == A lost answer, real 60 s, build ends first: after 1 rows, 1 audit -> +1 and +1 (expected 1) OK Ada's toasts: 1; Mei's: 0; Mei's page: "Ready to download"
+  99.8s  == C held POST let through after the retry's build ended: before 1 rows, 1 audit
+  99.8s    ada presses "Make a new one"
+  99.9s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"9d42e445-0f4b-46d7-b877-826a2a6fd01f"}
+  99.9s    the POST is held before Hum; the browser's connection is cut
+  99.9s    ada sees: Ready to download | Starting… (off) | toast: ready
+  99.9s    ada: the browser gives up on its POST (net::ERR_FAILED)
+ 100.0s    after a read, the page says it failed; rows 1 (were 1)
+ 100.0s    ada presses "Make a new one"
+ 100.1s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"9d42e445-0f4b-46d7-b877-826a2a6fd01f"}
+ 100.2s    ada sees: Building the export |  | toast: ready
+ 101.7s    newest is ready; the held POST goes to Hum
+ 101.7s    Hum answers the held POST 202; rows 2
+ 103.3s    ada sees: Ready to download | Make a new one | toast: ready
+ 107.7s  == C held POST let through after the retry's build ended: after 2 rows, 2 audit -> +1 and +1 (expected 1) OK retry pressed once
+ 107.7s  == C held POST let through while the retry builds: before 2 rows, 2 audit
+ 107.7s    ada presses "Make a new one"
+ 107.8s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"752c28bd-7db6-4085-8181-aca7e14f18d6"}
+ 107.8s    the POST is held before Hum; the browser's connection is cut
+ 107.8s    ada sees: Ready to download | Starting… (off) | toast: ready
+ 107.8s    ada: the browser gives up on its POST (net::ERR_FAILED)
+ 107.9s    ada sees: Ready to download | alert: Hum couldn’t start the export. Try again. | Make a new one | toast: ready
+ 107.9s    after a read, the page says it failed; rows 2 (were 2)
+ 108.0s    ada presses "Make a new one"
+ 108.0s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"752c28bd-7db6-4085-8181-aca7e14f18d6"}
+ 108.1s    ada sees: Building the export |  | toast: ready
+ 109.1s    newest is building; the held POST goes to Hum
+ 109.1s    Hum answers the held POST 202; rows 3
+ 110.7s    mei sees: Building the export | 
+ 111.2s    ada sees: Ready to download | Make a new one | toast: ready
+ 113.6s    mei sees: Ready to download | Make a new one
+ 115.3s  == C held POST let through while the retry builds: after 3 rows, 3 audit -> +1 and +1 (expected 1) OK retry pressed once
+ 115.3s  == E Mei presses from an old page after Ada's export ended (two presses): before 3 rows, 3 audit
+ 115.3s    ada presses "Make a new one"
+ 115.3s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"f9dfc4bf-c1bd-45f0-b64b-5e1ef2114116"}
+ 115.3s    ada sees: Ready to download | Starting… (off) | toast: ready
+ 115.5s    ada sees: Building the export |  | toast: ready
+ 118.4s    ada sees: Ready to download | Make a new one | toast: ready
+ 120.4s    mei presses "Make a new one"
+ 120.5s    mei: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"f9dfc4bf-c1bd-45f0-b64b-5e1ef2114116"}
+ 120.5s    Mei's page was old when Mei pressed
+ 120.5s    mei sees: Ready to download | Starting… (off)
+ 120.7s    mei sees: Ready to download | Make a new one
+ 123.5s    page reads answered 503: 2
+ 128.0s  == E Mei presses from an old page after Ada's export ended (two presses): after 4 rows, 4 audit -> +1 and +1 (expected 1) OK Mei's page: "Ready to download"; its download is the newest export: true; Mei's toasts: 0
+ 128.0s  == F deliberate Make a new one: before 4 rows, 4 audit
+ 128.5s    ada sees: Ready to download | Make a new one
+ 132.0s    ada presses "Make a new one"
+ 132.1s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"3e56b86b-15db-45fa-9d81-b68e7ac2fdfd"}
+ 132.2s    ada sees: Building the export | 
+ 135.2s    ada sees: Ready to download | Make a new one | toast: ready
+ 138.2s  == F deliberate Make a new one: after 5 rows, 5 audit -> +1 and +1 (expected 1) OK Ada's toasts: 1; Mei's: 0
+ 138.3s  == Two restores' last step, with Hum stopped
+ 138.3s    sync_era before: []
+ 138.4s    Hum stopped (health answers 0, other database connections 0); new identity 1: base_seq 128, sync_era [128]
+ 140.2s    Hum started; Ada adds the location Drying Yard through the API: 201
+ 140.2s    Hum started; Ada adds the location Glaze Store through the API: 201
+ 140.3s    Hum stopped (health answers 0, other database connections 0); new identity 2: base_seq 130, sync_era [128, 130]
+ 142.2s    Hum started again
+ 142.3s    ada sees: (another page) | 
+ 145.2s    ada sees: Ready to download | Make a new one
+ 146.2s  == G an export after both: before 5 rows, 5 audit
+ 146.2s    ada presses "Make a new one"
+ 146.2s    ada: browser sends POST {"site_id":"5a4ef1d2-2834-46d7-81d7-afbf5e6be3a3","after":"a3c1d5ea-207f-47d0-bc75-b88e5ed46dd2"}
+ 146.3s    ada sees: Ready to download | Starting… (off)
+ 146.4s    ada sees: Building the export | 
+ 149.4s    ada sees: Ready to download | Make a new one | toast: ready
+ 151.3s  == G an export after both: after 6 rows, 6 audit -> +1 and +1 (expected 1) OK 
+ 151.4s    hum-full-export-2026-12-26.zip, 95449 bytes, 165 files; listed with a checksum: 164; wrong size or checksum: 0; on disk but not listed: about.json
+ 151.4s    sync_era.jsonl: {"last_seq":"128"} {"last_seq":"130"}; count 2; the two boundaries 128 and 130 both there: true; equals the table: true
+ 151.4s    sync_epoch.jsonl there: false; about.json says: this install's identity, which also signs its requesters' links, and base_seq, the last change a phone downloads only once; a restored install makes its own, and sync_era has where each earlier restore happened
+ 151.4s    the install's 3 identities, raw, hex and base64, found in 0 places in 165 files
+ 151.4s    about.json names 0163_full_export.sql: true, 0166_import_batches.sql: true, 0167_approval_rules.sql: true, 0178_sync_epoch_base.sql: true, 0185_sync_era.sql: true
+ 151.4s    rule: {"name":"Kiln jobs, \"größer\" than most","enabled":true,"cost_over":"2500.5","approver":"Priya Nair","backup":"Ada Admin","site":"Dallas Plant 02"}
+ 151.4s    site Dallas Plant 02: approval_rules_on true
+ 151.4s    import_batch: places.csv, 1; import_batch_row: K1 new, K2 new, K3 error; the refused row keeps the file's cells: true; new ones in location: true
