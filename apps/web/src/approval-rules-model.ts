@@ -234,6 +234,7 @@ export function parseApprovalRulesError(
     error === "role_refused" ||
     error === "bad_request" ||
     error === "invalid" ||
+    error === "id_taken" ||
     error === "approval_rule_changed" ||
     error === "approval_order_changed"
     ? (body as ApprovalRulesError)
@@ -256,6 +257,8 @@ export function failureText(
       return t("web.approvalRules.noAnswer");
     case "not_found":
       return t("web.approvalRules.ruleGone");
+    case "id_taken":
+      return t("web.approvalRules.alreadyAdded");
     case "approval_order_changed":
       return t("web.approvalRules.orderChanged");
     case "approval_rule_changed": {

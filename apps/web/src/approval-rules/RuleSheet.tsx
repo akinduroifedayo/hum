@@ -67,11 +67,14 @@ export function RuleSheet({
     rule: ApprovalRule | null,
     input: ApprovalRuleInput,
     above: string | null,
+    newId: string,
   ) => Promise<Refused | null>;
   onReload: () => Promise<ApprovalRulesView | null>;
   onClose: () => void;
 }) {
   const [rule, setRule] = useState(opened);
+  /** One for every try at this add, so one whose answer was lost isn't made twice. */
+  const [newId] = useState(() => crypto.randomUUID());
   const [draft, setDraft] = useState(() => draftOfRule(opened));
   const [above, setAbove] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -138,12 +141,18 @@ export function RuleSheet({
     setTried(true);
     setBusy(true);
     setRefused(null);
-    const failure = await onSave(rule, ruleInput(draft), above);
+    const failure = await onSave(rule, ruleInput(draft), above, newId);
     if (!failure) return;
+    const added =
+      failure.error === "id_taken"
+        ? (await onReload())?.rules.find((r) => r.id === newId)
+        : undefined;
     flushSync(() => {
       setBusy(false);
       // The overlap notice then reads from where the rule really is.
       if (failure.error === "approval_order_changed") setAbove(null);
+      // Saving again edits it as first added, so anyone's change since is told.
+      if (added) setRule({ ...added, version: 1 });
       setRefused(failure);
     });
     focusFirstWrong(form.current);

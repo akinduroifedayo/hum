@@ -9746,6 +9746,8 @@ export const web = {
     "Someone else changed the rules. This is the list now.",
   "web.approvalRules.targetGone":
     "The rule you moved this one above was removed. Nothing was saved. Check the order, then save again.",
+  "web.approvalRules.alreadyAdded":
+    "Hum already added this rule, without your last changes. Save again to make them.",
   "web.approvalRules.noAnswer": "Couldn’t reach Hum. Try again.",
   "web.approvalRules.failed": "Couldn’t save that. Try again.",
   "web.approvalRules.holders": {

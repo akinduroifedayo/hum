@@ -108,6 +108,8 @@ export type ApprovalRuleField =
 export type ApprovalRulesError =
   | { error: "not_found" | "role_refused" | "bad_request" }
   | { error: "invalid"; field: ApprovalRuleField }
+  /** An add's id was used before, and not for this same add. */
+  | { error: "id_taken" }
   /** Someone else changed what this save would overwrite. */
   | { error: "approval_rule_changed"; by: string | null; at: string }
   /** The list isn't in the order the move was made from, or the rule to go above is gone. */

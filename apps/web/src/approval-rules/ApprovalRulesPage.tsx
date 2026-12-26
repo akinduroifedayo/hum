@@ -174,12 +174,13 @@ export function ApprovalRulesPage({
     rule: ApprovalRule | null,
     input: ApprovalRuleInput,
     above: string | null,
+    newId: string,
   ): Promise<Refused | null> => {
     const answer = await ask(
       rule ? `/${rule.id}` : "",
       rule
         ? { method: "PUT", body: { ...input, version: rule.version, above } }
-        : { method: "POST", body: { ...input, above } },
+        : { method: "POST", body: { ...input, id: newId, above } },
     );
     if ("refused" in answer) {
       const { error } = answer.refused;
@@ -420,7 +421,11 @@ export function ApprovalRulesPage({
             const answer = await ask("", { method: "GET" });
             return "view" in answer ? answer.view : null;
           }}
-          onClose={() => setSheet(null)}
+          onClose={() => {
+            setSheet(null);
+            // A save whose answer was lost may still have been made.
+            void ask("", { method: "GET" });
+          }}
         />
       ) : null}
       {removing ? (

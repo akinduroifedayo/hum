@@ -8,6 +8,7 @@ const STATUS = {
   role_refused: 403,
   bad_request: 400,
   invalid: 400,
+  id_taken: 409,
   approval_rule_changed: 409,
   approval_order_changed: 409,
 } as const satisfies Record<ApprovalRulesError["error"], number>;

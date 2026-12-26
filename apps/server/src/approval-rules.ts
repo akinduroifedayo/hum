@@ -26,9 +26,12 @@ import { actAs, type HeldRoles, mayDo, rolesAt } from "./access.ts";
 type Db = Pool | PoolClient;
 type Answer = ApprovalRulesView | ApprovalRulesError;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const NOT_FOUND = { error: "not_found" } as const;
 const ROLE_REFUSED = { error: "role_refused" } as const;
 const BAD_REQUEST = { error: "bad_request" } as const;
+const ID_TAKEN = { error: "id_taken" } as const;
 const ORDER_CHANGED = { error: "approval_order_changed" } as const;
 
 const FIELDS = [
@@ -229,6 +232,31 @@ async function place(tx: ActorTx, rules: readonly Row[]): Promise<void> {
       await updateRecord(tx, "approval_rule", rule.id, { position: index + 1 });
 }
 
+/**
+ * The add this person already made here with `id`, as it was saved then. Null
+ * when the id is new, and `id_taken` when it names anyone or anything else.
+ */
+async function earlierAdd(
+  db: Db,
+  actor: string,
+  site: string,
+  id: string,
+): Promise<Record<string, unknown> | { error: "id_taken" } | null> {
+  const { rows } = await db.query<{
+    created_by: string;
+    after_value: Record<string, unknown>;
+  }>(
+    `SELECT created_by, after_value FROM audit_entry
+     WHERE table_name = 'approval_rule' AND record_id = $1 AND action = 'create'`,
+    [id],
+  );
+  const made = rows[0];
+  if (!made) return null;
+  return made.created_by === actor && made.after_value.site_id === site
+    ? made.after_value
+    : ID_TAKEN;
+}
+
 /** The rule a save asks to go above: null when none is, undefined when it isn't an id. */
 function aboveIn(body: unknown): string | null | undefined {
   const above = (body as { above?: unknown } | null)?.above ?? null;
@@ -356,17 +384,36 @@ export function createApprovalRulesService({ pool }: { pool: Pool }) {
       });
     },
 
-    /** Adds a rule, switched on, at the end of the list or above the rule named. */
+    /**
+     * Adds a rule, switched on, at the end of the list or above the rule named.
+     * The same add sent again with its `id`, after a lost answer, adds nothing.
+     */
     async add(actor: string, site: string, body: unknown): Promise<Answer> {
       const above = aboveIn(body);
-      if (above === undefined) return BAD_REQUEST;
+      const sent = (body as { id?: unknown } | null)?.id ?? null;
+      const newId =
+        typeof sent === "string" && UUID.test(sent) ? sent.toLowerCase() : null;
+      if (above === undefined || (sent !== null && !newId)) return BAD_REQUEST;
       const read = readApprovalRuleInput(body);
       if ("field" in read) return { error: "invalid", field: read.field };
       return change(actor, site, async (tx, rules) => {
+        const earlier =
+          newId && (await earlierAdd(tx.client, actor, site, newId));
+        if (earlier) {
+          if ("error" in earlier) return ID_TAKEN;
+          const at = rules.findIndex((r) => r.id === newId);
+          if (at < 0) return NOT_FOUND;
+          const target = rules.findIndex((r) => r.id === above);
+          const same =
+            FIELDS.every((field) => earlier[field] === read.rule[field]) &&
+            (target < 0 || at < target);
+          return same ? undefined : ID_TAKEN;
+        }
         const field = await refusedField(tx.client, site, read.rule);
         if (field) return { error: "invalid", field };
         if (above && !rules.some((r) => r.id === above)) return ORDER_CHANGED;
         const { id } = await createRecord<RecordFields>(tx, "approval_rule", {
+          ...(newId ? { id: newId } : {}),
           ...read.rule,
           site_id: site,
           position: rules.length + 1,

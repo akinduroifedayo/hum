@@ -692,6 +692,7 @@ An overlap shows here too, before saving, as a notice: `Can match the same work 
 | Save fails | The sheet stays open with everything typed, and the message sits above its buttons |
 | Someone else changed the rule | `Priya Natarajan changed this rule at 09:20.` with `Show their version`. Nothing is overwritten |
 | Someone removed the rule that `Move up` named | `The rule you moved this one above was removed. Nothing was saved. Check the order, then save again.` The sheet stays open |
+| An add’s answer was lost and it is saved again | The rule is added once. Changed in between, it says `Hum already added this rule, without your last changes. Save again to make them.` and becomes `Edit rule` |
 | No connection | The rules can be read. `No connection. Changing approval rules needs a connection; the web keeps nothing on this computer.` |
 | Not an Admin | `Approval rules` is absent from Settings |
 

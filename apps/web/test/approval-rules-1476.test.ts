@@ -10,6 +10,7 @@ import {
   matchesText,
   movedTo,
   overlapAbove,
+  parseApprovalRulesError,
   pickedPlace,
   type RuleDraft,
   ruleInput,
@@ -235,6 +236,15 @@ it("asks again for a person who can no longer decide", () => {
   assert.equal(
     ruleProblems(draft, "USD", PLACES).approver,
     "Choose who decides.",
+  );
+});
+
+it("says an add went through before its last changes", () => {
+  const error = parseApprovalRulesError({ error: "id_taken" });
+  assert.ok(error);
+  assert.equal(
+    failureText(error, "America/Chicago"),
+    "Hum already added this rule, without your last changes. Save again to make them.",
   );
 });
 
