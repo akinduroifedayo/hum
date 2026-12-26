@@ -194,7 +194,7 @@
     margin-block-start: 2px;
   }
   .fw-side {
-    grid-column: 2;
+    grid-column: 2 / -1;
     grid-row: 2;
   }
   .fw-actions {
@@ -209,8 +209,13 @@
   .fw-skip {
     min-height: 44px;
   }
-  .fw-end > .hum-btn {
+  .fw-end > .hum-btn,
+  .fw-failed > .hum-btn,
+  .fw-side > .hum-btn {
     width: 100%;
+  }
+  .fw-side:has(> .hum-btn) {
+    padding-block-start: 4px;
   }
   .fw-head > .home-icon {
     width: 44px;
