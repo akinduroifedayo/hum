@@ -20,6 +20,7 @@ const STATUS = {
   identified_by_other_column: 409,
   preview_changed: 409,
   nothing_new: 409,
+  matches_taken: 409,
   id_taken: 409,
   undo_changed: 409,
 } as const satisfies Record<ImportError["error"], number>;
@@ -28,9 +29,11 @@ const refusal = (c: Context, error: ImportError) =>
   c.json(error, STATUS[error.error]);
 
 const limit = bodyLimit({
-  // Allow a file per data row, including JSON escaping and both mappings.
+  // Allow a file per data row, including JSON escaping and both mappings. A
+  // mapping may repeat every value and what it becomes.
   maxSize:
     Math.ceil(MAX_IMPORT_BYTES / 3) * 4 +
+    2 * MAX_IMPORT_BYTES +
     MAX_IMPORT_ROWS *
       (6 * MAX_IMPORT_FILE_NAME + 2 * MAX_IMPORT_COLUMNS * 18 + 512),
   onError: (c) => refusal(c, { error: "file", problem: "too_large" }),
@@ -46,6 +49,21 @@ async function readBody(c: Context): Promise<{ body: unknown } | Response> {
 }
 
 export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
+  gate.get("/api/sites/:siteId/import-matches", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await imports.matches(auth.siteId));
+  });
+  gate.post("/api/sites/:siteId/import-matches", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.editMatches(
+      auth.actor,
+      auth.siteId,
+      read.body,
+    );
+    return "error" in result ? refusal(c, result) : c.json(result);
+  });
   gate.get("/api/sites/:siteId/imports", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     return c.json(await imports.list(auth.siteId));

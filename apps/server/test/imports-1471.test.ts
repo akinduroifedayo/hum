@@ -867,6 +867,13 @@ describe("importing one CSV file by hand (#1471)", () => {
         ["HEAD", imports()],
         ["GET", `${imports()}/${made.id}`],
         ["HEAD", `${imports()}/${made.id}`],
+        ["GET", `/api/sites/${site}/import-matches`],
+        ["HEAD", `/api/sites/${site}/import-matches`],
+        [
+          "POST",
+          `/api/sites/${site}/import-matches`,
+          { id: randomUUID(), name: null },
+        ],
         ["POST", `${imports()}/preview`, send],
         ["POST", imports(), { ...send, id: randomUUID(), digest }],
       ] as [string, string, Send?][]) {
@@ -903,6 +910,12 @@ describe("importing one CSV file by hand (#1471)", () => {
       for (const [method, path, sent] of [
         ["GET", imports(at), undefined],
         ["GET", `${imports(at)}/${made.id}`, undefined],
+        ["GET", `/api/sites/${at}/import-matches`, undefined],
+        [
+          "POST",
+          `/api/sites/${at}/import-matches`,
+          { id: randomUUID(), name: null },
+        ],
         ["POST", `${imports(at)}/read`, send],
         ["POST", `${imports(at)}/preview`, send],
         ["POST", imports(at), body],

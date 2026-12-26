@@ -8,6 +8,8 @@ import {
   type ImportTable,
   importKinds,
   importTotal,
+  type SavedMatches,
+  type SaveMatches,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -27,6 +29,7 @@ import {
 } from "../import-copy.ts";
 import {
   addKind,
+  applySet,
   assignColumn,
   type ColumnChoice,
   cellText,
@@ -39,15 +42,21 @@ import {
   kindTable,
   leaveOutRest,
   type Matching,
+  matchingLayouts,
   type OpenFiles,
   placeAssets,
+  questionCount,
   requestOf,
   rowsIn,
+  type SaveOffer,
+  saveOffers,
   sheetLines,
   sourceQuestions,
+  splitGroups,
   splitMatches,
   startMatching,
   undecidedColumns,
+  valueDecisions,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
@@ -69,6 +78,8 @@ import {
   SheetFoot,
 } from "./ImportSheet.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
+import { SaveSets } from "./SaveSets.tsx";
+import { ValueQuestion } from "./ValueQuestion.tsx";
 
 /** What Hum answered for one set of choices. */
 type Check = { key: string } & (
@@ -93,7 +104,11 @@ const refusals: readonly string[] = [
 const isRefusal = (error: { error: string }): error is ImportRefusal =>
   refusals.includes(error.error);
 
+/** What the Admin typed for one layout to save, over what Hum offers. */
+type Naming = { name?: string; update?: boolean };
+
 export function OpenImport({
+  sets,
   siteId,
   siteName,
   open,
@@ -106,6 +121,8 @@ export function OpenImport({
   onAnother,
   onLost,
 }: {
+  /** Every saved set of the company. */
+  sets: readonly SavedMatches[];
   siteId: string;
   siteName: string;
   open: OpenFiles;
@@ -120,12 +137,14 @@ export function OpenImport({
   onLost: (error: string) => void;
 }) {
   const [drafts, setDrafts] = useState(() =>
-    open.items.map((item) => draftOf(item)),
+    open.items.map((item) => draftOf(item, undefined, sets)),
   );
   const [issues, setIssues] = useState(open.issues);
   const [active, setActive] = useState("");
   const [selected, setSelected] = useState<ImportKind>("location");
-  const [tab, setTab] = useState<"whole" | "sheet">("sheet");
+  const [tab, setTab] = useState<"whole" | "sheet">(
+    open.items.length > 1 ? "whole" : "sheet",
+  );
   const pending = drafts.find((d) => !d.matches.length && !d.split);
   const draft =
     pending ?? drafts.find((d) => d.source.name === active) ?? drafts[0];
@@ -151,16 +170,20 @@ export function OpenImport({
   const questions = drafts.flatMap((d) =>
     sourceQuestions(d).map((q) => ({ d, ...q })),
   );
-  const left = questions.length;
+  const left = questionCount(questions);
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
   const [panel, setPanel] = useState<
-    "identify" | "decide" | "split" | "place" | null
+    "identify" | "decide" | "split" | "place" | number | null
   >(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [again, setAgain] = useState(0);
   const [changed, setChanged] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [save, setSave] = useState(true);
+  const [naming, setNaming] = useState<Record<string, Naming>>({});
+  /** The name Hum refused, until something about it changes. */
+  const [taken, setTaken] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [unheard, setUnheard] = useState<Attempt | null>(null);
   const work = useRef<HTMLDivElement>(null);
@@ -169,6 +192,18 @@ export function OpenImport({
   const focusNext = useRef<number | "identify" | "records" | null>(null);
 
   const mapping = requestOf(drafts);
+  const toSave = (offer: SaveOffer): SaveMatches => {
+    const { name, update = true } = naming[offer.sources[0] ?? ""] ?? {};
+    const { saved, sources } = offer;
+    return saved && update
+      ? { sources, name: saved.name, update: saved.id }
+      : {
+          sources,
+          name: (name ?? [...(sources[0] ?? "")].slice(0, 200).join("")).trim(),
+        };
+  };
+  const offers = asking && mapping ? saveOffers(drafts) : [];
+  const saves = save ? offers.map(toSave) : [];
   const key = mapping && JSON.stringify(mapping);
   const current = check?.key === key ? check : null;
   const preview = current?.state === "done" ? current.preview : null;
@@ -234,6 +269,38 @@ export function OpenImport({
       {issue.text}
     </ImportNote>
   ));
+  const layoutSelect = (d: Draft) => {
+    const fits = matchingLayouts(sets, d.table);
+    if (!fits.length) return null;
+    return (
+      <Select
+        aria-label={t("web.import.matches")}
+        value={d.saved === undefined ? "" : (d.saved?.id ?? "none")}
+        onChange={(event) => {
+          const next = fits.find((set) => set.id === event.target.value);
+          replace(d, applySet(d, next ?? null));
+          setActive(d.source.name);
+          setTab(drafts.length > 1 ? "whole" : "sheet");
+          setPanel(null);
+          setFilter("all");
+          setOnlyToDecide(false);
+          setChanged(false);
+        }}
+      >
+        {d.saved === undefined ? (
+          <option value="" disabled>
+            {t("web.import.whichSet")}
+          </option>
+        ) : null}
+        <option value="none">{t("web.import.noMatches")}</option>
+        {fits.map((set) => (
+          <option key={set.id} value={set.id}>
+            {t("web.import.uses", { name: set.name })}
+          </option>
+        ))}
+      </Select>
+    );
+  };
   const sourceName = draft?.source.name;
   useEffect(() => {
     if (sourceName && pending) heading.current?.focus();
@@ -249,12 +316,13 @@ export function OpenImport({
         <div className="settings-page import-ask" key={source.name}>
           {fileProblem}
           {notices}
+          {layoutSelect(draft)}
           {!table ? (
             <HeaderQuestion
               source={source}
               onChoose={(row) => replace(draft, draftOf(draft, row))}
             />
-          ) : (
+          ) : draft.saved === undefined ? null : (
             <KindQuestion
               file={source.name}
               table={table}
@@ -274,7 +342,7 @@ export function OpenImport({
             <button
               type="button"
               className="ai-text-button"
-              onClick={() => replace(draft, { table: null })}
+              onClick={() => replace(draft, { table: null, saved: undefined })}
             >
               {t("web.import.header", { row: String(table.header_row) })} ·{" "}
               {t("web.import.change")}
@@ -335,10 +403,20 @@ export function OpenImport({
   const undecided = questions.flatMap((q) =>
     q.d === draft &&
     typeof q.target === "number" &&
-    (!draft.split || (draft.split.choices.length && q.kind === kind))
+    q.values === undefined &&
+    (!draft.split || (splitGroups(draft) && q.kind === kind))
       ? [q.target]
       : [],
   );
+  const unplaced =
+    draft.split && !splitGroups(draft)
+      ? new Map<number, number>()
+      : valueDecisions(matching, table);
+  const toDecide = [...undecided, ...unplaced.keys()];
+  const pendingLabel = (index: number, count = unplaced.get(index)) =>
+    count && matching.columns[index] !== "installed_on"
+      ? words.valueCount(count)
+      : t("web.import.values");
   const leftOut = drafts.flatMap((d) =>
     d.table
       ? d.table.headers.flatMap((_, index) =>
@@ -359,12 +437,13 @@ export function OpenImport({
     });
     setChanged(false);
     setFilter("all");
-    if (undecidedColumns(next).length === 0) setOnlyToDecide(false);
+    if (!undecidedColumns(next).length && !valueDecisions(next, table).size)
+      setOnlyToDecide(false);
   };
-  const decide = ({ d, kind, target }: (typeof questions)[number]) => {
+  const decide = ({ d, kind, target, values }: (typeof questions)[number]) => {
     selectSource(d, kind);
     if (d.split?.column === target) setPanel("split");
-    else if (target === "identify") setPanel("identify");
+    else if (target === "identify" || values) setPanel(target);
     else focusNext.current = target;
   };
   const decideFirst = () => {
@@ -373,11 +452,15 @@ export function OpenImport({
   const closeQuestion = () => {
     setPanel(null);
     focusNext.current =
-      panel === "split" && draft.split ? draft.split.column : "identify";
+      typeof panel === "number"
+        ? panel
+        : panel === "split" && draft.split
+          ? draft.split.column
+          : "identify";
   };
   const run = async (event: FormEvent) => {
     event.preventDefault();
-    if (!mapping || !key || !preview || sending) return;
+    if (!mapping || !key || !preview || left > 0 || sending) return;
     const attempt =
       unheard?.key === key
         ? unheard
@@ -387,6 +470,7 @@ export function OpenImport({
       id: attempt.id,
       digest: attempt.digest,
       ...mapping,
+      ...(saves.length > 0 && { save: saves }),
     });
     setSending(false);
     if (result.ok) return onDone(result.value);
@@ -396,6 +480,10 @@ export function OpenImport({
       return;
     }
     setUnheard(null);
+    if (error.error === "matches_taken") {
+      setTaken(error.name ?? "");
+      return;
+    }
     setAsking(false);
     if (error.error === "preview_changed") {
       setCheck({ key, state: "done", preview: error.preview });
@@ -411,13 +499,15 @@ export function OpenImport({
 
   const blocked =
     left > 0
-      ? t("web.import.needsDecisions")
+      ? questions.some((q) => q.values)
+        ? words.decisions(left)
+        : t("web.import.needsDecisions")
       : !mapping
         ? t("web.import.needsName")
         : counts?.new === 0
           ? t("web.import.nothingNew")
           : null;
-  const ready = counts !== null && counts.new > 0;
+  const ready = left === 0 && counts !== null && counts.new > 0;
   const another = (primary: boolean) => (
     <button
       type="button"
@@ -431,10 +521,16 @@ export function OpenImport({
     <button
       type="button"
       className={`hum-btn hum-btn--${left > 0 ? "secondary" : "primary"}`}
-      disabled={!ready || !online || panel === "split" || panel === "place"}
+      disabled={
+        !ready ||
+        !online ||
+        panel === "split" ||
+        panel === "place" ||
+        typeof panel === "number"
+      }
       onClick={() => setAsking(true)}
     >
-      {ready
+      {counts && counts.new > 0
         ? t("web.import.setAction", {
             count: counts.new,
             n: words.number(counts.new),
@@ -466,7 +562,7 @@ export function OpenImport({
           </button>
         </>
       ) : null}
-      {current?.state === "refused" || counts?.new === 0 ? (
+      {current?.state === "refused" || (left === 0 && counts?.new === 0) ? (
         another(true)
       ) : (
         <>
@@ -493,6 +589,31 @@ export function OpenImport({
     setPanel("split");
   };
   const columnName = (index: number) => words.columnName(table.headers, index);
+  const hasValues = (index: number) =>
+    table.rows.some(({ cells }) => cells[index]?.trim());
+  /** The file's own name for a column, which opens its values once it has a field. */
+  const review = (index: number) => {
+    const name = (
+      <span className="import-file" title={columnName(index)}>
+        {columnName(index)}
+      </span>
+    );
+    const field = matching.columns[index];
+    if (!field || field === "left_out" || !hasValues(index)) return name;
+    return (
+      <button
+        type="button"
+        className="ai-text-button import-value-button"
+        aria-expanded={panel === index}
+        onClick={() => setPanel(panel === index ? null : index)}
+      >
+        {name}
+        <span className={unplaced.has(index) ? "import-left" : undefined}>
+          {pendingLabel(index)}
+        </span>
+      </button>
+    );
+  };
   const columnSelect = (index: number) => {
     const marked = draft.split?.column === index;
     const candidates = draft.split ? [matching] : draft.matches;
@@ -534,10 +655,14 @@ export function OpenImport({
                 ),
               });
               setPanel(null);
-            } else
+            } else {
               change(
                 assignColumn([matching], index, kind, picked)[0] ?? matching,
               );
+              setPanel(
+                picked === "installed_on" && hasValues(index) ? index : null,
+              );
+            }
             return;
           }
           replace(draft, {
@@ -550,6 +675,11 @@ export function OpenImport({
           });
           setChanged(false);
           setFilter("all");
+          setPanel(
+            group === kind && picked === "installed_on" && hasValues(index)
+              ? index
+              : null,
+          );
         }}
       >
         <option value="" disabled>
@@ -607,7 +737,25 @@ export function OpenImport({
     </div>
   );
   const question =
-    panel === "place" && preview ? (
+    typeof panel === "number" ? (
+      <ValueQuestion
+        key={`${name} ${kind} ${panel}`}
+        table={table}
+        matching={matching}
+        column={panel}
+        onClose={closeQuestion}
+        onConfirm={(rule) => {
+          change({
+            ...matching,
+            rules: [
+              ...(matching.rules ?? []).filter((r) => r.column !== panel),
+              rule,
+            ],
+          });
+          closeQuestion();
+        }}
+      />
+    ) : panel === "place" && preview ? (
       <PlaceQuestion
         preview={preview}
         onClose={closeQuestion}
@@ -775,7 +923,12 @@ export function OpenImport({
           className="ai-text-button"
           type="button"
           onClick={() =>
-            replace(d, { table: null, matches: [], split: undefined })
+            replace(d, {
+              table: null,
+              matches: [],
+              split: undefined,
+              saved: undefined,
+            })
           }
         >
           {t("web.import.change")}
@@ -791,10 +944,13 @@ export function OpenImport({
         <button
           type="button"
           className="ai-text-button"
-          onClick={() => replace(d, { matches: [], split: undefined })}
+          onClick={() =>
+            replace(d, { matches: [], split: undefined, saved: null })
+          }
         >
           {t("web.import.notThis")}
         </button>
+        {layoutSelect(d)}
         {drafts.length > 1 &&
         (current?.state === "refused" || current?.state === "file") ? (
           <button
@@ -874,7 +1030,7 @@ export function OpenImport({
       counts: preview
         ? countImport(preview.outcomes.filter((o) => o.kind === k))
         : null,
-      left: questions.filter((q) => q.kind === k).length,
+      left: questionCount(questions.filter((q) => q.kind === k)),
     };
   });
   const placeAction = preview?.outcomes.some(
@@ -930,7 +1086,9 @@ export function OpenImport({
             <button
               className="ai-text-button"
               type="button"
-              onClick={() => replace(d, { split: undefined, matches: [] })}
+              onClick={() =>
+                replace(d, { split: undefined, matches: [], saved: null })
+              }
             >
               {t("web.import.notThis")}
             </button>
@@ -997,6 +1155,31 @@ export function OpenImport({
                 {t("web.import.identifyNoneBody")}
               </ImportNote>
             ))}
+          {preview.counts.left_out > 0 ? (
+            <p>
+              {words.filter("left_out")} ·{" "}
+              {words.number(preview.counts.left_out)}
+            </p>
+          ) : null}
+          {offers.length > 0 ? (
+            <SaveSets
+              offers={offers}
+              saves={offers.map(toSave)}
+              typed={(offer) => naming[offer.sources[0] ?? ""]?.name}
+              save={save}
+              taken={taken}
+              busy={sending}
+              onSave={(on) => {
+                setSave(on);
+                setTaken(null);
+              }}
+              onName={(offer, change) => {
+                const at = offer.sources[0] ?? "";
+                setNaming({ ...naming, [at]: { ...naming[at], ...change } });
+                setTaken(null);
+              }}
+            />
+          ) : null}
           {unheard && !sending ? (
             <p className="hum-field-error" role="alert">
               {t("web.import.lost")}
@@ -1022,6 +1205,7 @@ export function OpenImport({
             {t("web.import.notYet")}
           </button>
           <Primary
+            disabled={taken !== null || saves.some(({ name }) => !name)}
             busy={sending}
             online={online}
             label={t("web.import.confirm")}
@@ -1073,7 +1257,7 @@ export function OpenImport({
                     {table.headers.map((_, index) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: a column is known by its place
                       <li key={index} data-column={index}>
-                        <span className="import-file">{columnName(index)}</span>
+                        {review(index)}
                         {columnSelect(index)}
                       </li>
                     ))}
@@ -1128,7 +1312,7 @@ export function OpenImport({
   };
   const shownColumns = table.headers
     .map((_, index) => index)
-    .filter((index) => !onlyToDecide || undecided.includes(index));
+    .filter((index) => !onlyToDecide || toDecide.includes(index));
   const columns: GridColumn[] = [
     ...firstColumns(kind, filter, compact, (at) => ({
       row: words.number(lines[at]?.row ?? 0),
@@ -1152,23 +1336,29 @@ export function OpenImport({
         key: String(index),
         width: widthOf(table, index),
         className:
-          draft.split?.column === index
-            ? panel === "split"
-              ? "is-open"
-              : undefined
-            : choiceOf(matching, index) === "left_out"
-              ? "is-left-out"
-              : undefined,
+          panel === index
+            ? "is-open"
+            : draft.split?.column === index
+              ? panel === "split"
+                ? "is-open"
+                : undefined
+              : choiceOf(matching, index) === "left_out"
+                ? "is-left-out"
+                : undefined,
         head: (
           <div data-column={index}>
             {columnSelect(index)}
-            <span className="import-file" title={columnName(index)}>
-              {columnName(index)}
-            </span>
+            {review(index)}
           </div>
         ),
         cell: (at) => {
-          const { file, hum } = text(at);
+          const { file, hum, noMatch } = text(at);
+          if (noMatch)
+            return (
+              <span className="import-left">
+                {file} · {t("web.import.noMatch")}
+              </span>
+            );
           return hum === null ? (
             file
           ) : (
@@ -1228,14 +1418,16 @@ export function OpenImport({
           <div className="import-bar-actions">{actions}</div>
           {panel === "decide" ? (
             <DecideList
-              names={questions.map(({ d, kind, target }) => ({
-                key: JSON.stringify([d.source.name, kind, target]),
+              left={left}
+              names={questions.map(({ d, kind, target, values }) => ({
+                key: JSON.stringify([d.source.name, kind, target, !!values]),
                 name: [
                   d.source.name,
                   t(`web.import.kind.${kind}`),
                   target === "identify"
                     ? t(`web.import.identify.${kind}`)
                     : words.columnName(d.table?.headers ?? [], target),
+                  ...(values ? [words.valueCount(values)] : []),
                 ].join(" · "),
               }))}
               rest={tab === "sheet" ? undecided.length : 0}
@@ -1285,14 +1477,14 @@ export function OpenImport({
                       : words.rowsRead(table.rows.length)
                   }
                 >
-                  {undecided.length > 0 ? (
+                  {toDecide.length > 0 ? (
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
                       aria-pressed={onlyToDecide}
                       onClick={() => setOnlyToDecide(!onlyToDecide)}
                     >
-                      {words.onlyToDecide(undecided.length)}
+                      {words.onlyToDecide(toDecide.length)}
                     </button>
                   ) : null}
                   {filter === "error" ? download : null}
@@ -1321,12 +1513,14 @@ function widthOf(table: ImportTable, column: number): number {
 /** What still needs a choice. A line goes to its column. */
 function DecideList({
   names,
+  left,
   rest,
   onDecide,
   onLeaveRest,
   onClose,
 }: {
   names: readonly { key: string; name: string }[];
+  left: number;
   rest: number;
   onDecide: (target: number) => void;
   onLeaveRest: () => void;
@@ -1335,7 +1529,7 @@ function DecideList({
   return (
     <section
       className="import-decide"
-      aria-label={t("web.import.toDecide", { n: words.number(names.length) })}
+      aria-label={t("web.import.toDecide", { n: words.number(left) })}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}

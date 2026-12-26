@@ -820,3 +820,17 @@
   font-weight: 400;
   color: var(--text-secondary);
 }
+.import-value-target .hum-input {
+  width: 100%;
+}
+.import-grid .import-value-button {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+}
+
+/* The Select portal can still cover the next answer while it closes. */
+body:has(.import-question) [data-trigger="Select"][data-exiting] {
+  pointer-events: none;
+}

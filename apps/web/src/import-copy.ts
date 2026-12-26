@@ -83,6 +83,11 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return t("web.import.reason.parent_error", {
         parent: refText(reason.parent),
       });
+    case "left_out":
+      return reason.value === undefined
+        ? t("web.import.reason.left_out")
+        : t("web.import.reason.left_out_value", { value: reason.value });
+    case "unplaced":
     case "bad_date":
     case "kept_undone":
     case "parent_loop":
@@ -147,6 +152,11 @@ export const importCopy = {
   identifyErrors: (count: number) =>
     t("web.import.identifyErrors", counted(count)),
   sameRows: (count: number) => t("web.import.sameRows", counted(count)),
+  confirmValues: (kind: ImportKind, count: number) =>
+    t(`web.import.confirmValues.${kind}`, counted(count)),
+  valueCount: (count: number) => t("web.import.valueCount", counted(count)),
+  dateHint: (order: "day" | "month", count: number, value: string) =>
+    t(`web.import.dateHint.${order}`, { ...counted(count), value }),
   confirmIdentify: (kind: ImportKind, count: number) =>
     t(`web.import.confirmIdentify.${kind}`, counted(count)),
   dialogTitle: (kind: ImportKind, count: number, site: string) =>

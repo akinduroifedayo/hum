@@ -29,7 +29,11 @@ import {
 } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
-import { importReasonParts, importCopy as words } from "../import-copy.ts";
+import {
+  importReason,
+  importReasonParts,
+  importCopy as words,
+} from "../import-copy.ts";
 import {
   type Filter,
   identifierChoices,
@@ -309,7 +313,9 @@ export function ImportCountsTable({
               <tr key={JSON.stringify(o.origins)}>
                 <th scope="row">{o.name || t("web.import.blank")}</th>
                 <td>{o.origins?.map((r) => originLabel("", r)).join(", ")}</td>
-                <td>{t("web.import.reason.left_out")}</td>
+                <td>
+                  {o.reason && importReason(o.reason, o.kind ?? "location")}
+                </td>
               </tr>
             ))}
           </tbody>

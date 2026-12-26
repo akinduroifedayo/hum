@@ -213,9 +213,11 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/requester/requests",
         "POST /api/setup",
         "POST /api/sites/:siteId/guests",
+        "POST /api/sites/:siteId/import-matches",
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
+        "POST /api/sites/:siteId/imports/read",
         "POST /api/sites/:siteId/report-combinations",
         "POST /api/sites/:siteId/report-drafts/:id/publish",
         "POST /api/sites/:siteId/report-drafts/ask",
@@ -314,6 +316,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/push/wakes/:wakeId": "person_only",
       "/api/sites/:siteId/agent-proposals": "person_only",
       "/api/sites/:siteId/backlog-views": "person_only",
+      "/api/sites/:siteId/import-matches": "person_only",
       "/api/sites/:siteId/imports": "person_only",
       "/api/sites/:siteId/imports/:id": "person_only",
       "/api/sites/:siteId/imports/:id/undo": "person_only",
@@ -424,17 +427,20 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
   it("refuses every import call to an agent's key, HEAD included, before any service runs (#1471)", async () => {
     const app = fullApp();
     const own = servedRoutes(app).filter(({ path }) =>
-      path.startsWith("/api/sites/:siteId/imports"),
+      path.startsWith("/api/sites/:siteId/import"),
     );
     assert.deepEqual(
       own.map(({ method, path }) => `${method} ${path}`).sort(),
       [
+        "GET /api/sites/:siteId/import-matches",
         "GET /api/sites/:siteId/imports",
         "GET /api/sites/:siteId/imports/:id",
         "GET /api/sites/:siteId/imports/:id/undo",
+        "POST /api/sites/:siteId/import-matches",
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
+        "POST /api/sites/:siteId/imports/read",
       ],
     );
     for (const { method, path } of own)
