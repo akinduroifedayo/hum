@@ -1,0 +1,78 @@
+TAP version 13
+# Subtest: a suggested cost not saved yet
+    # Subtest: is held once it is used, and saves nothing
+    ok 1 - is held once it is used, and saves nothing
+      ---
+      duration_ms: 15.540042
+      type: 'test'
+      ...
+    # Subtest: is held on an order with no saved cost
+    ok 2 - is held on an order with no saved cost
+      ---
+      duration_ms: 2.309458
+      type: 'test'
+      ...
+    # Subtest: is not held when it equals the saved cost
+    ok 3 - is not held when it equals the saved cost
+      ---
+      duration_ms: 2.122541
+      type: 'test'
+      ...
+    # Subtest: is let go once the saved cost is back, but not for an unreadable one
+    ok 4 - is let go once the saved cost is back, but not for an unreadable one
+      ---
+      duration_ms: 6.96875
+      type: 'test'
+      ...
+    # Subtest: is let go when the sheet closes
+    ok 5 - is let go when the sheet closes
+      ---
+      duration_ms: 7.424375
+      type: 'test'
+      ...
+    1..5
+ok 1 - a suggested cost not saved yet
+  ---
+  duration_ms: 35.411875
+  type: 'suite'
+  ...
+# Subtest: saved labour hours put back to calculated, not saved yet
+    # Subtest: are held once the button is pressed, and save nothing
+    ok 1 - are held once the button is pressed, and save nothing
+      ---
+      duration_ms: 2.953125
+      type: 'test'
+      ...
+    # Subtest: are not held on opening
+    ok 2 - are not held on opening
+      ---
+      duration_ms: 1.565542
+      type: 'test'
+      ...
+    # Subtest: are let go once the same hours are back, but not for unreadable ones
+    ok 3 - are let go once the same hours are back, but not for unreadable ones
+      ---
+      duration_ms: 4.492583
+      type: 'test'
+      ...
+    # Subtest: send only the cleared hours on Save changes
+    ok 4 - send only the cleared hours on Save changes
+      ---
+      duration_ms: 4.167792
+      type: 'test'
+      ...
+    1..4
+ok 2 - saved labour hours put back to calculated, not saved yet
+  ---
+  duration_ms: 14.094958
+  type: 'suite'
+  ...
+1..2
+# tests 9
+# suites 2
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2068.011875

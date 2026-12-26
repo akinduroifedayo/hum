@@ -1,0 +1,700 @@
+{
+  "revisions": {
+    "before": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+    "previous": "9c4c7766cc43131ed755ddd2726606e8ca79862f",
+    "after": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a"
+  },
+  "one_database_one_api": true,
+  "browser": "Chrome 159.0.8154.113 headless",
+  "page_clock": "2026-12-26T10:00:24.165Z",
+  "start_state": {
+    "cost": {
+      "id": "0587cc6b-70ba-4f9c-be74-c0cc0379d16f",
+      "code": "WO-0005",
+      "version": 4,
+      "estimated_cost": 123.45,
+      "estimated_hours": null,
+      "labour_hours_override": null,
+      "status": "approved"
+    },
+    "labour": {
+      "id": "bf832602-bfc5-4dfd-aa83-15b64bba8a7c",
+      "code": "WO-0006",
+      "version": 5,
+      "estimated_cost": 123.45,
+      "estimated_hours": 3,
+      "planned_headcount": 2,
+      "labour_hours_override": 9.5,
+      "status": "approved"
+    },
+    "save": {
+      "id": "ba8e28e7-88f4-4196-a7a5-170684b40e26",
+      "code": "WO-0007",
+      "version": 5,
+      "estimated_cost": 123.45,
+      "estimated_hours": 3,
+      "planned_headcount": 2,
+      "labour_hours_override": 9.5,
+      "status": "approved"
+    }
+  },
+  "end_state": {
+    "cost": {
+      "id": "0587cc6b-70ba-4f9c-be74-c0cc0379d16f",
+      "code": "WO-0005",
+      "version": 4,
+      "estimated_cost": 123.45,
+      "estimated_hours": null,
+      "labour_hours_override": null,
+      "status": "approved"
+    },
+    "labour": {
+      "id": "bf832602-bfc5-4dfd-aa83-15b64bba8a7c",
+      "code": "WO-0006",
+      "version": 5,
+      "estimated_cost": 123.45,
+      "estimated_hours": 3,
+      "planned_headcount": 2,
+      "labour_hours_override": 9.5,
+      "status": "approved"
+    }
+  },
+  "unchanged_across_passes": true,
+  "images": [
+    {
+      "name": "before-cost-1440-pressed",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 1440,
+      "order": "WO-0005",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "before-cost-1440",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 1440,
+      "order": "WO-0005",
+      "qr_elements_masked": 1
+    },
+    {
+      "name": "before-labour-1440-pressed",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 1440,
+      "order": "WO-0006",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "before-labour-1440",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 1440,
+      "order": "WO-0006",
+      "qr_elements_masked": 1
+    },
+    {
+      "name": "after-cost-1440-pressed",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 1440,
+      "order": "WO-0005",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "after-cost-1440",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 1440,
+      "order": "WO-0005",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "after-labour-1440-pressed",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 1440,
+      "order": "WO-0006",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "after-labour-1440",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 1440,
+      "order": "WO-0006",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "before-cost-390-pressed",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 390,
+      "order": "WO-0005",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "before-cost-390",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 390,
+      "order": "WO-0005",
+      "qr_elements_masked": 1
+    },
+    {
+      "name": "before-labour-390-pressed",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 390,
+      "order": "WO-0006",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "before-labour-390",
+      "run": "before",
+      "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+      "width": 390,
+      "order": "WO-0006",
+      "qr_elements_masked": 1
+    },
+    {
+      "name": "after-cost-390-pressed",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 390,
+      "order": "WO-0005",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "after-cost-390",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 390,
+      "order": "WO-0005",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "after-labour-390-pressed",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 390,
+      "order": "WO-0006",
+      "qr_elements_masked": 0
+    },
+    {
+      "name": "after-labour-390",
+      "run": "after",
+      "revision": "48f1d275c7ee94a8071b52ca10b84aee3b785f4a",
+      "width": 390,
+      "order": "WO-0006",
+      "qr_elements_masked": 0
+    }
+  ],
+  "checks": [
+    {
+      "run": "before",
+      "width": 1440,
+      "name": "cost: Back leaves without asking (the bug)",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "name": "labour: Back leaves without asking (the bug)",
+      "holds": true,
+      "seen": {
+        "index": 1,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "name": "untouched sheet with saved labour: no question",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "name": "typed 987.65: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 3,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "",
+          "",
+          "",
+          "987.65"
+        ]
+      }
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "name": "nothing was sent",
+      "holds": true,
+      "seen": []
+    },
+    {
+      "run": "previous",
+      "width": 1440,
+      "name": "labour: Back leaves without asking (still open at the last head)",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "cost: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "",
+          "",
+          "",
+          "34"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "cost: Keep editing keeps it",
+      "holds": true,
+      "seen": {
+        "index": 1,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": false,
+        "fields": [
+          "",
+          "",
+          "",
+          "34"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "cost: Discard lands on the asset",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "cost: Cancel closes without asking",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Reseal dock lip",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "labour: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Adjust dock ramp",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "2",
+          "3",
+          "",
+          "123.45"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "labour: Keep editing keeps it",
+      "holds": true,
+      "seen": {
+        "index": 3,
+        "heading": "Adjust dock ramp",
+        "sheet": true,
+        "asks": false,
+        "fields": [
+          "2",
+          "3",
+          "",
+          "123.45"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "labour: Discard lands on the asset",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "labour: Cancel closes without asking",
+      "holds": true,
+      "seen": {
+        "index": 4,
+        "heading": "Adjust dock ramp",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "untouched sheet with saved labour: no question",
+      "holds": true,
+      "seen": {
+        "index": 4,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "typed 987.65: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 5,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "",
+          "",
+          "",
+          "987.65"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "nothing was sent",
+      "holds": true,
+      "seen": []
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "name": "cost: Back leaves without asking (the bug)",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "name": "labour: Back leaves without asking (the bug)",
+      "holds": true,
+      "seen": {
+        "index": 1,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "name": "untouched sheet with saved labour: no question",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "name": "typed 987.65: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 3,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "",
+          "",
+          "",
+          "987.65"
+        ]
+      }
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "name": "nothing was sent",
+      "holds": true,
+      "seen": []
+    },
+    {
+      "run": "previous",
+      "width": 390,
+      "name": "labour: Back leaves without asking (still open at the last head)",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "cost: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "",
+          "",
+          "",
+          "34"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "cost: Keep editing keeps it",
+      "holds": true,
+      "seen": {
+        "index": 1,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": false,
+        "fields": [
+          "",
+          "",
+          "",
+          "34"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "cost: Discard lands on the asset",
+      "holds": true,
+      "seen": {
+        "index": 0,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "cost: Cancel closes without asking",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Reseal dock lip",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "labour: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Adjust dock ramp",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "2",
+          "3",
+          "",
+          "123.45"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "labour: Keep editing keeps it",
+      "holds": true,
+      "seen": {
+        "index": 3,
+        "heading": "Adjust dock ramp",
+        "sheet": true,
+        "asks": false,
+        "fields": [
+          "2",
+          "3",
+          "",
+          "123.45"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "labour: Discard lands on the asset",
+      "holds": true,
+      "seen": {
+        "index": 2,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "labour: Cancel closes without asking",
+      "holds": true,
+      "seen": {
+        "index": 4,
+        "heading": "Adjust dock ramp",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "untouched sheet with saved labour: no question",
+      "holds": true,
+      "seen": {
+        "index": 4,
+        "heading": "Dock Leveller DL-1",
+        "sheet": false,
+        "asks": false,
+        "fields": []
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "typed 987.65: Back asks",
+      "holds": true,
+      "seen": {
+        "index": 5,
+        "heading": "Reseal dock lip",
+        "sheet": true,
+        "asks": true,
+        "fields": [
+          "",
+          "",
+          "",
+          "987.65"
+        ]
+      }
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "name": "nothing was sent",
+      "holds": true,
+      "seen": []
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "name": "Use calculated, Save changes: cleared once, no question on Back",
+      "holds": true,
+      "seen": {
+        "sent": [
+          "{\"labour_hours_override\":null}"
+        ],
+        "now": {
+          "id": "ba8e28e7-88f4-4196-a7a5-170684b40e26",
+          "code": "WO-0007",
+          "version": 6,
+          "estimated_cost": 123.45,
+          "estimated_hours": 3,
+          "planned_headcount": 2,
+          "labour_hours_override": null,
+          "status": "approved"
+        },
+        "heading": "Dock Leveller DL-1"
+      }
+    }
+  ],
+  "errors": [],
+  "not_run": [
+    "Firefox and WebKit",
+    "the browser's own toolbar button"
+  ]
+}

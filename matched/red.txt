@@ -1,0 +1,116 @@
+TAP version 13
+# Subtest: a suggested cost not saved yet
+    # Subtest: is held once it is used, and saves nothing
+    ok 1 - is held once it is used, and saves nothing
+      ---
+      duration_ms: 7.35025
+      type: 'test'
+      ...
+    # Subtest: is held on an order with no saved cost
+    ok 2 - is held on an order with no saved cost
+      ---
+      duration_ms: 1.012209
+      type: 'test'
+      ...
+    # Subtest: is not held when it equals the saved cost
+    ok 3 - is not held when it equals the saved cost
+      ---
+      duration_ms: 1.347625
+      type: 'test'
+      ...
+    # Subtest: is let go once the saved cost is back, but not for an unreadable one
+    ok 4 - is let go once the saved cost is back, but not for an unreadable one
+      ---
+      duration_ms: 2.691542
+      type: 'test'
+      ...
+    # Subtest: is let go when the sheet closes
+    ok 5 - is let go when the sheet closes
+      ---
+      duration_ms: 1.508041
+      type: 'test'
+      ...
+    1..5
+ok 1 - a suggested cost not saved yet
+  ---
+  duration_ms: 14.74
+  type: 'suite'
+  ...
+# Subtest: saved labour hours put back to calculated, not saved yet
+    # Subtest: are held once the button is pressed, and save nothing
+    not ok 1 - are held once the button is pressed, and save nothing
+      ---
+      duration_ms: 2.908833
+      type: 'test'
+      location: '/Volumes/Expansion/hum-1469-followup/local/checkout/apps/web/test/estimate-suggestion-back-1469.test.ts:162:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        null !== 'record'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'record'
+      actual: ~
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Volumes/Expansion/hum-1469-followup/local/checkout/apps/web/test/estimate-suggestion-back-1469.test.ts:166:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: are not held on opening
+    ok 2 - are not held on opening
+      ---
+      duration_ms: 1.011833
+      type: 'test'
+      ...
+    # Subtest: are let go once the same hours are back, but not for unreadable ones
+    not ok 3 - are let go once the same hours are back, but not for unreadable ones
+      ---
+      duration_ms: 0.85825
+      type: 'test'
+      location: '/Volumes/Expansion/hum-1469-followup/local/checkout/apps/web/test/estimate-suggestion-back-1469.test.ts:176:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        null !== 'record'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'record'
+      actual: ~
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///Volumes/Expansion/hum-1469-followup/local/checkout/apps/web/test/estimate-suggestion-back-1469.test.ts:179:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: send only the cleared hours on Save changes
+    ok 4 - send only the cleared hours on Save changes
+      ---
+      duration_ms: 1.574625
+      type: 'test'
+      ...
+    1..4
+not ok 2 - saved labour hours put back to calculated, not saved yet
+  ---
+  duration_ms: 6.72
+  type: 'suite'
+  location: '/Volumes/Expansion/hum-1469-followup/local/checkout/apps/web/test/estimate-suggestion-back-1469.test.ts:155:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..2
+# tests 9
+# suites 2
+# pass 7
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1667.2695
