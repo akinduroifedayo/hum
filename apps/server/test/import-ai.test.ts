@@ -210,12 +210,12 @@ describe("asking the site's AI to match an import (#1486)", () => {
     assert.deepEqual(result, {
       outcome: "proposals",
       decisions: [
-        { group: "needs_a_look", ...given[0] },
-        { group: "needs_a_look", ...given[2] },
+        { group: "needs_a_look", ...given[0], heading_masked: null },
+        { group: "needs_a_look", ...given[2], heading_masked: null },
         { group: "cant_place", target: "f1s1c1" },
-        { group: "needs_a_look", ...given[1] },
+        { group: "needs_a_look", ...given[1], heading_masked: false },
         { group: "cant_place", target: "f1s1c3" },
-        { group: "needs_a_look", ...given[3] },
+        { group: "needs_a_look", ...given[3], heading_masked: false },
       ],
       manual: [{ id: "f1s1c4", why: "procedure" }],
       refused: [],

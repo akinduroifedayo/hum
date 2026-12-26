@@ -460,7 +460,7 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
 
   | Answer | When |
   |---|---|
-  | `{ "outcome": "proposals", "decisions", "manual", "refused" }` | `decisions` has every sheet and column sent once, as `{ "group": "needs_a_look", "target", "values", "reason" }` or `{ "group": "cant_place", "target" }`. `manual` lists the columns kept from the AI, each `procedure` or `unreadable`. `refused` lists what Hum refused, by its place in the answer |
+  | `{ "outcome": "proposals", "decisions", "manual", "refused" }` | `decisions` has every sheet and column sent once, as `{ "group": "needs_a_look", "target", "values", "reason", "heading_masked" }` or `{ "group": "cant_place", "target" }`. `manual` lists the columns kept from the AI, each `procedure` or `unreadable`. `refused` lists what Hum refused, by its place in the answer |
   | `{ "outcome": "by_hand", "why" }` | Nothing was sent. `ai_off`: AI or this feature is off. `nothing_to_send`: no column or kind may be sent. `malformed`: Hum couldn't read the files it was given |
   | `{ "outcome": "try_again", "why" }` | Go on by hand or try again. `unavailable`: no provider is ready, so nothing was sent. `unreachable`: the request failed. `timed_out`: no whole answer in 55 seconds. `cancelled`: the caller's `signal` stopped it. `bad_status`: not 2xx. `unreadable_reply`: not JSON, another shape, or more proposals than sheets and columns sent |
   | `{ "error" }` | `not_found`: the person can't see the site. `role_refused`: they may not import there. Hum checks both again once the answer arrives. `bad_request`: `confirmed` names a sheet or kind that isn't there, so nothing was sent |
@@ -529,7 +529,8 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
               "values": [
                 "asset"
               ],
-              "reason": "Its heading fits."
+              "reason": "Its heading fits.",
+              "heading_masked": null
             },
             "identify": {
               "location": null,
@@ -541,6 +542,7 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
                 "index": 0,
                 "id": "f1s2c1",
                 "heading": "Asset ID",
+                "heading_masked": false,
                 "decision": {
                   "group": "cant_place",
                   "target": "f1s2c1"
@@ -551,13 +553,15 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
                 "index": 1,
                 "id": "f1s2c2",
                 "heading": "Asset Name",
+                "heading_masked": false,
                 "decision": {
                   "group": "needs_a_look",
                   "target": "f1s2c2",
                   "values": [
                     "asset.name"
                   ],
-                  "reason": "Its heading fits."
+                  "reason": "Its heading fits.",
+                  "heading_masked": false
                 },
                 "manual": null
               },
@@ -565,6 +569,7 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
                 "index": 2,
                 "id": "f1s2c3",
                 "heading": "Steps",
+                "heading_masked": true,
                 "decision": null,
                 "manual": "procedure"
               }
@@ -575,6 +580,8 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
     ]
   }
   ```
+
+  `heading_masked` is `true` when Hum hides a word of the column's heading from the AI: `Supervisor Name` is sent as `[masked] name`. What is left is incomplete evidence, however well it matches a field, so the column always waits for the person. Any later certification must never mark such a column Hum is sure. Hum works it out itself, for every column in every outcome, and never sends it. No heading fills in a field, one that matches exactly included.
 
   | `state` | The sheet |
   |---|---|

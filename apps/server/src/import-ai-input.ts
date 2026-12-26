@@ -125,6 +125,8 @@ export interface ImportAiInput {
    */
   sheets: readonly string[];
   columns: readonly string[];
+  /** The columns whose heading lost a word to `[masked]`. Kept in Hum, never sent. */
+  masked: readonly string[];
   manual: readonly ManualColumn[];
 }
 
@@ -137,7 +139,14 @@ interface ImportAiProposal {
 
 /** What a person decides about one sheet or column. No reply can make Hum sure (Import rule 26). */
 export type ImportAiDecision =
-  | ({ group: "needs_a_look" } & ImportAiProposal)
+  | ({
+      group: "needs_a_look";
+      /**
+       * The column's heading lost a word, so what is left is incomplete
+       * evidence: it can never become Hum is sure. Null for a sheet.
+       */
+      heading_masked: boolean | null;
+    } & ImportAiProposal)
   | { group: "cant_place"; target: string };
 
 export interface RefusedImportAiProposal {
@@ -164,7 +173,7 @@ function safeWords(text: string): string {
   const source = plain(text).trim();
   if (source.length > MAX_TEXT_CHARS || source.includes("@")) return MASK;
   const words = (
-    source.replaceAll("#", " number ").match(/[\p{L}\p{N}]+/gu) ?? []
+    source.replaceAll("#", " number ").match(/[\p{Alphabetic}\p{N}]+/gu) ?? []
   ).flatMap((word) =>
     SAFE_WORDS.has(word.toLowerCase())
       ? word
@@ -175,6 +184,12 @@ function safeWords(text: string): string {
     .map((word) => (SAFE_WORDS.has(word) ? word : MASK))
     .filter((word, at, all) => word !== MASK || all[at - 1] !== MASK)
     .join(" ");
+}
+
+/** A heading as the AI gets it, and whether that hides a word of it. */
+export function projectHeading(source: string) {
+  const header = safeWords(source);
+  return { header, masked: header.includes(MASK) };
 }
 
 /** An ID, date or number with each letter as `A` and each digit as `#`. */
@@ -306,6 +321,7 @@ export function importAiInput(
   if (!files.every(isFile)) return null;
   const sheets: string[] = [];
   const columns: string[] = [];
+  const masked: string[] = [];
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
   for (const [fileAt, { sources }] of files.entries()) {
@@ -317,7 +333,7 @@ export function importAiInput(
       const before = columns.length;
       for (const [at, source] of headers.entries()) {
         const id = columnId(sheet, at);
-        const header = safeWords(source);
+        const { header, masked: isMasked } = projectHeading(source);
         const cells = rows.map((row) => row.cells[at] ?? "");
         const known =
           CHOICE.test(header) || SHAPED.test(header) || TEXT.test(header);
@@ -334,6 +350,7 @@ export function importAiInput(
           continue;
         }
         columns.push(id);
+        if (isMasked) masked.push(id);
         packet.push(
           JSON.stringify({
             sheet,
@@ -362,6 +379,7 @@ export function importAiInput(
     },
     sheets,
     columns,
+    masked,
     manual,
   };
 }
@@ -500,6 +518,9 @@ export function readImportAiReply(
             target,
             values: proposal.values,
             reason: proposal.reason,
+            heading_masked: isSheet(target)
+              ? null
+              : input.masked.includes(target),
           }
         : { group: "cant_place", target };
     }),

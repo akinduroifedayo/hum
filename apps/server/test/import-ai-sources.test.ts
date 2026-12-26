@@ -616,6 +616,65 @@ describe("import files on their way to the AI and back (#1486)", () => {
     );
   });
 
+  it("flags a heading that lost a word, and fills no field from any heading", async () => {
+    const headings = [
+      "Supervisor Name",
+      "Name of supervisor",
+      "SupervisorName",
+      "Vexa status",
+      "Asset name (Glintkiln)",
+      "Asset name",
+      "Name",
+    ];
+    const upload = csv(
+      "a.csv",
+      `${headings.join()}\n${headings.map(() => "Zorbel").join()}`,
+    );
+    const choices = { header_row: 1, kinds: ["location" as const] };
+    const flags = (result: ImportSourceMatches) =>
+      sheetsOf(result).map(({ columns }) =>
+        columns.map(({ heading_masked }) => heading_masked),
+      );
+    const flagged = [true, true, true, true, true, false, false];
+    t.reply({ proposals: [proposal("f1s1c1", "location.name")] });
+    const result = await t.match(site, [
+      await opened(upload, choices),
+      await opened(upload, { ...choices, left_out: true }),
+    ]);
+    assert.deepEqual(flags(result), [flagged, flagged]);
+    assert.ok(!t.requests.join().includes("heading_masked"));
+    const asked = sheet(result, "f1s1");
+    assert.deepEqual(asked.columns[0]?.decision, {
+      group: "needs_a_look",
+      ...proposal("f1s1c1", "location.name"),
+      heading_masked: true,
+    });
+    assert.deepEqual(columnsOf(asked), [
+      "location.name",
+      ...Array(6).fill("cant_place"),
+    ]);
+
+    const location = { kinds: ["location"] } as const;
+    assert.deepEqual(draftImportMappings(asked, { ...location, columns: {} }), {
+      refused: "no_name",
+      kind: "location",
+    });
+    const columnsWith = (columns: ImportSheetDecisions["columns"]) =>
+      drafted(asked, { ...location, columns }).mappings[0]?.columns;
+    assert.deepEqual(columnsWith({ 6: { fields: ["location.name"] } }), [
+      ...Array(6).fill(null),
+      "name",
+    ]);
+    assert.deepEqual(columnsWith({ 0: "accept" }), [
+      "name",
+      ...Array(6).fill(null),
+    ]);
+
+    await t.ai.setFeature(t.sam, site, "import_matching", false);
+    const off = await t.match(site, [await opened(upload, choices)]);
+    assert.deepEqual(flags(off), [flagged]);
+  });
+
   it("refuses choices that don't fit the files, and sends nothing", async () => {
     const file = await opened(csv("a.csv", "Name\nZorbel"), { header_row: 1 });
     const mapping: ImportMapping = {

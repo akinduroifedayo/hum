@@ -17,6 +17,7 @@ import {
   columnId,
   type ImportAiDecision,
   type ImportAiInput,
+  projectHeading,
   type RefusedImportAiProposal,
   sheetId,
 } from "./import-ai-input.ts";
@@ -52,6 +53,8 @@ export interface ImportColumnMatch {
   index: number;
   id: string;
   heading: string;
+  /** Hum hides a word of the heading from the AI. Such a column is never sure. */
+  heading_masked: boolean;
   decision: ImportAiDecision | null;
   /** Why Hum kept it from the AI. */
   manual: ImportAiInput["manual"][number]["why"] | null;
@@ -167,6 +170,7 @@ function openSheet(
         index,
         id: columnId(id, index),
         heading,
+        heading_masked: projectHeading(heading).masked,
         decision: null,
         manual: null,
       })),
