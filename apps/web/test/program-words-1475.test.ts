@@ -19,6 +19,7 @@ const { WordsBy } = await import("../src/people/WordsBy.tsx");
 const { QueueRows } = await import("../src/work-orders/QueueRows.tsx");
 const { WorkRow } = await import("../src/home/HomeRow.tsx");
 const { SimilarFixes } = await import("../src/work-orders/SimilarFixes.tsx");
+const { MachinePanel } = await import("../src/work-orders/RecordPanels.tsx");
 const { AuditFields } = await import("../src/audit/AuditEntry.tsx");
 
 const LINE: Program = { agent_name: "Line Watch", kind: "integration" };
@@ -151,6 +152,24 @@ describe("a program's words on web (#1475)", () => {
       "Seal weeps oil by Integration Line Watch WO-0012 21 Dec 2026",
       "Seal weeps oil WO-0012 21 Dec 2026",
     ]);
+  });
+
+  it("puts it after the machine's last work order, outside the link that is cut", () => {
+    const panel = (last: WorkOrder) =>
+      renderToStaticMarkup(
+        createElement(MachinePanel, {
+          last,
+          timeZone: "America/Chicago",
+          onOpen: () => {},
+        }),
+      );
+    const html = panel(order({ title_by: LINE }));
+    assert.match(
+      said(html),
+      /WO-0012 Outfeed bearing is hot by Integration Line Watch/,
+    );
+    assert.match(html, /<\/button><span class="words-by/);
+    assert.doesNotMatch(panel(order()), /words-by|Line Watch/);
   });
 
   it("puts it on the audit page's label and beside a changed title", () => {

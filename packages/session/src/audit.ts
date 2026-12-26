@@ -255,6 +255,12 @@ export const auditDisplayWords = {
   get note() {
     return t("session.audit.display.note");
   },
+  get confirmedBy() {
+    return t("session.audit.display.confirmedBy");
+  },
+  get editedAndConfirmedBy() {
+    return t("session.audit.display.editedAndConfirmedBy");
+  },
 };
 
 const auditCreatedFields: Partial<
@@ -279,9 +285,17 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
 /**
  * `Proposed by Plant Copilot`, the detail line of a confirmed proposal. An
  * integration's name never stands without its word: `Proposed by Integration
- * Line Watch`.
+ * Line Watch`. A request a program proposed is the program's own entry, so
+ * its line is the person's: `Confirmed by Dana Reyes` (#1475).
  */
 export function auditProposedBy(entry: AuditEntryView): string | null {
+  if (entry.table === "request" && entry.created)
+    for (const word of ["confirmedBy", "editedAndConfirmedBy"] as const) {
+      const name = entry.fields.find(
+        (field) => field.name === auditDisplayWords[word],
+      )?.after;
+      if (name) return t(`session.audit.request.${word}`, { name });
+    }
   if (!entry.proposedBy) return null;
   return t(
     entry.proposedByKind === "integration"

@@ -4108,6 +4108,10 @@ li[data-met="true"] .nq-check-state {
     flex-basis: 100%;
     text-align: start;
   }
+  .nq-last-order > .words-by {
+    order: 4;
+    padding-block-end: 12px;
+  }
   /* A part is a name, its bin and its counts, each count named in place. */
   .nq-parts,
   .nq-parts tbody {

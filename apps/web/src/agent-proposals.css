@@ -372,6 +372,7 @@ button.ap-source:focus-visible {
 
 /* After a program's words (#1475). The words are cut, never the name. */
 .words-by {
+  display: inline-block;
   flex: none;
   max-width: 100%;
   color: var(--text-secondary);

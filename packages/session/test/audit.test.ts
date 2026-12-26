@@ -173,6 +173,18 @@ describe("audit display fields", () => {
     assert.deepEqual(auditDisplayFields(created), [finishBy, priorityGiven]);
   });
 
+  it("says who confirmed a program's request, and nothing for one it sent itself (#1475)", () => {
+    const words = { name: "Request", before: null, after: "Bearing is hot" };
+    const line = (...fields: AuditEntryView["fields"][number][]) =>
+      auditProposedBy({ ...created, table: "request", fields });
+    for (const name of ["Confirmed by", "Edited and confirmed by"])
+      assert.equal(
+        line(words, { name, before: null, after: "Tess Sample" }),
+        `${name} Tess Sample`,
+      );
+    assert.equal(line(words), null);
+  });
+
   it("keeps fields hidden when another kind of record is created", () => {
     const asset: AuditEntryView = {
       ...created,

@@ -1842,8 +1842,8 @@ function fieldsOf(
   if (row.confirmed_by)
     fields.push({
       name: row.confirmed_by.edited
-        ? t("server.audit.reading.editedAndConfirmedBy")
-        : t("server.audit.reading.confirmedBy"),
+        ? auditDisplayWords.editedAndConfirmedBy
+        : auditDisplayWords.confirmedBy,
       before: null,
       after: row.confirmed_by.name,
     });

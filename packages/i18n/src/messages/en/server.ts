@@ -431,8 +431,6 @@ export const server = {
     one: "Agent proposal made · {count} field",
     other: "Agent proposal made · {count} fields",
   },
-  "server.audit.reading.confirmedBy": "Confirmed by",
-  "server.audit.reading.editedAndConfirmedBy": "Edited and confirmed by",
   "server.audit.agentProposal.confirmed": "Agent proposal confirmed · {fields}",
   "server.audit.agentProposal.edited": "Agent proposal edited · {fields}",
   "server.audit.agentProposal.rejected": "Agent proposal rejected",

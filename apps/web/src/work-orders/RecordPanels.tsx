@@ -27,6 +27,7 @@ import {
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { ProgramName } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
   mayChooseChecks,
@@ -406,6 +407,7 @@ export function MachinePanel({
           >
             <span className="nq-code">{codeOf(last)}</span> {last.title}
           </button>
+          <WordsBy by={last.title_by} />
           <span>{siteDayTime(last.status_since, timeZone)}</span>
         </p>
       ) : null}
