@@ -21,6 +21,7 @@ import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { PurchasePage } from "./PurchasePage.tsx";
@@ -87,6 +88,8 @@ export function PurchaseApprovalSettingsScreen({
       draft &&
       JSON.stringify(purchaseApprovalDraft(view)) !== JSON.stringify(draft),
   );
+  // Its own Cancel asks in its own words; a pressed notification asks here.
+  useLeaveForm(!busy && dirty, t("mobile.purchase-approval.title"));
   const close = () => {
     if (busy) return;
     if (!dirty) onClose();

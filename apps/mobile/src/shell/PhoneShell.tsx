@@ -206,7 +206,7 @@ import {
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import {
@@ -1388,6 +1388,11 @@ function Frame({
   }, [flagsKey]);
   /** Whether the Assets list has scrolled from its top (the Android flag FAB condenses). */
   const [listScrolled, setListScrolled] = useState(false);
+  /**
+   * Pressed notifications opened. A page one can open is keyed by it: Discard
+   * drops its form even when the press is for the record already open.
+   */
+  const [presses, setPresses] = useState(0);
   const [tip, setTip] = useState<"waiting" | "showing" | "done">("waiting");
   const [startingAtSite, setStartingAtSite] = useState<string | null>(null);
   const [workOrderOpenIn, setWorkOrderOpenIn] = useState<{
@@ -1937,8 +1942,7 @@ function Frame({
       (r) => requestItemId(r.request.id) === inboxId,
     );
   const [inboxChanged, setInboxChanged] = useState(false);
-  const leaveInbox = (onLeave: () => void) =>
-    leaveForm(inboxChanged, null, onLeave);
+  const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
     leaveInbox(() => {
       if (inboxDetail) setInboxDetail(null);
@@ -1951,7 +1955,8 @@ function Frame({
   };
   useBack(inboxPop, inboxPushed);
 
-  const openInboxRecord = (record: RecordRef) => {
+  /** `leave` closes the form it is opened from: a pressed notification has. */
+  const openInboxRecord = (record: RecordRef, leave = leaveInbox) => {
     if (
       record.table === "purchase_order" ||
       record.table === "purchase_request" ||
@@ -1990,7 +1995,7 @@ function Frame({
       setWorkOrderOpen({ kind: "page", id: record.id, fromInbox: true });
       return;
     }
-    leaveInbox(() => {
+    leave(() => {
       if (record.table === "asset") assets.openAsset(record.id);
       else assets.open(record.id);
       selectTab("assets");
@@ -2068,10 +2073,10 @@ function Frame({
       });
     },
   };
-  const openTarget = (target: RowTarget) => {
+  const openTarget = (target: RowTarget, leave = leaveInbox) => {
     if (target.kind === "none") return;
     const { kind: _kind, ...record } = target;
-    if (target.kind === "open") openInboxRecord(record);
+    if (target.kind === "open") openInboxRecord(record, leave);
     else {
       setFetching(record);
       feed?.fetchRecord();
@@ -2119,8 +2124,18 @@ function Frame({
     setWorkOrderOpen(null);
     setFlagsOpen(null);
     setInboxNav(null);
+    setPmTrailIn(null);
+    setMyRequestsSite(null);
+    setComplianceSite(null);
+    setBacklogSite(null);
+    if (customOpen) reader?.leave();
+    setCustomIn(null);
+    setScannedStockActive(false);
+    parts?.onClearOpenPart();
+    assets.show(null);
+    setPresses((n) => n + 1);
     setTab(plan.tab);
-    if (plan.open) openTarget(plan.open);
+    if (plan.open) openTarget(plan.open, (open) => open());
     else {
       if (plan.scrollToTop) setScrollTopAsked((n) => n + 1);
       if (feed?.online) feed.refresh();
@@ -3153,6 +3168,7 @@ function Frame({
           />
         ) : tab === "assets" ? (
           <AssetsTab
+            key={presses}
             assets={assets}
             orders={workOrders?.orders}
             data={locations}
@@ -3966,7 +3982,7 @@ function Frame({
         : null}
       {workData && workOrderOpen ? (
         <WorkOrderScreens
-          key={`work:${site.id}`}
+          key={`work:${site.id}:${presses}`}
           data={workData}
           open={workOrderOpen}
           ask={askParts}
@@ -4029,7 +4045,7 @@ function Frame({
       </View>
       {flags && flagsOpen ? (
         <FlagsScreen
-          key={flagsKey}
+          key={`${flagsKey}:${presses}`}
           data={{ ...flags, onSaved: flagSaved }}
           open={flagsOpen}
           types={locations.types}

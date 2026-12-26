@@ -25,7 +25,7 @@ import { ScanScreen } from "../labels/ScanScreen";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { Fact, Quiet } from "./facts";
 import { ScanSheet } from "./scan-sheet";
@@ -361,12 +361,13 @@ export function TransferSheet({
   changed?: boolean;
   close: () => void;
 }) {
+  const leaveForm = useLeaveForm(!sending && changed, null);
   return (
     <ScanSheet
       title={w.heading}
       dismiss={{ label: w.cancel }}
       onClose={() => {
-        if (!sending) leaveForm(changed, null, close);
+        if (!sending) leaveForm(close);
       }}
       camera={null}
       {...sheet}

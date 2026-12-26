@@ -24,6 +24,7 @@ import { useDocumentsAccess } from "../../documents/DocumentsEntry";
 import { SheetButton, SheetSection } from "../../shell/SiteSheet";
 import { SkeletonBars } from "../../shell/states";
 import { HumText, useShell } from "../../shell/ui";
+import { useLeaveForm } from "../../sites/leave-form.ts";
 import { PanelRow } from "../../work-orders/blocks";
 import type { PmDetail } from "../api.ts";
 import { pmCopy } from "../copy.ts";
@@ -78,6 +79,11 @@ export function useDraftWithHum({
   const [drafting, setDrafting] = useState<Drafting>({ kind: "idle" });
   const [review, setReview] = useState<PmDraftView | null>(null);
   const [aiOff, setAiOff] = useState(false);
+  // Closing the words by hand keeps them; a pressed notification closes New PM.
+  useLeaveForm(
+    review === null && source?.kind === "words" && source.text !== "",
+    null,
+  );
   const running = useRef<AbortController | null>(null);
   const formNow = useRef(form);
   formNow.current = form;

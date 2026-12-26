@@ -41,7 +41,7 @@ import { DateField } from "../auth/DateField";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ReasonField } from "../work-orders/WeekLockSheets";
 
 export interface RecoveryPlanning {
@@ -107,14 +107,15 @@ export function RecoveryPlanSheet({
   }, [notice]);
   const { colors } = useShell();
   const form = step === "form";
+  const leaveForm = useLeaveForm(
+    !busy && changed,
+    maySaved ? t("mobile.pm-recovery.title") : null,
+  );
   const close = () => {
     if (busy) return;
     if (unanswered) onChanged();
     if (!form && online) void planner.back();
-    else
-      leaveForm(changed, maySaved ? t("mobile.pm-recovery.title") : null, () =>
-        onClose(false),
-      );
+    else leaveForm(() => onClose(false));
   };
   const again = !form && review === null;
   return (

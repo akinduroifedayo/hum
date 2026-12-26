@@ -28,8 +28,8 @@ import { useProblemFocus } from "../pms/problem-focus.ts";
 import { ActionButton } from "../shell/action-button";
 import { useShell } from "../shell/ui";
 import {
-  leaveForm,
   useFormChanged,
+  useLeaveForm,
   useSentDraft,
 } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
@@ -177,6 +177,7 @@ export function PhoneAllocatedOrder({
           (decides && reasoned && saving !== "decision"),
     onChanged,
   );
+  const leaveForm = useLeaveForm(amended && saving !== "terms", null);
   useEffect(() => {
     if (!over) return;
     inner.current = () => {
@@ -403,7 +404,7 @@ export function PhoneAllocatedOrder({
           id: "cancel",
           label: w.cancel,
           disabled: busy,
-          onPress: () => leaveForm(amended, null, () => openDraft(undefined)),
+          onPress: () => leaveForm(() => openDraft(undefined)),
         },
       ]
     : [

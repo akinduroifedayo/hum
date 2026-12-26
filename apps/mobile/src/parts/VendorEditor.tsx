@@ -17,7 +17,7 @@ import { Field, Note, SearchField } from "../auth/ui";
 import { switchLook } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { Fact, Quiet } from "./facts";
 
@@ -47,6 +47,26 @@ export function VendorEditor({
   useEffect(() => {
     if (field) inputs.current.get(field)?.focus();
   }, [field]);
+
+  const changed =
+    editor !== null &&
+    editor.kind !== "choose" &&
+    [editor.openedAt, editor.sent].every(
+      (known) => JSON.stringify(known) !== JSON.stringify(editor.draft),
+    );
+  const named = () => {
+    switch (editor?.kind) {
+      case "terms":
+        if ("vendor_id" in editor.vendor) return editor.vendor.vendor_name;
+        return editor.sent ? editor.vendor.name : null;
+      case "vendor":
+        if (editor.vendorId) return editor.openedAt.name;
+        return editor.sent?.name ?? null;
+      default:
+        return null;
+    }
+  };
+  const leaveForm = useLeaveForm(!busy && changed, named());
 
   if (!editor) return null;
   const submit = () => {
@@ -79,24 +99,6 @@ export function VendorEditor({
     name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()),
   );
   const choosing = editor.kind === "choose";
-  const changed =
-    !choosing &&
-    [editor.openedAt, editor.sent].every(
-      (known) => JSON.stringify(known) !== JSON.stringify(editor.draft),
-    );
-  const named = () => {
-    switch (editor.kind) {
-      case "choose":
-        return null;
-      case "terms":
-        if ("vendor_id" in editor.vendor) return editor.vendor.vendor_name;
-        return editor.sent ? editor.vendor.name : null;
-      case "vendor":
-        if (editor.vendorId) return editor.openedAt.name;
-        return editor.sent?.name ?? null;
-    }
-  };
-
   function input(
     key: string,
     label: string,
@@ -129,7 +131,7 @@ export function VendorEditor({
       title={title}
       androidSystemInsets
       dismiss={{ label: words.cancel }}
-      onClose={() => leaveForm(!busy && changed, named(), owner.closeEditor)}
+      onClose={() => leaveForm(owner.closeEditor)}
       confirm={
         choosing
           ? undefined

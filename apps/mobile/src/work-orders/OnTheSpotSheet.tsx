@@ -33,7 +33,7 @@ import { largeTextScale, recordTextMaxScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import {
   followSheetKeyboardTop,
   formSheetKeyboardInset,
@@ -81,7 +81,8 @@ export function OnTheSpotSheet({
     title !== "" ||
     urgency !== null ||
     stopped;
-  const close = () => leaveForm(changed, null, onClose);
+  const leaveForm = useLeaveForm(changed, null);
+  const close = () => leaveForm(onClose);
   useBack(close);
   const assets = data.assets.filter((a) => a.state !== "retired");
   const asset = assets.find((a) => a.id === assetId);

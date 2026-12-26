@@ -45,7 +45,7 @@ import { barShowsTitle, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Banner, ScreenBar } from "../sites/ui";
 import { ListRow, Notice, Panel, StatusLine } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
@@ -831,6 +831,7 @@ function AddPartSheet({
     onSaved(res.value.part);
   };
 
+  const leaveForm = useLeaveForm(!savingPart && changed, sent?.newName ?? null);
   return (
     <FormSheet
       title={words.addPartTitle}
@@ -843,7 +844,7 @@ function AddPartSheet({
         onPress: () => void handleSavePart(),
       }}
       onClose={() => {
-        if (!savingPart) leaveForm(changed, sent?.newName ?? null, onClose);
+        if (!savingPart) leaveForm(onClose);
       }}
     >
       {addPartFormError ? (

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { describe, it, mock } from "node:test";
+import { pmDraftReviewCopy } from "@hum/session";
 import { type Look, platforms } from "./draw-part.ts";
-import { forms } from "./form-cases-1363.ts";
-import { closeOut, workForms } from "./form-cases-1363-work.ts";
+import { forms, NEW } from "./form-cases-1363.ts";
+import { closeOut, press, workForms } from "./form-cases-1363-work.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
+import { block, change } from "./proposals-1352.ts";
 import { h } from "./render-bar.ts";
 
 // A page that Hum didn't answer keeps asking it on a timer.
@@ -59,6 +61,12 @@ const closesAtOnce = (closed: () => boolean, exit: string) => {
   assert.ok(closed(), `${exit} left it open`);
 };
 
+/** With nothing typed, only a page that always asks does. */
+const leaves = (form: FormCase, closed: () => boolean, exit: string) =>
+  form.page && exit === "a pressed notification"
+    ? asks(form.page, closed, exit)
+    : closesAtOnce(closed, exit);
+
 describe("Leaving a form asks before it drops what was typed (#1363)", () => {
   for (const platform of platforms)
     for (const [name, form] of Object.entries({ ...forms, ...workForms })) {
@@ -74,7 +82,7 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
         each(form, { platform }, async ({ screen, closed }, leave, exit) => {
           await screen.redraw();
           leave();
-          closesAtOnce(closed, exit);
+          leaves(form, closed, exit);
         }));
       if (undo)
         it(`${name}, ${platform}, changed back`, () =>
@@ -125,7 +133,7 @@ describe("Leaving a form asks before it drops what was typed (#1363)", () => {
           await unanswered.send(screen);
           await screen.redraw();
           leave();
-          closesAtOnce(closed, exit);
+          leaves(form, closed, exit);
         }));
       const { again, body = form.body } = unanswered;
       if (!again) continue;
@@ -158,6 +166,101 @@ it("the Inbox's Back and the tab bar ask too, as its test page does", async () =
     [...new Set(frame.match(/onSelect=\{\w+\}/g))],
     ["onSelect={pressTab}"],
   );
+});
+
+it("a pressed notification asks once, then opens its record with no form in the way", async () => {
+  const shell = await readFile(
+    new URL("../src/shell/PhoneShell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(shell, /openTarget\(plan\.open, \(open\) => open\(\)\)/);
+  assert.match(shell, /openInboxRecord\(record, leave\)/);
+  const pressed = shell.slice(
+    shell.indexOf("if (!pushTap) return;"),
+    shell.indexOf("}, [pushTap, site.id]);"),
+  );
+  for (const page of [
+    "WorkOrderOpen",
+    "FlagsOpen",
+    "InboxNav",
+    "PmTrailIn",
+    "MyRequestsSite",
+    "ComplianceSite",
+    "BacklogSite",
+    "CustomIn",
+  ])
+    assert.match(pressed, new RegExp(`set${page}\\(null\\);`));
+  // A scanned part covers every tab, and an asset's form outlives its page.
+  assert.match(pressed, /setScannedStockActive\(false\);/);
+  assert.match(pressed, /parts\?\.onClearOpenPart\(\);/);
+  assert.match(pressed, /assets\.show\(null\);/);
+  // The record may be the one already open, with a form on it.
+  assert.match(pressed, /setPresses\(\(n\) => n \+ 1\);/);
+  assert.match(shell, /<AssetsTab\s+key=\{presses\}/);
+  assert.match(shell, /<FlagsScreen\s+key=\{`\$\{flagsKey\}:\$\{presses\}`\}/);
+  assert.match(
+    shell,
+    /<WorkOrderScreens\s+key=\{`work:\$\{site\.id\}:\$\{presses\}`\}/,
+  );
+});
+
+describe("what closing by hand keeps or never asked about", () => {
+  const { page: _, ...newPm } = forms["New PM"] as FormCase;
+  const cases: Record<string, FormCase> = {
+    "the words for Draft with Hum": {
+      ...newPm,
+      start: async (screen) => {
+        await screen.redraw();
+        await screen.tap(
+          `${pmDraftReviewCopy.draftWithHum}, ${pmDraftReviewCopy.entryHead}`,
+        );
+      },
+      change: (screen) =>
+        screen.type(pmDraftReviewCopy.fromWords, "Oil it weekly"),
+    },
+    "a proposal's values": {
+      file: "agent-proposals/ProposalBlock.tsx",
+      name: "ProposalBlock",
+      props: () => ({ ...block, view: change() }),
+      start: (screen) => screen.tap("Edit"),
+      change: (screen) => screen.type("Estimate", "4"),
+      body: NEW,
+    },
+  };
+  for (const platform of platforms)
+    for (const [name, form] of Object.entries(cases))
+      it(`a pressed notification asks about ${name}, ${platform}`, async () => {
+        for (const typed of [false, true]) {
+          const { screen, exits, closed } = await openForm(form, { platform });
+          if (typed) await form.change(screen);
+          await screen.redraw();
+          const exit = "a pressed notification";
+          exits()[exit]?.();
+          (typed ? asks.bind(null, NEW) : closesAtOnce)(closed, exit);
+        }
+      });
+});
+
+it("no form asks behind a pressed notification's back", async () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = (await readdir(src, { recursive: true })).filter((file) =>
+    /\.tsx?$/.test(file),
+  );
+  const text = await Promise.all(
+    files.map((file) => readFile(new URL(file, src), "utf8")),
+  );
+  const holding = (words: RegExp) =>
+    files.filter((_, i) => words.test(text[i] ?? "")).sort();
+  assert.deepEqual(holding(/from "[./]*(sites\/)?ask-discard"/), [
+    "sites/leave-form.ts",
+  ]);
+  // These ask in their own words when closed by hand.
+  for (const file of [
+    "inbox/NotificationSettingsScreen.tsx",
+    "parts/PurchaseApprovalSettingsScreen.tsx",
+    "work-orders/DraftWeekSheet.tsx",
+  ])
+    assert.ok(holding(/^ {2}useLeaveForm\(/m).includes(file), file);
 });
 
 it("a form that was sent leaves nothing for its page to ask about", async () => {
@@ -210,4 +313,37 @@ it("Confirm for someone asks before a half-typed part goes, then opens", async (
   assert.equal(confirming, 0);
   answer("Discard");
   assert.equal(confirming, 1);
+});
+
+it("Close out keeps its answers when a notification is pressed", async () => {
+  const saved: unknown[] = [];
+  const { screen, exits, closed } = await openForm(
+    {
+      ...closeOut,
+      props: (onClose) => {
+        const props: Record<string, unknown> = closeOut.props(onClose);
+        return {
+          ...props,
+          closeOut: {
+            ...(props.closeOut as object),
+            save: (_: unknown, answers: unknown) => {
+              saved.push(answers);
+              return { ok: true };
+            },
+          },
+        };
+      },
+      change: async () => {},
+      body: "",
+    },
+    { platform: "ios" },
+  );
+  await press("Problem", "Other")(screen);
+  await screen.type("Problem, Other", "Belt slips");
+  await screen.tap("Done");
+  exits()["a pressed notification"]?.();
+  assert.deepEqual(asked, []);
+  assert.ok(closed());
+  assert.equal(saved.length, 1);
+  assert.match(JSON.stringify(saved), /Belt slips/);
 });

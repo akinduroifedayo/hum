@@ -41,7 +41,7 @@ import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
 import type { PmDetail, PmIntervalWaiting } from "./api.ts";
 import { pmCopy } from "./copy.ts";
@@ -398,7 +398,8 @@ function DecisionSheet({
     if (!online) setNote(null);
   }, [online]);
 
-  const close = () => leaveForm(changed, sent && pmCopy.reason, onClose);
+  const leaveForm = useLeaveForm(changed, sent && pmCopy.reason);
+  const close = () => leaveForm(onClose);
   const confirm = () => {
     if (sending.current || !online) return;
     let decision: IntervalMove = { kind: "approve" };

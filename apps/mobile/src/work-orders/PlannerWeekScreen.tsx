@@ -40,7 +40,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import {
   MoreControl,
   NoConnectionBanner,
@@ -216,8 +216,8 @@ export function PlannerWeekScreen({
   const [groupedId, setGroupedId] = useState<string | null>(null);
   const [groupAsking, setGroupAsking] = useState(false);
   const [groupChanged, setGroupChanged] = useState(false);
-  const stopAsking = () =>
-    leaveForm(groupChanged, null, () => setGroupAsking(false));
+  const leaveForm = useLeaveForm(groupChanged, null);
+  const stopAsking = () => leaveForm(() => setGroupAsking(false));
   const [placement, setPlacement] = useState<PhonePlacementDraft | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   // A move in a locked week asks for a reason (#175).

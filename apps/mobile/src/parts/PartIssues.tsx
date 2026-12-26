@@ -33,7 +33,7 @@ import {
 } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
 import { StepBones, StepButton, StepNote } from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
@@ -875,11 +875,12 @@ function MovementSheet({
     />
   ) : null;
 
+  const leaveForm = useLeaveForm(changed, null);
   return (
     <ScanSheet
       title={label}
       dismiss={{ label: t("session.part-issue.cancel") }}
-      onClose={() => leaveForm(changed, null, onClose)}
+      onClose={() => leaveForm(onClose)}
       camera={camera}
       footer={
         item && (
