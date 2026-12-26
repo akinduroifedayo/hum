@@ -99,6 +99,38 @@ async function notify(
   return { kind: action.kind };
 }
 
+/** The asset an event is about: its record, or the one a reading was taken on. */
+const assetOfEvent = ({ record_table, record_id, facts }: ReadEvent) =>
+  record_table === "asset"
+    ? record_id
+    : record_table === "meter_reading"
+      ? facts?.asset?.id
+      : undefined;
+
+/**
+ * Whether an import's undo removed or hid the asset or location the event is
+ * about. The undo holds what it takes back FOR UPDATE, so it lands wholly
+ * before this or after the run. It locks assets before locations and never
+ * waits for the site, and so does everything the run locks after this.
+ */
+async function recordGone(
+  client: PoolClient,
+  event: ReadEvent,
+): Promise<boolean> {
+  const asset = assetOfEvent(event);
+  const [table, id] =
+    event.record_table === "location"
+      ? ["location", event.record_id]
+      : ["asset", asset];
+  if (typeof id !== "string") return false;
+  const shown = await client.query(
+    `SELECT 1 FROM ${table} WHERE id = $1
+       AND deleted_at IS NULL AND undone_at IS NULL FOR KEY SHARE`,
+    [id],
+  );
+  return shown.rows.length === 0;
+}
+
 async function runRules(
   client: PoolClient,
   event: ReadEvent,
@@ -116,6 +148,7 @@ async function runRules(
   const rules = (await runnableRules(client, site)).filter(
     (rule) => rule.event === event.kind && on.includes(rule.switch_id),
   );
+  if (await recordGone(client, event)) return;
 
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);

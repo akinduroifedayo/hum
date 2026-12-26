@@ -95,7 +95,8 @@ export async function raiseWorkOrder(
   }>(
     `SELECT a.location_id, a.state = 'retired' AS retired
      FROM asset a JOIN location l ON l.id = a.location_id
-     WHERE a.id = $1 AND a.site_id = $2 AND a.deleted_at IS NULL
+     WHERE a.id = $1 AND a.site_id = $2 AND a.deleted_at IS NULL AND a.undone_at IS NULL
+       AND l.deleted_at IS NULL AND l.undone_at IS NULL
      FOR SHARE OF a, l NOWAIT`,
     [assetId, rule.site_id],
   );
@@ -176,7 +177,7 @@ async function stepsOf(
 interface Then {
   id: string;
   asset_id: string | null;
-  /** The asset's state as the event reached Hum; null when it was removed. */
+  /** The asset's state as the event reached Hum; null when it is gone, which only an import's undo makes it. */
   state: string | null;
   voided: boolean;
 }
@@ -188,17 +189,19 @@ async function thenOf(
 ): Promise<Map<string, Then>> {
   const { rows } = await db.query<Then>(
     `SELECT e.id, e.facts #>> '{asset,id}' AS asset_id,
-            CASE WHEN was.after_value ->> 'deleted_at' IS NULL
+            CASE WHEN a.deleted_at IS NULL AND a.undone_at IS NULL
               THEN was.after_value ->> 'state' END AS state,
             EXISTS (SELECT 1 FROM meter_reading r JOIN meter_decision d
                       ON d.site_id = r.site_id AND d.meter_id = r.meter_id AND d.reading_id = r.id
                     WHERE e.record_table = 'meter_reading' AND r.id = e.record_id
                       AND d.kind = 'void') AS voided
-     FROM hum_event e LEFT JOIN LATERAL (
-       SELECT a.after_value FROM audit_entry a
-       WHERE a.table_name = 'asset' AND a.record_id = (e.facts #>> '{asset,id}')::uuid
-         AND a.created_at <= e.created_at
-       ORDER BY a.id DESC LIMIT 1) was ON true
+     FROM hum_event e
+     LEFT JOIN asset a ON a.id = (e.facts #>> '{asset,id}')::uuid
+     LEFT JOIN LATERAL (
+       SELECT entry.after_value FROM audit_entry entry
+       WHERE entry.table_name = 'asset' AND entry.record_id = a.id
+         AND entry.created_at <= e.created_at
+       ORDER BY entry.id DESC LIMIT 1) was ON true
      WHERE e.id = ANY ($1::uuid[])`,
     [events],
   );

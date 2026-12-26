@@ -193,9 +193,11 @@ async function thingsAt(
          FROM work_sub_type t JOIN here USING (organisation_id)
        UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL, NULL, NULL
          FROM asset_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR state = 'retired', NULL, NULL, NULL
+       UNION ALL SELECT 'asset', id, code, name,
+              deleted_at IS NOT NULL OR undone_at IS NOT NULL OR state = 'retired', NULL, NULL, NULL
          FROM asset WHERE site_id = $1
-       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL, NULL, l.parent_id, NULL
+       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4),
+              l.deleted_at IS NOT NULL OR l.undone_at IS NOT NULL, NULL, l.parent_id, NULL
          FROM location l WHERE l.site_id = $1
        UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL, NULL
          FROM site_crew WHERE site_id = $1
@@ -205,7 +207,8 @@ async function thingsAt(
                         deleted_at IS NOT NULL OR retired_at IS NOT NULL, NULL, NULL, NULL
          FROM checklist_template WHERE site_id = $1
        UNION ALL SELECT 'meter', m.id, a.code, m.name,
-              m.deleted_at IS NOT NULL OR a.deleted_at IS NOT NULL OR a.state = 'retired', NULL, NULL,
+              m.deleted_at IS NOT NULL OR a.deleted_at IS NOT NULL OR a.undone_at IS NOT NULL
+                OR a.state = 'retired', NULL, NULL,
               jsonb_build_object('kind', m.kind, 'unit', m.unit)
          FROM meter m JOIN asset a ON a.id = m.asset_id WHERE m.site_id = $1
      ) thing
