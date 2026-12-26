@@ -438,7 +438,7 @@ describe("comments on work orders from a key (#1473)", () => {
     await posted("Line Watch", order.id, "Third trip today. @Dana Sample");
     await dispatchEvents(h.appPool, {
       now: () => new Date(Date.now() + MINUTE),
-    } as never);
+    });
     const inbox = await call(as("Dana"), "GET", "/api/notifications");
     const row = parseNotificationPage(inbox.body).notifications.find(
       (n) => n.record_id === order.id,

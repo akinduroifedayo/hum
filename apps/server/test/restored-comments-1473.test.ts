@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -28,9 +28,16 @@ import {
 
 // A program's comments and proposals after a real backup and restore, as
 // README.md runs one: `pg_dump -Fc`, `pg_restore --exit-on-error` into a new,
-// empty database, then a new install identity (#1473, #1487). Invented data.
+// empty database, then a new install identity (#1473, #1487). `psql` runs what
+// `pg_restore` writes, stopping at the first error. Invented data.
 
 const bin = (name: string) => path.join(findPostgresBin() ?? "", name);
+/**
+ * PostgreSQL 17 and later programs set `transaction_timeout` to its default
+ * first, which a 16 server refuses. Every other line stays.
+ */
+const loadable = (sql: string) =>
+  sql.replace(/^SET transaction_timeout = 0;\n/m, "");
 const urlOf = (pool: pg.Pool, database?: string): string => {
   const url = new URL(pool.options.connectionString as string);
   if (database) url.pathname = `/${database}`;
@@ -79,6 +86,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
   const name = `hum_db_test_${randomBytes(6).toString("hex")}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-restore-"));
   const archive = path.join(dir, "hum.dump");
+  const script = path.join(dir, "hum.sql");
   let h: SyncHarness;
   let ids: ProgramComments;
   let copy: pg.Pool;
@@ -149,12 +157,14 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       .split("\n");
     await h.pool.query(`CREATE DATABASE ${name} TEMPLATE template0`);
     copy = new pg.Pool({ connectionString: urlOf(h.pool, name) });
-    const loaded = execFileSync(
-      bin("pg_restore"),
-      ["--exit-on-error", "-d", urlOf(h.pool, name), archive],
-      { stdio: ["ignore", "pipe", "pipe"] },
+    execFileSync(bin("pg_restore"), ["--exit-on-error", "-f", script, archive]);
+    fs.writeFileSync(script, loadable(fs.readFileSync(script, "utf8")));
+    const loaded = spawnSync(
+      bin("psql"),
+      ["-Xq", "-v", "ON_ERROR_STOP=1", "-d", urlOf(h.pool, name), "-f", script],
+      { encoding: "utf8" },
     );
-    assert.equal(loaded.toString(), "");
+    assert.deepEqual([loaded.status, loaded.stderr], [0, ""]);
     contentAfter = await contentOf(copy);
     stamp = (await row(ids.inUndoEdit)).confirm_reached_at;
 
@@ -176,7 +186,8 @@ describe("a program's comments after a backup and restore (#1473)", () => {
     await copyApp?.end();
     await copy?.end();
     if (h) await dropDatabase(h.pool, name);
-    if (fs.existsSync(archive)) fs.unlinkSync(archive);
+    for (const file of [archive, script])
+      if (fs.existsSync(file)) fs.unlinkSync(file);
     fs.rmdirSync(dir);
     await h?.close();
   });
