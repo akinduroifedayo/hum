@@ -29,7 +29,14 @@ export type PartImportRefusal =
       /** The planned part's place in the plan's outcomes. */
       outcome: number;
       reason: OpeningBalanceRowOutcome["reason"];
-    };
+    }
+  /** The undo named records its batch didn't create at this site. */
+  | {
+      code: "not_from_batch";
+      records: { table: "part" | RemovedRecord["table"]; id: string }[];
+    }
+  /** The undo removed its other records, and something still uses a part. */
+  | { code: "still_used"; dependents: PartDependents[] };
 
 /** Thrown so the caller's whole transaction rolls back. */
 export class PartImportRefused extends Error {
@@ -216,10 +223,27 @@ export interface PartDependents {
   record_ids: string[];
 }
 
+/** A record outside the parts import that the same undo removes. */
+export interface RemovedRecord {
+  table: "pm" | "work_order";
+  id: string;
+}
+
+export interface PartImportUndoPlan {
+  batchId: string;
+  partIds: readonly string[];
+  removing: readonly RemovedRecord[];
+}
+
+type Blocked = { result: "blocked"; dependents: PartDependents[] };
+
+export type PartImportUndoPreview =
+  /** The parts an undo would remove. */
+  { result: "clear"; part_ids: string[] } | Blocked;
+
 export type PartImportUndo =
   /** The parts this call removed, so a second undo lists none. */
-  | { result: "undone"; part_ids: string[] }
-  | { result: "blocked"; dependents: PartDependents[] };
+  { result: "undone"; part_ids: string[] } | Blocked;
 
 const DEPENDENT_QUERIES = [
   ...Object.entries(PART_DEPENDENTS).map(([table, { kind, via }]) =>
@@ -245,54 +269,151 @@ const DEPENDENT_QUERIES = [
   `SELECT 'pm', 'pm', p.id, d.id FROM pm d
    CROSS JOIN LATERAL jsonb_array_elements(d.parts) i
    JOIN part p ON p.id::text = i ->> 'part_id'
-   WHERE p.id = ANY ($1::uuid[]) AND d.site_id = $3 AND d.deleted_at IS NULL`,
+   WHERE p.id = ANY ($1::uuid[]) AND d.site_id = $3 AND d.deleted_at IS NULL
+     AND d.id <> ALL ($4::uuid[])`,
+  // An undo keeps a Cancelled work order, so its link counts even when listed.
   `SELECT 'work_order', 'work_order', p.id, d.id FROM work_order d
    CROSS JOIN LATERAL jsonb_array_elements(d.planned_parts || d.pm_unplaced_parts) i
    JOIN part p ON p.id::text = i ->> 'part_id'
-   WHERE p.id = ANY ($1::uuid[]) AND d.site_id = $3 AND d.deleted_at IS NULL`,
+   WHERE p.id = ANY ($1::uuid[]) AND d.site_id = $3 AND d.deleted_at IS NULL
+     AND (d.id <> ALL ($5::uuid[]) OR d.status = 'cancelled')`,
 ];
 // i18n-ignore: SQL syntax
 const DEPENDENTS_SQL = DEPENDENT_QUERIES.join(" UNION ");
 
+const idsIn = (plan: PartImportUndoPlan, table: RemovedRecord["table"]) =>
+  plan.removing.flatMap((record) => (record.table === table ? record.id : []));
+
+/** What uses the parts, leaving out links from the records in `removing`. */
+async function dependentsOf(
+  db: PoolClient,
+  siteId: string,
+  plan: PartImportUndoPlan,
+): Promise<PartDependents[]> {
+  const found = await db.query<PartDependents>(
+    `SELECT part_id, kind, "table", array_agg(id::text ORDER BY id) AS record_ids
+     FROM (${DEPENDENTS_SQL}) d
+     GROUP BY part_id, kind, "table" ORDER BY part_id, kind, "table"`,
+    [
+      plan.partIds,
+      plan.batchId,
+      siteId,
+      idsIn(plan, "pm"),
+      idsIn(plan, "work_order"),
+    ],
+  );
+  return found.rows;
+}
+
+/**
+ * The undo's first check. It believes the audit trail, not the plan: the
+ * database stamps each entry's source, and only a `create` entry means the
+ * batch made the record rather than refreshed it.
+ */
+async function checkUndo(
+  db: PoolClient,
+  siteId: string,
+  plan: PartImportUndoPlan,
+): Promise<PartImportUndoPreview> {
+  const named = [
+    ...plan.partIds.map((id) => ({ table: "part" as const, id })),
+    ...plan.removing,
+  ];
+  const foreign = await db.query<(typeof named)[number]>(
+    `SELECT DISTINCT n."table", n.id
+     FROM unnest($1::text[], $2::uuid[]) n ("table", id)
+     WHERE NOT EXISTS (SELECT 1 FROM audit_entry e
+       WHERE e.table_name = n."table" AND e.record_id = n.id AND e.site_id = $3
+         AND e.action = 'create' AND e.source = 'import' AND e.source_id = $4)
+     ORDER BY 1, 2`,
+    [
+      named.map(({ table }) => table),
+      named.map(({ id }) => id),
+      siteId,
+      plan.batchId,
+    ],
+  );
+  if (foreign.rows.length)
+    throw new PartImportRefused({
+      code: "not_from_batch",
+      records: foreign.rows,
+    });
+
+  const live = await db.query<{ id: string }>(
+    `SELECT id FROM part
+     WHERE id = ANY ($1::uuid[]) AND deleted_at IS NULL ORDER BY id`,
+    [plan.partIds],
+  );
+  const part_ids = live.rows.map(({ id }) => id);
+  const dependents = await dependentsOf(db, siteId, {
+    ...plan,
+    partIds: part_ids,
+  });
+  return dependents.length
+    ? { result: "blocked", dependents }
+    : { result: "clear", part_ids };
+}
+
+/** What `undoPartImport` would answer now. It takes no locks and writes nothing. */
+export async function previewPartImportUndo(
+  tx: ActorTx,
+  held: HeldRoles,
+  siteId: string,
+  plan: PartImportUndoPlan,
+): Promise<PartImportUndoPreview> {
+  await importSite(tx, held, siteId);
+  return checkUndo(tx.client, siteId, plan);
+}
+
 /**
  * Removes the parts one import batch created with their opening stock, or
  * changes nothing and says what depends on them. The database would let
- * stock go after a movement used it, so this check is the only guard. The
- * caller names the parts the batch created and sets the audit source.
+ * stock go after a movement used it, so this check is the only guard.
+ *
+ * Only a PM or work order in `plan.removing` may still use a part at the
+ * start. `removeOthers` then removes those in this transaction; on a repeat
+ * it finds them gone. Stock movements and every other dependent block, even
+ * ones the batch made. The caller sets the audit source.
  */
 export async function undoPartImport(
   tx: ActorTx,
   held: HeldRoles,
   siteId: string,
-  batchId: string,
-  partIds: readonly string[],
+  plan: PartImportUndoPlan,
+  removeOthers: () => Promise<void>,
 ): Promise<PartImportUndo> {
   await importSite(tx, held, siteId);
   await stockLedger(tx).lockSites([siteId]);
-
-  const parts = await tx.client.query<{ id: string; live: boolean }>(
-    `SELECT id, deleted_at IS NULL AS live FROM part
-     WHERE id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
-    [partIds, siteId],
-  );
-  if (parts.rows.length !== new Set(partIds).size)
-    throw new PartImportRefused({ code: "not_found" });
-  const part_ids = parts.rows.flatMap(({ id, live }) => (live ? [id] : []));
+  // Work order, PM, then part: the order a PM save and the PM sweep lock in.
+  for (const [table, ids] of [
+    ["work_order", idsIn(plan, "work_order")],
+    ["pm", idsIn(plan, "pm")],
+    ["part", plan.partIds],
+  ] as const)
+    await tx.client.query(
+      `SELECT 1 FROM ${table}
+       WHERE id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
+      [ids, siteId],
+    );
   await tx.client.query(
     `SELECT 1 FROM part_bin
-     WHERE part_id = ANY ($1::uuid[]) AND deleted_at IS NULL
+     WHERE part_id = ANY ($1::uuid[]) AND site_id = $2 AND deleted_at IS NULL
      ORDER BY id FOR UPDATE`,
-    [part_ids],
+    [plan.partIds, siteId],
   );
 
-  const dependents = await tx.client.query<PartDependents>(
-    `SELECT part_id, kind, "table", array_agg(id::text ORDER BY id) AS record_ids
-     FROM (${DEPENDENTS_SQL}) d
-     GROUP BY part_id, kind, "table" ORDER BY part_id, kind, "table"`,
-    [part_ids, batchId, siteId],
-  );
-  if (dependents.rows.length)
-    return { result: "blocked", dependents: dependents.rows };
+  const checked = await checkUndo(tx.client, siteId, plan);
+  if (checked.result === "blocked") return checked;
+  const { part_ids } = checked;
+
+  await removeOthers();
+  const dependents = await dependentsOf(tx.client, siteId, {
+    batchId: plan.batchId,
+    partIds: part_ids,
+    removing: [],
+  });
+  if (dependents.length)
+    throw new PartImportRefused({ code: "still_used", dependents });
 
   await actAs(tx, held, "importRecords");
   for (const table of ["part_opening_balance", "part_bin", "part_site_cost"]) {
