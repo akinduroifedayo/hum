@@ -1,0 +1,262 @@
+TAP version 13
+# Subtest: an agent the restore switched off
+    # Subtest: says so, and offers to switch it on with a new key
+    ok 1 - says so, and offers to switch it on with a new key
+      ---
+      duration_ms: 90.956477
+      type: 'test'
+      ...
+    # Subtest: doesn't read as switched read-only by someone
+    ok 2 - doesn't read as switched read-only by someone
+      ---
+      duration_ms: 33.419971
+      type: 'test'
+      ...
+    # Subtest: keeps a read-only choice made before the restore
+    ok 3 - keeps a read-only choice made before the restore
+      ---
+      duration_ms: 48.72191
+      type: 'test'
+      ...
+    # Subtest: shows the key once, and keeps it after it is settled
+    ok 4 - shows the key once, and keeps it after it is settled
+      ---
+      duration_ms: 67.090118
+      type: 'test'
+      ...
+    # Subtest: is read again once someone else switches it on
+    not ok 5 - is read again once someone else switches it on
+      ---
+      duration_ms: 83.206379
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:219:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        The input was expected to not match the regular expression /Key revoked|Off since/. Input:
+        
+        "Agent Gauge Service account · acts for nobody Service account, acts for nobody Added by Ada Admin · Nov 2 Added by Ada Admin, Nov 2 Key revoked Sections Roles No company-level role Change QX1 Quarry Yard Planner Proposals only Change Read-only Stops every write and every new proposal. Grants are paused and come back when you switch this off. Proposals already waiting stay for a person to decide. Direct-write grants at Quarry Yard A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role. Paused while Gauge is read-only. Create, assign and schedule work orders Paused Edit a work order’s title, work type, sub-type, description and estimate Paused Override a work order’s priority with a reason Paused Add and edit assets and locations Paused Triage requests and pick their urgency Paused 26 more a Planner can do · not yet for agents 26 more a Planner can do, not yet for agents Move an asset, change its state Agents can’t do this yet Not yet for agents Flag equipment that is not in Hum Agents can’t do this yet Not yet for agents Add an asset from a flag, or dismiss a flag Agents can’t do this yet Not yet for agents Score criticality Agents can’t do this yet Not yet for agents Add and edit parts, storerooms, bins, placements and stock targets Agents can’t do this yet Not yet for agents Record bin counts Agents can’t do this yet Not yet for agents Add or remove parts on an asset's spare parts list Agents can’t do this yet Not yet for agents Add and edit vendors and part vendor links Agents can’t do this yet Not yet for agents Reserve parts for a work order Agents can’t do this yet Not yet for agents Move a part reservation to another work order Agents can’t do this yet Not yet for agents Settle a conflict on their own edit Agents can’t do this yet Not yet for agents Add, replace and archive documents and work instructions Agents can’t do this yet Not yet for agents Mark a document “Needs update” Agents can’t do this yet Not yet for agents Invite a contractor guest Agents can’t do this yet Not yet for agents Lock or unlock the week, with a reason to unlock Agents can’t do this yet Not yet for agents Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors Agents can’t do this yet Not yet for agents Set up crews, shifts and rotations Agents can’t do this yet Not yet for agents Move a work order back one status, or cancel it, with a reason Agents can’t do this yet Not yet for agents Send a request from the app Agents can’t do this yet Not yet for agents Build checklists and save checklist templates Agents can’t do this yet Not yet for agents Confirm a close-out for a technician who cannot Agents can’t do this yet Not yet for agents Add an other cost to a work order Agents can’t do this yet Not yet for agents Record a meter reading Agents can’t do this yet Not yet for agents Confirm a flagged reading, record a meter rollover or replacement, void a reading Agents can’t do this yet Not yet for agents Build, change and switch PMs and routes on or off; approve an AI-drafted PM Agents can’t do this yet Not yet for agents Skip a PM cycle, with a reason Agents can’t do this yet Not yet for agents Never granted No agent or integration can be given these. Approve a safety procedure A person always does this Can’t be granted Comment on a record and mention people A person always does this Can’t be granted Post a message to a requester on their request A person always does this Can’t be granted Choose which readiness checks a work order needs A person always does this Can’t be granted Mark the machine available or tools or contractor booked check met or not met A person always does this Can’t be granted Mark the permit or lockout check met or not met A person always does this Can’t be granted Mark the parts kitted check met or not met A person always does this Can’t be granted Approve a document A person always does this Can’t be granted Key Key revoked Ada Admin · Dec 24 · its calls are refused. Ada Admin, Dec 24, its calls are refused. Issue new key"
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual: "Agent Gauge Service account · acts for nobody Service account, acts for nobody Added by Ada Admin · Nov 2 Added by Ada Admin, Nov 2 Key revoked Sections Roles No company-level role Change QX1 Quarry Yard Planner Proposals only Change Read-only Stops every write and every new proposal. Grants are paused and come back when you switch this off. Proposals already waiting stay for a person to decide. Direct-write grants at Quarry Yard A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role. Paused while Gauge is read-only. Create, assign and schedule work orders Paused Edit a work order’s title, work type, sub-type, description and estimate Paused Override a work order’s priority with a reason Paused Add and edit assets and locations Paused Triage requests and pick their urgency Paused 26 more a Planner can do · not yet for agents 26 more a Planner can do, not yet for agents Move an asset, change its state Agents can’t do this yet Not yet for agents Flag equipment that is not in Hum Agents can’t do this yet Not yet for agents Add an asset from a flag, or dismiss a flag Agents can’t do this yet Not yet for agents Score criticality Agents can’t do this yet Not yet for agents Add and edit parts, storerooms, bins, placements and stock targets Agents can’t do this yet Not yet for agents Record bin counts Agents can’t do this yet Not yet for agents Add or remove parts on an asset's spare parts list Agents can’t do this yet Not yet for agents Add and edit vendors and part vendor links Agents can’t do this yet Not yet for agents Reserve parts for a work order Agents can’t do this yet Not yet for agents Move a part reservation to another work order Agents can’t do this yet Not yet for agents Settle a conflict on their own edit Agents can’t do this yet Not yet for agents Add, replace and archive documents and work instructions Agents can’t do this yet Not yet for agents Mark a document “Needs update” Agents can’t do this yet Not yet for agents Invite a contractor guest Agents can’t do this yet Not yet for agents Lock or unlock the week, with a reason to unlock Agents can’t do this yet Not yet for agents Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors Agents can’t do this yet Not yet for agents Set up crews, shifts and rotations Agents can’t do this yet Not yet for agents Move a work order back one status, or cancel it, with a reason Agents can’t do this yet Not yet for agents Send a request from the app Agents can’t do this yet Not yet for agents Build checklists and save checklist templates Agents can’t do this yet Not yet for agents Confirm a close-out for a technician who cannot Agents can’t do this yet Not yet for agents Add an other cost to a work order Agents can’t do this yet Not yet for agents Record a meter reading Agents can’t do this yet Not yet for agents Confirm a flagged reading, record a meter rollover or replacement, void a reading Agents can’t do this yet Not yet for agents Build, change and switch PMs and routes on or off; approve an AI-drafted PM Agents can’t do this yet Not yet for agents Skip a PM cycle, with a reason Agents can’t do this yet Not yet for agents Never granted No agent or integration can be given these. Approve a safety procedure A person always does this Can’t be granted Comment on a record and mention people A person always does this Can’t be granted Post a message to a requester on their request A person always does this Can’t be granted Choose which readiness checks a work order needs A person always does this Can’t be granted Mark the machine available or tools or contractor booked check met or not met A person always does this Can’t be granted Mark the permit or lockout check met or not met A person always does this Can’t be granted Mark the parts kitted check met or not met A person always does this Can’t be granted Approve a document A person always does this Can’t be granted Key Key revoked Ada Admin · Dec 24 · its calls are refused. Ada Admin, Dec 24, its calls are refused. Issue new key"
+      operator: 'doesNotMatch'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:229:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: reads as today without an answer about the restore
+    ok 6 - reads as today without an answer about the restore
+      ---
+      duration_ms: 42.393448
+      type: 'test'
+      ...
+    1..6
+not ok 1 - an agent the restore switched off
+  ---
+  duration_ms: 371.125275
+  type: 'suite'
+  location: '/home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:183:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: a person whose link or password the restore dropped
+    # Subtest: reads Invited, then that the link is off, with a new one to make
+    ok 1 - reads Invited, then that the link is off, with a new one to make
+      ---
+      duration_ms: 9.191782
+      type: 'test'
+      ...
+    # Subtest: keeps the new link on screen once it is settled
+    ok 2 - keeps the new link on screen once it is settled
+      ---
+      duration_ms: 7.647133
+      type: 'test'
+      ...
+    # Subtest: reads that there is no password, with the reset link as it was
+    ok 3 - reads that there is no password, with the reset link as it was
+      ---
+      duration_ms: 6.682497
+      type: 'test'
+      ...
+    # Subtest: isn't settled by a reset link
+    ok 4 - isn't settled by a reset link
+      ---
+      duration_ms: 43.492378
+      type: 'test'
+      ...
+    # Subtest: is read again once they set a password somewhere else
+    not ok 5 - is read again once they set a password somewhere else
+      ---
+      duration_ms: 49.139307
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:356:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        The input was expected to not match the regular expression /Invited|invite link|No password/. Input:
+        
+        'IM Ines Mbeki ines@example.test Invited Sections Ines’s invite link works until Dec 27 Ines hasn’t set a password yet. Copy a new link if the first one is lost, and send it to Ines yourself. The old link stops working. Copy new invite link The new link works once, for 7 days. Company-level role Applies at every site No company-level role Change Roles by site Ines gets these after setting a password Sign-in and access End access Ines can’t join with any link. The record and history stay. End access'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual: 'IM Ines Mbeki ines@example.test Invited Sections Ines’s invite link works until Dec 27 Ines hasn’t set a password yet. Copy a new link if the first one is lost, and send it to Ines yourself. The old link stops working. Copy new invite link The new link works once, for 7 days. Company-level role Applies at every site No company-level role Change Roles by site Ines gets these after setting a password Sign-in and access End access Ines can’t join with any link. The record and history stay. End access'
+      operator: 'doesNotMatch'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:373:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: reads as today without an answer about the restore
+    ok 6 - reads as today without an answer about the restore
+      ---
+      duration_ms: 4.278749
+      type: 'test'
+      ...
+    1..6
+not ok 2 - a person whose link or password the restore dropped
+  ---
+  duration_ms: 121.268158
+  type: 'suite'
+  location: '/home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:312:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: opening People & roles from the list after a restore
+    # Subtest: lands on agents, filtered, with the first one open
+    ok 1 - lands on agents, filtered, with the first one open
+      ---
+      duration_ms: 33.728503
+      type: 'test'
+      ...
+    # Subtest: lands on invitations, filtered, with the first one open
+    ok 2 - lands on invitations, filtered, with the first one open
+      ---
+      duration_ms: 17.549962
+      type: 'test'
+      ...
+    # Subtest: lands on passwords, filtered, with the first one open
+    ok 3 - lands on passwords, filtered, with the first one open
+      ---
+      duration_ms: 13.56488
+      type: 'test'
+      ...
+    # Subtest: waits for the answer about this site, then filters
+    ok 4 - waits for the answer about this site, then filters
+      ---
+      duration_ms: 13.564191
+      type: 'test'
+      ...
+    # Subtest: shows the ordinary list where this site has none
+    ok 5 - shows the ordinary list where this site has none
+      ---
+      duration_ms: 12.899336
+      type: 'test'
+      ...
+    # Subtest: leaves someone who has started to look around where they are
+    ok 6 - leaves someone who has started to look around where they are
+      ---
+      duration_ms: 14.703376
+      type: 'test'
+      ...
+    # Subtest: takes a settled one out of the list, and leaves it open
+    ok 7 - takes a settled one out of the list, and leaves it open
+      ---
+      duration_ms: 13.327615
+      type: 'test'
+      ...
+    # Subtest: reads the list again when one was settled somewhere else
+    not ok 8 - reads the list again when one was settled somewhere else
+      ---
+      duration_ms: 13.534519
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:519:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        1 !== 2
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 2
+      actual: 1
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:538:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: drops the filter with every marker once Hum says no
+    ok 9 - drops the filter with every marker once Hum says no
+      ---
+      duration_ms: 15.489365
+      type: 'test'
+      ...
+    # Subtest: marks each row with what it lost
+    ok 10 - marks each row with what it lost
+      ---
+      duration_ms: 20.019488
+      type: 'test'
+      ...
+    1..10
+not ok 3 - opening People & roles from the list after a restore
+  ---
+  duration_ms: 169.221074
+  type: 'suite'
+  location: '/home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:456:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: a first check of the restore that fails (A)
+    # Subtest: leaves the export page to use, and says what wasn't checked
+    ok 1 - leaves the export page to use, and says what wasn't checked
+      ---
+      duration_ms: 2.955511
+      type: 'test'
+      ...
+    # Subtest: says nothing once Hum has answered
+    ok 2 - says nothing once Hum has answered
+      ---
+      duration_ms: 1.369431
+      type: 'test'
+      ...
+    1..2
+ok 4 - a first check of the restore that fails (A)
+  ---
+  duration_ms: 4.5272
+  type: 'suite'
+  ...
+# Subtest: opening AI from the list after a restore
+    # Subtest: opens provider setup with what the restore kept
+    ok 1 - opens provider setup with what the restore kept
+      ---
+      duration_ms: 3.325928
+      type: 'test'
+      ...
+    # Subtest: opens the settings as they are where this site has none
+    ok 2 - opens the settings as they are where this site has none
+      ---
+      duration_ms: 1.985539
+      type: 'test'
+      ...
+    1..2
+ok 5 - opening AI from the list after a restore
+  ---
+  duration_ms: 5.491577
+  type: 'suite'
+  ...
+1..5
+# tests 26
+# suites 5
+# pass 23
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5780.103665
+exit code 1

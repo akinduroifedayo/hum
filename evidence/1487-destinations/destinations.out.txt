@@ -1,0 +1,125 @@
+$ node destinations.mjs
+product e88eaa3342b02d72836b0b011a2e514f910f4adf, server dcc36be36231c75cf06256f40f445ab1fcd02b43
+PASS REAL 1 the overview before: [["Agents and integrations, 5","Invitations, 2","Mail, 2 sites","Passwords for everyone else, 2","AI"],["Full export 5 to finish"]]
+PASS REAL 1 Open lands on the ones still off: ["Gauge · Service account · acts for nobody · Planner · Off since the restore on 26 Dec","Vibration and lubrication condition monitoring for the north kiln · Service account · acts for nobody · Planner · Off since the restore on 26 Dec","Watcher · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"]
+PASS REAL 1 focus after Open: "BUTTON Gauge · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"
+PASS REAL 6 Open lands in provider setup: mode, provider, no key: [true,true,""]
+PASS REAL requests reads to open it: 1
+PASS REAL 2 Open lands on these: ["Ines Mbeki · Technician · Link off since the restore on 26 Dec","Wilhelmina-Alexandrina Featherstonehaugh-Cholmondeley van der Bergh · Technician · Link off since the restore on 26 Dec"]
+PASS REAL 2 the row reads: ["IM","Ines Mbeki","Technician","Link off since the restore on 26 Dec","Invited"]
+PASS REAL 2 the sheet reads: true
+PASS REAL requests reads to open it: 1
+PASS REAL 5 Open lands on every field but the password: {"Host":"mail.example.test","Port":"587","Username":"mill","Password":"","From name":"Tinmill maintenance","From address":"mill@example.test"}
+PASS REAL 5 focus after Open: "H1 Mail service"
+PASS REAL 4 the agents' Access filter offers: ["All","Off since the restore"]
+PASS REAL 1 its sheet: {"marker":true,"switchOn":true,"issueNew":false,"readsAsReadOnly":false}
+PASS REAL requests reads of the site's list to open it: 1
+PASS REAL 5 the status line: true
+PASS REAL 5 prefilled fields are nobody's edit: no unsaved bar yet: 0
+PASS REAL 5 Save: shut and why, then open once a password is typed: [true,true,true]
+PASS REAL requests reads to open it: 1
+PASS REAL 4 settled: it left the filter, its sheet stays: [["Vibration and lubrication condition monitoring for the north kiln · Service account · acts for nobody · Planner · Off since the restore on 26 Dec","Watcher · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"],"Gauge"]
+PASS REAL 1 settled: the once-only key still shows, the marker is gone: [true,false]
+PASS REAL 6 it can't be saved without a key: "AI provider setup"
+PASS REAL 6 Cancel closes the form as today: Off chosen, focus kept on the page: [true,true]
+PASS REAL 6 the overview behind it says Off, with no new words: [false,true,false]
+PASS REAL 2 a real link was copied: true
+PASS REAL 4 settled: it left the filter, sheet and link stay: [["Wilhelmina-Alexandrina Featherstonehaugh-Cholmondeley van der Bergh · Technician · Link off since the restore on 26 Dec"],"Ines Mbeki",true]
+PASS REAL requests reads after settling it: 2
+PASS REAL 2 focus after Make new link: "BUTTON Copy invite link"
+PASS REAL 5 saved: on, with the same settings: ["mail.example.test",false]
+PASS REAL requests reads after the save: 2
+PASS REAL requests reads after a save that settles one: 2
+PASS REAL 1 the key is still there after that read: true
+PASS REAL 1 the key is in view, with focus on its Copy: [true,"BUTTON Copy"]
+PASS REAL 1 an agent someone made read-only before the restore still says so: true
+PASS REAL 5 the overview after: "Mail"
+PASS REAL 4 the chosen filter stays offered while empty: true
+PASS REAL 4 cleared: it is offered no more: ["No password since the restore"]
+PASS REAL requests reads after AI is saved switched on: 1
+PASS REAL 1 the overview after: "Agents and integrations, 4"
+PASS REAL 6 sites left in the overview after (2 before): 1
+PASS REAL 2 the overview and badge after both: [["Agents and integrations, 5","Mail, 2 sites","Passwords for everyone else, 2","AI"],["Full export 4 to finish"]]
+PASS REAL 2 page errors: []
+PASS REAL (answer held back) 5 a late answer leaves the typed field alone and fills the rest: {"Host":"typed.example.test","Port":"587","Username":"home","Password":"","From name":"Home Plant","From address":"mill@example.test"}
+PASS REAL (answer held back) 5 and takes no focus: "Home Plant"
+PASS REAL 5 page errors: []
+PASS REAL 4 People has its own options, and no agent one: ["Link off since the restore","No password since the restore"]
+PASS REAL 1 page errors: []
+PASS REAL 6 a provider no longer offered: nothing chosen, the page works: [false,true,false]
+PASS REAL 6 page errors: []
+PASS REAL 3 Open lands on these: ["Ivo West · Admin · No password since the restore","Rex Lund · Technician · No password since the restore"]
+PASS REAL limit Open Invitations, 2 where the site has none: everyone, unfiltered: [false,"Filter"]
+PASS REAL roles a site Admin sees the markers: 4
+PASS REAL roles and no overview, badge or request for one: [0,[],1]
+PASS REAL 3 a reset link settles nothing: [2,true,false,1]
+PASS MOCKED A a 500: the export page can be used, with a note: ["Full export",true,1]
+PASS REAL roles a site Admin gets the mail settings filled in: {"Host":"mail.example.test","Port":"587","Username":"mill","Password":"","From name":"Tinmill maintenance","From address":"mill@example.test"}
+PASS REAL limit Open Passwords for everyone else, 2 where the site has none: everyone, unfiltered: [false,"Filter"]
+PASS REAL 3 the marker goes when they set a password; the sheet stays: [["Ivo West · Admin · No password since the restore"],"Rex Lund",false]
+PASS REAL requests reads when the tab returns: 2
+PASS REAL 3 the overview after: "Passwords for everyone else, 1"
+PASS REAL 3 page errors: []
+PASS REAL limit Open Mail where the site has none: the ordinary page: [{"Host":"","Port":"","Username":"","Password":"","From name":"","From address":""},false]
+PASS REAL limit Open AI where the site has none: the ordinary page: "AI settings"
+PASS REAL 7 the day is the open site's (Auckland): "Off since the restore on 27 Dec"
+PASS REAL 7 which is another day than Tinmill's: true
+PASS REAL roles a Technician sends neither request: []
+PASS MOCKED then REAL A the quiet retry brings the real list, and focus stays put: [1,true,5]
+PASS MOCKED then REAL A the export part goes once focus leaves it: "BUTTON Open AI"
+PASS MOCKED A page errors: []
+PASS MOCKED B 404 to Close: list and badge go: [["Full export 5 to finish"],false]
+PASS MOCKED B 404 to Close: at once: true
+PASS MOCKED B 401 to Close: list and badge go: [["Full export 5 to finish"],false]
+PASS MOCKED B 401 to Close: at once: true
+PASS MOCKED B 403 to Close: list and badge go: [["Full export 5 to finish"],false]
+PASS MOCKED B 403 to Close: at once: true
+PASS REAL (answers held back) races switching sites with a read held: empty, then only that site's: [{"Host":"","Port":"","Username":"","Password":"","From name":"","From address":""},{"Host":"home-mail.example.test","Port":"587","Username":"home","Password":"","From name":"Home Plant","From address":"mill@example.test"}]
+PASS REAL (answers held back) races every frame at Home Plant: Tinmill's settings seen: []
+PASS REAL races nothing about it in browser storage: false
+PASS REAL 7 page errors: []
+PASS MOCKED A a malformed answer: the export page can be used, with a note: ["Full export",true,1]
+PASS MOCKED then REAL A a malformed answer: Try again brings the real list, focus on its title: "H1 Example Foods Ltd is back"
+PASS MOCKED A page errors: []
+PASS REAL races Ada took the role away: 200
+PASS MOCKED A a lost connection: the export page can be used, with a note: ["Full export",true,1]
+PASS MOCKED then REAL A a lost connection: Try again brings the real list, focus on its title: "H1 Example Foods Ltd is back"
+PASS MOCKED A page errors: []
+PASS REAL (answer held back) races after role loss, the late answer shows nothing and asks nothing: [false,0]
+PASS MOCKED requests 404 on the site's list: screens as today, one read each: [false,{"Host":"","Port":"","Username":"","Password":"","From name":"","From address":""},2]
+PASS MOCKED B 500 on a later read keeps the last list: [5,["Full export 5 to finish"]]
+PASS MOCKED B 401 to a read: list and badge go: [["Full export 5 to finish"],false]
+PASS MOCKED B 404 to a read: list and badge go: [["Full export 5 to finish"],false]
+PASS MOCKED B 403 to a read: list and badge go: [["Full export 5 to finish"],false]
+PASS REAL (answer held back) races signed out, then another person: nothing held shows: [401,false,0]
+PASS REAL roles page errors: []
+PASS MOCKED B no connection on a later read keeps the last list: [5,["Full export 5 to finish"]]
+PASS REAL requests Mail service: reads in the 4 s after opening it: 1
+PASS MOCKED requests 500 on the site's list: screens as today, one read each: [false,{"Host":"","Port":"","Username":"","Password":"","From name":"","From address":""},2]
+PASS REAL sizes zoom-200 agents: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes 390 agents: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes zoom-200 agents: its sheet: [0,true]
+PASS REAL sizes 390 agents: its sheet: [0,true]
+PASS REAL requests AI settings: reads in the 4 s after opening it: 1
+PASS REAL sizes zoom-200 invitations: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes 390 invitations: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes zoom-200 invitations: its sheet: [0,true]
+PASS REAL sizes 390 invitations: its sheet: [0,true]
+PASS REAL sizes zoom-200 passwords: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS MOCKED requests 403 on the site's list: screens as today, one read each: [false,{"Host":"","Port":"","Username":"","Password":"","From name":"","From address":""},2]
+PASS REAL sizes zoom-200 passwords: its sheet: [0,true]
+PASS REAL sizes 390 passwords: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes 390 passwords: its sheet: [0,true]
+PASS REAL sizes zoom-200 mail: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes 390 mail: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes zoom-200 ai: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes zoom-200 page errors: []
+PASS MOCKED requests a site no restore touched is asked once: 1
+PASS REAL pictures before and after, same restored data: true
+PASS REAL sizes 390 ai: sideways scroll, marker text cut off, focus lost: [0,[],false]
+PASS REAL sizes 390 a long name's sheet: sideways scroll: 0
+PASS REAL sizes 390 page errors: []
+PASS REAL requests People: reads in the next 12 s (no polling): 0
+PASS REAL requests Agents tab, on the same page as People: further reads: 0
+121 passed, 0 failed
+exit code 0

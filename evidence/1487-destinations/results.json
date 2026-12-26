@@ -1,0 +1,1596 @@
+[
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "the overview before",
+  "pass": true,
+  "observed": [
+   [
+    "Agents and integrations, 5",
+    "Invitations, 2",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Full export 5 to finish"
+   ]
+  ],
+  "expected": [
+   [
+    "Agents and integrations, 5",
+    "Invitations, 2",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Full export 5 to finish"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "Open lands on the ones still off",
+  "pass": true,
+  "observed": [
+   "Gauge · Service account · acts for nobody · Planner · Off since the restore on 26 Dec",
+   "Vibration and lubrication condition monitoring for the north kiln · Service account · acts for nobody · Planner · Off since the restore on 26 Dec",
+   "Watcher · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"
+  ],
+  "expected": [
+   "Gauge · Service account · acts for nobody · Planner · Off since the restore on 26 Dec",
+   "Vibration and lubrication condition monitoring for the north kiln · Service account · acts for nobody · Planner · Off since the restore on 26 Dec",
+   "Watcher · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "focus after Open",
+  "pass": true,
+  "observed": "BUTTON Gauge · Service account · acts for nobody · Planner · Off since the restore on 26 Dec",
+  "expected": "BUTTON Gauge · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"
+ },
+ {
+  "level": "REAL",
+  "check": "6",
+  "what": "Open lands in provider setup: mode, provider, no key",
+  "pass": true,
+  "observed": [
+   true,
+   true,
+   ""
+  ],
+  "expected": [
+   true,
+   true,
+   ""
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads to open it",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "Open lands on these",
+  "pass": true,
+  "observed": [
+   "Ines Mbeki · Technician · Link off since the restore on 26 Dec",
+   "Wilhelmina-Alexandrina Featherstonehaugh-Cholmondeley van der Bergh · Technician · Link off since the restore on 26 Dec"
+  ],
+  "expected": [
+   "Ines Mbeki · Technician · Link off since the restore on 26 Dec",
+   "Wilhelmina-Alexandrina Featherstonehaugh-Cholmondeley van der Bergh · Technician · Link off since the restore on 26 Dec"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "the row reads",
+  "pass": true,
+  "observed": [
+   "IM",
+   "Ines Mbeki",
+   "Technician",
+   "Link off since the restore on 26 Dec",
+   "Invited"
+  ],
+  "expected": [
+   "IM",
+   "Ines Mbeki",
+   "Technician",
+   "Link off since the restore on 26 Dec",
+   "Invited"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "the sheet reads",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads to open it",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "Open lands on every field but the password",
+  "pass": true,
+  "observed": {
+   "Host": "mail.example.test",
+   "Port": "587",
+   "Username": "mill",
+   "Password": "",
+   "From name": "Tinmill maintenance",
+   "From address": "mill@example.test"
+  },
+  "expected": {
+   "Host": "mail.example.test",
+   "Port": "587",
+   "Username": "mill",
+   "Password": "",
+   "From name": "Tinmill maintenance",
+   "From address": "mill@example.test"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "focus after Open",
+  "pass": true,
+  "observed": "H1 Mail service",
+  "expected": "H1 Mail service"
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "the agents' Access filter offers",
+  "pass": true,
+  "observed": [
+   "All",
+   "Off since the restore"
+  ],
+  "expected": [
+   "All",
+   "Off since the restore"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "its sheet",
+  "pass": true,
+  "observed": {
+   "marker": true,
+   "switchOn": true,
+   "issueNew": false,
+   "readsAsReadOnly": false
+  },
+  "expected": {
+   "marker": true,
+   "switchOn": true,
+   "issueNew": false,
+   "readsAsReadOnly": false
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads of the site's list to open it",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "the status line",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "prefilled fields are nobody's edit: no unsaved bar yet",
+  "pass": true,
+  "observed": 0,
+  "expected": 0
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "Save: shut and why, then open once a password is typed",
+  "pass": true,
+  "observed": [
+   true,
+   true,
+   true
+  ],
+  "expected": [
+   true,
+   true,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads to open it",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "settled: it left the filter, its sheet stays",
+  "pass": true,
+  "observed": [
+   [
+    "Vibration and lubrication condition monitoring for the north kiln · Service account · acts for nobody · Planner · Off since the restore on 26 Dec",
+    "Watcher · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"
+   ],
+   "Gauge"
+  ],
+  "expected": [
+   [
+    "Vibration and lubrication condition monitoring for the north kiln · Service account · acts for nobody · Planner · Off since the restore on 26 Dec",
+    "Watcher · Service account · acts for nobody · Planner · Off since the restore on 26 Dec"
+   ],
+   "Gauge"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "settled: the once-only key still shows, the marker is gone",
+  "pass": true,
+  "observed": [
+   true,
+   false
+  ],
+  "expected": [
+   true,
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "6",
+  "what": "it can't be saved without a key",
+  "pass": true,
+  "observed": "AI provider setup",
+  "expected": "AI provider setup"
+ },
+ {
+  "level": "REAL",
+  "check": "6",
+  "what": "Cancel closes the form as today: Off chosen, focus kept on the page",
+  "pass": true,
+  "observed": [
+   true,
+   true
+  ],
+  "expected": [
+   true,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "6",
+  "what": "the overview behind it says Off, with no new words",
+  "pass": true,
+  "observed": [
+   false,
+   true,
+   false
+  ],
+  "expected": [
+   false,
+   true,
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "a real link was copied",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "settled: it left the filter, sheet and link stay",
+  "pass": true,
+  "observed": [
+   [
+    "Wilhelmina-Alexandrina Featherstonehaugh-Cholmondeley van der Bergh · Technician · Link off since the restore on 26 Dec"
+   ],
+   "Ines Mbeki",
+   true
+  ],
+  "expected": [
+   [
+    "Wilhelmina-Alexandrina Featherstonehaugh-Cholmondeley van der Bergh · Technician · Link off since the restore on 26 Dec"
+   ],
+   "Ines Mbeki",
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads after settling it",
+  "pass": true,
+  "observed": 2,
+  "expected": 2
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "focus after Make new link",
+  "pass": true,
+  "observed": "BUTTON Copy invite link",
+  "expected": "BUTTON Copy invite link"
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "saved: on, with the same settings",
+  "pass": true,
+  "observed": [
+   "mail.example.test",
+   false
+  ],
+  "expected": [
+   "mail.example.test",
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads after the save",
+  "pass": true,
+  "observed": 2,
+  "expected": 2
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads after a save that settles one",
+  "pass": true,
+  "observed": 2,
+  "expected": 2
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "the key is still there after that read",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "the key is in view, with focus on its Copy",
+  "pass": true,
+  "observed": [
+   true,
+   "BUTTON Copy"
+  ],
+  "expected": [
+   true,
+   "BUTTON Copy"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "an agent someone made read-only before the restore still says so",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "the overview after",
+  "pass": true,
+  "observed": "Mail",
+  "expected": "Mail"
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "the chosen filter stays offered while empty",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "cleared: it is offered no more",
+  "pass": true,
+  "observed": [
+   "No password since the restore"
+  ],
+  "expected": [
+   "No password since the restore"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads after AI is saved switched on",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "the overview after",
+  "pass": true,
+  "observed": "Agents and integrations, 4",
+  "expected": "Agents and integrations, 4"
+ },
+ {
+  "level": "REAL",
+  "check": "6",
+  "what": "sites left in the overview after (2 before)",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "the overview and badge after both",
+  "pass": true,
+  "observed": [
+   [
+    "Agents and integrations, 5",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Full export 4 to finish"
+   ]
+  ],
+  "expected": [
+   [
+    "Agents and integrations, 5",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Full export 4 to finish"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "5",
+  "what": "a late answer leaves the typed field alone and fills the rest",
+  "pass": true,
+  "observed": {
+   "Host": "typed.example.test",
+   "Port": "587",
+   "Username": "home",
+   "Password": "",
+   "From name": "Home Plant",
+   "From address": "mill@example.test"
+  },
+  "expected": {
+   "Host": "typed.example.test",
+   "Port": "587",
+   "Username": "home",
+   "Password": "",
+   "From name": "Home Plant",
+   "From address": "mill@example.test"
+  }
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "5",
+  "what": "and takes no focus",
+  "pass": true,
+  "observed": "Home Plant",
+  "expected": "Home Plant"
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "People has its own options, and no agent one",
+  "pass": true,
+  "observed": [
+   "Link off since the restore",
+   "No password since the restore"
+  ],
+  "expected": [
+   "Link off since the restore",
+   "No password since the restore"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "6",
+  "what": "a provider no longer offered: nothing chosen, the page works",
+  "pass": true,
+  "observed": [
+   false,
+   true,
+   false
+  ],
+  "expected": [
+   false,
+   true,
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "6",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "Open lands on these",
+  "pass": true,
+  "observed": [
+   "Ivo West · Admin · No password since the restore",
+   "Rex Lund · Technician · No password since the restore"
+  ],
+  "expected": [
+   "Ivo West · Admin · No password since the restore",
+   "Rex Lund · Technician · No password since the restore"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "limit",
+  "what": "Open Invitations, 2 where the site has none: everyone, unfiltered",
+  "pass": true,
+  "observed": [
+   false,
+   "Filter"
+  ],
+  "expected": [
+   false,
+   "Filter"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "a site Admin sees the markers",
+  "pass": true,
+  "observed": 4,
+  "expected": 4
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "and no overview, badge or request for one",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   1
+  ],
+  "expected": [
+   0,
+   [],
+   1
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "a reset link settles nothing",
+  "pass": true,
+  "observed": [
+   2,
+   true,
+   false,
+   1
+  ],
+  "expected": [
+   2,
+   true,
+   false,
+   1
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "A",
+  "what": "a 500: the export page can be used, with a note",
+  "pass": true,
+  "observed": [
+   "Full export",
+   true,
+   1
+  ],
+  "expected": [
+   "Full export",
+   true,
+   1
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "a site Admin gets the mail settings filled in",
+  "pass": true,
+  "observed": {
+   "Host": "mail.example.test",
+   "Port": "587",
+   "Username": "mill",
+   "Password": "",
+   "From name": "Tinmill maintenance",
+   "From address": "mill@example.test"
+  },
+  "expected": {
+   "Host": "mail.example.test",
+   "Port": "587",
+   "Username": "mill",
+   "Password": "",
+   "From name": "Tinmill maintenance",
+   "From address": "mill@example.test"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "limit",
+  "what": "Open Passwords for everyone else, 2 where the site has none: everyone, unfiltered",
+  "pass": true,
+  "observed": [
+   false,
+   "Filter"
+  ],
+  "expected": [
+   false,
+   "Filter"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "the marker goes when they set a password; the sheet stays",
+  "pass": true,
+  "observed": [
+   [
+    "Ivo West · Admin · No password since the restore"
+   ],
+   "Rex Lund",
+   false
+  ],
+  "expected": [
+   [
+    "Ivo West · Admin · No password since the restore"
+   ],
+   "Rex Lund",
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads when the tab returns",
+  "pass": true,
+  "observed": 2,
+  "expected": 2
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "the overview after",
+  "pass": true,
+  "observed": "Passwords for everyone else, 1",
+  "expected": "Passwords for everyone else, 1"
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "limit",
+  "what": "Open Mail where the site has none: the ordinary page",
+  "pass": true,
+  "observed": [
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   false
+  ],
+  "expected": [
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "limit",
+  "what": "Open AI where the site has none: the ordinary page",
+  "pass": true,
+  "observed": "AI settings",
+  "expected": "AI settings"
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "the day is the open site's (Auckland)",
+  "pass": true,
+  "observed": "Off since the restore on 27 Dec",
+  "expected": "Off since the restore on 27 Dec"
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "which is another day than Tinmill's",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "a Technician sends neither request",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "MOCKED then REAL",
+  "check": "A",
+  "what": "the quiet retry brings the real list, and focus stays put",
+  "pass": true,
+  "observed": [
+   1,
+   true,
+   5
+  ],
+  "expected": [
+   1,
+   true,
+   5
+  ]
+ },
+ {
+  "level": "MOCKED then REAL",
+  "check": "A",
+  "what": "the export part goes once focus leaves it",
+  "pass": true,
+  "observed": "BUTTON Open AI",
+  "expected": "BUTTON Open AI"
+ },
+ {
+  "level": "MOCKED",
+  "check": "A",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "404 to Close: list and badge go",
+  "pass": true,
+  "observed": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ],
+  "expected": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "404 to Close: at once",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "401 to Close: list and badge go",
+  "pass": true,
+  "observed": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ],
+  "expected": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "401 to Close: at once",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "403 to Close: list and badge go",
+  "pass": true,
+  "observed": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ],
+  "expected": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "403 to Close: at once",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL (answers held back)",
+  "check": "races",
+  "what": "switching sites with a read held: empty, then only that site's",
+  "pass": true,
+  "observed": [
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   {
+    "Host": "home-mail.example.test",
+    "Port": "587",
+    "Username": "home",
+    "Password": "",
+    "From name": "Home Plant",
+    "From address": "mill@example.test"
+   }
+  ],
+  "expected": [
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   {
+    "Host": "home-mail.example.test",
+    "Port": "587",
+    "Username": "home",
+    "Password": "",
+    "From name": "Home Plant",
+    "From address": "mill@example.test"
+   }
+  ]
+ },
+ {
+  "level": "REAL (answers held back)",
+  "check": "races",
+  "what": "every frame at Home Plant: Tinmill's settings seen",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "races",
+  "what": "nothing about it in browser storage",
+  "pass": true,
+  "observed": false,
+  "expected": false
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "MOCKED",
+  "check": "A",
+  "what": "a malformed answer: the export page can be used, with a note",
+  "pass": true,
+  "observed": [
+   "Full export",
+   true,
+   1
+  ],
+  "expected": [
+   "Full export",
+   true,
+   1
+  ]
+ },
+ {
+  "level": "MOCKED then REAL",
+  "check": "A",
+  "what": "a malformed answer: Try again brings the real list, focus on its title",
+  "pass": true,
+  "observed": "H1 Example Foods Ltd is back",
+  "expected": "H1 Example Foods Ltd is back"
+ },
+ {
+  "level": "MOCKED",
+  "check": "A",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "races",
+  "what": "Ada took the role away",
+  "pass": true,
+  "observed": 200,
+  "expected": 200
+ },
+ {
+  "level": "MOCKED",
+  "check": "A",
+  "what": "a lost connection: the export page can be used, with a note",
+  "pass": true,
+  "observed": [
+   "Full export",
+   true,
+   1
+  ],
+  "expected": [
+   "Full export",
+   true,
+   1
+  ]
+ },
+ {
+  "level": "MOCKED then REAL",
+  "check": "A",
+  "what": "a lost connection: Try again brings the real list, focus on its title",
+  "pass": true,
+  "observed": "H1 Example Foods Ltd is back",
+  "expected": "H1 Example Foods Ltd is back"
+ },
+ {
+  "level": "MOCKED",
+  "check": "A",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "races",
+  "what": "after role loss, the late answer shows nothing and asks nothing",
+  "pass": true,
+  "observed": [
+   false,
+   0
+  ],
+  "expected": [
+   false,
+   0
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "requests",
+  "what": "404 on the site's list: screens as today, one read each",
+  "pass": true,
+  "observed": [
+   false,
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   2
+  ],
+  "expected": [
+   false,
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   2
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "500 on a later read keeps the last list",
+  "pass": true,
+  "observed": [
+   5,
+   [
+    "Full export 5 to finish"
+   ]
+  ],
+  "expected": [
+   5,
+   [
+    "Full export 5 to finish"
+   ]
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "401 to a read: list and badge go",
+  "pass": true,
+  "observed": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ],
+  "expected": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "404 to a read: list and badge go",
+  "pass": true,
+  "observed": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ],
+  "expected": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "403 to a read: list and badge go",
+  "pass": true,
+  "observed": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ],
+  "expected": [
+   [
+    "Full export 5 to finish"
+   ],
+   false
+  ]
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "races",
+  "what": "signed out, then another person: nothing held shows",
+  "pass": true,
+  "observed": [
+   401,
+   false,
+   0
+  ],
+  "expected": [
+   401,
+   false,
+   0
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "MOCKED",
+  "check": "B",
+  "what": "no connection on a later read keeps the last list",
+  "pass": true,
+  "observed": [
+   5,
+   [
+    "Full export 5 to finish"
+   ]
+  ],
+  "expected": [
+   5,
+   [
+    "Full export 5 to finish"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "Mail service: reads in the 4 s after opening it",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "MOCKED",
+  "check": "requests",
+  "what": "500 on the site's list: screens as today, one read each",
+  "pass": true,
+  "observed": [
+   false,
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   2
+  ],
+  "expected": [
+   false,
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   2
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 agents: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 agents: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 agents: its sheet",
+  "pass": true,
+  "observed": [
+   0,
+   true
+  ],
+  "expected": [
+   0,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 agents: its sheet",
+  "pass": true,
+  "observed": [
+   0,
+   true
+  ],
+  "expected": [
+   0,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "AI settings: reads in the 4 s after opening it",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 invitations: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 invitations: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 invitations: its sheet",
+  "pass": true,
+  "observed": [
+   0,
+   true
+  ],
+  "expected": [
+   0,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 invitations: its sheet",
+  "pass": true,
+  "observed": [
+   0,
+   true
+  ],
+  "expected": [
+   0,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 passwords: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "requests",
+  "what": "403 on the site's list: screens as today, one read each",
+  "pass": true,
+  "observed": [
+   false,
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   2
+  ],
+  "expected": [
+   false,
+   {
+    "Host": "",
+    "Port": "",
+    "Username": "",
+    "Password": "",
+    "From name": "",
+    "From address": ""
+   },
+   2
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 passwords: its sheet",
+  "pass": true,
+  "observed": [
+   0,
+   true
+  ],
+  "expected": [
+   0,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 passwords: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 passwords: its sheet",
+  "pass": true,
+  "observed": [
+   0,
+   true
+  ],
+  "expected": [
+   0,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 mail: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 mail: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 ai: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200 page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "MOCKED",
+  "check": "requests",
+  "what": "a site no restore touched is asked once",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "pictures",
+  "what": "before and after, same restored data",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 ai: sideways scroll, marker text cut off, focus lost",
+  "pass": true,
+  "observed": [
+   0,
+   [],
+   false
+  ],
+  "expected": [
+   0,
+   [],
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 a long name's sheet: sideways scroll",
+  "pass": true,
+  "observed": 0,
+  "expected": 0
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390 page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "People: reads in the next 12 s (no polling)",
+  "pass": true,
+  "observed": 0,
+  "expected": 0
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "Agents tab, on the same page as People: further reads",
+  "pass": true,
+  "observed": 0,
+  "expected": 0
+ }
+]
