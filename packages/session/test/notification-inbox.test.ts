@@ -7,6 +7,7 @@ import {
   type InboxTransport,
   NOTIFICATION_READ_BATCH,
   type NotificationFilter,
+  notificationWhat,
   parseNotification,
   parseNotificationPage,
   parseSavedNotifications,
@@ -221,6 +222,24 @@ describe("reading Hum's answers", () => {
       }),
     );
     assert.deepEqual(summary.what.params, { count: 4 });
+  });
+
+  it("reads what started an automation rule, and its name (#1494)", () => {
+    const notice = wire({
+      id: "n2",
+      kind: "automation_rule_notice",
+      what: {
+        kind: "automation_rule_notice",
+        key: "session.notifications.what.byAutomationRule",
+        params: { rule: "Breakdowns", started_by: "pm_changed", rule_id: "x" },
+      },
+    });
+    const { params } = parseNotification(notice).what;
+    assert.deepEqual(params, { rule: "Breakdowns", started_by: "pm_changed" });
+    assert.equal(
+      notificationWhat("automation_rule_notice", params),
+      "PM changed · rule “Breakdowns”",
+    );
   });
 
   it("reads Waiting for you, null hiding a row", () => {

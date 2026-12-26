@@ -122,7 +122,7 @@ export function groupByDay(
 /**
  * The kind icon (DESIGN.md row: `person` assigned, `downtime` on-the-spot
  * Breakdown or Safety, `alert` Priority 1, `hold` and the other status and
- * reason icons, `approval`, `requested` flags).
+ * reason icons, `approval`, `requested` flags, `rule` automation).
  */
 export function kindIcon(
   kind: NotificationKind,
@@ -161,6 +161,8 @@ export function kindIcon(
       return "today";
     case "pm_work_orders_summary":
       return "pm-schedule";
+    case "automation_rule_notice":
+      return "source-automation";
     default:
       // Queue kinds never reach the feed (rule 4).
       return "info";
@@ -190,11 +192,12 @@ export function rowText(
     title: row.title ?? row.code ?? "",
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     grouped,
-    // Due work and the PM summary come from Hum: `Hum · 06:00`.
+    // Due work, the PM summary and a rule's notice come from Hum: `Hum · 06:00`.
     who:
       whoText(row.actor) ??
       (row.what.kind === "work_due" ||
-      row.what.kind === "pm_work_orders_summary"
+      row.what.kind === "pm_work_orders_summary" ||
+      row.what.kind === "automation_rule_notice"
         ? words.hum
         : null),
     when: whenText(row.at, now, timeZone),
@@ -267,6 +270,8 @@ export type RecordTarget =
   | { kind: "work_order"; id: string }
   | { kind: "document"; id: string }
   | { kind: "asset"; id: string }
+  | { kind: "location"; id: string }
+  | { kind: "pm"; id: string }
   /** The flag itself; its list when the flag can't be found. */
   | { kind: "equipment_flag"; id: string; list: "handle" | "yours" }
   /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
@@ -306,7 +311,7 @@ const RECORD_TARGETS: {
   work_order: (row) => ({ kind: "work_order", id: row.record_id }),
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
-  location: () => ({ kind: "notifications" }),
+  location: (row) => ({ kind: "location", id: row.record_id }),
   // A flag raised waits in Flags to handle; my handled flag is in Your flags.
   equipment_flag: (row) => ({
     kind: "equipment_flag",
@@ -335,7 +340,7 @@ const RECORD_TARGETS: {
     commentId: row.comment_id ?? null,
   }),
   sync_conflict: () => ({ kind: "conflicts" }),
-  pm: () => ({ kind: "notifications" }),
+  pm: (row) => ({ kind: "pm", id: row.record_id }),
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
   site: () => ({ kind: "notifications" }),

@@ -1501,6 +1501,13 @@ export function Shell({
         setPage("assets");
         setPendingAsset({ siteId: site.id, id: target.id });
         return;
+      case "location":
+        setPage("assets");
+        assets.recheckPlace(target.id);
+        return;
+      case "pm":
+        openPm(target.id);
+        return;
       case "equipment_flag":
         openFlagById(target.id, target.list);
         return;

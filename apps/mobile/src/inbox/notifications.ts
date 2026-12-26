@@ -45,7 +45,8 @@ export type NotificationIcon =
   | "status-closed"
   | "clock"
   | "inbox"
-  | "source-agent";
+  | "source-agent"
+  | "source-automation";
 
 // ---------------------------------------------------------------------------
 // Waiting for you
@@ -278,6 +279,8 @@ export function kindIcon(
       return "today";
     case "pm_work_orders_summary":
       return "clock";
+    case "automation_rule_notice":
+      return "source-automation";
     default:
       return "inbox";
   }
@@ -467,11 +470,13 @@ export type RowTarget =
   /** The phone has no page for it by itself (a document). */
   | { kind: "none" };
 
-/** The records a phone opens by id: work orders, equipment flags and assets. */
+/** The records a phone opens by id. */
 export const OPENS_BY_ID: readonly string[] = [
   "work_order",
   "equipment_flag",
   "asset",
+  "location",
+  "pm",
 ];
 
 export function rowTarget(

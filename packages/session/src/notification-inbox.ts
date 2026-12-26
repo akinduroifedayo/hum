@@ -130,6 +130,8 @@ function params(v: unknown): NotificationWhatParams {
   if (v.due === "today" || v.due === "overdue") out.due = v.due;
   if (typeof v.more === "number") out.more = v.more;
   if (typeof v.count === "number") out.count = v.count;
+  if (typeof v.rule === "string") out.rule = v.rule;
+  if (isNotificationKind(v.started_by)) out.started_by = v.started_by;
   return out;
 }
 

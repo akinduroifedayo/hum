@@ -218,12 +218,14 @@ export async function crewMembers(
   db: Db,
   siteId: string,
   crewIds: readonly string[],
+  { archived = true }: { archived?: boolean } = {},
 ): Promise<string[]> {
   if (crewIds.length === 0) return [];
   const res = await db.query<{ member: string }>(
     `SELECT DISTINCT jsonb_array_elements_text(member_ids) AS member
-     FROM site_crew WHERE site_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
-    [siteId, crewIds],
+     FROM site_crew WHERE site_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
+       AND ($3 OR archived_at IS NULL)`,
+    [siteId, crewIds, archived],
   );
   return res.rows.map((r) => r.member);
 }

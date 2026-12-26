@@ -1996,6 +1996,14 @@ function Frame({
       setWorkOrderOpen({ kind: "page", id: record.id, fromInbox: true });
       return;
     }
+    if (record.table === "pm") {
+      if (pms)
+        setPmTrailIn({
+          siteId: site.id,
+          pms: [{ pmId: record.id, order: null, back: tabLabels.inbox }],
+        });
+      return;
+    }
     leave(() => {
       if (record.table === "asset") assets.openAsset(record.id);
       else assets.open(record.id);

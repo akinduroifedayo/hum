@@ -196,7 +196,7 @@ async function inboxOwner(
 async function whatOf(
   personId: string,
   item: ItemRow,
-  names: { crews: Map<string, string>; shifts: Map<string, string> },
+  names: Record<"crews" | "shifts" | "rules", Map<string, string>>,
 ): Promise<NotificationWhat | null> {
   if (!isNotificationKind(item.kind)) return null;
   const kind = item.kind;
@@ -217,6 +217,9 @@ async function whatOf(
   } else if (kind === "work_due") {
     params.due = p.due === "overdue" ? "overdue" : "today";
     if (typeof p.more === "number" && p.more > 0) params.more = p.more;
+  } else if (kind === "automation_rule_notice") {
+    params.rule = names.rules.get(String(p.rule_id)) ?? null;
+    params.started_by = isNotificationKind(p.started_by) ? p.started_by : null;
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
 }
@@ -271,6 +274,8 @@ async function load(
             CASE n.record_table
               WHEN 'work_order' THEN w.code
               WHEN 'asset' THEN ast.code
+              WHEN 'location' THEN loc.code
+              WHEN 'pm' THEN pm.code
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code'
               WHEN 'part_stock_alert' THEN stock_part.code
               WHEN 'purchase_order' THEN po.code
@@ -285,6 +290,8 @@ async function load(
               WHEN 'request' THEN coalesce(ra.name, rl.name)
               WHEN 'document' THEN d.title
               WHEN 'asset' THEN ast.name
+              WHEN 'location' THEN hum_location_name(loc, $10)
+              WHEN 'pm' THEN pm.title
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
               WHEN 'home_default' THEN hd.name
               WHEN 'part_stock_alert' THEN stock_part.name
@@ -331,6 +338,8 @@ async function load(
      LEFT JOIN asset ra ON ra.id = r.asset_id
      LEFT JOIN location rl ON rl.id = r.location_id
      LEFT JOIN asset ast ON n.record_table = 'asset' AND ast.id = n.record_id
+     LEFT JOIN location loc ON n.record_table = 'location' AND loc.id = n.record_id
+     LEFT JOIN pm ON n.record_table = 'pm' AND pm.id = n.record_id
      LEFT JOIN report_run ON n.record_table = 'report_run' AND report_run.id = n.record_id
      WHERE n.person_id = $1
        AND ($2::boolean IS FALSE OR n.read_at IS NULL)
@@ -360,6 +369,7 @@ async function load(
       legacyCursor,
       only,
       site,
+      t("session.records.unplacedAssets"),
     ],
   );
   const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
@@ -432,11 +442,14 @@ async function load(
         ).rows;
   const crewIds = new Set<string>();
   const shiftIds = new Set<string>();
+  const ruleIds = new Set<string>();
   for (const item of items) {
     if (typeof item.payload.crew_id === "string")
       crewIds.add(item.payload.crew_id);
     if (typeof item.payload.shift_id === "string")
       shiftIds.add(item.payload.shift_id);
+    if (typeof item.payload.rule_id === "string")
+      ruleIds.add(item.payload.rule_id);
   }
   const names = {
     crews: new Map(
@@ -452,6 +465,14 @@ async function load(
         await db.query<{ id: string; name: string }>(
           "SELECT id, name FROM site_shift WHERE id = ANY($1::uuid[])",
           [[...shiftIds]],
+        )
+      ).rows.map((r) => [r.id, r.name]),
+    ),
+    rules: new Map(
+      (
+        await db.query<{ id: string; name: string }>(
+          "SELECT id, name FROM automation_rule WHERE id = ANY($1::uuid[])",
+          [[...ruleIds]],
         )
       ).rows.map((r) => [r.id, r.name]),
     ),

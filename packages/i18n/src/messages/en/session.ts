@@ -2514,6 +2514,8 @@ export const session = {
   "session.notifications.what.locationChanged": "Location changed",
   "session.notifications.what.pmCreated": "PM created",
   "session.notifications.what.pmChanged": "PM changed",
+  "session.notifications.what.automationRule": "Automation rule",
+  "session.notifications.what.byAutomationRule": "{what} · rule “{rule}”",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":

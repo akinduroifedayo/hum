@@ -472,6 +472,8 @@ export const notificationCopy = {
     document: t("mobile.inbox.notifications.nounDocument"),
     request: t("mobile.inbox.notifications.nounRequest"),
     asset: t("mobile.inbox.notifications.nounAsset"),
+    location: t("mobile.inbox.notifications.nounLocation"),
+    pm: t("mobile.inbox.notifications.nounPm"),
   } as Readonly<Record<string, string>>,
   emptyMentions: t("mobile.inbox.notifications.emptyMentions"),
   noUnread: t("mobile.inbox.notifications.noUnread"),

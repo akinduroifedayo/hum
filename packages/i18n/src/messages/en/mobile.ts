@@ -4592,6 +4592,8 @@ export const mobile = {
   "mobile.inbox.notifications.nounDocument": "Document",
   "mobile.inbox.notifications.nounRequest": "Request",
   "mobile.inbox.notifications.nounAsset": "Asset",
+  "mobile.inbox.notifications.nounLocation": "Location",
+  "mobile.inbox.notifications.nounPm": "PM",
   "mobile.inbox.notifications.emptyMentions": "No mentions yet",
   "mobile.inbox.notifications.noUnread": "No unread notifications",
   "mobile.inbox.notifications.showAll": "Show all notifications",

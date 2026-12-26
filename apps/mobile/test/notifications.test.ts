@@ -321,6 +321,31 @@ describe("the feed", () => {
     );
   });
 
+  it("says what an automation rule's notice is about and opens its record (#1494)", () => {
+    const notice = row({
+      kind: "automation_rule_notice",
+      record_table: "location",
+      record_id: "l1",
+      code: "LOC-0001",
+      title: "Line 3",
+      what: {
+        kind: "automation_rule_notice",
+        key: "session.notifications.what.byAutomationRule",
+        params: { rule: "Line 3 changes", started_by: "location_changed" },
+      },
+      actor: null,
+    });
+    const text = rowText(notice, new Date(NOW), UTC);
+    assert.equal(text.icon, "source-automation");
+    assert.equal(text.what, "Location changed · rule “Line 3 changes”");
+    assert.equal(text.who, "Hum");
+    for (const record_table of ["location", "pm"])
+      assert.equal(
+        rowTarget({ ...notice, record_table }, () => true).kind,
+        "open",
+      );
+  });
+
   it("folds updates to one record into `N updates`, opened in place", () => {
     const grouped = row({
       update_count: 3,

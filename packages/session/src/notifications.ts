@@ -75,6 +75,12 @@ export type RecipientRule =
   /** The people a comment mentions: `payload.person_ids` and the members of `payload.crew_ids` at the site. */
   | { kind: "mentioned" }
   /**
+   * Whoever an automation rule names: `payload.person_ids`, people holding one
+   * of `payload.roles` at the site and the members of its crews in
+   * `payload.crew_ids`, but never `payload.skip_person_id`.
+   */
+  | { kind: "ruleNames" }
+  /**
    * The work's lead, `payload.lead_id`, while they still lead it and it is
    * not done (complete, closed or cancelled).
    */
@@ -718,6 +724,17 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "none" },
     what: "session.notifications.what.pmChanged",
   },
+  /**
+   * Rule 3: an automation rule's notify action (`payload.rule_id`), about the
+   * record of the event that started the rule (`payload.started_by`).
+   */
+  automation_rule_notice: {
+    record: ["work_order", "asset", "location", "pm"],
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "ruleNames" },
+    what: "session.notifications.what.automationRule",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;
@@ -762,6 +779,10 @@ export interface NotificationWhatParams {
   more?: number | null;
   /** pm_work_orders_summary: how many of its work orders the reader can read. */
   count?: number | null;
+  /** automation_rule_notice: the rule's name. */
+  rule?: string | null;
+  /** automation_rule_notice: the kind of the event that started the rule. */
+  started_by?: NotificationKind | null;
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
@@ -807,6 +828,13 @@ export function notificationWhat(
       return t("session.notifications.what.pmWorkOrdersCreated", {
         count: params.count ?? 0,
       });
+    case "automation_rule_notice":
+      return params.rule && params.started_by && params.started_by !== kind
+        ? t("session.notifications.what.byAutomationRule", {
+            what: notificationWhat(params.started_by),
+            rule: params.rule,
+          })
+        : t("session.notifications.what.automationRule");
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }
