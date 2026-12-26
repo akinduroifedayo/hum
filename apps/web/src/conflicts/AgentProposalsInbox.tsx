@@ -41,6 +41,7 @@ import {
   type ProposalAct,
   type ProposalPick,
   proposalKey,
+  queueChange,
   refusalOf,
   roleText,
   rowTitle,
@@ -309,6 +310,7 @@ export function AgentProposalsInbox({
   const undoing = useProposalUndo({
     api,
     online,
+    notify,
     onClosed: (id) => {
       closed.current.add(id);
       reloadQueue();
@@ -550,12 +552,8 @@ export function AgentProposalsInbox({
                   </span>
                   <span className="inbox-row-text">
                     <span className="inbox-name">{rowTitle(r)}</span>
-                    <RowSecond
-                      title={`${whatChanges(r.fields, r.kind)} · ${r.agent.name}`}
-                    >
-                      <span className="inbox-what">
-                        {whatChanges(r.fields, r.kind)}
-                      </span>
+                    <RowSecond title={`${queueChange(r)} · ${r.agent.name}`}>
+                      <span className="inbox-what">{queueChange(r)}</span>
                       <span className="inbox-who ap-who" title={r.agent.name}>
                         <SourceGlyph
                           source={programSource(r.agent)}

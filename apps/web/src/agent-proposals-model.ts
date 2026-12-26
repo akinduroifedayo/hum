@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AgentProposalConfirm,
   type AgentProposalDecided,
@@ -9,16 +10,20 @@ import {
   type AgentProposalRow,
   type AgentProposalState,
   type AgentProposalView,
+  allowedMoves,
   assetStateLabels,
   closedLine,
   dayLabel,
   decidedLine,
   estimateProblem,
   estimateValue,
+  holdNoteProblem,
   hoursText,
   isCreateProposal,
+  isWorkOrderStatus,
   keyOffLine,
   mayConfirm,
+  moveReasonProblem,
   type Priority,
   type ProposalFieldValue,
   type ProposalTarget,
@@ -39,6 +44,8 @@ import {
   type Urgency,
   type WorkOrderAgentField,
   waitsForLine,
+  whatChanges,
+  workOrderStatusLabels,
   workTypeLabels,
   workTypes,
 } from "@hum/session";
@@ -92,6 +99,8 @@ export function valueText(
       .map((p) => [p.label, p.value, p.unit].filter(Boolean).join(" "))
       .join(", ");
   switch (field) {
+    case "status":
+      return isWorkOrderStatus(v) ? workOrderStatusLabels[v] : String(v);
     case "decision":
       return triageDecisionLine(v as TriageKind, null);
     case "state":
@@ -358,6 +367,42 @@ export interface ProposalPick {
   urgency: Urgency | null;
 }
 
+export function queueChange(row: AgentProposalQueueRow) {
+  const labels: Record<string, string> = {
+    plan: t("web.statusMove.plan"),
+    schedule: t("web.statusMove.schedule"),
+    start: t("web.statusMove.start"),
+    hold: t("web.statusMove.hold"),
+    resume: t("web.statusMove.resume"),
+    complete: t("web.statusMove.complete"),
+    close: t("web.statusMove.close"),
+    reopen: t("web.statusMove.reopen"),
+    back: t("web.statusMove.back"),
+    cancel: t("web.statusMove.cancel"),
+  };
+  return row.move && Object.hasOwn(labels, row.move)
+    ? labels[row.move]
+    : whatChanges(row.fields, row.kind, row.meter_name);
+}
+
+export function moveNeedsReason(
+  view: AgentProposalView,
+  to: Typed | undefined,
+) {
+  const from = view.record?.status;
+  return (
+    isWorkOrderStatus(from) &&
+    allowedMoves(from, () => true).some((m) => m.to === to && m.reason)
+  );
+}
+
+function moveEdits(view: AgentProposalView, drafts: Drafts) {
+  const { status, reason_key, note, move_reason } = drafts;
+  if (status === "on_hold") return { status, reason_key, note: note || null };
+  if (moveNeedsReason(view, status)) return { status, move_reason };
+  return { status };
+}
+
 /** Confirm (and the C key) is on only when the decision may be sent now. */
 export function confirmEnabled(
   view: AgentProposalView,
@@ -365,6 +410,25 @@ export function confirmEnabled(
   pick: ProposalPick,
 ): boolean {
   if (!online) return false;
+  if (view.move) {
+    if (!view.may_decide || view.state !== "waiting") return false;
+    if (!pick.drafts)
+      return !view.move.blocked && !view.rows.some((r) => r.changed_since);
+    const { status, reason_key, note, move_reason } = pick.drafts;
+    if (!isWorkOrderStatus(status) || !view.move.targets.includes(status))
+      return false;
+    if (status === "on_hold")
+      return (
+        view.move.reasons.some((r) => r.active && r.key === reason_key) &&
+        !holdNoteProblem(String(note ?? ""))
+      );
+    if (moveNeedsReason(view, status))
+      return typeof move_reason === "string" && !moveReasonProblem(move_reason);
+    return (
+      !view.move.blocked ||
+      view.rows.find((r) => r.field === "status")?.proposed.value !== status
+    );
+  }
   if (pick.drafts) {
     for (const r of view.rows) {
       const typed = pick.drafts[r.field];
@@ -394,6 +458,11 @@ export function confirmBody(
   view: AgentProposalView,
   pick: ProposalPick,
 ): AgentProposalConfirm {
+  if (view.move)
+    return {
+      seen: view.seen,
+      ...(pick.drafts ? { edits: moveEdits(view, pick.drafts) } : {}),
+    };
   const edits = pick.drafts ? editsOf(view, pick.drafts) : {};
   const choices = Object.fromEntries(
     Object.entries(pick.choices).filter(
@@ -509,6 +578,8 @@ export function refusalOf(
   act: ProposalAct = "confirm",
 ): Refusal {
   switch (failure.error) {
+    case "checklist_not_signed":
+      return { kind: "toast", text: t("web.statusMove.signed") };
     case "proposal_changed":
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };

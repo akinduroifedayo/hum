@@ -129,6 +129,7 @@ export function grantRows(
               "en-GB",
               timeZone,
             ),
+            site.list.moveRole,
           )
         : agentGrantCopy.proposalsOnly;
     return { action, label, on, line, saving: mine };

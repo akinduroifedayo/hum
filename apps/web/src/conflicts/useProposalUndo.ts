@@ -20,8 +20,10 @@ export function useProposalUndo({
   api,
   online,
   onClosed,
+  notify,
 }: {
-  api: Pick<AgentProposalsApi, "holdUndo">;
+  api: Pick<AgentProposalsApi, "holdUndo" | "detail">;
+  notify: (text: string) => void;
   online: boolean;
   onClosed: (id: string) => void;
 }) {
@@ -33,13 +35,21 @@ export function useProposalUndo({
   closed.current = onClosed;
   const settle = useRef(new Set<ReturnType<typeof setTimeout>>());
 
-  const close = useCallback((id: string) => {
-    const timer = setTimeout(() => {
-      settle.current.delete(timer);
-      closed.current(id);
-    }, SETTLE_MS);
-    settle.current.add(timer);
-  }, []);
+  const close = useCallback(
+    (u: ProposalUndo) => {
+      const timer = setTimeout(() => {
+        settle.current.delete(timer);
+        closed.current(u.id);
+        if (u.view.move)
+          void api.detail(u.id).then((result) => {
+            if (result.ok && result.value.proposal.move?.returned)
+              notify(result.value.proposal.move.returned);
+          });
+      }, SETTLE_MS);
+      settle.current.add(timer);
+    },
+    [api, notify],
+  );
 
   const tellHum = useCallback(
     (u: ProposalUndo, hold: boolean) => {
@@ -50,7 +60,7 @@ export function useProposalUndo({
         const next = answerDecided(current, answer, Date.now());
         ref.current = next;
         setUndoState(next);
-        if (!next) close(u.id);
+        if (!next) close(u);
       });
     },
     [api, close],
@@ -62,7 +72,7 @@ export function useProposalUndo({
       setUndoState(next);
       if (!was || was.id === next?.id) return;
       if (decidedHeld(was)) tellHum(was, false);
-      if (ended) close(was.id);
+      if (ended) close(was);
     },
     [tellHum, close],
   );

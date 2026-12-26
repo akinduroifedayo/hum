@@ -26,5 +26,6 @@ it("says it reads meter readings wherever a proposal, grant, count or reading co
   await notifications.transport.waiting?.(ID);
   await notifications.automatic.waiting?.(ID);
   assert.equal(sent.length, 6);
-  for (const [path, kinds] of sent) assert.equal(kinds, "meter_reading", path);
+  for (const [path, kinds] of sent)
+    assert.equal(kinds, "meter_reading,status_move", path);
 });

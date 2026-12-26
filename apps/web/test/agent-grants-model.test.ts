@@ -103,6 +103,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         "Create, assign and schedule work orders",
         "Edit a work order’s title, work type, sub-type, description and estimate",
         "Override a work order’s priority with a reason",
+        "Move a work order’s status",
         // #575's two rows.
         "Add and edit assets and locations",
         "Triage requests and pick their urgency",
@@ -140,7 +141,12 @@ describe("direct-write grants on the agent page (#573)", () => {
       [
         [
           "Work orders",
-          ["planWorkOrders", "editWorkOrders", "overridePriority"],
+          [
+            "planWorkOrders",
+            "editWorkOrders",
+            "overridePriority",
+            "moveWorkOrderStatus",
+          ],
         ],
         ["Requests", ["triageRequests"]],
         ["Assets and meters", ["editAssetsAndLocations", "recordMeterReading"]],
@@ -165,6 +171,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         ],
         [false, "Proposals only"],
         [true, "Writes directly. Recorded with your name, 2 Dec."],
+        [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
@@ -211,6 +218,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [false, false],
         [false, false],
         [false, false],
+        [false, false],
       ],
     );
     assert.equal(
@@ -236,6 +244,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, "Paused"],
         [false, "Paused"],
         [true, "Paused"],
+        [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
