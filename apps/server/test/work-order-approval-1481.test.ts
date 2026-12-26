@@ -130,7 +130,7 @@ it("reaches work already here only when an edit crosses a rule", async () => {
   assert.equal(await approvalOf(order), null, "a new rule reaches nothing");
   await edit(order, { title: "Replace press seal and gasket" });
   await cost(order, 4000);
-  assert.equal(await approvalOf(order), null, "it was over the limit already");
+  assert.equal(await ruleOf(order), "Big jobs", "nobody had decided on it");
   await cost(order, 2500);
   await cost(order, 2501);
   assert.equal(await ruleOf(order), "Big jobs");

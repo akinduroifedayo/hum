@@ -121,12 +121,30 @@ export const hasStarted = async (tx: ActorTx, order: string) =>
   (await firstStart(tx, order)) !== null;
 
 /**
+ * Whether only an edit that crosses a rule asks about this work: a person
+ * decided on it once (rule 9), or an import brought or changed it (rule 4).
+ */
+async function needsCrossing(tx: ActorTx, order: string): Promise<boolean> {
+  const { rows } = await tx.client.query<{ needed: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM work_order_approval_decision
+                    WHERE work_order_id = $1)
+         OR EXISTS (SELECT 1 FROM audit_entry
+                    WHERE table_name = 'work_order' AND record_id = $1
+                      AND source = 'import') AS needed`,
+    [order],
+  );
+  return rows[0]?.needed ?? true;
+}
+
+/**
  * Reads the site's rules after every write that makes a work order or
  * changes what the rules read of one, and asks the approver when one now
  * matches (rules 3, 4 and 9). `before` is the work order as it was, or null
- * for a new one. Work already started carries on, recorded as Started before
- * approval. Work rejected before it started waits for a Planner to submit it
- * again (rule 8). The caller holds the work order's row.
+ * for a new one. Work nobody decided on is read as new, so a rule made or
+ * changed since reaches it (rule 1). Work already started carries on,
+ * recorded as Started before approval. Work rejected before it started waits
+ * for a Planner to submit it again (rule 8). The caller holds the work
+ * order's row.
  */
 export async function askForApproval(
   tx: ActorTx,
@@ -150,14 +168,15 @@ export async function askForApproval(
   await lockApprovals(tx, row.site_id, "work_order");
   const latest = await latestOn(tx, order);
   if (latest?.state === "rejected" && !(await hasStarted(tx, order))) return;
+  const waiting = latest?.state === "waiting" ? latest : undefined;
+  const crosses = before && (waiting || (await needsCrossing(tx, order)));
   const rule = await firstApprovalRule(
     tx.client,
     row.site_id,
     work,
-    before ?? undefined,
+    crosses ? before : undefined,
   );
   if (!rule) return;
-  const waiting = latest?.state === "waiting" ? latest : undefined;
   if (waiting?.rule_id === rule.id) return;
   if (waiting)
     await updateRecord(tx, "work_order_approval", waiting.id, {
