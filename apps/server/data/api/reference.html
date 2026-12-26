@@ -86,7 +86,7 @@ table,tbody,tr,td,tbody th{display:block}thead{display:none}tr{padding:.5rem 0;b
 <h2 id="mcp">MCP</h2>
 <p><code>POST /api/mcp</code> is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in <code>call_id</code>.</p>
 <h2 id="events-and-webhooks">Events and webhooks</h2>
-<p>Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. A site’s Admins can set up a webhook in Hum on the web and send it a test event. <strong>This version of Hum sends webhooks nothing else yet</strong>, so there is no delivery format to build on. It will be described here in the version that sends events. No agent’s key can set up a webhook.</p>
+<p>Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. A site’s Admins can set up a webhook in Hum on the web, and Hum sends it the events they choose. <strong>The format of a delivery isn’t described yet</strong>, so don’t build on it. No agent’s key can set up a webhook.</p>
 <h2 id="calls">Calls</h2>
 <p>Every call a key can make. Send JSON as <code>Content-Type: application/json</code>.</p>
 <h3 id="errors-any-call">Errors any call can give</h3>

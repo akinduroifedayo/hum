@@ -91,7 +91,7 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 
 ## Events and webhooks
 
-Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. A site’s Admins can set up a webhook in Hum on the web and send it a test event. **This version of Hum sends webhooks nothing else yet**, so there is no delivery format to build on. It will be described here in the version that sends events. No agent’s key can set up a webhook.
+Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. A site’s Admins can set up a webhook in Hum on the web, and Hum sends it the events they choose. **The format of a delivery isn’t described yet**, so don’t build on it. No agent’s key can set up a webhook.
 
 ## Audit trail sources
 
