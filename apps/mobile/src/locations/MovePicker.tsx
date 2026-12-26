@@ -80,7 +80,7 @@ export function MovePicker({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       statusBarTranslucent
       onRequestClose={ios ? onCancel : back}
     >
