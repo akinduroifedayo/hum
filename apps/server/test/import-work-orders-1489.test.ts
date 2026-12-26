@@ -399,3 +399,25 @@ test("generated pages reconcile against every reviewed field after explicit plac
     }
   }
 });
+
+test("different source words can confirm the same work order on two pages", () => {
+  const [result] = reviewWorkOrders(
+    [
+      { ...row, status: "Queued", due: "04/05/2026" },
+      {
+        ...row,
+        origin: { source: "next", row: 2 },
+        status: "Wrenching",
+        due: "2026-05-04",
+      },
+    ],
+    {
+      ...review,
+      dates: new Map([...review.dates, ["2026-05-04", "2026-05-04"]]),
+    },
+  );
+  assert.ok(result?.result === "valid");
+  assert.equal(result.order.status, "approved");
+  assert.equal(result.order.due, "2026-05-04");
+  assert.equal(result.origins.length, 2);
+});

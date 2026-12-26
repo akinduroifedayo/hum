@@ -153,6 +153,31 @@ export function reviewWorkOrders(
   );
 }
 
+function reviewedValue(field: Field, value: string, review: WorkOrderReview) {
+  switch (field) {
+    case "status":
+      return review.statuses.get(value);
+    case "priority":
+      return review.urgencies.get(value);
+    case "work_type":
+      return review.workTypes.get(value);
+    case "asset":
+    case "location": {
+      const matches = (
+        field === "asset" ? review.assets : review.locations
+      ).get(value);
+      return matches?.length === 1 ? matches[0]?.id : undefined;
+    }
+    case "estimated_hours":
+      return estimateProblem(value) ? undefined : estimateValue(value);
+    case "title":
+    case "description":
+      return value;
+    default:
+      return review.dates.get(value);
+  }
+}
+
 function reviewOrder(
   source_id: string | null,
   rows: WorkOrderRow[],
@@ -180,7 +205,15 @@ function reviewOrder(
     for (const field of fields) {
       const value = row[field]?.trim();
       if (!value) continue;
-      if (values[field] && values[field] !== value) conflicts.add(field);
+      const previous = values[field];
+      if (previous && previous !== value) {
+        const resolved = reviewedValue(field, value, review);
+        if (
+          resolved == null ||
+          resolved !== reviewedValue(field, previous, review)
+        )
+          conflicts.add(field);
+      }
       values[field] = value;
     }
     for (const field of personFields) {
