@@ -31,6 +31,7 @@ import {
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
   editMatches,
+  MatchesChanged,
   MatchesTaken,
   readSaves,
   savedMatches,
@@ -639,6 +640,15 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       } catch (err) {
         if (err instanceof MatchesTaken)
           return { error: "matches_taken", name: err.message };
+        if (err instanceof MatchesChanged) {
+          const id = err.message;
+          const sets = await savedMatches(pool, siteId);
+          return {
+            error: "matches_changed",
+            id,
+            set: sets.find((set) => set.id === id) ?? null,
+          };
+        }
         if (
           !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
         )

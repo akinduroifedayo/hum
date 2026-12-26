@@ -21,6 +21,7 @@ const STATUS = {
   preview_changed: 409,
   nothing_new: 409,
   matches_taken: 409,
+  matches_changed: 409,
   id_taken: 409,
   undo_changed: 409,
 } as const satisfies Record<ImportError["error"], number>;

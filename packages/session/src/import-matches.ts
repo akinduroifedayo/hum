@@ -7,7 +7,7 @@ import {
   readImportSplit,
 } from "./import.ts";
 import type { ColumnRule } from "./import-values.ts";
-import { isUuid, list, object, str, unreadable } from "./parse.ts";
+import { amount, isUuid, list, object, str, unreadable } from "./parse.ts";
 
 /** The confirmed columns, values and identifying columns of one layout. */
 export interface MatchChoices {
@@ -22,13 +22,16 @@ export interface SavedMatches extends MatchChoices {
   id: string;
   name: string;
   updated_at: string;
+  /** Goes up with every change, so an update can name the one it was made from. */
+  version: number;
 }
 
 /** What an import asks Hum to save: the choices of these sources, as one set. */
 export interface SaveMatches {
   sources: string[];
   name: string;
-  update?: string;
+  /** The set to update, as it was when its choices were applied. */
+  update?: { id: string; version: number };
 }
 
 export function parseSavedMatches(body: unknown): SavedMatches[] {
@@ -40,6 +43,7 @@ export function parseSavedMatches(body: unknown): SavedMatches[] {
       id: set.id,
       name: str(set.name, "name"),
       updated_at: str(set.updated_at, "updated_at"),
+      version: amount(set.version, "version"),
       headers,
       mappings: list(set.mappings, "mappings").map(
         (m) => readImportMapping(m, headers.length) ?? unreadable("mappings"),

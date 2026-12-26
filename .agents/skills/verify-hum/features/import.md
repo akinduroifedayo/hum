@@ -37,6 +37,8 @@ X3,Pump,Out,17/04/2026,
 6. Open two files of that layout and one of another at once. Check that each file has its own line and its own answers. The dialog has one tick, and one name for each layout whose answers differ from its set. Give one a name that is used. Check that the message stands under that name and nothing was imported.
 7. Save a file with a kind column as one set. Open another file of that layout with one new value in the kind column. Check that only the kind column is asked about, with the earlier choices filled in.
 8. Back on Import, rename a set, then delete it after confirming. The batch and its records stay.
+9. As Ada, open a file of a saved layout and change one value. As a second Admin, change and update the same set. Then confirm Ada's import with Update. Check that nothing is imported, the newer matches are unchanged, the dialog stays open and says so, and Save as a new set is chosen. Confirm it. Repeat with the set renamed, then deleted.
+10. Choose Save as a new set with a name in use, and confirm. Choose Not yet, put the original matches back, and open Import again. Check that the dialog has no name to give and Import works.
 
 ## One file, and undo
 

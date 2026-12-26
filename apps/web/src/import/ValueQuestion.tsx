@@ -122,7 +122,9 @@ export function ValueQuestion({
         </button>
       </header>
       <div className="import-question-body">
-        <table className="import-table import-values import-answers">
+        <table
+          className={`import-table import-values import-answers${dates ? " is-dates" : ""}`}
+        >
           <thead>
             <tr>
               <th>{t("web.import.inFile")}</th>

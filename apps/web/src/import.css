@@ -869,6 +869,19 @@
   .import-table.import-answers th:last-child {
     width: 64%;
   }
+  /* A date and what Hum reads take a line each, so large text keeps both whole. */
+  .import-answers.is-dates tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .import-table.import-answers.is-dates tr > * {
+    width: auto;
+    height: auto;
+    min-width: 0;
+  }
+  .import-answers.is-dates tr > :last-child {
+    grid-column: 1 / -1;
+  }
 }
 .import-ask > .state-skeleton {
   width: 100%;

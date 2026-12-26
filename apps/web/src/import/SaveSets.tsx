@@ -11,6 +11,7 @@ export function SaveSets({
   typed,
   save,
   taken,
+  changed,
   busy,
   onSave,
   onName,
@@ -20,6 +21,8 @@ export function SaveSets({
   typed: (offer: SaveOffer) => string | undefined;
   save: boolean;
   taken: string | null;
+  /** Why Hum didn't update the set an offer came from. */
+  changed: (offer: SaveOffer) => string | undefined;
   busy: boolean;
   onSave: (on: boolean) => void;
   onName: (
@@ -43,6 +46,11 @@ export function SaveSets({
                 >
                   {files}
                 </legend>
+                {changed(offer) ? (
+                  <p className="hum-field-error" role="alert">
+                    {changed(offer)}
+                  </p>
+                ) : null}
                 {offer.saved ? (
                   <Select
                     aria-label={t("web.import.matches")}
@@ -73,7 +81,7 @@ export function SaveSets({
                     />
                   </label>
                 )}
-                {taken === name ? (
+                {!update && taken === name ? (
                   <p className="hum-field-error" role="alert">
                     {t("web.import.nameTaken")}
                   </p>

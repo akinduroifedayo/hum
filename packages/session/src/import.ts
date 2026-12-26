@@ -1,4 +1,5 @@
 import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
+import type { SavedMatches } from "./import-matches.ts";
 import type { ColumnRule } from "./import-values.ts";
 import {
   amount,
@@ -200,8 +201,10 @@ export type ImportError =
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
-  /** The name for these saved matches is used, or the set to update is gone. Nothing was saved. */
+  /** The name for these saved matches is used. Nothing was saved. */
   | { error: "matches_taken"; name?: string }
+  /** The set to update changed since it was read: as it is now, or null when it is gone. Nothing was saved. */
+  | { error: "matches_changed"; id: string; set: SavedMatches | null }
   /** The batch id already names another import. */
   | { error: "id_taken" }
   /** The undo isn't what the person confirmed any more. Nothing was changed. */

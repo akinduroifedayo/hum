@@ -413,6 +413,13 @@ export function ImportPage({
               heading={heading}
               onAnother={leave.close}
               onLost={refuse}
+              onSetChanged={(id, set) =>
+                setSets(
+                  set
+                    ? sets.map((s) => (s.id === id ? set : s))
+                    : sets.filter((s) => s.id !== id),
+                )
+              }
               onDone={(report, singleKind) => {
                 setView({ kind: "report", batch: report, report });
                 notify(

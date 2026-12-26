@@ -46,6 +46,17 @@ function parseError(body: unknown): ImportCallError | null {
           ? { name: body.name }
           : {}),
       };
+    case "matches_changed":
+      return "id" in body && typeof body.id === "string" && "set" in body
+        ? {
+            error: body.error,
+            id: body.id,
+            set:
+              body.set === null
+                ? null
+                : (parseSavedMatches([body.set])[0] ?? null),
+          }
+        : null;
     case "bad_request":
     case "not_found":
     case "role_refused":

@@ -12,6 +12,7 @@ import {
   joinChoices,
   type MatchChoices,
   type SavedMatches,
+  type SaveMatches,
   updateChoices,
 } from "@hum/session";
 import type { Pool } from "pg";
@@ -28,7 +29,7 @@ const validName = (name: unknown): name is string =>
 
 export async function savedMatches(pool: Pool, site: string) {
   const result = await pool.query<SavedMatches>(
-    `SELECT m.id,m.name,m.updated_at,m.headers,m.mappings,m.split FROM import_matches m
+    `SELECT m.id,m.name,m.updated_at,m.version,m.headers,m.mappings,m.split FROM import_matches m
  JOIN site s ON s.organisation_id=m.organisation_id
  WHERE s.id=$1 AND m.deleted_at IS NULL ORDER BY m.updated_at DESC,m.id`,
     [site],
@@ -47,9 +48,12 @@ function nameTaken(err: unknown) {
 /** Thrown to put the whole import back: its message is the name that was refused. */
 export class MatchesTaken extends Error {}
 
+/** Thrown to put the whole import back: its message is the id of the set that isn't as it was read. */
+export class MatchesChanged extends Error {}
+
 interface Save {
   name: string;
-  update: string | null;
+  update: SaveMatches["update"];
   choices: MatchChoices;
 }
 
@@ -70,7 +74,12 @@ export function readSaves(
       !validName(name) ||
       !Array.isArray(names) ||
       (update !== undefined &&
-        (typeof update !== "string" || !idPattern.test(update)))
+        (typeof update !== "object" ||
+          !update ||
+          Object.keys(update).length !== 2 ||
+          typeof update.id !== "string" ||
+          !idPattern.test(update.id) ||
+          !Number.isSafeInteger(update.version)))
     )
       return null;
     let choices: MatchChoices | null = null;
@@ -85,7 +94,7 @@ export function readSaves(
       if (!choices) return null;
     }
     if (!choices) return null;
-    saves.push({ name: name.trim(), update: update ?? null, choices });
+    saves.push({ name: name.trim(), update, choices });
   }
   return saves;
 }
@@ -101,9 +110,8 @@ export async function saveMatches(
   organisation: string,
   saves: readonly Save[],
 ): Promise<void> {
-  const updated = new Set<string>();
   for (const { name, update, choices } of saves) {
-    if (update === null) {
+    if (!update) {
       const values = { organisation_id: organisation, name };
       await createRecord(tx, table, {
         ...values,
@@ -111,15 +119,17 @@ export async function saveMatches(
       }).catch(refuse(name));
       continue;
     }
-    const found = await tx.client.query<MatchChoices>(
-      `SELECT headers,mappings,split FROM import_matches
+    const { id, version } = update;
+    // The lock waits for another update, then reads the version that one left.
+    const found = await tx.client.query<MatchChoices & { version: number }>(
+      `SELECT version,headers,mappings,split FROM import_matches
  WHERE organisation_id=$1 AND id=$2 AND headers=$3::jsonb AND deleted_at IS NULL FOR UPDATE`,
-      [organisation, update, JSON.stringify(choices.headers)],
+      [organisation, id, JSON.stringify(choices.headers)],
     );
     const was = found.rows[0];
-    if (!was || updated.has(update.toLowerCase())) throw new MatchesTaken(name);
-    updated.add(update.toLowerCase());
-    await updateRecord(tx, table, update, {
+    if (!was || was.version !== version)
+      throw new MatchesChanged(id.toLowerCase());
+    await updateRecord(tx, table, id, {
       name,
       ...columnsOf(updateChoices(was, choices)),
     }).catch(refuse(name));

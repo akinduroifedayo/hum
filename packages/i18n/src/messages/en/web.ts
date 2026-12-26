@@ -10001,6 +10001,14 @@ export const web = {
   "web.import.updateSet": "Update “{name}”",
   "web.import.nameTaken":
     "That name is used. Choose another, or update the saved set.",
+  "web.import.setNewer":
+    "“{name}” changed while this file was open, so nothing was imported. Your matches are still here. Save them as a new set, or update “{name}” to replace the newer matches.",
+  "web.import.setRenamed":
+    "“{was}” changed while this file was open and is now “{name}”, so nothing was imported. Your matches are still here. Save them as a new set, or update “{name}” to replace the newer matches.",
+  "web.import.setSame":
+    "Someone else saved the same matches in “{name}” while this file was open. Nothing is imported yet. Choose Import to go on.",
+  "web.import.setGone":
+    "“{name}” was deleted while this file was open, so nothing was imported. Your matches are still here. Save them as a new set.",
   "web.import.values": "Match values",
   "web.import.dates": "How should Hum read these dates?",
   "web.import.readDate": "{value} is {date}",

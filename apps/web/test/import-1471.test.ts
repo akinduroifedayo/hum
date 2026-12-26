@@ -825,6 +825,7 @@ it("reuses only the ordered layout, including blanks, and clears decisions on a 
     mappings: [mapping],
     id: "1",
     updated_at: "",
+    version: 1,
   };
   assert.deepEqual(
     matchingLayouts(
@@ -913,8 +914,21 @@ describe("saved layout review", () => {
     id: "1",
     name: "Rooms",
     updated_at: "",
+    version: 1,
     headers: table.headers,
     mappings: [mapping],
+  };
+  const matched = ["Yard", "Hall", "West"].map((from) => ({ from, to: from }));
+  const savedMapping = {
+    ...mapping,
+    rules: [{ column: 2, matches: [...matched, { from: "Out", to: "Yard" }] }],
+  } satisfies ImportMapping;
+  const counts = {
+    new: 5,
+    no_change: 0,
+    skipped: 0,
+    left_out: 0,
+    error: 0,
   };
   const item = (rows: ImportTable, name = "rooms.csv") => ({
     source: {
@@ -960,6 +974,7 @@ describe("saved layout review", () => {
           typed: () => undefined,
           save: true,
           taken: null,
+          changed: () => undefined,
           busy: false,
         }).tree(),
       )
@@ -1060,6 +1075,155 @@ describe("saved layout review", () => {
         list.tree();
       }
     }
+  });
+
+  describe("the import dialog", () => {
+    const settle = () => new Promise((done) => setImmediate(done));
+    /** An open file whose set the Admin has changed, and what each Import answers. */
+    async function changedFile(...answers: unknown[]) {
+      const known = { ...set, version: 3, mappings: [savedMapping] };
+      const runs: { save?: { name: string; update?: unknown }[] }[] = [];
+      const found: unknown[] = [];
+      const page = mount(OpenImport as Drawn["type"], {
+        siteId: "site",
+        siteName: "Plant",
+        sets: [known],
+        open: { items: [item(table)], issues: [] },
+        api: {
+          preview: async () => ({
+            ok: true,
+            value: { digest: "d", counts, outcomes: [] },
+          }),
+          run: async (_: string, request: (typeof runs)[number]) => {
+            runs.push(request);
+            return { ok: false, error: answers.shift() };
+          },
+        },
+        online: true,
+        narrow: true,
+        heading: { current: null },
+        onSetChanged: (...change: unknown[]) => found.push(change),
+      });
+      const values = async (out: string) => {
+        elements(page.tree())
+          .find((e) => e.props.className?.includes("import-value-button"))
+          ?.props.onClick();
+        const question = one(page.tree(), "ValueQuestion");
+        question.props.onConfirm({
+          column: 2,
+          matches: (savedMapping.rules[0]?.matches ?? []).map((m) =>
+            m.from === "Out" ? { from: "Out", to: out } : m,
+          ),
+        });
+        page.tree();
+        await settle();
+      };
+      const modal = () => one(page.tree(), "Modal").props;
+      const press = async () => {
+        await modal().onSubmit({ preventDefault: () => undefined });
+        page.tree();
+      };
+      const open = () =>
+        elements(page.tree())
+          .find(
+            (e) =>
+              e.type === "button" &&
+              /^Import \d/.test(String(e.props.children)),
+          )
+          ?.props.onClick();
+      const sets = () =>
+        elements(modal().body).find((e) => e.props.offers)?.props;
+      const off = () =>
+        elements(modal().actions).find((e) => e.props.busyLabel)?.props
+          .disabled;
+      page.tree();
+      await settle();
+      return {
+        page,
+        known,
+        runs,
+        found,
+        values,
+        press,
+        open,
+        sets,
+        off,
+        modal,
+      };
+    }
+
+    it("forgets a refused name once nothing on screen uses it", async (t) => {
+      t.after(unmountAll);
+      const file = await changedFile({ error: "matches_taken", name: "Used" });
+      await file.values("Hall");
+      file.open();
+      const offer = file.sets()?.offers[0];
+      file.sets()?.onName(offer, { update: false, name: "Used" });
+      await file.press();
+      assert.equal(file.off(), true, "refused while the name is there");
+      file.modal().onClose();
+      await file.values("Yard");
+      file.open();
+      assert.equal(file.sets(), undefined, "nothing to save");
+      assert.equal(file.off(), false, "so nothing holds the import up");
+    });
+
+    it("says so when someone else saved the same change first", async (t) => {
+      t.after(unmountAll);
+      const rules = savedMapping.rules.map((rule) => ({
+        ...rule,
+        matches: rule.matches.map((m) =>
+          m.from === "Out" ? { from: "Out", to: "Hall" } : m,
+        ),
+      }));
+      const same = {
+        ...set,
+        version: 4,
+        mappings: [{ ...savedMapping, rules }],
+      };
+      const file = await changedFile({
+        error: "matches_changed",
+        id: "1",
+        set: same,
+      });
+      await file.values("Hall");
+      file.open();
+      await file.press();
+      assert.equal(file.sets(), undefined);
+      assert.equal(file.off(), false);
+      const said = elements(file.modal().body).find(
+        (e) => e.props.role === "alert",
+      );
+      assert.match(String(said?.props.children), /same matches in “Rooms”/);
+    });
+
+    it("keeps the Admin's file open when someone else changed the set", async (t) => {
+      t.after(unmountAll);
+      const newer = { ...set, id: "1", name: "Halls", version: 4 };
+      const file = await changedFile(
+        { error: "matches_changed", id: "1", set: newer },
+        { error: "matches_changed", id: "1", set: null },
+      );
+      await file.values("Hall");
+      file.open();
+      await file.press();
+      assert.deepEqual(file.runs[0]?.save?.[0]?.update, {
+        id: "1",
+        version: 3,
+      });
+      assert.deepEqual(file.found, [["1", newer]]);
+      assert.equal(file.sets()?.offers[0]?.saved, newer);
+      assert.equal(file.sets()?.saves[0]?.update, undefined, "a new set first");
+      assert.equal(file.off(), false);
+      file.sets()?.onName(file.sets()?.offers[0], { update: true });
+      await file.press();
+      assert.deepEqual(file.runs[1]?.save?.[0]?.update, {
+        id: "1",
+        version: 4,
+      });
+      assert.equal(file.sets()?.offers[0]?.saved, null, "the set is gone");
+      assert.equal(file.off(), false);
+    });
   });
 
   it("reapplies the fitting set when the column names row is chosen again", (t) => {

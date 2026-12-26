@@ -220,7 +220,16 @@ describe("confirmed values and saved matches (#1480)", () => {
       name: name.toUpperCase(),
     });
     assert.equal((await atSite("location")).length, 2);
-    await run([next], [{ sources: ["locations.csv"], name, update: set.id }]);
+    await run(
+      [next],
+      [
+        {
+          sources: ["locations.csv"],
+          name,
+          update: { id: set.id, version: set.version },
+        },
+      ],
+    );
     for (const to of [unique("North layout"), null])
       assert.equal(
         (await call("POST", matches(), { id: set.id, name: to })).status,
@@ -367,6 +376,116 @@ describe("confirmed values and saved matches (#1480)", () => {
     assert.equal((await atSite("import_batch")).length, 1);
   });
 
+  describe("a set changed since the import was opened", () => {
+    const rooms = (id: string, to: string) =>
+      file(
+        "location",
+        `ID,Name,Parent\n${id},Room ${id},Old`,
+        [null, "name", "parent"],
+        {
+          rules: [{ column: 2, matches: [{ from: "Old", to }] }],
+        },
+      );
+    const update = ({ name, id, version }: SavedMatches): SaveMatches[] => [
+      { sources: ["locations.csv"], name, update: { id, version } },
+    ];
+    const targets = ({ mappings }: SavedMatches) => mappings[0]?.rules;
+    const setOf = ({ body }: Answered) => {
+      const { set } = body as { set: unknown };
+      return set && parseSavedMatches([set])[0];
+    };
+    async function opened(): Promise<SavedMatches> {
+      await run([
+        file("location", "ID,Name\nA,Hall\nB,Yard\nC,Dock", [null, "name"], {
+          name: "parents.csv",
+        }),
+      ]);
+      const name = unique("Rooms");
+      await run([rooms("1", "Hall")], [{ sources: ["locations.csv"], name }]);
+      return saved(name);
+    }
+
+    it("refuses an older update, keeps the newer matches and imports nothing", async () => {
+      const seen = await opened();
+      await run([rooms("2", "Yard")], update(seen));
+      const theirs = await saved(seen.name);
+      const mine = [rooms("3", "Dock")];
+      const digest = await preview(...mine);
+      const before = (await atSite("import_batch")).length;
+      const res = await confirm(mine, digest, update(seen));
+      assert.equal(res.status, 409);
+      assert.equal(errorOf(res), "matches_changed");
+      assert.deepEqual(setOf(res), theirs);
+      assert.deepEqual(targets(await saved(seen.name)), targets(theirs));
+      assert.equal((await atSite("import_batch")).length, before);
+      assert.equal((await atSite("location")).length, 5);
+      const own = unique("Mine");
+      const kept = await confirm(mine, digest, [
+        { sources: ["locations.csv"], name: own },
+      ]);
+      assert.equal(kept.status, 201, JSON.stringify(kept.body));
+      assert.deepEqual(targets(await saved(seen.name)), targets(theirs));
+      await run([rooms("4", "Dock")], update(theirs));
+      assert.deepEqual(
+        targets(await saved(seen.name)),
+        targets(await saved(own)),
+      );
+    });
+
+    it("keeps a newer name, and says when the set is gone", async () => {
+      const seen = await opened();
+      const renamed = unique("Renamed");
+      const mine = [rooms("2", "Yard")];
+      const digest = await preview(...mine);
+      for (const name of [renamed, null]) {
+        await call("POST", matches(), { id: seen.id, name });
+        const res = await confirm(mine, digest, update(seen));
+        assert.equal(errorOf(res), "matches_changed");
+        const current = (await savedSets()).find(({ id }) => id === seen.id);
+        assert.equal(current?.name ?? null, name);
+        assert.deepEqual(setOf(res), current ?? null);
+      }
+      assert.equal((await atSite("location")).length, 4);
+    });
+
+    it("lets one of two updates from the same version through", async () => {
+      const seen = await opened();
+      const here = site;
+      const there = (await h.createSite(unique("Plant"), [])).id;
+      const asks = [];
+      for (const [at, id, to] of [
+        [here, "2", "Yard"],
+        [there, "3", "Dock"],
+      ] as const) {
+        site = at;
+        if (at === there)
+          await run([
+            file("location", "ID,Name\nC,Dock", [null, "name"], {
+              name: "parents.csv",
+            }),
+          ]);
+        const files = [rooms(id, to)];
+        asks.push({ at, files, digest: (await preview(...files)).digest, to });
+      }
+      const answers = await Promise.all(
+        asks.map(({ at, files, digest }) =>
+          call("POST", `/api/sites/${at}/imports`, {
+            files,
+            digest,
+            id: randomUUID(),
+            save: update(seen),
+          }),
+        ),
+      );
+      assert.deepEqual(answers.map(({ status }) => status).sort(), [201, 409]);
+      const won = answers.findIndex(({ status }) => status === 201);
+      assert.equal(errorOf(answers[1 - won] as Answered), "matches_changed");
+      assert.deepEqual(targets(await saved(seen.name)), [
+        { column: 2, matches: [{ from: "Old", to: asks[won]?.to }] },
+      ]);
+    });
+  });
+
   it("refuses a set for a file that isn't in the import, twice for one file, or of files that disagree", async () => {
     const at = (name: string, to: string) =>
       file(
@@ -439,11 +558,11 @@ describe("confirmed values and saved matches (#1480)", () => {
       save,
     );
     assert.deepEqual([first.counts.new, first.counts.left_out], [2, 1]);
-    const { id, split } = await saved(name);
+    const { id, version, split } = await saved(name);
     assert.equal(split?.choices.length, 3);
     await run(
       [mixed("Area,L2,Bay,", [["Area", "location"]])],
-      [{ sources: ["mixed.csv"], name, update: id }],
+      [{ sources: ["mixed.csv"], name, update: { id, version } }],
     );
     const updated = await saved(name);
     assert.deepEqual(updated.split?.choices.map(({ value }) => value).sort(), [
@@ -479,7 +598,11 @@ describe("confirmed values and saved matches (#1480)", () => {
       );
     const send = file("location", "ID,Name\n1,Stone", [null, "name"]);
     const result = await confirm([send], await preview(send), [
-      { sources: ["locations.csv"], name: "Other", update: foreign.id },
+      {
+        sources: ["locations.csv"],
+        name: "Other",
+        update: { id: foreign.id, version: 1 },
+      },
     ]);
     assert.equal(result.status, 409);
     assert.deepEqual(await atSite("location"), []);

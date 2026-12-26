@@ -141,6 +141,13 @@ export function importFileProblem(problem: ImportFileProblem): string {
 }
 
 export const importCopy = {
+  /** Why Hum didn't update a saved set, and what the Admin can do. */
+  setChanged: (was: string, set: { name: string } | null) =>
+    !set
+      ? t("web.import.setGone", { name: was })
+      : set.name === was
+        ? t("web.import.setNewer", { name: was })
+        : t("web.import.setRenamed", { was, name: set.name }),
   title: () => t("web.import.title"),
   number,
   columnName: (headers: readonly string[], index: number) =>
