@@ -100,9 +100,17 @@ describe("outside agent shapes (#571)", () => {
       (parseAddAgentRequest(base) as { acts_for_id: unknown }).acts_for_id,
       null,
     );
+    // An older client sends no kind (#1464): the server makes it an agent.
+    assert.equal("kind" in parseAddAgentRequest(base), false);
+    assert.deepEqual(parseAddAgentRequest({ ...base, kind: "integration" }), {
+      ...base,
+      kind: "integration",
+    });
     for (const body of [
       null,
       [],
+      { ...base, kind: "robot" },
+      { ...base, kind: null },
       { ...base, name: 3 },
       { ...base, name: "a\0b" },
       { ...base, name: "x".repeat(1001) },
@@ -327,7 +335,7 @@ describe("an agent whose person's access ended (#1008)", () => {
     );
     assert.equal(
       endAccessAgentsLine("Tia Sample", ["A bot", "B bot", "C bot"]),
-      "3 agents that act for Tia stop working too, until access is restored.",
+      "3 agents and integrations that act for Tia stop working too, until access is restored.",
     );
   });
 });

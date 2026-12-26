@@ -152,6 +152,16 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
   };
   if (typeof e.actorEmail === "string") entry.actorEmail = e.actorEmail;
   if (typeof e.proposedBy === "string") entry.proposedBy = e.proposedBy;
+  if (e.proposedByKind === "integration")
+    entry.proposedByKind = e.proposedByKind;
+  if (typeof e.sourceBy === "object" && e.sourceBy !== null) {
+    const by = e.sourceBy as Record<string, unknown>;
+    entry.sourceBy = {
+      name: text(by.name, "sourceBy.name"),
+      role: typeof by.role === "string" && isRole(by.role) ? by.role : null,
+      company: by.company === true,
+    };
+  }
   if (
     Array.isArray(e.underGrant) &&
     e.underGrant.every((row) => typeof row === "string")

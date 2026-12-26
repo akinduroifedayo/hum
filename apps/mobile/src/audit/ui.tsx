@@ -3,6 +3,7 @@ import {
   auditDisplayFields,
   auditEntryTitle,
   auditProposedBy,
+  auditSourceBy,
   auditSourceName,
   auditUnderGrant,
   commentActivity,
@@ -128,6 +129,8 @@ const sourceIcons: Record<Exclude<AuditSource, "Person" | "Hum">, IconName> = {
   Import: "upload",
   "Sensor feed": "waveform",
   Agent: "layers",
+  Integration: "source-integration",
+  "Automation rule": "source-automation",
 };
 
 const legacyCodeFields = new Set([
@@ -1273,6 +1276,7 @@ export function EntryScreen({
   const openLabel = entryCopy.open(entry.name);
   const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
+  const sourceBy = auditSourceBy(entry);
   const codeLead = `${entry.code} `;
   const quoted = entryCopy.quoted(entry.reason ?? "");
   return (
@@ -1340,6 +1344,7 @@ export function EntryScreen({
                           .join(" · ")}
                   </FactText>
                 </View>
+                {sourceBy ? <FactText quiet>{sourceBy}</FactText> : null}
               </EntryFact>
             )}
             <EntryFact title={entryCopy.when}>

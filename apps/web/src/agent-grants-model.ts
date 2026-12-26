@@ -146,8 +146,13 @@ export function grantRows(
 }
 
 /** `<N> more a Planner can do · not yet for agents`, or null when there are none. */
-export function notYetSummary(site: GrantSite): string | null {
-  return site.list.not_yet.length > 0 ? agentNotYetSummary(site.list) : null;
+export function notYetSummary(
+  site: GrantSite,
+  kind?: AgentDetail["kind"],
+): string | null {
+  return site.list.not_yet.length > 0
+    ? agentNotYetSummary(site.list, kind)
+    : null;
 }
 
 /** The locked rows, the same whatever the agent's role. */

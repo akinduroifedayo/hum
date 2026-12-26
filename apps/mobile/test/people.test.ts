@@ -465,7 +465,7 @@ describe("person page (51-16, 51-26, 51-34)", () => {
     );
     assert.equal(
       endAccessBody({ ...sam, agents: ["A bot", "B bot", "C bot"] }),
-      `${body} 3 agents that act for Sam stop working too, until access is restored.`,
+      `${body} 3 agents and integrations that act for Sam stop working too, until access is restored.`,
     );
   });
 

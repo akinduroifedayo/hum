@@ -832,21 +832,26 @@ export function emptyState(
   const s = words.filterSentence;
   const automatic =
     filters.sources.length > 0 && !filters.sources.includes("Person");
+  const sources = listWords(filters.sources.map((x) => x.toLowerCase()));
+  // `has changed anything` takes no `to assets` or `on M-304` after it.
+  const plain =
+    !filters.kind &&
+    !filters.record &&
+    filters.sources.every(
+      (x) => x === "Integration" || x === "Automation rule",
+    );
   const who =
     automatic && filters.actor === null
-      ? s.noSource(
-          listWords(filters.sources.map((x) => x.toLowerCase())),
-          siteName,
-        )
+      ? plain
+        ? s.noProgram(sources, siteName)
+        : s.noSource(sources, siteName)
       : filters.actor
         ? s.person(personName(filters.actor) ?? words.person)
         : s.anyone;
   const body = [
     who,
     filters.kind ? s.kind(filters.kind) : "",
-    !automatic && filters.sources.length > 0
-      ? s.source(listWords(filters.sources.map((x) => x.toLowerCase())))
-      : "",
+    !automatic && filters.sources.length > 0 ? s.source(sources) : "",
     filters.record ? s.record(filters.record.label) : "",
     s.when[filters.date],
     ".",

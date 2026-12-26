@@ -63,6 +63,7 @@ import {
 } from "../agent-proposals-model.ts";
 import { agentsCopy } from "../agents-copy.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { ProgramBadge } from "../people/ProgramBadge.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useFieldCheck } from "../shell/useFieldCheck.ts";
@@ -263,7 +264,7 @@ export function ProposalBlock({
       data-proposal={view.id}
     >
       <header className="ap-head">
-        <Badge variant="agent">{agentsCopy.badge}</Badge>
+        <ProgramBadge kind={view.agent.kind} />
         <span className="ap-agent" id={`ap-${view.id}`}>
           {view.agent.name}
         </span>

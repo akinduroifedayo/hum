@@ -1,10 +1,11 @@
 import { t } from "@hum/i18n/web";
+import type { AgentKind } from "@hum/session";
 
 /** Every word the web shows for outside agents' proposals (DESIGN.md "Outside agents: proposals and agent settings"). */
 export const proposalsCopy = {
   segment: t("web.agent-proposals-copy.proposalsCopy.segment"),
   intro: (site: string) =>
-    t("web.agent-proposals-copy.proposalsCopy.intro", { site }),
+    t("web.agent-proposals-copy.proposalsCopy.introV2", { site }),
   allAgents: t("web.agent-proposals-copy.proposalsCopy.allAgents"),
   newChip: t("web.agent-proposals-copy.proposalsCopy.newChip"),
   newWorkOrder: t("web.agent-proposals-copy.proposalsCopy.newWorkOrder"),
@@ -23,8 +24,10 @@ export const proposalsCopy = {
   proposalWaiting: t("web.agent-proposals-copy.proposalsCopy.proposalWaiting"),
   agentsWords: (agent: string) =>
     t("web.agent-proposals-copy.proposalsCopy.agentsWords", { agent }),
-  aboutAgent: t("web.agent-proposals-copy.proposalsCopy.aboutAgent"),
-  agent: t("web.agent-proposals-copy.proposalsCopy.agent"),
+  about: (kind: AgentKind | undefined) =>
+    kind === "integration"
+      ? t("web.agent-proposals-copy.proposalsCopy.aboutIntegration")
+      : t("web.agent-proposals-copy.proposalsCopy.aboutAgent"),
   role: t("web.agent-proposals-copy.proposalsCopy.role"),
   roleAt: (role: string, site: string) =>
     t("web.agent-proposals-copy.proposalsCopy.roleAt", { role, site }),
@@ -33,7 +36,10 @@ export const proposalsCopy = {
   key: t("web.agent-proposals-copy.proposalsCopy.key"),
   keyEnding: (ending: string) =>
     t("web.agent-proposals-copy.proposalsCopy.keyEnding", { ending }),
-  earlier: t("web.agent-proposals-copy.proposalsCopy.earlier"),
+  earlier: (kind: AgentKind | undefined) =>
+    kind === "integration"
+      ? t("web.agent-proposals-copy.proposalsCopy.earlierIntegration")
+      : t("web.agent-proposals-copy.proposalsCopy.earlier"),
   confirmedWord: t("web.agent-proposals-copy.proposalsCopy.confirmedWord"),
   editedWord: t("web.agent-proposals-copy.proposalsCopy.editedWord"),
   rejectedWord: t("web.agent-proposals-copy.proposalsCopy.rejectedWord"),
@@ -103,7 +109,7 @@ export const proposalsCopy = {
   keepProposal: t("web.agent-proposals-copy.proposalsCopy.keepProposal"),
   rejectProposal: t("web.agent-proposals-copy.proposalsCopy.rejectProposal"),
   emptyTitle: t("web.agent-proposals-copy.proposalsCopy.emptyTitle"),
-  emptyBody: t("web.agent-proposals-copy.proposalsCopy.emptyBody"),
+  emptyBody: t("web.agent-proposals-copy.proposalsCopy.emptyBodyV2"),
   queueFailed: t("web.agent-proposals-copy.proposalsCopy.queueFailed"),
   tryAgain: t("web.agent-proposals-copy.proposalsCopy.tryAgain"),
   oneFailed: t("web.agent-proposals-copy.proposalsCopy.oneFailed"),

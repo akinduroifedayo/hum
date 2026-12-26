@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import { roleName } from "./code-words.ts";
 import type { Role } from "./roles.ts";
 
 /**
@@ -26,13 +27,18 @@ export const auditKinds = [
 ] as const;
 export type AuditKind = (typeof auditKinds)[number];
 
-/** Every entry's source. In the foundation only people make changes. */
+/**
+ * Every entry's source, in the source filter's order. An outside program is
+ * an Agent or an Integration by its kind (#1464).
+ */
 // i18n-ignore: audit source codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditSources = [
   "Person",
   "Import",
   "Sensor feed",
   "Agent",
+  "Integration",
+  "Automation rule",
   "Hum",
 ] as const;
 export type AuditSource = (typeof auditSources)[number];
@@ -154,6 +160,7 @@ export interface AuditEntryView {
   clash?: true;
   fields: AuditField[];
   actorId: string;
+  /** Who made it. An automation rule's or a named import's is the rule's or the file's name. */
   actorName: string;
   /** The role held when the change was made; null when Hum doesn't know it. */
   actorRole: Role | null;
@@ -168,9 +175,17 @@ export interface AuditEntryView {
   /** The device's time was later than when Hum received it, so `madeAt` is `receivedAt`. */
   clockAhead: boolean;
   source: AuditSource;
+  /**
+   * The person behind an automation rule or a named import, with the role
+   * they held (#1464): the rule's author, or who ran the import. Not who
+   * made the change.
+   */
+  sourceBy?: { name: string; role: Role | null; company: boolean };
   reason: string | null;
   /** A work order change confirmed from an agent's proposal: the agent's name (#572). */
   proposedBy?: string;
+  /** Sent only when `proposedBy` is an integration (#1464). */
+  proposedByKind?: "integration";
   /** A change an agent wrote under grants: each Role table row it used, in words (#573). */
   underGrant?: string[];
   /**
@@ -242,11 +257,40 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
   return t("session.audit.auditEntryTitle.3", { length: entry.fields.length });
 }
 
-/** `Proposed by Plant Copilot`, the detail line of a confirmed proposal. */
+/**
+ * `Proposed by Plant Copilot`, the detail line of a confirmed proposal. An
+ * integration's name never stands without its word: `Proposed by Integration
+ * Line Watch`.
+ */
 export function auditProposedBy(entry: AuditEntryView): string | null {
-  return entry.proposedBy
-    ? t("session.audit.auditProposedBy", { agent: entry.proposedBy })
-    : null;
+  if (!entry.proposedBy) return null;
+  return t(
+    entry.proposedByKind === "integration"
+      ? "session.audit.auditProposedByIntegration"
+      : "session.audit.auditProposedBy",
+    { agent: entry.proposedBy },
+  );
+}
+
+/** `Rule by Priya Nair, Planner`, or `Started by` for an import (#1464); null when nobody is named. */
+export function auditSourceBy(entry: AuditEntryView): string | null {
+  const by = entry.sourceBy;
+  if (!by) return null;
+  const rule = entry.source === "Automation rule";
+  if (!by.role)
+    return t(
+      rule ? "session.audit.sourceBy.rule" : "session.audit.sourceBy.import",
+      { name: by.name },
+    );
+  const role = by.company
+    ? t("session.audit.sourceBy.companyRole", { role: roleName(by.role) })
+    : roleName(by.role);
+  return t(
+    rule
+      ? "session.audit.sourceBy.ruleRole"
+      : "session.audit.sourceBy.importRole",
+    { name: by.name, role },
+  );
 }
 
 /** `Under grant: Create, assign and schedule work orders`, the detail line of a granted write. */

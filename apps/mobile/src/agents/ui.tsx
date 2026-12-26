@@ -9,12 +9,17 @@ import { ListRow } from "../work-orders/blocks";
 import { agentRow, agentsEmpty } from "./copy.ts";
 import { agentRowRoles, agentRowSubLine, rowKey, rowMeta } from "./model.ts";
 
-/** An agent's mark: the source glyph, never initials or a photo. */
-export function AgentMark() {
+type Kind = AgentRow["kind"];
+
+const programIcon = (kind: Kind) =>
+  kind === "integration" ? "source-integration" : "source-agent";
+
+/** A program's mark: the source glyph, never initials or a photo. */
+export function AgentMark({ kind }: { kind?: Kind }) {
   const { colors } = useShell();
   return (
     <Icon
-      name="source-agent"
+      name={programIcon(kind)}
       size={iconSize.prominent}
       color={colors.textSecondary}
     />
@@ -22,7 +27,7 @@ export function AgentMark() {
 }
 
 /** The mark on the agent's own page: a square where a person has a circle. */
-export function AgentPlate() {
+export function AgentPlate({ kind }: { kind: Kind }) {
   const { colors } = useShell();
   return (
     <View
@@ -33,7 +38,7 @@ export function AgentPlate() {
       ]}
     >
       <Icon
-        name="source-agent"
+        name={programIcon(kind)}
         size={iconSize.large}
         color={colors.textSecondary}
       />
@@ -41,14 +46,14 @@ export function AgentPlate() {
   );
 }
 
-/** The word `Agent`, then the name, which wraps. */
-export function AgentName({ name }: { name: string }) {
+/** The word `Agent` or `Integration`, then the name, which wraps. */
+export function AgentName({ kind, name }: { kind: Kind; name: string }) {
   const { colors, fontScale } = useShell();
   return (
     <View
       style={[styles.name, fontScale >= largeTextScale && styles.nameStack]}
     >
-      <Tag label={agentRow.badge} />
+      <Tag label={agentRow.badge(kind)} />
       <HumText
         type="body-large"
         color={colors.textPrimary}
@@ -78,11 +83,11 @@ export function AgentRowView({
   const meta = rowMeta(row);
   return (
     <ListRow
-      leading={<AgentMark />}
+      leading={<AgentMark kind={row.kind} />}
       title={row.name}
-      under={<Tag label={[agentRow.badge, sub].join(" · ")} />}
+      under={<Tag label={[agentRow.badge(row.kind), sub].join(" · ")} />}
       label={[
-        agentRow.badge,
+        agentRow.badge(row.kind),
         row.name,
         sub,
         roles,

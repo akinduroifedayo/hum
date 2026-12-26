@@ -24,6 +24,7 @@ import {
   valueText,
   whoLine,
 } from "../audit-model.ts";
+import { ProgramName } from "../people/ProgramBadge.tsx";
 import { STATE_ICON } from "../requests/StatePill.tsx";
 import { HumMark } from "../shell/HumMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -36,6 +37,8 @@ const sourceIcon: Record<Exclude<AuditSource, "Person" | "Hum">, IconId> = {
   Import: "source-import",
   "Sensor feed": "source-sensor",
   Agent: "source-agent",
+  Integration: "source-integration",
+  "Automation rule": "source-automation",
 };
 
 /**
@@ -387,11 +390,34 @@ export function MetaLine({
 }) {
   return (
     <>
-      {whoText(entry)} ·{" "}
+      {entry.source === "Integration" ? (
+        <ProgramName kind="integration" name={entry.actorName} />
+      ) : (
+        whoText(entry)
+      )}{" "}
+      ·{" "}
       <span className="audit-time">
         {shortWhen(shownTime(entry), timeZone, now)}
       </span>
     </>
+  );
+}
+
+/** `Proposed by` with an integration's badge and name (#1462); an agent's name as before. */
+export function ProposedBy({ entry }: { entry: AuditEntryView }) {
+  const text = auditProposedBy(entry);
+  if (!text) return null;
+  return (
+    <p className="audit-reason">
+      {entry.proposedBy && entry.proposedByKind ? (
+        <>
+          {words.proposedBy}{" "}
+          <ProgramName kind={entry.proposedByKind} name={entry.proposedBy} />
+        </>
+      ) : (
+        text
+      )}
+    </p>
   );
 }
 
@@ -441,7 +467,6 @@ export function ActivityEntry({
   brief?: boolean;
 }) {
   const title = auditEntryTitle(entry);
-  const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
   const change = brief ? briefChange(entry) : null;
   return (
@@ -489,13 +514,15 @@ export function ActivityEntry({
         {change ? <p className="activity-record is-change">{change}</p> : null}
         <Marks entry={entry} />
         <p className="audit-activity-meta">
-          <SourceGlyph source={entry.source} size={12} />
+          {entry.source === "Integration" ? null : (
+            <SourceGlyph source={entry.source} size={12} />
+          )}
           <MetaLine entry={entry} timeZone={timeZone} now={now} />
         </p>
         {entry.ai?.line ? (
           <p className="audit-reason">{entry.ai.line}</p>
         ) : null}
-        {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
+        <ProposedBy entry={entry} />
         {underGrant ? <p className="audit-reason">{underGrant}</p> : null}
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
         {brief ? null : <AuditFields entry={entry} expanded />}

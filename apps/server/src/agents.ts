@@ -18,6 +18,7 @@ import {
   type AgentError,
   type AgentGrantCode,
   type AgentGrantRequest,
+  type AgentKind,
   type AgentReadOnlyRequest,
   type AgentRow,
   type AgentSiteGrants,
@@ -186,6 +187,7 @@ async function isAgent(db: Db, personId: string): Promise<boolean> {
 
 interface AgentRecord extends RoleHolder {
   name: string;
+  kind: AgentKind;
   organisation_id: string;
   acts_for_id: string | null;
   acts_for_name: string | null;
@@ -203,7 +205,7 @@ async function readAgent(
   agentId: string,
 ): Promise<AgentRecord | undefined> {
   const res = await db.query<AgentRecord>(
-    `SELECT p.id, p.name, p.company_role, p.access_ended_at, a.organisation_id,
+    `SELECT p.id, p.name, a.kind, p.company_role, p.access_ended_at, a.organisation_id,
             a.acts_for_id, f.name AS acts_for_name, f.access_ended_at AS acts_for_ended_at,
             adder.name AS added_by, a.created_at AS added_at,
             a.read_only_at, ro.name AS read_only_by_name
@@ -341,6 +343,7 @@ async function readDetail(
   return {
     id: record.id,
     name: record.name,
+    kind: record.kind,
     acts_for: actsFor(record),
     added_by: record.added_by,
     added_at: record.added_at.toISOString(),
@@ -513,6 +516,7 @@ export function createAgentsService({
       const res = await pool.query<{
         id: string;
         name: string;
+        kind: AgentKind;
         company_role: string | null;
         site_roles: string[] | null;
         acts_for_id: string | null;
@@ -522,7 +526,7 @@ export function createAgentsService({
         read_only: boolean;
         grants: string[];
       }>(
-        `SELECT p.id, p.name, p.company_role, m.roles AS site_roles,
+        `SELECT p.id, p.name, a.kind, p.company_role, m.roles AS site_roles,
                 a.acts_for_id, f.name AS acts_for_name, f.access_ended_at AS acts_for_ended_at,
                 ARRAY(SELECT k.last_four FROM agent_key k
                       WHERE k.agent_id = a.id AND k.revoked_at IS NULL
@@ -557,6 +561,7 @@ export function createAgentsService({
               roleless: !row.site_roles?.length && row.company_role === null,
               id: row.id,
               name: row.name,
+              kind: row.kind,
               acts_for: actsFor(row),
               company_role: companyRoleOf(row),
               roles: (row.site_roles ?? []).filter(isRole),
@@ -661,6 +666,7 @@ export function createAgentsService({
             id: agentId,
             organisation_id: organisationId,
             acts_for_id: request.acts_for_id,
+            kind: request.kind ?? "agent",
           });
           for (const site of request.sites)
             await createRecord(tx, "site_member", {

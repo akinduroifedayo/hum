@@ -4,7 +4,10 @@ import { t as serverT } from "@hum/i18n/server";
 import {
   type AuditEntryView,
   type AuditField,
+  type AuditSource,
   auditDisplayFields,
+  auditProposedBy,
+  auditSourceBy,
   auditSources,
 } from "../src/audit.ts";
 
@@ -15,8 +18,36 @@ describe("audit sources", () => {
       "Import",
       "Sensor feed",
       "Agent",
+      "Integration",
+      "Automation rule",
       "Hum",
     ]);
+  });
+
+  it("names who wrote the rule or ran the import (#1464)", () => {
+    const by = { name: "Priya Nair", role: "Planner", company: false } as const;
+    const line = (source: AuditSource, sourceBy?: AuditEntryView["sourceBy"]) =>
+      auditSourceBy({ source, sourceBy } as AuditEntryView);
+    assert.equal(line("Automation rule", by), "Rule by Priya Nair, Planner");
+    assert.equal(
+      line("Import", { ...by, role: null }),
+      "Started by Priya Nair",
+    );
+    assert.equal(line("Import"), null);
+  });
+
+  it("says an integration proposed it, and an agent as before (#1464)", () => {
+    assert.equal(
+      auditProposedBy({
+        proposedBy: "Line Watch",
+        proposedByKind: "integration",
+      } as AuditEntryView),
+      "Proposed by Integration Line Watch",
+    );
+    assert.equal(
+      auditProposedBy({ proposedBy: "Plant Copilot" } as AuditEntryView),
+      "Proposed by Plant Copilot",
+    );
   });
 });
 

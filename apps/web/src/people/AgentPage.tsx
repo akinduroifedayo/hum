@@ -32,6 +32,7 @@ import {
   mayUseKeys,
   onlyAdminLine,
   openAgentPage,
+  programSource,
   revokedDetail,
   roleHolder,
   staleRolesMessage,
@@ -55,6 +56,7 @@ import {
   RoleChips,
   RoleEditor,
 } from "./PersonPage.tsx";
+import { ProgramBadge } from "./ProgramBadge.tsx";
 
 /**
  * The key just issued, shown once at the top of the page (#557). It lives
@@ -435,8 +437,8 @@ export function AgentPage({
       failed(
         result.error,
         change.kind === "grant"
-          ? agentsCopy.refusedGrants
-          : agentsCopy.refusedReadOnly,
+          ? agentsCopy.refusedGrants(shown.kind)
+          : agentsCopy.refusedReadOnly(shown.kind),
       );
     });
   };
@@ -492,10 +494,10 @@ export function AgentPage({
       ) : null}
 
       <header className="person-head agent-head">
-        <SourceTile source="Agent" />
+        <SourceTile source={programSource(agent)} />
         <div className="person-head-text">
           <span className="agent-head-badge">
-            <Badge variant="agent">{agentsCopy.badge}</Badge>
+            <ProgramBadge kind={agent.kind} />
           </span>
           <h1 className="hum-type-title-page person-name">{agent.name}</h1>
           <p className="person-email">{agentSubLine(agent)}</p>

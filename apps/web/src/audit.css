@@ -410,6 +410,7 @@
   flex-shrink: 0;
 }
 .audit-who-name,
+.audit-who > .program-name,
 .audit-record-name {
   flex-shrink: 1;
   min-width: 0;

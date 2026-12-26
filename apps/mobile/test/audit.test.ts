@@ -819,6 +819,14 @@ describe("audit words", () => {
       noMatchSentence({ ...base, sources: ["Sensor feed"], range: "month" }),
       "No sensor feed has made changes at Dallas Plant 02 in the last 30 days.",
     );
+    for (const [source, word] of [
+      ["Integration", "integration"],
+      ["Automation rule", "automation rule"],
+    ] as const)
+      assert.equal(
+        noMatchSentence({ ...base, sources: [source], range: "month" }),
+        `No ${word} has changed anything at Dallas Plant 02 in the last 30 days.`,
+      );
     assert.equal(
       filters.sources(["Import", "Sensor feed", "Agent"]),
       "3 sources",

@@ -8,7 +8,7 @@ import { t } from "@hum/i18n/mobile";
 
 export const queueCopy = {
   title: t("mobile.agent-proposals.copy.queue.title"),
-  sub: (site: string) => t("mobile.agent-proposals.copy.queue.sub", { site }),
+  sub: (site: string) => t("mobile.agent-proposals.copy.queue.subV2", { site }),
   newChip: t("mobile.agent-proposals.copy.queue.newChip"),
   newWorkOrder: (place: string) =>
     t("mobile.agent-proposals.copy.queue.newWorkOrder", { place }),
@@ -19,7 +19,7 @@ export const queueCopy = {
   meta: (agent: string, age: string) =>
     t("mobile.agent-proposals.copy.queue.meta", { agent, age }),
   emptyTitle: t("mobile.agent-proposals.copy.queue.emptyTitle"),
-  emptyBody: t("mobile.agent-proposals.copy.queue.emptyBody"),
+  emptyBody: t("mobile.agent-proposals.copy.queue.emptyBodyV2"),
   failed: t("mobile.agent-proposals.copy.queue.failed"),
   snackbar: t("mobile.agent-proposals.copy.queue.snackbar"),
   tryAgain: t("mobile.agent-proposals.copy.queue.tryAgain"),

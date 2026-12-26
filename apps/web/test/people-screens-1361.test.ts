@@ -208,6 +208,8 @@ const offered = (page: Mounted, label: string): string[] => {
     .filter((e) => e.type === "option")
     .map((e) => words([e.props.children].flat().join("")));
 };
+const pickKind = (page: Mounted, kind: string) =>
+  named(page, "RadioGroup")[0]?.props.onChange(kind);
 const pickSite = (page: Mounted, at: Site, i = 0) =>
   named(page, "SitePicker")[i]?.props.onPick(at.id);
 const pickRole = (page: Mounted, role: string, i = 0) =>
@@ -1060,10 +1062,15 @@ describe("adding an agent (#1361)", () => {
     const page = mount(AddAgent as Drawn["type"], props, nodeOf);
     return { page, calls };
   }
-  it("brings the note into view when it was not added", async () => {
-    for (const code of ["no_connection", "server_error"]) {
+  it("brings the offline note into view when it was not added", async () => {
+    // A refusal by the server shows beside the button that was pressed.
+    for (const [code, into] of [
+      ["no_connection", [".auth-note"]],
+      ["server_error", []],
+    ] as const) {
       const { seen, nodeOf } = watched();
       const { page } = adding(() => no(code), nodeOf);
+      pickKind(page, "agent");
       fill(page, "Name", "Shift Helper");
       pickRole(page, "Planner");
       submit(page);
@@ -1071,12 +1078,37 @@ describe("adding an agent (#1361)", () => {
       assert.deepEqual(seen, []);
       await settle();
       draw(page);
-      assert.deepEqual(seen, [".auth-note"], code);
+      assert.deepEqual(seen, into, code);
     }
+  });
+
+  it("shows the mark it will carry once it has a kind and a name (#1464)", () => {
+    const { page } = adding();
+    const mark = () => named(page, "ProgramName").map((e) => e.props);
+    fill(page, "Name", "Line Watch");
+    assert.deepEqual(mark(), []);
+    assert.ok(names(draw(page)).includes("Add and issue key"));
+    pickKind(page, "integration");
+    assert.deepEqual(mark(), [{ kind: "integration", name: "Line Watch" }]);
+    assert.ok(names(draw(page)).includes("Add integration and issue key"));
+  });
+
+  it("says it wasn't added, by name, beside the button (#1464)", async () => {
+    const { page } = adding(() => no("server_error"));
+    pickKind(page, "integration");
+    fill(page, "Name", "Line Watch");
+    pickRole(page, "Planner");
+    submit(page);
+    await settle();
+    assert.match(
+      says(draw(page)),
+      /Couldn’t add Line Watch\. Nothing was saved\. .*Add integration and issue key/,
+    );
   });
 
   it("locks every field, list, tick and button while it sends", () => {
     const { page } = adding();
+    pickKind(page, "agent");
     fill(page, "Name", "Shift Helper");
     pickRole(page, "Planner");
     assert.ok(free(draw(page)).some((e) => e.includes('type="checkbox"')));
@@ -1095,6 +1127,7 @@ describe("adding an agent (#1361)", () => {
     const people = offered(page, "Acts for");
     submit(page);
     const missing = says(draw(page));
+    pickKind(page, "integration");
     fill(page, "Name", " Shift Helper ");
     fill(page, "Acts for", "person-1");
     pickRole(page, "Planner");
@@ -1148,6 +1181,22 @@ describe("the People page (#1361)", () => {
       { layout: "compact" },
     ],
     agents: [() => ok(list({ agents: [agentRow()] })), { kind: "agents" }],
+    "agents and integrations": [
+      () =>
+        ok(
+          list({
+            agents: [
+              agentRow({ kind: "agent" }),
+              agentRow({
+                id: "agent-2",
+                name: "Line Watch",
+                kind: "integration",
+              }),
+            ],
+          }),
+        ),
+      { kind: "agents" },
+    ],
     "no agents": [() => ok(list()), { kind: "agents" }],
     "failed, no connection": [() => no("no_connection")],
     "failed, server error": [() => no("server_error")],
@@ -1282,7 +1331,7 @@ describe("the People page (#1361)", () => {
     for (const may of [true, false])
       for (const [kind, add, form] of [
         ["people", "Add person", "AddPerson"],
-        ["agents", "Add agent", "AddAgent"],
+        ["agents", "Add agent or integration", "AddAgent"],
       ] as const) {
         const page = people(
           () => ok(list({ agents: [agentRow()], may_give_company_role: may })),

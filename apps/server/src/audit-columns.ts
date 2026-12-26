@@ -538,10 +538,10 @@ const REFUSALS = perLanguage(() => ({
 export const AUDIT_COLUMNS = perLanguage(
   () =>
     ({
-      // Read-only reads as its action (`audit.ts`): no time or id shows.
+      // Its kind and read-only read as its action (`audit.ts`): no time or id shows.
       agent: {
         ...RECORD,
-        ...hidden("organisation_id", "read_only_at", "read_only_by"),
+        ...hidden("organisation_id", "kind", "read_only_at", "read_only_by"),
         acts_for_id: person(
           t("server.audit-columns.AUDIT_COLUMNS.agent.acts_for_id"),
         ),
