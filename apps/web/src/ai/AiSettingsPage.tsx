@@ -6,6 +6,7 @@ import {
   type AiSettingsView,
   type AiSetupMode,
   afterFeatureSave,
+  afterOvertakenRead,
   aiChoices,
   aiFeatureRows,
   aiOverviewCopy,
@@ -159,6 +160,7 @@ export function AiSettingsPage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<string>(null);
   const requestNumber = useRef(0);
+  const featureSaves = useRef(0);
   const live = useRef(true);
   useLayoutEffect(() => {
     if (drawerOpen) drawerRef.current?.querySelector("button")?.focus();
@@ -190,13 +192,23 @@ export function AiSettingsPage({
 
   const fetchView = useCallback(() => {
     const request = ++requestNumber.current;
+    const saves = featureSaves.current;
     api.settings(site.id).then((result) => {
       if (!live.current || request !== requestNumber.current) return;
+      const overtaken = saves !== featureSaves.current;
       if (result.ok) {
-        if (result.value.site_id === site.id)
-          setLoad({ kind: "loaded", view: result.value });
+        const read = result.value;
+        if (read.site_id === site.id)
+          setLoad((was) => ({
+            kind: "loaded",
+            view:
+              overtaken && was.kind === "loaded"
+                ? afterOvertakenRead(was.view, read)
+                : read,
+          }));
         return;
       }
+      if (overtaken) return;
       onFailure(result.error);
       setLoad((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
     });
@@ -264,7 +276,14 @@ export function AiSettingsPage({
       handleFailure(result.error);
       return false;
     }
-    accept(afterFeatureSave(view, result.value));
+    const saved = result.value;
+    if (saved.site_id === site.id) {
+      featureSaves.current++;
+      setLoad((was) => ({
+        kind: "loaded",
+        view: afterFeatureSave(was.kind === "loaded" ? was.view : null, saved),
+      }));
+    }
     notify(aiCopy.featureSaved(label, on), true);
     return true;
   };

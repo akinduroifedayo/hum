@@ -162,22 +162,46 @@ const setupShown = ({ mode, status, saved }: AiSettingsView): string =>
     saved && [saved.secret],
   ]);
 
+/** Whether the status says what a call to the provider found, or could have. */
+const callable = ({ status }: AiSettingsView): boolean =>
+  status.kind === "ready" ||
+  (status.kind === "unavailable" && status.reason === "unreachable");
+
 /**
  * Saving a feature doesn't probe the provider, so the answer says ready for one
  * Hum couldn't reach a moment ago. Keep what was known while the setup looks
  * the same; once it changed elsewhere, the answer's own status stands (#1487).
  * `version` can't tell which: it also counts another Admin's feature saves.
+ * It does say which view is newer, so a read that already has more stays.
  */
 export function afterFeatureSave(
   before: AiSettingsView | null,
   next: AiSettingsView,
 ): AiSettingsView {
+  if (before && before.version > next.version) return before;
   return before?.status.kind === "unavailable" &&
     before.status.reason === "unreachable" &&
     next.status.kind === "ready" &&
     setupShown(before) === setupShown(next)
     ? { ...next, status: before.status }
     : next;
+}
+
+/**
+ * A read that was under way when a feature save landed. It probed the provider
+ * and the save didn't, so its status counts while the setup looks the same,
+ * even where its features are from before the save (#1487).
+ */
+export function afterOvertakenRead(
+  shown: AiSettingsView,
+  read: AiSettingsView,
+): AiSettingsView {
+  if (read.version >= shown.version) return read;
+  return callable(shown) &&
+    callable(read) &&
+    setupShown(shown) === setupShown(read)
+    ? { ...shown, status: read.status }
+    : shown;
 }
 
 // Recording retention and site language (#165, AI rule 9).

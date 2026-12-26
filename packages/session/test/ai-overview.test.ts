@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { type AiSettingsView, aiFeatures } from "../src/ai.ts";
 import {
   afterFeatureSave,
+  afterOvertakenRead,
   aiFeatureRows,
   aiOverviewCopy,
   aiSummary,
@@ -15,6 +16,7 @@ import {
   siteToggleRequest,
 } from "../src/ai-overview.ts";
 import { DEFAULT_SITE_MEDIA, type SiteMediaSettings } from "../src/media.ts";
+import { aiRaces } from "./ai-race-fixture.ts";
 
 const SITE = "00000000-0000-4000-8000-000000000164";
 
@@ -396,6 +398,39 @@ describe("a feature saved while Hum couldn't reach the provider (#1487)", () => 
     const next = answer(4, { ...lost, features: view().features });
     assert.deepEqual(afterFeatureSave(lost, next), next);
   });
+});
+
+describe("a read and a feature save under way together (#1487)", () => {
+  for (const [name, { open, save, read, end }] of Object.entries(aiRaces)) {
+    if (save === "fails" || read === "fails") continue;
+    it(`ends the same whichever answers first: ${name}`, () => {
+      const readFirst = afterFeatureSave(read, save);
+      assert.deepEqual(
+        afterOvertakenRead(afterFeatureSave(open, save), read),
+        readFirst,
+      );
+      assert.equal(readFirst.version, end.version);
+      assert.deepEqual(
+        readFirst.features,
+        (save.version > read.version ? save : read).features,
+      );
+    });
+  }
+
+  const reached = view({ version: 3 });
+  const gone = (reason: "profile_removed" | "not_configured") =>
+    view({
+      version: 4,
+      status: {
+        kind: "unavailable",
+        reason,
+        provider: { id: "sample-ai", label: "Sample AI" },
+      },
+    });
+  for (const reason of ["profile_removed", "not_configured"] as const)
+    it(`an older read doesn't bring back a provider that is ${reason}`, () => {
+      assert.deepEqual(afterOvertakenRead(gone(reason), reached), gone(reason));
+    });
 });
 
 describe("recording retention and site language (#165)", () => {
