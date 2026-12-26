@@ -243,6 +243,7 @@ describe("reading Hum's answers", () => {
         conflicts: null,
         review: { count: 1, oldest_at: null, oldest_age_seconds: null },
         agent_proposals: null,
+        approvals: null,
       },
     );
     assert.throws(() => parseWaitingCounts({ requests: { count: "4" } }));

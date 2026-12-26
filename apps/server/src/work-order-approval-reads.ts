@@ -9,7 +9,7 @@ import {
   type WorkOrderApproval,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { type HeldRoles, mayDo, siteVisibleTo } from "./access.ts";
+import { type HeldRoles, mayDo } from "./access.ts";
 import {
   ASKERS,
   type AskedOf,
@@ -371,9 +371,9 @@ export interface ApprovalRecipients {
   /** Told that it waits: everyone who can decide it now, and nobody once it doesn't wait. */
   waits: string[];
   /**
-   * Told what came of it: whoever raised the work order, if they can still
-   * open it, and the site's Planners, but not `acted`. Nobody is on the list
-   * for having sent the request it came from.
+   * Told what came of it: whoever raised the work order, while they work at
+   * the site in more than a Viewer's role, and the site's Planners, but not
+   * `acted`. Nobody is on the list for having sent the request it came from.
    */
   outcome: string[];
 }
@@ -395,18 +395,12 @@ export async function approvalRecipients(
   const row = rows[0];
   if (!row) return { waits: [], outcome: [] };
   const people = await decidersOf(db, row.site_id);
-  const { rows: raised } = await db.query<{ id: string }>(
-    `SELECT p.id FROM person p JOIN site s ON s.id = $2
-     WHERE p.id::text = $1 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
-       AND NOT hum_is_agent(p.id::text) AND ${siteVisibleTo("p.id")}`,
-    [row.raised_by, row.site_id],
-  );
-  const planners = people.filter((p) => p.roles.includes("Planner"));
   return {
     waits:
       row.state === "waiting" ? canDecide(row, people).map((p) => p.id) : [],
-    outcome: [...new Set([...raised, ...planners].map((p) => p.id))].filter(
-      (id) => id !== acted,
-    ),
+    outcome: people
+      .filter((p) => p.id === row.raised_by || p.roles.includes("Planner"))
+      .map((p) => p.id)
+      .filter((id) => id !== acted),
   };
 }

@@ -8,6 +8,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, rolesOf } from "./access.ts";
+import { stillTold } from "./approval-notices.ts";
 import type { Identity } from "./auth.ts";
 import {
   decodeCursor,
@@ -16,8 +17,11 @@ import {
   type NotificationsService,
   type NotificationView,
 } from "./notification-inbox.ts";
-import type { PushCandidate } from "./notifications.ts";
-import { UUID_TEXT } from "./notifications.ts";
+import {
+  keptQuietFor,
+  type PushCandidate,
+  UUID_TEXT,
+} from "./notifications.ts";
 import {
   type PushPlatform,
   RELAY_TOKEN,
@@ -178,6 +182,8 @@ export function sealedPlaintext(
     // A tap opens the record at its own site and names it while it loads.
     site_id: view.site_id,
     code: view.code,
+    // A push that asks for an approval opens that approval instead.
+    ...(view.kind === "approval_waiting" && { approval_id: view.approval_id }),
   });
 }
 
@@ -335,10 +341,9 @@ export function createPushService({
     for (let n = 0; n < PUSH_BATCH_SIZE; n++) {
       const wake = await claim();
       if (!wake) break;
-      const view = await notifications.get(
-        wake.person_id,
-        wake.notification_id,
-      );
+      const view = (await stillTold(pool, wake.person_id, wake.notification_id))
+        ? await notifications.get(wake.person_id, wake.notification_id)
+        : null;
       const device =
         view && !("error" in view) ? await activeDevice(wake) : undefined;
       const at = now();
@@ -370,6 +375,8 @@ export function createPushService({
              )`,
           [wake.id, wake.attempt_count, at, decision === "held"],
         );
+        if (decision !== "held")
+          await enqueue(pool, await keptQuietFor(pool, wake.notification_id));
         continue;
       }
 
@@ -501,7 +508,11 @@ export function createPushService({
         [wakeId.toLowerCase(), who.session_id, who.person_id],
       );
       const notificationId = res.rows[0]?.notification_id;
-      if (!notificationId) return { error: "not_found" };
+      if (
+        !notificationId ||
+        !(await stillTold(pool, who.person_id, notificationId))
+      )
+        return { error: "not_found" };
       const view = await notifications.get(who.person_id, notificationId);
       if (!view || "error" in view) return { error: "not_found" };
       await pool.query(

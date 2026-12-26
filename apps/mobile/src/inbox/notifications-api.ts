@@ -38,9 +38,10 @@ export function notificationsTransport(
     return { kind: "unreachable" };
   };
   return {
-    list: (site, filter, before) => {
+    list: (site, filter, before, opened) => {
       const query = new URLSearchParams({ filter, site });
       if (before !== null) query.set("before", before);
+      if (opened) query.set("opened", "1");
       return ask(`/api/notifications?${query.toString()}`, "GET");
     },
     markRead: (site, which) =>

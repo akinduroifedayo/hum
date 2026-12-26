@@ -2,7 +2,6 @@ import {
   type Action,
   type AgentProposalKind,
   isNotificationKind,
-  makesNotification,
   NOTIFICATION_EVENTS,
   NOTIFICATION_GROUP_MS,
   type NotificationEvent,
@@ -11,6 +10,7 @@ import {
   proposalActions,
   type RecipientRule,
   type Role,
+  tellsPeople,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -26,6 +26,7 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
+import { APPROVAL_STARTED_FIRST, toldNow } from "./approval-notices.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
 import { publishedTo } from "./home-audience.ts";
@@ -41,9 +42,10 @@ import { emailRecipients, pushDecisions } from "./push-rules.ts";
  * claims undispatched `hum_event` rows, works out who is told from the
  * registry in `@hum/session`, drops the actor, tells each person once,
  * checks they can read the record now, and groups further events on one
- * record within 2 minutes (rules 6–7). Queue events make no rows: they are
- * the Waiting for you counts (rule 4). The inbox reads are in
- * `./notification-inbox.ts`.
+ * record within 2 minutes (rules 6–7). Queue events make no feed rows: they
+ * are the Waiting for you counts (rule 4). An approval that waits also pushes,
+ * so it gets a row of its own that the feed never shows. The inbox reads are
+ * in `./notification-inbox.ts`.
  */
 
 type Db = Pool | PoolClient;
@@ -237,6 +239,10 @@ async function recipientsOf(
       if (plan.site_id !== siteId || DONE.has(plan.status)) return [];
       return [lead];
     }
+    case "approvalWaits":
+      return toldNow(db, event.payload, "waits");
+    case "approvalOutcome":
+      return toldNow(db, event.payload, "outcome");
     // Requesters and conflict authors are told elsewhere (status page,
     // Waiting for you), never by an inbox row.
     case "none":
@@ -532,18 +538,88 @@ export async function summaryReadable(
   return readableWorkOrders(db, personId, textList(res.rows[0]?.ids), roles);
 }
 
+/** The notifications one event makes, in the order they are told. A person gets the first that names them. */
+function noticesOf(kind: string): NotificationKind[] {
+  if (kind === APPROVAL_STARTED_FIRST) return ["approval_waiting"];
+  // The new approver hears that it waits, everyone else that it moved.
+  if (kind === "approval_reassigned") return ["approval_waiting", kind];
+  return isNotificationKind(kind) && tellsPeople(kind) ? [kind] : [];
+}
+
+/**
+ * Whether a push has gone, or is on its way, to the person about the record
+ * within 2 minutes of the event. A feed row and an approval that waits never
+ * share a row, but they share that one push (rule 6). When it went, if so.
+ */
+async function pushedNearby(
+  client: PoolClient,
+  event: EventRow,
+  personId: string,
+): Promise<string | null> {
+  const { rows } = await client.query<{ at: string }>(
+    `SELECT coalesce(n.pushed_at, n.first_event_at)::text AS at FROM notification n
+     WHERE n.person_id = $1 AND n.record_table = $2 AND n.record_id = $3
+       AND n.kind NOT IN ('work_due', 'purchase_request_needs_approval')
+       AND coalesce(n.pushed_at, n.first_event_at)
+           BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
+               AND $4::timestamptz + ($5 * interval '1 millisecond')
+       AND EXISTS (SELECT 1 FROM push_wake w WHERE w.notification_id = n.id
+                     AND (w.next_attempt_at IS NOT NULL OR w.outcome IS NOT NULL))
+     ORDER BY 1 LIMIT 1`,
+    [
+      personId,
+      event.record_table,
+      event.record_id,
+      event.created_at,
+      NOTIFICATION_GROUP_MS,
+    ],
+  );
+  return rows[0]?.at ?? null;
+}
+
+/**
+ * Pushes for the rows that kept quiet for `notification`'s push, now that it
+ * stopped before it left: each person's oldest unread one on the record.
+ */
+export async function keptQuietFor(
+  db: Db,
+  notification: string,
+): Promise<PushCandidate[]> {
+  const { rows } = await db.query<PushCandidate>(
+    `SELECT q.id AS notification_id, q.person_id, q.site_id, first.kind,
+            q.record_table, q.record_id
+     FROM notification n
+     JOIN notification q ON q.person_id = n.person_id AND q.id <> n.id
+       AND q.record_table = n.record_table AND q.record_id = n.record_id
+       AND q.pushed_at = n.pushed_at AND q.read_at IS NULL AND q.push_held_at IS NULL
+       AND q.kind NOT IN ('work_due', 'purchase_request_needs_approval')
+     CROSS JOIN LATERAL (
+       SELECT CASE WHEN q.kind = 'approval_waiting' THEN q.kind ELSE e.kind END AS kind
+       FROM notification_item i JOIN hum_event e ON e.id = i.event_id
+       WHERE i.notification_id = q.id ORDER BY e.created_at, e.id LIMIT 1) first
+     WHERE n.id = $1
+       AND NOT EXISTS (SELECT 1 FROM push_wake w WHERE w.notification_id = q.id)
+       AND NOT EXISTS (SELECT 1 FROM push_wake w WHERE w.notification_id = n.id
+                         AND (w.next_attempt_at IS NOT NULL OR w.outcome IS NOT NULL))
+     ORDER BY q.first_event_at, q.id LIMIT 1`,
+    [notification],
+  );
+  return rows;
+}
+
 /**
  * Puts one person's notice of one event in their inbox: a new row, or into
  * their group on the record. Due work never groups (#748 ruling): each
  * shift start's reminder is its own row, and the order's earlier one drops
- * out of the list when read (`notification-inbox.ts`).
+ * out of the list when read (`notification-inbox.ts`). Nor does an approval
+ * that waits: the feed never shows its row. `quiet`: an earlier push covers it.
  */
 async function deliver(
   client: PoolClient,
   event: EventRow,
   kind: NotificationKind,
   personId: string,
-): Promise<{ id: string; created: boolean } | null> {
+): Promise<{ id: string; created: boolean; quiet?: boolean } | null> {
   // One person and record at a time, across server processes, so two
   // events never both start a group.
   await client.query(
@@ -594,8 +670,8 @@ async function deliver(
   const group = await client.query<{ id: string }>(
     `SELECT id FROM notification
      WHERE person_id = $1 AND record_table = $2 AND record_id = $3
-       AND $6::text NOT IN ('work_due', 'purchase_request_needs_approval')
-       AND kind NOT IN ('work_due', 'purchase_request_needs_approval')
+       AND $6::text NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_waiting')
+       AND kind NOT IN ('work_due', 'purchase_request_needs_approval', 'approval_waiting')
        AND coalesce(pushed_at, first_event_at)
            BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
                AND $4::timestamptz + ($5 * interval '1 millisecond')
@@ -631,10 +707,14 @@ async function deliver(
     );
     return { id: joined.id, created: false };
   }
+  const pushed =
+    kind === "work_due" || kind === "purchase_request_needs_approval"
+      ? null
+      : await pushedNearby(client, event, personId);
   const made = await client.query<{ id: string }>(
     `INSERT INTO notification (organisation_id, person_id, site_id, kind, record_table,
                                record_id, first_event_at, last_event_at, pushed_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7) RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8) RETURNING id`,
     [
       event.organisation_id,
       personId,
@@ -643,6 +723,7 @@ async function deliver(
       event.record_table,
       event.record_id,
       event.created_at,
+      pushed ?? event.created_at,
     ],
   );
   const id = made.rows[0]?.id as string;
@@ -651,7 +732,7 @@ async function deliver(
      VALUES ($1, $2, $3) ON CONFLICT (event_id, person_id) DO NOTHING`,
     [id, event.id, personId],
   );
-  return { id, created: true };
+  return { id, created: true, quiet: pushed !== null };
 }
 
 async function dispatchOne(
@@ -686,9 +767,31 @@ async function dispatchOne(
       );
     }
   }
-  if (!isNotificationKind(event.kind) || !makesNotification(event.kind))
-    return [];
-  const kind = event.kind;
+  const candidates: PushCandidate[] = [];
+  for (const kind of noticesOf(event.kind))
+    candidates.push(
+      ...(await notify(
+        client,
+        event,
+        kind,
+        now,
+        mailer,
+        purchaseNoticeAccess,
+        purchaseOrderRead,
+      )),
+    );
+  return candidates;
+}
+
+async function notify(
+  client: PoolClient,
+  event: EventRow,
+  kind: NotificationKind,
+  now: Date,
+  mailer: NotificationMailer | null,
+  purchaseNoticeAccess: PurchasingNoticeAccess | undefined,
+  purchaseOrderRead: PurchaseOrderRead | undefined,
+): Promise<PushCandidate[]> {
   const entry: NotificationEvent = NOTIFICATION_EVENTS[kind];
   // Never your own (rule 6), and once however many roles or crews (rule 6).
   const named = [
@@ -700,6 +803,7 @@ async function dispatchOne(
   if (people.length === 0) return [];
   const roles = await rolesOf(client, people);
   const created: string[] = [];
+  const quiet = new Set<string>();
   const notificationOf = new Map<string, string>();
   for (const person of people) {
     const held = roles.get(person);
@@ -750,6 +854,7 @@ async function dispatchOne(
     if (told?.created) {
       created.push(person);
       notificationOf.set(person, told.id);
+      if (told.quiet) quiet.add(person);
     }
   }
   // Rules 4 and 5: the person's choice, else the site default, else rule 3;
@@ -772,7 +877,7 @@ async function dispatchOne(
     client,
     kind,
     event.site_id,
-    inboxOnly ? [] : created,
+    inboxOnly ? [] : created.filter((person) => !quiet.has(person)),
     now,
   );
   const candidates: PushCandidate[] = [];
@@ -879,7 +984,9 @@ export async function dispatchEvents(
       `SELECT id, organisation_id, site_id, kind, record_table, record_id,
               actor_person_id, payload, created_at::text AS created_at
        FROM hum_event WHERE dispatched_at IS NULL AND dispatch_after <= now()
-       ORDER BY dispatch_after, hum_event.created_at, id LIMIT $1
+       -- One change's events share their time. An approval's comes last, so it
+       -- never takes the one push (rule 6) from what else happened to the work.
+       ORDER BY dispatch_after, hum_event.created_at, kind LIKE 'approval%', id LIMIT $1
        FOR NO KEY UPDATE SKIP LOCKED`,
       [batch],
     );

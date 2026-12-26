@@ -73,6 +73,10 @@ const eventLabels: Record<NotificationKind, string> = {
   safety_procedure_waiting: t(
     "session.notifications.what.safetyProcedureWaiting",
   ),
+  approval_waiting: t("session.notificationSettings.events.approvalsWaiting"),
+  approval_approved: t("session.notificationSettings.events.approvalOutcome"),
+  approval_rejected: t("session.notificationSettings.events.approvalOutcome"),
+  approval_reassigned: t("session.notificationSettings.events.approvalOutcome"),
   document_needs_update: t("session.notificationSettings.events.document"),
   equipment_flagged: t("session.notifications.what.equipmentFlagged"),
   flag_handled: t("session.notifications.what.flagHandled"),

@@ -29,6 +29,10 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  emitApprovalDecided,
+  emitApprovalReassigned,
+} from "./approval-notices.ts";
 import { lockApprovals } from "./approval-rules.ts";
 import { ASKERS, type AskedOf, barredAsAsker } from "./approvals-waiting.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
@@ -62,6 +66,12 @@ interface Asked extends AskedOf {
   /** Who raised the work order. The rest of `askers` sent the request it came from. */
   raised_by: string;
 }
+
+const noticeOf = ({ id, site_id: site, work_order_id: order }: Asked) => ({
+  id,
+  site,
+  order,
+});
 
 type HeldError = { error: "not_found" | "approval_needs_person" };
 
@@ -220,12 +230,20 @@ export function createWorkOrderApprovalDecisionsService({
         if (changes.length > 0)
           return { error: "approval_work_changed", changes };
         await setAuditContext(tx, { role });
-        await createRecord<RecordFields>(tx, "work_order_approval_decision", {
-          approval_id: asked.id,
+        const { id } = await createRecord<RecordFields>(
+          tx,
+          "work_order_approval_decision",
+          {
+            approval_id: asked.id,
+            decision: input.decision,
+            reason,
+            decided_as: isApprover ? "approver" : "backup",
+            own_request: asked.askers.includes(actor),
+          },
+        );
+        await emitApprovalDecided(tx, noticeOf(asked), {
+          id,
           decision: input.decision,
-          reason,
-          decided_as: isApprover ? "approver" : "backup",
-          own_request: asked.askers.includes(actor),
         });
         await toldOf(tx.client, actor, [asked.work_order_id]);
         return { decided: await decisionOn(tx.client, asked.id) };
@@ -283,6 +301,7 @@ export function createWorkOrderApprovalDecisionsService({
             asked.id,
             { approver_person_id: person, approver_role: null },
           ));
+          await emitApprovalReassigned(tx, noticeOf(asked), person);
         }
         return {
           reassigned: {
