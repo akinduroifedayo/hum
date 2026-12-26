@@ -326,6 +326,15 @@ function conditionValue(
   }
 }
 
+/** The events a rule starts from, in words. */
+const ruleEvents = () =>
+  Object.fromEntries(
+    (Object.keys(ruleEventConditions) as RuleEventKind[]).map((e) => [
+      e,
+      notificationEventLabel(e),
+    ]),
+  );
+
 /** What an automation rule asks for, each condition with what it names. */
 const ruleConditions = (name: string): Shown => ({
   name,
@@ -370,6 +379,26 @@ const ruleActions = (name: string): Shown => ({
     readRuleActions(v)
       ?.map((action) => actionText(action, names))
       .join(" · ") ?? UNSHOWN,
+});
+
+/** The parts of a rule in a list of their names, or of items that each have a `field`. */
+const ruleParts = (name: string): Shown => ({
+  name,
+  show: (v) => {
+    if (!Array.isArray(v)) return UNSHOWN;
+    const words: Record<string, string> = {
+      name: t("server.automationRules.name"),
+      event: t("server.automationRules.event"),
+      conditions: t("server.automationRules.conditions"),
+      actions: t("server.automationRules.actions"),
+      request: t("server.ruleDrafts.words"),
+    };
+    const parts = v.map((part) => String(part?.field ?? part));
+    return (
+      [...new Set(parts)].map((part) => words[part] ?? UNSHOWN).join(", ") ||
+      null
+    );
+  },
 });
 
 /** A value a dedicated builder in `audit.ts` words from more than one column. */
@@ -1149,15 +1178,7 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         name: literal(t("server.automationRules.name")),
         position: count(t("server.automationRules.position")),
-        event: oneOf(
-          t("server.automationRules.event"),
-          Object.fromEntries(
-            (Object.keys(ruleEventConditions) as RuleEventKind[]).map((e) => [
-              e,
-              notificationEventLabel(e),
-            ]),
-          ),
-        ),
+        event: oneOf(t("server.automationRules.event"), ruleEvents()),
         conditions: ruleConditions(t("server.automationRules.conditions")),
         actions: ruleActions(t("server.automationRules.actions")),
         author_id: person(t("server.automationRules.author")),
@@ -1165,6 +1186,18 @@ export const AUDIT_COLUMNS = perLanguage(
           too_many_runs: t("server.automationRules.why.too_many_runs"),
           author_gone: t("server.automationRules.why.author_gone"),
         }),
+      },
+      // Its action says how it was decided, and its actor who did.
+      automation_rule_draft_decision: {
+        ...RECORD,
+        ...hidden("site_id", "draft_id", "person_id", "decision"),
+        rule_id: reference(t("server.ruleDrafts.rule")),
+        edited: ruleParts(t("server.ruleDrafts.edited")),
+        unsettled: ruleParts(t("server.ruleDrafts.unsettled")),
+        drafted_name: literal(t("server.ruleDrafts.name")),
+        drafted_event: oneOf(t("server.ruleDrafts.event"), ruleEvents()),
+        drafted_conditions: ruleConditions(t("server.ruleDrafts.conditions")),
+        drafted_actions: ruleActions(t("server.ruleDrafts.actions")),
       },
       // Its entry says what it did in its action (`automation-did.ts`).
       automation_rule_run: {

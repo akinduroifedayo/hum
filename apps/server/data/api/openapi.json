@@ -39060,7 +39060,7 @@
      "Site settings and notifications"
     ],
     "summary": "A site's automation rules, in the order they run.",
-    "description": "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
+    "description": "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, and can_describe, whether AI can draft one, never come to a key.",
     "parameters": [
      {
       "name": "siteId",
@@ -40107,6 +40107,7 @@
                  "pm_interval_proposals",
                  "purchase_suggestions",
                  "report_drafts",
+                 "rule_drafts",
                  "similar_fixes",
                  "structured_close_out",
                  "triage_suggestions",
@@ -43913,6 +43914,9 @@
        },
        "similar_fixes": {
         "type": "boolean"
+       },
+       "rule_drafts": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -43925,7 +43929,8 @@
        "purchase_suggestions",
        "nameplate_reading",
        "report_drafts",
-       "similar_fixes"
+       "similar_fixes",
+       "rule_drafts"
       ]
      },
      "saved": {
@@ -46828,6 +46833,13 @@
      "choices": {
       "description": "With the list, for someone who may build rules.",
       "$ref": "#/components/schemas/AutomationRuleChoices"
+     },
+     "can_describe": {
+      "description": "With `choices`, when the person can describe a rule here. Absent with AI or its switch off.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      }
     },
     "required": [

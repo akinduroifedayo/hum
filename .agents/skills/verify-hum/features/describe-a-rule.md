@@ -1,0 +1,43 @@
+# Describe a rule
+
+A Planner, Manager or Admin says in plain words what should happen, Hum drafts an automation rule from them, and the person confirms or rejects it. Nothing is saved until they confirm, and the rule is then saved off.
+
+## Sub-features
+
+Draft a rule from words, fill in what the draft left open, preview it, edit it, confirm or reject it, and build it by hand when no draft comes.
+
+## How to get to it (user POV)
+
+Web: Priya (Planner) opens `Manage`, then `Manage` in the page's path, then `Automation rules` → `Describe a rule`. With AI off, `Describe a rule` is absent and `Add rule` still works. Phones have no such page.
+
+## Driving it with the browser
+
+Preconditions: start the launcher with Hum's own stand-in provider, which needs no key and no network: `HUM_DEV_FAKE_AI=1 node .agents/skills/verify-hum/scripts/hum-verify.mjs start …`. `HUM_DEV_FAKE_AI_DELAY_MS` sets how long it takes. Sign in as Priya at D02. Don't save anything in `AI settings` first: under the stand-in that page doesn't know the provider, and saving there switches AI off.
+
+| Words | What comes |
+| --- | --- |
+| `When a breakdown is created on Line 3, tell Crew B and every Planner.` | Clean: every field filled, with its preview |
+| `When a breakdown is created on Line 9, tell Crew Z, and call Line board.` | Incomplete: a location and a crew to choose, and a webhook left out |
+| `When a breakdown is created on Line 3, close the work order.` | Declined, and nothing is sent |
+| `When a breakdown is created on Line 3 with no answer, tell Crew B.` | Unavailable: build it below |
+
+1. **Clean.** Type the clean words and press `Draft it`. Each filled field carries the AI mark, the preview answers, and focus is on the rule's name. `Draft it` waits, with `Confirm or reject this draft before you draft again.` Change the name, press `Confirm draft`, and check the rule is there once, off, with `Switch on`.
+2. **Incomplete.** The open fields read `Choose a location.` and `Choose a crew.` as plain hints. The preview reads `Waiting for you` and names both. `Confirm draft` can be reached with Tab and is described by the reason in the foot. Choose a location, then a crew: the preview runs by itself, once, and `Confirm draft` is ready. Take the crew away and give it back: it waits, then runs once more.
+3. **Reject.** Change a field, then press `Reject`. The fields are empty, the words are still in the box with focus, and `Draft it` works again.
+4. **Reject that doesn't get through.** Do it with the connection off, with the answer to `POST …/automation-rules/draft/decision` dropped, and with a 503. The draft, the edits, the words, the preview and the marks stay, and the foot says why. Then let it through and press `Reject` again.
+5. **A draft Hum no longer knows.** Change the `proof` in the Confirm request on its way. `Confirm draft` and `Draft it` then wait for `Reject`, which needs a connection. After it the fields are empty and the same words can be drafted again.
+6. **Preview.** Answer `POST …/automation-rules/preview` with a 503 after changing a condition: `Couldn’t work this out` with `Try again`, and no old number. Type in `Words in the title`: no old number while the field has focus. Move the page's clock on by an hour: it is worked out again.
+7. **Fields filled by hand.** Type a rule name, then words, then `Draft it`. `Keep my fields` sends nothing. `Draft it` in the dialog replaces them.
+8. **Leaving.** With a draft on screen, use the page's path and the browser's Back. Both ask. Stay keeps the draft. After leaving, `automation_rule_draft_decision` has no row for it.
+
+## What must be true
+
+- One press of `Draft it` is one provider call. Previews, `Confirm draft`, `Reject` and leaving make none.
+- Nothing open is amber or red, or has the alert icon. A condition that doesn't fit the event does.
+- The preview never shows an answer for a rule other than the one on screen, and `Confirm draft` is ready only beside its answer.
+- A decision row exists only after `Confirm draft` or `Reject` was answered or recorded: `accepted`, `edited` or `rejected`, once for each draft. A retry of either adds none.
+- Focus is never lost, also when the focused button starts to wait.
+
+## Gotchas
+
+The stand-in only knows sentences shaped like the ones above. It proves Hum's side, not how well a real provider reads words. A draft made before the server restarted is unknown afterwards unless `HUM_AI_SECRET_KEY` is set, which is another way to drive step 5.

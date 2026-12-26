@@ -657,6 +657,7 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
   "web.ai-copy.aiCopy.useFeature.similar_fixes":
     "Use AI to sum up similar past fixes",
+  "web.ai-copy.aiCopy.useFeature.rule_drafts": "Use AI for rule drafts",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -10599,6 +10600,113 @@ export const web = {
     "Someone else changed the order. This is the list now.",
   "web.automationRules.noAnswer": "Couldn’t reach Hum. Try again.",
   "web.automationRules.failed": "Couldn’t save that. Try again.",
+  "web.ruleDraft.describe": "Describe a rule",
+  "web.ruleDraft.withAi": ", drafted with AI",
+  "web.ruleDraft.say": "Say what should happen, in your own words.",
+  "web.ruleDraft.limit": "Up to {max} characters.",
+  "web.ruleDraft.tooLong": "Use {max} characters or fewer.",
+  "web.ruleDraft.draftIt": "Draft it",
+  "web.ruleDraft.drafting": "Drafting…",
+  "web.ruleDraft.decideFirst":
+    "Confirm or reject this draft before you draft again.",
+  "web.ruleDraft.rejectFirst": "Reject this draft before you draft again.",
+  "web.ruleDraft.working": "Hum is drafting this from your words.",
+  "web.ruleDraft.ai": "AI",
+  "web.ruleDraft.byHum": ", drafted by Hum",
+  "web.ruleDraft.fieldByHum": "{field}, drafted by Hum",
+  "web.ruleDraft.drafted":
+    "Hum drafted this from your words. Check what is marked AI. Nothing is saved until you confirm.",
+  "web.ruleDraft.draftedPartly":
+    "Hum drafted what it could. The rest is left for you. Nothing is saved until you confirm.",
+  "web.ruleDraft.emptied": "Draft rejected. Your words are still here.",
+  "web.ruleDraft.ended":
+    "There was nothing left to reject, so the fields are empty. Your words are still here.",
+  "web.ruleDraft.confirm": "Confirm draft",
+  "web.ruleDraft.confirming": "Confirming…",
+  "web.ruleDraft.reject": "Reject",
+  "web.ruleDraft.rejecting": "Rejecting…",
+  "web.ruleDraft.savedOff":
+    "{name} is saved. It is off until you switch it on.",
+  "web.ruleDraft.savedOffAlready":
+    "This rule was already saved. It is off until you switch it on.",
+  "web.ruleDraft.confirmedAlready":
+    "This draft was already confirmed, so the rule is saved. You can remove it from the list.",
+  "web.ruleDraft.savedThenRemoved":
+    "The rule was saved, and has been removed since.",
+  "web.ruleDraft.replaceTitle": "Replace what’s in the rule?",
+  "web.ruleDraft.replaceHelp":
+    "If Hum can draft your words, the draft takes the place of everything in the fields below.",
+  "web.ruleDraft.replaceKeep": "Keep my fields",
+  "web.ruleDraft.why.notFound": "Hum found no match for “{said}”.",
+  "web.ruleDraft.why.ambiguous": "“{said}” could be more than one.",
+  "web.ruleDraft.why.unconfirmed": "Hum isn’t sure about “{said}”.",
+  "web.ruleDraft.why.doesNotFit": "“{said}” doesn’t fit the event.",
+  "web.ruleDraft.why.moreThanOne": "Your words name more than one.",
+  "web.ruleDraft.why.anyStatus":
+    "A rule starts on any change of status, not on “{said}” alone.",
+  "web.ruleDraft.why.notUsed": "The draft leaves out “{said}”.",
+  "web.ruleDraft.ask.role": "Choose a role.",
+  "web.ruleDraft.ask.anotherEvent":
+    "Choose an event it fits, then add the condition.",
+  "web.ruleDraft.ask.redo":
+    "Reject this draft, change your words, then draft it again.",
+  "web.ruleDraft.left.notAvailable":
+    "“{said}” is left out. For now, a rule can only tell people.",
+  "web.ruleDraft.left.webhook": "Add the webhook yourself, under Then.",
+  "web.ruleDraft.left.webhookNotYet":
+    "“{said}” is left out. Hum never drafts a webhook, and rules can’t call one yet.",
+  "web.ruleDraft.preview.missing": "Waiting for you",
+  "web.ruleDraft.preview.typing": "This starts when you leave the field.",
+  "web.ruleDraft.preview.tryAgain":
+    "The preview couldn’t be worked out. Press Try again there.",
+  "web.ruleDraft.previewOld":
+    "The preview is out of date. Look at it again, then confirm.",
+  "web.ruleDraft.stillOpen":
+    "Hum didn’t save this. Something the draft left open still needs you.",
+  "web.ruleDraft.cantConfirm":
+    "This draft can’t be confirmed. Reject it, then draft it again.",
+  "web.ruleDraft.unknown":
+    "Hum can’t confirm this draft any more. Reject it, then draft it again. Your words stay in the box.",
+  "web.ruleDraft.decidedBefore":
+    "This draft was decided already, and no rule from it is in the list. Reject it, then draft it again.",
+  "web.ruleDraft.declined.stock":
+    "A rule can’t change stock. It can tell someone.",
+  "web.ruleDraft.declined.purchasing":
+    "A rule can’t order, buy or receive parts. It can tell someone.",
+  "web.ruleDraft.declined.request_decision":
+    "A rule can’t decide a request. It can tell someone.",
+  "web.ruleDraft.declined.status":
+    "A rule can’t close work orders or change their status. It can tell someone.",
+  "web.ruleDraft.declined.priority":
+    "A rule can’t set a priority. It can tell someone.",
+  "web.ruleDraft.declined.readiness_met":
+    "A rule can’t mark a readiness check as met. It can tell someone.",
+  "web.ruleDraft.declined.safety":
+    "Hum doesn’t draft rules about safety. A person decides those.",
+  "web.ruleDraft.declined.delete":
+    "A rule can’t delete, remove or archive anything. It can tell someone.",
+  "web.ruleDraft.declined.overwrite":
+    "A rule can’t replace what a person set. It can tell someone.",
+  "web.ruleDraft.declined.secret":
+    "Hum didn’t send this. It looks like it holds a link, a password or a key. Take that out, then draft it again.",
+  "web.ruleDraft.declined.not_a_rule":
+    "Hum couldn’t find a rule in this. Say when it starts and who to tell.",
+  "web.ruleDraft.unavailable":
+    "Hum couldn’t draft this. Build it below, or try again.",
+  "web.ruleDraft.aiOff":
+    "AI drafting was turned off at this site, so nothing was drafted. Build the rule below.",
+  "web.ruleDraft.unreadable":
+    "Hum couldn’t read that. Use plain words, up to {max} characters.",
+  "web.ruleDraft.noAnswer":
+    "Couldn’t reach Hum, so nothing was drafted. Your words are still here. Try again.",
+  "web.ruleDraft.rejectUnsent":
+    "Couldn’t reach Hum. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.rejectFailed":
+    "Something went wrong at Hum. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.rejectUnread":
+    "Couldn’t read the list to see whether this draft became a rule. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.confirmUnsent":
+    "No answer from Hum. The rule may be saved already. Press Confirm draft again; it won’t be saved twice.",
   "web.similarFixes.title": "Similar past fixes",
   "web.similarFixes.cause": "Cause",
   "web.similarFixes.remedy": "Remedy",
