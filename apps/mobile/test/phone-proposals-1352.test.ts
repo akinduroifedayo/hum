@@ -704,6 +704,19 @@ describe("a choice that comes back late", () => {
     assert.deepEqual(offsets, [frame(target.node).y]);
   });
 
+  it("shows Undo beside the proposal it takes back", async () => {
+    const { state, page } = record({ confirm: async () => decided });
+    state.views = [{ ...change(), id: "p-0" }, change()];
+    const second = pressable(page.show())
+      .filter((p) => p.props.label === "Confirm")
+      .at(-1);
+    assert.ok(second);
+    tap(second);
+    await page.settle();
+    const lines = screen(page.show());
+    assert.ok(lines.indexOf("[Undo]") > lines.indexOf("[Confirm]"));
+  });
+
   it("is said on a work order whose proposal has gone, in the page", async () => {
     const { waits, answer } = later();
     const { state, page } = record({ confirm: () => waits });

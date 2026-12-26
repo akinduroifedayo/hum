@@ -349,6 +349,14 @@ export function RecordProposals({
   };
 
   if (views.length === 0 && !failed && !undo && !missed) return null;
+  const undoBar = undo ? (
+    <PhoneHoldUndoBar
+      text={undo.text}
+      undoLabel={decisionCopy.undo}
+      onUndo={() => void undoNow(undo.view)}
+      onDismiss={() => setUndo(null)}
+    />
+  ) : null;
   return (
     <View
       style={styles.stack}
@@ -361,14 +369,7 @@ export function RecordProposals({
           : undefined
       }
     >
-      {undo ? (
-        <PhoneHoldUndoBar
-          text={undo.text}
-          undoLabel={decisionCopy.undo}
-          onUndo={() => void undoNow(undo.view)}
-          onDismiss={() => setUndo(null)}
-        />
-      ) : null}
+      {views.some((view) => view.id === undo?.view.id) ? null : undoBar}
       {missed ? <Note tone="neutral" icon="alert" body={missed} /> : null}
       {failed || failedDecision ? (
         <Note
@@ -391,6 +392,7 @@ export function RecordProposals({
       {views.map((view) => (
         <View
           key={view.id}
+          style={styles.stack}
           onLayout={
             view.id === revealProposalId
               ? (e) => {
@@ -400,6 +402,7 @@ export function RecordProposals({
               : undefined
           }
         >
+          {view.id === undo?.view.id ? undoBar : null}
           <ProposalBlock
             view={view}
             timeZone={timeZone}
