@@ -18,6 +18,7 @@ export const aiFeatures = [
   "purchase_suggestions",
   "nameplate_reading",
   "report_drafts",
+  "similar_fixes",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -224,6 +225,14 @@ export const AI_FEATURES: Record<
         label: t("session.ai.reportDrafts.equipmentTypes"),
       },
       { field: "language", label: t("session.ai.reportDrafts.language") },
+    ],
+  },
+  similar_fixes: {
+    label: t("session.ai.similarFixes.label"),
+    sends: [
+      { field: "fixes", label: t("session.ai.similarFixes.fixes") },
+      { field: "usual_time", label: t("session.ai.similarFixes.usualTime") },
+      { field: "language", label: t("session.ai.similarFixes.language") },
     ],
   },
 }));

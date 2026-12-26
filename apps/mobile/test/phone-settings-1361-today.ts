@@ -242,6 +242,7 @@ Week drafts, On
 Purchase suggestions, On
 Nameplate reading, On
 Report drafts, On
+Similar past fixes, On
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "recordings, dimmed": `
@@ -2812,6 +2813,9 @@ Agents are added on the web.
   "AI settings": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2849,6 +2853,8 @@ Nameplate reading
 [Nameplate reading] dimmed
 Report drafts
 [Report drafts] dimmed
+Similar past fixes
+[Similar past fixes] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2896,6 +2902,9 @@ Sends nothing while the provider is unavailable.
 Report drafts
 Sends nothing while the provider is unavailable.
 [Report drafts] chosen
+Similar past fixes
+Sends nothing while the provider is unavailable.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2926,6 +2935,9 @@ Connect to load AI settings.
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 `,
@@ -2940,11 +2952,17 @@ You no longer manage AI settings at Dallas Plant 02. Ask an Admin there if you n
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "AI settings, recordings kept until confirmed": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save]
@@ -2952,6 +2970,9 @@ Dallas Plant 02 · seen by Managers and Admins
   "AI settings, a site they may not edit": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2999,6 +3020,9 @@ Sends nameplate photo and asset type names and their fields.
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3009,6 +3033,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > PATCH /api/sites/s-1/ai/features {"feature":"ask_hum","on":false}
@@ -3047,6 +3074,8 @@ Nameplate reading
 [Nameplate reading] dimmed
 Report drafts
 [Report drafts] dimmed
+Similar past fixes
+[Similar past fixes] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3057,6 +3086,9 @@ Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers 
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > POST /api/sites/s-1/ai/provider {"version":3,"mode":"off"}
@@ -3064,6 +3096,9 @@ Dallas Plant 02 · seen by Managers and Admins
   "AI settings, new days": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3079,6 +3114,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
   "AI settings, wrong days": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3094,6 +3132,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
   "AI settings, days saved": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3113,6 +3154,9 @@ Recording settings saved for Dallas Plant 02.
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends problems, causes, remedies, parts and times from up to three earlier work orders, their usual time, and the site’s language.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen dimmed

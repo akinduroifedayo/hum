@@ -714,6 +714,11 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.similarFixes.label": "Similar past fixes",
+  "session.ai.similarFixes.fixes":
+    "problems, causes, remedies, parts and times from up to three earlier work orders",
+  "session.ai.similarFixes.usualTime": "their usual time",
+  "session.ai.similarFixes.language": "the site’s language",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",

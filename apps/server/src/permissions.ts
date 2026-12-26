@@ -555,6 +555,9 @@ export const ROUTE_RULES = {
   },
   "GET /api/work-orders/:id": readAssigned,
   "GET /api/work-orders/:id/similar-fixes": readAssigned,
+  "GET /api/work-orders/:id/similar-fixes/summary": readAssigned,
+  // Has the AI write the lines over that list (#1477). It saves nothing on a record.
+  "POST /api/work-orders/:id/similar-fixes/summary": readAssigned,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
     action: "assignGuestBinCount",

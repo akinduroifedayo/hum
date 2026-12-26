@@ -126,7 +126,7 @@ const isPlainProse = (text: string) =>
     .every((word) => PROSE_WORD.test(word) && !DOTTED_NUMBERS.test(word));
 
 /** The answer's text, or null unless it is prose whose numbers a source holds. */
-function supportedAnswer(
+export function supportedAnswer(
   body: unknown,
   sources: readonly string[],
 ): string | null {
