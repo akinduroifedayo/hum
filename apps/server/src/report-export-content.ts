@@ -15,6 +15,7 @@ import {
   backlogPriorityText,
   backlogReportCopy,
   backlogTargetLine,
+  creditedWords,
   type DowntimeRecords,
   dayIn,
   daysBetween,
@@ -661,7 +662,7 @@ function orderRow(
   const missing = estimate.kind === "missing";
   return {
     workOrder: order.code ?? "",
-    title: order.title,
+    title: creditedWords(order.title, order.title_by),
     priority: backlogPriorityText(order.priority),
     status: workOrderStatusLabels[order.status],
     hours: missing ? "" : estimate.hundredths / 100,
@@ -1111,7 +1112,9 @@ function firstRecords(
           ...columns.map(backlogColumnText),
         ],
         rows: first(reportEvidence(result)).map((order) => [
-          [order.code, order.title].filter(Boolean).join(" "),
+          [order.code, creditedWords(order.title, order.title_by)]
+            .filter(Boolean)
+            .join(" "),
           ...backlogOrderCells(order, columns).map(({ text }) => text),
         ]),
       };

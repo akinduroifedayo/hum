@@ -101,7 +101,13 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
-import { agentFieldsOf, agentGrantFieldsOf } from "./agent-fields.ts";
+import {
+  agentFieldsOf,
+  agentGrantFieldsOf,
+  raisedForGuest,
+  withRaisedBy,
+  withTitleBy,
+} from "./agent-fields.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
   type ChecklistsService,
@@ -403,6 +409,7 @@ async function readRow(db: Db, id: string): Promise<WorkOrderRow> {
 }
 
 async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
+  const order = toOrder(await readRow(db, id));
   const events = await db.query(
     `SELECT ${EVENT_COLUMNS} FROM work_order_event e
      WHERE e.work_order_id = $1 ORDER BY e.created_at, e.id`,
@@ -419,7 +426,7 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     [id],
   );
   return {
-    work_order: toOrder(await readRow(db, id)),
+    work_order: (await withRaisedBy(db, [order]))[0] ?? order,
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
@@ -445,6 +452,7 @@ async function readGuestDetail(
   guestId: string,
 ): Promise<WorkOrderDetail> {
   const full = await readDetail(db, id);
+  const order = raisedForGuest(full.work_order);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -496,7 +504,7 @@ async function readGuestDetail(
     ...full,
     guest_rejections: rejected.rows,
     ...(assignedBinCount ? { assigned_bin_count: assignedBinCount } : {}),
-    work_order: guestView(full.work_order, guestId),
+    work_order: guestView(order, guestId),
     events: [],
     holds: [],
     time: full.time.filter((t) => t.person_id === guestId),
@@ -1378,7 +1386,7 @@ export function createWorkOrdersService({
       );
       const orders = await workOrdersAt(pool, siteId);
       return {
-        work_orders: orders,
+        work_orders: await withRaisedBy(pool, orders),
         ...(includeBreakIn
           ? {
               break_in_work_order_ids: await breakInWorkOrderIds(
@@ -1626,7 +1634,7 @@ export function createWorkOrdersService({
          ORDER BY w.priority, w.code, w.id`,
         [personId],
       );
-      return { work_orders: res.rows };
+      return { work_orders: await withTitleBy(pool, res.rows, (w) => w.id) };
     },
 
     async detail(personId, id) {
@@ -1924,7 +1932,10 @@ export function createWorkOrdersService({
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],
       );
-      const workOrders = orders.rows.map((r) => toOrder(toRow(r)));
+      const workOrders = await withRaisedBy(
+        pool,
+        orders.rows.map((r) => toOrder(toRow(r))),
+      );
       const crews = mayDo(held, "recordAssetDowntime")
         ? await crewsOf(pool, site)
         : [];

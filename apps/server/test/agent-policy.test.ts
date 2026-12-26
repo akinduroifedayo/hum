@@ -154,6 +154,7 @@ const ALLOWED = [
   "POST /api/work-orders/:id/comments",
   "PATCH /api/work-orders/:id/comments/:commentId",
   "POST /api/work-orders/:id/comments/:commentId/withdraw",
+  "POST /api/sites/:siteId/requests",
   "POST /api/mcp",
 ];
 

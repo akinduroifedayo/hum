@@ -8,6 +8,7 @@ import {
   assetCostLines,
   type CategoryCorrection,
   costInPeriod,
+  creditedWords,
   dayIn,
   defaultLabourSetting,
   inRoleOrder,
@@ -61,6 +62,7 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { csvCell } from "./csv.ts";
 import { directPurchaseCostRows } from "./direct-purchases.ts";
 import {
@@ -1374,10 +1376,11 @@ export async function timeSheetRows(
      ORDER BY w.code`,
     [siteId, query.from, query.to, zone],
   );
+  const titled = await withTitleBy(db, orders.rows, (w) => w.id);
   const now = new Date().toISOString();
   const selected = people === null ? null : new Set(people);
   const rows: TimeSheetRow[] = [];
-  for (const order of orders.rows) {
+  for (const order of titled) {
     const sheet = timeSheet(
       await timeOf(db, order.id),
       await holdsOf(db, order.id),
@@ -1400,7 +1403,11 @@ export async function timeSheetRows(
       const day = dayIn(zone, new Date(line.started_at));
       if (day < query.from || day > query.to) continue;
       if (selected !== null && !selected.has(line.person_id)) continue;
-      rows.push({ code: order.code, title: order.title, line });
+      rows.push({
+        code: order.code,
+        title: creditedWords(order.title, order.title_by),
+        line,
+      });
     }
   }
   return rows.sort(

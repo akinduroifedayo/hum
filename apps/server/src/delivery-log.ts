@@ -4,9 +4,11 @@ import {
   type NotificationKind,
   parseReportCadence,
   type ReportCadence,
+  type WordsBy,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { wordsOfOrders } from "./agent-fields.ts";
 import {
   type DeliveryOutcome,
   deliveryPageSql,
@@ -42,6 +44,7 @@ type DeliveryRecord = {
   kind: RecordKind;
   code: string | null;
   title: string | null;
+  title_by?: WordsBy;
   target: { kind: RecordKind; id: string } | null;
 };
 
@@ -240,10 +243,15 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
       (row.live || kind === "document" || kind === "equipment_flag")
     )
       return null;
+    const title_by =
+      kind === "work_order" && row.title
+        ? (await wordsOfOrders(pool, [id])).title(id, row.title)
+        : undefined;
     return {
       kind,
       code: row.code,
       title: recordText(row.title_key, row.title),
+      ...(title_by && { title_by }),
       target:
         readable && (kind !== "request" || canOpenRequest)
           ? { kind, id }

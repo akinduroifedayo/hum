@@ -32,6 +32,7 @@ import {
   type RequestDecision,
   type RequestForm,
   type RequestPlace,
+  type RequestRaisedBy,
   type RequestSendError,
   type RequestSent,
   type RequestState,
@@ -54,7 +55,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
-import { agentDecisionsOf, agentWaitingOf } from "./agent-fields.ts";
+import {
+  agentDecisionsOf,
+  agentWaitingOf,
+  raisedByOf,
+} from "./agent-fields.ts";
 import { requesterMessages, requesterMessagesOf } from "./comments.ts";
 import { emitEvent } from "./events.ts";
 import { dropWaitingMail, lockSiteMail } from "./mail-delivery.ts";
@@ -380,7 +385,7 @@ async function standing(
 }
 
 /** How the actor may send from the app at a site, and the role they send in. */
-interface AppSender {
+export interface AppSender {
   kind: AppRequestSender;
   role: { role: Role; company: boolean };
 }
@@ -397,7 +402,7 @@ async function lockActor(tx: ActorTx): Promise<void> {
  * site, a Requester only where it requires sign-in. The site lock keeps the
  * sign-in requirement in force through creation.
  */
-async function appSender(
+export async function appSender(
   tx: ActorTx,
   siteId: string,
 ): Promise<AppSender | null> {
@@ -618,8 +623,12 @@ async function appReplay(
   return existing.rows[0];
 }
 
+type SentRecord = {
+  record: Pick<RecordFields, "version" | "field_versions">;
+};
+
 type OfflineRequestResult =
-  | { record: Pick<RecordFields, "version" | "field_versions"> }
+  | SentRecord
   | {
       error:
         | "not_allowed"
@@ -627,6 +636,78 @@ type OfflineRequestResult =
         | "request_paused"
         | "request_place_missing";
     };
+
+/** The database's refusal of a request's place, in case it changed since the check. */
+export function requestRefusal(
+  err: unknown,
+): "request_paused" | "request_place_missing" | null {
+  const code = refusal(err);
+  return code === "request_paused" || code === "request_place_missing"
+    ? code
+    : null;
+}
+
+/**
+ * Writes a request with no photos as `tx.actor`, for the label `ref`: a
+ * phone's queued report, or one an agent or integration raises (#1475). The
+ * caller has checked the sender and the words. `limited` applies the hourly
+ * limits a Requester's own send meets.
+ */
+export async function sendAsActor(
+  tx: ActorTx,
+  siteId: string,
+  input: Pick<NewRequest, "id" | "description">,
+  ref: LabelRef,
+  sender: AppSender,
+  limited = false,
+): Promise<
+  | SentRecord
+  | {
+      error:
+        | "not_allowed"
+        | "request_paused"
+        | "request_place_missing"
+        | "request_limit_reached";
+    }
+> {
+  const key = await installKey(tx.client);
+  const device = appDevice(key, tx.actor);
+  await lock(tx, `request-id:${input.id}`);
+  const prior = await appReplay(tx, siteId, input, ref, device);
+  if (prior) return prior.same ? { record: prior } : { error: "not_allowed" };
+
+  await lock(tx, `request-label:${ref.kind}:${ref.id}`);
+  await lock(tx, `request-device:${siteId}:${device}`);
+  const place = await labelRow(tx.client, ref, siteId);
+  if (!place) return { error: "request_place_missing" };
+  if (place.requests_paused) return { error: "request_paused" };
+
+  // A Requester's hashes count toward the hourly budgets; staff reports
+  // never do (#905). There is no sender address here, so the actor stands in.
+  const address = keyedHash(key, "offline-request-address", tx.actor);
+  const staff = sender.kind === "staff";
+  if (
+    limited &&
+    !staff &&
+    (await limitReached(tx, ref, siteId, device, address))
+  )
+    return { error: "request_limit_reached" };
+  await setAuditContext(tx, { role: sender.role });
+  const record = await insertRequest(
+    tx,
+    input,
+    place,
+    ref,
+    { token: tokenFor(key, input.id), device, address },
+    staff,
+  );
+  await emitEvent(tx, {
+    kind: "request_waiting",
+    siteId,
+    recordId: input.id,
+  });
+  return { record };
+}
 
 /** Writes a queued report as the authenticated actor, inside sync's savepoint. */
 export async function sendOfflineRequest(
@@ -651,42 +732,21 @@ export async function sendOfflineRequest(
   )
     return { error: "request_description_invalid" };
 
-  const key = await installKey(tx.client);
-  const device = appDevice(key, tx.actor);
-  const input = { id, description };
-  await lock(tx, `request-id:${id}`);
-  const prior = await appReplay(tx, siteId, input, ref, device);
-  if (prior) return prior.same ? { record: prior } : { error: "not_allowed" };
-
-  await lock(tx, `request-label:${ref.kind}:${ref.id}`);
-  await lock(tx, `request-device:${siteId}:${device}`);
-  const place = await labelRow(tx.client, ref, siteId);
-  if (!place) return { error: "request_place_missing" };
-  if (place.requests_paused) return { error: "request_paused" };
-
-  // A Requester's hashes count toward the hourly budgets; staff reports
-  // never do (#905). Queued reports bypass admission limits, and a session
-  // supplies no sender address for them.
-  const address = keyedHash(key, "offline-request-address", tx.actor);
-  await setAuditContext(tx, { role: sender.role });
   try {
-    const record = await insertRequest(
+    // Queued reports bypass admission limits.
+    return (await sendAsActor(
       tx,
-      input,
-      place,
+      siteId,
+      { id, description },
       ref,
-      { token: tokenFor(key, id), device, address },
-      sender.kind === "staff",
-    );
-    await emitEvent(tx, { kind: "request_waiting", siteId, recordId: id });
-    return { record };
+      sender,
+    )) as OfflineRequestResult;
   } catch (err) {
     // The caller rolls back the savepoint before recording the refusal.
-    const code = refusal(err);
-    if (code === "request_paused" || code === "request_place_missing")
-      return { error: code };
+    const code = requestRefusal(err);
+    if (code) return { error: code };
     if (
-      code === "request_sign_in_required" ||
+      refusal(err) === "request_sign_in_required" ||
       (err instanceof pg.DatabaseError && err.code === "23505")
     )
       return { error: "not_allowed" };
@@ -1362,6 +1422,12 @@ export function createRequestsService({
             res.rows.filter((r) => r.state === "sent").map((r) => r.id),
           )
         : new Map<string, RequestAgentWaiting>();
+      const raised = all
+        ? await raisedByOf(
+            pool,
+            res.rows.map((r) => r.id),
+          )
+        : new Map<string, RequestRaisedBy>();
       const states = (await emails(siteId))
         ? await emailUpdatesOf(
             pool,
@@ -1392,6 +1458,7 @@ export function createRequestsService({
         ...(states.has(r.id) ? { email_updates: states.get(r.id) } : {}),
         ...(marks.has(r.id) ? { agent_decision: marks.get(r.id) } : {}),
         ...(waiting.has(r.id) ? { agent_waiting: waiting.get(r.id) } : {}),
+        ...(raised.has(r.id) ? { raised_by: raised.get(r.id) } : {}),
       }));
     },
 

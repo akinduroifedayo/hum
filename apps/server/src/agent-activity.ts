@@ -15,6 +15,7 @@ import {
   type ProposalTarget,
   proposalTarget,
   readingProposalFields,
+  requestProposalFields,
   sortProposalFields,
   workOrderProposalFields,
 } from "@hum/session";
@@ -39,6 +40,9 @@ function readerSites(viewer: PersonRoles) {
     recordCreates: sites.filter((s) =>
       mayDo(heldAt(viewer, s), "editAssetsAndLocations"),
     ),
+    // A request not yet sent waits for those who may send one (#1475).
+    allRequests: mayDo(company, "sendAppRequest"),
+    requests: sites.filter((s) => mayDo(heldAt(viewer, s), "sendAppRequest")),
   };
 }
 
@@ -63,9 +67,11 @@ function wroteOn(table: WroteTable): ProposalTarget {
 function wroteFields(
   target: WroteTable,
   keys: readonly string[],
+  created: boolean,
 ): AgentProposalField[] {
   if (target === "meter_reading") return [...readingProposalFields];
   if (target === "comment_version") return [...commentProposalFields];
+  if (target === "request" && created) return [...requestProposalFields];
   // A request changes as one decision: what it carries is named beside it.
   if (target === "request")
     return [
@@ -115,7 +121,7 @@ function outcomeOf(row: {
   }
 }
 
-/** The agent's proposals `viewer` and their client can read: $1 is the agent, $2–$8 from `readableParams`. */
+/** The agent's proposals `viewer` and their client can read: $1 is the agent, $2–$10 from `readableParams`. */
 const READABLE_PROPOSALS = `FROM agent_proposal p
      JOIN site s ON s.id = p.site_id
      LEFT JOIN work_order w ON w.id = p.work_order_id
@@ -134,7 +140,9 @@ const READABLE_PROPOSALS = `FROM agent_proposal p
             OR $4::boolean OR p.site_id = ANY($5::uuid[]))
        AND (p.kind NOT IN ('asset_create', 'location_create') OR p.status = 'confirmed'
             OR $6::boolean OR p.site_id = ANY($7::uuid[]))
-       AND p.kind <> ALL ($8::text[])`;
+       AND p.kind <> ALL ($8::text[])
+       AND (p.kind <> 'request_create' OR p.status = 'confirmed'
+            OR $9::boolean OR p.site_id = ANY($10::uuid[]))`;
 
 function readableParams(
   viewer: PersonRoles,
@@ -151,6 +159,8 @@ function readableParams(
     sites.allRecordCreates,
     sites.recordCreates,
     agentWrites.filter((w) => !reads.includes(w)),
+    sites.allRequests,
+    sites.requests,
   ];
 }
 
@@ -193,11 +203,13 @@ export async function agentActivity(
     code: string | null;
     at: Date;
     changed: string[] | null;
+    created: boolean;
   }>(
-    `SELECT g.id::text, g.table_name, g.record_id, g.code, g.at, g.changed FROM (
+    `SELECT g.id::text, g.table_name, g.record_id, g.code, g.at, g.changed, g.created FROM (
        SELECT min(e.id) AS id, e.table_name, coalesce(m.asset_id, c.work_order_id, e.record_id) AS record_id,
               coalesce(w.code, a.code, l.code) AS code, min(e.created_at) AS at,
-              array_agg(DISTINCT k.key) FILTER (WHERE k.key IS NOT NULL) AS changed
+              array_agg(DISTINCT k.key) FILTER (WHERE k.key IS NOT NULL) AS changed,
+              bool_or(e.action = 'create') AS created
        FROM audit_entry e
        LEFT JOIN comment_version cv ON e.table_name = 'comment_version' AND cv.id = e.record_id
        LEFT JOIN comment c ON c.id = cv.comment_id
@@ -215,6 +227,7 @@ export async function agentActivity(
        WHERE e.created_by = $1 AND e.grant_actions IS NOT NULL
          AND e.table_name = ANY ($4::text[])
          AND ($5::boolean OR NOT ('moveWorkOrderStatus' = ANY(e.grant_actions)))
+         AND ($6::boolean OR e.table_name <> 'request' OR e.action <> 'create')
          AND coalesce(w.deleted_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
          AND s.deleted_at IS NULL
          AND ($2::boolean OR s.id = ANY($3::uuid[]))
@@ -235,6 +248,7 @@ export async function agentActivity(
         ...(reads.includes("comment") ? ["comment_version"] : []),
       ],
       reads.includes("status_move"),
+      reads.includes("request_create"),
     ],
   );
   const proposed = await db.query<{
@@ -269,7 +283,7 @@ export async function agentActivity(
         work_order_id:
           wroteOn(r.table_name) === "work_order" ? r.record_id : null,
         code: r.code,
-        fields: wroteFields(r.table_name, r.changed ?? []),
+        fields: wroteFields(r.table_name, r.changed ?? [], r.created),
         at: r.at.toISOString(),
         outcome: null,
       }),
