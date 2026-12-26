@@ -16,7 +16,6 @@ export function SaveSets({
   onName,
 }: {
   offers: readonly SaveOffer[];
-  /** What each offer would save as it stands. */
   saves: readonly SaveMatches[];
   typed: (offer: SaveOffer) => string | undefined;
   save: boolean;
@@ -38,16 +37,12 @@ export function SaveSets({
             const files = offer.sources.join(", ");
             const { name = "", update } = saves[at] ?? {};
             return (
-              // biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own box
-              <div
-                key={files}
-                className="import-save"
-                role="group"
-                aria-label={files}
-              >
-                {offers.length > 1 ? (
-                  <p className="import-file">{files}</p>
-                ) : null}
+              <fieldset key={files} className="import-save">
+                <legend
+                  className={offers.length > 1 ? "import-file" : "sr-only"}
+                >
+                  {files}
+                </legend>
                 {offer.saved ? (
                   <Select
                     aria-label={t("web.import.matches")}
@@ -81,7 +76,7 @@ export function SaveSets({
                 {taken === name ? (
                   <p role="alert">{t("web.import.nameTaken")}</p>
                 ) : null}
-              </div>
+              </fieldset>
             );
           })
         : null}

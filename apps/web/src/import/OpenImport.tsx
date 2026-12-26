@@ -121,7 +121,6 @@ export function OpenImport({
   onAnother,
   onLost,
 }: {
-  /** Every saved set of the company. */
   sets: readonly SavedMatches[];
   siteId: string;
   siteName: string;

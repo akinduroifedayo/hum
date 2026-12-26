@@ -565,7 +565,6 @@ describe("confirmed values and saved matches (#1480)", () => {
     assert.equal(first.counts.new, 4);
     await run([west, east, places]);
 
-    // New headings, columns in another order and another word for the place.
     const later = file(
       "asset",
       "Place,Tag,Title\nBay D,P3,Saw\nBay D,P1,Press",
