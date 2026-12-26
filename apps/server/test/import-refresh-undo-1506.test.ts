@@ -1034,6 +1034,25 @@ describe("undoing a refresh (#1506)", () => {
       assert.deepEqual(await placeOf(pump), [yard, null]);
     });
 
+    it("keeps to the same rule once Hum was restored, on what the restored Hum holds", async () => {
+      const { phone, yard, dock, pump, fan } = await ready();
+      const valve = await add("asset", { name: "Valve", location_id: yard });
+      await phone.engine.syncUntilDrained();
+      for (const id of [pump, fan, valve]) moveOn(phone, id, dock);
+      await undo(
+        await load({ ...TO_BAY, asset: UNITS.replace("Pump,L1", "Pump,L2") }),
+      );
+      await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+      // The phone downloads the site again first, which leaves its queue alone.
+      await phone.engine.pull();
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+      for (const id of [fan, valve])
+        assert.deepEqual(await placeOf(id), [dock, null]);
+      assert.equal(phone.store.notApplied().length, 1);
+    });
+
     /** Reopen the SQLite state the version-only app left, including its cursor. */
     function upgrade(phone: Phone) {
       phone.store.close();
@@ -1091,6 +1110,7 @@ describe("undoing a refresh (#1506)", () => {
       ["pull v3", "upgrade"],
       ["push first", "upgrade"],
       ["pull v3", "upgrade during redownload"],
+      ["pull v3", "upgrade after redownload"],
     ] as const) {
       it(`restored Yard, ${order}, ${client}: a move from the lost v3 needs a decision`, async (t) => {
         const { phone, yard, dock, pump, fan, tess } = await ready();
@@ -1108,11 +1128,13 @@ describe("undoing a refresh (#1506)", () => {
         phone.store.update("asset", fan, { model: "QF-9" });
         if (client === "upgrade during redownload")
           phone.store.startRedownload(site);
-        if (client !== "current") upgrade(phone);
+        const upgraded =
+          client === "upgrade" || client === "upgrade during redownload";
+        if (upgraded) upgrade(phone);
         const [queued] = phone.store.outbox();
         assert.ok(queued);
         assert.equal(queued.change.base.location_id, 3);
-        if (client !== "current")
+        if (upgraded)
           assert.equal(
             queued.change.move_origin,
             phone.store.cursors()[site] ?? "unknown",
@@ -1136,7 +1158,7 @@ describe("undoing a refresh (#1506)", () => {
           token: () => phone.token,
           fetch: async (url, init) => app.request(url, init),
         });
-        const engine = new SyncEngine(phone.store, transport);
+        let engine = new SyncEngine(phone.store, transport);
         assert.equal((await rowOf("asset", pump)).version, 1);
         if (order === "pull v1" || order === "catch up after pull")
           assert.ok(await engine.pull());
@@ -1151,11 +1173,32 @@ describe("undoing a refresh (#1506)", () => {
         if (order === "pull v3") assert.ok(await engine.pull());
         assert.deepEqual(phone.store.outbox()[0]?.change, queued.change);
         const history = await movesOf(pump);
+        if (client === "upgrade after redownload") {
+          // The old app already replaced its cursor. It kept the move's
+          // versions but has no record of the install they came from.
+          upgrade(phone);
+          engine = new SyncEngine(phone.store, transport);
+          assert.equal(
+            phone.store.outbox()[0]?.change.move_origin,
+            phone.store.cursors()[site],
+          );
+        }
         await engine.syncUntilDrained();
         assert.deepEqual(inbox(phone, pump), MOVED);
         assert.deepEqual(await placeOf(pump), [yard, null]);
         assert.deepEqual(await movesOf(pump), history);
         assert.equal((await rowOf("asset", fan)).model, "QF-9");
+
+        if (client === "upgrade after redownload") {
+          const { move_origin, ...legacy } = queued.change;
+          assert.ok(move_origin);
+          const reply = await transport.push({
+            changes: [{ ...legacy, change_id: randomUUID() }],
+          });
+          const [receipt] = reply.receipts;
+          assert.ok(receipt?.outcome === "refused");
+          assert.equal(receipt.detail, "asset_moved");
+        }
 
         // From the restored copy Tess decides again. A lost refusal
         // still replays, and a different move to the same target agrees.

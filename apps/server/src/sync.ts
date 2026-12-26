@@ -1429,7 +1429,9 @@ export function createSyncService({
   ): SeenOnDevice {
     const seen: SeenOnDevice = { deviceId, versions: change.base };
     const origin = change.move_origin;
-    if (!origin) return seen;
+    const location = change.base.location_id ?? 0;
+    const parent = change.base.parent_id ?? 0;
+    if (!origin && !location && !parent) return seen;
     seen.sameInstall = async (tx, held) => {
       const { rows } = await tx.client.query<{ id: string }>(
         "SELECT id FROM sync_epoch",
@@ -1437,6 +1439,24 @@ export function createSyncService({
       const install = rows[0]?.id;
       if (!install) return false;
       if (origin === install) return true;
+      // An old app may have replaced its cursor *after* queuing this move.
+      // A version written since a restore could also belong to lost history.
+      // Only the install recorded at enqueue time can disambiguate it.
+      if (location || parent) {
+        const reused = await tx.client.query(
+          `SELECT 1 FROM audit_entry
+           WHERE table_name = 'asset' AND record_id = $1 AND action = 'update'
+             AND hum_sync_era(sync_seq) > 0
+             AND ((after_value ->> 'version')::int = $2::bigint
+                  AND before_value -> 'location_id' IS DISTINCT FROM after_value -> 'location_id'
+               OR (after_value ->> 'version')::int = $3::bigint
+                  AND before_value -> 'parent_id' IS DISTINCT FROM after_value -> 'parent_id')
+           LIMIT 1`,
+          [change.record_id, location, parent],
+        );
+        if (reused.rowCount) return false;
+      }
+      if (!origin) return true;
       // Only an upgrading phone may have just a site cursor. Its epoch
       // includes the permission view. If that view also changed, we can't
       // establish continuity and leave the decision to the person.

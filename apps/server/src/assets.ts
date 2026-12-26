@@ -941,15 +941,24 @@ export interface SeenOnDevice {
  * Whether anyone else changed the asset's place since the phone saw it. It
  * counts when the place was changed back too (WO rule 19), as an import and
  * its undo do. The phone's own changes went out before this one, so it saw
- * them. Without any origin (old phone, no saved cursor), equal versions
- * across a restore are indistinguishable. With no versions either, only
- * the place itself can be checked.
+ * them. With neither versions nor an origin only the place can be checked.
  */
 async function placeChangedSince(
   tx: ActorTx,
   asset: Pick<DbDetail, "id" | "field_versions">,
-  { deviceId, versions }: SeenOnDevice,
+  { deviceId, versions, sameInstall }: SeenOnDevice,
+  held: HeldRoles,
 ): Promise<boolean> {
+  // Both copies still have the original placement. There is no move in
+  // either history, even if another field (or the install) has changed.
+  if (
+    assetPlaceFields.every(
+      (field) =>
+        versions[field] === 0 && (asset.field_versions[field] ?? 0) === 0,
+    )
+  )
+    return false;
+  if (sameInstall && !(await sameInstall(tx, held))) return true;
   for (const field of assetPlaceFields) {
     const seen = versions[field];
     const current = asset.field_versions[field] ?? 0;
@@ -1099,8 +1108,7 @@ export async function applyAssetCommand(
       if (
         current.location_id !== from.location_id ||
         current.parent_id !== from.parent_id ||
-        (seen?.sameInstall && !(await seen.sameInstall(tx, held))) ||
-        (seen && (await placeChangedSince(tx, current, seen)))
+        (seen && (await placeChangedSince(tx, current, seen, held)))
       )
         return { error: "asset_moved" };
       // Another site's place answers as missing, never as somewhere else.
