@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  type ColumnRule,
+  type ImportMapping,
   type ImportOutcome,
   type ImportTable,
   MAX_IMPORT_BYTES,
@@ -11,6 +13,7 @@ import {
 } from "@hum/session";
 import { createImportApi } from "../src/import-api.ts";
 import { importCopy, importReason } from "../src/import-copy.ts";
+import * as model from "../src/import-model.ts";
 import {
   cellText,
   choiceOf,
@@ -357,4 +360,115 @@ it("marks a new value in a reused column and an unreadable date without marking 
   assert.ok(cellText(line, matching, 2).noMatch);
   assert.ok(!cellText(blank, matching, 1).noMatch);
   assert.ok(!cellText(blank, matching, 2).noMatch);
+});
+
+describe("saved layout review", () => {
+  const table = tableOf(
+    "ID,Name,Parent\n1,Fan,Yard\n2,Belt,Hall\n2,Belt,Hall\n3,Pump, West \n4,Door,\n5,Beam,Out",
+  );
+  const mapping: ImportMapping = {
+    kind: "location",
+    columns: [null, "name", "parent"],
+    identify: 0,
+    rules: [
+      {
+        column: 2,
+        matches: [
+          { from: "Yard", to: "Yard" },
+          { from: "Out", to: null },
+        ],
+      },
+    ],
+  };
+  const set = {
+    id: "1",
+    name: "Rooms",
+    updated_at: "",
+    headers: table.headers,
+    mapping,
+  };
+  it("applies one fitting set and asks before choosing among several", () => {
+    const other = { ...set, id: "2", name: "Places" };
+    assert.deepEqual(
+      model.fileLayouts([set, { ...other, headers: ["Name"] }], table),
+      { sets: [set], initial: set },
+    );
+    assert.deepEqual(model.fileLayouts([set, other], table), {
+      sets: [set, other],
+      initial: undefined,
+    });
+    assert.deepEqual(model.fileLayouts([], table), { sets: [], initial: null });
+  });
+  it("keeps pending and failed loads distinct from an empty list", () => {
+    assert.equal(model.fileLayouts("loading", table), "loading");
+    assert.equal(model.fileLayouts("failed", table), "failed");
+  });
+  it("counts only distinct new values in a reused column and one missing date order", () => {
+    const matching = reuseMapping(mapping);
+    const pending = model.valueDecisions(matching, table);
+    assert.deepEqual([...pending], [[2, 2]]);
+    assert.equal(decisionsLeft(matching, pending), 2);
+    const asset = reuseMapping({
+      kind: "asset",
+      columns: [null, "name", "installed_on"],
+      identify: 0,
+    });
+    const dates = tableOf("ID,Name,Date\n1,Belt,01/02/2026\n2,Fan,02/03/2026");
+    assert.deepEqual([...model.valueDecisions(asset, dates)], [[2, 1]]);
+    assert.equal(
+      model.valueDecisions(
+        { ...asset, rules: [{ column: 2, order: "month" }] },
+        dates,
+      ).size,
+      0,
+    );
+  });
+  it("compares the mapping by content, including identifiers, exclusions and date order", () => {
+    const rules: ColumnRule[] = [
+      {
+        column: 2,
+        matches: [
+          { from: "Out", to: null },
+          { from: "Yard", to: "Yard" },
+        ],
+      },
+    ];
+    assert.ok(model.sameMapping(mapping, { ...mapping, rules }));
+    assert.ok(!model.sameMapping(mapping, { ...mapping, identify: null }));
+    assert.ok(
+      !model.sameMapping(mapping, {
+        ...mapping,
+        rules: [
+          {
+            column: 2,
+            matches: [
+              { from: "Out", to: "Hall" },
+              { from: "Yard", to: "Yard" },
+            ],
+          },
+        ],
+      }),
+    );
+    const dates: ImportMapping = {
+      kind: "asset",
+      columns: ["name", "installed_on"],
+      identify: null,
+      rules: [{ column: 1, order: "day" }],
+    };
+    assert.ok(
+      !model.sameMapping(dates, {
+        ...dates,
+        rules: [{ column: 1, order: "month" }],
+      }),
+    );
+  });
+  it("names the records covered by this question, ignoring blank cells and repeated ids", () => {
+    assert.equal(model.coveredRecords(table, 2, 0), 4);
+    assert.equal(model.coveredRecords(table, 2, null), 5);
+    assert.equal(
+      importCopy.confirmValues("location", 4),
+      "Confirm for 4 locations",
+    );
+    assert.equal(importCopy.confirmValues("asset", 1), "Confirm for 1 asset");
+  });
 });

@@ -3,6 +3,7 @@ import {
   type ColumnRule,
   columnExamples,
   type DateOrder,
+  dateHints,
   type ImportTable,
   importDate,
 } from "@hum/session";
@@ -10,11 +11,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { importCopy as words } from "../import-copy.ts";
-import type { Matching } from "../import-model.ts";
+import { coveredRecords, type Matching } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-// Typing a longer replacement can pass through the original value.
-const keep = Symbol("keep");
+const keepOriginalValue = Symbol("keepOriginalValue");
 const format = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -46,9 +46,12 @@ export function ValueQuestion({
   );
   const [targets, setTargets] = useState(
     () =>
-      new Map<string, string | null | typeof keep>(
+      new Map<string, string | null | typeof keepOriginalValue>(
         rule && "matches" in rule
-          ? rule.matches.map(({ from, to }) => [from, from === to ? keep : to])
+          ? rule.matches.map(({ from, to }) => [
+              from,
+              from === to ? keepOriginalValue : to,
+            ])
           : [],
       ),
   );
@@ -64,14 +67,20 @@ export function ValueQuestion({
   );
   const ambiguous =
     dates && examples.some(({ value }) => importDate(value).day);
+  const hints = ambiguous ? dateHints(table, column, matching.identify) : [];
+  const count = coveredRecords(table, column, matching.identify);
   const ready = dates
     ? !ambiguous || order !== null
     : examples.every(({ value }) => {
         const target = targets.get(value);
-        return target === keep || target === null || !!target?.trim();
+        return (
+          target === keepOriginalValue || target === null || !!target?.trim()
+        );
       });
-  const assign = (value: string, to: string | null | typeof keep) =>
-    setTargets(new Map(targets).set(value, to));
+  const assign = (
+    value: string,
+    to: string | null | typeof keepOriginalValue,
+  ) => setTargets(new Map(targets).set(value, to));
   return (
     <form
       className="import-question"
@@ -92,7 +101,7 @@ export function ValueQuestion({
                   column,
                   matches: Array.from(targets, ([from, to]) => ({
                     from,
-                    to: to === keep ? from : (to?.trim() ?? null),
+                    to: to === keepOriginalValue ? from : (to?.trim() ?? null),
                   })),
                 },
           );
@@ -130,7 +139,7 @@ export function ValueQuestion({
                   ? ""
                   : target === null
                     ? "omit"
-                    : target === keep
+                    : target === keepOriginalValue
                       ? "keep"
                       : "replace";
               return (
@@ -140,26 +149,37 @@ export function ValueQuestion({
                   <td>
                     {dates ? (
                       day && month ? (
-                        <RadioGroup
-                          aria-label={value}
-                          value={order}
-                          onChange={(v) =>
-                            setOrder(v === "day" ? "day" : "month")
-                          }
-                        >
-                          <Radio value="day">
-                            {t("web.import.readDate", {
-                              value,
-                              date: display(day),
-                            })}
-                          </Radio>
-                          <Radio value="month">
-                            {t("web.import.readDate", {
-                              value,
-                              date: display(month),
-                            })}
-                          </Radio>
-                        </RadioGroup>
+                        <>
+                          <RadioGroup
+                            aria-label={value}
+                            value={order}
+                            onChange={(v) =>
+                              setOrder(v === "day" ? "day" : "month")
+                            }
+                          >
+                            <Radio value="day">
+                              {t("web.import.readDate", {
+                                value,
+                                date: display(day),
+                              })}
+                            </Radio>
+                            <Radio value="month">
+                              {t("web.import.readDate", {
+                                value,
+                                date: display(month),
+                              })}
+                            </Radio>
+                          </RadioGroup>
+                          {hints.map((hint) => (
+                            <p key={hint.order}>
+                              {words.dateHint(
+                                hint.order,
+                                hint.count,
+                                hint.value,
+                              )}
+                            </p>
+                          ))}
+                        </>
                       ) : iso ? (
                         display(iso)
                       ) : (
@@ -174,7 +194,7 @@ export function ValueQuestion({
                             assign(
                               value,
                               event.target.value === "keep"
-                                ? keep
+                                ? keepOriginalValue
                                 : event.target.value === "omit"
                                   ? null
                                   : "",
@@ -217,7 +237,7 @@ export function ValueQuestion({
           className="hum-btn hum-btn--primary"
           disabled={!ready}
         >
-          {t("web.import.confirmKind")}
+          {words.confirmValues(matching.kind, count)}
         </button>
       </footer>
     </form>

@@ -117,6 +117,11 @@ export const importCopy = {
   identifyErrors: (count: number) =>
     t("web.import.identifyErrors", counted(count)),
   sameRows: (count: number) => t("web.import.sameRows", counted(count)),
+  confirmValues: (kind: ImportKind, count: number) =>
+    t(`web.import.confirmValues.${kind}`, counted(count)),
+  valueCount: (count: number) => t("web.import.valueCount", counted(count)),
+  dateHint: (order: "day" | "month", count: number, value: string) =>
+    t(`web.import.dateHint.${order}`, { ...counted(count), value }),
   confirmIdentify: (kind: ImportKind, count: number) =>
     t(`web.import.confirmIdentify.${kind}`, counted(count)),
   dialogTitle: (kind: ImportKind, count: number, site: string) =>

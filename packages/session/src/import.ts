@@ -130,8 +130,8 @@ export type ImportError =
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
-  /** The batch id already names another import. */
   | { error: "matches_taken" }
+  /** The batch id already names another import. */
   | { error: "id_taken" };
 
 /** One line of the site's past imports. */

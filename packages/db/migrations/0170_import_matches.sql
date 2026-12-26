@@ -2,7 +2,6 @@
 ALTER TABLE import_batch ADD COLUMN rules jsonb NOT NULL DEFAULT '[]'
   CHECK (jsonb_typeof(rules) = 'array');
 
--- Widen the two checks that enumerate possible outcomes and outcomes without a record.
 ALTER TABLE import_batch_row
   DROP CONSTRAINT import_batch_row_result_check,
   DROP CONSTRAINT import_batch_row_check,

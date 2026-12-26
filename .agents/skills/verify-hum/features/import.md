@@ -32,11 +32,13 @@ After importing the locations above, choose this invented CSV as Assets. Match t
 ID,Name,Area,Date,Area
 X1,Fan,Coil,03/04/2026,
 X2,Belt,Coil,31/02/2026,
-X3,Pump,Out,2026-05-03,
-X3,Pump,Out,2026-05-03,
+X3,Pump,Out,17/04/2026,
+X3,Pump,Out,17/04/2026,
 ```
 
-1. Check that neither reading of 03/04/2026 is selected. Pick 3 Apr and confirm. Under Area, open Match values. Check that Coil has two records and Out has one. Use another value for Coil, enter Coil Bay and leave the Out records out.
+1. Check that neither reading of 03/04/2026 is selected. Check that 17/04/2026 counts as one date that can only be day first. Pick 3 Apr and choose Confirm for 3 assets. Under Area, open Match values. Check that Coil has two records and Out has one. Use another value for Coil, enter Coil Bay and leave the Out records out.
 2. Verify one new, one left out and one error. The error download keeps 31/02/2026. Confirm with Save these matches for next time ticked and name the set Coil equipment.
-3. Open another file with those same headers and a single row `X4,Valve,Coil,04/05/2026,`. Check that Coil equipment is offered, the first column identifies the asset and the values read Coil Bay and 4 May. Switch to None and check that the old answers clear.
-4. Back on Import, rename the set, then delete it after confirming. The batch and its records stay.
+3. Open another file with those same headers and a single row `X4,Valve,Coil,04/05/2026,`. Check that Coil equipment applies automatically, the first column identifies the asset and the values read Coil Bay and 4 May. Import without changing anything. Check that the dialog has no save controls and the request has no `save`.
+4. Try the same layout with a new number and a new Area. Check that the column head says `1 value` and Import is disabled. Open Area from the decisions left, match the new value to Coil Bay and confirm. Choose Save as a new set and give it a different name.
+5. Open the layout again. Check that both sets and None are offered before the kind question and nothing is chosen. Choose None and check that the old answers clear.
+6. Back on Import, rename the second set, then delete it after confirming. The batch and its records stay.

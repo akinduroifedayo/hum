@@ -9,6 +9,7 @@ import {
   type ImportPreview,
   type ImportReport,
   importTotal,
+  MAX_IMPORT_BYTES,
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
@@ -120,6 +121,36 @@ describe("importing one CSV file by hand (#1471)", () => {
   const locationFile = () =>
     request("location", fixture("atlas-location.csv"), "ID", "atlas.csv");
   const assetFile = () => request("asset", fixture("atlas-asset.csv"));
+
+  it("accepts a near-limit CSV with over 64 KiB of confirmed matches and still checks the file itself", async () => {
+    const matches = Array.from({ length: 2000 }, (_, i) => ({
+      from: `Equipment room ${i}`,
+      to: `Room ${i}`,
+    }));
+    const csv =
+      "ID,Name,Location Name,Extra\n" +
+      matches.map(({ from }, index) => `${index},Fan,${from},`).join("\n");
+    const full = csv.padEnd(MAX_IMPORT_BYTES, "x");
+    const mapping = {
+      kind: "asset",
+      identify: 0,
+      columns: [null, "name", "location", null],
+      rules: [{ column: 2, matches }],
+    };
+    assert.ok(Buffer.byteLength(JSON.stringify(mapping)) > 64 * 1024);
+    const check = (text: string) =>
+      call(ada, "POST", `${imports()}/preview`, {
+        ...request("asset", text),
+        mapping,
+      });
+    const result = await check(full);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.outcomes.length, 2000);
+    assert.deepEqual((await check(`${full}x`)).body, {
+      error: "file",
+      problem: "too_large",
+    });
+  });
   it("saves only confirmed matches, counts records and audits the Admin's exact choices (#1480)", async () => {
     const path = `/api/sites/${site}/import-matches`;
     const file = request(

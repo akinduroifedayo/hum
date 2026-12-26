@@ -45,6 +45,12 @@ export function importDate(value: string, order?: DateOrder | null) {
     return {
       format: (day ? "day" : month ? "month" : "invalid") + sep,
       iso: day ?? month,
+      only:
+        day && !month
+          ? ("day" as const)
+          : month && !day
+            ? ("month" as const)
+            : null,
     };
   }
   const named =
@@ -128,4 +134,29 @@ export function mapCell(
     else values.add(target);
   }
   return error ? { error } : { values: [...values] };
+}
+
+export function dateHints(
+  table: ImportTable,
+  column: number,
+  identify: number | null | undefined,
+) {
+  const hints = new Map<
+    DateOrder,
+    { value: string; ids: Set<string | number> }
+  >();
+  for (const { row, cells } of table.rows) {
+    const value = cells[column]?.trim();
+    if (!value) continue;
+    const { only } = importDate(value);
+    if (!only) continue;
+    const hint = hints.get(only) ?? { value, ids: new Set<string | number>() };
+    hint.ids.add(identify == null ? row : cells[identify]?.trim() || row);
+    hints.set(only, hint);
+  }
+  return Array.from(hints, ([order, { value, ids }]) => ({
+    order,
+    value,
+    count: ids.size,
+  }));
 }

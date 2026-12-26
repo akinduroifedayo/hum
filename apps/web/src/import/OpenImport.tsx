@@ -4,7 +4,6 @@ import {
   type ImportRefusal,
   type ImportReport,
   type ImportTable,
-  importDate,
   importTotal,
   type SavedMatches,
 } from "@hum/session";
@@ -35,9 +34,11 @@ import {
   type Matching,
   mappingOf,
   reuseMapping,
+  sameMapping,
   sheetLines,
   startMatching,
   undecidedColumns,
+  valueDecisions,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
@@ -90,6 +91,7 @@ const isRefusal = (error: { error: string }): error is ImportRefusal =>
 /** One CSV file from its columns to its import. Nothing is saved before `Import`. */
 export function OpenImport({
   sets,
+  initial,
   siteId,
   siteName,
   open,
@@ -103,6 +105,7 @@ export function OpenImport({
   onLost,
 }: {
   sets: SavedMatches[];
+  initial: SavedMatches | null | undefined;
   siteId: string;
   siteName: string;
   open: OpenFile;
@@ -117,7 +120,7 @@ export function OpenImport({
   onLost: (error: string) => void;
 }) {
   const { table } = open;
-  const [selected, setSelected] = useState(sets[0]);
+  const [selected, setSelected] = useState(initial);
   const [matching, setMatching] = useState<Matching | null>(() =>
     selected ? reuseMapping(selected.mapping) : null,
   );
@@ -143,6 +146,8 @@ export function OpenImport({
   const focusNext = useRef<number | "identify" | null>(null);
 
   const mapping = matching && mappingOf(matching);
+  const offerSave =
+    !!mapping && (!selected || !sameMapping(selected.mapping, mapping));
   const key = mapping && JSON.stringify(mapping);
   const current = check?.key === key ? check : null;
   const preview = current?.state === "done" ? current.preview : null;
@@ -192,10 +197,10 @@ export function OpenImport({
   const layouts = sets.length ? (
     <Select
       aria-label={t("web.import.matches")}
-      value={selected?.id ?? "none"}
+      value={selected === undefined ? "" : (selected?.id ?? "none")}
       onChange={(e) => {
         const next = sets.find((set) => set.id === e.target.value);
-        setSelected(next);
+        setSelected(next ?? null);
         setMatching(next ? reuseMapping(next.mapping) : null);
         setPanel(null);
         setFilter("all");
@@ -204,6 +209,11 @@ export function OpenImport({
         setTaken(false);
       }}
     >
+      {selected === undefined ? (
+        <option value="" disabled>
+          {t("web.import.whichSet")}
+        </option>
+      ) : null}
       <option value="none">{t("web.import.noMatches")}</option>
       {sets.map((set) => (
         <option key={set.id} value={set.id}>
@@ -221,14 +231,16 @@ export function OpenImport({
         <div className="settings-page import-ask">
           {fileProblem}
           {layouts}
-          <KindQuestion
-            file={open.name}
-            table={table}
-            onKind={(kind) => {
-              setMatching(startMatching(table, kind));
-              focusNext.current = "identify";
-            }}
-          />
+          {selected === undefined ? null : (
+            <KindQuestion
+              file={open.name}
+              table={table}
+              onKind={(kind) => {
+                setMatching(startMatching(table, kind));
+                focusNext.current = "identify";
+              }}
+            />
+          )}
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
@@ -241,42 +253,38 @@ export function OpenImport({
     );
 
   const { kind } = matching;
-  const dateColumn = matching.columns.indexOf("installed_on");
-  const needsOrder =
-    dateColumn >= 0 &&
-    !matching.rules?.some(
-      (rule) => rule.column === dateColumn && "order" in rule && rule.order,
-    ) &&
-    table.rows.some(
-      ({ cells }) => importDate(cells[dateColumn]?.trim() ?? "").day,
-    );
-  const left = decisionsLeft(matching) + Number(needsOrder);
+  const pending = valueDecisions(matching, table);
+  const left = decisionsLeft(matching, pending);
+  const pendingLabel = (index: number) => {
+    const count = pending.get(index);
+    return count && matching.columns[index] !== "installed_on"
+      ? words.valueCount(count)
+      : t("web.import.values");
+  };
   const undecided = undecidedColumns(matching);
   const leftOut = leftOutColumns(matching);
+  const toDecide = [...undecided, ...pending.keys()];
   const counts = preview?.counts ?? null;
   const change = (next: Matching) => {
     setMatching(next);
     setChanged(false);
     setFilter("all");
-    if (undecidedColumns(next).length === 0) setOnlyToDecide(false);
+    if (!undecidedColumns(next).length && !valueDecisions(next, table).size)
+      setOnlyToDecide(false);
   };
   const decide = (target: number | "identify") => {
     setTab("sheet");
-    setPanel(
-      target === "identify"
-        ? "identify"
-        : needsOrder && target === dateColumn
-          ? target
-          : null,
-    );
-    if (target !== "identify" && target !== dateColumn)
+    if (target === "identify" || pending.has(target)) setPanel(target);
+    else {
+      setPanel(null);
       focusNext.current = target;
+    }
   };
   const decideFirst = () =>
     decide(
       matching.identify === undefined
         ? "identify"
-        : (undecided[0] ?? dateColumn),
+        : (toDecide[0] ?? "identify"),
     );
   const closeQuestion = () => {
     setPanel(null);
@@ -289,7 +297,7 @@ export function OpenImport({
 
   const run = async (event: FormEvent) => {
     event.preventDefault();
-    if (!mapping || !key || !preview || sending) return;
+    if (!mapping || !key || !preview || left > 0 || sending) return;
     const attempt =
       unheard?.key === key
         ? unheard
@@ -301,12 +309,13 @@ export function OpenImport({
       file_name: open.name,
       file: open.file,
       mapping,
-      ...(save && {
-        save: {
-          name: saveName,
-          ...(update && selected && { update: selected.id }),
-        },
-      }),
+      ...(offerSave &&
+        save && {
+          save: {
+            name: saveName,
+            ...(update && selected && { update: selected.id }),
+          },
+        }),
     });
     setSending(false);
     if (result.ok) return onDone(result.value);
@@ -335,7 +344,9 @@ export function OpenImport({
 
   const blocked =
     left > 0
-      ? t("web.import.needsDecisions")
+      ? pending.size
+        ? words.decisions(left)
+        : t("web.import.needsDecisions")
       : !mapping
         ? t("web.import.needsName")
         : counts?.new === 0
@@ -358,7 +369,7 @@ export function OpenImport({
       disabled={!ready || !online}
       onClick={() => setAsking(true)}
     >
-      {ready
+      {counts && counts.new > 0
         ? words.importAction(kind, counts.new)
         : t("web.import.importNone")}
     </button>
@@ -387,7 +398,7 @@ export function OpenImport({
           </button>
         </>
       ) : null}
-      {current?.state === "refused" || counts?.new === 0 ? (
+      {current?.state === "refused" || (left === 0 && counts?.new === 0) ? (
         another(true)
       ) : (
         <>
@@ -458,12 +469,8 @@ export function OpenImport({
         <span className="import-file" title={columnName(index)}>
           {columnName(index)}
         </span>
-        <span
-          className={
-            needsOrder && dateColumn === index ? "import-left" : undefined
-          }
-        >
-          {t("web.import.values")}
+        <span className={pending.has(index) ? "import-left" : undefined}>
+          {pendingLabel(index)}
         </span>
       </button>
     );
@@ -610,7 +617,7 @@ export function OpenImport({
         narrow={narrow}
         onOpen={showFilter}
         onChangeKind={() => {
-          setSelected(undefined);
+          setSelected(null);
           setMatching(null);
           setPanel(null);
         }}
@@ -669,49 +676,53 @@ export function OpenImport({
               {words.number(preview.counts.left_out)}
             </p>
           ) : null}
-          <Checkbox
-            isSelected={save}
-            isDisabled={sending}
-            onChange={(on) => {
-              setSave(on);
-              setTaken(false);
-            }}
-          >
-            {t("web.import.saveSet")}
-          </Checkbox>
-          {save && selected ? (
-            <Select
-              aria-label={t("web.import.matches")}
-              disabled={sending}
-              value={update ? "update" : "new"}
-              onChange={(event) => {
-                setUpdate(event.target.value === "update");
-                setTaken(false);
-              }}
-            >
-              <option value="update">
-                {t("web.import.updateSet", { name: selected.name })}
-              </option>
-              <option value="new">{t("web.import.newSet")}</option>
-            </Select>
-          ) : null}
-          {save && (!selected || !update) ? (
-            <label>
-              {t("web.import.setName")}
-              <input
-                className="hum-input"
-                required
-                maxLength={200}
-                readOnly={sending}
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
+          {offerSave ? (
+            <>
+              <Checkbox
+                isSelected={save}
+                isDisabled={sending}
+                onChange={(on) => {
+                  setSave(on);
                   setTaken(false);
                 }}
-              />
-            </label>
+              >
+                {t("web.import.saveSet")}
+              </Checkbox>
+              {save && selected ? (
+                <Select
+                  aria-label={t("web.import.matches")}
+                  disabled={sending}
+                  value={update ? "update" : "new"}
+                  onChange={(event) => {
+                    setUpdate(event.target.value === "update");
+                    setTaken(false);
+                  }}
+                >
+                  <option value="update">
+                    {t("web.import.updateSet", { name: selected.name })}
+                  </option>
+                  <option value="new">{t("web.import.newSet")}</option>
+                </Select>
+              ) : null}
+              {save && (!selected || !update) ? (
+                <label>
+                  {t("web.import.setName")}
+                  <input
+                    className="hum-input"
+                    required
+                    maxLength={200}
+                    readOnly={sending}
+                    value={name}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      setTaken(false);
+                    }}
+                  />
+                </label>
+              ) : null}
+              {taken ? <p role="alert">{t("web.import.nameTaken")}</p> : null}
+            </>
           ) : null}
-          {taken ? <p role="alert">{t("web.import.nameTaken")}</p> : null}
           {unheard && !sending ? (
             <p className="hum-field-error" role="alert">
               {t("web.import.lost")}
@@ -737,7 +748,7 @@ export function OpenImport({
             {t("web.import.notYet")}
           </button>
           <Primary
-            disabled={save && (!saveName || taken)}
+            disabled={offerSave && save && (!saveName || taken)}
             busy={sending}
             online={online}
             label={t("web.import.confirm")}
@@ -834,7 +845,7 @@ export function OpenImport({
   };
   const shownColumns = table.headers
     .map((_, index) => index)
-    .filter((index) => !onlyToDecide || undecided.includes(index));
+    .filter((index) => !onlyToDecide || toDecide.includes(index));
   const columns: GridColumn[] = [
     ...firstColumns(kind, filter, compact, (at) => ({
       row: words.number(lines[at]?.row ?? 0),
@@ -941,14 +952,16 @@ export function OpenImport({
                       },
                     ]
                   : []),
-                ...(needsOrder
-                  ? [{ target: dateColumn, name: columnName(dateColumn) }]
-                  : []),
+                ...Array.from(pending.keys(), (index) => ({
+                  target: index,
+                  name: `${columnName(index)} · ${pendingLabel(index)}`,
+                })),
                 ...undecided.map((index) => ({
                   target: index,
                   name: columnName(index),
                 })),
               ]}
+              left={left}
               rest={undecided.length}
               onDecide={decide}
               onLeaveRest={() => {
@@ -987,14 +1000,14 @@ export function OpenImport({
                 : words.rowsRead(table.rows.length)
             }
           >
-            {undecided.length > 0 ? (
+            {toDecide.length > 0 ? (
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
                 aria-pressed={onlyToDecide}
                 onClick={() => setOnlyToDecide(!onlyToDecide)}
               >
-                {words.onlyToDecide(undecided.length)}
+                {words.onlyToDecide(toDecide.length)}
               </button>
             ) : null}
             {filter === "error" ? download : null}
@@ -1020,12 +1033,14 @@ function widthOf(table: ImportTable, column: number): number {
 /** What still needs a choice. A line goes to its column. */
 function DecideList({
   names,
+  left,
   rest,
   onDecide,
   onLeaveRest,
   onClose,
 }: {
   names: readonly { target: number | "identify"; name: string }[];
+  left: number;
   rest: number;
   onDecide: (target: number | "identify") => void;
   onLeaveRest: () => void;
@@ -1034,7 +1049,7 @@ function DecideList({
   return (
     <section
       className="import-decide"
-      aria-label={t("web.import.toDecide", { n: words.number(names.length) })}
+      aria-label={t("web.import.toDecide", { n: words.number(left) })}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}

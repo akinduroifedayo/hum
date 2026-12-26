@@ -9749,6 +9749,26 @@ export const web = {
     "You chose to leave out records with “{value}”.",
   "web.import.reason.unplaced": "No match for “{value}”.",
   "web.import.matches": "Saved matches",
+  "web.import.whichSet": "Which saved matches should Hum use?",
+  "web.import.matchesFailed": "Saved matches didn’t load",
+  "web.import.matchesRetry": "Try again to check which matches fit this file.",
+  "web.import.valueCount": { one: "{n} value", other: "{n} values" },
+  "web.import.confirmValues.location": {
+    one: "Confirm for {n} location",
+    other: "Confirm for {n} locations",
+  },
+  "web.import.confirmValues.asset": {
+    one: "Confirm for {n} asset",
+    other: "Confirm for {n} assets",
+  },
+  "web.import.dateHint.day": {
+    one: "{n} other date here can only be day first, such as {value}.",
+    other: "{n} other dates here can only be day first, such as {value}.",
+  },
+  "web.import.dateHint.month": {
+    one: "{n} other date here can only be month first, such as {value}.",
+    other: "{n} other dates here can only be month first, such as {value}.",
+  },
   "web.import.uses": "Uses “{name}”",
   "web.import.noMatches": "None",
   "web.import.renameSet": "Rename",

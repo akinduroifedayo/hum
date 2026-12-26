@@ -99,15 +99,20 @@ export function undecidedColumns({ columns }: Matching): number[] {
   return columns.flatMap((choice, index) => (choice === "" ? [index] : []));
 }
 
-export const decisionsLeft = (matching: Matching): number =>
-  undecidedColumns(matching).length + (matching.identify === undefined ? 1 : 0);
+export const decisionsLeft = (
+  matching: Matching,
+  pending?: ReadonlyMap<number, number>,
+): number =>
+  (pending ? Array.from(pending.values()).reduce((sum, n) => sum + n, 0) : 0) +
+  undecidedColumns(matching).length +
+  (matching.identify === undefined ? 1 : 0);
 
 export const leftOutColumns = (matching: Matching): number[] =>
   matching.columns.flatMap((_, index) =>
     choiceOf(matching, index) === "left_out" ? [index] : [],
   );
 
-/** What the server is sent, once every decision is made and one column is the name. */
+/** The preview can show unresolved values once all columns are placed. */
 export function mappingOf(matching: Matching): ImportMapping | null {
   const { kind, identify } = matching;
   if (identify === undefined || decisionsLeft(matching) > 0) return null;
@@ -279,4 +284,73 @@ export function reuseMapping(mapping: ImportMapping): Matching {
     ...mapping,
     columns: mapping.columns.map((field) => field ?? "left_out"),
   };
+}
+
+export type MatchLoad = SavedMatches[] | "loading" | "failed";
+
+export function fileLayouts(load: MatchLoad, table: ImportTable) {
+  if (typeof load === "string") return load;
+  const sets = matchingLayouts(load, table);
+  // null is a decision to use none. undefined still needs an answer.
+  return {
+    sets,
+    initial: sets.length === 0 ? null : sets.length === 1 ? sets[0] : undefined,
+  };
+}
+
+export function sameMapping(a: ImportMapping, b: ImportMapping) {
+  if (
+    a.kind !== b.kind ||
+    a.identify !== b.identify ||
+    a.columns.length !== b.columns.length ||
+    a.columns.some((field, i) => field !== b.columns[i])
+  )
+    return false;
+  const rules = new Map(b.rules?.map((rule) => [rule.column, rule]));
+  if ((a.rules?.length ?? 0) !== rules.size) return false;
+  return (a.rules ?? []).every((rule) => {
+    const other = rules.get(rule.column);
+    if (!other) return false;
+    if ("order" in rule) return "order" in other && rule.order === other.order;
+    if (!("matches" in other) || rule.matches.length !== other.matches.length)
+      return false;
+    const targets = new Map(other.matches.map(({ from, to }) => [from, to]));
+    return rule.matches.every(({ from, to }) => targets.get(from) === to);
+  });
+}
+
+export function valueDecisions(matching: Matching, table: ImportTable) {
+  const pending = new Map<number, number>();
+  for (const [column, field] of matching.columns.entries()) {
+    const rule = matching.rules?.find((rule) => rule.column === column);
+    if (field === "installed_on") {
+      if (
+        !(rule && "order" in rule && rule.order) &&
+        table.rows.some(
+          ({ cells }) => importDate(cells[column]?.trim() ?? "").day,
+        )
+      )
+        pending.set(column, 1);
+    } else if (rule && "matches" in rule) {
+      const known = new Set(rule.matches.map((match) => match.from));
+      const fresh = new Set<string>();
+      for (const { cells } of table.rows) {
+        const value = cells[column]?.trim();
+        if (value && !known.has(value)) fresh.add(value);
+      }
+      if (fresh.size) pending.set(column, fresh.size);
+    }
+  }
+  return pending;
+}
+
+export function coveredRecords(
+  table: ImportTable,
+  column: number,
+  identify: Matching["identify"],
+) {
+  return recordCount(
+    { ...table, rows: table.rows.filter(({ cells }) => cells[column]?.trim()) },
+    identify ?? null,
+  );
 }
