@@ -1,0 +1,19 @@
+    ok 1 - sends once for two presses, then reads back what it can
+    ok 2 - a lost reply holds every other send and asks again under the same intent
+    ok 3 - a reload keeps the intent, for the same person only
+    ok 4 - an unfinished send outlasts Refresh, and lets go only when the Admin says so
+    ok 5 - only an unfinished send can be let go
+    ok 6 - dismissing clears a refusal or an outcome
+    ok 7 - a refusal settles a send only when Hum can't have it already
+    ok 8 - a first send: a delivery that is gone settles while the site can be read
+    ok 9 - a first send: a site that can't be read keeps the intent and closes the page
+    ok 10 - a first send: a check that fails keeps the intent, and the next try can settle it
+    ok 11 - a repeated send: a delivery that is gone settles while the site can be read
+    ok 12 - a repeated send: a site that can't be read keeps the intent and closes the page
+    ok 13 - a repeated send: a check that fails keeps the intent, and the next try can settle it
+    ok 14 - holds the intent in memory when the browser refuses storage
+ok 9 - sending webhook deliveries again (\#1499)
+# tests 411
+# pass 411
+# fail 0
+exit 0

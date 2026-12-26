@@ -1,0 +1,66 @@
+Evidence for #1499, web webhook delivery log
+Invented data, real routes and PostgreSQL on loopback, STUB sender: nothing left the machine.
+The page isn't linked in the app yet, so each run had a temporary, uncommitted swap in
+apps/web/src/shell/Shell.tsx that shows it in place of the notification delivery log.
+
+WHICH COMMIT EACH SCREENSHOT SHOWS
+58ee7f428/      29 screenshots. Taken just before 58ee7f428cf93d324bbb6f20ce28db86be282fe3 was
+                committed. After them, only a lint comment and four unused type exports were removed.
+58ee7f428-red/  2 screenshots on 58ee7f428cf93d324bbb6f20ce28db86be282fe3: both defects, before the fix.
+5ae898b51/      37 screenshots on 5ae898b51be27a041010ada0f9bb49f4e25c9dca, the fix.
+                01-23 with steps.txt, 24-31 with steps-2.txt. In 31 an invented email is masked.
+
+CHECKS ON 5ae898b51be27a041010ada0f9bb49f4e25c9dca
+$ pnpm test:changed
+   apps/mobile: 310 test files : tests 9524 pass 9524 fail 0
+   apps/server: 275 test files : tests 2645 pass 2645 fail 0
+   apps/web: 309 test files : tests 4926 pass 4926 fail 0
+   packages/db: 45 test files : tests 280 pass 280 fail 0
+   packages/labels: 2 test files : tests 22 pass 22 fail 0
+   packages/session: 161 test files : tests 2357 pass 2357 fail 0
+   packages/sync: 7 test files : tests 113 pass 113 fail 0
+   scripts: 8 test files : tests 97 pass 97 fail 0
+  exit 0
+$ node --test apps/web/test/webhook-resend-1499.test.ts apps/web/test/webhook-log-1499.test.ts apps/web/test/skeleton-ground.test.ts
+  # tests 411
+  # pass 411
+  # fail 0
+  exit 0
+$ pnpm lint
+  Checked 3230 files in 15s. No fixes applied.
+  Found 590 warnings.
+  Found 45 infos.
+  exit 0
+$ pnpm typecheck
+  packages/i18n typecheck: Done
+  packages/tokens typecheck: Done
+  packages/db typecheck: Done
+  packages/session typecheck: Done
+  packages/labels typecheck: Done
+  packages/sync typecheck: Done
+  apps/server typecheck: Done
+  apps/mobile typecheck: Done
+  apps/web typecheck: Done
+  exit 0
+$ node .agents/skills/verify-sync-model/scripts/check.mjs --touches 3ec8a7747820e1a76746aa971e7d2a28b9d9de87
+  No covered code changed since 3ec8a7747820e1a76746aa971e7d2a28b9d9de87.
+  exit 0
+
+CHECKS ON 58ee7f428cf93d324bbb6f20ce28db86be282fe3 (run on the same files just before the commit)
+$ pnpm test:changed
+   apps/mobile: 310 test files : tests 9524 pass 9524 fail 0
+   apps/server: 275 test files : tests 2645 pass 2645 fail 0
+   apps/web: 309 test files : tests 4918 pass 4918 fail 0
+   packages/db: 45 test files : tests 280 pass 280 fail 0
+   packages/labels: 2 test files : tests 22 pass 22 fail 0
+   packages/session: 161 test files : tests 2357 pass 2357 fail 0
+   packages/sync: 7 test files : tests 113 pass 113 fail 0
+   scripts: 8 test files : tests 97 pass 97 fail 0
+  exit 0
+
+RED, BEFORE THE FIX: new tests against the source of 58ee7f428cf93d324bbb6f20ce28db86be282fe3
+$ node --test apps/web/test/webhook-resend-1499.test.ts
+  # tests 14
+  # pass 8
+  # fail 6
+  exit 1

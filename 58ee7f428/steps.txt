@@ -1,0 +1,16 @@
+PASS pages of 50, focus on the first older row, last-page line
+PASS result filter; 503, no answer and refused certificate worded, next try shown
+PASS webhook filter combines and clears
+PASS removed webhook: no tick box, no Send again; Escape returns focus to the row
+PASS a row opens by keyboard; both times of an event made with no signal; ID to copy
+PASS double click sends one request; its lost reply holds every other send
+PASS after a reload the same intent is replayed: 2 requests, 1 send
+PASS a send still running says so, then settles: 1 send
+PASS many: asks first, cancel sends nothing, one send each, rows keep their place, summary by delivery
+PASS a try names who sent it
+PASS paused, restored and read-only wait with their reason, also when the page's news is old; 0 sends
+PASS offline keeps rows, waits
+PASS 390: stacked, no sideways scroll, filters folded, many resend, sheet
+PASS a stale role: 0 sends, rows and sheet gone, the Shell leaves the page
+PASS zoom200: stacked, no sideways scroll, filters folded, many resend, sheet
+PASS webhook audit rows for deliveries and tries: [{"n":0}]; notification log rows [{"n":0}]

@@ -1,0 +1,221 @@
+$ node --test apps/web/test/webhook-resend-1499.test.ts
+source at 58ee7f428cf93d324bbb6f20ce28db86be282fe3, new tests
+TAP version 13
+# Subtest: sending webhook deliveries again (\#1499)
+    # Subtest: sends once for two presses, then reads back what it can
+    ok 1 - sends once for two presses, then reads back what it can
+      ---
+      type: 'test'
+      ...
+    # Subtest: a lost reply holds every other send and asks again under the same intent
+    ok 2 - a lost reply holds every other send and asks again under the same intent
+      ---
+      type: 'test'
+      ...
+    # Subtest: a reload keeps the intent, for the same person only
+    ok 3 - a reload keeps the intent, for the same person only
+      ---
+      type: 'test'
+      ...
+    # Subtest: an unfinished send outlasts Refresh, and lets go only when the Admin says so
+    not ok 4 - an unfinished send outlasts Refresh, and lets go only when the Admin says so
+      ---
+      type: 'test'
+      location: 'apps/web/test/webhook-resend-1499.test.ts:135:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Refresh clears only a notice
+        + actual - expected
+        
+          {
+        +   kind: 'idle'
+        -   ids: [
+        -     'a'
+        -   ],
+        -   kind: 'unknown',
+        -   why: 'unfinished'
+          }
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        kind: 'unknown'
+        ids:
+          0: 'a'
+        why: 'unfinished'
+      actual:
+        kind: 'idle'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (apps/web/test/webhook-resend-1499.test.ts:147:12)
+      ...
+    # Subtest: only an unfinished send can be let go
+    not ok 5 - only an unfinished send can be let go
+      ---
+      type: 'test'
+      location: 'apps/web/test/webhook-resend-1499.test.ts:156:3'
+      failureType: 'testCodeFailure'
+      error: 'session.release is not a function'
+      code: 'ERR_TEST_FAILURE'
+      name: 'TypeError'
+      stack: |-
+        TestContext.<anonymous> (apps/web/test/webhook-resend-1499.test.ts:159:13)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+      ...
+    # Subtest: dismissing clears a refusal or an outcome
+    ok 6 - dismissing clears a refusal or an outcome
+      ---
+      type: 'test'
+      ...
+    # Subtest: a refusal settles a send only when Hum can't have it already
+    ok 7 - a refusal settles a send only when Hum can't have it already
+      ---
+      type: 'test'
+      ...
+    # Subtest: a first send: a delivery that is gone settles while the site can be read
+    ok 8 - a first send: a delivery that is gone settles while the site can be read
+      ---
+      type: 'test'
+      ...
+    # Subtest: a first send: a site that can't be read keeps the intent and closes the page
+    not ok 9 - a first send: a site that can't be read keeps the intent and closes the page
+      ---
+      type: 'test'
+      location: 'apps/web/test/webhook-resend-1499.test.ts:241:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          {
+        +   error: 'not_found',
+            ids: [
+              'a'
+            ],
+        +   kind: 'refused'
+        -   kind: 'unknown',
+        -   why: 'no_reply'
+          }
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        kind: 'unknown'
+        ids:
+          0: 'a'
+        why: 'no_reply'
+      actual:
+        kind: 'refused'
+        ids:
+          0: 'a'
+        error: 'not_found'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (apps/web/test/webhook-resend-1499.test.ts:244:16)
+      ...
+    # Subtest: a first send: a check that fails keeps the intent, and the next try can settle it
+    not ok 10 - a first send: a check that fails keeps the intent, and the next try can settle it
+      ---
+      type: 'test'
+      location: 'apps/web/test/webhook-resend-1499.test.ts:256:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        + actual - expected
+        
+        + 'refused'
+        - 'unknown'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'unknown'
+      actual: 'refused'
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (apps/web/test/webhook-resend-1499.test.ts:268:14)
+      ...
+    # Subtest: a repeated send: a delivery that is gone settles while the site can be read
+    ok 11 - a repeated send: a delivery that is gone settles while the site can be read
+      ---
+      type: 'test'
+      ...
+    # Subtest: a repeated send: a site that can't be read keeps the intent and closes the page
+    not ok 12 - a repeated send: a site that can't be read keeps the intent and closes the page
+      ---
+      type: 'test'
+      location: 'apps/web/test/webhook-resend-1499.test.ts:241:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          {
+        +   error: 'not_found',
+            ids: [
+              'a'
+            ],
+        +   kind: 'refused'
+        -   kind: 'unknown',
+        -   why: 'no_reply'
+          }
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        kind: 'unknown'
+        ids:
+          0: 'a'
+        why: 'no_reply'
+      actual:
+        kind: 'refused'
+        ids:
+          0: 'a'
+        error: 'not_found'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (apps/web/test/webhook-resend-1499.test.ts:244:16)
+      ...
+    # Subtest: a repeated send: a check that fails keeps the intent, and the next try can settle it
+    not ok 13 - a repeated send: a check that fails keeps the intent, and the next try can settle it
+      ---
+      type: 'test'
+      location: 'apps/web/test/webhook-resend-1499.test.ts:256:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        + actual - expected
+        
+        + 'refused'
+        - 'unknown'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'unknown'
+      actual: 'refused'
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (apps/web/test/webhook-resend-1499.test.ts:268:14)
+      ...
+    # Subtest: holds the intent in memory when the browser refuses storage
+    ok 14 - holds the intent in memory when the browser refuses storage
+      ---
+      type: 'test'
+      ...
+    1..14
+not ok 1 - sending webhook deliveries again (\#1499)
+  ---
+  type: 'suite'
+  location: 'apps/web/test/webhook-resend-1499.test.ts:77:1'
+  failureType: 'subtestsFailed'
+  error: '6 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 14
+# suites 1
+# pass 8
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+exit 1

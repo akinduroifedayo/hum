@@ -1,0 +1,6 @@
+  3 requests, 1 intent, 1 send
+PASS Refresh keeps an unfinished send
+  0 sends when refused; the next delivery then sent once
+PASS a removed webhook with its row ticked
+  sends 1, "Nothing was sent" shown 0 times, intents kept 1
+PASS the site is taken away while a first send runs

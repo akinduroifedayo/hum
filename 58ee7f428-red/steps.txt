@@ -1,0 +1,6 @@
+  Refresh unlocked sending: request sent under a NEW intent
+FAIL Refresh keeps an unfinished send: Send again must stay blocked after Refresh
+  0 sends when refused; the next delivery then sent once
+PASS a removed webhook with its row ticked
+  sends 1, "Nothing was sent" shown 1 times, intents kept 0
+FAIL the site is taken away while a first send runs: 1 == 0
