@@ -8,6 +8,7 @@ import {
   isWorkOrderStatus,
   mayWorkOn,
   moveFrom,
+  nextStatus,
   openHold,
   type ProposalFieldValue,
   parseHoldCommand,
@@ -17,7 +18,7 @@ import {
   workOrderMoveAction,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { type HeldRoles, heldList, mayDo } from "./access.ts";
+import { type HeldRoles, heldList, mayDo, rolesAt } from "./access.ts";
 import { storedStatus } from "./key-status.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import { crewsOf } from "./schedule.ts";
@@ -61,7 +62,15 @@ export function parseStatusMove(
   });
 }
 
-export function moveValues(move: StatusMove, to: WorkOrderStatus): Values {
+export function moveValues(
+  move: StatusMove,
+  result: WorkOrderStatus,
+): Values & { action: Action } {
+  // Complete can also trigger an automatic close. Only Complete is being requested.
+  const to =
+    move.kind === "resume" || move.kind === "hold"
+      ? result
+      : (nextStatus(move.from, move.kind)?.to ?? result);
   const from = move.kind === "resume" ? "on_hold" : move.from;
   const action =
     move.kind === "hold"
@@ -110,6 +119,7 @@ export async function moveOptions(
   id: string,
   person: string,
   held: HeldRoles,
+  program: string,
 ) {
   const {
     rows: [order],
@@ -124,14 +134,15 @@ export async function moveOptions(
     [id],
   );
   if (!order) throw new Error("missing proposal order");
-  const assigned = mayWorkOn(
-    order,
-    person,
-    await crewsOf(db, order.site_id),
-    heldList(held),
-  );
+  const crews = await crewsOf(db, order.site_id);
+  const programRoles = await rolesAt(db, program, order.site_id);
+  const assigned =
+    mayWorkOn(order, person, crews, heldList(held)) &&
+    mayWorkOn(order, program, crews, heldList(programRoles));
   const may = (a: Action) =>
-    mayDo(held, a) && (a !== "startAndCompleteWork" || assigned);
+    mayDo(held, a) &&
+    mayDo(programRoles, a) &&
+    (a !== "startAndCompleteWork" || assigned);
   const moves = allowedMoves(order.status, may);
   const targets = moves.map((m) => m.to);
   const open =
@@ -147,6 +158,7 @@ export async function editedMove(
   id: string,
   person: string,
   held: HeldRoles,
+  program: string,
   edits: Values,
 ): Promise<StatusMove | null> {
   const { targets, moves, from, open } = await moveOptions(
@@ -154,6 +166,7 @@ export async function editedMove(
     id,
     person,
     held,
+    program,
   );
   const to = edits.status;
   if (!isWorkOrderStatus(to) || !targets.includes(to)) return null;
@@ -188,6 +201,7 @@ export async function runMove(
   move: StatusMove,
   now: () => number,
   expected?: number,
+  program?: string,
 ) {
   if (expected !== undefined) {
     if (move.kind === "complete" || move.kind === "cancel") {
@@ -218,6 +232,23 @@ export async function runMove(
       ? ({ error: "not_found" } as const)
       : result;
   // The command holds the order lock. All callers roll back on a refusal.
+  if (program) {
+    // A decider's assignment or Supervisor role must not cover lost program access.
+    const order = result.row;
+    const roles = await rolesAt(tx.client, program, order.site_id);
+    const { action } = moveValues(move, order.status);
+    if (!mayDo(roles, action)) return { error: "role_refused" } as const;
+    if (
+      action === "startAndCompleteWork" &&
+      !mayWorkOn(
+        order,
+        program,
+        await crewsOf(tx.client, order.site_id),
+        heldList(roles),
+      )
+    )
+      return { error: "work_order_not_assigned" } as const;
+  }
   if (move.kind === "complete" || move.kind === "close") {
     const unsigned = await tx.client.query(
       `SELECT 1 WHERE EXISTS(SELECT 1 FROM checklist_step WHERE work_order_id=$1 AND deleted_at IS NULL)

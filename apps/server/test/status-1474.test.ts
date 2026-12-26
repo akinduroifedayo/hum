@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
   AGENT_WRITES_HEADER,
   type AgentKind,
+  AUDIT_SOURCES_HEADER,
+  type AuditEntryView,
   agentWrites,
+  auditSources,
+  parseAgentDetail,
   parseAgentProposalDetail,
   parseAgentProposalQueue,
   parseAgentWithKey,
   parseAgentWrittenAnswer,
+  parseRecordProposals,
   type Role,
 } from "@hum/session";
 import { createAgentsService } from "../src/agents.ts";
@@ -251,6 +256,17 @@ describe("work order status from a key (#1474)", () => {
         [id],
       )
     ).rows;
+  const activity = async (id: string) => {
+    const res = await call(
+      { ...as("Priya"), [AUDIT_SOURCES_HEADER]: auditSources.join(",") },
+      "GET",
+      `/api/sites/${north}/audit?record=${id}&table=work_order`,
+    );
+    assert.equal(res.status, 200);
+    return (res.body.entries as AuditEntryView[]).filter(
+      (e) => e.table === "work_order" && e.recordId === id,
+    );
+  };
   const grantMove = "moveWorkOrderStatus";
   it("keeps planning separate, waits through Undo and records a person confirming once", async () => {
     const id = await order();
@@ -285,6 +301,9 @@ describe("work order status from a key (#1474)", () => {
       (await audit(id)).map((r) => r.actor_name),
       ["Priya Sample"],
     );
+    const entry = (await activity(id)).find((e) => e.proposedBy === "Watch");
+    assert.equal(entry?.actorId, people.get("Priya"));
+    assert.equal(entry?.underGrant, undefined);
   });
   it("checks role, site, spelling, and rejects extra fields", async () => {
     const id = await order();
@@ -328,6 +347,20 @@ describe("work order status from a key (#1474)", () => {
       ),
     );
     assert.ok(!(await queue(old)).proposals.some((r) => r.id === p));
+    const record = await call(
+      old,
+      "GET",
+      `/api/work-orders/${id}/agent-proposals`,
+    );
+    assert.deepEqual(parseRecordProposals(record.body).proposals, []);
+    assert.equal(
+      (
+        await call(old, "POST", `/api/agent-proposals/${p}/confirm`, {
+          seen: { status: 0 },
+        })
+      ).status,
+      404,
+    );
     assert.equal(
       (await call(old, "GET", `/api/agent-proposals/${p}`)).status,
       404,
@@ -348,6 +381,25 @@ describe("work order status from a key (#1474)", () => {
     );
     await pastUndo();
     assert.equal(await status(id), "cancelled");
+  });
+  it("does not borrow the confirmer’s role when the program loses its own during Undo", async () => {
+    await addProgram("Roster", ["Planner"]);
+    const id = await order();
+    const p = (await move(id, "plan", "to_plan", "Roster")).body.proposal.id;
+    assert.equal((await confirm(p, {}, "Priya")).status, 200);
+    const member = await h.pool.query(
+      "SELECT id FROM site_member WHERE person_id=$1 AND site_id=$2",
+      [programs.get("Roster"), north],
+    );
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site_member", member.rows[0].id, { roles: ["Viewer"] }),
+    );
+    await pastUndo();
+    assert.equal(await status(id), "approved");
+    const v = await view(p, "Priya");
+    assert.equal(v.state, "waiting");
+    assert.ok(v.move?.returned);
+    assert.equal((await confirm(p, {}, "Priya")).status, 403);
   });
   it("rechecks changes while waiting and returns the proposal with a reason", async () => {
     const id = await order();
@@ -422,7 +474,8 @@ describe("work order status from a key (#1474)", () => {
       "GET",
       `/api/agents/${programs.get("Shift Log")}`,
     );
-    assert.ok(!JSON.stringify(old.body).includes(grantMove));
+    assert.equal(old.status, 200);
+    assert.ok(!JSON.stringify(parseAgentDetail(old.body)).includes(grantMove));
     const headers = { ...as("Shift Log"), "x-hum-request-id": randomUUID() };
     const plan = () =>
       call(headers, "POST", `/api/work-orders/${id}/plan`, {
@@ -437,6 +490,10 @@ describe("work order status from a key (#1474)", () => {
       (await audit(id)).map((r) => [r.source, r.grant_actions]),
       [["integration", [grantMove]]],
     );
+    const entry = (await activity(id)).find((e) => e.underGrant);
+    assert.equal(entry?.actorName, "Shift Log");
+    assert.equal(entry?.source, "Integration");
+    assert.deepEqual(entry?.underGrant, ["Move a work order’s status"]);
     assert.equal(
       (await move(id, "schedule", "planned")).body.error,
       "work_order_needs_schedule",
@@ -502,6 +559,11 @@ describe("work order status from a key (#1474)", () => {
     await move(id, "plan", "to_plan");
     await readyToSchedule(h.pool, h.admin, id);
     await move(id, "schedule", "planned");
+    const rules = await h.pool.query(
+      "SELECT 1 FROM site_closeout_setting WHERE site_id=$1",
+      [north],
+    );
+    if (!rules.rowCount) await noCloseOutRequired(h.pool, north);
     const path = `/api/work-orders/${id}`;
     const permit = `${path}/readiness/permit_or_lockout`;
     const p = (await move(id, "start", "scheduled", "Crew")).body.proposal.id;

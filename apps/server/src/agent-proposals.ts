@@ -1150,13 +1150,28 @@ async function moveView(
   access: Access,
 ) {
   const id = row.work_order_id as string;
-  const { targets, reasons } = await moveOptions(db, id, person, access.held);
+  const { targets, reasons } = await moveOptions(
+    db,
+    id,
+    person,
+    access.held,
+    row.agent_id,
+  );
   const message = (error: string) =>
     String(shapeKeyError(409, { error }).message);
   let blocked: string | null = null;
   if (row.status === "waiting" && !row.pending && access.mayDecide) {
     const check = (tx: ActorTx) =>
-      dryRun(tx, () => runMove(tx, id, storedMove(row.proposed), Date.now));
+      dryRun(tx, () =>
+        runMove(
+          tx,
+          id,
+          storedMove(row.proposed),
+          Date.now,
+          undefined,
+          row.agent_id,
+        ),
+      );
     const tried =
       "release" in db
         ? await check({ client: db, actor: person })
@@ -1372,15 +1387,18 @@ export interface AgentProposalsService {
     personId: string,
     id: string,
     body: AgentProposalConfirm,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentProposalDecision | AgentProposalError>;
   reject(
     personId: string,
     id: string,
     reason: string,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentProposalDecision | AgentProposalError>;
   undo(
     personId: string,
     id: string,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentProposalDecision | AgentProposalError>;
   holdUndo(
     personId: string,
@@ -2345,8 +2363,11 @@ export function createAgentProposalsService({
     tx: ActorTx,
     personId: string,
     id: string,
+    reads?: readonly LaterWrite[],
   ): Promise<{ row: ProposalRow; access: Access }> {
     const row = await lockProposal(tx.client, id);
+    if (row && reads && !readsProposalKind(reads, row.kind))
+      throw new Refused({ error: "not_found" });
     const access = row ? await accessTo(tx.client, personId, row) : null;
     if (!row || !access) throw new Refused({ error: "not_found" });
     if (access.agent)
@@ -3100,7 +3121,7 @@ export function createAgentProposalsService({
       const order = await readOrder(tx.client, id);
       if (!order) return { error: "not_found" } as const;
       const proposed = moveValues(move, tried.row.status);
-      const action = proposed.action as Action;
+      const action = proposed.action;
       if (order.status !== proposed.from)
         return { error: "work_order_status_changed" } as const;
       const granted = await liveGrants(
@@ -3153,7 +3174,14 @@ export function createAgentProposalsService({
       throw new Refused({ error: "bad_request" });
     const id = row.work_order_id as string;
     const move = body.edits
-      ? await editedMove(tx.client, id, tx.actor, access.held, body.edits)
+      ? await editedMove(
+          tx.client,
+          id,
+          tx.actor,
+          access.held,
+          row.agent_id,
+          body.edits,
+        )
       : storedMove(row.proposed);
     if (!move) throw new Refused({ error: "bad_request" });
     const current = await readOrder(tx.client, id);
@@ -3165,11 +3193,11 @@ export function createAgentProposalsService({
         proposal: await viewOf(tx.client, tx.actor, row, access),
       });
     const tried = await dryRun(tx, () =>
-      runMove(tx, id, move, now, versions.status),
+      runMove(tx, id, move, now, versions.status, row.agent_id),
     );
     if ("error" in tried) throw new Refused(tried);
     const values = moveValues(move, tried.row.status);
-    await actAs(tx, access.held, values.action as Action);
+    await actAs(tx, access.held, values.action);
     const decision: Decision = {
       values,
       versions,
@@ -3631,6 +3659,7 @@ export function createAgentProposalsService({
                 storedMove(decision.values),
                 now,
                 decision.versions.status,
+                row.agent_id,
               );
               if ("error" in saved) reason = saved.error;
               return saved;
@@ -3917,9 +3946,9 @@ export function createAgentProposalsService({
       return { proposals };
     },
 
-    confirm(personId, id, body) {
+    confirm(personId, id, body, reads) {
       return write(personId, async (tx) => {
-        const { row, access } = await lockFor(tx, personId, id);
+        const { row, access } = await lockFor(tx, personId, id, reads);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
         switch (row.kind) {
@@ -3946,9 +3975,9 @@ export function createAgentProposalsService({
       });
     },
 
-    reject(personId, id, reason) {
+    reject(personId, id, reason, reads) {
       return write(personId, async (tx) => {
-        const { row, access } = await lockFor(tx, personId, id);
+        const { row, access } = await lockFor(tx, personId, id, reads);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
         if (row.kind === "triage" && (await lockRequest(tx, row)) !== "sent")
@@ -3966,9 +3995,9 @@ export function createAgentProposalsService({
       });
     },
 
-    undo(personId, id) {
+    undo(personId, id, reads) {
       return write(personId, async (tx) => {
-        const { row } = await lockFor(tx, personId, id);
+        const { row } = await lockFor(tx, personId, id, reads);
         if (
           row.status !== "waiting" ||
           !row.pending ||

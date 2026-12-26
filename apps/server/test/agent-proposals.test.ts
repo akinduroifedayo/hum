@@ -520,8 +520,9 @@ describe("outside agents' proposals (#572)", () => {
           from: "approved",
         },
       );
-      assert.equal(res.status, 403, move);
-      assert.equal(res.body.error, "not_yet_for_agents", move);
+      // The key API accepts to_plan, never the internal spelling approved.
+      assert.equal(res.status, 400, move);
+      assert.equal(res.body.error, "bad_request", move);
     }
     assert.deepEqual(await stored(wo), was);
   });

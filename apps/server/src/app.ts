@@ -2727,7 +2727,12 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const body = parseConfirmRequest(await readBody(c));
       if (!body) return proposalError(c, { error: "bad_request" });
-      const result = await agentProposals.confirm(req.personId, req.id, body);
+      const result = await agentProposals.confirm(
+        req.personId,
+        req.id,
+        body,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
@@ -2740,6 +2745,7 @@ export function createApp({
         req.personId,
         req.id,
         body.reason,
+        agentReads(c),
       );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
@@ -2747,7 +2753,11 @@ export function createApp({
     app.post("/api/agent-proposals/:id/undo", async (c) => {
       const req = await proposalRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await agentProposals.undo(req.personId, req.id);
+      const result = await agentProposals.undo(
+        req.personId,
+        req.id,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
