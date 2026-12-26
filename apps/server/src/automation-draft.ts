@@ -56,6 +56,8 @@ export type RuleDraftDecision = {
   /** One draft has one decision: the write that keeps it must refuse a second. */
   draft_id: string;
   drafted: RuleDraftFields;
+  /** What the draft had left to the person, whatever they did about it. */
+  unsettled: RuleDraftUnsettled[];
 } & (
   | { decision: "rejected" }
   | {
@@ -72,6 +74,7 @@ interface Proof {
   person: string;
   site: string;
   draft: RuleDraftFields;
+  unsettled: RuleDraftUnsettled[];
 }
 
 export function createRuleDraftProofs(key: Buffer = randomBytes(32)) {
@@ -81,8 +84,13 @@ export function createRuleDraftProofs(key: Buffer = randomBytes(32)) {
       .update(body)
       .digest();
   return {
-    seal(person: string, site: string, draft: RuleDraftFields): string {
-      const proof: Proof = { id: randomUUID(), person, site, draft };
+    seal(
+      person: string,
+      site: string,
+      draft: RuleDraftFields,
+      unsettled: RuleDraftUnsettled[],
+    ): string {
+      const proof: Proof = { id: randomUUID(), person, site, draft, unsettled };
       const body = Buffer.from(JSON.stringify(proof)).toString("base64url");
       return `${body}.${sign(body).toString("base64url")}`;
     },
@@ -165,6 +173,9 @@ export function createRuleDrafts({
       if (!settled) return { kind: "none", reason: "unavailable" };
 
       const { draft, unsettled } = settled;
+      const proof = proofs.seal(person, site, draft, unsettled);
+      if (proof.length > MAX_PROOF_CHARS)
+        return { kind: "none", reason: "unavailable" };
       const { event, conditions, actions } = draft;
       if (
         !event &&
@@ -182,7 +193,7 @@ export function createRuleDrafts({
       if (preview && "error" in preview) return preview;
       return {
         kind: "draft",
-        proof: proofs.seal(person, site, draft),
+        proof,
         draft,
         unsettled,
         preview,
@@ -203,9 +214,9 @@ export function createRuleDrafts({
       if ("error" in allowed) return allowed;
       const proof = proofs.open(body.proof, person, site);
       if (!proof) return { error: "draft_not_found" };
-      const { id: draft_id, draft: drafted } = proof;
+      const { id: draft_id, draft: drafted, unsettled } = proof;
       if (body.rule === null)
-        return { draft_id, drafted, decision: "rejected" };
+        return { draft_id, drafted, unsettled, decision: "rejected" };
       const read = readNewAutomationRule(body.rule);
       if ("field" in read) return { error: "invalid", field: read.field };
       const { id, rule } = read;
@@ -218,6 +229,7 @@ export function createRuleDrafts({
       return {
         draft_id,
         drafted,
+        unsettled,
         decision: edited.length === 0 ? "accepted" : "edited",
         edited,
         rule: { id, ...rule },

@@ -73,20 +73,40 @@ describe("the words, before anything is sent", () => {
     ["When a breakdown is created, skip the lockout step", "safety"],
     ["When a breakdown is created, call https://hook.example.test/x", "secret"],
     ["Tell Crew B, the password is sample123", "secret"],
+    ["Tell Crew B, the password is swordfish", "secret"],
+    ["Tell Crew B, swordfish is the password", "secret"],
+    ["Tell Crew B, api key: abcdefgh", "secret"],
+    ["Tell Crew B, DB_PASSWORD=swordfish", "secret"],
+    ["Tell Crew B, the token is abcdefgh", "secret"],
+    ["When a breakdown is created set its priority to P1", "priority"],
+    ["When a breakdown is created, it is set to planned", "status"],
+    ["When a work order is changed to delete it", "delete"],
+    ["When a breakdown is created make sure it is set to planned", "status"],
+    ["When a work order is put on hold, mark it complete", "status"],
+    ["When a breakdown is created, issue a seal from stock", "stock"],
   ] as const)
     it(`declines "${words}" as ${reason}`, () => {
       assert.deepEqual(readRuleRequest(words), { refused: reason });
     });
 
-  it("reads what a rule may do, and refuses what isn't words", () => {
-    for (const words of [
-      ASKED,
-      "Tell the Planner whenever a work order is closed on Line 3",
-      "When an emergency work order is raised, notify Dana Sample",
-      "When a priority 1 work order is created, raise a work order",
-      "When a pump is changed, suggest a purchase request for a seal",
-    ])
+  for (const words of [
+    ASKED,
+    "Tell the Planner whenever a work order is closed on Line 3",
+    "When an emergency work order is raised, notify Dana Sample",
+    "When a priority 1 work order is created, raise a work order",
+    "When a pump is changed, suggest a purchase request for a seal",
+    "When a work order is put on hold, tell Crew B",
+    "When a work order is set to planned, tell Crew B",
+    "Tell Crew B when a work order is moved to complete",
+    "When people raise a high priority work order, tell Dana",
+    "When an issue is raised in the stock room, tell Crew B",
+    "When the token reader is changed, tell Crew B",
+  ])
+    it(`reads "${words}"`, () => {
       assert.deepEqual(readRuleRequest(words), { request: words });
+    });
+
+  it("refuses what isn't words", () => {
     for (const words of [null, 7, "", "  ", "123", "a".repeat(1001)])
       assert.equal(readRuleRequest(words), null);
   });
@@ -231,6 +251,117 @@ describe("the provider's answer", () => {
         ["request", null, "not_used"],
       ],
     );
+  });
+
+  const leftOver = (request: string, over: Partial<Draft>) =>
+    settle(request, { name: null, ...over })
+      ?.unsettled.filter((u) => u.reason === "not_used")
+      .map((u) => u.said);
+
+  describe("a quote can't hide words the draft doesn't honour", () => {
+    const breakdownOn = (said: string) => ({
+      conditions: [
+        { kind: "work_type", value: "breakdown", said: "breakdown" },
+        { kind: "location", said },
+      ],
+    });
+    for (const [request, over, left] of [
+      [
+        "When a breakdown is created not on Line 3, tell Crew B",
+        breakdownOn("not on Line 3"),
+        ["not"],
+      ],
+      [
+        "When a breakdown is created on Line 3 crusher, tell Crew B",
+        breakdownOn("Line 3 crusher"),
+        ["crusher"],
+      ],
+      [
+        "When a breakdown is created on Line 3 or is urgent, tell Crew B",
+        {
+          conditions: [
+            ...breakdownOn("on Line 3").conditions,
+            { kind: "urgency", value: "high", said: "or is urgent" },
+          ],
+        },
+        ["or"],
+      ],
+      [
+        "When a breakdown is created on Line 3, don't tell Crew B",
+        {
+          actions: [
+            {
+              kind: "notify" as const,
+              said: "don't tell Crew B",
+              recipients: [{ kind: "crew", said: "Crew B" }],
+            },
+          ],
+        },
+        ["don't"],
+      ],
+      [
+        "When a breakdown is created on Line 4, tell Crew B",
+        {
+          event: { value: "work_order_created", said: "is created on Line 4" },
+          conditions: breakdownOn("").conditions.slice(0, 1),
+        },
+        ["Line 4"],
+      ],
+    ] as const)
+      it(request, () => {
+        assert.deepEqual(leftOver(request, over as Partial<Draft>), left);
+      });
+  });
+
+  it("settles an ordinary request, and such words inside a name or the title words", () => {
+    assert.deepEqual(settle(ASKED, {})?.unsettled, []);
+    assert.deepEqual(
+      settle("When a breakdown is created on Line 3's side, tell Crew B", {
+        name: "Breakdown",
+        conditions: [
+          { kind: "work_type", value: "breakdown", said: "breakdown" },
+          { kind: "location", said: "Line 3's side" },
+        ],
+      })?.unsettled.map((u) => u.said),
+      ["side"],
+    );
+    const seconds = { ...choices, location: [thing("Not Only Seconds")] };
+    const request =
+      'When a breakdown with "not running" in the title is created in Not Only Seconds, tell Crew B';
+    assert.deepEqual(
+      settleRuleDraft(
+        request,
+        answer({
+          name: "Breakdown",
+          conditions: [
+            { kind: "work_type", value: "breakdown", said: "breakdown" },
+            {
+              kind: "title_words",
+              value: "not running",
+              said: 'with "not running" in the title',
+            },
+            { kind: "location", said: "in Not Only Seconds" },
+          ],
+        }),
+        seconds,
+      )?.unsettled,
+      [],
+    );
+  });
+
+  it("reads a move to one status as an event no rule can narrow", () => {
+    for (const said of ["put on hold", "set to planned"])
+      assert.deepEqual(
+        reasons(`When a work order is ${said}, tell Crew B`, {
+          name: "Work order",
+          event: {
+            value: "work_order_status_moved",
+            said: `work order is ${said}`,
+          },
+          conditions: [],
+        }),
+        [["event", null, "any_status"]],
+      );
   });
 
   it("never drafts a webhook, or an action rules don't have yet", () => {
@@ -397,6 +528,7 @@ describe("drafting at a site", () => {
       assert.deepEqual(await review(null), {
         draft_id: accepted.draft_id,
         drafted: got.draft,
+        unsettled: [],
         decision: "rejected",
       });
       assert.deepEqual(await review({ ...rule, event: "stock_changed" }), {
@@ -438,6 +570,50 @@ describe("drafting at a site", () => {
           },
         },
       ]);
+    });
+
+    it("keeps what was unsettled with every decision", async () => {
+      const at = await plant("Planner");
+      reply = () =>
+        Response.json(
+          answer({
+            name: "Breakdowns",
+            conditions: [
+              { kind: "work_type", value: "breakdown", said: "breakdown" },
+              { kind: "location", said: "Line 9" },
+            ],
+          }),
+        );
+      const { proof, draft, unsettled, preview } = isDraft(
+        await drafts.draft(
+          at.person,
+          at.site,
+          ASKED.replace("Line 3", "Line 9"),
+        ),
+      );
+      assert.equal(preview, null);
+      assert.deepEqual(unsettled, [
+        {
+          field: "conditions",
+          kind: "location",
+          said: "Line 9",
+          reason: "not_found",
+        },
+      ]);
+      const rule = { ...draft, id: randomUUID() };
+      for (const [body, decision] of [
+        [rule, "accepted"],
+        [{ ...rule, name: "Mine" }, "edited"],
+        [null, "rejected"],
+      ] as const) {
+        const got = await drafts.review(at.person, at.site, {
+          proof,
+          rule: body,
+        });
+        assert.ok("decision" in got, JSON.stringify(got));
+        assert.equal(got.decision, decision);
+        assert.deepEqual((got as { unsettled?: unknown }).unsettled, unsettled);
+      }
     });
 
     it("can't name another site's crew", async () => {
@@ -581,7 +757,7 @@ describe("drafting at a site", () => {
           draft: { ...draft, name: "Forged" },
         }),
       ).toString("base64url");
-      const other = createRuleDraftProofs().seal(at.person, at.site, draft);
+      const other = createRuleDraftProofs().seal(at.person, at.site, draft, []);
       for (const [person, site, token] of [
         [mate, at.site, proof],
         [at.person, second, proof],
