@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createRecord, withActor } from "@hum/db";
-import type { Role } from "@hum/session";
+import { type AiSetupMode, labelToken, type Role } from "@hum/session";
 import { type Json, mediaDigest, sha256 } from "@hum/sync";
 import { httpTransport } from "@hum/sync/device";
 import {
@@ -28,16 +28,28 @@ const profile = (id: string, label: string) => ({
   request_path: "/run",
   no_training: true,
 });
+const HUM_AI_SECRET_KEY = Buffer.alloc(32, "ax-synthetic").toString("base64");
 const AI = parseAiConfig(
   {
     install: "cloud",
     managed: profile("ax-managed", "AX managed sample"),
     providers: [profile("ax-provider", "AX sample provider")],
+    agents: [profile("ax-own-agent", "AX sample agent")],
   },
+  { HUM_AI_MANAGED_KEY: "ax-synthetic-managed-key", HUM_AI_SECRET_KEY },
+);
+/** Only a self-hosted Hum offers an AI server on site. */
+const SELF_HOSTED_AI = parseAiConfig(
   {
-    HUM_AI_MANAGED_KEY: "ax-synthetic-managed-key",
-    HUM_AI_SECRET_KEY: Buffer.alloc(32, "ax-synthetic").toString("base64"),
+    install: "self_host",
+    local_servers: [
+      {
+        ...profile("ax-local", "AX on-site server"),
+        base_url: "http://127.0.0.1:9",
+      },
+    ],
   },
+  { HUM_AI_SECRET_KEY },
 );
 
 const CLOSE_OUT_ANSWER = {
@@ -82,7 +94,7 @@ const dayFromNow = (days: number) =>
 
 /**
  * Adds the Access family (#1507): people and sign-in, agents, approval rules,
- * phone sync, AI settings and AI drafts, at four invented sites named AX.
+ * phone sync, AI settings and AI drafts, at six invented sites named AX.
  */
 export async function seedAccess(h: SyncHarness): Promise<void> {
   const hum = await openHum(h);
@@ -90,7 +102,8 @@ export async function seedAccess(h: SyncHarness): Promise<void> {
   const staff = await seedPeople(hum);
   await seedSchedule(hum, staff);
   const places = await seedPlaces(hum);
-  await seedAgents(hum, staff, places);
+  const agent = await seedAgents(hum, staff, places);
+  await seedMoreProposals(hum, staff, places, agent);
   await seedPhones(hum, staff, places);
   await seedCloseOutDrafts(hum, staff, places);
   await seedPmDrafts(hum, staff, places);
@@ -155,6 +168,7 @@ async function openHum(h: SyncHarness) {
     admin,
     state,
     settings: createAiService({ pool, ...ai }),
+    selfHosted: createAiService({ pool, ...ai, config: SELF_HOSTED_AI }),
     pmDrafts: createPmDraftsService({
       pool,
       gateway: createAiGateway({ pool, ...ai }),
@@ -181,36 +195,56 @@ async function openHum(h: SyncHarness) {
     yard: await site("AX Kiln Yard", "AX2"),
     store: await site("AX Weir Store", "AX3"),
     depot: await site("AX Lime Depot", "AX4"),
+    sluice: await site("AX Sluice Cabin", "AX5"),
+    lock: await site("AX Lock Cottage", "AX6"),
   };
 }
 
-/** One site for each: own key in use, off, saved but unused, and none. */
+/**
+ * One site for each: own key in use, off, saved but unused, and none; the
+ * site's own agent; and a server on site that takes a password.
+ */
 async function seedAiSettings({
   admin,
   settings,
+  selfHosted,
   works,
   yard,
   store,
   depot,
+  sluice,
+  lock,
 }: Hum) {
-  const ownKey = async (site: string, ending: string) =>
+  const connect = async (
+    site: string,
+    ending: string,
+    mode: AiSetupMode = "own_key",
+    profile_id = "ax-provider",
+  ) =>
     done(
-      await settings.setProvider(admin, site, true, {
-        version: 0,
-        mode: "own_key",
-        profile_id: "ax-provider",
-        secret: `ax-synthetic-key-${ending}`,
-      }),
+      await (mode === "local" ? selfHosted : settings).setProvider(
+        admin,
+        site,
+        true,
+        {
+          version: 0,
+          mode,
+          profile_id,
+          secret: `ax-synthetic-key-${ending}`,
+        },
+      ),
     ).version;
-  await ownKey(works, "millrace-Q7MW");
-  const off = await ownKey(yard, "kiln-Z4KY");
+  await connect(works, "millrace-Q7MW");
+  await connect(sluice, "sluice-T3RB", "own_agent", "ax-own-agent");
+  await connect(lock, "lock-V8GN", "local", "ax-local");
+  const off = await connect(yard, "kiln-Z4KY");
   done(
     await settings.setProvider(admin, yard, true, {
       version: off,
       mode: "off",
     }),
   );
-  const unused = await ownKey(store, "weir-J9WS");
+  const unused = await connect(store, "weir-J9WS");
   done(
     await settings.setProvider(admin, store, true, {
       version: unused,
@@ -387,6 +421,14 @@ async function seedPlaces({ h, admin, works }: Hum) {
     agitator: await equipment("AX Agitator"),
     hoist: await equipment("AX Chain hoist"),
     fan: await equipment("AX Roof fan"),
+    motor: await equipment("AX Spare motor"),
+    sump: await add("asset", {
+      name: "AX Sump pump",
+      location_id: pumpHouse,
+      make: "Invented Pumps",
+      model: "S-1",
+      serial_number: "AX-0550",
+    }),
     scrapped: {
       open: await equipment("AX Old mixer"),
       noted: await equipment("AX Old hoist"),
@@ -416,6 +458,28 @@ async function addOrder(
     await workOrders.create(planner, works, newOrder(pump, title)),
   );
   return detail.work_order;
+}
+
+/** Plans an order for Tove's next day shift, and starts it. */
+async function startOrder(
+  { workOrders, works }: Hum,
+  { planner, technician }: Staff,
+  id: string,
+) {
+  const { shifts } = done(await workOrders.setup(planner, works));
+  done(
+    await workOrders.update(planner, id, {
+      lead_id: technician,
+      scheduled_day: dayFromNow(1),
+      scheduled_shift_id: shifts.find(({ name }) => name === "AX Days")?.id,
+    }),
+  );
+  for (const [who, kind, from] of [
+    [planner, "plan", "approved"],
+    [planner, "schedule", "planned"],
+    [technician, "start", "scheduled"],
+  ] as const)
+    done(await workOrders.command(who, id, { kind, from }));
 }
 
 async function seedAgents(hum: Hum, staff: Staff, places: Places) {
@@ -555,6 +619,134 @@ async function seedAgents(hum: Hum, staff: Staff, places: Places) {
     sources: [],
   });
   done(await agentProposals.reject(planner, rename, "Nobody calls it that"));
+  return { propose, seen };
+}
+
+async function seedMoreProposals(
+  hum: Hum,
+  staff: Staff,
+  places: Places,
+  { propose, seen }: Awaited<ReturnType<typeof seedAgents>>,
+) {
+  const { admin, agentProposals, works } = hum;
+  const { planner } = staff;
+  await propose({
+    kind: "location_create",
+    siteId: works,
+    input: { name: "AX Chemical store", parent_id: places.pumpHouse },
+    reason: "Two work orders name it",
+    sources: [],
+  });
+  const gearbox = await propose({
+    kind: "asset_create",
+    siteId: works,
+    input: {
+      name: "AX Pump gearbox",
+      location_id: places.pumpHouse,
+      parent_id: places.pump,
+      asset_type_id: null,
+      make: "Invented Gears",
+      model: null,
+      serial_number: null,
+      installed_on: null,
+      field_values: {},
+    },
+    reason: "The drawing shows it",
+    sources: [],
+  });
+  done(
+    await agentProposals.confirm(planner, gearbox, {
+      seen: await seen(gearbox),
+    }),
+  );
+
+  // Three whose record moves on before anyone decides, so Hum closes them.
+  const guard = await addOrder(hum, staff, places, "AX Refit the pump guard");
+  const finished = await propose({
+    kind: "change",
+    workOrderId: guard.id,
+    changes: { estimated_hours: 1 },
+    reason: "It is a short job",
+    sources: [],
+  });
+  await startOrder(hum, staff, guard.id);
+  done(
+    await hum.workOrders.logTime(staff.technician, guard.id, {
+      kind: "manual",
+      started_at: new Date(Date.now() - 3 * HOUR).toISOString(),
+      ended_at: new Date(Date.now() - 2.5 * HOUR).toISOString(),
+    }),
+  );
+  const { closeout } = done(
+    await hum.workOrders.editCloseOut(staff.technician, guard.id, {
+      problem: { key: "other", text: "Guard loose" },
+      cause: { key: "wear", text: "Wear" },
+      remedy: { key: "replaced", text: "Replaced part" },
+      parts_used: [],
+      note: "New bolts all round.",
+    }),
+  );
+  const { problem, cause, remedy, parts_used, note } = closeout;
+  done(
+    await hum.workOrders.confirmCloseOut(staff.technician, guard.id, {
+      kind: "confirm",
+      seen: { problem, cause, remedy, parts_used, note },
+    }),
+  );
+  for (const [who, kind, from] of [
+    [staff.technician, "complete", "in_progress"],
+    [staff.supervisor, "close", "complete"],
+  ] as const)
+    done(await hum.workOrders.command(who, guard.id, { kind, from }));
+  await agentProposals.confirm(planner, finished, {
+    seen: await seen(finished),
+  });
+
+  const motor = await propose({
+    kind: "asset_change",
+    assetId: places.motor,
+    changes: { model: "SM-4" },
+    reason: "Read from the nameplate",
+    sources: [],
+  });
+  done(
+    await hum.assets.command(admin, places.motor, {
+      kind: "retire",
+      reason: "Sold",
+      children: "move_up",
+      child_ids: [],
+    }),
+  );
+  await agentProposals.confirm(planner, motor, { seen: await seen(motor) });
+
+  const request = randomUUID();
+  done(
+    await hum.requests.sendApp(staff.technician, "ax-front-office", {
+      id: request,
+      label: labelToken({ kind: "asset", id: places.pump }),
+      description: "AX The pump hums at night",
+      photos: [],
+    }),
+  );
+  await propose({
+    kind: "triage",
+    requestId: request,
+    triage: {
+      decision: "approve",
+      title: "AX Look into the pump noise",
+      work_type: "inspection",
+      urgency: null,
+    },
+    reason: "Nobody is on it yet",
+    sources: [],
+  });
+  done(
+    await hum.requests.decide(planner, request, {
+      kind: "reject",
+      reason: "The pump is meant to sound like that",
+    }),
+  );
+  // Closes the triage proposal, and makes the earlier decisions final.
   await hum.endUndo();
 }
 
@@ -591,7 +783,7 @@ async function phoneOf(
 
 async function seedPhones(hum: Hum, staff: Staff, places: Places) {
   const { admin, works } = hum;
-  const { scrapped, loft, walk, agitator, hoist, fan } = places;
+  const { scrapped, loft, walk, agitator, hoist, fan, sump } = places;
   const nora = await phoneOf(hum, staff.planner, "ax-nora");
   const idris = await phoneOf(hum, staff.supervisor, "ax-idris");
   const edda = await phoneOf(hum, staff.returned, "ax-edda");
@@ -613,6 +805,13 @@ async function seedPhones(hum: Hum, staff: Staff, places: Places) {
   ] as const)
     done(await hum.locations.update(admin, id, { name }));
   done(await hum.assets.update(admin, agitator, { make: "Invented Drives" }));
+  done(
+    await hum.assets.update(admin, sump, {
+      make: "Invented Drives",
+      model: null,
+      serial_number: "AX-0551",
+    }),
+  );
   for (const id of Object.values(scrapped))
     done(
       await hum.assets.command(admin, id, {
@@ -628,6 +827,11 @@ async function seedPhones(hum: Hum, staff: Staff, places: Places) {
     make: "Invented Mixers",
     model: "M-3",
   });
+  nora.store.update("asset", sump, {
+    make: null,
+    model: "S-2",
+    serial_number: "AX-0515",
+  });
   nora.store.update("location", loft, { name: "AX Upper Loft" });
   nora.store.update("location", walk, { name: "AX Boiler Passage" });
   for (const id of Object.values(scrapped))
@@ -639,10 +843,14 @@ async function seedPhones(hum: Hum, staff: Staff, places: Places) {
     phone: Pick<Device, "store">,
     record: string,
     fields: Record<string, Json>,
+    field?: string,
   ) => {
     const conflict = phone.store
       .records("sync_conflict")
-      .find((c) => c.data.record_id === record);
+      .find(
+        ({ data }) =>
+          data.record_id === record && (!field || data.field === field),
+      );
     assert.ok(conflict);
     phone.store.command("sync_conflict", conflict.id, fields);
   };
@@ -657,7 +865,22 @@ async function seedPhones(hum: Hum, staff: Staff, places: Places) {
       keep,
       seen: phone.store.record("location", walk)?.field_versions.name ?? 0,
     });
+  const settleSump = (field: string, choice: Record<string, Json>) =>
+    settle(
+      nora,
+      sump,
+      {
+        kind: "settle",
+        ...choice,
+        seen: nora.store.record("asset", sump)?.field_versions[field] ?? 0,
+      },
+      field,
+    );
   choose(nora, "device");
+  // One field cleared on the phone, one cleared in Hum, and one wrong in both.
+  settleSump("make", { keep: "device" });
+  settleSump("model", { keep: "server" });
+  settleSump("serial_number", { keep: "corrected", value: "AX-0555" });
   await nora.engine.syncUntilDrained();
   // Hum refuses this one: Nora chose first.
   choose(idris, "server");
@@ -675,28 +898,14 @@ async function seedPhones(hum: Hum, staff: Staff, places: Places) {
 
 async function seedCloseOutDrafts(hum: Hum, staff: Staff, places: Places) {
   const { state, workOrders, works } = hum;
-  const { planner, technician } = staff;
+  const { technician } = staff;
   const files = new Map<string, Uint8Array>();
   const tove = await phoneOf(hum, technician, "ax-tove", files);
-  const { shifts } = done(await workOrders.setup(planner, works));
-  const days = shifts.find((shift) => shift.name === "AX Days");
 
   /** A work order in progress, with a note Tove recorded on it. */
   const recorded = async (title: string) => {
     const { id } = await addOrder(hum, staff, places, title);
-    done(
-      await workOrders.update(planner, id, {
-        lead_id: technician,
-        scheduled_day: dayFromNow(1),
-        scheduled_shift_id: days?.id ?? null,
-      }),
-    );
-    for (const [who, kind, from] of [
-      [planner, "plan", "approved"],
-      [planner, "schedule", "planned"],
-      [technician, "start", "scheduled"],
-    ] as const)
-      done(await workOrders.command(who, id, { kind, from }));
+    await startOrder(hum, staff, id);
     const note = randomBytes(2000);
     files.set(id, note);
     tove.store.attachMedia({
