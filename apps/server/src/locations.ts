@@ -34,6 +34,7 @@ export interface LocationsService {
   list(
     personId: string,
     siteId: string,
+    id?: string,
   ): Promise<LocationsView | LocationError>;
   /** `created` is false when a retried request found its own location. */
   create(
@@ -263,15 +264,15 @@ export function createLocationsService({
   }
 
   return {
-    async list(personId, siteId) {
+    async list(personId, siteId, id) {
       if (!(await siteVisible(pool, personId, siteId)))
         return { error: "not_found" };
       const held = await rolesAt(pool, personId, siteId);
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
       const res = await pool.query<DbRow>(
         `SELECT ${COLUMNS} FROM location l
-         WHERE l.site_id = $1 AND l.deleted_at IS NULL ORDER BY l.name, l.id`,
-        [siteId],
+         WHERE l.site_id = $1 AND l.deleted_at IS NULL AND ($2::uuid IS NULL OR l.id = $2) ORDER BY l.name, l.id`,
+        [siteId, id ?? null],
       );
       const ids = res.rows.map((r) => r.id);
       const confirmed = await agentFieldsFor(pool, "location", ids);

@@ -22,7 +22,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { API_VERSION } from "./key-errors.ts";
 import { REQUEST_ID } from "./key-requests.ts";
-import { keyWorkOrderStatuses } from "./key-status.ts";
+import { MCP_READS, type ReadTool } from "./mcp-reads.ts";
 
 /**
  * Hum's MCP server (#574). Each tool is one existing `/api` call, made by
@@ -188,104 +188,63 @@ function bodyOf(args: Args, pathArg: string) {
   return body;
 }
 
+function readTool({
+  name,
+  path,
+  id,
+  query = [],
+  required = [],
+  values = {},
+  description,
+}: ReadTool): Tool {
+  const fields: Record<string, JsonSchemaType> = {};
+  const filters = [...required, ...query];
+  const needed = [...required];
+  const argument = (key: string) =>
+    key === "id" && id
+      ? id
+      : key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+  for (const [, key] of path.matchAll(/:(\w+)/g))
+    if (key) needed.push(argument(key));
+  for (const key of [...needed, ...query])
+    fields[key] = key.endsWith("_id")
+      ? uuid
+      : { type: "string", ...(values[key] && { enum: [...values[key]] }) };
+  const words = name.replaceAll("_", " ");
+  const title = `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  return {
+    name,
+    title,
+    description: description ?? `${title}.`,
+    read: true,
+    input: object(fields, needed),
+    call(args) {
+      const route = path.replace(/:(\w+)/g, (_, key: string) => {
+        const value = args[argument(key)];
+        if (key === "number" && Number.isSafeInteger(value))
+          return String(value);
+        if (
+          key === "token" ||
+          key === "measure" ||
+          key === "weekStart" ||
+          key === "number"
+        )
+          return typeof value === "string" && /^[a-zA-Z0-9_-]+$/.test(value)
+            ? value
+            : "invalid";
+        return pathId(value);
+      });
+      const params = Object.fromEntries(
+        filters.map((k) => [k === "site_id" ? "site" : k, args[k]]),
+      );
+      return { method: "GET", path: withQuery(route, params) };
+    },
+  };
+}
+
 // i18n-ignore: protocol text for a program, not words for a person
 const TOOLS: readonly Tool[] = [
-  {
-    name: "list_sites",
-    title: "List sites",
-    description: "The sites this agent can read, with their ids.",
-    input: object({}),
-    read: true,
-    call: () => ({ method: "GET", path: "/api/sites" }),
-  },
-  {
-    name: "list_work_orders",
-    title: "List work orders",
-    description:
-      "A site's work orders. Also returns the site's shifts, crews, people and sub-types, for planning proposals.",
-    input: object(
-      {
-        site_id: siteId,
-        status: {
-          type: "string",
-          enum: [...keyWorkOrderStatuses],
-          description: "Optional. Only the work orders in this status.",
-        },
-      },
-      ["site_id"],
-    ),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: withQuery(`/api/sites/${pathId(a.site_id)}/work-orders`, {
-        status: a.status,
-      }),
-    }),
-  },
-  {
-    name: "get_work_order",
-    title: "Get a work order",
-    description: "One work order in full.",
-    input: object({ work_order_id: workOrderId }, ["work_order_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/work-orders/${pathId(a.work_order_id)}`,
-    }),
-  },
-  {
-    name: "get_work_order_labour",
-    title: "Get a work order's labour",
-    description:
-      "Time logged on a work order. Labour cost shows only where this agent's role may see money at the site.",
-    input: object({ work_order_id: workOrderId }, ["work_order_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/work-orders/${pathId(a.work_order_id)}/labour`,
-    }),
-  },
-  {
-    name: "list_assets",
-    title: "List assets",
-    description: "A site's assets.",
-    input: object({ site_id: siteId }, ["site_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/sites/${pathId(a.site_id)}/assets`,
-    }),
-  },
-  {
-    name: "get_asset",
-    title: "Get an asset",
-    description: "One asset in full.",
-    input: object({ asset_id: assetId }, ["asset_id"]),
-    read: true,
-    call: (a) => ({ method: "GET", path: `/api/assets/${pathId(a.asset_id)}` }),
-  },
-  {
-    name: "list_locations",
-    title: "List locations",
-    description: "A site's locations.",
-    input: object({ site_id: siteId }, ["site_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/sites/${pathId(a.site_id)}/locations`,
-    }),
-  },
-  {
-    name: "list_requests",
-    title: "List requests",
-    description: "A site's maintenance requests.",
-    input: object({ site_id: siteId }, ["site_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/sites/${pathId(a.site_id)}/requests`,
-    }),
-  },
+  ...MCP_READS.map(readTool),
   {
     name: "list_comments",
     title: "List comments",
@@ -304,23 +263,6 @@ const TOOLS: readonly Tool[] = [
         table: a.record_type,
         record: a.record_id,
       }),
-    }),
-  },
-  {
-    name: "list_my_proposals",
-    title: "List my proposals",
-    description:
-      "This agent's own proposals, newest first, each with its outcome once a person decides.",
-    input: object({
-      before: {
-        ...uuid,
-        description: "For the next page: the id of the last proposal you have.",
-      },
-    }),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: withQuery("/api/agent-proposals/mine", { before: a.before }),
     }),
   },
   {

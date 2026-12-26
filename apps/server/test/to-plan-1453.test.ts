@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  newReportChart,
   parseAgentWithKey,
   type ReportResult,
   type reportBacklogResult,
@@ -277,6 +278,44 @@ describe("the work order status To plan (#1453)", () => {
     assert.deepEqual(await read(lena, `${list}?status=approved`), session);
   });
 
+  it("reads to_plan in a shared report's groups, by API and by MCP (#1467)", async () => {
+    await newOrder("Check belt tension");
+    const report = randomUUID();
+    const path = `/api/sites/${site}/reports/${report}`;
+    const made = await call(lena, "PUT", path, {
+      revision: 0,
+      name: "Backlog by status",
+      definition: {
+        charts: [
+          { ...newReportChart(randomUUID(), "backlog_count"), group: "status" },
+        ],
+      },
+    });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const shared = await call(lena, "PUT", `${path}/audiences`, {
+      audience: { kind: "site" },
+      access: "viewer",
+    });
+    assert.equal(shared.status, 200, JSON.stringify(shared.body));
+
+    type Numbers = {
+      results: { figures: { groups: { key: string; label: string }[] } }[];
+    };
+    const keys = (numbers: Numbers) =>
+      numbers.results[0]?.figures.groups.map((group) => group.key);
+    const session = await read<Numbers>(lena, `${path}/numbers`);
+    const byApi = await read<Numbers>(key, `${path}/numbers`);
+    assert.ok(keys(session)?.includes("approved"));
+    assert.deepEqual(
+      keys(byApi),
+      keys(session)?.map((name) => (name === "approved" ? "to_plan" : name)),
+    );
+    assert.deepEqual(
+      await tool("get_report_numbers", { site_id: site, report_id: report }),
+      { isError: false, body: byApi },
+    );
+  });
+
   it("refuses a work order status from a key, by either name", async () => {
     const order = await newOrder("Grease drive chain");
     const why = { reason: "The bearing is loud" };
@@ -504,6 +543,35 @@ describe("what a key's answer renames (#1453)", () => {
       }),
       { before: { orders: [renamed] }, after: { orders: [renamed] } },
     );
+  });
+
+  it("renames a Backlog chart's groups, drawing and pivot, never another chart's (#1467)", async () => {
+    const figures = () => ({
+      groups: [{ key: "approved", label: "To plan" }],
+      details: {
+        drawing: { places: [{ key: "approved" }] },
+        pivot: { rows: [{ path: ["1", "approved"], label: "To plan" }] },
+      },
+    });
+    const body = await seen("/api/sites/:siteId/reports/:id/numbers", {
+      results: [
+        {
+          measure: "backlog_hours",
+          figures: figures(),
+          previous: figures(),
+        },
+        { measure: "downtime_hours", figures: figures() },
+      ],
+    });
+    const renamed = JSON.parse(
+      JSON.stringify(figures()).replaceAll("approved", "to_plan"),
+    );
+    assert.deepEqual(body, {
+      results: [
+        { measure: "backlog_hours", figures: renamed, previous: renamed },
+        { measure: "downtime_hours", figures: figures() },
+      ],
+    });
   });
 
   it("renames a proposal's work order, never a proposal's request", async () => {
