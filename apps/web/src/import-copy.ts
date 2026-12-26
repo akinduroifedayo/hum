@@ -124,9 +124,11 @@ export function importReasonParts(reason: ImportReason, kind: ImportKind) {
 }
 
 export function importFileProblem(problem: ImportFileProblem): string {
-  return problem.problem === "bad_quote"
-    ? t("web.import.file.bad_quote", { row: number(problem.row) })
-    : t(`web.import.file.${problem.problem}`);
+  if (problem.problem === "bad_quote")
+    return t("web.import.file.bad_quote", { row: number(problem.row) });
+  if (problem.problem === "too_many_rows")
+    return t("web.import.file.over_rows");
+  return t(`web.import.file.${problem.problem}`);
 }
 
 export const importCopy = {

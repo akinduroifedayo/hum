@@ -370,9 +370,9 @@ for (const [format, sheet, bytesOf] of [
         mappings: [
           {
             kind: "location",
-            identify: 0,
-            columns: (rows.at(-1) ?? []).map((_, i) =>
-              i === 1 ? "name" : null,
+            identify: null,
+            columns: (rows[header_row - 1] ?? []).map((_, i) =>
+              i === 0 ? "name" : null,
             ),
           },
         ],
@@ -388,64 +388,98 @@ for (const [format, sheet, bytesOf] of [
   };
   const refusal = { error: "file", source: name, problem: "too_many_rows" };
 
-  test(`${format}: more than 2,000 rows under the column names are refused by name, whatever row is sent`, async () => {
-    for (const [header, columns] of [
-      [["ID", "Name"], 2],
-      // Hum doesn't suggest these: a repeated name, and one that is only a digit.
-      [["Name", "Name"], 2],
-      [["ID", "Name", "2"], 3],
-    ] as const)
-      for (const n of [2001, 2005, 2009]) {
-        const rows = [[...header], ...ids(n, columns)];
-        for (const row of [1, 6]) {
-          const got = await at(rows, row);
-          const said = `${header} ${n} rows, row ${row}`;
-          assert.deepEqual(
-            got.read,
-            sheet
-              ? { name, sheet, problem: "too_many_rows", rows: [] }
-              : refusal,
-            said,
-          );
-          assert.deepEqual(got.preview, refusal, said);
-          assert.deepEqual(got.run, refusal, said);
-        }
+  const title = ["Plant register"];
+  const words = (n: number, columns = 2) =>
+    ids(n).map((_, i) =>
+      [`Yard ${"x".repeat((i % 50) + 1)}`, "Dallas"].slice(0, columns),
+    );
+
+  test(`${format}: a sheet that may hold over 2,000 records is refused by name, whatever row is sent`, async () => {
+    const cases: [string, string[][]][] = [
+      ["a repeated name", [["Name", "Name"], ...ids(2001)]],
+      ["a digit for a name", [["ID", "Name", "2"], ...ids(2005, 3)]],
+      ["one column", [["Name"], ...ids(2001, 1)]],
+      ["one column, far over", [["Name"], ...ids(2009, 1)]],
+      ["one column under a title", [title, ["Name"], ...ids(2000, 1)]],
+      ["one name for two columns", [["Name", ""], ...ids(2001)]],
+      ["one name above words", [["Name", ""], ...words(2001)]],
+      ["two names for three columns", [["ID", "Name", ""], ...ids(2001, 3)]],
+      ["names cut short", [["ID", "Name"], ...ids(2005, 3)]],
+      [
+        "a first record that is all words",
+        [["Name", ""], ["Main", "Dallas"], ...words(2000)],
+      ],
+      [
+        "one-cell records before the first pair",
+        [["Name", ""], ["Bay A"], ["Main", "Office"], ...ids(1999, 1)],
+      ],
+      [
+        "a pair above two columns",
+        [["Site", "Quay"], ["ID", "Name"], ...ids(2000)],
+      ],
+      [
+        "a pair above three columns",
+        [["Site", "Quay"], ["ID", "Name", "Area"], ...ids(2000, 3)],
+      ],
+      ["a title above words", [title, ["Place", "City"], ...words(2000)]],
+      ["a title and too many", [title, ["ID", "Name"], ...ids(2001)]],
+      ...[2001, 2005, 2009].map((n): [string, string[][]] => [
+        `${n} records`,
+        [["ID", "Name"], ...ids(n)],
+      ]),
+    ];
+    for (const [said, rows] of cases)
+      for (const row of [1, 2, 10]) {
+        const got = await at(rows, row);
+        assert.deepEqual(
+          got.read,
+          sheet ? { name, sheet, problem: "too_many_rows", rows: [] } : refusal,
+          said,
+        );
+        assert.deepEqual(got.preview, refusal, said);
+        assert.deepEqual(got.run, refusal, said);
       }
     if (sheet)
       assert.ok(
-        "files" in
-          (await at([["ID", "Name"], ...ids(2005)], 1, "People")).preview,
+        "files" in (await at([["ID", "Name"], ...ids(2005)], 1, "People")).run,
         "the other sheet still reads",
       );
   });
 
-  test(`${format}: 2,000 rows come in under titles, and the row to use stays a choice`, async () => {
-    const titles = [
-      ["Plant register"],
-      ["", "Printed 3 May"],
-      ["Site", "Quay"],
+  test(`${format}: 2,000 records come in, under titles too when they are plain`, async () => {
+    const cases: [string, string[][], number, number][] = [
+      ["no title", [["ID", "Name"], ...ids(2000)], 1, 2000],
+      ["one column", [["Name"], ...ids(2000, 1)], 1, 2000],
+      ["one name for two columns", [["Name", ""], ...words(2000)], 1, 2000],
+      [
+        "two titles",
+        [title, ["", "Printed 3 May"], ["ID", "Name"], ...ids(2000)],
+        3,
+        2000,
+      ],
+      [
+        "a title, then a sheet with a blank line",
+        [title, [""], ["ID", "Name", "Area"], ...ids(2000, 3)],
+        3,
+        2000,
+      ],
+      // Up to 2,001 rows, no choice of row can get around the limit.
+      ["one column under a title", [title, ["Name"], ...ids(1999, 1)], 2, 1999],
+      [
+        "a pair above the names",
+        [["Site", "Quay"], ["ID", "Name"], ...ids(1999)],
+        2,
+        1999,
+      ],
     ];
-    for (const [above, columns] of [
-      [[], 2],
-      [titles.slice(0, 2), 2],
-      // A pair above three columns is a title too.
-      [titles, 3],
-    ] as const) {
-      const header = ["ID", "Name", "Area"].slice(0, columns);
-      const rows = [...above, header, ...ids(2000, columns)];
-      const got = await at(rows, above.length + 1);
-      assert.ok(got.read && "rows" in got.read && !("problem" in got.read));
-      assert.equal(got.read.rows.length, rows.length);
+    for (const [said, rows, row, records] of cases) {
+      const got = await at(rows, row);
+      assert.ok(got.read && "rows" in got.read, said);
+      assert.ok(!("problem" in got.read), said);
       for (const set of [got.preview, got.run]) {
-        assert.ok("files" in set);
-        assert.equal(set.files[0]?.table.rows.length, 2000);
-        assert.equal(set.files[0]?.table.rows[0]?.cells[0], "L1");
+        assert.ok("files" in set, said);
+        assert.equal(set.files[0]?.table.rows.length, records, said);
       }
-      assert.deepEqual(
-        (await at([...above, header, ...ids(2001, columns)], above.length + 1))
-          .preview,
-        refusal,
-      );
     }
   });
 }

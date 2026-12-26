@@ -10059,8 +10059,8 @@ export const web = {
     "Hum can’t read its letters. Save it as CSV UTF-8, then choose it again.",
   "web.import.file.too_large":
     "It’s over 5 MB. Split it, then import each part.",
-  "web.import.file.too_many_rows":
-    "It holds more than 2,000 records. Split it, then import each part.",
+  "web.import.file.over_rows":
+    "Hum counts more than 2,000 records. Take out any rows above the column names, or split it and import each part.",
   "web.import.file.too_many_columns":
     "It has more than 200 columns. Take out the ones you don’t need.",
   "web.import.file.bad_quote":

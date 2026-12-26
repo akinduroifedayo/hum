@@ -269,16 +269,47 @@ export function suggestedHeader(rows: ImportFileRow[]): number | null {
 }
 
 /**
- * Whether the row that names the columns has too many rows under it. That row
- * is the first with as many cells filled as most rows have, so a title above it
- * isn't taken for it. A list of one column can't be told from its title.
+ * Whether these rows may hold more records than one import takes. The first row
+ * names the columns and every other is a record, unless what is above the names
+ * is plainly a title. Otherwise a person could only get under the limit by
+ * choosing a lower row, and the records above it would be lost.
  */
-export function tooManyUnderHeader(rows: ImportFileRow[]): boolean {
-  if (rows.length <= MAX_IMPORT_ROWS) return false;
-  const filled = rows.map(
-    ({ cells }) => cells.filter((cell) => cell.trim() !== "").length,
+export function mayExceedImportRows(rows: ImportFileRow[]): boolean {
+  if (rows.length - 1 <= MAX_IMPORT_ROWS) return false;
+  // A title is one cell on its own, so the names are in the first row with two.
+  const at = rows.findIndex(
+    ({ cells }) => cells.filter((cell) => cell.trim() !== "").length > 1,
   );
-  const usual = filled.toSorted((a, b) => a - b)[filled.length >> 1] ?? 0;
-  const header = filled.findIndex((n) => n > 1 && n >= usual);
-  return header !== -1 && rows.length - header - 1 > MAX_IMPORT_ROWS;
+  const header = rows[at];
+  const records = rows.slice(at + 1);
+  return (
+    !header ||
+    records.length > MAX_IMPORT_ROWS ||
+    !namesColumns(header, records)
+  );
+}
+
+/**
+ * Whether a row plainly names the columns under it, and isn't a record itself.
+ * It has a name for every column in use, no name comes back as a value under
+ * it, and it has words where a column's values have numbers.
+ */
+function namesColumns(header: ImportFileRow, records: ImportFileRow[]) {
+  const width = Math.max(...records.map(({ cells }) => cells.length));
+  let used = 0;
+  let numbered = 0;
+  for (let column = 0; column < width; column++) {
+    const values = records
+      .map(({ cells }) => cells[column]?.trim() ?? "")
+      .filter((value) => value !== "");
+    if (values.length * 2 < records.length) continue;
+    used++;
+    const name = header.cells[column]?.trim() ?? "";
+    if (!name || values.includes(name)) return false;
+    if (values.filter((v) => /\d/.test(v)).length * 10 < values.length * 9)
+      continue;
+    if (/\d/.test(name)) return false;
+    numbered++;
+  }
+  return used > 1 && numbered > 0;
 }
