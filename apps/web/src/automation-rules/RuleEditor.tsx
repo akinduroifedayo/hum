@@ -93,6 +93,14 @@ import {
 } from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
 
+function revealControl(field: Element) {
+  // React Aria focuses a clipped input inside the visible checkbox.
+  const control = field.matches('input[type="checkbox"]')
+    ? (field.closest("label") ?? field)
+    : field;
+  control.scrollIntoView({ block: "nearest" });
+}
+
 /** One rule on its page: built and changed there, or read there by someone who has lost the role. */
 export function RuleEditor({
   mayBuild: allowed,
@@ -162,6 +170,24 @@ export function RuleEditor({
   const [deciding, setDeciding] = useState<"confirm" | "reject" | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  // After typing, even a pointer-focused Select can match :focus-visible.
+  // Moving its trigger between pointerdown and click loses the first click.
+  const pointer = useRef(false);
+  useEffect(() => {
+    const pressed = () => {
+      pointer.current = true;
+    };
+    const keyed = () => {
+      pointer.current = false;
+    };
+    document.addEventListener("pointerdown", pressed, true);
+    document.addEventListener("keydown", keyed, true);
+    return () => {
+      document.removeEventListener("pointerdown", pressed, true);
+      document.removeEventListener("keydown", keyed, true);
+    };
+  }, []);
   const primary = useRef<HTMLButtonElement>(null);
   const focusNext = useRef<string | null>(null);
   const id = useId();
@@ -717,11 +743,15 @@ export function RuleEditor({
                   : null;
   const footId = alert || note ? `${id}-foot` : undefined;
   const reasons = decisionDescriptions(id, can, deciding, footId);
-  // As in SettingsFoot, a new reason can take space from the focused field.
+  // On short screens the foot itself scrolls with the fields.
   useLayoutEffect(() => {
     const field = document.activeElement;
-    if (field && form.current?.contains(field))
-      field.scrollIntoView({ block: "nearest" });
+    if (
+      field &&
+      (foot.current?.contains(field) ||
+        (!pointer.current && form.current?.contains(field)))
+    )
+      revealControl(field);
   }, [alert, note]);
 
   const primaryLabel = {
@@ -805,8 +835,8 @@ export function RuleEditor({
               ref={form}
               className="automation-form"
               onFocusCapture={(event) => {
-                if (event.target.matches(":focus-visible"))
-                  event.target.scrollIntoView({ block: "nearest" });
+                if (!pointer.current && event.target.matches(":focus-visible"))
+                  revealControl(event.target);
               }}
               noValidate
               onSubmit={submitInPlace(submit)}
@@ -1086,7 +1116,7 @@ export function RuleEditor({
       </div>
 
       <div className="settings-foot">
-        <div className="settings-foot-row automation-foot">
+        <div ref={foot} className="settings-foot-row automation-foot">
           {alert || note ? (
             <div
               id={footId}
