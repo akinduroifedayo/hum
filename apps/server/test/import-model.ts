@@ -93,6 +93,11 @@ function writeDetails(entry: Entry, details: Details, at: number): Entry {
 export class ImportModel {
   private readonly records = new Map<number, Entry>();
   private readonly history: Batch[] = [];
+  /**
+   * Whether each source has an identifying column, not which one. A changed
+   * column is covered on the real routes, by "a record kept from a later
+   * import holds how its source is identified" in import-undo-1478.test.ts.
+   */
   private readonly identifyingColumns = new Map<string, boolean>();
   private readonly stockMovements: StockMovement[] = [];
   private clock = 0;
@@ -377,8 +382,9 @@ export class ImportModel {
     }
     this.history.pop();
     // With nothing left to match, the source may be read another way.
-    if (batch.first !== null && kept.size === 0 && people.length === 0)
-      this.identifyingColumns.delete(batch.first);
+    const { first } = batch;
+    if (first !== null && !this.all().some(({ source }) => source === first))
+      this.identifyingColumns.delete(first);
     this.audit.push({ action: "undo", actor, batch: batch.id });
     return {
       kind: "undone",

@@ -340,6 +340,35 @@ test("a first import undone whole frees the source's identifying column; a kept 
   }
 });
 
+test("a record kept from a later import holds the source's identifying column too", () => {
+  for (const retired of [true, false]) {
+    const model = new ImportModel();
+    const first = load(model, [asset("A1")]);
+    const later = load(model, [asset("A1"), asset("A2")]);
+    const pump = later.outcomes[1];
+    assert.ok(pump?.kind === "new");
+    model.edit(pump.id, "person", {}, { kind: "asset", retired });
+    assert.equal(model.undo(later.batch, actor).kind, "undone");
+    assert.equal(model.undo(first.batch, actor).kind, "undone");
+    assert.deepEqual(
+      model.all().map(({ id }) => id),
+      retired ? [pump.id] : [],
+    );
+
+    const unread = model.load(
+      "Old plant register",
+      false,
+      [asset("A2")],
+      actor,
+    );
+    assert.equal(unread.kind, retired ? "refused" : "imported");
+    if (!retired) continue;
+    const again = load(model, [asset("A2")]);
+    assert.deepEqual(again.outcomes, [{ kind: "refreshed", id: pump.id }]);
+    assert.equal(model.all().length, 1);
+  }
+});
+
 test("undo restores refreshed links and protects a later edit that depends on a new record", () => {
   const model = new ImportModel();
   const oldParentRow = asset("old parent");
