@@ -39,6 +39,7 @@ import {
   recordPageCopy as recordCopy,
   workOrderCopy as words,
 } from "./copy.ts";
+import type { RowState } from "./list.ts";
 import { unbroken } from "./model.ts";
 import { RecordCode } from "./RecordBar";
 import type { RecordFact } from "./record-view.ts";
@@ -54,6 +55,7 @@ export function RecordTitle({
   titleRef,
   status,
   note,
+  approval,
   children,
 }: {
   /** The ID when the bar can't hold it, or the words before Hum gives one. */
@@ -62,6 +64,8 @@ export function RecordTitle({
   titleRef: Ref<HostInstance>;
   status: keyof typeof workOrderStatusIcon;
   note: string;
+  /** On a line of its own under the status; `note` is what the phone last knew. */
+  approval: (RowState & { note?: string; spoken: string }) | null;
   children?: ReactNode;
 }) {
   const { colors } = useShell();
@@ -75,6 +79,20 @@ export function RecordTitle({
         {...statusLook(colors, status)}
         note={note}
       />
+      {approval ? (
+        <View accessible accessibilityLabel={spokenText(approval.spoken)}>
+          <StatusLine
+            icon={approval.icon}
+            label={approval.label}
+            color={
+              approval.tone === "amber"
+                ? colors.amberText
+                : colors.textSecondary
+            }
+            note={approval.note}
+          />
+        </View>
+      ) : null}
       {children}
     </View>
   );

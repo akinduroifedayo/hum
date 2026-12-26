@@ -244,6 +244,36 @@ describe("the readiness panel", () => {
     }
   });
 
+  it("puts the approval first, with nothing to mark (#1521)", () => {
+    const reason = "Waiting for Grace Mensah since Tue 22 Dec.";
+    const drawn = readiness()
+      .show(() =>
+        panel({
+          approval: {
+            label: "Approval",
+            reason,
+            spoken: `Approval. ${reason}`,
+          },
+        }),
+      )
+      .at(-1) as Drawn;
+    assert.ok(
+      at(saying(drawn, reason)).bottom <= at(saying(drawn, permit.label)).y,
+    );
+    assert.equal(
+      at(saying(drawn, "Approval")).x,
+      at(saying(drawn, permit.label)).x,
+    );
+    assert.equal(
+      drawn.parts.filter((p) => p.type === "Press").length,
+      (
+        readiness()
+          .show(() => panel())
+          .at(-1) as Drawn
+      ).parts.filter((p) => p.type === "Press").length,
+    );
+  });
+
   it("closes to one Ready row, which opens the list and keeps it open", () => {
     const met = [permit, parts].map((c) => ({ ...c, met: true, button: null }));
     const view = readiness();
@@ -370,6 +400,35 @@ describe("the record's top", () => {
       .at(-1) as Drawn;
   const pictured = (drawn: Drawn) =>
     drawn.parts.find((p) => p.props.testID === "picture");
+
+  it("puts the approval on its own line under the status (#1521)", () => {
+    const drawn = mounted("work-orders/RecordTop.tsx", "RecordTitle")
+      .show(() => ({
+        code: null,
+        title: "Replace the infeed gearbox",
+        titleRef: null,
+        status: "scheduled",
+        note: "Wed 23 Dec",
+        approval: {
+          icon: "approval",
+          label: "Waiting for approval",
+          tone: "amber",
+          note: "as of 07:50",
+          spoken: "Waiting for approval from Grace Mensah, as of 07:50",
+        },
+      }))
+      .at(-1) as Drawn;
+    const said = drawn.parts.find((p) =>
+      String(p.props.accessibilityLabel).includes("from Grace Mensah, as of"),
+    );
+    assert.ok(said);
+    const [status, approval] = drawn.parts.filter(
+      (p) => (p.type as { name?: string }).name === "StatusLine",
+    );
+    assert.equal(status?.props.label, workOrderStatusLabels.scheduled);
+    assert.equal(approval?.props.note, "as of 07:50");
+    assert.ok(at(said).y >= at(status as Part).bottom);
+  });
 
   it("pictures the machine, or closes to a plain row with nothing to show", () => {
     const drawn = machine({}, { drawing: null });

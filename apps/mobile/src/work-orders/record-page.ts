@@ -37,6 +37,8 @@ export type PagePart =
   | "machine"
   | "hold"
   | "nextStep"
+  /** Why emergency work goes on, or what still works with no signal. */
+  | "approval"
   | "route"
   /** The checks panel, while one isn't met. */
   | "readiness"
@@ -67,7 +69,7 @@ export function pageOrder({
   unmet,
 }: {
   status: WorkOrderStatus;
-  /** How many checks aren't met. */
+  /** How many checks aren't met, an approval that stops the start included. */
   unmet: number;
 }): PagePart[] {
   const cancelled = status === "cancelled";
@@ -78,10 +80,10 @@ export function pageOrder({
   const lead: PagePart[] = over
     ? ["nextStep", "route"]
     : status === "on_hold"
-      ? ["hold", "route", checks]
+      ? ["hold", "approval", "route", checks]
       : status !== "in_progress" && unmet > 0
-        ? ["readiness", "route"]
-        : ["nextStep", "route", checks];
+        ? ["readiness", "approval", "route"]
+        : ["nextStep", "approval", "route", checks];
   return [
     "title",
     ...(cancelled ? (["cancelled"] as const) : []),
@@ -114,7 +116,12 @@ interface NextChecklistStep {
 
 export type LeadState =
   | { kind: "onHold" }
-  | { kind: "notStarted"; readiness: StartReadiness }
+  | {
+      kind: "notStarted";
+      readiness: StartReadiness;
+      /** Why its approval stops the start, or null. It goes before the checks. */
+      approval: string | null;
+    }
   | { kind: "inProgress"; step: NextChecklistStep | null }
   | { kind: "closeOut" }
   | { kind: "none" };
@@ -122,6 +129,8 @@ export type LeadState =
 export interface LeadInput {
   status: WorkOrderStatus;
   readiness: Readiness;
+  /** From `approvalStopOf`. */
+  approval: string | null;
   /** From `moveRows`, with WO rule 8 applied. */
   moveKinds: readonly string[];
   /** The person may close it: an offered `close` move, or the close-waits note. */
@@ -157,7 +166,11 @@ function nextChecklistStep(
 export function leadStateOf(input: LeadInput): LeadState {
   if (input.status === "on_hold") return { kind: "onHold" };
   if (input.moveKinds.includes("start"))
-    return { kind: "notStarted", readiness: startReadiness(input.readiness) };
+    return {
+      kind: "notStarted",
+      readiness: startReadiness(input.readiness),
+      approval: input.approval,
+    };
   if (
     input.status === "in_progress" &&
     (input.myTimer.canStart || input.myTimer.running || input.hasStatusMoves)
@@ -171,6 +184,7 @@ export function leadStateOf(input: LeadInput): LeadState {
 export function nextStepSentence(lead: LeadState): string | null {
   switch (lead.kind) {
     case "notStarted": {
+      if (lead.approval) return lead.approval;
       const r = lead.readiness;
       if (r.kind === "blocked") return words.startBlocked;
       if (r.kind === "ready") return words.readyToStart;
@@ -192,6 +206,7 @@ export function nextStepSentence(lead: LeadState): string | null {
 
 export type BarPrimary =
   | "resume"
+  | "resumeBlocked"
   | "start"
   | "startBlocked"
   | "startTimer"
@@ -210,6 +225,8 @@ export interface BarInput {
   hasStatusMoves: boolean;
   reopenable: boolean;
   mayResume: boolean;
+  /** Its approval stops the start, so work held before it began waits too. */
+  approvalStops: boolean;
   showActivity: boolean;
   /** On a route, what its filled action does while it is in progress (#522). */
   route?: "continueRoute" | "completeRoute" | null;
@@ -229,10 +246,14 @@ export function recordBarOf(lead: LeadState, input: BarInput): RecordBar {
   ): RecordBar => ({ primary, secondary, activity: input.showActivity });
   switch (lead.kind) {
     case "onHold":
-      return input.mayResume ? bar("resume", null) : bar(null, status);
+      return input.mayResume
+        ? bar(input.approvalStops ? "resumeBlocked" : "resume", null)
+        : bar(null, status);
     case "notStarted":
       return bar(
-        lead.readiness.kind === "blocked" ? "startBlocked" : "start",
+        lead.approval || lead.readiness.kind === "blocked"
+          ? "startBlocked"
+          : "start",
         status,
       );
     case "inProgress":
