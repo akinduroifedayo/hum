@@ -25,6 +25,10 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 2. As Mei approve the first. Focus goes to the second item's title. Within 15 seconds Sam's dialog closes, the foot names Mei, and Sam can copy the reason. Nothing was sent for Sam.
 3. As Mei reject the second with a reason. As Priya open that work order: the rejection leads the record and `Submit again` stays locked until Priya changes the estimate. Submit it, and Mei is asked again.
 4. As Priya confirm there is no `Approvals` in the Inbox. As Ada switch to `Waiting for: everyone` and reassign one.
+5. The side column says what the rule matched when it asked, from the saved values: change the estimate and it stays. `Before it can start` lists the readiness checks. Marking one as another person changes that list on the next read, with no `changed` line and the buttons still there.
+6. Open an approval, then its work order, then the Inbox from the dock, and go Back and Forward: Needs review shows, not the approval. Switch site with an approval open: nothing from the first site shows.
+7. Give Mei the Admin role, choose `Waiting for: everyone`, then take the role away as Ada. Within 15 seconds the switch and the others' rows go, and Mei's own queue stays.
+8. Change the estimate as Priya while Mei has the item open, block the item's read, and approve: `Your answer wasn’t recorded.` shows with `Check again` alone. Unblock it and check again: the change shows and the buttons come back.
 
 ## Gotchas
 

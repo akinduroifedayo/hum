@@ -251,3 +251,7 @@
   align-items: center;
   gap: var(--space-sm) var(--space-md);
 }
+/* The label column grows with large text instead of running into the value. */
+.inbox-kv.apv-asked > div {
+  grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
+}

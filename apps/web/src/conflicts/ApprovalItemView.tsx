@@ -169,7 +169,7 @@ export function ApprovalAside({
       <h3 className="hum-type-title-section">
         {asked ? t("web.approvals.whyAsked") : t("web.approvals.about")}
       </h3>
-      <dl className="inbox-kv is-rail">
+      <dl className="inbox-kv is-rail apv-asked">
         {rows.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
