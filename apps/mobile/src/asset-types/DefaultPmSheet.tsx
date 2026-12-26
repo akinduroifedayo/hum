@@ -245,7 +245,7 @@ function EditSheet({
   };
 
   const leaveForm = useLeaveAsking(
-    !saving && defaultPmFormDirty(form, pm ?? null)
+    defaultPmFormDirty(form, pm ?? null)
       ? pm
         ? pmCopy.discardBody
         : pmCopy.discardNew

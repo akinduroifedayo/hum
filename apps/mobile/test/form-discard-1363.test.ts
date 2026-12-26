@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { describe, it, mock } from "node:test";
+import { pmDraftReviewCopy } from "@hum/session";
 import { type Look, platforms } from "./draw-part.ts";
-import { forms } from "./form-cases-1363.ts";
+import { forms, NEW } from "./form-cases-1363.ts";
 import { closeOut, press, workForms } from "./form-cases-1363-work.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
+import { block, change } from "./proposals-1352.ts";
 import { h } from "./render-bar.ts";
 
 // A page that Hum didn't answer keeps asking it on a timer.
@@ -173,7 +175,66 @@ it("a pressed notification asks once, then opens its record with no form in the 
   );
   assert.match(shell, /openTarget\(plan\.open, \(open\) => open\(\)\)/);
   assert.match(shell, /openInboxRecord\(record, leave\)/);
-  assert.match(shell, /setInboxNav\(null\);\s+setPmTrailIn\(null\);/);
+  const pressed = shell.slice(
+    shell.indexOf("if (!pushTap) return;"),
+    shell.indexOf("}, [pushTap, site.id]);"),
+  );
+  for (const page of [
+    "WorkOrderOpen",
+    "FlagsOpen",
+    "InboxNav",
+    "PmTrailIn",
+    "MyRequestsSite",
+    "ComplianceSite",
+    "BacklogSite",
+    "CustomIn",
+  ])
+    assert.match(pressed, new RegExp(`set${page}\\(null\\);`));
+  // The record may be the one already open, with a form on it.
+  assert.match(pressed, /setPresses\(\(n\) => n \+ 1\);/);
+  assert.match(shell, /<AssetsTab\s+key=\{presses\}/);
+  assert.match(shell, /<FlagsScreen\s+key=\{`\$\{flagsKey\}:\$\{presses\}`\}/);
+  assert.match(
+    shell,
+    /<WorkOrderScreens\s+key=\{`work:\$\{site\.id\}:\$\{presses\}`\}/,
+  );
+});
+
+describe("what closing by hand keeps or never asked about", () => {
+  const { page: _, ...newPm } = forms["New PM"] as FormCase;
+  const cases: Record<string, FormCase> = {
+    "the words for Draft with Hum": {
+      ...newPm,
+      start: async (screen) => {
+        await screen.redraw();
+        await screen.tap(
+          `${pmDraftReviewCopy.draftWithHum}, ${pmDraftReviewCopy.entryHead}`,
+        );
+      },
+      change: (screen) =>
+        screen.type(pmDraftReviewCopy.fromWords, "Oil it weekly"),
+    },
+    "a proposal's values": {
+      file: "agent-proposals/ProposalBlock.tsx",
+      name: "ProposalBlock",
+      props: () => ({ ...block, view: change() }),
+      start: (screen) => screen.tap("Edit"),
+      change: (screen) => screen.type("Estimate", "4"),
+      body: NEW,
+    },
+  };
+  for (const platform of platforms)
+    for (const [name, form] of Object.entries(cases))
+      it(`a pressed notification asks about ${name}, ${platform}`, async () => {
+        for (const typed of [false, true]) {
+          const { screen, exits, closed } = await openForm(form, { platform });
+          if (typed) await form.change(screen);
+          await screen.redraw();
+          const exit = "a pressed notification";
+          exits()[exit]?.();
+          (typed ? asks.bind(null, NEW) : closesAtOnce)(closed, exit);
+        }
+      });
 });
 
 it("no form asks behind a pressed notification's back", async () => {

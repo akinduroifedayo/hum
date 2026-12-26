@@ -15,6 +15,7 @@ import { Field, Note } from "../auth/ui";
 import { ItemButton } from "../inbox/ItemButton";
 import { Icon } from "../shell/icons";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { FieldLabel } from "../work-orders/step-blocks";
 import { Choice, UrgencyList } from "../work-orders/WorkOrdersScreen";
@@ -112,15 +113,18 @@ export function ProposalBlock({
   const confirm = () => {
     if (ready && !busy) onConfirm(pick);
   };
-  const startEdit = () =>
-    setRaw(
-      Object.fromEntries(
-        view.rows.flatMap((r) => {
-          const control = editControl(r.field);
-          return control ? [[r.field, editStart(control, r)]] : [];
-        }),
-      ),
+  const started = (): Raw =>
+    Object.fromEntries(
+      view.rows.flatMap((r) => {
+        const control = editControl(r.field);
+        return control ? [[r.field, editStart(control, r)]] : [];
+      }),
     );
+  const startEdit = () => setRaw(started());
+  useLeaveForm(
+    editing && JSON.stringify(raw) !== JSON.stringify(started()),
+    null,
+  );
   const source = shownRows(view);
   const [before, after] = splitOnce(header.meta, header.time);
   const sources = sourcesLine(view.sources);

@@ -81,6 +81,7 @@ export function useTapInTheClear<Tap>(
     if (windowsOver.size + systemWindows.size > 0) return onStays();
     const go = () => {
       asking.current = false;
+      if (!latest.current) return;
       agreed.current = true;
       if (!over.current) setClear(latest.current);
       else if (!over.current.dismiss(() => setLeft((n) => n + 1))) onStays();

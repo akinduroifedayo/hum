@@ -1388,6 +1388,11 @@ function Frame({
   }, [flagsKey]);
   /** Whether the Assets list has scrolled from its top (the Android flag FAB condenses). */
   const [listScrolled, setListScrolled] = useState(false);
+  /**
+   * Pressed notifications opened. A page one can open is keyed by it: Discard
+   * drops its form even when the press is for the record already open.
+   */
+  const [presses, setPresses] = useState(0);
   const [tip, setTip] = useState<"waiting" | "showing" | "done">("waiting");
   const [startingAtSite, setStartingAtSite] = useState<string | null>(null);
   const [workOrderOpenIn, setWorkOrderOpenIn] = useState<{
@@ -2121,6 +2126,11 @@ function Frame({
     setInboxNav(null);
     setPmTrailIn(null);
     setMyRequestsSite(null);
+    setComplianceSite(null);
+    setBacklogSite(null);
+    if (customOpen) reader?.leave();
+    setCustomIn(null);
+    setPresses((n) => n + 1);
     setTab(plan.tab);
     if (plan.open) openTarget(plan.open, (open) => open());
     else {
@@ -3152,6 +3162,7 @@ function Frame({
           />
         ) : tab === "assets" ? (
           <AssetsTab
+            key={presses}
             assets={assets}
             orders={workOrders?.orders}
             data={locations}
@@ -3965,7 +3976,7 @@ function Frame({
         : null}
       {workData && workOrderOpen ? (
         <WorkOrderScreens
-          key={`work:${site.id}`}
+          key={`work:${site.id}:${presses}`}
           data={workData}
           open={workOrderOpen}
           ask={askParts}
@@ -4028,7 +4039,7 @@ function Frame({
       </View>
       {flags && flagsOpen ? (
         <FlagsScreen
-          key={flagsKey}
+          key={`${flagsKey}:${presses}`}
           data={{ ...flags, onSaved: flagSaved }}
           open={flagsOpen}
           types={locations.types}

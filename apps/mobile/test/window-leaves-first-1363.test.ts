@@ -685,6 +685,16 @@ describe("a notification pressed with a form open", () => {
     assert.equal(opens(null, { opens: "a job" }), "a job");
   });
 
+  it("asks for the next press after one cleared while the question was up", () => {
+    const { asked, opens } = underPress();
+    opens(typed, null);
+    opens(typed, part);
+    opens(typed, null);
+    asked[0]?.discard();
+    assert.equal(opens(typed, { opens: "a job" }), "nothing");
+    assert.equal(asked.length, 2);
+  });
+
   it("asks before the window the form is in leaves", () => {
     let left = 0;
     const { asked, opens } = underPress({
