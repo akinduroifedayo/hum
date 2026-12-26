@@ -10489,6 +10489,7 @@ export const web = {
   "web.ruleDraft.drafting": "Drafting…",
   "web.ruleDraft.decideFirst":
     "Confirm or reject this draft before you draft again.",
+  "web.ruleDraft.rejectFirst": "Reject this draft before you draft again.",
   "web.ruleDraft.working": "Hum is drafting this from your words.",
   "web.ruleDraft.ai": "AI",
   "web.ruleDraft.byHum": ", drafted by Hum",
@@ -10498,6 +10499,8 @@ export const web = {
   "web.ruleDraft.draftedPartly":
     "Hum drafted what it could. The rest is left for you. Nothing is saved until you confirm.",
   "web.ruleDraft.emptied": "Draft rejected. Your words are still here.",
+  "web.ruleDraft.ended":
+    "There was nothing left to reject, so the fields are empty. Your words are still here.",
   "web.ruleDraft.confirm": "Confirm draft",
   "web.ruleDraft.confirming": "Confirming…",
   "web.ruleDraft.reject": "Reject",
@@ -10532,18 +10535,20 @@ export const web = {
   "web.ruleDraft.left.webhook": "Add the webhook yourself, under Then.",
   "web.ruleDraft.left.webhookNotYet":
     "“{said}” is left out. Hum never drafts a webhook, and rules can’t call one yet.",
-  "web.ruleDraft.previewWaits":
-    "This waits until the draft covers everything you asked for.",
+  "web.ruleDraft.preview.missing": "Waiting for you",
+  "web.ruleDraft.preview.typing": "This starts when you leave the field.",
+  "web.ruleDraft.preview.tryAgain":
+    "The preview couldn’t be worked out. Press Try again there.",
   "web.ruleDraft.previewOld":
     "The preview is out of date. Look at it again, then confirm.",
   "web.ruleDraft.stillOpen":
     "Hum didn’t save this. Something the draft left open still needs you.",
-  "web.ruleDraft.redraft":
-    "This draft can’t be confirmed. Draft it again, or reject it to empty the fields.",
-  "web.ruleDraft.notFound":
-    "Hum can’t confirm this draft any more. Draft it again. Your words and the fields are still here.",
-  "web.ruleDraft.decided":
-    "This draft was decided already, and no rule from it is in the list. Draft it again.",
+  "web.ruleDraft.cantConfirm":
+    "This draft can’t be confirmed. Reject it, then draft it again.",
+  "web.ruleDraft.unknown":
+    "Hum can’t confirm this draft any more. Reject it, then draft it again. Your words stay in the box.",
+  "web.ruleDraft.decidedBefore":
+    "This draft was decided already, and no rule from it is in the list. Reject it, then draft it again.",
   "web.ruleDraft.declined.stock":
     "A rule can’t change stock. It can tell someone.",
   "web.ruleDraft.declined.purchasing":
@@ -10576,6 +10581,10 @@ export const web = {
     "Couldn’t reach Hum, so nothing was drafted. Your words are still here. Try again.",
   "web.ruleDraft.rejectUnsent":
     "Couldn’t reach Hum. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.rejectFailed":
+    "Something went wrong at Hum. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.rejectUnread":
+    "Couldn’t read the list to see whether this draft became a rule. Nothing here has changed. Press Reject to try again.",
   "web.ruleDraft.confirmUnsent":
     "No answer from Hum. The rule may be saved already. Press Confirm draft again; it won’t be saved twice.",
   "web.similarFixes.title": "Similar past fixes",

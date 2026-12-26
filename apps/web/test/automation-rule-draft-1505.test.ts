@@ -18,8 +18,8 @@ import {
   type Drafted,
   draftedFrom,
   draftMarks,
+  draftMissing,
   draftNotes,
-  draftWaits,
   madeBy,
   openInDraft,
   replacesTyped,
@@ -333,7 +333,7 @@ describe("what a person reads about it", () => {
     return {
       drafted,
       notes: draftNotes(drafted, drafted.filled, choices),
-      waits: draftWaits(drafted, drafted.filled, choices),
+      waits: draftMissing(drafted, drafted.filled, choices)[0] ?? null,
     };
   };
   it("stands under the field it is about, and holds Confirm with its ask", () => {
@@ -463,14 +463,8 @@ describe("what a person reads about it", () => {
 describe("drafting again", () => {
   it("asks only when it would replace what the person entered", () => {
     const blank = draftOfRule(null);
-    assert.equal(replacesTyped(null, blank), false);
-    assert.equal(replacesTyped(null, { ...blank, name: "Mine" }), true);
-    const drafted = start(reply());
-    assert.equal(replacesTyped(drafted, drafted.filled), false);
-    assert.equal(
-      replacesTyped(drafted, with_(drafted, { name: "Mine" })),
-      true,
-    );
+    assert.equal(replacesTyped(blank), false);
+    assert.equal(replacesTyped({ ...blank, name: "Mine" }), true);
   });
   it("gives each draft its own proof and rule id", () => {
     const first = draftedFrom(reply(), CHOICES, id(20));

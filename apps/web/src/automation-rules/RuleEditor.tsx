@@ -24,17 +24,18 @@ import { Select } from "@/select.tsx";
 import type { Failure, Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import {
+  afterReject,
   confirmBody,
   type Drafted,
+  draftButtons,
   draftedFrom,
   draftMarks,
+  draftMissing,
   draftNotes,
-  draftWaits,
+  draftPreview,
   madeBy,
-  previewHeld,
   replacesTyped,
   replyText,
-  wordsProblem,
 } from "../automation-rule-draft-model.ts";
 import type {
   AutomationRulesApi,
@@ -67,14 +68,10 @@ import {
   ConditionRow,
   DraftedMark,
   describedBy,
+  Hint,
   TellPeople,
-  Warning,
 } from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
-
-/** Its answer says no more than that Hum wasn't reached, or nothing usable came. */
-const unanswered = ({ error }: DraftRefused) =>
-  error === "no_connection" || error === "server_error";
 
 export function RuleEditor({
   rule,
@@ -140,16 +137,35 @@ export function RuleEditor({
   const focusNext = useRef<string | null>(null);
   const id = useId();
 
-  const held = drafted !== null && previewHeld(drafted, draft);
+  const missing = drafted ? draftMissing(drafted, draft, choices) : [];
   const preview = useRulePreview({
     api,
     site: site.id,
     trigger: ruleTrigger(draft),
-    waiting: typing || !online || held,
+    waiting: typing || !online,
+    drafted: drafted !== null,
+    held: missing.length > 0,
   });
+  const beside = drafted
+    ? draftPreview({
+        missing,
+        typing,
+        online,
+        failed: preview.failed,
+        current: preview.current,
+      })
+    : null;
   const describes = describing && !rule;
   const drafting = sending !== null;
   const locked = busy || drafting;
+  const can = draftButtons({
+    drafted,
+    words,
+    online,
+    busy,
+    drafting,
+    preview: beside,
+  });
   const marks = draftMarks(drafted, draft);
   const notes = draftNotes(drafted, draft, choices);
 
@@ -202,7 +218,7 @@ export function RuleEditor({
   };
 
   const draftIt = async () => {
-    if (locked || !online || !words.trim() || wordsProblem(words)) return;
+    if (!can.draft) return;
     setReplacing(false);
     const request = new AbortController();
     flushSync(() => {
@@ -239,15 +255,16 @@ export function RuleEditor({
       return;
     }
     const next = draftedFrom(reply, choices, crypto.randomUUID());
+    const open = draftMissing(next, next.filled, choices).length > 0;
     flushSync(() => {
       setSending(null);
       setTried(false);
       setTyping(false);
       setDrafted(next);
       setDraft(next.filled);
-      preview.seed(ruleTrigger(next.filled), reply.preview);
+      preview.seed(ruleTrigger(next.filled), open ? null : reply.preview);
       setSaid({
-        text: draftWaits(next, next.filled, choices)
+        text: open
           ? t("web.ruleDraft.draftedPartly")
           : t("web.ruleDraft.drafted"),
         ai: true,
@@ -257,7 +274,7 @@ export function RuleEditor({
   };
 
   /** Empties the fields a draft filled, and goes back to the words. */
-  const empty = () => {
+  const empty = (text: string) => {
     flushSync(() => {
       setBusy(false);
       setDeciding(null);
@@ -268,7 +285,7 @@ export function RuleEditor({
       preview.seed(null, null);
       setAlert(null);
       setRefused(null);
-      setSaid({ text: t("web.ruleDraft.emptied"), ai: false });
+      setSaid({ text, ai: false });
     });
     box.current?.focus();
   };
@@ -311,14 +328,10 @@ export function RuleEditor({
       setRefused(error);
       setAlert(text);
     });
-    // The button pressed may wait now, and then it holds no focus.
-    const at = document.activeElement;
-    if (!at || at === document.body || at.matches(":disabled"))
-      pageHeading()?.focus();
   };
 
   const confirm = async () => {
-    if (busy || !online || !drafted || !preview.key) return;
+    if (!can.confirm || !drafted || !preview.key) return;
     flushSync(() => setTried(true));
     if (Object.keys(ruleProblems(draft)).length > 0) {
       if (!focusFirstWrong(form.current))
@@ -378,8 +391,8 @@ export function RuleEditor({
           setSaid(null);
           stopped(
             failure.error === "draft_decided"
-              ? t("web.ruleDraft.decided")
-              : t("web.ruleDraft.notFound"),
+              ? t("web.ruleDraft.decidedBefore")
+              : t("web.ruleDraft.unknown"),
           );
         } else if (made.changed) {
           setDrafted(null);
@@ -402,36 +415,26 @@ export function RuleEditor({
   };
 
   const reject = async () => {
-    if (busy || !drafted) return;
-    // Hum keeps nothing about a draft it no longer knows.
-    if (drafted.dead) {
-      empty();
-      return;
-    }
-    if (!online) return;
+    if (!can.reject || !drafted) return;
     setBusy(true);
     setDeciding("reject");
     setAlert(null);
     setRefused(null);
     const answer = await decide({ proof: drafted.proof, rule: null });
     if ("view" in answer) {
-      empty();
+      empty(t("web.ruleDraft.emptied"));
       return;
     }
     const { error } = answer.refused;
-    if (error === "draft_decided" || error === "draft_not_found") {
-      const latest = await reload();
-      const made = latest?.rules.find((r) => r.id === drafted.id);
-      if (made) becomes(made, t("web.ruleDraft.confirmedAlready"));
-      else if (latest || error === "draft_not_found") empty();
-      else stopped(t("web.ruleDraft.rejectUnsent"));
-      return;
-    }
-    stopped(
-      unanswered(answer.refused)
-        ? t("web.ruleDraft.rejectUnsent")
-        : t("web.automationRules.failed"),
-    );
+    const latest =
+      error === "draft_decided" || error === "draft_not_found"
+        ? await reload()
+        : null;
+    const then = afterReject(answer.refused, drafted, latest?.rules ?? null);
+    if (then.kind === "made")
+      becomes(then.rule, t("web.ruleDraft.confirmedAlready"));
+    else if (then.kind === "ended") empty(t("web.ruleDraft.ended"));
+    else stopped(then.why);
   };
 
   const save = async () => {
@@ -543,17 +546,19 @@ export function RuleEditor({
     : !online
       ? t("web.automationRules.offlineHelp")
       : drafted?.dead
-        ? t("web.ruleDraft.redraft")
+        ? t("web.ruleDraft.cantConfirm")
         : unfit.length
           ? t("web.automationRules.misfitFoot")
           : rule?.state.kind === "restored" && !admin
             ? t("web.automationRules.adminOnly")
             : waits
               ? t("web.automationRules.waits")
-              : drafted
-                ? (draftWaits(drafted, draft, choices) ??
-                  previewMissing(draft) ??
-                  (preview.key ? null : t("web.automationRules.waits")))
+              : beside
+                ? beside.kind === "failed"
+                  ? t("web.ruleDraft.preview.tryAgain")
+                  : beside.kind === "answer"
+                    ? null
+                    : (missing[0] ?? t("web.automationRules.waits"))
                 : action.kind === "resume" && authorGone
                   ? t("web.automationRules.becomeAuthor")
                   : null;
@@ -589,15 +594,20 @@ export function RuleEditor({
                   words={words}
                   field={box}
                   drafting={drafting}
-                  waits={drafted !== null && !drafted.dead}
-                  locked={busy || !online}
+                  waits={
+                    drafted &&
+                    (drafted.dead
+                      ? t("web.ruleDraft.rejectFirst")
+                      : t("web.ruleDraft.decideFirst"))
+                  }
+                  can={can.draft}
                   said={said}
                   open={notes.request}
                   left={notes.left}
                   onWords={setWords}
                   onDraft={() => {
-                    if (drafting) return;
-                    if (replacesTyped(drafted, draft)) setReplacing(true);
+                    if (!can.draft) return;
+                    if (replacesTyped(draft)) setReplacing(true);
                     else void draftIt();
                   }}
                 />
@@ -608,14 +618,11 @@ export function RuleEditor({
                   label={t("web.automationRules.name")}
                   mark={marks.name ? <DraftedMark /> : null}
                   error={problems.name}
+                  help={problems.name ? null : notes.name}
                 >
                   {(control) => (
                     <input
                       {...control}
-                      aria-describedby={describedBy(
-                        control["aria-describedby"],
-                        notes.name && `${id}-name-open`,
-                      )}
                       className={`hum-input${marks.name ? " is-ai" : ""}`}
                       value={draft.name}
                       disabled={locked}
@@ -623,9 +630,6 @@ export function RuleEditor({
                     />
                   )}
                 </Row>
-                {notes.name && !problems.name ? (
-                  <Warning id={`${id}-name-open`} text={notes.name} />
-                ) : null}
               </section>
 
               <fieldset
@@ -638,14 +642,11 @@ export function RuleEditor({
                   label={t("web.automationRules.event")}
                   mark={marks.event ? <DraftedMark /> : null}
                   error={problems.event}
+                  help={problems.event ? null : notes.event}
                 >
                   {(control) => (
                     <Select
                       {...control}
-                      aria-describedby={describedBy(
-                        control["aria-describedby"],
-                        notes.event && `${id}-event-open`,
-                      )}
                       className={marks.event ? "is-ai" : undefined}
                       value={draft.event}
                       disabled={locked}
@@ -668,9 +669,6 @@ export function RuleEditor({
                     </Select>
                   )}
                 </Row>
-                {notes.event && !problems.event ? (
-                  <Warning id={`${id}-event-open`} text={notes.event} />
-                ) : null}
                 <p id={`${id}-when-help`} className="at-help">
                   {t("web.automationRules.whenHelp")}
                 </p>
@@ -679,7 +677,10 @@ export function RuleEditor({
               <fieldset
                 className="form-panel"
                 aria-labelledby={`${id}-if`}
-                aria-describedby={`${id}-or`}
+                aria-describedby={describedBy(
+                  notes.conditions.length > 0 && `${id}-if-open`,
+                  `${id}-or`,
+                )}
               >
                 <h2 id={`${id}-if`}>{t("web.automationRules.if")}</h2>
                 {draft.conditions.length === 0 ? (
@@ -710,9 +711,7 @@ export function RuleEditor({
                     }}
                   />
                 ))}
-                {notes.conditions.map((text) => (
-                  <Warning key={text} text={text} />
-                ))}
+                <Hint id={`${id}-if-open`} texts={notes.conditions} />
                 <button
                   id={`${id}-add-condition`}
                   type="button"
@@ -728,7 +727,15 @@ export function RuleEditor({
                 </p>
               </fieldset>
 
-              <fieldset className="form-panel" aria-labelledby={`${id}-then`}>
+              <fieldset
+                className="form-panel"
+                aria-labelledby={`${id}-then`}
+                aria-describedby={
+                  !problems.actions && notes.actions.length > 0
+                    ? `${id}-then-open`
+                    : undefined
+                }
+              >
                 <h2 id={`${id}-then`}>{t("web.automationRules.then")}</h2>
                 {draft.notify ? (
                   <TellPeople
@@ -774,20 +781,16 @@ export function RuleEditor({
                     ) : null}
                   </>
                 )}
-                {problems.actions
-                  ? null
-                  : notes.actions.map((text) => (
-                      <Warning key={text} text={text} />
-                    ))}
+                {problems.actions ? null : (
+                  <Hint id={`${id}-then-open`} texts={notes.actions} />
+                )}
               </fieldset>
             </form>
             <RulePreviewPanel
               preview={preview}
               draft={draft}
-              missing={
-                previewMissing(draft) ??
-                (held ? t("web.ruleDraft.previewWaits") : null)
-              }
+              drafted={beside}
+              missing={previewMissing(draft)}
               online={online}
               timeZone={site.time_zone}
             />
@@ -807,6 +810,7 @@ export function RuleEditor({
         <div className="settings-foot-row automation-foot">
           {alert || note ? (
             <div
+              id={`${id}-foot`}
               className={`settings-foot-note${alert ? " is-error" : ""}`}
               role={alert ? "alert" : "status"}
             >
@@ -831,8 +835,9 @@ export function RuleEditor({
                   type="button"
                   className="hum-btn hum-btn--secondary"
                   aria-busy={deciding === "reject" || undefined}
-                  aria-disabled={busy || undefined}
-                  disabled={drafting || (!online && !drafted.dead)}
+                  // It waits without losing focus, beside its reason.
+                  aria-disabled={!can.reject || undefined}
+                  aria-describedby={can.reject ? undefined : `${id}-foot`}
                   onClick={() => void reject()}
                 >
                   {deciding === "reject"
@@ -844,15 +849,8 @@ export function RuleEditor({
                   type="button"
                   className="hum-btn hum-btn--primary"
                   aria-busy={deciding === "confirm" || undefined}
-                  aria-disabled={busy || undefined}
-                  disabled={
-                    drafting ||
-                    !online ||
-                    drafted.dead ||
-                    unfit.length > 0 ||
-                    draftWaits(drafted, draft, choices) !== null ||
-                    (!busy && !preview.key)
-                  }
+                  aria-disabled={!can.confirm || undefined}
+                  aria-describedby={can.confirm ? undefined : `${id}-foot`}
                   onClick={() => void confirm()}
                 >
                   {deciding === "confirm"

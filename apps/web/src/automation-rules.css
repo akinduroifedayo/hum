@@ -132,6 +132,12 @@
 .automation-form p {
   margin: 0;
 }
+/* Here and below, a line's height is a share of its words', so lines stay apart
+   when the browser's own setting enlarges them. */
+.automation-form .at-help,
+.automation-foot .settings-foot-note {
+  line-height: calc(18 / 12.5);
+}
 .automation-form > .form-panel > .hum-btn {
   justify-self: start;
 }
@@ -172,7 +178,7 @@
 }
 .automation-action-head > h3 {
   margin: 0;
-  font: 600 14px / 20px var(--font-sans);
+  font: 600 14px / calc(20 / 14) var(--font-sans);
 }
 .automation-tell {
   display: grid;
@@ -219,6 +225,15 @@
   min-height: 96px;
   resize: vertical;
 }
+.automation-describe textarea.hum-input:not(.req-text) {
+  line-height: calc(20 / 14);
+}
+/* As wide as a phone, typed words are 16px. */
+@media (max-width: 767px) {
+  .automation-describe textarea.hum-input:not(.req-text) {
+    line-height: calc(20 / 16);
+  }
+}
 .automation-said {
   display: grid;
   gap: var(--space-sm);
@@ -226,12 +241,12 @@
 .automation-said:empty {
   position: absolute;
 }
-.automation-said > p:not(.automation-warning) {
+.automation-said > p {
   display: flex;
   gap: 6px;
   color: var(--text-secondary);
   font-size: 14px;
-  line-height: 20px;
+  line-height: calc(20 / 14);
   overflow-wrap: anywhere;
 }
 .automation-said .shell-icon {
@@ -260,19 +275,19 @@
   border-radius: var(--radius-sheet);
   background: var(--bg-ground);
   font-size: 14px;
-  line-height: 20px;
+  line-height: calc(20 / 14);
   overflow-wrap: anywhere;
 }
 .automation-preview > h2 {
   margin: 0;
   color: var(--text-secondary);
-  font: 500 14px / 20px var(--font-sans);
+  font: 500 14px / calc(20 / 14) var(--font-sans);
 }
 .automation-preview > p {
   margin: 0;
 }
 .automation-preview > .automation-answer {
-  font: 600 22px / 28px var(--font-sans);
+  font: 600 22px / calc(28 / 22) var(--font-sans);
 }
 .automation-did,
 .automation-preview > ul {
@@ -289,7 +304,7 @@
 /* What a rule did, in its dialog: the preview's examples as links. */
 .automation-did {
   font-size: 14px;
-  line-height: 20px;
+  line-height: calc(20 / 14);
   overflow-wrap: anywhere;
 }
 .automation-did .at-link {
@@ -304,7 +319,7 @@
 .automation-readback > p {
   margin: 0;
   font-size: 14px;
-  line-height: 20px;
+  line-height: calc(20 / 14);
   overflow-wrap: anywhere;
 }
 @container (width >= 480px) {
@@ -347,4 +362,14 @@
     content: "";
     pointer-events: auto;
   }
+}
+/* A draft's buttons wait without `disabled`, so focus and their reason stay in reach. */
+:is(.automation-describe, .automation-foot)
+  .hum-btn[aria-disabled="true"]:not([aria-busy="true"]) {
+  --btn-shade: transparent;
+  border-color: var(--border-strong);
+  background-color: var(--bg-elevated);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+  transform: none;
 }

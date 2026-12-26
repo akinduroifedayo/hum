@@ -7,7 +7,7 @@ import {
   wordsProblem,
 } from "../automation-rule-draft-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { Warning } from "./RuleFields.tsx";
+import { describedBy } from "./RuleFields.tsx";
 
 /** `Say what should happen`: the box a rule is drafted from (#1505). */
 export function RuleDescribe({
@@ -15,7 +15,7 @@ export function RuleDescribe({
   field,
   drafting,
   waits,
-  locked,
+  can,
   said,
   open,
   left,
@@ -25,10 +25,10 @@ export function RuleDescribe({
   words: string;
   field: RefObject<HTMLTextAreaElement | null>;
   drafting: boolean;
-  /** A draft is waiting for the person's decision. */
-  waits: boolean;
-  /** Nothing can be sent now. */
-  locked: boolean;
+  /** Why a draft on screen has to be decided first, or null without one. */
+  waits: string | null;
+  /** The words can be sent now. */
+  can: boolean;
   /** What came of the last press, read out as it changes. */
   said: { text: string; ai: boolean } | null;
   /** What the draft left open in the words themselves, and what it leaves out. */
@@ -52,6 +52,10 @@ export function RuleDescribe({
         {(control) => (
           <textarea
             {...control}
+            aria-describedby={describedBy(
+              control["aria-describedby"],
+              open.length > 0 && `${id}-open`,
+            )}
             ref={field}
             className="hum-input"
             rows={3}
@@ -65,18 +69,22 @@ export function RuleDescribe({
         type="button"
         className="hum-btn hum-btn--secondary"
         aria-busy={drafting || undefined}
-        aria-disabled={drafting || undefined}
-        aria-describedby={said ? `${id}-said` : undefined}
-        disabled={
-          !drafting && (locked || waits || problem !== null || !words.trim())
-        }
+        aria-disabled={drafting || !can || undefined}
+        aria-describedby={describedBy(
+          waits && `${id}-waits`,
+          said && `${id}-said`,
+        )}
+        // With a draft it stays in reach, so its reason can be read there.
+        disabled={!drafting && !waits && (problem !== null || !words.trim())}
         onClick={onDraft}
       >
         <Icon id="sparkles" size={14} />
         {drafting ? t("web.ruleDraft.drafting") : t("web.ruleDraft.draftIt")}
       </button>
       {waits ? (
-        <p className="at-help">{t("web.ruleDraft.decideFirst")}</p>
+        <p id={`${id}-waits`} className="at-help">
+          {waits}
+        </p>
       ) : null}
       <div role="status" className="automation-said">
         {said ? (
@@ -85,9 +93,15 @@ export function RuleDescribe({
             {said.text}
           </p>
         ) : null}
-        {open.map((text) => (
-          <Warning key={text} text={text} />
-        ))}
+        {open.length > 0 ? (
+          <div id={`${id}-open`}>
+            {open.map((text) => (
+              <p key={text} className="at-help">
+                {text}
+              </p>
+            ))}
+          </div>
+        ) : null}
         {left.map((text) => (
           <p key={text}>
             <Icon id="info" size={16} />

@@ -13,11 +13,13 @@ import {
   type RuleDraftUnsettled,
   type RuleRefKind,
 } from "@hum/session";
+import type { DraftRefused } from "./automation-rules-api.ts";
 import {
   type ConditionDraft,
   chooseLabels,
   draftOfRule,
   isDirty,
+  misfits,
   type Named,
   type RuleDraft,
   ruleInput,
@@ -34,7 +36,7 @@ export interface Drafted {
   filled: RuleDraft;
   fields: RuleDraftFields;
   unsettled: readonly RuleDraftUnsettled[];
-  /** Hum no longer takes a decision about it. */
+  /** Hum can't confirm it any more, so only `Reject` ends it. */
   dead: boolean;
   /** What the server said was open, for exactly this rule. */
   refused: { rule: RuleDraft; open: RuleDraftUnsettled[] } | null;
@@ -371,7 +373,13 @@ export function draftNotes(
       const free = blanks.find((row) => !notes.rows[row.key]);
       if (free) notes.rows[free.key] = text;
       else if (blanks.length === 0) add(notes.conditions, text);
-    } else if (draft.notify && kind === "crew") add(notes.crews, text);
+    } else if (
+      draft.notify &&
+      kind === "crew" &&
+      // With no crew to choose from, the page has no list of them.
+      choices.crew.length + draft.notify.crews.length > 0
+    )
+      add(notes.crews, text);
     else if (draft.notify && kind === "person") add(notes.people, text);
     else if (draft.notify && kind === "role") add(notes.roles, text);
     else add(notes.actions, text);
@@ -379,21 +387,154 @@ export function draftNotes(
   return notes;
 }
 
-/** What `Confirm draft` waits for because of the draft, or null. */
-export function draftWaits(
+/** The line under a condition. Only what doesn't fit or is gone is a warning. */
+export function rowLine({
+  misfit,
+  gone,
+  note,
+}: {
+  misfit: boolean;
+  gone: string | null;
+  /** What a draft left open there. */
+  note: string | undefined;
+}): { text: string; warns: boolean } | null {
+  const warning = misfit ? t("web.automationRules.misfit") : gone;
+  if (warning) return { text: warning, warns: true };
+  return note ? { text: note, warns: false } : null;
+}
+
+/**
+ * Each choice the rule still needs, in the words that ask for it. A name the
+ * person cleared isn't one: that is checked when they confirm.
+ */
+export function draftMissing(
   drafted: Drafted,
   draft: RuleDraft,
   choices: AutomationRuleChoices,
-): string | null {
-  const [first] = openInDraft(drafted, draft);
-  return first ? wordsFor(first, drafted, choices).ask : null;
+): string[] {
+  const open = drafted.dead ? [] : openInDraft(drafted, draft);
+  const { rows } = draftNotes(drafted, draft, choices);
+  const { name: _, ...problems } = ruleProblems(draft);
+  const asked = (key: string) =>
+    key in rows || open.some(({ field }) => field === key);
+  return [
+    ...new Set([
+      ...open.map((item) => wordsFor(item, drafted, choices).ask),
+      ...Object.entries(problems).flatMap(([key, ask]) =>
+        asked(key) ? [] : [ask],
+      ),
+      ...(misfits(draft).length ? [t("web.automationRules.misfitFoot")] : []),
+    ]),
+  ];
 }
 
-/** Whether a preview would count too much: part of what was asked isn't in it. */
-export const previewHeld = (drafted: Drafted, draft: RuleDraft): boolean =>
-  openInDraft(drafted, draft).some(
-    ({ field }) => field === "request" || field === "conditions",
-  );
+export interface DraftPreview {
+  kind: "answer" | "missing" | "typing" | "offline" | "failed" | "working";
+  /** In the answer's place, or null when the answer itself is shown. */
+  answer: string | null;
+  lines: string[];
+}
+
+/** What the preview says beside a draft: its own answer, or why there is none. */
+export function draftPreview({
+  missing,
+  typing,
+  online,
+  failed,
+  current,
+}: {
+  missing: readonly string[];
+  /** Words are being typed; the preview waits until the field is left. */
+  typing: boolean;
+  online: boolean;
+  /** Hum couldn't work it out for the rule on screen. */
+  failed: boolean;
+  /** There is an answer for exactly the rule on screen, young enough to use. */
+  current: boolean;
+}): DraftPreview {
+  const waits = t("web.automationRules.preview.waits");
+  if (missing.length)
+    return {
+      kind: "missing",
+      answer: t("web.ruleDraft.preview.missing"),
+      lines: [...missing],
+    };
+  if (typing)
+    return {
+      kind: "typing",
+      answer: waits,
+      lines: [t("web.ruleDraft.preview.typing")],
+    };
+  if (current) return { kind: "answer", answer: null, lines: [] };
+  const offline = t("web.automationRules.preview.offline");
+  if (failed)
+    return {
+      kind: "failed",
+      answer: t("web.automationRules.preview.failed"),
+      lines: online ? [] : [offline],
+    };
+  return online
+    ? {
+        kind: "working",
+        answer: waits,
+        lines: [t("web.automationRules.preview.working")],
+      }
+    : { kind: "offline", answer: waits, lines: [offline] };
+}
+
+/** Which of `Draft it`, `Reject` and `Confirm draft` do something when pressed. */
+export function draftButtons({
+  drafted,
+  words,
+  online,
+  busy,
+  drafting,
+  preview,
+}: {
+  drafted: Drafted | null;
+  words: string;
+  online: boolean;
+  /** Something is being saved or decided. */
+  busy: boolean;
+  drafting: boolean;
+  /** Null without a draft. */
+  preview: DraftPreview | null;
+}): { draft: boolean; reject: boolean; confirm: boolean } {
+  const free = online && !busy && !drafting;
+  return {
+    draft: free && !drafted && !!words.trim() && wordsProblem(words) === null,
+    reject: free && drafted !== null,
+    confirm:
+      free && drafted !== null && !drafted.dead && preview?.kind === "answer",
+  };
+}
+
+/**
+ * What a `Reject` Hum didn't take means. `rules` is the list as read since, or
+ * null when it couldn't be: only the list says whether an earlier Confirm made
+ * the rule. With nothing left to decide the draft ends, or nobody could.
+ */
+export function afterReject(
+  failure: DraftRefused,
+  { id }: Drafted,
+  rules: readonly AutomationRule[] | null,
+):
+  | { kind: "ended" }
+  | { kind: "made"; rule: AutomationRule }
+  | { kind: "kept"; why: string } {
+  switch (failure.error) {
+    case "draft_decided":
+    case "draft_not_found": {
+      if (!rules) return { kind: "kept", why: t("web.ruleDraft.rejectUnread") };
+      const rule = rules.find((r) => r.id === id);
+      return rule ? { kind: "made", rule } : { kind: "ended" };
+    }
+    case "no_connection":
+      return { kind: "kept", why: t("web.ruleDraft.rejectUnsent") };
+    default:
+      return { kind: "kept", why: t("web.ruleDraft.rejectFailed") };
+  }
+}
 
 /** What to say when no draft came. The words stay in the box. */
 export function replyText(
@@ -430,10 +571,8 @@ export function replyText(
 }
 
 /** Whether a new draft would take the place of something the person entered. */
-export const replacesTyped = (
-  drafted: Drafted | null,
-  draft: RuleDraft,
-): boolean => isDirty(draft, drafted?.filled ?? draftOfRule(null));
+export const replacesTyped = (draft: RuleDraft): boolean =>
+  isDirty(draft, draftOfRule(null));
 
 export const confirmBody = (
   { proof, id }: Drafted,

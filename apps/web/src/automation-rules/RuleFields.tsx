@@ -16,7 +16,11 @@ import type { ReactNode } from "react";
 import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
-import type { DraftMarks, DraftNotes } from "../automation-rule-draft-model.ts";
+import {
+  type DraftMarks,
+  type DraftNotes,
+  rowLine,
+} from "../automation-rule-draft-model.ts";
 import {
   type ConditionDraft,
   chooseLabels,
@@ -42,7 +46,20 @@ export function Warning({ id, text }: { id?: string; text: string }) {
   );
 }
 
-export const describedBy = (...ids: (string | null | undefined)[]) =>
+/** What a draft left open: a choice to make, not a problem. */
+export function Hint({ id, texts }: { id: string; texts: readonly string[] }) {
+  return texts.length ? (
+    <div id={id}>
+      {texts.map((text) => (
+        <p key={text} className="at-help">
+          {text}
+        </p>
+      ))}
+    </div>
+  ) : null;
+}
+
+export const describedBy = (...ids: (string | false | null | undefined)[]) =>
   ids.filter(Boolean).join(" ") || undefined;
 
 /** After the label of a field Hum filled in, until the person changes it. */
@@ -118,11 +135,12 @@ export function ConditionRow({
 }) {
   const { kind, value } = row;
   const thing = thingKind(kind);
-  const warning = misfit
-    ? t("web.automationRules.misfit")
-    : thing && isGone(choices, thing, value)
-      ? goneText(thing, row.name)
-      : (note ?? null);
+  const line = rowLine({
+    misfit,
+    gone:
+      thing && isGone(choices, thing, value) ? goneText(thing, row.name) : null,
+    note,
+  });
   const byHum = (label: string) =>
     drafted ? t("web.ruleDraft.fieldByHum", { field: label }) : label;
   return (
@@ -140,7 +158,7 @@ export function ConditionRow({
               {...control}
               aria-describedby={describedBy(
                 control["aria-describedby"],
-                warning && `${id}-warning`,
+                line && `${id}-line`,
               )}
               value={kind}
               disabled={disabled}
@@ -169,7 +187,7 @@ export function ConditionRow({
             label={byHum(conditionLabels[kind])}
             choices={choices}
             problem={problem}
-            open={warning && warning === note ? `${id}-warning` : null}
+            open={line && !line.warns ? `${id}-line` : null}
             note={note}
             disabled={disabled}
             onChange={onChange}
@@ -188,20 +206,16 @@ export function ConditionRow({
           onClick={onRemove}
         />
       </div>
-      {warning ? <Warning id={`${id}-warning`} text={warning} /> : null}
+      {line?.warns ? (
+        <Warning id={`${id}-line`} text={line.text} />
+      ) : line ? (
+        <Hint id={`${id}-line`} texts={[line.text]} />
+      ) : null}
     </div>
   );
 }
 
-const openHint = (notes: readonly string[]): ReactNode =>
-  notes.length
-    ? notes.map((text) => (
-        <span key={text} className="automation-warning">
-          <Icon id="alert" size={14} />
-          {text}
-        </span>
-      ))
-    : undefined;
+const openHint = (notes: readonly string[]) => notes.join(" ") || undefined;
 
 function ConditionValue({
   row,
@@ -428,9 +442,6 @@ export function TellPeople({
       {goneCrews.map(({ id, name }) => (
         <Warning key={id} text={goneText("crew", name)} />
       ))}
-      {crewsOffered.length === 0
-        ? notes.crews.map((text) => <Warning key={text} text={text} />)
-        : null}
       <RecordPicker
         label={markedLabel(t("web.automationRules.people"), drafted.people)}
         hint={openHint(notes.people)}
