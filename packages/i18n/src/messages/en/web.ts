@@ -9977,10 +9977,6 @@ export const web = {
     one: "{n} agent proposal waiting",
     other: "{n} agent proposals waiting",
   },
-  "web.import.undo.made.asset_move": {
-    one: "{n} asset that has moved since",
-    other: "{n} assets that have moved since",
-  },
   "web.import.undo.more": {
     one: "And {n} more",
     other: "And {n} more",

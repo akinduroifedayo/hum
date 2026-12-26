@@ -116,7 +116,11 @@ const ON_ASSET = {
   name: "a.name",
 } as const;
 
-/** Every link to an asset or location that a later record can hold. */
+/**
+ * Every link to an asset or location that a later record can hold. An asset's
+ * move history isn't one: it still names a removed place, as `asset_event`
+ * rows never change and the place keeps its row.
+ */
 // i18n-ignore: SQL
 const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
   asset: [
@@ -233,22 +237,10 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       where: "x.status = 'waiting'",
     },
   ],
-  // The history of an asset that has moved on since.
-  asset_move: [
-    {
-      from: "asset_event x JOIN asset a ON a.id = x.asset_id",
-      links: `x.cause_asset_id, x.from_location_id, x.from_parent_id,
-        x.to_location_id, x.to_parent_id`,
-      id: "a.id",
-      code: "a.code",
-      name: "a.name",
-      where: "a.deleted_at IS NULL AND a.id::text <> ALL ($2::text[])",
-    },
-  ],
 };
 
 /** Rows never taken away, so they have no `deleted_at`. */
-const ADD_ONLY: readonly ImportDependentKind[] = ["comment", "asset_move"];
+const ADD_ONLY: readonly ImportDependentKind[] = ["comment"];
 
 const DEPENDENTS_SQL = importDependentKinds
   .flatMap((kind) =>
@@ -288,11 +280,8 @@ async function dependentsOn(
     key: string | null;
     link: string;
   }>(`${DEPENDENTS_SQL} ORDER BY seq, id`, [siteId, ids]);
-  const still = new Set(rows.flatMap((r) => (r.kind === "asset" ? r.id : [])));
   return importDependentKinds.flatMap((kind) => {
-    const found = rows.filter(
-      (r) => r.kind === kind && !(kind === "asset_move" && still.has(r.id)),
-    );
+    const found = rows.filter((r) => r.kind === kind);
     if (found.length === 0) return [];
     const records = new Map(
       found.map(({ id, code, name, key }) => [

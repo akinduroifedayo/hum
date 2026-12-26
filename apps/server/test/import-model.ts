@@ -145,11 +145,12 @@ export class ImportModel {
     by: Editor,
     details: Partial<Details>,
     attributes = this.get(id).attributes,
+    links = this.get(id).links,
   ) {
     const current = this.get(id);
     const at = ++this.clock;
     const entry = writeDetails(current, { ...current.details, ...details }, at);
-    this.records.set(id, { ...entry, attributes, edit: { by, at } });
+    this.records.set(id, { ...entry, attributes, links, edit: { by, at } });
     this.events.push({ id, by });
   }
 
