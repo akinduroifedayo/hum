@@ -435,60 +435,72 @@ describe("source IDs (#1482)", () => {
     });
   });
 
-  it("plans parts of a file with no identifying column, but no stock that nothing could match again", () => {
-    const file = source([
-      { ...GOOD, Quantity: "" },
-      { ...GOOD, Quantity: "" },
-      GOOD,
-    ]);
+  it("plans every row of a file with no identifying column as its own part, stock included", () => {
+    const file = source([{ ...GOOD, Quantity: "" }, GOOD, GOOD]);
     file.mapping = { ...MAPPING, identify: null };
     const plan = planPartImport([file], ONE_BIN, UNDECIDED);
-    assert.deepEqual(plan.outcomes.map(why), [
-      "new",
-      "new",
-      { code: "stock_needs_source_id" },
-    ]);
+    assert.deepEqual(plan.outcomes.map(why), ["new", "new", "new"]);
+    const stock = { ...MAIN, quantity: 8, unit_cost: 2.5 };
     assert.deepEqual(
       plan.records.map((r) => [r.source_id, r.stock]),
       [
         [null, null],
-        [null, null],
+        [null, stock],
+        [null, stock],
       ],
     );
   });
 
-  it("never plans an ID the site already uses as a new part, whatever else the row says", () => {
+  it("trusts only an earlier import to say which part an ID means, and never plans a used ID as new", () => {
+    const use = (
+      source_id: string,
+      part_id: string,
+      origin: "import" | "opening",
+    ) => ({ source_id, part_id, origin });
     const site: PartSite = {
       ...ONE_BIN,
       taken: [
-        { source_id: "P1", part_id: "part-1" },
-        { source_id: "P1", part_id: "part-1" },
-        { source_id: "P3", part_id: "part-3" },
-        { source_id: "P3", part_id: "part-4" },
+        use("IMPORTED", "part-1", "import"),
+        use("BOOKED", "part-2", "opening"),
+        use("BOTH", "part-3", "opening"),
+        use("BOTH", "part-3", "import"),
+        use("APART", "part-4", "import"),
+        use("APART", "part-5", "opening"),
+        use("TWICE", "part-6", "import"),
+        use("TWICE", "part-7", "import"),
       ],
     };
+    const used = { ...GOOD, Cost: "", Bin: "" };
     const plan = planRows(
       [
-        { ...GOOD, Cost: "", Bin: "" },
-        { ...GOOD, ID: "P2" },
-        { ...GOOD, ID: "P3" },
+        ...["IMPORTED", "BOOKED", "BOTH", "APART", "TWICE"].map((ID) => ({
+          ...used,
+          ID,
+        })),
+        { ...GOOD, ID: "FREE" },
       ],
       site,
     );
-    assert.deepEqual(plan.outcomes[0], {
-      rows: [2],
-      source_id: "P1",
-      name: "Coil seal",
-      result: "already_here",
-      part_id: "part-1",
-    });
-    assert.deepEqual(plan.outcomes.slice(1).map(why), [
-      "new",
-      { code: "source_id_ambiguous", part_ids: ["part-3", "part-4"] },
-    ]);
+    assert.deepEqual(
+      plan.outcomes.map((o) =>
+        o.result === "already_here" ? [o.result, o.part_id] : why(o),
+      ),
+      [
+        ["already_here", "part-1"],
+        { code: "source_id_booked", part_id: "part-2" },
+        ["already_here", "part-3"],
+        { code: "source_id_ambiguous", part_ids: ["part-4", "part-5"] },
+        { code: "source_id_ambiguous", part_ids: ["part-6", "part-7"] },
+        "new",
+      ],
+    );
     assert.deepEqual(
       plan.records.map((r) => r.source_id),
-      ["P2"],
+      ["FREE"],
+    );
+    assert.deepEqual(
+      plan.places.flatMap((g) => g.outcomes),
+      [5],
     );
   });
 
@@ -504,7 +516,10 @@ describe("source IDs (#1482)", () => {
     ];
     const plan = planRows(
       rows,
-      { ...ONE_BIN, taken: [{ source_id: "P4", part_id: "part-4" }] },
+      {
+        ...ONE_BIN,
+        taken: [{ source_id: "P4", part_id: "part-4", origin: "import" }],
+      },
       decide("leave_out", null, { storeroom: "Old shed", bin: "A-01" }),
     );
     assert.deepEqual(

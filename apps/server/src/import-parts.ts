@@ -43,8 +43,15 @@ export interface SiteBin {
 export interface PartSite {
   /** Live bins in live storerooms. */
   bins: readonly SiteBin[];
-  /** Source IDs an earlier import or a live opening entry already uses here. */
-  taken: readonly { source_id: string; part_id: string }[];
+  /**
+   * Source IDs already in use here. Only an earlier import says which part an
+   * ID means: an opening entry could be booked under any reference.
+   */
+  taken: readonly {
+    source_id: string;
+    part_id: string;
+    origin: "import" | "opening";
+  }[];
 }
 
 /** A storeroom and bin as the file writes them, blanks included. */
@@ -107,12 +114,12 @@ export type PartReason =
       }
     >
   | { code: "source_id_ambiguous"; part_ids: string[] }
+  /** Only an opening entry uses the ID, for this part, which may not be the one the file means. */
+  | { code: "source_id_booked"; part_id: string }
   | { code: "too_long"; field: PartField | "source_id" }
   | { code: "invalid_quantity" | "invalid_cost"; value: string }
   | { code: "missing_cost" }
-  | { code: "balance_out_of_range" }
-  /** Opening stock books once under its source ID, so it can't come in without one. */
-  | { code: "stock_needs_source_id" };
+  | { code: "balance_out_of_range" };
 
 /** One part of the files and what an import does with it. */
 export type PartOutcome = {
@@ -125,7 +132,7 @@ export type PartOutcome = {
   | { result: "new" }
   | { result: "undecided"; needs: PartNeed[] }
   | { result: "left_out" }
-  /** Its ID already names this part, which an import of new parts leaves alone. */
+  /** An earlier import made this part under its ID, so an import of new parts leaves it alone. */
   | { result: "already_here"; part_id: string }
   | { result: "error"; reason: PartReason }
 );
@@ -135,19 +142,18 @@ export interface OpeningStock extends Place {
   unit_cost: number;
 }
 
-/** A part to create. One with opening stock always has an ID to book it under. */
-export type PlannedPart = {
+/** A part to create. */
+export interface PlannedPart {
   /** Its place in the plan's outcomes. */
   outcome: number;
+  source_id: string | null;
   name: string;
   description: string | null;
   manufacturer: string | null;
   manufacturer_part_number: string | null;
   stock_unit: string;
-} & (
-  | { source_id: string | null; stock: null }
-  | { source_id: string; stock: OpeningStock }
-);
+  stock: OpeningStock | null;
+}
 
 export interface PartPlan {
   outcomes: PartOutcome[];
@@ -298,9 +304,13 @@ export function planPartImport(
   site: PartSite,
   decisions: PartDecisions,
 ): PartPlan {
-  const taken = new Map<string, Set<string>>();
-  for (const { source_id, part_id } of site.taken)
-    taken.set(source_id, (taken.get(source_id) ?? new Set()).add(part_id));
+  const taken = new Map<string, { parts: Set<string>; imported: boolean }>();
+  for (const { source_id, part_id, origin } of site.taken) {
+    const use = taken.get(source_id) ?? { parts: new Set(), imported: false };
+    use.parts.add(part_id);
+    use.imported ||= origin === "import";
+    taken.set(source_id, use);
+  }
   const chosenUnit = decisions.stock_unit?.trim();
   const unitChoice =
     chosenUnit && chosenUnit.length <= MAX_LENGTH.stock_unit
@@ -327,15 +337,18 @@ export function planPartImport(
     const failed = (reason: PartReason) =>
       ({ result: "error", reason }) as const;
     if (record.problem) return failed(record.problem);
-    const [part_id, ...others] =
-      source_id === null ? [] : (taken.get(source_id) ?? []);
-    if (part_id !== undefined)
-      return others.length
-        ? failed({
-            code: "source_id_ambiguous",
-            part_ids: [part_id, ...others],
-          })
-        : ({ result: "already_here", part_id } as const);
+    const use = source_id === null ? undefined : taken.get(source_id);
+    const [part_id, ...others] = use?.parts ?? [];
+    if (part_id !== undefined) {
+      if (others.length)
+        return failed({
+          code: "source_id_ambiguous",
+          part_ids: [part_id, ...others],
+        });
+      return use?.imported
+        ? ({ result: "already_here", part_id } as const)
+        : failed({ code: "source_id_booked", part_id });
+    }
 
     const place =
       values.quantity !== undefined && parseOpeningQuantity(values.quantity).ok
@@ -346,8 +359,6 @@ export function planPartImport(
     if (problem) return failed(problem);
     const stock = readStock(values);
     if ("reason" in stock) return failed(stock.reason);
-    if (stock.amount && source_id === null)
-      return failed({ code: "stock_needs_source_id" });
 
     const needs: PartNeed[] = [];
     if (place?.state === "undecided")
@@ -363,19 +374,16 @@ export function planPartImport(
 
     const details = {
       outcome,
+      source_id,
       name: values.name ?? "",
       description: values.description ?? null,
       manufacturer: values.manufacturer ?? null,
       manufacturer_part_number: values.manufacturer_part_number ?? null,
       stock_unit,
     };
-    if (!stock.amount) records.push({ ...details, source_id, stock: null });
-    else if (source_id !== null && place?.state === "placed")
-      records.push({
-        ...details,
-        source_id,
-        stock: { ...place.place, ...stock.amount },
-      });
+    if (!stock.amount) records.push({ ...details, stock: null });
+    else if (place?.state === "placed")
+      records.push({ ...details, stock: { ...place.place, ...stock.amount } });
     else throw new Error("opening stock planned without a place");
     return { result: "new" } as const;
   }
