@@ -24,6 +24,9 @@ export interface FirstWeekState {
   asked: number;
 }
 
+/** What one press makes of the list. */
+type Press = (list: FirstWeek) => FirstWeek;
+
 /** What Home at `site` draws. Null leaves no gap. */
 export function firstWeekPanel(
   { list, failed, expected, staying }: FirstWeekState,
@@ -82,7 +85,9 @@ export function createFirstWeekStore({
   };
   /** The server said this person has no list. */
   let none = false;
-  let saving = 0;
+  /** The list as Hum last had it. `state.list` adds the presses still on their way. */
+  let known: FirstWeek | null = null;
+  let presses: Press[] = [];
   let readAgain = false;
   let writes: Promise<unknown> = Promise.resolve();
 
@@ -107,7 +112,9 @@ export function createFirstWeekStore({
     }
   }
 
-  function setList(list: FirstWeek) {
+  function draw() {
+    if (!known) return;
+    const list = presses.reduce((now, press) => press(now), known);
     const { done, skipped } = firstWeekProgress(list.steps);
     set({
       list,
@@ -117,7 +124,7 @@ export function createFirstWeekStore({
   }
 
   async function read(from: Pick<FirstWeekApi, "read">) {
-    if (state.reading || saving > 0) {
+    if (state.reading || presses.length > 0) {
       readAgain = true;
       return;
     }
@@ -125,15 +132,16 @@ export function createFirstWeekStore({
     set({ reading: true });
     const answer = await from.read();
     // Something was pressed meanwhile, so this may be from before it.
-    if (readAgain || saving > 0) {
+    if (readAgain || presses.length > 0) {
       set({ reading: false });
-      if (saving === 0) await read(from);
+      if (presses.length === 0) await read(from);
       return;
     }
     if (answer.ok) {
       none = false;
       set({ reading: false, failed: false, readAt: now() });
-      setList(answer.value);
+      known = answer.value;
+      draw();
       return;
     }
     const { error } = answer.error;
@@ -142,6 +150,7 @@ export function createFirstWeekStore({
       return;
     }
     none = error === "not_found";
+    known = null;
     set({
       reading: false,
       failed: false,
@@ -152,42 +161,39 @@ export function createFirstWeekStore({
     remember();
   }
 
-  /** One at a time and in order, so the last press is the one Hum keeps. */
+  /**
+   * One at a time and in order, so the last press is the one Hum keeps. Each
+   * is for the Hum whose list the person pressed on, whatever is read since.
+   */
   async function save(
-    write: () => Promise<{ ok: boolean }>,
-    undo?: () => void,
+    press: Press,
+    write: (install: string) => ReturnType<FirstWeekApi["setHidden"]>,
   ): Promise<boolean> {
-    saving += 1;
+    if (!known) return false;
+    const { install } = known;
+    presses.push(press);
     if (state.reading) readAgain = true;
-    const turn = writes.then(write);
+    draw();
+    const turn = writes.then(() => write(install));
     writes = turn;
-    const { ok } = await turn;
-    saving -= 1;
-    if (!ok) undo?.();
-    if (saving === 0 && readAgain) void read(api);
-    return ok;
+    const answer = await turn;
+    presses = presses.filter((each) => each !== press);
+    if (answer.ok) known = known && press(known);
+    // Another Hum's list needs a new look at it, never the same press again.
+    else if (answer.error.error === "install_changed") readAgain = true;
+    draw();
+    if (presses.length === 0 && readAgain) void read(api);
+    return answer.ok;
   }
 
-  function change(edit: (list: FirstWeek) => FirstWeek) {
-    if (state.list) setList(edit(state.list));
-  }
-  const setSkipped = (step: FirstWeekStep, skipped: boolean) =>
-    change((list) => ({
-      ...list,
-      steps: list.steps.map((each) =>
-        each.step === step && each.known ? { ...each, skipped } : each,
-      ) as FirstWeek["steps"],
-    }));
-  const hide = (hidden: boolean) => change((list) => ({ ...list, hidden }));
   const finished = () =>
     state.list !== null && firstWeekProgress(state.list.steps).finished;
 
   function setHidden(hidden: boolean): Promise<boolean> {
     if (hidden) set({ staying: false });
-    hide(hidden);
     return save(
-      () => api.setHidden(hidden),
-      () => hide(!hidden),
+      (list) => ({ ...list, hidden }),
+      (install) => api.setHidden(install, hidden),
     );
   }
 
@@ -213,10 +219,14 @@ export function createFirstWeekStore({
         void read(api);
     },
     skip(step: FirstWeekStep, skipped: boolean): Promise<boolean> {
-      setSkipped(step, skipped);
       return save(
-        () => api.skip(step, skipped),
-        () => setSkipped(step, !skipped),
+        (list) => ({
+          ...list,
+          steps: list.steps.map((each) =>
+            each.step === step && each.known ? { ...each, skipped } : each,
+          ) as FirstWeek["steps"],
+        }),
+        (install) => api.skip(install, step, skipped),
       );
     },
     setHidden,
@@ -232,12 +242,9 @@ export function createFirstWeekStore({
       if (!list || !finished()) return;
       if (!state.staying) set({ staying: true });
       if (list.completion_seen) return;
-      const seen = (completion_seen: boolean) =>
-        change((now) => ({ ...now, completion_seen }));
-      seen(true);
       void save(
-        () => api.completionSeen(),
-        () => seen(false),
+        (now) => ({ ...now, completion_seen: true }),
+        api.completionSeen,
       );
     },
     leftHome() {
@@ -248,7 +255,10 @@ export function createFirstWeekStore({
       const { list } = state;
       const step = list?.steps.find((each) => each.step === "report");
       if (none || list?.site_id !== site || !step?.known || step.done) return;
-      void save(() => api.reportOpened(site, report));
+      void save(
+        (now) => now,
+        (install) => api.reportOpened(install, site, report),
+      );
     },
   };
 }
