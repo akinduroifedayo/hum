@@ -554,7 +554,7 @@ describe("a write whose transaction ID restored rows already carry (#1487)", () 
       });
       const { rows } = await h.pool.query(
         `SELECT caused_by_rule AS by, changes -> 0 -> 'fields' -> 'name' AS name
-         FROM hum_event WHERE record_id = $1 AND id <> ALL ($2) 
+         FROM hum_event WHERE record_id = $1 AND id <> ALL ($2)
          ORDER BY changes -> 0 -> 'audit_entry_id'`,
         [pump.id, old.map((event) => event.id)],
       );
