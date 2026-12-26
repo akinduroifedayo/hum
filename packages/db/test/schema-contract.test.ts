@@ -194,6 +194,7 @@ describe("schema contract", () => {
         "vendor",
         "work_order",
         "work_order_approval",
+        "work_order_approval_decision",
         "work_order_bin_count_assignment",
         "work_order_checkpoint",
         "work_order_closeout",

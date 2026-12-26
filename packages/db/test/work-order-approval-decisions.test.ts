@@ -1,0 +1,252 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import pg from "pg";
+import {
+  type ActorTx,
+  createRecord,
+  type Organisation,
+  type RecordFields,
+  readAuditTrail,
+  type Site,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "../src/records.ts";
+import { freshDatabase } from "../src/testing.ts";
+
+// What the database holds to, whoever writes (#1488, Approval rules 8, 12 and
+// 13): one decision for each approval, by a person, kept as it was made.
+
+const SETUP = "system:test-setup";
+const refusedWith = (code: string) => (err: unknown) =>
+  err instanceof pg.DatabaseError && err.message === code;
+
+describe("work order approval decisions in the database (#1488)", () => {
+  let pool: pg.Pool;
+  let close = async () => {};
+  let site = "";
+  let line = "";
+  let rule = "";
+  const people = { approver: "", backup: "", other: "", agent: "" };
+
+  before(async () => {
+    ({ pool, close } = await freshDatabase());
+    await withActor(pool, SETUP, async (tx) => {
+      const org = await createRecord<Organisation>(tx, "organisation", {
+        name: "Example Foods",
+      });
+      site = (
+        await createRecord<Site>(tx, "site", {
+          organisation_id: org.id,
+          name: "Example Mill",
+          code: "EXM",
+          time_zone: "UTC",
+          currency: "USD",
+        })
+      ).id;
+      line = (
+        await createRecord<RecordFields>(tx, "location", {
+          site_id: site,
+          name: "Example Line",
+        })
+      ).id;
+      for (const who of Object.keys(people) as (keyof typeof people)[])
+        people[who] = (
+          await createRecord<RecordFields>(tx, "person", {
+            organisation_id: org.id,
+            name: `Sample ${who}`,
+          })
+        ).id;
+      await createRecord(tx, "agent", {
+        id: people.agent,
+        organisation_id: org.id,
+      });
+      rule = (
+        await createRecord<RecordFields>(tx, "approval_rule", {
+          site_id: site,
+          position: 1,
+          name: "Big jobs",
+          approver_person_id: people.approver,
+          backup_person_id: people.backup,
+        })
+      ).id;
+    });
+  });
+  after(() => close());
+
+  const as = <T>(who: string, fn: (tx: ActorTx) => Promise<T>) =>
+    withActor(pool, who, fn);
+
+  /** A waiting approval on a new work order. */
+  const asked = () =>
+    as(SETUP, async (tx) => {
+      const order = await createRecord<RecordFields>(tx, "work_order", {
+        site_id: site,
+        location_id: line,
+        title: "Replace press seal",
+        work_type: "corrective",
+        urgency: "normal",
+        priority: 3,
+        target_from: new Date("2026-12-03T06:00:00Z"),
+        finish_by: new Date("2026-12-04T06:00:00Z"),
+        estimated_cost: 4850,
+      });
+      const approval = await createRecord<RecordFields>(
+        tx,
+        "work_order_approval",
+        {
+          site_id: site,
+          work_order_id: order.id,
+          rule_id: rule,
+          rule_name: "Big jobs",
+          approver_person_id: people.approver,
+          backup_person_id: people.backup,
+          forbid_own_request: false,
+        },
+      );
+      return approval.id;
+    });
+  const decide = (tx: ActorTx, approval: string, over: object = {}) =>
+    createRecord<RecordFields>(tx, "work_order_approval_decision", {
+      approval_id: approval,
+      decision: "approved",
+      decided_as: "approver",
+      own_request: false,
+      ...over,
+    });
+  const change = (approval: string, changes: Record<string, unknown>) =>
+    as(people.other, (tx) =>
+      updateRecord(tx, "work_order_approval", approval, changes),
+    );
+  const stateOf = async (approval: string) =>
+    (
+      await pool.query<{ state: string }>(
+        "SELECT state FROM work_order_approval WHERE id = $1",
+        [approval],
+      )
+    ).rows[0]?.state;
+
+  it("moves the approval and audits who, when, the rule and the cost", async () => {
+    const approval = await asked();
+    const made = await as(people.approver, async (tx) => {
+      await setAuditContext(tx, { role: { role: "Manager", company: false } });
+      return decide(tx, approval, { estimated_cost: 1, rule_name: "Forged" });
+    });
+    assert.equal(await stateOf(approval), "approved");
+    const [entry, ...more] = await readAuditTrail(
+      pool,
+      "work_order_approval_decision",
+      made.id,
+    );
+    assert.equal(more.length, 0);
+    assert.equal(entry?.created_by, people.approver);
+    assert.equal(entry?.actor_name, "Sample approver");
+    assert.equal(entry?.actor_role, "Manager");
+    assert.equal(entry?.source, "person");
+    assert.deepEqual(entry?.created_at, made.created_at);
+    assert.equal(entry?.after_value.rule_id, rule);
+    assert.equal(entry?.after_value.rule_name, "Big jobs");
+    assert.equal(entry?.after_value.estimated_cost, 4850);
+  });
+
+  it("takes one decision, and never changes it", async () => {
+    const approval = await asked();
+    const made = await as(people.approver, (tx) => decide(tx, approval));
+    await assert.rejects(
+      as(people.backup, (tx) =>
+        decide(tx, approval, { decision: "rejected", reason: "Too dear" }),
+      ),
+      refusedWith("work_order_approval_over"),
+    );
+    await assert.rejects(
+      pool.query(
+        "UPDATE work_order_approval_decision SET decision = 'rejected' WHERE id = $1",
+        [made.id],
+      ),
+      /add-only/,
+    );
+    for (const changes of [
+      { state: "waiting" },
+      { state: "ended", end_cause: "rule_off" },
+      { approver_person_id: people.other },
+    ])
+      await assert.rejects(
+        change(approval, changes),
+        refusedWith("work_order_approval_over"),
+      );
+  });
+
+  it("refuses Hum, an agent, and anything written as an agent or import", async () => {
+    const approval = await asked();
+    const refused = refusedWith("work_order_approval_needs_person");
+    for (const who of [SETUP, people.agent])
+      await assert.rejects(
+        as(who, (tx) => decide(tx, approval)),
+        refused,
+      );
+    for (const source of ["agent", "import", "sensor_feed"] as const)
+      await assert.rejects(
+        as(people.approver, async (tx) => {
+          await setAuditContext(tx, { source });
+          await decide(tx, approval);
+        }),
+        refused,
+      );
+    await assert.rejects(
+      as(people.agent, (tx) =>
+        updateRecord(tx, "work_order_approval", approval, {
+          approver_person_id: people.other,
+        }),
+      ),
+      refused,
+    );
+    assert.equal(await stateOf(approval), "waiting");
+  });
+
+  it("asks a reason of a rejection only, and a decision of every decided state", async () => {
+    const approval = await asked();
+    for (const over of [
+      { decision: "rejected" },
+      { decision: "rejected", reason: " " },
+      { decision: "approved", reason: "Fine" },
+    ])
+      await assert.rejects(
+        as(people.approver, (tx) => decide(tx, approval, over)),
+        /violates check constraint/,
+      );
+    for (const state of ["approved", "rejected"])
+      await assert.rejects(
+        change(approval, { state }),
+        refusedWith("work_order_approval_undecided"),
+      );
+  });
+
+  it("reassigns to a person who isn't the backup, and changes nothing else it asked", async () => {
+    const approval = await asked();
+    await change(approval, { approver_person_id: people.other });
+    for (const changes of [
+      { approver_person_id: people.backup },
+      { approver_person_id: null, approver_role: "Manager" },
+      { backup_person_id: people.approver },
+      { forbid_own_request: true },
+      { rule_name: "Other" },
+    ])
+      await assert.rejects(
+        change(approval, changes),
+        refusedWith("work_order_approval_fixed"),
+      );
+  });
+
+  it("lets a rejected approval end, and keeps its decision", async () => {
+    const approval = await asked();
+    const made = await as(people.approver, (tx) =>
+      decide(tx, approval, { decision: "rejected", reason: "Too dear" }),
+    );
+    await change(approval, { state: "ended", end_cause: "cancelled" });
+    const { rows } = await pool.query(
+      "SELECT decision, reason FROM work_order_approval_decision WHERE id = $1",
+      [made.id],
+    );
+    assert.deepEqual(rows, [{ decision: "rejected", reason: "Too dear" }]);
+  });
+});
