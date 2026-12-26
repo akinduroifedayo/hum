@@ -8,6 +8,7 @@ import {
   ZipReader,
   ZipWriter,
 } from "@zip.js/zip.js";
+import { PDFDocument } from "pdf-lib";
 import { writePackage } from "../src/full-export-build.ts";
 import {
   bindAttachments,
@@ -15,6 +16,7 @@ import {
 } from "../src/import-attachment-bind.ts";
 import {
   attachmentScratch,
+  inspectSelection,
   previewAttachments,
   sealedFile,
   uploadAttachment,
@@ -73,8 +75,28 @@ test("only the importing Admin at this site may stage and cancel a file", async 
     ids: [id],
     rows: [{ row: "0", names: ["photo.jpg"] }],
   });
+  assert.equal(JSON.stringify(zip.plan).includes(id), false);
   assert.equal(zip.plan.matched[0]?.file.description.mime, "image/jpeg");
   assert.equal(zip.plan.extra[0]?.description.mime, "application/octet-stream");
+  // Both contenders inspected the upload before either reserved it.
+  await withActor(h.appPool, h.admin, async (tx) => {
+    const contender = () =>
+      inspectSelection(
+        h.appPool,
+        h.admin,
+        site,
+        { ids: [id], rows: [] },
+        { client: tx.client, batch: randomUUID() },
+      );
+    const left = await contender();
+    const right = await contender();
+    const results = await Promise.allSettled([left.claim(), right.claim()]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(
+      results.find((r) => r.status === "rejected")?.reason.status,
+      409,
+    );
+  });
   assert.equal((await send(site, admin, "/cancel")).status, 200);
   let started = () => {};
   const waiting = new Promise<void>((resolve) => {
@@ -96,6 +118,27 @@ test("only the importing Admin at this site may stage and cancel a file", async 
   assert.equal((await send(site, admin)).status, 409);
   assert.equal((await send(site, admin, "/cancel")).status, 200);
   await stopped;
+  const timers = t.mock.method(globalThis, "setTimeout");
+  assert.equal((await send(site, admin)).status, 201);
+  const timer = timers.mock.calls.find((call) => call.arguments[1] === 3600000);
+  timers.mock.restore();
+  assert.ok(timer);
+  assert.equal(timer.result?.hasRef(), false);
+  const { source } = await inspectSelection(h.appPool, h.admin, site, {
+    ids: [id],
+    rows: [],
+  });
+  assert.ok(!("size" in source));
+  const staged = source[0]?.blob;
+  assert.ok(staged && "range" in staged);
+  const expire = timer.arguments[0];
+  assert.equal(typeof expire, "function");
+  expire();
+  await assert.rejects(staged.range(0, 1), { code: "EBADF" });
+  await assert.rejects(
+    previewAttachments(h.appPool, h.admin, site, { ids: [id], rows: [] }),
+    { status: 404 },
+  );
   assert.equal((await send(site, second)).status, 201);
   await withActor(h.pool, h.admin, (tx) =>
     updateRecord(tx, "person", person, { company_role: null }),
@@ -134,24 +177,66 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
     id: batch,
     digest: (await post("/preview", csv)).digest,
   });
+  const empty = {
+    ids: [],
+    rows: [{ row: "0", names: ["absent.pdf", "https://old.invalid/manual"] }],
+  };
+  const noFiles = await previewAttachments(h.appPool, h.admin, site, empty);
+  assert.deepEqual(noFiles.plan.missing, [{ row: "0", name: "absent.pdf" }]);
+  assert.deepEqual(noFiles.plan.links, [
+    { row: "0", name: "https://old.invalid/manual" },
+  ]);
+  await assert.rejects(
+    withActor(h.appPool, h.admin, async (tx) => {
+      const history = await bindAttachments(
+        h.appPool,
+        tx,
+        site,
+        batch,
+        empty,
+        noFiles.digest,
+      );
+      assert.deepEqual(history.report, noFiles.plan);
+      assert.deepEqual(history.links, []);
+      throw new Error("empty rollback");
+    }),
+    /empty rollback/,
+  );
   const id = randomUUID();
-  const body = Buffer.from("%PDF-1.7");
+  const guide = await PDFDocument.create();
+  guide.addPage().drawText("North Works guide");
+  const body = Buffer.from(await guide.save());
+  // One opaque black pixel, encoded as a PNG.
+  const pixel = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const archive = new ZipWriter(new Uint8ArrayWriter(), {
+    useWebWorkers: false,
+  });
+  await archive.add("folder/guide.pdf", new Uint8ArrayReader(body));
+  await archive.add("pixel.png", new Uint8ArrayReader(pixel));
+  await archive.add("extra.bin", new Uint8ArrayReader(Buffer.from("extra")));
+  const packed = Buffer.from(await archive.close());
   const put = (bytes: Buffer) =>
     h.app.request(`${base}/attachments/${id}`, {
       method: "PUT",
       headers: {
         ...headers,
-        "x-file-name": "guide.pdf",
+        "x-attachment-kind": "zip",
         "content-type": "application/octet-stream",
       },
       body: bytes,
     });
-  assert.equal((await put(body)).status, 201);
+  assert.equal((await put(packed)).status, 201);
   assert.equal((await put(Buffer.from("changed"))).status, 409);
   const selection = {
     ids: [id],
     rows: [
-      { row: "0", names: ["guide.pdf", "missing.pdf", "https://old.invalid"] },
+      {
+        row: "0",
+        names: ["pixel.png", "guide.pdf", "missing.pdf", "https://old.invalid"],
+      },
       { row: "1", names: ["guide.pdf"] },
     ],
   };
@@ -161,7 +246,14 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
     site,
     selection,
   );
-  assert.equal(plan.matched.length, 2);
+  assert.deepEqual(
+    plan.matched.map((m) => m.file.description),
+    [
+      { kind: "document", mime: "image/png" },
+      { kind: "document", mime: "application/pdf" },
+      { kind: "document", mime: "application/pdf" },
+    ],
+  );
   assert.equal(plan.missing.length, 1);
   assert.equal(plan.links.length, 1);
   const bind = (confirmed = digest) =>
@@ -191,16 +283,28 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
     /rollback/,
   );
   assert.equal((await h.pool.query("SELECT FROM document")).rowCount, 0);
+  assert.deepEqual(
+    await previewAttachments(h.appPool, h.admin, site, selection),
+    { digest, plan },
+  );
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      inspectSelection(h.appPool, h.admin, site, selection, {
+        client: tx.client,
+        batch: randomUUID(),
+      }),
+    ),
+    { status: 409 },
+  );
   const [a, b] = await Promise.all([bind(), bind()]);
   assert.deepEqual(a, b);
-  assert.equal(a.links.length, 2);
+  assert.equal(a.links.length, 3);
   const records = await h.pool.query(
     "SELECT p.data,v.mime_type,v.verified_at,d.location_id FROM document d JOIN document_version v ON d.id=v.document_id JOIN document_part p ON p.version_id=v.id",
   );
-  assert.equal(records.rowCount, 2);
+  assert.equal(records.rowCount, 3);
   for (const row of records.rows) {
-    assert.deepEqual(row.data, body);
-    assert.equal(row.mime_type, "application/pdf");
+    assert.deepEqual(row.data, row.mime_type === "image/png" ? pixel : body);
     assert.ok(row.verified_at);
   }
   assert.equal(
@@ -210,7 +314,7 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
         [batch],
       )
     ).rowCount,
-    2,
+    3,
   );
   const db = await h.appPool.connect();
   const chunks: Buffer[] = [];
@@ -245,12 +349,23 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
       assert.ok(entry && !entry.directory);
       return Buffer.from(await entry.getData(new Uint8ArrayWriter()));
     }
+    for (const entry of entries) {
+      if (entry.directory) continue;
+      assert.ok(!entry.filename.includes(id));
+      const bytes = await entry.getData(new Uint8ArrayWriter());
+      assert.ok(!Buffer.from(bytes).includes(id), entry.filename);
+    }
     const history = JSON.parse(
       (await read("records/import_batch.jsonl")).toString(),
     );
     assert.deepEqual(history.attachments, a);
-    for (const link of a.links)
-      assert.deepEqual(await read(`files/documents/${link.version}.pdf`), body);
+    for (const [i, link] of a.links.entries()) {
+      const ext = i === 0 ? "png" : "pdf";
+      assert.deepEqual(
+        await read(`files/documents/${link.version}.${ext}`),
+        i === 0 ? pixel : body,
+      );
+    }
   } finally {
     await zip.close();
   }

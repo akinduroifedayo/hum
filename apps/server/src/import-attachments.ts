@@ -14,7 +14,10 @@ type Reference = { row: string; name: string };
 type Describe = (name: string, prefix: Buffer) => Description | null;
 type Description = { kind: "photo" | "document"; id: string; mime: string };
 type FileInfo = { path: string; size: number };
-type Candidate = FileInfo & { description: Description; digest: string };
+type Candidate = FileInfo & {
+  description: Pick<Description, "kind" | "mime">;
+  digest: string;
+};
 type Rejection = FileInfo & {
   reason: "invalid" | "empty" | "file_too_large" | "unsupported" | "unreadable";
 };
@@ -89,7 +92,7 @@ async function inspect(
       ? mime === MEDIA_MIME_TYPES.photo && commentPhotos([{ id, ...fields }])
       : readDocumentFile({ version_id: id, file_name: name, ...fields });
   return valid
-    ? { path, size, digest, description }
+    ? { path, size, digest, description: { kind, mime } }
     : { path, size, reason: "unsupported" };
 }
 

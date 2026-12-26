@@ -114,6 +114,7 @@ const limits = {
   expandedBytes: 1024 ** 3,
 };
 const slots = 256;
+const lifetime = 60 * 60 * 1000;
 type Stage = {
   actor: string;
   site: string;
@@ -122,6 +123,7 @@ type Stage = {
   blob?: StagedFile & { check(): Promise<void> };
   digest?: string;
   expires: number;
+  timer?: NodeJS.Timeout;
   batch?: string;
   cancel?: () => void;
 };
@@ -137,6 +139,7 @@ function store(pool: Pool) {
 function discard(map: Map<string, Stage>, id: string, s: Stage) {
   if (map.get(id) === s) {
     map.delete(id);
+    clearTimeout(s.timer);
     s.cancel?.();
     return s.file?.close();
   }
@@ -173,8 +176,6 @@ export async function uploadAttachment(
   )
     throw new StageFailure(400);
   const map = store(pool);
-  for (const [key, item] of map)
-    if (item.expires <= Date.now()) await discard(map, key, item);
   const previous = map.has(id) ? owned(pool, actor, site, id) : undefined;
   if (previous && (!previous.digest || previous.path !== path))
     throw new StageFailure(409);
@@ -183,9 +184,14 @@ export async function uploadAttachment(
     actor,
     site,
     path,
-    expires: Date.now() + 3600000,
+    expires: Date.now() + lifetime,
   };
-  map.set(id, s);
+  if (!previous) {
+    map.set(id, s);
+    s.timer = setTimeout(() => {
+      void discard(map, id, s)?.catch(() => {});
+    }, lifetime).unref();
+  }
   const hash = createHash("sha256");
   let size = 0;
   try {
@@ -245,6 +251,7 @@ export async function uploadAttachment(
     return { id, size, maxFileBytes };
   } catch (error) {
     if (!previous) {
+      clearTimeout(s.timer);
       if (map.get(id) === s) map.delete(id);
       await s.file?.close();
     }
@@ -292,7 +299,7 @@ export async function inspectSelection(
   const db = tx?.client ?? pool;
   const access = await scope(db, actor, site, !!tx);
   const { ids, rows } = input;
-  if (!ids.length || ids.length > slots || new Set(ids).size !== ids.length)
+  if (ids.length > slots || new Set(ids).size !== ids.length)
     throw new StageFailure(400);
   let refs = 0,
     text = 0;
@@ -306,16 +313,17 @@ export async function inspectSelection(
   }
   const entries = ids.map((id) => {
     const s = owned(pool, actor, site, id);
-    if (!s.blob || (s.batch && s.batch !== tx?.batch))
+    // An outer rollback can leave the reservation in memory. The owner can
+    // still preview the same bytes, but only the reserved batch may write.
+    if (!s.blob || (tx && s.batch && s.batch !== tx.batch))
       throw new StageFailure(409);
     if (!s.file && s.blob.size <= access.maxFileBytes)
       throw new StageFailure(409);
     return { id, s, blob: s.blob };
   });
   const first = entries[0];
-  if (!first) throw new StageFailure(400);
   const source: Source =
-    entries.length === 1 && first.s.path === null
+    entries.length === 1 && first?.s.path === null
       ? first.blob
       : entries.map(({ s, blob }) => {
           if (s.path === null) throw new StageFailure(400);
@@ -331,7 +339,7 @@ export async function inspectSelection(
     return {
       kind: type === "image/jpeg" ? "photo" : "document",
       mime: type,
-      id: first.id,
+      id: randomUUID(),
     };
   }).catch((error) => {
     throw error instanceof StageFailure
@@ -368,11 +376,12 @@ export async function inspectSelection(
     access,
     check,
     async claim() {
+      if (!tx) throw new StageFailure(409);
       for (const { blob } of entries) await blob.check();
       check();
       for (const { s } of entries)
-        if (s.batch && s.batch !== tx?.batch) throw new StageFailure(409);
-      for (const { s } of entries) s.batch = tx?.batch;
+        if (s.batch && s.batch !== tx.batch) throw new StageFailure(409);
+      for (const { s } of entries) s.batch = tx.batch;
     },
   };
 }
