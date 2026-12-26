@@ -174,6 +174,24 @@ describe("Your first week on Home (#1493)", () => {
     assert.ok(labels?.known && labels.skipped);
   });
 
+  it("asks once when two parts of the page want the list together", async () => {
+    const { world, api } = server(firstWeek());
+    const store = createFirstWeekStore({
+      api,
+      kept: memoryStore(),
+      personId: "p1",
+    });
+    store.refresh();
+    store.refresh();
+    await settle();
+    assert.deepEqual(world.calls, ["read"]);
+    // Something saved while a read is on its way needs another.
+    store.refresh();
+    store.dataChanged();
+    await settle();
+    assert.deepEqual(world.calls, ["read", "read", "read"]);
+  });
+
   it("keeps the last count while one step can't be read", async () => {
     const { store, world } = await opened(
       firstWeek({ done: ["data"], skipped: ["labels"] }),

@@ -161,7 +161,7 @@ function peopleFact({ counts, done }: Of<"people">): string {
 function pmsFact({ counts, done }: Of<"pms">): string {
   const { pms, on, imported_off } = counts;
   if (done || on > 0)
-    return t("web.firstWeek.pms.on", { on: number(on), pms: number(pms) });
+    return t("web.firstWeek.pms.on", { ...counted(on), pms: number(pms) });
   if (imported_off > 0)
     return t("web.firstWeek.pms.imported", { off: number(imported_off) });
   return pms > 0

@@ -121,7 +121,7 @@
 .fw-actions > div {
   position: relative;
 }
-.fw-skip {
+.fw-side > .fw-skip {
   color: var(--text-secondary);
 }
 .fw-chevron {
@@ -173,6 +173,10 @@
   width: min(360px, 90%);
   height: 10px;
 }
+.fw-actions .hum-skeleton {
+  width: 96px;
+  height: 32px;
+}
 @media (hover: hover) and (pointer: fine) {
   .fw-step:not([data-next]):has(.fw-open:hover) {
     background: var(--bg-elevated);
@@ -201,6 +205,7 @@
     padding-block: 4px 8px;
   }
   .fw-panel .hum-btn,
+  .fw-actions .hum-skeleton,
   .fw-skip {
     min-height: 44px;
   }
@@ -214,6 +219,7 @@
 }
 @media (pointer: coarse) {
   .fw-panel .hum-btn,
+  .fw-actions .hum-skeleton,
   .fw-skip {
     min-height: 44px;
   }

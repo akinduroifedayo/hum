@@ -158,6 +158,7 @@ export function createFirstWeekStore({
     undo?: () => void,
   ): Promise<boolean> {
     saving += 1;
+    if (state.reading) readAgain = true;
     const turn = writes.then(write);
     writes = turn;
     const { ok } = await turn;
@@ -198,7 +199,10 @@ export function createFirstWeekStore({
         listeners.delete(listener);
       };
     },
-    refresh: () => void read(api),
+    /** One already on its way answers this too. */
+    refresh() {
+      if (!state.reading) void read(api);
+    },
     /** Home's own minute. */
     tick() {
       if (state.list) void read(automatic);

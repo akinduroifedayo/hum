@@ -195,11 +195,11 @@ function useReturn(
   useEffect(() => {
     if (!ready || visit.firstWeek === null) return;
     const step = visit.firstWeek;
-    visit.firstWeek = null;
     const row = panel.current?.querySelector<HTMLElement>(
       `[data-first-week-step="${step}"]`,
     );
     const frame = requestAnimationFrame(() => {
+      visit.firstWeek = null;
       row?.scrollIntoView({ block: "nearest" });
       const active = document.activeElement;
       if (!active || active === document.body)
@@ -324,13 +324,21 @@ export function FirstWeekPanel({
         <div role="status" aria-busy="true">
           <span className="sr-only">{t("web.firstWeek.loading")}</span>
           <ol className="fw-steps" aria-hidden="true">
-            {firstWeekSteps.map((step) => (
+            {firstWeekSteps.map((step, at) => (
               <li key={step} className="fw-step">
                 <span className="hum-skeleton fw-mark" />
                 <div className="fw-words">
                   <span className="hum-skeleton" />
                   <span className="hum-skeleton" />
                 </div>
+                {/* One row is the next step, with its button. */}
+                {at === 0 ? (
+                  <div className="fw-actions">
+                    <div>
+                      <span className="hum-skeleton" />
+                    </div>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ol>

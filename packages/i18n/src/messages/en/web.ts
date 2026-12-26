@@ -10122,7 +10122,10 @@ export const web = {
     one: "{shown} is switched off, so it hasn’t raised work yet",
     other: "{shown} are switched off, so none has raised work yet",
   },
-  "web.firstWeek.pms.on": "{on} of {pms} are on",
+  "web.firstWeek.pms.on": {
+    one: "{shown} of {pms} is on",
+    other: "{shown} of {pms} are on",
+  },
   "web.firstWeek.pms.review": {
     one: "Review {shown} PM",
     other: "Review {shown} PMs",
