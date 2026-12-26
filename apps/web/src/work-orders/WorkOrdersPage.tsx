@@ -2350,7 +2350,6 @@ export function WorkOrdersPage({
                   closing={closing}
                   closeOut={
                     <>
-                      {detail ? <ImportedRecord detail={detail} /> : null}
                       {closeOut}
                       {partsUsed}
                     </>
@@ -3783,7 +3782,12 @@ function WorkOrderSheet({
     plan: planSection,
     bin: binCount,
     time: timeSection,
-    closeOut,
+    closeOut: (
+      <>
+        <ImportedRecord detail={detail} />
+        {closeOut}
+      </>
+    ),
     cost: <CostStack parts={cost} className="cost-section" />,
     documents,
     media,

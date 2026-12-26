@@ -27,7 +27,12 @@ import {
   type RecordActivityState,
 } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
-import { closedText, hasFinish, raisedText } from "../imported-work-model.ts";
+import {
+  closedText,
+  finishText,
+  hasFinish,
+  raisedText,
+} from "../imported-work-model.ts";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
@@ -627,9 +632,7 @@ export function RecordDetails({
         </RailValue>
         <RailValue label={t("web.orderPage.finishBy")}>
           <span className={isLate(order, new Date()) ? "is-late" : undefined}>
-            {hasFinish(order)
-              ? siteDayTime(order.finish_by, timeZone)
-              : t("web.imported.notInFile")}
+            {finishText(order, timeZone, siteDayTime)}
           </span>
         </RailValue>
         <RailValue label={words.lead}>{schedule.lead}</RailValue>

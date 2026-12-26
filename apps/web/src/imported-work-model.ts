@@ -43,11 +43,21 @@ export function raisedText(
     : t("web.imported.notInFile");
 }
 
-/** Whether `finish_by` means anything: Hum's own target says nothing of work the old system closed. */
+/** Whether `finish_by` still says something. For finished imported work, only the file's due day does. */
 export const hasFinish = (
   order: Pick<WorkOrder, "imported" | "status">,
-): boolean =>
-  !order.imported || !isLocked(order.status) || order.imported.due !== null;
+): boolean => !order.imported || !isLocked(order.status);
+
+/** When it was to finish: Hum's own moment, else the day the file gave finished work. */
+export function finishText(
+  order: Pick<WorkOrder, "imported" | "status" | "finish_by">,
+  timeZone: string,
+  written: (at: string, timeZone: string) => string,
+): string {
+  if (hasFinish(order)) return written(order.finish_by, timeZone);
+  const due = order.imported?.due;
+  return due ? dayWithYear(due) : t("web.imported.notInFile");
+}
 
 const PEOPLE: Record<ImportedPeopleField, () => string> = {
   assigned_to: () => t("web.imported.assignedTo"),

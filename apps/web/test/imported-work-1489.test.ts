@@ -8,6 +8,7 @@ import {
 } from "@hum/session";
 import {
   closedText,
+  finishText,
   hasFinish,
   importedView,
   raisedText,
@@ -53,7 +54,10 @@ describe("imported work on the web (#1489)", () => {
     assert.equal(raised(bare), "Not in the file");
     assert.equal(raised(own), "Sun 20 Dec, 09:00");
     assert.deepEqual([dated, own].map(hasFinish), [false, true]);
-    assert.ok(hasFinish(order("e", old({ due: "2024-05-01" }))));
+    const due = order("e", old({ due: "2024-05-01" }));
+    assert.equal(finishText(due, ZONE, siteDayTime), "Wed 1 May 2024");
+    assert.equal(finishText(bare, ZONE, siteDayTime), "Not in the file");
+    assert.ok(hasFinish({ ...due, status: "approved" }));
     assert.equal(completedDay({ completed_at: null } as never, ZONE), null);
   });
 
