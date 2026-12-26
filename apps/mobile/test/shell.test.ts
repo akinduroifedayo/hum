@@ -222,12 +222,18 @@ describe("site & account sheet", () => {
         ["Viewer", []],
         ["Technician", []],
         ["Team lead", []],
-        ["Planner", ["Locations"]],
+        ["Planner", ["Locations", "Automation rules"]],
         ["Storekeeper", ["Locations"]],
         ["Supervisor", ["Locations"]],
         [
           "Manager",
-          ["Locations", "Audit trail", "Labour and cost", "AI settings"],
+          [
+            "Locations",
+            "Audit trail",
+            "Labour and cost",
+            "Automation rules",
+            "AI settings",
+          ],
         ],
         [
           "Admin",
@@ -237,6 +243,7 @@ describe("site & account sheet", () => {
             "Agents and integrations",
             "Audit trail",
             "Labour and cost",
+            "Automation rules",
             "AI settings",
           ],
         ],
@@ -331,6 +338,7 @@ describe("site & account sheet", () => {
     const manage = sheetGroups(viewerPlanner).find((g) => g.id === "manage");
     assert.deepEqual(manage?.rows, [
       { kind: "screen", id: "locations", label: "Locations" },
+      { kind: "screen", id: "automation", label: "Automation rules" },
     ]);
     const atTulsa = { ...viewerPlanner, currentSiteCode: "T01" };
     assert.equal(

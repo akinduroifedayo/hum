@@ -7,6 +7,7 @@ import {
   type Role,
   roleName,
   roleShownAt,
+  ruleBuilderRoles,
   type Session,
   type Site,
 } from "@hum/session";
@@ -24,6 +25,7 @@ export type ManageOverlay =
   | "audit"
   | "ai"
   | "labour"
+  | "automation"
   | "settings"
   | "notifications"
   | "purchase-approval-settings";
@@ -69,6 +71,11 @@ const manageRows: Record<ManageItem, SheetRow> = {
   "Labour and cost": { kind: "screen", id: "labour", label: sheet.labour },
   "AI settings": { kind: "screen", id: "ai", label: sheet.ai },
 };
+
+export function mayManageAutomation(session: Session) {
+  const held = session.rolesAt[session.currentSiteCode] ?? [];
+  return !session.guest && held.some((role) => ruleBuilderRoles.includes(role));
+}
 
 export function accountLine(session: Session): string {
   if (session.companyRole)
@@ -138,6 +145,16 @@ export function sheetGroups(
       (r) => r.kind === "screen" && (r.id === "people" || r.id === "audit"),
     );
     manage.splice(at === -1 ? manage.length : at, 0, types);
+  }
+  if (mayManageAutomation(session)) {
+    const ai = manage.findIndex(
+      (row) => row.kind === "screen" && row.id === "ai",
+    );
+    manage.splice(ai < 0 ? manage.length : ai, 0, {
+      kind: "screen",
+      id: "automation",
+      label: sheet.automation,
+    });
   }
   if (manage.length > 0) {
     groups.push({
