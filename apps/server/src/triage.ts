@@ -12,10 +12,12 @@ import {
   type TriageDecision,
   type TriageError,
   triageProblem,
+  type WordsBy,
   type WorkOrderStatus,
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { emitEvent } from "./events.ts";
 import { insertWorkOrder } from "./work-orders.ts";
 
@@ -37,6 +39,7 @@ export interface TriageResult {
     id: string;
     code: string | null;
     title: string;
+    title_by?: WordsBy;
     status: WorkOrderStatus;
     priority: number;
   } | null;
@@ -93,7 +96,8 @@ export async function triageResult(db: Db, id: string): Promise<TriageResult> {
         )
       ).rows[0]
     : undefined;
-  return { request, work_order: order ?? null };
+  const [titled] = order ? await withTitleBy(db, [order], ({ id }) => id) : [];
+  return { request, work_order: titled ?? null };
 }
 
 /** The same decision made again by the same person: answered, not refused. */

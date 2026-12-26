@@ -4,6 +4,7 @@ import { containsRecordText } from "./labels.ts";
 import { fileSizeText } from "./media.ts";
 import { can, type Role } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
+import type { NameBy } from "./words-by.ts";
 import type { InstructionRow } from "./work-order-documents.ts";
 
 /**
@@ -43,9 +44,8 @@ export const documentSources = [
 export type DocumentSource = (typeof documentSources)[number];
 
 /** A document's owner record: an asset type's documents belong to the organisation. */
-export interface DocumentOwner<
-  K extends DocumentOwnerKind = DocumentOwnerKind,
-> {
+export interface DocumentOwner<K extends DocumentOwnerKind = DocumentOwnerKind>
+  extends NameBy {
   kind: K;
   id: string;
   name: string;

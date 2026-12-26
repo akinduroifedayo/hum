@@ -29,6 +29,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, mayDo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { type BacklogService, readSnapshot } from "./backlog.ts";
 import { crewHome } from "./crew-home.ts";
 import { homeFiltersOf } from "./home-filters.ts";
@@ -113,7 +114,7 @@ async function assignedWork(
   const { assignee } = filters;
   return {
     scope,
-    orders: rows
+    orders: (await withTitleBy(db, rows, (row) => row.id))
       .filter(
         (row) =>
           (scope === "mine"
@@ -125,6 +126,7 @@ async function assignedWork(
         id: row.id,
         code: row.code,
         title: row.title,
+        ...(row.title_by && { title_by: row.title_by }),
         status: row.status,
         priority: row.priority,
         finish_by: row.finish_by.toISOString(),
@@ -159,7 +161,9 @@ async function recentActivity(
   site: string,
   filters: BacklogFilters,
 ): Promise<MonitorData["recent_activity"]> {
-  const { rows } = await db.query<MonitorActivity["order"]>(
+  const { rows } = await db.query<
+    MonitorActivity["order"] & { work_order_id: string }
+  >(
     `SELECT e.*, w.code, w.title
      FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
      WHERE e.site_id = $1
@@ -168,12 +172,15 @@ async function recentActivity(
     [site, await matchingOrders(db, site, filters), RECENT_EVENTS],
   );
   return {
-    events: rows.map((row) => {
-      const event = workOrderEventOf(row);
-      if (!event)
-        throw new Error("work_order_event row does not read as an event");
-      return { event, order: { code: row.code, title: row.title } };
-    }),
+    events: (await withTitleBy(db, rows, (row) => row.work_order_id)).map(
+      (row) => {
+        const event = workOrderEventOf(row);
+        if (!event)
+          throw new Error("work_order_event row does not read as an event");
+        const { code, title, title_by } = row;
+        return { event, order: { code, title, ...(title_by && { title_by }) } };
+      },
+    ),
   };
 }
 

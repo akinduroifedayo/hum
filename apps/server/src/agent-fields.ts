@@ -10,6 +10,9 @@ import {
   type RequestAgentDecision,
   type RequestAgentWaiting,
   type RequestRaisedBy,
+  type TitleBy,
+  titleFromRequest,
+  type WordsBy,
   type WorkOrder,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
@@ -17,7 +20,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
-type Db = Pool | PoolClient;
+type Db = Pick<Pool | PoolClient, "query">;
 
 const NAMED: Partial<Record<AgentProposalField, string>> = {
   sub_type_id: "work_sub_type",
@@ -323,14 +326,84 @@ export async function raisedByOf(
   return new Map(res.rows.map(({ request_id, ...mark }) => [request_id, mark]));
 }
 
+/** The program whose words each request is, by the request's id; no person's name. */
+export async function requestWordsOf(
+  db: Db,
+  requestIds: readonly string[],
+): Promise<Map<string, WordsBy>> {
+  const raised = await raisedByOf(db, requestIds);
+  return new Map(
+    [...raised].map(([id, { agent_name, kind }]) => [id, { agent_name, kind }]),
+  );
+}
+
+/** Whose words a work order's title and its description are, by its id and that text. */
+export interface OrderWords {
+  title(orderId: string, title: string): WordsBy | undefined;
+  description(orderId: string, description: string): WordsBy | undefined;
+}
+
+/**
+ * Judges titles and descriptions of these work orders (#1475). One is a
+ * program's while it still reads as Hum filled it in from the program's
+ * request, whoever typed it; a merged order's own words never are. Give it
+ * the words as they are shown, so an earlier title is judged as it was.
+ */
+export async function wordsOfOrders(
+  db: Db,
+  orderIds: readonly string[],
+): Promise<OrderWords> {
+  const res = orderIds.length
+    ? await db.query<WordsBy & { work_order_id: string; description: string }>(
+        `SELECT r.work_order_id::text, r.description, a.name AS agent_name, g.kind
+         FROM request r
+         JOIN agent g ON g.id::text = r.created_by
+         JOIN person a ON a.id = g.id
+         WHERE r.work_order_id = ANY($1::uuid[]) AND r.state = 'approved'
+           AND r.deleted_at IS NULL`,
+        [[...new Set(orderIds)]],
+      )
+    : { rows: [] };
+  const raised = new Map(
+    res.rows.map(({ work_order_id, description, agent_name, kind }) => [
+      work_order_id,
+      {
+        title: titleFromRequest(description),
+        description,
+        by: { agent_name, kind },
+      },
+    ]),
+  );
+  const judge = (text: "title" | "description") => (id: string, now: string) =>
+    raised.get(id)?.[text] === now ? raised.get(id)?.by : undefined;
+  return { title: judge("title"), description: judge("description") };
+}
+
+/** The rows, each with the program its title still quotes; any other row is unchanged. */
+export async function withTitleBy<T extends { title: string | null }>(
+  db: Db,
+  rows: readonly T[],
+  orderId: (row: T) => string | null,
+): Promise<(T & TitleBy)[]> {
+  const words = await wordsOfOrders(
+    db,
+    rows.flatMap((row) => orderId(row) ?? []),
+  );
+  return rows.map((row) => {
+    const id = orderId(row);
+    const by = id && row.title !== null && words.title(id, row.title);
+    return by ? { ...row, title_by: by } : row;
+  });
+}
+
 /**
  * The orders, each with the program whose request it was approved from while
- * its description is still that request's words (#1475). Staff only.
+ * its description is still that request's words, and the program its title
+ * still quotes: each is judged on its own (#1475).
  */
-export async function withRaisedBy(
-  db: Db,
-  orders: readonly WorkOrder[],
-): Promise<WorkOrder[]> {
+export async function withRaisedBy<
+  T extends Pick<WorkOrder, "id" | "title" | "request_raised_by">,
+>(db: Db, orders: readonly T[]): Promise<T[]> {
   if (orders.length === 0) return [];
   const res = await db.query<
     RequestRaisedBy & { work_order_id: string; raised_at: Date }
@@ -349,11 +422,29 @@ export async function withRaisedBy(
       { ...mark, raised_at: raised_at.toISOString() },
     ]),
   );
-  return orders.map((order) => {
+  return (await withTitleBy(db, orders, ({ id }) => id)).map((order) => {
     const by = raised.get(order.id);
     return by ? { ...order, request_raised_by: by } : order;
   });
 }
+
+/**
+ * What a contractor guest is told of a program's words on their work order:
+ * the program, never who confirmed them, as a guest sees no other person.
+ */
+export const raisedForGuest = <T extends Pick<WorkOrder, "request_raised_by">>(
+  order: T,
+): T =>
+  order.request_raised_by
+    ? {
+        ...order,
+        request_raised_by: {
+          ...order.request_raised_by,
+          confirmed_by_name: null,
+          edited: false,
+        },
+      }
+    : order;
 
 /**
  * On each Sent request, the oldest outside agent's triage proposal still

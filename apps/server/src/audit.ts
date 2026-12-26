@@ -34,6 +34,7 @@ import {
   closeOutFieldLabels,
   commandFields,
   conflictFieldLabel,
+  creditedWords,
   criticalityLevels,
   DEFAULT_HOLD_REASONS,
   DEFAULT_OTHER_COST_CATEGORIES,
@@ -100,6 +101,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { raisedByOf, wordsOfOrders } from "./agent-fields.ts";
 import { AGENT_PROPOSALS_ACTOR } from "./agent-proposals.ts";
 import {
   type AuditName,
@@ -1188,11 +1190,21 @@ async function readNames(
     [[...ids], viewer.siteId],
   );
   const numbered = new Map(photos.rows.map((r) => [r.id, r.n]));
+  const photoOrders = await db.query<{ id: string; order_id: string }>(
+    `SELECT id::text, work_order_id::text AS order_id FROM media
+     WHERE id = ANY ($1::uuid[]) AND site_id = $2 AND work_order_id IS NOT NULL`,
+    [[...ids], viewer.siteId],
+  );
+  const orderOf = new Map(photoOrders.rows.map((r) => [r.id, r.order_id]));
+  const words = await wordsOfOrders(db, [...ids, ...orderOf.values()]);
   return new Map(
     res.rows.map((r) => [
       r.id,
       {
-        name: r.name,
+        name: creditedWords(
+          r.name,
+          words.title(orderOf.get(r.id) ?? r.id, r.name),
+        ),
         code: r.code,
         ...(numbered.has(r.id) ? { photo: numbered.get(r.id) } : {}),
         ...(r.ord === null
@@ -3342,6 +3354,90 @@ async function readViewer(
   };
 }
 
+/** The work order whose words an entry's changed fields are, if it changed one. */
+function changedOrder(row: Row): string | null {
+  if (row.table_name === "work_order") return row.record_id;
+  return row.table_name === "sync_conflict" &&
+    row.after_value.table_name === "work_order"
+    ? String(row.after_value.record_id)
+    : null;
+}
+
+/**
+ * The entries as they read, each naming the program whose words its record's
+ * name or a changed title or description still is (#1475). An entry the
+ * program made itself names it already.
+ */
+async function viewsOf(
+  db: Db,
+  viewer: Viewer,
+  rows: readonly Row[],
+  ...how: [forDisplay?: boolean, on?: AuditFilter["table"]]
+): Promise<AuditEntryView[]> {
+  const names = await readNames(db, viewer, rows);
+  const orders = await wordsOfOrders(
+    db,
+    rows.flatMap((row) => [
+      ...(row.subject_table === "work_order" && row.subject_id
+        ? [row.subject_id]
+        : []),
+      ...[changedOrder(row) ?? []].flat(),
+    ]),
+  );
+  const requestOf = (row: Row) =>
+    row.table_name === "request"
+      ? row.record_id
+      : row.subject_table === "request"
+        ? row.subject_id
+        : null;
+  const requests = await raisedByOf(
+    db,
+    rows.flatMap((row) => requestOf(row) ?? []),
+  );
+  return rows.map((row) => {
+    const view = toView(row, viewer, names, ...how);
+    const raised = requests.get(requestOf(row) ?? "");
+    const request =
+      raised && raised.agent_id !== row.created_by
+        ? { agent_name: raised.agent_name, kind: raised.kind }
+        : undefined;
+    const name_by =
+      row.label === null
+        ? undefined
+        : row.subject_table === "work_order" && row.subject_id
+          ? orders.title(row.subject_id, row.label)
+          : request;
+    const order = changedOrder(row);
+    const by = (name: string, value: string | null) => {
+      if (value === null) return undefined;
+      if (row.table_name === "request")
+        return name === columnName("request", "description")
+          ? request
+          : undefined;
+      if (!order) return undefined;
+      const column = (["title", "description"] as const).find((each) =>
+        row.table_name === "sync_conflict"
+          ? row.after_value.field === each
+          : name === columnName("work_order", each),
+      );
+      return column && orders[column](order, value);
+    };
+    return {
+      ...view,
+      ...(name_by && { name_by }),
+      fields: view.fields.map((each) => {
+        const before_by = by(each.name, each.before);
+        const after_by = by(each.name, each.after);
+        return {
+          ...each,
+          ...(before_by && { before_by }),
+          ...(after_by && { after_by }),
+        };
+      }),
+    };
+  });
+}
+
 /** Whether the record an Activity tab asks for is one the viewer may open here. */
 async function recordProblem(
   db: Db,
@@ -3484,12 +3580,13 @@ export function auditCsv(
           role,
           ...(emails ? [e.actorEmail ?? ""] : []),
           e.code,
-          e.name,
+          creditedWords(e.name, e.name_by),
           e.action,
           field?.name ?? "",
-          (field?.nameplate === "confirmed" ? field.after : field?.before) ??
-            "",
-          field?.after ?? "",
+          (field?.nameplate === "confirmed"
+            ? field.after
+            : creditedWords(field?.before ?? "", field?.before_by)) ?? "",
+          creditedWords(field?.after ?? "", field?.after_by),
           field?.nameplate ? csvNameplateDecision[field.nameplate] : "",
           e.reason,
         ]
@@ -3571,8 +3668,7 @@ export function createAuditService({
     filter: AuditFilter,
   ): Promise<AuditEntryView[]> {
     const rows = await readRows(db, viewer, filter, null);
-    const names = await readNames(db, viewer, rows);
-    return rows.map((r) => toView(r, viewer, names));
+    return viewsOf(db, viewer, rows);
   }
 
   async function prepare(jobId: string): Promise<void> {
@@ -3705,7 +3801,6 @@ export function createAuditService({
       }
       const more = rows.length > size;
       const shown = rows.slice(0, size);
-      const names = await readNames(pool, viewer, shown);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
       // i18n-ignore: audit activity filter code
@@ -3716,7 +3811,7 @@ export function createAuditService({
             ? auditActivityKinds[table]
             : [...auditKinds, ...auditSources];
       return {
-        entries: shown.map((r) => toView(r, viewer, names, true, table)),
+        entries: await viewsOf(pool, viewer, shown, true, table),
         total: counts.total,
         nextCursor: more && last ? encodeCursor(last.sort_at, last.id) : null,
         timeZone: viewer.timeZone,

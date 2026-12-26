@@ -21,6 +21,7 @@ import {
   type TriageError,
   type TriageKind,
 } from "./triage.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import {
   MAX_WORK_ORDER_REASON_LENGTH,
   moveReasonProblem,
@@ -352,7 +353,7 @@ export interface AgentProposalSourceRef {
 }
 
 /** A source as a reader sees it; sources they can't read are left out. */
-export interface AgentProposalSource extends AgentProposalSourceRef {
+export interface AgentProposalSource extends AgentProposalSourceRef, TitleBy {
   code: string | null;
   title: string;
 }
@@ -392,7 +393,7 @@ export interface AgentKeyOff {
  * code and name; a location's code (else its name) and name; a request's
  * place code and the start of its text. Status is null for a location.
  */
-export interface AgentProposalRecord {
+export interface AgentProposalRecord extends TitleBy {
   id: string;
   code: string;
   title: string;
@@ -528,7 +529,7 @@ export interface AgentProposalQueueRow {
   id: string;
   kind: AgentProposalKind;
   /** Null for a create: the row shows `New` and `New work order · <place>`. */
-  record: { id: string; code: string; title: string } | null;
+  record: ({ id: string; code: string; title: string } & TitleBy) | null;
   /** A create's asset or location name; for a new request, the asset's code. */
   place_name: string | null;
   fields: AgentProposalField[];
@@ -1537,6 +1538,7 @@ function source(value: unknown, path: string): AgentProposalSource {
     ...sourceRef(value, path),
     code: nullable(body.code, (c) => str(c, `${path}.code`)),
     title: str(body.title, `${path}.title`),
+    ...titleByOf(body),
   };
 }
 
@@ -1792,6 +1794,7 @@ function proposalRecord(
     id: str(r.id, `${path}.id`),
     code: str(r.code, `${path}.code`),
     title: str(r.title, `${path}.title`),
+    ...titleByOf(r),
     status: statuses
       ? (oneOf(
           r.status,
@@ -1819,6 +1822,7 @@ export function parseAgentProposalQueue(value: unknown): AgentProposalQueue {
             id: str(record.id, `${path}.record.id`),
             code: str(record.code, `${path}.record.code`),
             title: str(record.title, `${path}.record.title`),
+            ...titleByOf(record),
           };
         }),
         place_name: nullable(r.place_name, (n) => str(n, `${path}.place_name`)),

@@ -81,6 +81,7 @@ import {
   type TriageError,
   type Urgency,
   urgencies,
+  type WordsBy,
   type WorkOrderChanges,
   type WorkOrderError,
   type WorkOrderProblem,
@@ -101,7 +102,11 @@ import {
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
-import { proposalNames } from "./agent-fields.ts";
+import {
+  proposalNames,
+  requestWordsOf,
+  wordsOfOrders,
+} from "./agent-fields.ts";
 import {
   lockedReadingContext,
   type ProposedReading,
@@ -248,6 +253,8 @@ interface ProposalRow {
   rq_decided_by_name: string | null;
   rq_decided_at: Date | null;
   rq_text: string | null;
+  /** The program whose words the work order's title or the request are (#1475). */
+  title_by?: WordsBy;
   rq_place: string | null;
   rq_asset_id: string | null;
   me_name: string | null;
@@ -392,10 +399,35 @@ async function currentOf(
   }
 }
 
+/** Proposals, each naming the program whose words its record is shown by. */
+async function queryProposals(
+  db: Db,
+  sql: string,
+  params: unknown[],
+): Promise<{ rows: ProposalRow[] }> {
+  const { rows } = await db.query<ProposalRow>(sql, params);
+  const orders = await wordsOfOrders(
+    db,
+    rows.flatMap((row) => row.work_order_id ?? []),
+  );
+  const requests = await requestWordsOf(
+    db,
+    rows.flatMap((row) => row.request_id ?? []),
+  );
+  return {
+    rows: rows.map((row) => {
+      const by =
+        proposalTarget(row.kind) === "request"
+          ? row.request_id && requests.get(row.request_id)
+          : row.work_order_id &&
+            orders.title(row.work_order_id, row.wo_title ?? "");
+      return by ? { ...row, title_by: by } : row;
+    }),
+  };
+}
+
 async function readProposal(db: Db, id: string): Promise<ProposalRow | null> {
-  const res = await db.query<ProposalRow>(`${PROPOSAL_SQL} WHERE p.id = $1`, [
-    id,
-  ]);
+  const res = await queryProposals(db, `${PROPOSAL_SQL} WHERE p.id = $1`, [id]);
   return res.rows[0] ?? null;
 }
 
@@ -549,7 +581,19 @@ async function sourceFor(
       ref.id,
     ]);
     const row = res.rows[0];
-    return row ? { ...ref, code: row.code, title: row.title } : null;
+    if (!row) return null;
+    const title_by =
+      ref.kind === "work_order"
+        ? (await wordsOfOrders(db, [ref.id])).title(ref.id, row.title)
+        : ref.kind === "request"
+          ? (await requestWordsOf(db, [ref.id])).get(ref.id)
+          : undefined;
+    return {
+      ...ref,
+      code: row.code,
+      title: row.title,
+      ...(title_by && { title_by }),
+    };
   };
   switch (ref.kind) {
     case "work_order":
@@ -844,6 +888,7 @@ function recordOf(row: ProposalRow): AgentProposalRecord | null {
             id: row.work_order_id,
             code: row.wo_code,
             title: row.wo_title ?? "",
+            ...(row.title_by && { title_by: row.title_by }),
             status: row.wo_status as WorkOrderStatus,
             target: "work_order",
           }
@@ -875,6 +920,7 @@ function recordOf(row: ProposalRow): AgentProposalRecord | null {
             id: row.request_id,
             code: row.rq_place ?? "",
             title: row.rq_text ?? "",
+            ...(row.title_by && { title_by: row.title_by }),
             status: row.rq_state,
             target: "request",
           }
@@ -3682,7 +3728,8 @@ export function createAgentProposalsService({
     async mine(agentId, before, size = PAGE) {
       if (!(await isAgent(pool, agentId))) return { error: "role_refused" };
       await finalizeDue();
-      const res = await pool.query<ProposalRow>(
+      const res = await queryProposals(
+        pool,
         `${PROPOSAL_SQL}
          WHERE p.agent_id = $1
            AND ($2::uuid IS NULL OR (p.created_at, p.id) <
@@ -3727,7 +3774,8 @@ export function createAgentProposalsService({
       )
         return { error: "role_refused" };
       await finalizeDue();
-      const res = await pool.query<ProposalRow>(
+      const res = await queryProposals(
+        pool,
         `${PROPOSAL_SQL}
          WHERE p.site_id = $1 AND p.status = 'waiting'
            AND p.pending IS NULL
@@ -3755,7 +3803,12 @@ export function createAgentProposalsService({
           id: row.id,
           kind: row.kind,
           record: record
-            ? { id: record.id, code: record.code, title: record.title }
+            ? {
+                id: record.id,
+                code: record.code,
+                title: record.title,
+                ...(record.title_by && { title_by: record.title_by }),
+              }
             : null,
           place_name: place
             ? ((row.kind === "request_create"
@@ -3784,7 +3837,8 @@ export function createAgentProposalsService({
       if (!row || !access || !readsProposalKind(reads, row.kind))
         return { error: "not_found" };
       if (!mayReadProposal(row, access)) return { error: "role_refused" };
-      const decided = await pool.query<ProposalRow>(
+      const decided = await queryProposals(
+        pool,
         `${PROPOSAL_SQL}
          WHERE p.agent_id = $1 AND p.id <> $2 AND p.status <> 'waiting'
          ORDER BY p.decided_at DESC, p.id DESC LIMIT 50`,
@@ -3817,7 +3871,8 @@ export function createAgentProposalsService({
       if (!(await mayReadRecord(pool, personId, target, id)))
         return { error: "not_found" };
       await finalizeDue();
-      const res = await pool.query<ProposalRow>(
+      const res = await queryProposals(
+        pool,
         `${PROPOSAL_SQL} WHERE p.${RECORD_LINK[target]} = $1
            AND (p.status = 'waiting' OR p.closed_as = 'request_decided')
          ORDER BY p.created_at, p.id`,

@@ -49,7 +49,7 @@ export const REQUEST_ADAPTERS = {
     },
     inbox: {
       recordSql: `(
-    SELECT jsonb_build_object('name', r.description, 'state', r.state,
+    SELECT jsonb_build_object('id', r.id, 'name', r.description, 'state', r.state,
                               'location_id', r.location_id, 'version', r.version)
     FROM request r WHERE r.id = c.record_id AND r.site_id = c.site_id)`,
       recordWithDetailOnly: true,

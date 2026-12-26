@@ -11,6 +11,7 @@ import {
   formatMinor,
   parsePriceToMinor,
 } from "./vendors.ts";
+import { creditedWords, type TitleBy, type WordsBy } from "./words-by.ts";
 
 export const MAX_PURCHASE_UNITS = 99_999_999_999;
 
@@ -342,7 +343,7 @@ export type PurchaseOrderStatus =
   | "dispatched";
 export type PurchaseDecision = "approve" | "reject";
 
-export interface PurchaseJob {
+export interface PurchaseJob extends TitleBy {
   work_order_id: string;
   units: number;
   /** Set on jobs the server sends to be read. Writes leave both out. */
@@ -354,12 +355,17 @@ export interface PurchaseJob {
 export const purchaseJobLabel = ({
   code,
   title,
+  title_by,
 }: {
   code?: string | undefined;
   title?: string | undefined;
+  title_by?: WordsBy | undefined;
 }) =>
   code && title
-    ? t("session.purchase-exceptions.workWithoutLead", { code, title })
+    ? t("session.purchase-exceptions.workWithoutLead", {
+        code,
+        title: creditedWords(title, title_by),
+      })
     : t("session.purchases.job");
 
 export type DirectPurchaseDestination = {
@@ -368,6 +374,7 @@ export type DirectPurchaseDestination = {
   work_order_id: string;
   work_order_code?: string;
   work_order_title?: string;
+  work_order_title_by?: WordsBy;
 };
 
 export const purchaseDestinationLabel = (
@@ -377,6 +384,7 @@ export const purchaseDestinationLabel = (
     ? purchaseJobLabel({
         code: destination.work_order_code,
         title: destination.work_order_title,
+        title_by: destination.work_order_title_by,
       })
     : (destination.work_order_code ?? t("session.purchases.job"));
 

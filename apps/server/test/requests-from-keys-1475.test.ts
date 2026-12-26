@@ -582,7 +582,7 @@ describe("requests from a key (#1475)", () => {
     assert.equal(rewritten.status, 200, JSON.stringify(rewritten.body));
     assert.equal(await raisedOn(order), undefined);
 
-    // A contractor guest sees no other person on the order, so not who confirmed it.
+    // A contractor guest is told the program, and no person who confirmed it.
     const invited = await call(ada, "POST", `/api/sites/${north}/guests`, {
       name: "Emery Contractor",
       email: "emery@example.test",
@@ -610,7 +610,9 @@ describe("requests from a key (#1475)", () => {
       { assignee_ids: [at(invited.body, "guest", "id")] },
     );
     assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
-    assert.equal(await raisedOn(direct, "Emery"), undefined);
+    const told = await raisedOn(direct, "Emery");
+    assert.equal(told?.agent_name, "Direct Watch");
+    assert.equal(told?.confirmed_by_name, null);
   });
 
   it("names the program on every read of its request, decided or not, and on a phone with no signal", async () => {
@@ -944,6 +946,126 @@ describe("requests from a key (#1475)", () => {
     assert.equal((await raise("Stop Bot")).status, 401);
     assert.equal((await confirm(id)).status, 200, "a person still decides it");
     assert.equal(await count("request"), before + 2);
+  });
+
+  it("lets a key read back what became of a request, as docs/api-version-1.md says", async () => {
+    const setting = (request_sign_in_required: boolean) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site", north, { request_sign_in_required }),
+      );
+    const decision = async (id: string, body: object) => {
+      const res = await call(
+        as("Priya"),
+        "POST",
+        `/api/requests/${id}/decision`,
+        body,
+      );
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+    };
+    /** The same read through the API and through MCP, which agree. */
+    const both = async (
+      name: string,
+      path: string,
+      toolName: string,
+      args: object,
+    ) => {
+      const res = await call(as(name), "GET", path);
+      const said = await tool(toolName, args, as(name));
+      assert.equal(said.isError, res.status !== 200, `${name} ${path}`);
+      assert.deepEqual(said.body, res.body, `${name} ${path}`);
+      return res;
+    };
+    await setting(true);
+    await addProgram("Read Tech", ["Technician"]);
+    await addProgram("Read Requester", ["Requester"]);
+    for (const raiser of ["Read Tech", "Read Requester"])
+      for (const granted of [false, true]) {
+        await grant(raiser, "sendAppRequest", granted);
+        const ids: string[] = [];
+        for (const _ of ["approved", "rejected"]) {
+          const sent = await raise(raiser);
+          const id = granted ? writtenId(sent) : proposalId(sent);
+          if (!granted) assert.equal((await confirm(id)).status, 200);
+          ids.push(id);
+        }
+        const [approved = "", rejected = ""] = ids;
+        const order = randomUUID();
+        await decision(approved, {
+          kind: "approve",
+          work_order_id: order,
+          title: WRONG,
+          work_type: "corrective",
+          urgency: "normal",
+        });
+        await decision(rejected, { kind: "reject", reason: "Already fixed" });
+        const said = await call(as("Priya"), "POST", "/api/comments", {
+          id: randomUUID(),
+          table: "request",
+          record: approved,
+          body: "We come at noon",
+          mentions: [],
+          to_requester: true,
+          photos: [],
+        });
+        assert.equal(said.status, 201, JSON.stringify(said.body));
+
+        for (const reader of [raiser, "Report Bot"]) {
+          const requester = reader === "Read Requester";
+          const request = (id: string) =>
+            both(reader, `/api/sites/${north}/requests/${id}`, "get_request", {
+              site_id: north,
+              request_id: id,
+            });
+          const yes = at((await request(approved)).body, "request");
+          assert.equal(at(yes, "state"), "approved");
+          assert.equal(at(yes, "work_order_id"), requester ? null : order);
+          const no = at((await request(rejected)).body, "request");
+          assert.equal(at(no, "state"), "rejected");
+          assert.equal(at(no, "reject_reason"), "Already fixed");
+          const people = JSON.stringify([yes, no]);
+          assert.equal(people.includes("Sample"), !requester, people);
+
+          const work = await both(
+            reader,
+            `/api/work-orders/${order}`,
+            "get_work_order",
+            { work_order_id: order },
+          );
+          assert.equal(work.status, requester ? 404 : 200);
+          if (!requester)
+            assert.equal(at(work.body, "work_order", "status"), "to_plan");
+
+          const comments = await both(
+            reader,
+            `/api/comments?table=request&record=${approved}`,
+            "list_comments",
+            { record_type: "request", record_id: approved },
+          );
+          assert.deepEqual(
+            listAt(comments.body, "versions").map((v) => at(v, "body")),
+            ["We come at noon"],
+          );
+          const own = await call(
+            as(reader),
+            "GET",
+            `/api/sites/${north}/my-requests`,
+          );
+          assert.equal(errorOf(own), "person_only");
+        }
+      }
+    const others = await call(
+      as("Read Requester"),
+      "GET",
+      `/api/sites/${north}/requests`,
+    );
+    assert.deepEqual(
+      new Set(
+        listAt(others.body, "requests").map((row) => at(row, "created_by")),
+      ),
+      new Set([programs.get("Read Requester")]),
+      "a Requester's key reads its own only",
+    );
+    await setting(false);
   });
 
   it("lets a Requester's program raise one only where the site requires sign-in", async () => {

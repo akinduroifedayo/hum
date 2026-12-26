@@ -13,15 +13,18 @@ import {
   backlogChoices,
   backlogPriorityText,
   backlogReport,
+  creditedWords,
   openingBacklogView,
   type Priority,
   parseAskRequest,
   priorities,
   readAskQuestion,
   SessionViewError,
+  type TitleBy,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import type { AiGateway } from "./ai.ts";
 import {
   answerAt,
@@ -61,7 +64,7 @@ const BAD_REQUEST = {
   problem: "not_allowed",
 } as const;
 
-interface JobRow {
+interface JobRow extends TitleBy {
   id: string;
   code: string;
   title: string;
@@ -226,7 +229,7 @@ async function jobAt(
      WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL`,
     [id, site],
   );
-  return rows[0] ?? null;
+  return (await withTitleBy(db, rows, (row) => row.id))[0] ?? null;
 }
 
 async function namesOf(
@@ -237,7 +240,14 @@ async function namesOf(
   scoped: () => Promise<readonly BacklogOrder[] | null>,
 ): Promise<string[] | null> {
   if (scope.source === "work_order")
-    return job && [askRecordText({ code: job.code, name: job.title })];
+    return (
+      job && [
+        askRecordText({
+          code: job.code,
+          name: creditedWords(job.title, job.title_by),
+        }),
+      ]
+    );
   if (scope.source === "asset") {
     const name = await assetName(db, site, scope.id);
     return name === null ? null : [name];
@@ -346,11 +356,11 @@ export function createAskService({
         if (each.kind === "draft") {
           if (!job) return { kind: "unsupported" };
           if (!mayDo(held, "planWorkOrders")) return { kind: "not_allowed" };
-          const { id, code, title, asset_id, location_id } = job;
+          const { id, code, title, title_by, asset_id, location_id } = job;
           return {
             kind: "draft",
             draft: {
-              source: { id, code, title },
+              source: { id, code, title, ...(title_by && { title_by }) },
               title: each.title,
               asset_id,
               location_id: asset_id === null ? location_id : null,

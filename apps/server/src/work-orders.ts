@@ -102,7 +102,9 @@ import {
 import {
   agentFieldsOf,
   agentGrantFieldsOf,
+  raisedForGuest,
   withRaisedBy,
+  withTitleBy,
 } from "./agent-fields.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
@@ -439,8 +441,7 @@ async function readGuestDetail(
   guestId: string,
 ): Promise<WorkOrderDetail> {
   const full = await readDetail(db, id);
-  // A guest sees no other person on it, so not who raised or confirmed it.
-  const { request_raised_by: _, ...order } = full.work_order;
+  const order = raisedForGuest(full.work_order);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -1574,7 +1575,7 @@ export function createWorkOrdersService({
          ORDER BY w.priority, w.code, w.id`,
         [personId],
       );
-      return { work_orders: res.rows };
+      return { work_orders: await withTitleBy(pool, res.rows, (w) => w.id) };
     },
 
     async detail(personId, id) {

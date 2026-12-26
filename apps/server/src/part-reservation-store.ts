@@ -12,11 +12,13 @@ import {
   readinessWithPartsStock,
   readPlannedParts,
   unplacedPmShortages,
+  type WordsBy,
   type WorkOrderError,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo, mayEditSite, rolesAt, siteVisibleTo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { type ChangedRecord, emitEvent } from "./events.ts";
 import {
   type AllocatedPartReservation,
@@ -949,6 +951,7 @@ export async function readSitePickList(
         work_order_id: string;
         code: string | null;
         title: string;
+        title_by?: WordsBy;
         status: WorkOrderStatus;
         scheduled_day: string | null;
         staging_spot: string | null;
@@ -994,14 +997,16 @@ export async function readSitePickList(
     [siteId],
   );
   const ids = jobs.map((job) => job.id);
+  const titled = await withTitleBy(db, jobs, (job) => job.id);
   const lines = ids.length ? await orderLines(db, ids) : [];
   const picks = ids.length ? await orderPicks(db, ids) : [];
   return {
     policy,
-    items: jobs.map((job) => ({
+    items: titled.map((job) => ({
       work_order_id: job.id,
       code: job.code,
       title: job.title,
+      ...(job.title_by ? { title_by: job.title_by } : {}),
       status: job.status,
       scheduled_day: job.scheduled_day,
       staging_spot: job.parts_kit_staging_spot,

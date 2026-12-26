@@ -7,10 +7,11 @@ import {
   parseMonitorStoreroom,
 } from "./monitor.ts";
 import { amount, list, object, str, strOrNull, unreadable } from "./parse.ts";
+import { titleByOf } from "./words-by.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 import type { WorkOrder } from "./work-orders.ts";
 
-type JobName = Pick<WorkOrder, "code" | "title" | "status">;
+type JobName = Pick<WorkOrder, "code" | "title" | "title_by" | "status">;
 
 /** `job_short`: neither out nor below its minimum, but a job still lacks some. */
 export type ShortageKind = "stockout" | "low_stock" | "job_short";
@@ -77,6 +78,7 @@ function parseJobName(job: Record<string, unknown>): JobName {
   return {
     code: strOrNull(job.code, "job.code"),
     title: str(job.title, "job.title"),
+    ...titleByOf(job),
     status,
   };
 }
