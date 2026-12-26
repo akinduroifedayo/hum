@@ -3,18 +3,27 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
+  type ImportedInviteResult,
+  parseAgentWithKey,
   parseImportedPeople,
+  parsePeopleAndAgentsView,
   parsePeopleView,
   parseScheduleError,
 } from "@hum/session";
+import { createApp } from "../src/app.ts";
 import { previewPeople } from "../src/import-people.ts";
 import {
   addImportedEmail,
   storeImportedPerson,
 } from "../src/import-person-store.ts";
+import { createMailSetup } from "../src/mail-setup.ts";
 import { createPeopleService } from "../src/people.ts";
 import { peopleOf } from "../src/schedule.ts";
-import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 describe("Not invited people (#1483)", () => {
   let h: SyncHarness, site: string, other: string, admin: string;
@@ -145,7 +154,7 @@ describe("Not invited people (#1483)", () => {
     );
   });
 
-  it("keeps HTTP unchanged even with an unknown parameter and limits opt-in reads to the service", async () => {
+  it("keeps the legacy response unchanged and opts into imported people at the listed site", async () => {
     const email = "linnet@example.invalid";
     const baseline = await httpList();
     const saved = await save("Linnet", email, "42.57");
@@ -154,9 +163,26 @@ describe("Not invited people (#1483)", () => {
     assert.deepEqual(legacy, baseline);
     assert.deepEqual(await httpList("&not_invited=1"), legacy);
     assert.deepEqual(parseImportedPeople(legacy), []);
-    const extended = await people().list(admin, site, true);
+    const extended = await httpList("&include=not_invited");
+    assert.deepEqual(
+      parsePeopleAndAgentsView(extended),
+      parsePeopleAndAgentsView(legacy),
+    );
+    assert.deepEqual(
+      parseImportedPeople(extended),
+      parseImportedPeople(await people().list(admin, site, true)),
+    );
     assert.deepEqual(parsePeopleView(extended), parsePeopleView(legacy));
     const row = parseImportedPeople(extended).find((p) => p.id === saved.id);
+    assert.ok(row);
+    assert.deepEqual(
+      (extended as { not_invited: unknown[] }).not_invited,
+      parseImportedPeople(extended),
+    );
+    const seconds = { ...row, imported_at: "2026-12-01T00:00:00Z" };
+    assert.deepEqual(parseImportedPeople({ not_invited: [seconds] }), [
+      seconds,
+    ]);
     const { rows } = await h.pool.query(
       "SELECT created_at FROM import_batch WHERE id=$1",
       [batch],
@@ -178,6 +204,15 @@ describe("Not invited people (#1483)", () => {
       parseImportedPeople(await people().list(admin, other, true)),
       [],
     );
+    for (const imported_at of [
+      "not a date",
+      "2026-02-30T12:00:00.000Z",
+      "2026-01-01",
+    ]) {
+      assert.throws(() =>
+        parseImportedPeople({ not_invited: [{ ...row, imported_at }] }),
+      );
+    }
     const manager = await h.person("Reed", "Manager");
     assert.deepEqual(await people().list(manager, site, true), {
       error: "not_allowed",
@@ -458,5 +493,348 @@ describe("Not invited people (#1483)", () => {
     assert.deepEqual(await people().issueLink(admin, a.id), {
       error: "not_found",
     });
+  });
+
+  async function imported(name: string, email: string | null) {
+    const saved = await save(name, email);
+    assert.ok(saved.id);
+    return { id: saved.id, email };
+  }
+
+  async function routes(actor = admin, app = h.app) {
+    const token = (await h.signIn(actor)).token;
+    return async (method: string, path: string, body?: unknown, key = token) =>
+      app.request(`http://hum.test${path}`, {
+        method,
+        headers: { "content-type": "application/json", ...h.bearer(key) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+  }
+  const address = (id: string) => `/api/sites/${site}/people/${id}/email`;
+  const invitations = () => `/api/sites/${site}/people/invite`;
+  const select = (...people: { id: string; email: string | null }[]) => ({
+    site_id: site,
+    roles: ["Technician", "Team lead"],
+    people,
+  });
+  async function results(response: Response) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return ((await response.json()) as { results: ImportedInviteResult[] })
+      .results;
+  }
+
+  it("invites a mixed selection once, leaves missing or changed addresses alone and never reissues on retry", async () => {
+    const call = await routes();
+    const one = await imported("Tulip", "tulip@example.invalid");
+    const two = await imported("Acorn", "acorn@example.invalid");
+    const missing = await imported("Poppy", null);
+    const old = await imported("Tansy", "tansy@example.invalid");
+    const body = select(
+      one,
+      missing,
+      { ...old, email: "stale@example.invalid" },
+      two,
+    );
+    const send = () => call("POST", invitations(), body).then(results);
+    const start = Date.now();
+    const first = await send();
+    assert.deepEqual(
+      first.map((r) => r.status),
+      ["invited", "missing_email", "changed", "invited"],
+    );
+    assert.deepEqual(
+      first.map((r) => r.id),
+      body.people.map((p) => p.id),
+    );
+    for (const item of first) {
+      if (item.status !== "invited") continue;
+      assert.equal(item.emailing, null);
+      assert.equal(item.link.kind, "invite");
+      const issued = Date.parse(item.link.expires_at) - 7 * 86400000;
+      assert.ok(issued >= start && issued <= Date.now());
+    }
+    const retry = await send();
+    assert.deepEqual(
+      retry.map((r) => r.status),
+      ["already_invited", "missing_email", "changed", "already_invited"],
+    );
+    assert.doesNotMatch(JSON.stringify(retry), /token|emailing/);
+    const login = first[0];
+    assert.ok(login?.status === "invited");
+    const linkPath = `/api/links/${login.link.token}`;
+    assert.equal((await call("GET", linkPath)).status, 200);
+    const use = () =>
+      call("POST", linkPath, {
+        password: "brass gearbox spare key",
+        client: "phone",
+        device_id: randomUUID(),
+      });
+    assert.equal((await use()).status, 200);
+    assert.notEqual((await use()).status, 200);
+    const stale = await results(
+      await call("POST", invitations(), { ...select(one), roles: ["Admin"] }),
+    );
+    assert.deepEqual(stale, [{ id: one.id, status: "changed" }]);
+    const roles = await h.pool.query(
+      "SELECT roles FROM site_member WHERE person_id=$1 AND site_id=$2",
+      [one.id, site],
+    );
+    assert.deepEqual(roles.rows, [{ roles: body.roles }]);
+    assert.equal(
+      (await call("POST", `/api/people/${two.id}/end-access`, {})).status,
+      200,
+    );
+    assert.deepEqual(
+      await results(await call("POST", invitations(), select(two))),
+      [{ id: two.id, status: "not_found" }],
+    );
+    assert.deepEqual(
+      (
+        await h.pool.query("SELECT link_kind FROM login WHERE person_id=$1", [
+          two.id,
+        ])
+      ).rows,
+      [{ link_kind: null }],
+    );
+    assert.equal(
+      (
+        await call("PUT", address(missing.id), {
+          email: "poppy@example.invalid",
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await send())[1]?.status, "changed");
+    const rows = parseImportedPeople(await httpList("&include=not_invited"));
+    assert.ok(
+      rows.some((p) => p.id === missing.id) &&
+        !rows.some((p) => p.id === one.id),
+    );
+  });
+
+  it("validates the role editor and scope, and lets no grant or key change access", async () => {
+    const target = await imported("Olive", "olive@example.invalid");
+    const call = await routes();
+    const body = select(target);
+    for (const bad of [
+      { ...body, roles: [] },
+      { ...body, roles: ["Unknown"] },
+      { ...body, roles: ["Requester", "Admin"] },
+      { ...body, roles: ["Requester"] },
+      { ...body, company_role: "Admin" },
+      select(target, target),
+      { ...body, people: [] },
+    ]) {
+      assert.equal((await call("POST", invitations(), bad)).status, 400);
+    }
+    const manager = await routes(await h.person("Laurel", "Manager"));
+    assert.equal(
+      (await manager("GET", `/api/people?site=${site}&include=not_invited`))
+        .status,
+      403,
+    );
+    assert.equal((await manager("POST", invitations(), body)).status, 403);
+    assert.equal(
+      (await manager("PUT", address(target.id), { email: target.email }))
+        .status,
+      403,
+    );
+    const local = await h.person("Alder");
+    await withActor(h.pool, admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: local,
+        roles: ["Admin"],
+      }),
+    );
+    const limited = await routes(local);
+    assert.equal(
+      (await limited("GET", `/api/people?site=${other}&include=not_invited`))
+        .status,
+      404,
+    );
+    assert.equal(
+      (await limited("POST", invitations(), { ...body, site_id: other }))
+        .status,
+      403,
+    );
+    const hiddenEmail = "bay.only@example.invalid";
+    assert.ok(
+      "link" in (await people().add(admin, request(hiddenEmail, other))),
+    );
+    const hidden = await imported("Clover", null);
+    const duplicate = await limited("PUT", address(hidden.id), {
+      email: hiddenEmail,
+    });
+    assert.equal(duplicate.status, 409);
+    assert.deepEqual(await duplicate.json(), { error: "email_taken" });
+    const company = await limited("PUT", address(hidden.id), {
+      email: "tern@example.test",
+    });
+    assert.equal(company.status, 409);
+    assert.deepEqual(await company.json(), { error: "email_taken" });
+    const created = await call("POST", "/api/agents", {
+      name: "Plant helper",
+      acts_for_id: null,
+      company_role: null,
+      sites: [{ site_id: site, roles: ["Admin", "Planner"] }],
+    });
+    assert.equal(created.status, 201);
+    const { agent, key } = parseAgentWithKey(await created.json());
+    const grant = (action: string) =>
+      call("PUT", `/api/agents/${agent.id}/grants`, {
+        site_id: site,
+        action,
+        on: true,
+      });
+    assert.equal((await grant("planWorkOrders")).status, 200);
+    assert.equal((await grant("managePeople")).status, 403);
+    assert.equal(
+      (await call("POST", invitations(), body, key.key)).status,
+      403,
+    );
+    assert.equal(
+      (await call("PUT", address(target.id), { email: target.email }, key.key))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(
+          "PATCH",
+          `/api/people/${target.id}/roles`,
+          { scope: "site", from: [], site_id: site, roles: ["Admin"] },
+          key.key,
+        )
+      ).status,
+      403,
+    );
+    assert.deepEqual(
+      await people().inviteImported(agent.id, site, {
+        ...body,
+        roles: ["Admin"],
+      }),
+      { error: "not_allowed" },
+    );
+    assert.equal(
+      (
+        await h.pool.query("SELECT 1 FROM login WHERE person_id=$1", [
+          target.id,
+        ])
+      ).rowCount,
+      0,
+    );
+    const moved = await results(
+      await call("POST", invitations(), { ...body, site_id: other }),
+    );
+    assert.equal(moved[0]?.status, "invited");
+    const sites = await h.pool.query(
+      "SELECT site_id FROM site_member WHERE person_id=$1",
+      [target.id],
+    );
+    assert.deepEqual(sites.rows, [{ site_id: other }]);
+  });
+
+  it("saves a unique address, queues one invite across concurrent calls and audits both actions without secrets", async () => {
+    const secretKey = Buffer.alloc(32, 29);
+    const pool = h.appPool;
+    const mail = await createMailSetup({
+      pool,
+      secretKey,
+      sendTest: async () => assert.fail("no delivery"),
+    }).save(admin, site, {
+      host: "mail.example.invalid",
+      port: 2525,
+      security: "none",
+      from_name: "Test workshop",
+      from_address: "test@example.invalid",
+      username: "",
+      password: "",
+    });
+    assert.ok("status" in mail && mail.status === "on");
+    const app = createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: {
+        ...services(pool),
+        people: createPeopleService({
+          pool,
+          auth: h.auth,
+          accountMail: {
+            secretKey,
+            publicUrl: "https://workshop.example.invalid",
+          },
+        }),
+      },
+    });
+    const call = await routes(admin, app);
+    const spruce = await imported("Spruce", null);
+    const fir = await imported("Silver fir", null);
+    const email = "spruce@example.invalid";
+    const put = (id: string, email: string) =>
+      call("PUT", address(id), { email });
+    assert.equal((await put(spruce.id, "invalid")).status, 400);
+    const claimed = await Promise.all([
+      put(spruce.id, email),
+      put(fir.id, email.toUpperCase()),
+    ]);
+    assert.deepEqual(claimed.map((r) => r.status).sort(), [200, 409]);
+    const [chosen, otherPerson] = claimed[0].ok ? [spruce, fir] : [fir, spruce];
+    const saved = await put(chosen.id, email);
+    assert.deepEqual(await saved.json(), { id: chosen.id, email });
+    assert.deepEqual(await (await put(otherPerson.id, email)).json(), {
+      error: "email_taken",
+      name: chosen === spruce ? "Spruce" : "Silver fir",
+    });
+    const send = () =>
+      call("POST", invitations(), select({ ...chosen, email })).then(results);
+    const answers = (await Promise.all([send(), send()])).flat();
+    assert.deepEqual(answers.map((r) => r.status).sort(), [
+      "already_invited",
+      "invited",
+    ]);
+    const success = answers.find((r) => r.status === "invited");
+    assert.ok(success?.status === "invited");
+    assert.deepEqual(success.emailing, { to: email });
+    assert.deepEqual(await send(), [
+      { id: chosen.id, status: "already_invited" },
+    ]);
+    const queued = await pool.query(
+      "SELECT event FROM mail_delivery WHERE recipient_person_id=$1",
+      [chosen.id],
+    );
+    assert.deepEqual(queued.rows, [{ event: "invite" }]);
+    const trail = await call(
+      "GET",
+      `/api/sites/${site}/audit?kind=People%20and%20roles`,
+    );
+    assert.equal(trail.status, 200);
+    const text = await trail.text();
+    assert.ok(!text.includes(success.link.token) && !text.includes(email));
+    const entries = JSON.parse(text).entries as {
+      name: string;
+      action: string;
+      actorId: string;
+      actorRole: string;
+    }[];
+    const actions = entries.filter(
+      (e) => e.name === (chosen === spruce ? "Spruce" : "Silver fir"),
+    );
+    for (const action of [
+      "Email changed",
+      "Invite link copied",
+      "Invite emailed",
+    ]) {
+      assert.equal(
+        actions.filter(
+          (e) =>
+            e.action === action &&
+            e.actorId === admin &&
+            e.actorRole === "Admin",
+        ).length,
+        1,
+        action,
+      );
+    }
   });
 });
