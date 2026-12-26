@@ -148,7 +148,8 @@ export const MCP_READS: readonly ReadTool[] = [
     name: "get_report_numbers",
     path: `${site}/reports/:id/numbers`,
     id: "report_id",
-    description: "Current results for a shared report, without saving a run.",
+    description:
+      "Current results for a shared report's charts and combined records, without saving a run. A combined record Hum can't answer says why.",
   },
   {
     name: "list_people",

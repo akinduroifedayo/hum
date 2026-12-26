@@ -8,6 +8,7 @@ import {
   labelToken,
   newReportChart,
   parseAgentWithKey,
+  type ReportCombination,
   type Role,
 } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
@@ -65,7 +66,9 @@ const TO_PLAN_AT: Readonly<Record<string, readonly string[]>> = {
   get_backlog_change: ["after.orders.*.status"],
   get_proposal: ["proposal.record.status"],
   list_work_order_proposals: ["proposals.*.record.status"],
-  get_report_numbers: ["results.*.figures.groups.*.key"],
+  list_reports: ["reports.*.definition.combined.0.report.filters.0.is.0"],
+  get_report: ["definition.combined.0.report.filters.0.is.0"],
+  get_report_numbers: ["results.0.figures.groups.*.key"],
 };
 
 /** What is about the caller or the moment of the call, so two callers differ. */
@@ -74,11 +77,25 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_performance: ["as_of"],
   get_performance_measure: ["as_of"],
   get_stock_target_suggestion: ["observed_at"],
+  get_report_numbers: ["combined.*.as_of"],
   get_agent: ["keys.*.last_used_at"],
   list_people: ["people.*.you"],
   get_mail_service: ["recipient"],
   get_proposal: ["proposal.may_decide"],
   list_work_order_proposals: ["proposals.*.may_decide"],
+};
+
+const combination: Omit<ReportCombination, "id"> = {
+  title: null,
+  chart: "table",
+  dates: { kind: "days", days: 7 },
+  report: {
+    activity: "all",
+    filters: [],
+    group: null,
+    measures: [{ kind: "count", record: "work_order" }],
+  },
+  credit: null,
 };
 
 const OWN_PROPOSALS = "/api/agent-proposals/mine";
@@ -147,6 +164,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
   let key: Headers;
   let companyKey: Headers;
   let technician: { person: Headers; key: Headers };
+  let planner: { person: Headers; key: Headers };
+  let reader: string;
+  let agentId: string;
+  let author: Headers;
+  let combined: ReportCombination[];
   let ada: Headers;
   /** A work order whose own words are the two status names. */
   let literal: { id: string };
@@ -239,6 +261,27 @@ describe("every read a key is offered is open to it (#1467)", () => {
     };
   }
 
+  async function pairOf(
+    name: string,
+    role: Role,
+    kind: AddAgentRequest["kind"],
+  ) {
+    const { h, site } = data;
+    const someone = await h.person(name);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: someone,
+        roles: [role],
+      }),
+    );
+    const sites = [{ site_id: site.id, roles: [role] }];
+    return {
+      person: h.bearer((await h.signIn(someone)).token),
+      key: (await addAgent(`${role} Reader`, sites, null, null, kind)).headers,
+    };
+  }
+
   /** One read as an MCP call's arguments and as the API address it stands for. */
   function toolInputAndUrl({
     name,
@@ -321,7 +364,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       },
     });
     ada = h.bearer((await h.signIn(h.admin)).token);
-    const reader = await h.person("Rhea Sands");
+    reader = await h.person("Rhea Sands");
     await withActor(h.pool, h.admin, (tx) =>
       createRecord(tx, "site_member", {
         site_id: site.id,
@@ -334,6 +377,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       { site_id: site.id, roles: STAFF },
     ]);
     key = agent.headers;
+    agentId = agent.id;
     companyKey = (await addAgent("Company Reader", [], null, "Admin")).headers;
     const colleague = await h.person("Noor Vale");
     await withActor(h.pool, h.admin, (tx) =>
@@ -343,26 +387,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
         roles: STAFF,
       }),
     );
-    const fitter = await h.person("Tess Marsh");
-    await withActor(h.pool, h.admin, (tx) =>
-      createRecord(tx, "site_member", {
-        site_id: site.id,
-        person_id: fitter,
-        roles: ["Technician"],
-      }),
-    );
-    technician = {
-      person: h.bearer((await h.signIn(fitter)).token),
-      key: (
-        await addAgent(
-          "Technician Integration",
-          [{ site_id: site.id, roles: ["Technician"] }],
-          null,
-          null,
-          "integration",
-        )
-      ).headers,
-    };
+    technician = await pairOf("Tess Marsh", "Technician", "integration");
+    planner = await pairOf("Pia Holt", "Planner", "agent");
     await withActor(h.pool, h.admin, (tx) =>
       createRecord(tx, "site_member", {
         site_id: data.other.id,
@@ -370,30 +396,44 @@ describe("every read a key is offered is open to it (#1467)", () => {
         roles: ["Viewer"],
       }),
     );
-    const author = h.bearer((await h.signIn(colleague)).token);
+    author = h.bearer((await h.signIn(colleague)).token);
 
     const root = `/api/sites/${site.id}`;
     const today = dayIn("UTC", new Date());
+    const types = createAssetTypesService({ pool });
+    const named = await types.create(h.admin, site.id, {
+      name: "approved",
+      drawing: null,
+    });
+    assert.ok("type" in named, JSON.stringify(named));
+    const fielded = await types.change(h.admin, site.id, named.type.id, {
+      version: named.type.version,
+      command: {
+        kind: "add-field",
+        field: { name: "Finish", kind: "text", required: false },
+      },
+    });
+    assert.ok("type" in fielded, JSON.stringify(fielded));
+    const { type } = fielded;
+    const finish = type.fields[0]?.id;
+    assert.ok(finish);
     const records = await withActor(h.pool, h.admin, async (tx) => {
-      const type = await createRecord(tx, "asset_type", {
-        organisation_id: site.organisation_id,
-        name: "Seal press",
-      });
       const location = await createRecord(tx, "location", {
         site_id: site.id,
         name: "Press Bay",
       });
       const asset = await createRecord(tx, "asset", {
         site_id: site.id,
-        name: "Press P-2",
+        name: "approved",
         location_id: location.id,
         asset_type_id: type.id,
+        field_values: JSON.stringify({ [finish]: "approved" }),
       });
       const offer = await tx.client.query<{ vendor_id: string }>(
         "SELECT vendor_id FROM part_vendor WHERE id = $1",
         [fixture.first.id],
       );
-      return { type, location, asset, vendor: offer.rows[0]?.vendor_id };
+      return { location, asset, vendor: offer.rows[0]?.vendor_id };
     });
     literal = await withActor(h.pool, h.admin, (tx) =>
       createRecord(tx, "work_order", {
@@ -482,6 +522,44 @@ describe("every read a key is offered is open to it (#1467)", () => {
       description: "Press leaks at the seal",
       photos: [],
     });
+    combined = [
+      {
+        ...combination,
+        id: randomUUID(),
+        title: "approved",
+        report: {
+          activity: "all",
+          filters: [
+            { field: "work_order.status", is: ["approved"] },
+            { field: finish, is: ["approved"] },
+          ],
+          group: "asset.type",
+          measures: [
+            { kind: "count", record: "work_order" },
+            { kind: "parts_cost" },
+          ],
+        },
+        credit: "lead",
+      },
+      {
+        ...combination,
+        id: randomUUID(),
+        report: { ...combination.report, group: "work_order.status" },
+      },
+      {
+        ...combination,
+        id: randomUUID(),
+        report: { ...combination.report, activity: "without_work_orders" },
+      },
+      {
+        ...combination,
+        id: randomUUID(),
+        report: {
+          ...combination.report,
+          filters: [{ field: "removed", is: ["approved"] }],
+        },
+      },
+    ];
     const report = randomUUID();
     await made(
       author,
@@ -495,7 +573,12 @@ describe("every read a key is offered is open to it (#1467)", () => {
               ...newReportChart(randomUUID(), "backlog_count"),
               group: "status",
             },
+            {
+              ...newReportChart(randomUUID(), "backlog_count"),
+              group: "asset",
+            },
           ],
+          combined,
         },
       },
       "PUT",
@@ -507,7 +590,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       "PUT",
     );
 
-    const { single, combined } = await heldPurchases(data);
+    const { single, combined: many } = await heldPurchases(data);
     const makeAs =
       (who: Headers) =>
       (path: string, body: unknown, method = "POST") =>
@@ -543,7 +626,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       work_order_id: fixture.job.id,
       order_id: fixture.job.id,
       asset_id: records.asset.id,
-      asset_type_id: records.type.id,
+      asset_type_id: type.id,
       location_id: records.location.id,
       request_id: request,
       meter_id: meter.meter.id,
@@ -580,9 +663,9 @@ describe("every read a key is offered is open to it (#1467)", () => {
       list_serial_spares: { part_id: stock.spare_part_id },
       get_purchase_request: single,
       get_purchase_order: single,
-      get_allocated_order: combined,
+      get_allocated_order: many,
       get_held_amendment: single,
-      get_allocated_held_amendment: combined,
+      get_allocated_held_amendment: many,
       list_work_order_proposals: { work_order_id: literal.id },
     };
   });
@@ -747,6 +830,139 @@ describe("every read a key is offered is open to it (#1467)", () => {
     assert.deepEqual(byTool.body, byKey.body);
   });
 
+  it("gives a key each combined record its reader sees on the report page", async () => {
+    const root = `/api/sites/${args.site_id}`;
+    const url = `${root}/reports/${args.report_id}/numbers`;
+    for (const pair of [{ person, key }, planner, technician]) {
+      const shown = [];
+      for (const each of combined) {
+        const page = await call(
+          pair.person,
+          "POST",
+          `${root}/report-combinations`,
+          each,
+        );
+        const { as_of: _, ...answer } = page.body;
+        shown.push({ id: each.id, ...answer });
+      }
+      const [waiting, byStatus, , removed] = shown;
+      assert.equal(waiting?.figures.totals[0].value, 2);
+      assert.deepEqual(
+        waiting?.figures.groups.map((group: Answer) => group.label),
+        ["approved"],
+      );
+      assert.ok(
+        byStatus?.figures.groups.some(
+          (group: Answer) => group.label === "To plan",
+        ),
+      );
+      assert.equal(removed?.problem, "unknown_field");
+
+      for (const who of [pair.person, pair.key]) {
+        const { status, body } = await call(who, "GET", url);
+        assert.equal(status, 200);
+        assert.deepEqual(
+          body.combined.map(({ as_of: _, ...answer }: Answer) => answer),
+          shown,
+        );
+      }
+      const byTool = await tool(pair.key, "get_report_numbers", {
+        site_id: args.site_id,
+        report_id: args.report_id,
+      });
+      assert.deepEqual(
+        byTool.body.combined.map(({ as_of: _, ...answer }: Answer) => answer),
+        shown,
+      );
+    }
+  });
+
+  it("changes a To plan filter for a key, never the same word in another field", async () => {
+    const url = `/api/sites/${args.site_id}/reports/${args.report_id}`;
+    const filters = async (who: Headers) => {
+      const { definition } = (await call(who, "GET", url)).body;
+      const [first] = definition.combined;
+      return [first.title, ...first.report.filters.map((on: Answer) => on.is)];
+    };
+    assert.deepEqual(await filters(person), [
+      "approved",
+      ["approved"],
+      ["approved"],
+    ]);
+    assert.deepEqual(await filters(key), [
+      "approved",
+      ["to_plan"],
+      ["approved"],
+    ]);
+
+    const { results } = (await call(key, "GET", `${url}/numbers`)).body;
+    const groups = results.map(({ figures }: Answer) =>
+      figures.groups.map(({ key: id, label }: Answer) => [id, label]),
+    );
+    assert.ok(
+      groups[0].some(([id]: string[]) => id === "to_plan"),
+      "the status group",
+    );
+    assert.ok(
+      groups[1].some(
+        ([id, label]: string[]) =>
+          id === args.asset_id && label?.includes("approved"),
+      ),
+      "the group of the asset named approved",
+    );
+  });
+
+  it("keeps a report shared with one role, or closed to one agent, from every other key", async () => {
+    const { h, site } = data;
+    const root = `/api/sites/${site.id}/reports`;
+    const id = randomUUID();
+    await made(
+      author,
+      `${root}/${id}`,
+      {
+        revision: 0,
+        name: "Planner figures",
+        definition: {
+          charts: [newReportChart(randomUUID(), "backlog_count")],
+          combined,
+        },
+      },
+      "PUT",
+    );
+    await made(
+      author,
+      `${root}/${id}/audiences`,
+      { audience: { kind: "role", role: "Planner" }, access: "viewer" },
+      "PUT",
+    );
+    const statuses = async (who: Headers) =>
+      Promise.all(
+        ["", "/numbers"].map(
+          async (part) =>
+            (await call(who, "GET", `${root}/${id}${part}`)).status,
+        ),
+      );
+    assert.deepEqual(await statuses(planner.person), [200, 200]);
+    assert.deepEqual(await statuses(planner.key), [200, 200]);
+    assert.deepEqual(await statuses(technician.person), [404, 404]);
+    assert.deepEqual(await statuses(technician.key), [404, 404]);
+
+    const block = (person_id: string) =>
+      withActor(h.pool, args.person_id as string, (tx) =>
+        createRecord(tx, "report_block", {
+          site_id: site.id,
+          report_id: id,
+          person_id,
+        }),
+      );
+    await block(reader);
+    assert.deepEqual(await statuses(person), [404, 404]);
+    assert.deepEqual(await statuses(key), [200, 200]);
+    await block(agentId);
+    assert.deepEqual(await statuses(key), [404, 404]);
+    assert.deepEqual(await statuses(planner.key), [200, 200]);
+  });
+
   it("lists a record's comments for a key and its tool word for word", async () => {
     const url = `/api/comments?table=work_order&record=${literal.id}`;
     const byHand = await call(person, "GET", url);
@@ -807,7 +1023,10 @@ describe("every read a key is offered is open to it (#1467)", () => {
         const byKey = await call(who, "GET", `/api/sites/${site.id}/${path}`);
         const byTool = await tool(who, name, { site_id: site.id, ...more });
         if (byKey.status === 200)
-          assert.deepEqual([byTool.isError, byTool.body], [false, byKey.body]);
+          assert.deepEqual(
+            [byTool.isError, lasting(name, byTool.body)],
+            [false, lasting(name, byKey.body)],
+          );
         seen.push(byKey.body.error ?? byKey.status);
         seen.push(byTool.body.error ?? byTool.status);
       }

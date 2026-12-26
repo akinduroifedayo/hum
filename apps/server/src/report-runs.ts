@@ -79,6 +79,10 @@ import {
   readBacklogChart,
 } from "./report-period-backlog.ts";
 import {
+  createReportRelationshipsService,
+  type ReportRelationshipsService,
+} from "./report-relationships.ts";
+import {
   createReliabilityService,
   type ReliabilityService,
 } from "./report-reliability.ts";
@@ -170,6 +174,7 @@ export function createReportRuns({
   }),
   maintenanceCost = createMaintenanceCostReader({ pool, now }),
   partUsage = createPartUsageReportService({ pool, now }),
+  relationships = createReportRelationshipsService({ pool, now }),
   schedule = (job) => setImmediate(job),
   step,
 }: {
@@ -179,6 +184,7 @@ export function createReportRuns({
   reliability?: Pick<ReliabilityService, "read">;
   maintenanceCost?: Pick<MaintenanceCostReader, "read">;
   partUsage?: Pick<PartUsageReportService, "read">;
+  relationships?: Pick<ReportRelationshipsService, "answer">;
   /** Above this many records the owner is told when the run finishes. */
   backgroundAbove?: number;
   staleAfterMs?: number;
@@ -604,6 +610,13 @@ export function createReportRuns({
       if ("error" in plan) return plan;
       const results = await this.live(person, site, plan.definition);
       if (!results) return NOT_FOUND;
+      const combined = [];
+      for (const asked of report.definition.combined ?? []) {
+        const answer = await relationships.answer(person, site, asked);
+        if ("error" in answer && answer.error === "not_found") return NOT_FOUND;
+        // One that can't be answered says why, as its card on the page does.
+        combined.push({ id: asked.id, ...answer });
+      }
       const current = await openReport(pool, person, site, id);
       if (
         current?.revision !== report.revision ||
@@ -627,6 +640,7 @@ export function createReportRuns({
             ...(previous && { previous: figures(previous) }),
           };
         }),
+        combined,
       };
     },
 
