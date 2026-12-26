@@ -20,7 +20,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/badge.tsx";
 import type {
   AgentProposalsApi,
   ProposalFailure,

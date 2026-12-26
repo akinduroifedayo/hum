@@ -32,7 +32,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
 import { DateField } from "@/date-field.tsx";
 import {
@@ -61,7 +60,6 @@ import {
   typedProblem,
   valueText,
 } from "../agent-proposals-model.ts";
-import { agentsCopy } from "../agents-copy.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { ProgramBadge } from "../people/ProgramBadge.tsx";
 import { onChoice } from "../segments.ts";
