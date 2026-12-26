@@ -1,11 +1,9 @@
 import {
   isNotificationKind,
-  isWorkOrderStatus,
   NOTIFICATION_EVENTS,
   type NotificationEvent,
   type NotificationEventRecord,
   type NotificationKind,
-  workOrderStatuses,
 } from "@hum/session";
 import type { Pool } from "pg";
 import {
@@ -17,15 +15,14 @@ import {
 } from "./access.ts";
 import { createAgentsService } from "./agents.ts";
 import { createAssetsService } from "./assets.ts";
-import { commentRecord, readThread } from "./comments.ts";
+import { createAuditService, encodeCursor } from "./audit.ts";
 import { createConflictsService } from "./conflicts.ts";
 import { createDocumentsService } from "./documents.ts";
 import type { ReadEvent } from "./event-readers.ts";
-import type { EventChange, Json } from "./events.ts";
 import { createFlagsService } from "./flags.ts";
 import { createHomeDefaultsService } from "./home-defaults.ts";
 import { API_VERSION } from "./key-errors.ts";
-import { keyAnswer, keyWorkOrderStatuses } from "./key-status.ts";
+import { keyAnswer } from "./key-status.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
 import { createMetersService } from "./meters.ts";
@@ -33,112 +30,142 @@ import { canRead } from "./notifications.ts";
 import { createPartTransfersService } from "./part-transfers.ts";
 import { createPartsService } from "./parts.ts";
 import { createPmsService } from "./pms.ts";
-import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createRequestsService } from "./requests.ts";
 import { createVendorsService } from "./vendors.ts";
+import {
+  CONFLICTS,
+  changesFor,
+  inside,
+  isObject,
+  type JsonObject,
+  objects,
+  purchasingOf,
+  type Rows,
+  type WebhookChange,
+} from "./webhook-changes.ts";
 import type { WebhookDeliveryTarget } from "./webhook-setup.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
 
-/** Why a kind isn't sent: nothing can yet read its record for the account and only read. */
-type NotSent =
+export type { WebhookChange, WebhookFieldChange } from "./webhook-changes.ts";
+
+/** What decides whether a try has something to send, once the account holds a role at the site. */
+type SentBy =
   /**
-   * Its only read, `agentProposals.detail`, first makes decisions past their
-   * Undo final. That writes records as the person who decided and raises more
-   * events, which reading a payload must not do.
+   * The record's own read, with the account's roles now. Some are for few
+   * roles: an agent and its keys and grants for a site's Admins, a purchase for
+   * those who read purchases, a stock alert for those who prepare them, and a
+   * document's note for those who can act on it.
    */
-  | "read_writes"
-  /** Only the person who asked for the report can open it. */
-  | "asker_only"
-  /** The work orders it sums up are in the sender's `payload`, which a reader never gets. */
-  | "records_not_on_event";
+  | "record"
+  /**
+   * What the audit trail shows the account of the proposal. A proposal to
+   * create a record that isn't made yet is in no record's trail, only in the
+   * site's, so it goes only to those who may export that and could make the
+   * record. Nothing goes about an event with no changes kept.
+   */
+  | "audit_trail"
+  /**
+   * The work orders the event names, less those the account can't read now.
+   * Nothing goes when that leaves none, or once Hum has pruned the event, 90
+   * days on: their IDs are kept only there.
+   */
+  | "work_orders_named"
+  /**
+   * Nothing, for now: only the person who asked for a report can open its run
+   * (`hum_report_run_open`), and a webhook's account can't ask for one.
+   */
+  | "asker_only";
 
 /**
- * Every kind on the one event list, and whether a webhook sends it. A new kind
- * doesn't compile until it is placed here.
+ * Every kind on the one event list, and what decides whether a webhook has
+ * something to send for it. A webhook may ask for any of them: choosing and
+ * sending are separate, and a kind an account may hear nothing of now can
+ * yield once its role changes. A new kind doesn't compile until it is placed
+ * here.
  */
 export const WEBHOOK_EVENTS = {
-  work_assigned: "sent",
-  work_on_hold: "sent",
-  work_moved_back: "sent",
-  work_cancelled: "sent",
-  work_reopened: "sent",
-  work_rescheduled: "sent",
-  breakdown_on_the_spot: "sent",
-  safety_on_the_spot: "sent",
-  priority_one_created: "sent",
-  safety_procedure_waiting: "sent",
-  document_needs_update: "sent",
-  equipment_flagged: "sent",
-  flag_handled: "sent",
-  request_waiting: "sent",
-  request_decided: "sent",
-  requester_message: "sent",
-  conflict_waiting: "sent",
-  review_entry_waiting: "sent",
-  pm_cycle_outcome_recorded: "sent",
-  mentioned: "sent",
-  work_commented: "sent",
-  work_due: "sent",
-  pm_work_order_created: "sent",
-  pm_work_orders_summary: "records_not_on_event",
-  home_default_changed: "sent",
-  meter_reading_recorded: "sent",
-  meter_reading_flagged: "sent",
-  meter_reading_confirmed: "sent",
-  meter_reading_voided: "sent",
-  agent_added: "sent",
-  agent_key_issued: "sent",
-  agent_key_revoked: "sent",
-  agent_proposal_made: "read_writes",
-  agent_proposal_decided: "read_writes",
-  agent_grant_given: "sent",
-  agent_grant_removed: "sent",
-  agent_read_only_on: "sent",
-  agent_read_only_off: "sent",
-  part_created: "sent",
-  part_placed: "sent",
-  pm_part_linked: "sent",
-  part_fit_linked: "sent",
-  part_fit_removed: "sent",
-  stock_below_minimum: "sent",
-  purchase_request_needs_approval: "sent",
-  purchase_request_decided: "sent",
-  purchase_order_changed: "sent",
-  purchase_plan_changed: "sent",
-  vendor_created: "sent",
-  part_vendor_updated: "sent",
-  part_opening_balance_posted: "sent",
-  work_parts_reserved: "sent",
-  work_parts_moved: "sent",
-  serial_spare_inspection_failed: "sent",
-  work_parts_short: "sent",
-  work_parts_issued: "sent",
-  work_parts_returned: "sent",
-  part_issued: "sent",
-  part_returned: "sent",
-  work_parts_picked: "sent",
-  part_transfer_dispatched: "sent",
-  part_transfer_received: "sent",
-  part_transfer_rate_recorded: "sent",
-  work_parts_kit_ready: "sent",
+  work_assigned: "record",
+  work_on_hold: "record",
+  work_moved_back: "record",
+  work_cancelled: "record",
+  work_reopened: "record",
+  work_rescheduled: "record",
+  breakdown_on_the_spot: "record",
+  safety_on_the_spot: "record",
+  priority_one_created: "record",
+  safety_procedure_waiting: "record",
+  document_needs_update: "record",
+  equipment_flagged: "record",
+  flag_handled: "record",
+  request_waiting: "record",
+  request_decided: "record",
+  requester_message: "record",
+  conflict_waiting: "record",
+  review_entry_waiting: "record",
+  pm_cycle_outcome_recorded: "record",
+  mentioned: "record",
+  work_commented: "record",
+  work_due: "record",
+  pm_work_order_created: "record",
+  pm_work_orders_summary: "work_orders_named",
+  home_default_changed: "record",
+  meter_reading_recorded: "record",
+  meter_reading_flagged: "record",
+  meter_reading_confirmed: "record",
+  meter_reading_voided: "record",
+  agent_added: "record",
+  agent_key_issued: "record",
+  agent_key_revoked: "record",
+  agent_proposal_made: "audit_trail",
+  agent_proposal_decided: "audit_trail",
+  agent_grant_given: "record",
+  agent_grant_removed: "record",
+  agent_read_only_on: "record",
+  agent_read_only_off: "record",
+  part_created: "record",
+  part_placed: "record",
+  pm_part_linked: "record",
+  part_fit_linked: "record",
+  part_fit_removed: "record",
+  stock_below_minimum: "record",
+  purchase_request_needs_approval: "record",
+  purchase_request_decided: "record",
+  purchase_order_changed: "record",
+  purchase_plan_changed: "record",
+  vendor_created: "record",
+  part_vendor_updated: "record",
+  part_opening_balance_posted: "record",
+  work_parts_reserved: "record",
+  work_parts_moved: "record",
+  serial_spare_inspection_failed: "record",
+  work_parts_short: "record",
+  work_parts_issued: "record",
+  work_parts_returned: "record",
+  part_issued: "record",
+  part_returned: "record",
+  work_parts_picked: "record",
+  part_transfer_dispatched: "record",
+  part_transfer_received: "record",
+  part_transfer_rate_recorded: "record",
+  work_parts_kit_ready: "record",
   report_ready: "asker_only",
   report_failed: "asker_only",
   report_export_ready: "asker_only",
   report_export_failed: "asker_only",
-  work_order_created: "sent",
-  work_order_status_moved: "sent",
-  asset_created: "sent",
-  asset_changed: "sent",
-  location_created: "sent",
-  location_changed: "sent",
-  pm_created: "sent",
-  pm_changed: "sent",
-} as const satisfies Record<NotificationKind, "sent" | NotSent>;
+  work_order_created: "record",
+  work_order_status_moved: "record",
+  asset_created: "record",
+  asset_changed: "record",
+  location_created: "record",
+  location_changed: "record",
+  pm_created: "record",
+  pm_changed: "record",
+} as const satisfies Record<NotificationKind, SentBy>;
 
 type SentKind = {
-  [K in NotificationKind]: (typeof WEBHOOK_EVENTS)[K] extends "sent"
-    ? K
-    : never;
+  [K in NotificationKind]: (typeof WEBHOOK_EVENTS)[K] extends "asker_only"
+    ? never
+    : K;
 }[NotificationKind];
 type RecordOf<K extends NotificationKind> =
   (typeof NOTIFICATION_EVENTS)[K]["record"] extends infer R
@@ -175,20 +202,6 @@ export interface WebhookActor {
   role: string | null;
 }
 
-export interface WebhookFieldChange {
-  /**
-   * Null when there was nothing before. Absent when there was something the
-   * account may not read, such as a comment's older words.
-   */
-  before?: Json;
-  after: Json;
-}
-
-export interface WebhookChange {
-  record: { type: string; id: string };
-  fields: Record<string, WebhookFieldChange>;
-}
-
 /** The body of one delivery (Webhook rules 2 and 3), before it is signed. */
 export interface WebhookEnvelope {
   /** The delivery's own ID, the same on every try. */
@@ -204,6 +217,12 @@ export interface WebhookEnvelope {
       site_id: string | null;
       actor: WebhookActor;
       source: SentSource;
+      /**
+       * The automation rule that made the change, as it was named then (its
+       * name is null when Hum kept none with the change). Null for any other
+       * source.
+       */
+      rule: { id: string; name: string | null } | null;
       made_offline: boolean;
       /** The time on the device, for a change a device sent. */
       made_at: string | null;
@@ -218,7 +237,9 @@ export interface WebhookEnvelope {
       id: string;
       /**
        * The record now, as the API answers the account's own key. An agent
-       * comes with this site's part only, and without its keys' last four.
+       * comes with this site's part only, and without its keys' last four. A
+       * proposal is its `entry` in the audit trail, in words; a day's PM work
+       * orders are those in `work_orders` that the account can read.
        */
       detail: JsonObject;
     };
@@ -231,19 +252,6 @@ export interface WebhookPayloadInput {
   target: Pick<WebhookDeliveryTarget, "siteId" | "accountId" | "held">;
 }
 
-type JsonObject = { readonly [key: string]: Json };
-
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-const objects = (value: Json | undefined): JsonObject[] =>
-  Array.isArray(value) ? value.filter(isObject) : [];
-const inside = (value: Json | undefined, field: string): Json | undefined =>
-  isObject(value) ? value[field] : undefined;
-
-/** The rows an answer shows, by table. A change to any other row isn't sent. */
-type Rows = Readonly<Record<string, readonly (Json | undefined)[]>>;
-
 interface RecordRead {
   /** The route whose answer this is, for the names a key reads there. */
   route?: string;
@@ -252,24 +260,10 @@ interface RecordRead {
     account: string,
     site: string,
     id: string,
+    event: ReadEvent,
   ): Promise<object | null>;
-  rows(answer: JsonObject): Rows;
-}
-
-const purchasingOf = (pool: Pool) =>
-  createPurchasingService({ pool, policy: signedInPurchasing });
-
-/** What a purchase request's or order's answer shows: both, their terms, and the orders it was combined into. */
-function purchaseRows(request: Json | undefined): Rows {
-  return {
-    purchase_request: [request],
-    purchase_order: [inside(request, "order")],
-    // The history names every version of the terms, the ones in force included.
-    purchase_terms: objects(inside(request, "history")).map(
-      ({ terms }) => terms,
-    ),
-    purchase_allocated_order: objects(inside(request, "allocation_orders")),
-  };
+  /** What the answer shows of the event's own record and its rows. */
+  rows(answer: JsonObject, id: string): Rows;
 }
 
 /**
@@ -305,12 +299,127 @@ async function agentAt(pool: Pool, account: string, site: string, id: string) {
   };
 }
 
-const CONFLICTS = "/api/sites/:siteId/conflicts";
+/**
+ * A proposal as the audit trail shows the account the change this event tells
+ * of. The proposal's own reads can't be used: each first makes decisions past
+ * their Undo final, which writes records as the person who decided. The trail
+ * only reads, and hides a proposal to create a record from those who couldn't
+ * make it.
+ */
+async function proposalAt(
+  pool: Pool,
+  account: string,
+  site: string,
+  id: string,
+  { changes }: ReadEvent,
+) {
+  const told = changes?.find(
+    (change) => change.table === "agent_proposal" && change.record_id === id,
+  );
+  if (!told) return null;
+  const { rows } = await pool.query<{
+    sort_at: string;
+    work_order: string | null;
+    asset: string | null;
+    location: string | null;
+    request: string | null;
+  }>(
+    `SELECT to_char(least(made_at, created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
+            after_value ->> 'work_order_id' AS work_order, after_value ->> 'asset_id' AS asset,
+            after_value ->> 'location_id' AS location, after_value ->> 'request_id' AS request
+     FROM audit_entry
+     WHERE id = $1 AND table_name = 'agent_proposal' AND record_id = $2 AND site_id = $3`,
+    [told.audit_entry_id, id, site],
+  );
+  const entry = rows[0];
+  if (!entry) return null;
+  for (const table of ["work_order", "asset", "request"] as const) {
+    const linked = entry[table];
+    if (linked && !(await canRead(pool, account, table, linked))) return null;
+  }
+  // The trail lists a proposal under the first of these it names, and one that
+  // names none only in the whole site's.
+  const table = (["work_order", "asset", "location", "request"] as const).find(
+    (one) => entry[one] !== null,
+  );
+  const page = await createAuditService({ pool }).page(
+    account,
+    site,
+    {
+      record: (table && entry[table]) ?? id,
+      ...(table && { table }),
+      // The trail is newest first, so just after this entry is this entry.
+      cursor: encodeCursor(
+        entry.sort_at,
+        String(BigInt(told.audit_entry_id) + 1n),
+      ),
+    },
+    1,
+  );
+  if ("error" in page) return null;
+  const [found] = page.entries;
+  if (found?.id !== String(told.audit_entry_id)) return null;
+  const { id: _entry, actorEmail, sourceBy, ...shown } = found;
+  return { id, site_id: site, entry: shown };
+}
+
+const WORK_ORDER = "/api/work-orders/:id";
+const NAMED_WORK_ORDER_FIELDS = [
+  "id",
+  "code",
+  "title",
+  "status",
+  "work_type",
+  "priority",
+  "asset_id",
+  "location_id",
+  "finish_by",
+  "pm",
+] as const;
+
+/**
+ * The PM work orders a day's summary names, less those the account can't read
+ * now. Their IDs are only in the event's `payload`, which no reader is handed:
+ * nothing else in it is read.
+ */
+async function namedWorkOrders(
+  pool: Pool,
+  account: string,
+  site: string,
+  _id: string,
+  event: ReadEvent,
+) {
+  const { rows } = await pool.query<{ id: string }>(
+    `SELECT named.id FROM hum_event e
+     CROSS JOIN LATERAL jsonb_array_elements_text(e.payload -> 'work_order_ids')
+       WITH ORDINALITY AS named (id, at)
+     WHERE e.id = $1 AND e.kind = 'pm_work_orders_summary' AND e.site_id = $2
+     ORDER BY named.at`,
+    [event.id, site],
+  );
+  const service = createWorkOrdersService({ pool });
+  const work_orders: JsonObject[] = [];
+  for (const { id } of rows) {
+    const found = await service.detail(account, id);
+    if ("error" in found || found.work_order.site_id !== site) continue;
+    const answer = await keyAnswer(WORK_ORDER, Response.json(found));
+    const { work_order } = (await answer.json()) as JsonObject;
+    work_orders.push(
+      Object.fromEntries(
+        NAMED_WORK_ORDER_FIELDS.map((field) => [
+          field,
+          inside(work_order, field) ?? null,
+        ]),
+      ),
+    );
+  }
+  return work_orders.length > 0 ? { work_orders } : null;
+}
 
 /** Each record as its own role-checked API read answers it. */
 const READS: Readonly<Record<SentTable, RecordRead>> = {
   work_order: {
-    route: "/api/work-orders/:id",
+    route: WORK_ORDER,
     read: (pool, account, _site, id) =>
       createWorkOrdersService({ pool }).detail(account, id),
     rows: ({ work_order, holds }) => ({
@@ -411,18 +520,13 @@ const READS: Readonly<Record<SentTable, RecordRead>> = {
     route: "/api/sites/:siteId/parts/:id",
     read: (pool, account, site, id) =>
       createPartsService({ pool }).detail(account, site, id),
-    rows: ({ part }) => ({
-      part: [part],
-      part_bin: objects(inside(part, "storerooms")).flatMap((storeroom) =>
-        objects(storeroom.bins),
-      ),
-    }),
+    rows: ({ part }) => ({ part: [part] }),
   },
   part_stock_alert: {
     route: "/api/sites/:siteId/stock-alerts/:alertId",
     read: (pool, account, site, id) =>
       purchasingOf(pool).replenishment(account, site, id),
-    rows: () => ({}),
+    rows: (_answer, id) => ({ part_stock_alert: [{ id }] }),
   },
   part_transfer_site: {
     route: "/api/sites/:siteId/part-transfers/:id",
@@ -443,13 +547,13 @@ const READS: Readonly<Record<SentTable, RecordRead>> = {
     route: "/api/sites/:siteId/purchase-requests/:requestId",
     read: (pool, account, site, id) =>
       purchasingOf(pool).detail(account, site, id),
-    rows: ({ request }) => purchaseRows(request),
+    rows: ({ request }) => ({ purchase_request: [request] }),
   },
   purchase_order: {
     route: "/api/sites/:siteId/purchase-orders/:orderId",
     read: (pool, account, site, id) =>
       purchasingOf(pool).orderDetail(account, site, id),
-    rows: ({ request }) => purchaseRows(request),
+    rows: ({ request }) => ({ purchase_order: [inside(request, "order")] }),
   },
   home_default: {
     route: "/api/sites/:siteId/home-defaults/:id",
@@ -495,10 +599,6 @@ const READS: Readonly<Record<SentTable, RecordRead>> = {
           read_only_at: inside(agent.read_only, "at") ?? null,
         },
       ],
-      agent_key: objects(agent.keys).map((key) => ({
-        ...key,
-        agent_id: agent.id ?? null,
-      })),
     }),
   },
   agent_grant: {
@@ -514,126 +614,25 @@ const READS: Readonly<Record<SentTable, RecordRead>> = {
     },
     rows: ({ grant }) => ({ agent_grant: [grant] }),
   },
+  agent_proposal: {
+    read: proposalAt,
+    rows: (proposal) => ({ agent_proposal: [proposal] }),
+  },
+  site: {
+    read: namedWorkOrders,
+    rows: () => ({}),
+  },
 };
 
 const isSentTable = (table: string): table is SentTable =>
   Object.hasOwn(READS, table);
 
 function sends(event: ReadEvent, kind: NotificationKind): boolean {
-  if (WEBHOOK_EVENTS[kind] !== "sent") return false;
+  if (WEBHOOK_EVENTS[kind] === "asker_only") return false;
   const { record }: NotificationEvent = NOTIFICATION_EVENTS[kind];
   return typeof record === "string"
     ? record === event.record_table
     : record.some((table) => table === event.record_table);
-}
-
-interface CommentRows {
-  rows: Rows;
-  /** The versions whose older words the account may not read. */
-  hidesBefore: ReadonlySet<unknown>;
-}
-
-/** The comments the changes touch, as the account reads the record's thread. */
-async function commentRows(
-  pool: Pool,
-  account: string,
-  event: ReadEvent,
-): Promise<CommentRows> {
-  const none = { rows: {}, hidesBefore: new Set() };
-  const thread = commentRecord(event.record_table, event.record_id);
-  if (!thread || !event.changes?.some((c) => c.table === "comment_version"))
-    return none;
-  const found = await readThread(
-    pool,
-    account,
-    thread,
-    undefined,
-    purchasingOf(pool).canReadOrder,
-  );
-  if ("error" in found) return none;
-  // Without the comment's history the thread holds each newest version only,
-  // so one since replaced isn't there to send.
-  const later = found.viewer.sees_history
-    ? []
-    : found.versions.filter((version) => version.number !== 1);
-  return {
-    rows: JSON.parse(
-      JSON.stringify({
-        comment: found.comments,
-        comment_version: found.versions,
-      }),
-    ),
-    hidesBefore: new Set(later.map(({ id }) => id)),
-  };
-}
-
-const WORK_ORDER_STATUS_FIELDS: Readonly<Record<string, string>> = {
-  work_order: "status",
-  work_order_hold: "from_status",
-};
-const keyStatus = (value: Json): Json =>
-  isWorkOrderStatus(value)
-    ? (keyWorkOrderStatuses[workOrderStatuses.indexOf(value)] ?? value)
-    : value;
-
-/** A conflict's new row, its work order statuses by the names a key reads. */
-async function conflictForKey(change: EventChange): Promise<EventChange> {
-  const fields = Object.entries(change.fields);
-  const row = Object.fromEntries(fields.map(([f, { after }]) => [f, after]));
-  const answer = await keyAnswer(CONFLICTS, Response.json({ open: [{ row }] }));
-  const { open } = (await answer.json()) as JsonObject;
-  const named = inside(objects(open)[0], "row");
-  return {
-    ...change,
-    fields: Object.fromEntries(
-      fields.map(([f, { before }]) => [
-        f,
-        { before, after: inside(named, f) ?? null },
-      ]),
-    ),
-  };
-}
-
-/**
- * The changes to the rows the account was shown, and in each only the fields
- * it was shown: whatever its read leaves out, or blanks for a Requester, is
- * left out here too.
- */
-function changesFor(
-  changes: EventChange[],
-  rows: Rows,
-  hidesBefore: CommentRows["hidesBefore"],
-  site: string,
-  staff: boolean,
-): WebhookChange[] {
-  return changes.flatMap(({ table, record_id, site_id, fields }) => {
-    if (site_id !== null && site_id !== site) return [];
-    const shown = rows[table]
-      ?.filter(isObject)
-      .find((row) => row.id === record_id);
-    if (!shown) return [];
-    const kept = Object.entries(fields)
-      .filter(
-        ([field]) =>
-          Object.hasOwn(shown, field) && (staff || shown[field] !== null),
-      )
-      .map(([field, { before, after }]) => [
-        field,
-        WORK_ORDER_STATUS_FIELDS[table] === field
-          ? { before: keyStatus(before), after: keyStatus(after) }
-          : hidesBefore.has(record_id)
-            ? { after }
-            : { before, after },
-      ]);
-    return kept.length > 0
-      ? [
-          {
-            record: { type: table, id: record_id },
-            fields: Object.fromEntries(kept),
-          },
-        ]
-      : [];
-  });
 }
 
 async function actorOf(
@@ -660,6 +659,31 @@ async function actorOf(
     name: found?.name ?? null,
     role: actor_role,
   };
+}
+
+/**
+ * The automation rule a change came from (Automation rules 1), as its audit
+ * entries kept it: never its author, nor which other rules were on. An event
+ * that itself names its rule, as #1494's do, is believed over them.
+ */
+async function ruleOf(
+  pool: Pool,
+  event: ReadEvent & { caused_by_rule?: string | null },
+): Promise<WebhookEnvelope["data"]["event"]["rule"]> {
+  if (event.source !== "automation_rule") return null;
+  const { rows } = await pool.query<{ id: string; name: string }>(
+    `SELECT DISTINCT ON (source_id) source_id AS id, source_name AS name FROM audit_entry
+     WHERE id = ANY ($1::bigint[]) AND organisation_id = $2 AND source = 'automation_rule'
+     ORDER BY source_id, id DESC`,
+    [
+      (event.changes ?? []).map((change) => change.audit_entry_id),
+      event.organisation_id,
+    ],
+  );
+  const cause = event.caused_by_rule ?? null;
+  if (cause)
+    return { id: cause, name: rows.find((r) => r.id === cause)?.name ?? null };
+  return rows.length === 1 && rows[0] ? rows[0] : null;
 }
 
 async function siteOpenTo(
@@ -705,20 +729,12 @@ export async function webhookPayload(
     return null;
 
   const { route, read, rows } = READS[table];
-  const found = await read(pool, accountId, siteId, id);
+  const found = await read(pool, accountId, siteId, id, event);
   if (!found || "error" in found) return null;
   const answer = await keyAnswer(route, Response.json(found));
   const detail = (await answer.json()) as JsonObject;
-  const shown = rows(detail);
+  const shown = rows(detail, id);
   if (!atSite(shown, table, siteId)) return null;
-  const comments = await commentRows(pool, accountId, event);
-  const changes =
-    event.changes &&
-    (await Promise.all(
-      event.changes.map((change) =>
-        change.table === "sync_conflict" ? conflictForKey(change) : change,
-      ),
-    ));
   const actor = await actorOf(pool, event);
 
   // Both the roles the delivery began with and those held now must allow it.
@@ -727,6 +743,14 @@ export async function webhookPayload(
   if (!all((roles) => heldList(roles).length > 0)) return null;
   const staff = all((roles) => mayDo(roles, "readSiteRecords"));
   if (!staff && !REQUESTER_KINDS.includes(kind)) return null;
+  const changes = await changesFor({
+    pool,
+    account: accountId,
+    site: siteId,
+    staff,
+    event,
+    answer: shown,
+  });
 
   return {
     id: deliveryId,
@@ -743,17 +767,10 @@ export async function webhookPayload(
             ? actor
             : { ...actor, id: null, name: null, role: null },
         source,
+        rule: await ruleOf(pool, event),
         made_offline: event.made_offline,
         made_at: event.made_at?.toISOString() ?? null,
-        changes:
-          changes &&
-          changesFor(
-            changes,
-            { ...shown, ...comments.rows },
-            comments.hidesBefore,
-            siteId,
-            staff,
-          ),
+        changes,
       },
       record: { type: table, id, detail },
     },

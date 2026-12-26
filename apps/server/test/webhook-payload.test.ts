@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import {
   type ActorTx,
   createRecord,
+  removeRecord,
   setAuditContext,
   updateRecord,
   withActor,
@@ -11,15 +12,19 @@ import {
 import {
   backlogViewSettings,
   isNotificationKind,
+  labelToken,
   NOTIFICATION_EVENTS,
   type NotificationKind,
   openingBacklogView,
+  parseAgentProposalAnswer,
   parseAgentWithKey,
   type Role,
 } from "@hum/session";
+import { mediaDigest } from "@hum/sync";
 import { rolesAt } from "../src/access.ts";
 import type { ReadEvent } from "../src/event-readers.ts";
 import { emitEvent } from "../src/events.ts";
+import { sweepPmSummaries } from "../src/pm-summary.ts";
 import {
   createPurchasingService,
   signedInPurchasing,
@@ -35,6 +40,7 @@ import {
   noCloseOutRequired,
   readyToSchedule,
   type SyncHarness,
+  services,
   startSyncHarness,
 } from "./sync-harness.ts";
 
@@ -188,6 +194,117 @@ async function sent(...tried: Parameters<typeof attempt>) {
 const fieldsOf = (envelope: WebhookEnvelope, type: string) =>
   envelope.data.event.changes?.find((c) => c.record.type === type)?.fields;
 
+/**
+ * One delivery tried again and again as its account's role changes: what
+ * changed in `table` goes while the role may see it, and no value or id of it
+ * goes while it may not. Answers the changes sent.
+ */
+async function followsRole(
+  event: ReadEvent,
+  who: { id: string },
+  table: string,
+  { may, mayNot }: { may: Role[]; mayNot: Role[] },
+  hidden: readonly string[],
+  siteId = site,
+) {
+  const deliveryId = randomUUID();
+  const ids = (event.changes ?? [])
+    .filter((change) => change.table === table)
+    .map((change) => change.record_id);
+  assert.ok(ids.length > 0, `no change to ${table} in ${event.kind}`);
+  const told = [];
+  for (const roles of [may, mayNot, may, mayNot, may]) {
+    await setRoles(who.id, roles, siteId);
+    const envelope = await attempt(event, who, { deliveryId, siteId });
+    const changes = envelope?.data.event.changes?.filter(
+      ({ record }) => record.type === table,
+    );
+    if (roles === may) {
+      assert.deepEqual(changes?.map(({ record }) => record.id).sort(), [
+        ...ids.sort(),
+      ]);
+      told.push(changes);
+    } else {
+      assert.deepEqual(changes ?? [], [], `${table} to ${mayNot}`);
+      for (const value of [...ids, ...hidden])
+        assert.ok(!JSON.stringify(envelope).includes(value), value);
+    }
+  }
+  assert.deepEqual(told[1], told[0]);
+  assert.deepEqual(told[2], told[0]);
+  return told[0]?.map((change) => change.fields) ?? [];
+}
+
+/** Each change as if its row were another site's, and another site's row as if it were this one's. */
+async function keepsToItsSite(
+  event: ReadEvent,
+  who: { id: string },
+  table: string,
+  elsewhere?: string,
+) {
+  const changes = event.changes ?? [];
+  const other = randomUUID();
+  const moved = await attempt(
+    { ...event, changes: changes.map((c) => ({ ...c, site_id: other })) },
+    who,
+  );
+  assert.deepEqual(moved?.data.event.changes ?? [], []);
+  if (!elsewhere) return;
+  const [change] = changes.filter((c) => c.table === table);
+  assert.ok(change);
+  const forged = await attempt(
+    { ...event, changes: [{ ...change, record_id: elsewhere }] },
+    who,
+  );
+  assert.ok(forged);
+  assert.deepEqual(forged.data.event.changes, [], `another site's ${table}`);
+}
+
+let organisation: string;
+/** Another site of the same organisation. */
+let away: string;
+/** A part in a bin of its own, bought in at a cost only the stores typed. */
+async function stock(name: string, quantity: number, at = site) {
+  const placed = await as(h.admin, async (tx) => {
+    const part = await createRecord(tx, "part", {
+      organisation_id: organisation,
+      site_id: at,
+      name,
+      stock_unit: "each",
+    });
+    const room = await createRecord(tx, "storeroom", {
+      site_id: at,
+      name: `${name} store`,
+    });
+    const bin = await createRecord(tx, "storeroom_bin", {
+      site_id: at,
+      storeroom_id: room.id,
+      name: "Shelf 1",
+    });
+    const placement = await createRecord(tx, "part_bin", {
+      site_id: at,
+      storeroom_id: room.id,
+      bin_id: bin.id,
+      part_id: part.id,
+    });
+    return { part: part.id, bin: bin.id, placement: placement.id };
+  });
+  if (quantity > 0)
+    await api("Manager", "POST", `/api/sites/${at}/parts/opening-balances`, {
+      source: "person",
+      rows: [
+        {
+          part_id: placed.part,
+          bin_id: placed.bin,
+          quantity,
+          unit_cost: 731,
+          note: "Counted by hand",
+        },
+      ],
+    });
+  return placed;
+}
+
 async function createOrder(title: string) {
   return text(
     await api("Planner", "POST", `/api/sites/${site}/work-orders`, {
@@ -208,7 +325,10 @@ const move = (order: string, kind: string, from: string, role: Role) =>
 
 before(async () => {
   h = await startSyncHarness({ purchasing: { policy: signedInPurchasing } });
-  site = (await h.createSite("Example Plant 12", [])).id;
+  const plant = await h.createSite("Example Plant 12", []);
+  site = plant.id;
+  organisation = plant.organisation_id;
+  away = (await h.createSite("Example Plant 13", [])).id;
   await noCloseOutRequired(h.pool, site);
   for (const role of [
     "Planner",
@@ -258,6 +378,7 @@ test("a work order's status move sends both statuses and the record the account'
             role: "Planner",
           },
           source: "person",
+          rule: null,
           made_offline: false,
           made_at: null,
         },
@@ -380,7 +501,7 @@ test("every kind on the event list is placed, and one not sent, unknown or about
     Object.keys(NOTIFICATION_EVENTS).sort(),
   );
   const held = Object.entries(WEBHOOK_EVENTS)
-    .filter(([, placed]) => placed !== "sent")
+    .filter(([, placed]) => placed === "asker_only")
     .map(([kind]) => kind);
   for (const kind of [...held, "work_order_painted", "toString"])
     for (const record_table of [
@@ -978,7 +1099,16 @@ test("stores and buying send what the account's role may see, without costs the 
     posted.data.record.detail,
     await apiReads(viewer, `/api/sites/${site}/parts/${stores.part}`),
   );
-  assert.deepEqual(posted.data.event.changes, []);
+  assert.deepEqual(
+    [
+      fieldsOf(posted, "part_opening_balance")?.quantity,
+      fieldsOf(posted, "part_opening_balance")?.unit_cost,
+    ],
+    [
+      { before: null, after: 20 },
+      { before: null, after: 731 },
+    ],
+  );
   assert.equal(
     await attempt(balance, far, { siteId: other.id }),
     null,
@@ -1332,6 +1462,38 @@ test("an agent's events go to Admins of a site where it works, with that site's 
     change("agent_read_only_on", "agent")?.read_only_at?.before,
     null,
   );
+  for (const [kind, table, hidden] of [
+    ["agent_added", "site_member", [other]],
+    ["agent_key_issued", "agent_key", []],
+    ["agent_key_revoked", "agent_key", []],
+  ] as const) {
+    const event = await last(bot, kind);
+    const rows = event.changes?.filter((c) => c.table === table) ?? [];
+    const here = rows.filter((c) => c.site_id !== other);
+    const [fields] = await followsRole(
+      { ...event, changes: here },
+      admin,
+      table,
+      { may: ["Admin"], mayNot: ["Manager"] },
+      hidden,
+    );
+    assert.ok(fields);
+    if (kind === "agent_added") {
+      assert.equal(rows.length, 2);
+      assert.deepEqual(fields, {
+        person_id: { before: null, after: bot },
+        roles: { before: null, after: ["Planner"] },
+      });
+      const all = (await sent(event, admin)).data.event.changes;
+      assert.equal(
+        all?.filter(({ record }) => record.type === table).length,
+        1,
+        "its membership here only",
+      );
+    }
+    if (kind === "agent_key_revoked")
+      assert.deepEqual(Object.keys(fields), ["revoked_at"]);
+  }
   await call(token, "PUT", `${path}/read-only`, { on: false });
   const off = await last(bot, "agent_read_only_off");
   assert.equal(
@@ -1525,4 +1687,779 @@ test("a conflict and a late entry send their values to who settles them, and a m
   });
   assert.equal(at(settled, "receipts.0.outcome"), "applied");
   assert.equal(await attempt(waiting, supervisor), null, "no longer waiting");
+});
+
+test("a job's stock changes go to whoever reads the site, and to nobody else", async () => {
+  const reader = await person(["Viewer"], "Sample Stock Reader");
+  const roles = {
+    may: ["Viewer"] satisfies Role[],
+    mayNot: ["Requester"] satisfies Role[],
+  };
+  const seal = await stock("Shaft Seal", 9);
+  const order = await createOrder("Fit the shaft seal");
+  const reservation = randomUUID();
+  await api("Planner", "POST", `/api/work-orders/${order}/part-reservations`, {
+    kind: "reserve_part",
+    reservation_id: reservation,
+    part_bin_id: seal.placement,
+    quantity: 4,
+  });
+  const reserved = await last(order, "work_parts_reserved");
+  const [held] = await followsRole(
+    reserved,
+    reader,
+    "work_order_part_reservation",
+    roles,
+    [seal.placement],
+  );
+  assert.deepEqual(held?.reserved, { before: null, after: 4 });
+  assert.deepEqual(held?.work_order_id?.after, order);
+  assert.deepEqual(await followsRole(reserved, reader, "part_bin", roles, []), [
+    { reserved: { before: 0, after: 4 } },
+  ]);
+  const there = await stock("Far Seal", 0, away);
+  await keepsToItsSite(reserved, reader, "part_bin", there.placement);
+
+  await api("Storekeeper", "POST", `/api/work-orders/${order}/part-kit/picks`, {
+    pick_id: randomUUID(),
+    reservation_id: reservation,
+    quantity: 3,
+    staging_spot: "Cage 4",
+  });
+  const picked = await last(order, "work_parts_picked");
+  const [pick] = await followsRole(
+    picked,
+    reader,
+    "work_order_part_pick",
+    roles,
+    ["Cage 4"],
+  );
+  assert.deepEqual(pick?.staging_spot, { before: null, after: "Cage 4" });
+  const issue = randomUUID();
+  await api("Storekeeper", "POST", `/api/sites/${site}/part-issues`, {
+    id: issue,
+    part_bin_id: seal.placement,
+    quantity: 2,
+    work_order_id: order,
+  });
+  const issued = await last(order, "work_parts_issued");
+  const [movement] = await followsRole(issued, reader, "part_movement", roles, [
+    "731",
+  ]);
+  assert.deepEqual(movement?.unit_cost, { before: null, after: 731 });
+  for (const kept of ["variance", "receipt_unit_cost", "site_id"])
+    assert.ok(!Object.hasOwn(movement ?? {}, kept), kept);
+  await api(
+    "Storekeeper",
+    "POST",
+    `/api/sites/${site}/part-issues/${issue}/returns`,
+    {
+      id: randomUUID(),
+      quantity: 1,
+    },
+  );
+  const returned = await sent(await last(order, "work_parts_returned"), reader);
+  assert.equal(fieldsOf(returned, "part_movement")?.issue_id?.after, issue);
+
+  // A row removed since still tells its change: pull sends its removal by the same rule.
+  await as(h.admin, (tx) =>
+    removeRecord(tx, "work_order_part_reservation", reservation),
+  );
+  assert.deepEqual(
+    await followsRole(
+      reserved,
+      reader,
+      "work_order_part_reservation",
+      roles,
+      [],
+    ),
+    [held],
+  );
+});
+
+test("a failed serial inspection sends its outcome, without what only pull's server keeps", async () => {
+  const reader = await person(["Viewer"], "Sample Serial Reader");
+  const pump = await stock("Serial Pump", 0);
+  const repair = await createOrder("Repair the serial pump");
+  const waiting = await createOrder("Fit the serial pump");
+  const cycle = await as(h.admin, async (tx) => {
+    await updateRecord(tx, "work_order", waiting, {
+      lead_id: id("Technician"),
+    });
+    await createRecord(tx, "work_order_part_reservation", {
+      id: randomUUID(),
+      site_id: site,
+      work_order_id: waiting,
+      part_bin_id: pump.placement,
+      requested: 1,
+      reserved: 0,
+    });
+    const issue = await createRecord(tx, "part_movement", {
+      id: randomUUID(),
+      site_id: site,
+      part_bin_id: pump.placement,
+      part_id: pump.part,
+      work_order_id: waiting,
+      location_id: line,
+      quantity: 1,
+      unit_cost: 12.5,
+      amount: 12.5,
+      no_cost: false,
+      currency: "EUR",
+      made_at: new Date(),
+    });
+    const made = await createRecord(tx, "serial_spare_repair_cycle", {
+      id: randomUUID(),
+      site_id: site,
+      part_bin_id: pump.placement,
+      part_id: pump.part,
+      repair_work_order_id: repair,
+      serial_number: "EX-1490",
+      original_issue_id: issue.id,
+    });
+    return made.id;
+  });
+  await api(
+    "Technician",
+    "POST",
+    `/api/sites/${site}/serial-spare-cycles/${cycle}/actions`,
+    { kind: "inspect", id: randomUUID(), outcome: "fail" },
+  );
+  const failed = await last(waiting, "serial_spare_inspection_failed");
+  assert.deepEqual(
+    await followsRole(
+      failed,
+      reader,
+      "serial_spare_action",
+      { may: ["Viewer"], mayNot: ["Requester"] },
+      [cycle],
+    ),
+    [
+      {
+        kind: { before: null, after: "inspect" },
+        outcome: { before: null, after: "fail" },
+        cycle_id: { before: null, after: cycle },
+      },
+    ],
+  );
+  const [action] =
+    failed.changes?.filter((c) => c.table === "serial_spare_action") ?? [];
+  assert.ok(action);
+  const kept = await sent(
+    {
+      ...failed,
+      changes: [
+        {
+          ...action,
+          fields: {
+            ...action.fields,
+            passing_kind: { before: null, after: "Kept by pull" },
+          },
+        },
+      ],
+    },
+    reader,
+  );
+  assert.ok(!JSON.stringify(kept).includes("Kept by pull"));
+  await keepsToItsSite(failed, reader, "serial_spare_action");
+});
+
+test("a part's vendors, balances and fits go to whoever the part's own lists answer, removed or not", async () => {
+  const reader = await person(["Viewer"], "Sample Parts Reader");
+  const roles = {
+    may: ["Viewer"] satisfies Role[],
+    mayNot: ["Requester"] satisfies Role[],
+  };
+  const belt = await stock("Drive Belt", 6);
+  const balance = await last(belt.part, "part_opening_balance_posted");
+  const [posted] = await followsRole(
+    balance,
+    reader,
+    "part_opening_balance",
+    roles,
+    ["Counted by hand", "731"],
+  );
+  assert.equal(posted?.unit_cost?.after, 731);
+
+  const vendor = text(
+    await api("Manager", "POST", `/api/sites/${site}/vendors`, {
+      scope: "local",
+      name: "Example Belt Trade",
+    }),
+    "vendor.id",
+  );
+  const vendors = `/api/sites/${site}/parts/${belt.part}/vendors`;
+  const link = text(
+    await api("Manager", "POST", vendors, {
+      vendor_id: vendor,
+      vendor_part_number: "BELT-1490",
+      last_price: "18.50",
+      lead_time_days: 3,
+    }),
+    "part_vendor.id",
+  );
+  const linked = await last(belt.part, "part_vendor_updated");
+  const [offer] = await followsRole(linked, reader, "part_vendor", roles, [
+    "BELT-1490",
+    vendor,
+  ]);
+  assert.equal(offer?.last_price?.after, 18.5);
+  const gone = await h.app.request(
+    `http://hum.test${vendors}/${link}`,
+    {
+      method: "DELETE",
+      headers: callHeaders(h.bearer(people.get("Manager")?.token as string)),
+    },
+    { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+  );
+  assert.ok(gone.ok, await gone.text());
+  const removed = await last(belt.part, "part_vendor_updated");
+  assert.notEqual(removed.id, linked.id);
+  const [ended] = await followsRole(removed, reader, "part_vendor", roles, []);
+  assert.equal(typeof ended?.deleted_at?.after, "string");
+  assert.deepEqual(
+    await followsRole(linked, reader, "part_vendor", roles, []),
+    [offer],
+    "the link has gone since",
+  );
+
+  const spares = `/api/sites/${site}/assets/${motor}/parts`;
+  await api("Planner", "POST", spares, {
+    part_id: belt.part,
+    notes: "Two per motor",
+  });
+  const fitted = await last(motor, "part_fit_linked");
+  const [fit] = await followsRole(fitted, reader, "asset_part", roles, [
+    "Two per motor",
+  ]);
+  assert.equal(fit?.notes?.after, "Two per motor");
+  const token = (await h.signIn(h.admin)).token;
+  const type = await as(h.admin, (tx) =>
+    createRecord(tx, "asset_type", {
+      organisation_id: organisation,
+      name: "Belt drive",
+      fields: "[]",
+    }),
+  );
+  const shared = await as(h.admin, (tx) =>
+    createRecord(tx, "part", {
+      organisation_id: organisation,
+      site_id: null,
+      name: "Shared Belt",
+      stock_unit: "each",
+    }),
+  );
+  await call(token, "POST", `/api/sites/${site}/asset-types/${type.id}/parts`, {
+    part_id: shared.id,
+    notes: "Every drive has one",
+  });
+  const everywhere = await last(shared.id, "part_fit_linked");
+  assert.equal(everywhere.site_id, null);
+  const [typed] = await followsRole(
+    everywhere,
+    reader,
+    "asset_type_part",
+    roles,
+    ["Every drive has one"],
+  );
+  assert.equal(typed?.asset_type_id?.after, type.id);
+
+  const far = await stock("Far Belt", 0, away);
+  const others = await as(h.admin, async (tx) => {
+    const fromAway = await createRecord(tx, "part_vendor", {
+      site_id: away,
+      part_id: shared.id,
+      vendor_id: (
+        await createRecord(tx, "vendor", {
+          organisation_id: organisation,
+          site_id: null,
+          name: "Example Far Trade",
+        })
+      ).id,
+      pack_size: 1,
+      whole_pack_only: false,
+    });
+    return { vendor: fromAway.id, bin: far.placement };
+  });
+  await keepsToItsSite(removed, reader, "part_vendor", others.vendor);
+  await keepsToItsSite(balance, reader, "part_opening_balance");
+  await keepsToItsSite(fitted, reader, "asset_part");
+});
+
+test("a safety procedure's waiting version goes to those who manage it; others hear of the work order only", async () => {
+  const reader = await account(["Planner"], "Procedures feed");
+  const order = await createOrder("Lock out the drive");
+  const bytes = Buffer.from("Example lockout steps");
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const file = {
+    version_id: randomUUID(),
+    file_name: "lockout-steps.pdf",
+    mime_type: "application/pdf",
+    byte_size: bytes.length,
+    part_size: 64 * 1024,
+    part_count: 1,
+    digest: mediaDigest([createHash("sha256").update(bytes).digest()]),
+  };
+  await api("Planner", "POST", "/api/documents", {
+    owner: { kind: "work_order", id: order },
+    kind: "instruction",
+    safety: true,
+    title: "Lockout",
+    file,
+  });
+  const put = await h.app.request(
+    `http://hum.test/api/document-versions/${file.version_id}/parts/0`,
+    {
+      method: "PUT",
+      headers: {
+        ...h.bearer(people.get("Planner")?.token as string),
+        "content-type": "application/octet-stream",
+        "x-hum-part-sha256": hash,
+      },
+      body: bytes,
+    },
+    { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+  );
+  assert.ok(put.ok, await put.text());
+  const waiting = await last(order, "safety_procedure_waiting");
+  const [version] = await followsRole(
+    waiting,
+    reader,
+    "document_version",
+    { may: ["Planner"], mayNot: ["Technician"] },
+    [file.digest],
+  );
+  assert.equal(typeof version?.verified_at?.after, "string");
+  await setRoles(reader.id, ["Technician"]);
+  assert.ok(await attempt(waiting, reader), "the work order's own event");
+  await setRoles(reader.id, ["Planner"]);
+  const told = await sent(
+    {
+      ...waiting,
+      changes: (waiting.changes ?? []).map((c) => ({
+        ...c,
+        fields: { ...c.fields, digest: { before: null, after: file.digest } },
+      })),
+    },
+    reader,
+  );
+  assert.deepEqual(fieldsOf(told, "document_version"), version);
+  assert.ok(!JSON.stringify(told).includes(file.digest));
+  await keepsToItsSite(waiting, reader, "document_version");
+});
+
+test("a request's photos go to the site's readers and its own reporter, without their hash", async () => {
+  const [reporter, stranger] = [
+    await person(["Requester"], "Sample Photo Reporter"),
+    await person(["Requester"], "Sample Photo Stranger"),
+  ];
+  const reader = await person(["Viewer"], "Sample Photo Reader");
+  const photo = {
+    id: randomUUID(),
+    byte_size: 512,
+    part_size: 64 * 1024,
+    digest: "a".repeat(64),
+  };
+  const request = randomUUID();
+  await as(h.admin, (tx) =>
+    updateRecord(tx, "site", site, { request_sign_in_required: true }),
+  );
+  await call(reporter.token, "POST", "/api/requester/requests", {
+    id: request,
+    label: labelToken({ kind: "asset", id: motor }),
+    description: "Belt squeals",
+    photos: [photo],
+  });
+  const event = await last(request, "request_waiting");
+  const [seen] = await followsRole(
+    event,
+    reader,
+    "media",
+    { may: ["Viewer"], mayNot: ["Requester"] },
+    [photo.digest],
+  );
+  assert.equal(seen?.byte_size?.after, 512);
+  for (const who of [reader, reporter]) {
+    await setRoles(reader.id, ["Viewer"]);
+    const told = await sent(event, who);
+    assert.equal(fieldsOf(told, "media")?.request_id?.after, request);
+    assert.ok(!JSON.stringify(told).includes(photo.digest));
+  }
+  assert.equal(await attempt(event, stranger), null);
+  await keepsToItsSite(event, reader, "media");
+
+  // Other tables' changes, on an event the reporter does hear of.
+  const other = randomUUID();
+  await call(stranger.token, "POST", "/api/requester/requests", {
+    id: other,
+    label: labelToken({ kind: "asset", id: motor }),
+    description: "Belt smells hot",
+    photos: [{ ...photo, id: randomUUID() }],
+  });
+  const seal = await stock("Reported Seal", 2);
+  await api("Planner", "POST", `/api/sites/${site}/assets/${motor}/parts`, {
+    part_id: seal.part,
+    notes: "One per motor",
+  });
+  const feed = await account(["Viewer"], "Keyed feed");
+  await call(
+    (await h.signIn(h.admin)).token,
+    "POST",
+    `/api/agents/${feed.id}/keys`,
+  );
+  const order = await createOrder("Fit the reported seal");
+  await api("Planner", "POST", `/api/work-orders/${order}/part-reservations`, {
+    kind: "reserve_part",
+    reservation_id: randomUUID(),
+    part_bin_id: seal.placement,
+    quantity: 1,
+  });
+  const strange = (
+    await Promise.all([
+      last(other, "request_waiting"),
+      last(seal.part, "part_opening_balance_posted"),
+      last(motor, "part_fit_linked"),
+      last(feed.id, "agent_added"),
+      last(feed.id, "agent_key_issued"),
+      last(order, "work_parts_reserved"),
+    ])
+  ).flatMap(({ changes }) => changes ?? []);
+  const tables = new Set(strange.map((c) => c.table));
+  for (const table of [
+    "agent_key",
+    "asset_part",
+    "media",
+    "part_bin",
+    "part_opening_balance",
+    "work_order_part_reservation",
+  ])
+    assert.ok(tables.has(table), table);
+  const mixed = {
+    ...event,
+    changes: [...(event.changes ?? []), ...strange],
+  };
+  assert.deepEqual(
+    (await sent(mixed, reporter)).data.event.changes,
+    (await sent(event, reporter)).data.event.changes,
+  );
+  const staff = (await sent(mixed, reader)).data.event.changes ?? [];
+  const types = new Set(staff.map(({ record }) => record.type));
+  assert.ok(types.has("part_bin"));
+  assert.ok(!types.has("agent_key"), "a key, on an event not about its agent");
+  assert.ok(!types.has("site_member"));
+});
+
+/** What an agent asks a person to decide, through its own key. */
+async function proposer(name: string) {
+  const admin = (await h.signIn(h.admin)).token;
+  const { key, agent } = parseAgentWithKey(
+    await call(admin, "POST", "/api/agents", {
+      kind: "agent",
+      name,
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Planner"] }],
+      company_role: null,
+    }),
+  );
+  return {
+    id: agent.id,
+    propose: async (method: string, path: string, body: object) =>
+      parseAgentProposalAnswer(
+        await call(key.key, method, path, {
+          reason: "Bearing noise rose on three rounds",
+          ...body,
+        }),
+      ).proposal.id,
+  };
+}
+const proposalsAt = (now: number) =>
+  services(h.appPool, undefined, undefined, () => now).agentProposals;
+
+test("a proposal goes as the audit trail shows it, to whoever the trail shows it, and reading it decides nothing", async () => {
+  const copilot = await proposer("Sample Copilot");
+  const order = await createOrder("Check the noisy bearing");
+  const proposal = await copilot.propose("PATCH", `/api/work-orders/${order}`, {
+    estimated_hours: 9,
+  });
+  const reader = await account(["Planner"], "Proposal feed");
+  const made = await last(proposal, "agent_proposal_made");
+  const roles = {
+    may: ["Planner"] satisfies Role[],
+    mayNot: [] satisfies Role[],
+  };
+  const [asked] = await followsRole(made, reader, "agent_proposal", roles, [
+    "Bearing noise rose",
+  ]);
+  assert.deepEqual(asked?.work_order_id, { before: null, after: order });
+  assert.deepEqual(asked?.status, { before: null, after: "waiting" });
+  for (const kept of ["proposed", "sources", "agent_key_id", "seen"])
+    assert.ok(!Object.hasOwn(asked ?? {}, kept), kept);
+  const envelope = await sent(made, reader);
+  const entry = at(envelope.data.record.detail, "entry");
+  assert.ok(isObject(entry));
+  const trail = (await call(
+    reader.key,
+    "GET",
+    `/api/sites/${site}/audit?table=work_order&record=${order}`,
+  )) as { entries: Record<string, unknown>[] };
+  const {
+    id: _id,
+    actorEmail,
+    sourceBy,
+    ...listed
+  } = trail.entries.find(
+    (e) => e.id === String(made.changes?.[0]?.audit_entry_id),
+  ) ?? {};
+  assert.deepEqual(entry, listed);
+  assert.ok(!/actorEmail|sourceBy|@/.test(JSON.stringify(envelope)));
+  await keepsToItsSite(made, reader, "agent_proposal");
+  const far = await account(["Admin"], "Far proposal feed", away);
+  assert.equal(await attempt(made, far, { siteId: away }), null);
+  assert.equal(await attempt({ ...made, changes: [] }, reader), null);
+
+  // Rejected, with its Undo long over and nothing since to make it final.
+  const rejected = await proposalsAt(Date.now() - 3_600_000).reject(
+    id("Planner"),
+    proposal,
+    "Raised by hand",
+  );
+  assert.ok(!("error" in rejected), JSON.stringify(rejected));
+  const row = async () =>
+    (
+      await h.pool.query(
+        `SELECT to_jsonb(p) AS proposal, (SELECT max(id) FROM audit_entry) AS audited,
+                (SELECT count(*) FROM hum_event) AS events
+         FROM agent_proposal p WHERE id = $1`,
+        [proposal],
+      )
+    ).rows[0];
+  const before = await row();
+  assert.equal(before.proposal.status, "waiting");
+  // A decision inside its Undo is an entry the trail doesn't show.
+  const { rows: undoing } = await h.pool.query<{ id: string }>(
+    "SELECT max(id) AS id FROM audit_entry WHERE record_id = $1",
+    [proposal],
+  );
+  const pending = (made.changes ?? []).map((c) => ({
+    ...c,
+    audit_entry_id: Number(undoing[0]?.id),
+  }));
+  assert.notDeepEqual(pending, made.changes);
+  assert.equal(await attempt({ ...made, changes: pending }, reader), null);
+  assert.ok(await attempt(made, reader));
+  assert.deepEqual(await row(), before, "the read wrote nothing");
+  await proposalsAt(Date.now()).finalizeDue();
+  const decided = await last(proposal, "agent_proposal_decided");
+  const [decision] = await followsRole(
+    decided,
+    reader,
+    "agent_proposal",
+    roles,
+    ["Raised by hand"],
+  );
+  assert.deepEqual(decision?.status, { before: "waiting", after: "rejected" });
+
+  // The trail gives an Admin the decider's email. A webhook never does.
+  const admin = await account(["Admin"], "Admin proposal feed");
+  const shown = (await call(
+    admin.key,
+    "GET",
+    `/api/sites/${site}/audit?table=work_order&record=${order}`,
+  )) as { entries: Record<string, unknown>[] };
+  const email = shown.entries.find(
+    (e) => e.id === String(decided.changes?.[0]?.audit_entry_id),
+  )?.actorEmail;
+  assert.equal(typeof email, "string");
+  assert.ok(
+    !JSON.stringify(await sent(decided, admin)).includes(email as string),
+  );
+
+  // About an asset since removed, there is nothing left to read it on.
+  const asset = await as(h.admin, (tx) =>
+    createRecord(tx, "asset", {
+      site_id: site,
+      name: "Spare motor",
+      location_id: line,
+    }),
+  );
+  const change = await copilot.propose("PATCH", `/api/assets/${asset.id}`, {
+    model: "M-9",
+  });
+  const about = await last(change, "agent_proposal_made");
+  assert.ok(await attempt(about, admin));
+  await as(h.admin, (tx) => removeRecord(tx, "asset", asset.id));
+  assert.equal(await attempt(about, admin), null);
+});
+
+test("a proposal to make a work order goes only to an account that plans work and may read the whole trail", async () => {
+  const copilot = await proposer("Sample Maker");
+  const proposal = await copilot.propose(
+    "POST",
+    `/api/sites/${site}/work-orders`,
+    {
+      asset_id: motor,
+      location_id: null,
+      title: "Replace the noisy bearing",
+      work_type: "corrective",
+      urgency: "normal",
+    },
+  );
+  const reader = await account(["Manager"], "New work feed");
+  const made = await last(proposal, "agent_proposal_made");
+  const deliveryId = randomUUID();
+  const both: Role[] = ["Planner", "Manager"];
+  for (const roles of [both, ["Planner"], both, ["Manager"]] as Role[][]) {
+    await setRoles(reader.id, roles);
+    const envelope = await attempt(made, reader, { deliveryId });
+    assert.equal(envelope !== null, roles === both, roles.join());
+    assert.ok(
+      !JSON.stringify(envelope?.data.event ?? null).includes("noisy bearing"),
+    );
+  }
+});
+
+test("a PM summary names only the work orders its account reads now, and nothing once its event is gone", async () => {
+  const [day] = [new Date(Date.now() - 2 * 86_400_000)];
+  const make = (at: string, place: string, title: string) =>
+    as(h.admin, async (tx) => {
+      const order = await createRecord(tx, "work_order", {
+        site_id: at,
+        location_id: place,
+        title,
+        work_type: "preventive",
+        urgency: "normal",
+        priority: 3,
+        target_from: day,
+        finish_by: day,
+      });
+      await emitEvent(tx, {
+        kind: "pm_work_order_created",
+        siteId: at,
+        recordId: order.id,
+        at: day,
+      });
+      return order.id as string;
+    });
+  const grease = await make(site, line, "Grease the bearing");
+  const inspect = await make(site, line, "Inspect the seal");
+  const { id: farPlace } = await as(h.admin, (tx) =>
+    createRecord(tx, "location", { site_id: away, name: "Far bay" }),
+  );
+  const farOrder = await make(away, farPlace, "Grease the far bearing");
+  await sweepPmSummaries(h.appPool, new Date());
+  const { rows } = await h.pool.query<ReadEvent>(
+    "SELECT * FROM hum_event WHERE kind = 'pm_work_orders_summary' AND site_id = $1",
+    [site],
+  );
+  const summary = rows[0];
+  assert.ok(summary);
+  const reader = await account(["Viewer"], "PM feed");
+  const named = async () => {
+    const orders = at(
+      (await sent(summary, reader)).data.record.detail,
+      "work_orders",
+    );
+    return (orders as { id: string; title: string }[]).map((o) => [
+      o.id,
+      o.title,
+    ]);
+  };
+  const both = [
+    [grease, "Grease the bearing"],
+    [inspect, "Inspect the seal"],
+  ].sort();
+  assert.deepEqual((await named()).sort(), both);
+  assert.ok(
+    !/lead_ids|"payload"|"day"/.test(
+      JSON.stringify(await sent(summary, reader)),
+    ),
+  );
+  await setRoles(reader.id, []);
+  assert.equal(await attempt(summary, reader), null, "no order it can read");
+  await setRoles(reader.id, ["Viewer"]);
+  assert.equal((await named()).length, 2);
+
+  // An id the event shouldn't hold: the other site's order never goes, even to a reader of both.
+  await as(h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: away,
+      person_id: reader.id,
+      roles: ["Viewer"],
+    }),
+  );
+  const name = (orders: string[]) =>
+    h.pool.query(
+      `UPDATE hum_event SET payload = jsonb_set(payload, '{work_order_ids}', $2::jsonb) WHERE id = $1`,
+      [summary.id, JSON.stringify(orders)],
+    );
+  await name([farOrder, inspect]);
+  assert.deepEqual(await named(), [[inspect, "Inspect the seal"]]);
+  await name([farOrder]);
+  assert.equal(await attempt(summary, reader), null);
+  assert.equal(
+    await attempt({ ...summary, id: randomUUID() }, reader),
+    null,
+    "its event was pruned",
+  );
+});
+
+test("an event an automation rule caused names the rule, never whose rule it is", async () => {
+  const reader = await account(["Viewer"], "Automation feed");
+  const order = await createOrder("Check the hot bearing");
+  const rule = {
+    kind: "automation_rule",
+    id: randomUUID(),
+    name: "Hot bearing rule",
+    by: {
+      personId: id("Supervisor"),
+      role: { role: "Supervisor", company: false },
+    },
+  } as const;
+  await as("system:automation", async (tx) => {
+    await setAuditContext(tx, { source: rule });
+    await updateRecord(tx, "work_order", order, { status: "planned" });
+    await emitEvent(tx, {
+      kind: "work_reopened",
+      siteId: site,
+      recordId: order,
+    });
+  });
+  const event = await last(order, "work_order_status_moved");
+  const envelope = await sent(event, reader);
+  assert.equal(envelope.data.event.source, "automation_rule");
+  const named = { id: rule.id, name: rule.name };
+  assert.deepEqual(envelope.data.event.rule, named);
+  assert.deepEqual(envelope.data.event.actor.type, "hum");
+  const hidden = [id("Supervisor"), "Sample Supervisor"];
+  for (const words of hidden)
+    assert.ok(!JSON.stringify(envelope).includes(words), words);
+
+  // The same event as #1494 reads it: the rule's id on it, and columns that stay in Hum.
+  const later = (over: object = {}): ReadEvent => {
+    const kept: object = {
+      caused_by_rule: rule.id,
+      rules_on: [randomUUID()],
+      facts: { "work_order.title": "Kept in Hum" },
+    };
+    return { ...event, ...kept, ...over };
+  };
+  const again = await sent(later(), reader, { deliveryId: envelope.id });
+  assert.deepEqual(again, envelope);
+  const noted = await sent(later({ changes: [] }), reader);
+  assert.deepEqual(noted.data.event.rule, {
+    id: rule.id,
+    name: null,
+  });
+  const quiet = await sent(
+    later({ caused_by_rule: null, changes: [] }),
+    reader,
+  );
+  assert.equal(quiet.data.event.rule, null);
+
+  const byHand = await sent(await last(order, "work_order_created"), reader);
+  assert.equal(byHand.data.event.rule, null);
+  const claimed = await sent(later({ source: "person" }), reader);
+  assert.equal(claimed.data.event.rule, null);
+  await setRoles(reader.id, []);
+  assert.equal(await attempt(event, reader), null);
 });
