@@ -55,6 +55,7 @@ Close calls left out, so a change there needs no run:
 | `apps/server/src/agents.ts`, `sites.ts` | Add agents, their keys and members. Ending a Requester's access is `endRequesterRoles` in `people.ts`. |
 | `apps/server/src/audit.ts` | Reads what the covered files wrote. |
 | `apps/server/src/default-pm-copies.ts` | Makes PMs that are switched off and have no schedule yet. The schedule starts in `pms.ts`. |
+| `apps/server/src/import-pms.ts`, `import-pm-writes.ts` | Add PMs that are switched off with no schedule yet, and meters with one confirmed reading (#1484), which the model takes as its start. `pms.ts` starts the schedule and switches the PM on. Undo is refused once a PM has a work order, and removes the rest. |
 | `apps/server/src/week-draft.ts`, `pm-ai-draft.ts` | Drafts. They write through `work-orders.ts` and `pms.ts`. |
 | `apps/server/src/pm-recovery-plan.ts` | A Planner's manual recovery (#1264), online only. It writes through `work-orders.ts`, as any edit on the web does. |
 | `apps/server/src/pm-recovery-suggestion.ts` | A Planner's confirm of the suggested on-time plan (#1265), online only. It writes through `week-draft.ts` and so `work-orders.ts`, as any edit on the web does. |
