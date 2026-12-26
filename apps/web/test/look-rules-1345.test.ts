@@ -1505,6 +1505,22 @@ describe("the type and corners every screen shares", () => {
     );
   });
 
+  it("has blue text at 600 only for what is chosen, or a figure", () => {
+    // The count of open jobs in the asset register is a figure.
+    const left = /:checked|\[aria-(current|selected)|\.is-current|open-jobs/;
+    const heavy = sheets.flatMap((file) =>
+      cssRules(read(file)).filter(({ selectors, declarations }) => {
+        const own = new Map(declarations);
+        return (
+          /^var\(--(link|tab-current)-fg\)$/.test(own.get("color") ?? "") &&
+          own.get("font-weight") === "600" &&
+          !selectors.every((selector) => left.test(selector))
+        );
+      }),
+    );
+    assert.deepEqual(heavy, []);
+  });
+
   it("takes corners of 4px to 8px from the shared sizes", () => {
     assert.deepEqual(
       screens.filter(
