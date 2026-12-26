@@ -31,8 +31,8 @@ Work orders only. Photos, requester messages and other records are refused. Phon
 ## Verification
 - At `48be37ed`, with main `92691273` merged in: these tests pass: 756 server, 87 database, 273 web, 116 session, 494 phone and 13 API reference, in the files this reaches. Lint, typecheck, build, i18n and the API reference check pass.
 - The restore test failed in CI: a newer `pg_restore` sends PostgreSQL 16 `SET transaction_timeout`, a setting it doesn't have. The test now drops that one line and still stops at any other error.
-- Seen on a running Hum beside main at 1440, 390 and 200% zoom, and by keyboard. The images are from `9b478bc5` against main `22359053`; nothing visible on these screens changed since. [Evidence](https://github.com/akinduroifedayo/hum/blob/claude/issue-1467-implementation-md8mir-evidence/README.md).
-- Not tested: a real phone, a simulator, a real push, VoiceOver or TalkBack. [Device plan](https://github.com/akinduroifedayo/hum/blob/claude/issue-1467-implementation-md8mir-evidence/device-plan-1473.md).
+- Seen on a running Hum beside main at 1440, 390 and 200% zoom, and by keyboard. The images are from `9b478bc5` against main `22359053`; nothing visible on these screens changed since. [Evidence](https://github.com/akinduroifedayo/hum/blob/4d67ba6ccc9c0c059d5ecbb2c3c561567b811cba/README.md).
+- Not tested: a real phone, a simulator, a real push, VoiceOver or TalkBack. [Device plan](https://github.com/akinduroifedayo/hum/blob/4d67ba6ccc9c0c059d5ecbb2c3c561567b811cba/device-plan-1473.md).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 https://claude.ai/code/session_0164NbrX1K4YTvjC1BPzDoak
