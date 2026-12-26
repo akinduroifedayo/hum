@@ -91,6 +91,7 @@ import {
   syncCheckpointStates,
 } from "./route-checkpoints.ts";
 import { restoredFrom } from "./since-restore.ts";
+import { openQuietStockAlerts } from "./stock-replenishment.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
 const SYSTEM_PM = "system:pm";
@@ -2093,13 +2094,13 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
           ? await lockOpenOrder(tx.client, pm.site_id, pm.id)
           : null;
         const cancel = cancelOf(step, order);
-        if (
+        const quiet =
           restored &&
-          dueAtRestore(localDay(restored.at, pm), state, step.state)
-        )
-          await setAuditContext(tx, { quiet: true });
+          dueAtRestore(localDay(restored.at, pm), state, step.state);
+        if (quiet) await setAuditContext(tx, { quiet: true });
         if (cancel) await persistSystem(tx, pm, step, order, cancel, columns);
         else await persist(tx, pm, step, order, columns);
+        if (quiet) await openQuietStockAlerts(tx, pm.site_id, restored);
       }
       return true;
     });
