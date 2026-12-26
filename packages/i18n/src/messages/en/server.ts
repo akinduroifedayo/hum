@@ -1608,12 +1608,15 @@ export const server = {
     one: "Slow down. Try again in {count} second.",
     other: "Slow down. Try again in {count} seconds.",
   },
-  "server.similarFixes.cause": "Cause",
-  "server.similarFixes.remedy": "Remedy",
-  "server.similarFixes.part": "Part",
-  "server.similarFixes.count": "{label} ({found} of {all})",
-  "server.similarFixes.fact": "{label}: {fact}.",
-  "server.similarFixes.usualTime": "Usual time: {time}.",
+  "server.similarFixes.sameCause":
+    "The same cause was recorded on {count} of {all} work orders.",
+  "server.similarFixes.sameRemedy":
+    "The same remedy was recorded on {count} of {all} work orders.",
+  "server.similarFixes.samePart":
+    "The same part was used on {count} of {all} work orders.",
+  "server.similarFixes.sameAsset":
+    "{count} of {all} work orders were on this asset.",
+  "server.similarFixes.usualTime": "Work usually took about {time}.",
   "server.similarFixes.minutes": "{minutes} min",
   "server.similarFixes.hours": "{hours} h",
   "server.similarFixes.hoursMinutes": "{hours} h {minutes} min",

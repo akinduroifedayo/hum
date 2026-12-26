@@ -54,7 +54,7 @@ export const MCP_READS: readonly ReadTool[] = [
     path: "/api/work-orders/:id/similar-fixes/summary",
     id: "work_order_id",
     description:
-      "The AI's lines already written over a work order's similar fixes, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+      "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
   },
   {
     name: "get_work_order_labour",

@@ -81,7 +81,7 @@ function guestOn(
           ai_on: true,
           ready: true,
           summary: {
-            text: "Worn belt.",
+            text: "The same cause was recorded on 2 of 2 work orders.",
             written_at: "2026-08-20T07:58:00.000Z",
             fixes,
           },

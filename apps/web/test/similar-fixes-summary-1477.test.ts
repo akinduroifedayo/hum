@@ -31,7 +31,8 @@ const fix = (n: number, over: Partial<SimilarFix> = {}): SimilarFix => ({
   ...over,
 });
 const FIXES = [fix(1), fix(2)];
-const TEXT = "Worn belt both times; the fix took about 40 min.";
+const TEXT =
+  "The same cause was recorded on 2 of 2 work orders. Work usually took about 40 min.";
 const AT = "2026-08-20T07:58:00.000Z";
 const written = (fixes = FIXES, text = TEXT): SimilarFixSummary => ({
   ai_on: true,

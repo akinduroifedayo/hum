@@ -1,14 +1,8 @@
 import { createHash } from "node:crypto";
 import { t } from "@hum/i18n/server";
-import {
-  plainQuoteText,
-  readsAsSafety,
-  type SimilarFix,
-  type SimilarFixSummary,
-} from "@hum/session";
+import type { SimilarFix, SimilarFixSummary } from "@hum/session";
 import type { Pool } from "pg";
 import type { AiGateway } from "./ai.ts";
-import { plainLine, withoutMoney } from "./money-text.ts";
 import type { WorkOrdersService } from "./work-orders.ts";
 
 const FEATURE = "similar_fixes";
@@ -17,10 +11,6 @@ const WAIT_MS = 10_000;
 /** Each request holds a database connection until the AI answers. */
 const MAX_WRITING = 3;
 const MAX_KEPT = 500;
-const MAX_CHARS = 240;
-/** A longer note is no short finding, and could not be shown whole. */
-const MAX_FACT = 80;
-
 /** Why the list itself can't be read. */
 type Refused = Extract<
   Awaited<ReturnType<WorkOrdersService["similarFixes"]>>,
@@ -31,141 +21,121 @@ const OFF = { ai_on: false, ready: false, summary: null } as const;
 const NOTHING = { ai_on: true, ready: false, summary: null } as const;
 const UNWRITTEN = { ai_on: true, ready: true, summary: null } as const;
 
-/** What the AI chose: one earlier repair, and which of its facts to show. */
-interface Choice {
-  fix: number;
-  cause: boolean;
-  remedy: boolean;
-  part: number | null;
+/**
+ * All Hum sends: how many work orders are on the list, and what it counted in
+ * them itself. Numbers only, so nothing a person typed can leave with them. A
+ * fact Hum can't support is left out.
+ */
+interface Facts {
+  work_orders: number;
+  same_cause?: number;
+  same_remedy?: number;
+  same_part?: number;
+  same_asset?: number;
+  usual_minutes?: number;
 }
+type Fact = Exclude<keyof Facts, "work_orders">;
 interface Written {
-  choice: Choice;
+  /** The facts the AI picked, in its order. */
+  show: Fact[];
   written_at: string;
 }
 
-/** What Hum may both send and show of one earlier work order. */
-interface Facts {
-  problem: string | null;
-  cause: string | null;
-  remedy: string | null;
-  parts: string[];
+/** Hum's own sentence for each fact, in the reader's language. */
+const SENTENCES: Record<Fact, (value: number, all: number) => string> = {
+  same_cause: (count, all) =>
+    t("server.similarFixes.sameCause", { count, all }),
+  same_remedy: (count, all) =>
+    t("server.similarFixes.sameRemedy", { count, all }),
+  same_part: (count, all) => t("server.similarFixes.samePart", { count, all }),
+  same_asset: (count, all) =>
+    t("server.similarFixes.sameAsset", { count, all }),
+  usual_minutes: (minutes) =>
+    t("server.similarFixes.usualTime", { time: duration(minutes) }),
+};
+const MAX_SHOWN = 2;
+
+function duration(total: number): string {
+  const [hours, minutes] = [Math.floor(total / 60), total % 60];
+  if (hours === 0) return t("server.similarFixes.minutes", { minutes });
+  return minutes === 0
+    ? t("server.similarFixes.hours", { hours })
+    : t("server.similarFixes.hoursMinutes", { hours, minutes });
 }
 
-const isSafety = (text: string) => readsAsSafety(plainQuoteText(text));
+/** Two or more, since one work order is no pattern. */
+const pattern = (count: number) => (count >= 2 ? count : undefined);
+
+/** The most work orders that hold one and the same text. */
+function mostAlike(
+  fixes: readonly SimilarFix[],
+  texts: (fix: SimilarFix) => (string | null)[],
+): number | undefined {
+  const found = new Map<string, number>();
+  // A dash or an invisible character says nothing.
+  for (const fix of fixes)
+    for (const text of new Set(texts(fix).map((text) => text?.trim() ?? "")))
+      if (/[\p{L}\p{N}]/u.test(text))
+        found.set(text, (found.get(text) ?? 0) + 1);
+  return pattern(Math.max(0, ...found.values()));
+}
 
 /**
- * Typed text as a fact on one line: none of it when any reads as a safety step
- * (AI rule 5), and without what may be money (rule 14).
+ * The middle time to the nearest five minutes, when at least two work orders
+ * took about that long: 40 min and 200 min have no usual time.
  */
-function factOf(text: string | null): string | null {
-  // Line breaks first: `plainQuoteText` also joins a word split by one.
-  if (!text || isSafety(text)) return null;
-  const line = plainLine(text);
-  const kept = isSafety(line) ? null : withoutMoney(line);
-  const fact = kept?.replace(/[\s.,;:]+$/, "");
-  return fact && [...fact].length <= MAX_FACT && !isSafety(fact) ? fact : null;
-}
-
-const factsOf = (fixes: readonly SimilarFix[]): Facts[] =>
-  fixes.map((fix) => ({
-    problem: factOf(fix.problem),
-    cause: factOf(fix.cause),
-    remedy: factOf(fix.remedy),
-    parts: fix.parts.flatMap(({ name }) => factOf(name) ?? []),
-  }));
-
-const hasFinding = ({ cause, remedy, parts }: Facts) =>
-  !!cause || !!remedy || parts.length > 0;
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** The AI's answer, or null unless it is exactly a choice among the facts sent. */
-function choiceFrom(body: unknown, facts: readonly Facts[]): Choice | null {
-  if (!isObject(body) || Object.keys(body).length !== 4) return null;
-  const { fix, cause, remedy, part } = body;
-  const chosen = Number.isInteger(fix) ? facts[fix as number] : undefined;
-  if (
-    !chosen ||
-    typeof cause !== "boolean" ||
-    typeof remedy !== "boolean" ||
-    (cause && !chosen.cause) ||
-    (remedy && !chosen.remedy) ||
-    (part !== null &&
-      !(Number.isInteger(part) && chosen.parts[part as number])) ||
-    (!cause && !remedy && part === null)
-  )
-    return null;
-  return { fix, cause, remedy, part } as Choice;
-}
-
-const sameWords = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-/** The middle time of two or more, to the nearest five minutes. */
-function usualTime(fixes: readonly SimilarFix[]): string | null {
+function usualMinutes(fixes: readonly SimilarFix[]): number | undefined {
   const times = fixes
-    .map((fix) => fix.worked_ms)
-    .filter((ms) => ms > 0)
+    .map((fix) => fix.worked_ms / 60_000)
+    .filter((minutes) => minutes > 0)
     .sort((a, b) => a - b);
-  if (times.length < 2) return null;
   const middle = times.slice(
     Math.ceil(times.length / 2) - 1,
     Math.floor(times.length / 2) + 1,
   );
-  const mean = middle.reduce((sum, ms) => sum + ms, 0) / middle.length;
-  const minutes = Math.max(1, Math.round(mean / (5 * 60_000))) * 5;
-  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
-  if (hours === 0) return t("server.similarFixes.minutes", { minutes: rest });
-  return rest === 0
-    ? t("server.similarFixes.hours", { hours })
-    : t("server.similarFixes.hoursMinutes", { hours, minutes: rest });
+  const usual = middle.reduce((sum, time) => sum + time, 0) / middle.length;
+  const near = times.filter(
+    (time) => time >= usual / 1.5 && time <= usual * 1.5,
+  );
+  return pattern(near.length) && Math.max(1, Math.round(usual / 5)) * 5;
 }
 
-/**
- * Hum's own sentences for a choice, in the reader's language. The words are the
- * records', and Hum counts the work orders that say the same and works out the
- * time, so nothing the AI wrote is shown.
- */
-function linesFor(
-  { fix, cause, remedy, part }: Choice,
-  fixes: readonly SimilarFix[],
-): string | null {
-  const facts = factsOf(fixes);
-  const chosen = facts[fix];
-  if (!chosen) return null;
-  const label = (name: string, says: (facts: Facts) => boolean) =>
-    fixes.length === 1
-      ? name
-      : t("server.similarFixes.count", {
-          label: name,
-          found: facts.filter(says).length,
-          all: fixes.length,
-        });
-  const lines: string[] = [];
-  const add = (text: string) => {
-    if ([...lines, text].join(" ").length <= MAX_CHARS) lines.push(text);
+/** What the listed work orders have in common, or null when Hum can't tell. */
+function factsOf(fixes: readonly SimilarFix[], onAsset: boolean): Facts | null {
+  const same_cause = mostAlike(fixes, (fix) => [fix.cause]);
+  const same_remedy = mostAlike(fixes, (fix) => [fix.remedy]);
+  const same_part = mostAlike(fixes, (fix) => fix.parts.map((p) => p.name));
+  const usual_minutes = usualMinutes(fixes);
+  if (!(same_cause || same_remedy || same_part || usual_minutes)) return null;
+  const here = fixes.filter((fix) => fix.other_asset === null).length;
+  return {
+    work_orders: fixes.length,
+    ...(same_cause && { same_cause }),
+    ...(same_remedy && { same_remedy }),
+    ...(same_part && { same_part }),
+    ...(onAsset && pattern(here) && { same_asset: here }),
+    ...(usual_minutes && { usual_minutes }),
   };
-  const say = (
-    name: string,
-    fact: string | null | undefined,
-    all: (facts: Facts) => (string | null)[],
-  ) => {
-    if (!fact) return;
-    const says = (facts: Facts) =>
-      all(facts).some((other) => other !== null && sameWords(other, fact));
-    add(t("server.similarFixes.fact", { label: label(name, says), fact }));
-  };
-  if (cause)
-    say(t("server.similarFixes.cause"), chosen.cause, (of) => [of.cause]);
-  if (remedy)
-    say(t("server.similarFixes.remedy"), chosen.remedy, (of) => [of.remedy]);
-  if (part !== null)
-    say(t("server.similarFixes.part"), chosen.parts[part], (of) => of.parts);
-  if (lines.length === 0) return null;
-  const time = usualTime(fixes);
-  if (time) add(t("server.similarFixes.usualTime", { time }));
-  const text = lines.join(" ");
-  return isSafety(text) ? null : text;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The facts the AI picked, or null unless it answered only with ones it was sent. */
+function picksFrom(body: unknown, facts: Facts): Fact[] | null {
+  if (!isObject(body) || Object.keys(body).length !== 1) return null;
+  const { show } = body;
+  const isSent = (pick: unknown): pick is Fact =>
+    typeof pick === "string" &&
+    Object.hasOwn(SENTENCES, pick) &&
+    facts[pick as Fact] !== undefined;
+  return Array.isArray(show) &&
+    show.length > 0 &&
+    show.length <= MAX_SHOWN &&
+    show.every(isSent) &&
+    new Set(show).size === show.length
+    ? show
+    : null;
 }
 
 /**
@@ -188,63 +158,56 @@ export function createSimilarFixSummaries({
   waitMs?: number;
 }) {
   const kept = new Map<string, Written>();
-  const writing = new Map<string, Promise<Written | null>>();
+  const writing = new Map<string, Promise<void>>();
 
   /** The list as this person may see it now with what it would send, or the answer when Hum would write nothing. */
   async function look(person: string, id: string) {
     const list = await similarFixes(person, id);
     if ("error" in list) return list;
-    const { rows } = await pool.query<{ site: string }>(
-      "SELECT site_id AS site FROM work_order WHERE id = $1::uuid",
+    const { rows } = await pool.query<{ site: string; on_asset: boolean }>(
+      `SELECT site_id AS site, asset_id IS NOT NULL AS on_asset
+       FROM work_order WHERE id = $1::uuid`,
       [id],
     );
-    const site = rows[0]?.site;
+    const { site, on_asset } = rows[0] ?? {};
     if (!site || !(await gateway.ready(site, FEATURE))) return OFF;
-    const facts = factsOf(list.fixes);
-    if (!facts.some(hasFinding)) return NOTHING;
+    const facts = factsOf(list.fixes, on_asset === true);
+    if (!facts) return NOTHING;
     const key = createHash("sha256")
-      .update(JSON.stringify([id, site, list.fixes]))
+      .update(JSON.stringify([id, site, facts, list.fixes]))
       .digest("hex");
     return { site, fixes: list.fixes, facts, key };
   }
   type Found = Extract<Awaited<ReturnType<typeof look>>, { key: string }>;
 
-  function answerFrom({ fixes, key }: Found): SimilarFixSummary {
+  function answerFrom({ fixes, facts, key }: Found): SimilarFixSummary {
     const written = kept.get(key);
-    const text = written && linesFor(written.choice, fixes);
-    return text
-      ? {
-          ai_on: true,
-          ready: true,
-          summary: { text, written_at: written.written_at, fixes },
-        }
-      : UNWRITTEN;
+    if (!written) return UNWRITTEN;
+    const text = written.show
+      .map((fact) => SENTENCES[fact](facts[fact] ?? 0, facts.work_orders))
+      .join(" ");
+    return {
+      ai_on: true,
+      ready: true,
+      summary: { text, written_at: written.written_at, fixes },
+    };
   }
 
-  async function writeFor({ site, fixes, facts, key }: Found) {
+  async function writeFor({ site, facts, key }: Found) {
     const sent = await gateway.send(
       site,
       FEATURE,
-      {
-        fixes: facts.map((of, at) =>
-          JSON.stringify({
-            ...of,
-            same_asset: fixes[at]?.other_asset === null,
-          }),
-        ),
-      },
+      { ...facts },
       AbortSignal.timeout(waitMs),
     );
-    const choice =
+    const show =
       sent.sent && sent.status >= 200 && sent.status < 300
-        ? choiceFrom(sent.body, facts)
+        ? picksFrom(sent.body, facts)
         : null;
-    if (!choice) return null;
-    const written = { choice, written_at: new Date(now()).toISOString() };
+    if (!show) return;
     const oldest = kept.size >= MAX_KEPT && kept.keys().next().value;
     if (oldest) kept.delete(oldest);
-    kept.set(key, written);
-    return written;
+    kept.set(key, { show, written_at: new Date(now()).toISOString() });
   }
 
   /** What is written for the list now. Asks the AI nothing. */

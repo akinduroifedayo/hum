@@ -2817,7 +2817,7 @@ Agents and integrations are added on the web.
 (AI settings, an Admin)
 [Report drafts] chosen
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -2939,7 +2939,7 @@ Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
@@ -2956,7 +2956,7 @@ Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 `,
@@ -2964,7 +2964,7 @@ Dallas Plant 02 · seen by Managers and Admins
 (AI settings, an Admin)
 [Report drafts] chosen
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -2974,7 +2974,7 @@ Dallas Plant 02 · seen by Managers and Admins
 (AI settings, an Admin)
 [Report drafts] chosen
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -3024,7 +3024,7 @@ Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -3037,7 +3037,7 @@ Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
@@ -3090,7 +3090,7 @@ Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
@@ -3100,7 +3100,7 @@ Dallas Plant 02 · seen by Managers and Admins
 (AI settings, an Admin)
 [Report drafts] chosen
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
@@ -3118,7 +3118,7 @@ Hum drafts close-out fields in this language. People can speak in any language; 
 (AI settings, an Admin)
 [Report drafts] chosen
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
@@ -3136,7 +3136,7 @@ Hum drafts close-out fields in this language. People can speak in any language; 
 (AI settings, an Admin)
 [Report drafts] chosen
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
@@ -3158,7 +3158,7 @@ Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
 Similar past fixes
-Sends problems, causes, remedies and part names from up to three earlier work orders.
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention

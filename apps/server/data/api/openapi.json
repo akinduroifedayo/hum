@@ -2729,7 +2729,7 @@
      "Work orders"
     ],
     "summary": "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-    "description": "Hum words `summary.text` from those fixes. The AI only chooses which facts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
     "parameters": [
      {
       "name": "id",
@@ -65413,7 +65413,7 @@
   {
    "name": "get_similar_fixes_summary",
    "title": "Get similar fixes summary",
-   "description": "The AI's lines already written over a work order's similar fixes, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
    "call": "GET /api/work-orders/:id/similar-fixes/summary",
    "input": {
     "type": "object",

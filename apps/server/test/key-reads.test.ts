@@ -117,7 +117,7 @@ const ALSO_ASKED: Readonly<Record<string, readonly string[]>> = {
 };
 
 const ESTIMATE = 1250.5;
-const SUMMARY = "Cause: Worn belt.";
+const SUMMARY = "The same remedy was recorded on 2 of 2 work orders.";
 
 /** Replaces the values at one path; answers what they were. */
 function changeAt(
@@ -378,7 +378,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
               return {
                 sent: true,
                 status: 200,
-                body: { fix: 0, cause: true, remedy: false, part: null },
+                body: { show: ["same_remedy"] },
               };
             },
           },
@@ -472,32 +472,36 @@ describe("every read a key is offered is open to it (#1467)", () => {
         estimated_cost: ESTIMATE,
       }),
     );
-    await withActor(h.pool, h.admin, async (tx) => {
-      const finished = await createRecord(tx, "work_order", {
-        site_id: site.id,
-        asset_id: records.asset.id,
-        title: "approved",
-        work_type: "corrective",
-        urgency: "normal",
-        priority: 3,
-        target_from: "2028-02-28T12:00:00Z",
-        finish_by: "2028-03-06T12:00:00Z",
+    const finishOne = () =>
+      withActor(h.pool, h.admin, async (tx) => {
+        const finished = await createRecord(tx, "work_order", {
+          site_id: site.id,
+          asset_id: records.asset.id,
+          title: "approved",
+          work_type: "corrective",
+          urgency: "normal",
+          priority: 3,
+          target_from: "2028-02-28T12:00:00Z",
+          finish_by: "2028-03-06T12:00:00Z",
+        });
+        // Straight to closed, past the rules on moving status.
+        await tx.client.query("SET LOCAL session_replication_role = replica");
+        await tx.client.query(
+          "UPDATE work_order SET status = 'closed' WHERE id = $1",
+          [finished.id],
+        );
+        await tx.client.query(
+          "INSERT INTO work_order_closeout (id, site_id, cause, remedy) VALUES ($1, $2, $3, $4)",
+          [
+            finished.id,
+            site.id,
+            JSON.stringify({ key: "other", text: "Worn belt" }),
+            JSON.stringify({ key: "other", text: "Belt replaced" }),
+          ],
+        );
       });
-      // Straight to closed, past the rules on moving status.
-      await tx.client.query("SET LOCAL session_replication_role = replica");
-      await tx.client.query(
-        "UPDATE work_order SET status = 'closed' WHERE id = $1",
-        [finished.id],
-      );
-      await tx.client.query(
-        "INSERT INTO work_order_closeout (id, site_id, cause) VALUES ($1, $2, $3)",
-        [
-          finished.id,
-          site.id,
-          JSON.stringify({ key: "other", text: "Worn belt" }),
-        ],
-      );
-    });
+    await finishOne();
+    await finishOne();
     for (const body of ["approved", "to_plan"])
       await made(person, "/api/comments", {
         id: randomUUID(),
@@ -915,7 +919,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     });
     assert.deepEqual(
       byKey.body.fixes.map((fix: Answer) => fix.problem),
-      ["approved"],
+      ["approved", "approved"],
     );
     assert.deepEqual(byTool.body, byKey.body);
   });
@@ -966,7 +970,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     const written = await call(technician.person, "POST", `${url}/summary`, {});
     assert.deepEqual(
       [written.status, written.body.summary.text, summariesAsked],
-      [200, "Cause: Belt split.", asked + 1],
+      [200, SUMMARY, asked + 1],
     );
     for (const who of [key, technician.key, planner.key])
       assert.deepEqual(await readBy(who), written.body);
