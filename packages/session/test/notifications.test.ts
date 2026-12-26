@@ -103,7 +103,7 @@ describe("notification events (#413)", () => {
     );
     assert.equal(
       notificationWhat("work_moved_back", { status: "approved" }),
-      "Moved back to Approved",
+      "Moved back to To plan",
     );
     assert.equal(
       notificationWhat("work_rescheduled", {

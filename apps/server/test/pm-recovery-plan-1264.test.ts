@@ -503,7 +503,7 @@ describe("work that can't take the change", () => {
     assert.equal(refusalOf(res.body).error, "recovery_invalid");
     assert.equal((await read(second)).scheduled_day, null);
     assert.deepEqual(problems(await review([second], { kind: "plan" })), [
-      "Already past Approved",
+      "Already past To plan",
     ]);
     assert.equal((await read(first)).status, "approved");
   });
