@@ -150,12 +150,17 @@ export interface AuditService {
     filter: AuditFilter,
     size?: number,
   ): Promise<AuditPage | AuditError>;
-  /** A CSV at once, or a background export over the threshold. */
+  /**
+   * A CSV at once, or a background export over the threshold. `worded` puts
+   * the job in the caller's words before its answer is saved, so the same
+   * request sent again hears the same (#1456).
+   */
   startExport(
     personId: string,
     siteId: string,
     filter: AuditFilter,
     request?: KeyRequest,
+    worded?: (job: AuditExport) => AuditExport,
   ): Promise<{ csv: string } | { job: AuditExport } | AuditError>;
   latestExport(
     personId: string,
@@ -1471,6 +1476,9 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
         integration && column === "agent_id" && words
           ? t("server.audit.integration.named", { name: words })
           : words,
+      ...(integration && column === "agent_id"
+        ? { program: "integration" }
+        : {}),
     };
   };
   const shown = (list: AuditField[]) =>
@@ -3692,7 +3700,7 @@ export function createAuditService({
       };
     },
 
-    async startExport(personId, siteId, input, request) {
+    async startExport(personId, siteId, input, request, worded = (job) => job) {
       const filter = siteFilter(input);
       if (!filter) return BAD_REQUEST;
       const viewer = await exporter(personId, siteId);
@@ -3736,7 +3744,7 @@ export function createAuditService({
             `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
             [made.id],
           );
-          return toExport(row.rows[0] as ExportRow);
+          return worded(toExport(row.rows[0] as ExportRow));
         };
         const job = await withActor(pool, personId, (tx) =>
           answerOnce(

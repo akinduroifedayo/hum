@@ -4769,11 +4769,10 @@ export function createApp({
         req.siteId,
         filter,
         agentCallers.get(c.req.raw)?.request,
+        (job) => auditExportAs(job, readable(c)),
       );
       if ("error" in result) return auditError(c, result);
-      return "csv" in result
-        ? csv(c, result.csv)
-        : c.json(auditExportAs(result.job, readable(c)), 202);
+      return "csv" in result ? csv(c, result.csv) : c.json(result.job, 202);
     });
 
     app.get("/api/sites/:siteId/audit/exports", async (c) => {

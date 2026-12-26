@@ -810,19 +810,20 @@ describe("What a work order's short entry names", () => {
   });
 
   it("keeps the integration a decided proposal came from, and an agent's as before", () => {
-    const decided = (program: string) =>
+    const decided = (name: string, program?: "integration") =>
       change({
         action: "Proposal rejected",
         fields: [
-          field("Proposed by", null, program),
+          { ...field("Proposed by", null, name), program },
           field("Reason", null, "The seal was changed last week"),
         ],
       });
     assert.equal(
-      decided("Integration Line Watch"),
+      decided("Integration Line Watch", "integration"),
       "Proposed by Integration Line Watch",
     );
-    assert.equal(decided("Plant Copilot"), null);
+    for (const agent of ["Plant Copilot", "Integration Helper"])
+      assert.equal(decided(agent), null);
   });
 
   it("adds nothing to other changes", () => {

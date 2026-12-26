@@ -119,6 +119,7 @@ function parseField(value: unknown): AuditField {
     (nameplateMarks as readonly string[]).includes(mark)
       ? { nameplate: mark as AuditNameplateMark }
       : {}),
+    ...(field.program === "integration" ? { program: field.program } : {}),
   };
 }
 

@@ -147,6 +147,8 @@ export interface AuditField {
   after: string | null;
   format?: "code";
   nameplate?: AuditNameplateMark;
+  /** Sent only when `after` names an integration (#1464). */
+  program?: "integration";
 }
 
 export interface AuditEntryView {
@@ -330,6 +332,7 @@ export function auditDisplayFields(
     after: auditValueText(field.name, field.after),
     ...(field.format ? { format: field.format } : {}),
     ...(field.nameplate ? { nameplate: field.nameplate } : {}),
+    ...(field.program ? { program: field.program } : {}),
   }));
 }
 

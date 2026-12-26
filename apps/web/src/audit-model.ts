@@ -4,7 +4,6 @@ import {
   auditDisplayFields,
   auditDisplayWords,
   auditEntryTitle,
-  auditSourceName,
   mayHere,
   readinessCheckLabels,
   roleName,
@@ -646,12 +645,9 @@ export function briefChange(entry: AuditEntryView): string | null {
   const checks = Object.values(readinessCheckLabels);
   const statuses = Object.values(workOrderStatusLabels);
   const title = auditEntryTitle(entry).toLowerCase();
-  // i18n-ignore: an audit source code; auditSourceName gives the word shown
-  const integration = `${auditSourceName("Integration")} `;
-  const changes = fields.flatMap(({ name, after }) => {
+  const changes = fields.flatMap(({ name, after, program }) => {
     if (after === null) return [];
-    if (name === words.proposedBy && after.startsWith(integration))
-      return `${name} ${after}`;
+    if (program === "integration") return `${name} ${after}`;
     const said = title.includes(after.toLowerCase());
     if (checks.includes(name))
       return said ? name : t("web.orderPage.change", { name, value: after });

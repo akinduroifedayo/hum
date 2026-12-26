@@ -14,6 +14,7 @@ import {
   type AuditPage,
   type AuditSource,
   auditSources,
+  parseAgentWithKey,
 } from "@hum/session";
 import * as newPhone from "../../mobile/src/audit/types.ts";
 import { createApp } from "../src/app.ts";
@@ -22,6 +23,7 @@ import * as oldPhone from "./audit-clients-82f440b6b/phone.ts";
 import { auditSources as oldSources } from "./audit-clients-82f440b6b/session.ts";
 import * as oldWeb from "./audit-clients-82f440b6b/web.ts";
 import {
+  callHeaders,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -64,20 +66,23 @@ describe("the audit trail for a client from before a source was added (#1464)", 
   let bay = "";
   let asset = "";
 
-  async function call(
+  interface Sent {
+    body?: Filter;
+    on?: typeof app;
+    as?: string;
+    requestId?: string;
+  }
+
+  async function send(
     client: Client,
     path: string,
-    {
-      body,
-      on = app,
-      as = token,
-    }: { body?: Filter; on?: typeof app; as?: string } = {},
+    { body, on = app, as = token, requestId }: Sent = {},
   ) {
     const res = await on.request(`http://hum.test/api/sites/${site}${path}`, {
       method: body ? "POST" : "GET",
       headers: {
-        ...h.bearer(as),
-        ...(body ? { "content-type": "application/json" } : {}),
+        ...callHeaders(h.bearer(as)),
+        ...(requestId ? { "x-hum-request-id": requestId } : {}),
         ...(client === "new"
           ? { [AUDIT_SOURCES_HEADER]: auditSources.join(",") }
           : {}),
@@ -87,7 +92,12 @@ describe("the audit trail for a client from before a source was added (#1464)", 
     const text = await res.text();
     const json = res.headers.get("content-type")?.includes("json");
     const answer: unknown = json ? JSON.parse(text) : text;
-    return { status: res.status, answer };
+    return { status: res.status, text, answer };
+  }
+
+  async function call(...sent: Parameters<typeof send>) {
+    const { status, answer } = await send(...sent);
+    return { status, answer };
   }
 
   async function page(
@@ -443,6 +453,95 @@ describe("the audit trail for a client from before a source was added (#1464)", 
       assert.equal(said?.export?.id, id);
       assert.equal(said?.export?.filter?.source, source);
       assert.equal((await latest(client)).filter?.source, source);
+    }
+  });
+
+  it("repeats a key's export answer as first sent, whichever sources the repeat can read", async () => {
+    const jobs = async (agent: string) =>
+      (
+        await h.pool.query<{ id: string; filter: Filter }>(
+          "SELECT id, filter FROM audit_export WHERE person_id = $1 ORDER BY created_at",
+          [agent],
+        )
+      ).rows;
+    const exact = "Agent,Integration";
+    for (const [client, other, name, source, busySource] of [
+      ["old", "new", "Night Export", "Agent", "Agent,Hum"],
+      ["new", "old", "Day Export", exact, `${exact},Hum`],
+    ] as const) {
+      const added = await app.request("http://hum.test/api/agents", {
+        method: "POST",
+        headers: callHeaders(h.bearer(token)),
+        body: JSON.stringify({
+          name,
+          acts_for_id: null,
+          sites: [{ site_id: site, roles: ["Admin"] }],
+          company_role: null,
+        }),
+      });
+      const { agent, key } = parseAgentWithKey(await added.json());
+      const start = (as: Client, requestId?: string, body: Filter = {}) =>
+        send(as, "/audit/exports", {
+          body: { source, ...body },
+          on: background,
+          as: key.key,
+          requestId,
+        });
+
+      const id = randomUUID();
+      const [first, twin] = await Promise.all([
+        start(client, id),
+        start(client, id),
+      ]);
+      assert.equal(first.status, 202, first.text);
+      assert.equal(job(client, first.answer).filter?.source, source);
+      assert.deepEqual(twin, first);
+      await backgroundAudit.idle();
+      for (const reader of [client, other])
+        assert.deepEqual(await start(reader, id), first);
+      assert.deepEqual(
+        (await jobs(agent.id)).map((row) => row.filter.source),
+        [exact],
+      );
+
+      const next = await start(client);
+      assert.equal(next.status, 202, next.text);
+      assert.notEqual(
+        job(client, next.answer).id,
+        job(client, first.answer).id,
+      );
+      await backgroundAudit.idle();
+      assert.equal((await jobs(agent.id)).length, 2);
+
+      const running = randomUUID();
+      await withActor(h.pool, agent.id, (tx) =>
+        createRecord(tx, "audit_export", {
+          id: running,
+          site_id: site,
+          person_id: agent.id,
+          filter: JSON.stringify({ source: `${exact},Hum` }),
+          with_emails: true,
+          with_company_document_notes: false,
+          entry_count: 3,
+        }),
+      );
+      const refusedId = randomUUID();
+      const refused = await start(client, refusedId);
+      assert.equal(refused.status, 409);
+      const said = parsers[client].phone.parseAuditError(refused.answer);
+      assert.equal(said?.error, "export_running");
+      assert.equal(said?.export?.id, running);
+      assert.equal(said?.export?.filter?.source, busySource);
+      assert.match(refused.text, /"message":"An export is already/);
+      await withActor(h.pool, agent.id, (tx) =>
+        updateRecord(tx, "audit_export", running, {
+          state: "failed",
+          finished_at: new Date(),
+        }),
+      );
+      for (const reader of [client, other])
+        assert.deepEqual(await start(reader, refusedId), refused);
+      assert.equal((await jobs(agent.id)).length, 3);
     }
   });
 

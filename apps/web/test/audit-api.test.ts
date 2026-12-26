@@ -110,6 +110,26 @@ describe("audit page parsing", () => {
     );
   });
 
+  it("keeps which field names an integration, and nothing else as one (#1464)", () => {
+    const [field] = entry.fields;
+    const [parsed] = parseAuditPage({
+      ...page,
+      entries: [
+        {
+          ...entry,
+          fields: [
+            { ...field, program: "integration" },
+            { ...field, program: "robot" },
+          ],
+        },
+      ],
+    }).entries;
+    assert.deepEqual(parsed?.fields, [
+      { ...field, program: "integration" },
+      field,
+    ]);
+  });
+
   it("keeps a clash's two values as a clash, and nothing else as one (#238)", () => {
     const parsed = parseAuditPage({
       ...page,
