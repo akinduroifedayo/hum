@@ -310,10 +310,11 @@ export interface WorkOrderChoices {
   scroll: { list: number; queue: number };
 }
 
-/** The board to open once: the queue, its new work order form (#1285), the week, one of its days (#1312), or the week with its recovery plan (#1265). */
+/** The board to open once: the queue, its new work order form (#1285), the ones ready to close (#1493), the week, one of its days (#1312), or the week with its recovery plan (#1265). */
 export type WorkOrdersOpening =
   | boolean
   | "new"
+  | "complete"
   | "week"
   | { weekDay: string }
   | { recoveryWeek: string };
@@ -652,7 +653,16 @@ export function WorkOrdersPage({
     );
     setWeekDay(at && "weekDay" in at ? at.weekDay : undefined);
     const creating = workOrdersOpening === "new";
-    setBoard(workOrdersOpening === true || creating ? "work_orders" : "week");
+    const complete = workOrdersOpening === "complete";
+    setBoard(
+      workOrdersOpening === true || creating || complete
+        ? "work_orders"
+        : "week",
+    );
+    if (complete) {
+      changeView("open");
+      setFilters({ ...initialQueue, statuses: ["complete"] });
+    }
     if (creating && online && may("planWorkOrders")) setDialog({ kind: "new" });
     onWorkOrdersOpened?.();
   }, [workOrdersOpening, onWorkOrdersOpened, online, may]);

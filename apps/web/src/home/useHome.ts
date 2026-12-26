@@ -4,6 +4,7 @@ import {
   type BacklogFilters,
   backlogFilterFields,
   createMonitor,
+  type FirstWeekStep,
   type HomeDefaultCard,
   type HomeFilterChanges,
   type HomeFilters,
@@ -57,6 +58,10 @@ export interface HomeVisit {
   stock: ShortageVisit | null;
   /** The dates of the Insight whose work orders were open. */
   insight: BacklogRange | null;
+  /** The step of the first week the person left for. */
+  firstWeek: FirstWeekStep | null;
+  /** The last time they asked for that list and got focus on it. */
+  firstWeekAsked: number;
   /** Unsaved widget settings, for a role change that restarts Home under them. */
   widget: WidgetLeft | null;
 }
@@ -71,6 +76,8 @@ export const createHomeVisit = (): HomeVisit => ({
   offset: 0,
   stock: null,
   insight: null,
+  firstWeek: null,
+  firstWeekAsked: 0,
   widget: null,
 });
 

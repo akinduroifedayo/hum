@@ -108,6 +108,8 @@ export interface PeoplePageProps {
   onPeopleChanged: () => void;
   /** A person to show first, when the audit trail opened them. */
   openPerson?: string | null;
+  /** Starts on Add person (#1493). */
+  adding?: boolean;
   /** The `Kind` filter to start with: Manage › Agents opens `Agents` (#552). */
   kind?: PeopleKind;
   agentsApi?: AgentsApi;
@@ -600,6 +602,7 @@ export function PeoplePage({
   notify,
   onPeopleChanged,
   openPerson = null,
+  adding = false,
   kind: startKind = "people",
   agentsApi: givenAgentsApi,
   openAgentTrail,
@@ -617,7 +620,11 @@ export function PeoplePage({
   // The agent page's detail, for the Last activity rail beside it.
   const [agentShown, setAgentShown] = useState<AgentDetail | null>(null);
   const [sheet, setSheet] = useState<SheetView>(
-    openPerson ? { kind: "person", id: openPerson, issued: null } : null,
+    openPerson
+      ? { kind: "person", id: openPerson, issued: null }
+      : adding
+        ? { kind: "add" }
+        : null,
   );
   const [refused, setRefused] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);

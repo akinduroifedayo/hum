@@ -265,6 +265,8 @@ const RECORDS: Record<FirstWeekStep, string> = {
     "SELECT name FROM report WHERE id = $1 AND hum_report_access(id, $2) IS NOT NULL",
 };
 
+export type FirstWeekService = ReturnType<typeof createFirstWeekService>;
+
 export function createFirstWeekService({
   pool,
   now = Date.now,

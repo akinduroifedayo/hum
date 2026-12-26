@@ -94,6 +94,7 @@ const everyService: Record<keyof Services, never> = {
   mailSetup: unused,
   push: unused,
   agents: unused,
+  firstWeek: unused,
   imports: unused,
   agentProposals: unused,
 };
@@ -109,6 +110,11 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   // 4 and 11: read marks are not changes to a record).
   "POST /api/notifications/read",
   "PUT /api/notification-settings",
+  // The first Admin's own list; the service checks they are still that Admin.
+  "PUT /api/first-week/steps/:step",
+  "PUT /api/first-week/visibility",
+  "PUT /api/first-week/completion-seen",
+  "POST /api/first-week/report-opened",
   "POST /api/push/device",
   "DELETE /api/push/device",
 ]);
@@ -149,6 +155,7 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     /\/pm-compliance\/explanation$/,
     "chart Insights, with a person's dismissals",
   ],
+  [/^\/api\/first-week$/, "the first Admin's own setup list"],
   [
     /^\/api\/sites\/:siteId\/imports(?:\/|$)/,
     "an Admin's own imports; a key reads the records they made",

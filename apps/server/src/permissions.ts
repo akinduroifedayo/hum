@@ -142,6 +142,7 @@ const reservationCommand = {
   why: "issue 1106: reserve and move each require their own action, including previews",
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
+const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
@@ -169,6 +170,10 @@ const ownInbox = {
 const ownWaiting = {
   kind: "identity",
   why: "counts of what waits for the person at sites they can open, by what their roles may decide; never a Requester (Notifications rules 1 and 7)",
+} as const;
+const ownFirstWeek = {
+  kind: "identity",
+  why: "the person's own first-week list; `first-week.ts` finds none for anyone but the first Admin while they are one (issue 1493)",
 } as const;
 const ownNotificationSettings = {
   kind: "identity",
@@ -239,6 +244,13 @@ export const ROUTE_RULES = {
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.
   "GET /api/sites/:siteId/metric-targets": read,
   "PATCH /api/sites/:siteId/metric-targets": siteSettings,
+  "GET /api/sites/:siteId/approval-rules": read,
+  "PATCH /api/sites/:siteId/approval-rules": approvalRules,
+  "POST /api/sites/:siteId/approval-rules": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/order": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "PATCH /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,
@@ -814,6 +826,11 @@ export const ROUTE_RULES = {
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,
   "POST /api/notifications/read": ownInbox,
+  "GET /api/first-week": ownFirstWeek,
+  "PUT /api/first-week/steps/:step": ownFirstWeek,
+  "PUT /api/first-week/visibility": ownFirstWeek,
+  "PUT /api/first-week/completion-seen": ownFirstWeek,
+  "POST /api/first-week/report-opened": ownFirstWeek,
   "GET /api/notification-settings": ownNotificationSettings,
   "PUT /api/notification-settings": ownNotificationSettings,
   "GET /api/sites/:siteId/notification-defaults": read,
