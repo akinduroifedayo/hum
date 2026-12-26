@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { approvalPaths, parseApprovalChanges } from "@hum/session";
+import {
+  AUTOMATIC_READ_HEADER,
+  approvalPaths,
+  parseApprovalChanges,
+} from "@hum/session";
 import { errorIn, fieldIn, read } from "./approval-answers.ts";
 import {
   approve,
@@ -17,6 +21,7 @@ import {
 import {
   bought,
   briefIn,
+  direct,
   evidenceFor,
   evidenceIn,
   getEvidence,
@@ -625,6 +630,42 @@ describe("who may read it", () => {
       );
     }
   });
+});
+
+it("counts neither route as activity when a timer asked", async () => {
+  await rule("Big jobs");
+  const { order, approval } = await waiting();
+  const { facts_version } = await item(order);
+  const { token, device_id } = await h.signIn(id("Manager"));
+  const seen = async () => {
+    const { rows } = await h.pool.query<{ last_seen_at: Date }>(
+      "SELECT last_seen_at FROM auth_session WHERE device_id = $1",
+      [device_id],
+    );
+    return rows[0]?.last_seen_at.getTime();
+  };
+  for (const [method, path, body] of [
+    ["GET", approvalPaths.evidence(approval), undefined],
+    ["POST", approvalPaths.brief(approval), { facts_version }],
+  ] as const)
+    for (const automatic of [true, false]) {
+      await direct(
+        "UPDATE auth_session SET last_seen_at = now() - interval '2 hours' WHERE device_id = $1",
+        [device_id],
+      );
+      const before = await seen();
+      const res = await h.app.request(path, {
+        method,
+        headers: {
+          ...h.bearer(token),
+          "content-type": "application/json",
+          ...(automatic && { [AUTOMATIC_READ_HEADER]: "1" }),
+        },
+        ...(body && { body: JSON.stringify(body) }),
+      });
+      assert.equal(res.status, 200, path);
+      assert.equal((await seen()) === before, automatic, path);
+    }
 });
 
 describe("while Hum is reading", () => {
