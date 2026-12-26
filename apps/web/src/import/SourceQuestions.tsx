@@ -1,16 +1,19 @@
 import { t } from "@hum/i18n/web";
 import {
   type ImportBatch,
-  type ImportBatchName,
+  type ImportSourceOption,
   type ImportTable,
   importColumnFacts,
-  importFileNames,
 } from "@hum/session";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { headingText, importCopy as words } from "../import-copy.ts";
-import type { SourceAsk } from "../import-model.ts";
+import {
+  type SourceAnswer,
+  type SourceChoices,
+  sameOption,
+} from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 /** A question about where a file is from. Closing it answers nothing. */
@@ -86,70 +89,161 @@ function Question({
 }
 
 const NEW = "new";
+const optionValue = (at: number) => `option ${at}`;
+const systemValue = (key: string) => `system ${key}`;
 
-/** `Which import does it continue?` Nothing is chosen for the Admin. */
+/** The choice that stands for what the Admin said before. */
+function chosen(
+  { options, systems, lead }: SourceChoices,
+  from: SourceAnswer | undefined,
+): string | null {
+  // Never asked, the files here came in as one.
+  if (!from) return lead.length ? systemValue(systems[0]?.key ?? "") : null;
+  const { continues } = from;
+  if (continues) {
+    const at = options.findIndex((o) => sameOption(o, continues));
+    return at < 0 ? null : optionValue(at);
+  }
+  return systems.some(({ key }) => key === from.system)
+    ? systemValue(from.system)
+    : NEW;
+}
+
+/**
+ * `Which system is it from?` Only a suggestion, or what the Admin said before,
+ * is chosen for them. With nothing in Hum yet it asks if two files are together.
+ */
 export function SourceQuestion({
-  file,
-  batches,
-  other,
+  choices,
+  needed,
   past,
   when,
   onConfirm,
   onClose,
 }: {
-  file: string;
-  batches: readonly ImportBatchName[];
-  other: Extract<SourceAsk, { about: "source" }>["other"];
+  choices: SourceChoices;
+  /** Hum can't go on without it, so an earlier answer doesn't count. */
+  needed: boolean;
   past: readonly ImportBatch[];
   when: (iso: string) => string;
-  onConfirm: (continues: ImportBatchName | null) => void;
+  onConfirm: (from: SourceAnswer) => void;
   onClose: () => void;
 }) {
-  const [value, setValue] = useState<string | null>(null);
-  const title = t("web.import.from.which", { file });
-  const batch = batches.find(({ id }) => id === value);
+  const { draft, options, systems, suggested, fresh } = choices;
+  const file = draft.source.name;
+  const before = needed ? null : chosen(choices, draft.from);
+  const [value, setValue] = useState(
+    needed && suggested ? optionValue(options.indexOf(suggested)) : before,
+  );
+  const [system] = systems;
+  const pair = !options.length && systems.length === 1 ? system : undefined;
+  const title = pair
+    ? t("web.import.from.pair", { file, files: words.files(pair.files) })
+    : t("web.import.from.systemOf", { file });
+  const confirm = () => {
+    if (value === before) return onClose();
+    const at = options.findIndex((_, i) => optionValue(i) === value);
+    const continues = options[at];
+    const joined = systems.find(({ key }) => systemValue(key) === value);
+    onConfirm(
+      continues
+        ? { continues }
+        : { continues: null, system: joined?.key ?? fresh },
+    );
+  };
   return (
     <Question
       title={title}
-      ready={value === NEW || batch !== undefined}
+      ready={value !== null}
       confirm={t("web.import.confirmKind")}
-      onConfirm={() => onConfirm(batch ?? null)}
+      onConfirm={confirm}
       onClose={onClose}
     >
-      <p>{t("web.import.from.whichBody")}</p>
-      {other ? <p>{t("web.import.from.mixed")}</p> : null}
+      <p>
+        {suggested
+          ? t("web.import.from.suggested", {
+              name: words.origin(suggested, suggested.files),
+            })
+          : t("web.import.from.systemBody")}
+      </p>
       <RadioGroup aria-label={title} value={value} onChange={setValue}>
-        {batches.map(({ id, number }) => {
-          const its = past.find((b) => b.id === id);
-          return (
-            <Radio key={id} value={id} isDisabled={other === "new"}>
-              <span className="import-choice">
-                <span>{words.batch(number)}</span>
-                {its ? (
-                  <>
-                    <span className="import-file">
-                      {importFileNames(its).join(", ")}
-                    </span>
-                    <span>
-                      {t("web.import.by", {
-                        who: its.created_by,
-                        when: when(its.created_at),
-                      })}
-                    </span>
-                  </>
-                ) : null}
+        {options.map((option, at) => (
+          <Radio key={optionValue(at)} value={optionValue(at)}>
+            <Option option={option} past={past} when={when} />
+          </Radio>
+        ))}
+        {systems.map(({ key, files }) => (
+          <Radio key={key} value={systemValue(key)}>
+            <span className="import-choice">
+              <span>
+                {pair
+                  ? t("web.import.from.same.yes")
+                  : t("web.import.from.sameAs", { files: words.files(files) })}
               </span>
-            </Radio>
-          );
-        })}
-        <Radio value={NEW} isDisabled={other === "continues"}>
+              {pair ? <span>{t("web.import.from.same.yesBody")}</span> : null}
+            </span>
+          </Radio>
+        ))}
+        <Radio value={NEW}>
           <span className="import-choice">
-            <span>{t("web.import.from.none")}</span>
-            <span>{t("web.import.from.noneBody")}</span>
+            <span>
+              {pair
+                ? t("web.import.from.same.no")
+                : t("web.import.from.another")}
+            </span>
+            <span>
+              {pair
+                ? t("web.import.from.same.noBody")
+                : t("web.import.from.anotherBody")}
+            </span>
           </span>
         </Radio>
       </RadioGroup>
     </Question>
+  );
+}
+
+/** A system Hum has: one of its files with that file's import, then the rest. */
+function Option({
+  option,
+  past,
+  when,
+}: {
+  option: ImportSourceOption;
+  past: readonly ImportBatch[];
+  when: (iso: string) => string;
+}) {
+  const { import: batch, file, files, fits } = option;
+  const its = past.find((b) => b.id === batch.id);
+  const all = file === null && files.length > 1;
+  const others = file === null ? [] : files.filter((name) => name !== file);
+  return (
+    <span className="import-choice">
+      <span>
+        {all
+          ? t("web.import.from.allFiles", { name: words.batch(batch.number) })
+          : words.origin(option, files)}
+      </span>
+      {all ? (
+        <>
+          <span className="import-file">{words.files(files)}</span>
+          <span>{t("web.import.from.allFilesBody")}</span>
+        </>
+      ) : others.length ? (
+        <span>
+          {t("web.import.from.alsoFrom", { files: words.files(others) })}
+        </span>
+      ) : null}
+      {its ? (
+        <span>
+          {t("web.import.by", {
+            who: its.created_by,
+            when: when(its.created_at),
+          })}
+        </span>
+      ) : null}
+      {fits ? <span>{t("web.import.from.fits")}</span> : null}
+    </span>
   );
 }
 
@@ -158,7 +252,7 @@ export function SameIdsQuestion({
   file,
   table,
   column,
-  batch,
+  continues,
   heading,
   value,
   onConfirm,
@@ -167,7 +261,7 @@ export function SameIdsQuestion({
   file: string;
   table: ImportTable;
   column: number;
-  batch: number;
+  continues: ImportSourceOption;
   heading: string;
   value: string;
   onConfirm: () => void;
@@ -178,15 +272,15 @@ export function SameIdsQuestion({
     now: words.columnName(table.headers, column),
     was: headingText(heading),
   };
-  const name = words.batch(batch);
   const facts = [
-    [t("web.import.from.was", { name }), names.was],
+    [t("web.import.from.file"), words.origin(continues, continues.files)],
+    [t("web.import.from.wasColumn"), names.was],
     [t("web.import.from.now", { file }), names.now],
     [
       t("web.import.from.samples"),
       importColumnFacts(table, column).samples.join(", "),
     ],
-    [t("web.import.from.unknown", { name }), value],
+    [t("web.import.from.newId"), value],
   ];
   return (
     <Question

@@ -27,9 +27,7 @@ import {
 } from "./drive-component.ts";
 
 const { OpenImport } = await import("../src/import/OpenImport.tsx");
-const { SameIdsQuestion, SourceQuestion } = await import(
-  "../src/import/SourceQuestions.tsx"
-);
+const { SameIdsQuestion } = await import("../src/import/SourceQuestions.tsx");
 
 afterEach(unmountAll);
 
@@ -43,15 +41,27 @@ const CHECK = "Check the ID column";
 type Source = ImportSet["files"][number]["sources"][number];
 type Answer = { status: number; body: object };
 const no = (error: object, status = 409): Answer => ({ status, body: error });
-const unclear = (source = FILE, numbers = [1, 2]) =>
+const option = (id: string, number: number, file: string) => ({
+  import: { id, number },
+  file,
+  files: [file],
+  kinds: ["asset" as const],
+  fits: false,
+});
+const FIRST = option(ONE, 1, "old-assets.csv");
+const SECOND = option(TWO, 2, "more-assets.csv");
+const unclear = (source = FILE) =>
   no({
-    error: "source_unclear",
-    batches: numbers.map((number) => ({
-      id: number === 1 ? ONE : TWO,
-      number,
-    })),
-    source,
-    kind: "asset",
+    error: "sources_needed",
+    files: [
+      {
+        source,
+        kinds: ["asset"],
+        group: false,
+        suggested: null,
+        could_be: [FIRST, SECOND],
+      },
+    ],
   });
 const unconfirmed = (source = FILE, kind = "asset") =>
   no({
@@ -185,9 +195,11 @@ async function open(
     page.tree();
     await tick();
   };
-  const from = async (value: { id: string; number: number } | null) => {
+  const from = async (continues: typeof FIRST | null) => {
     await press(SAY);
-    one(page.tree(), "SourceQuestion").props.onConfirm(value);
+    one(page.tree(), "SourceQuestion").props.onConfirm(
+      continues ? { continues } : { continues, system: "1" },
+    );
     page.tree();
     await tick();
   };
@@ -211,8 +223,7 @@ const answersOf = (sources: Source[]) =>
     continues,
     confirmed_id_column,
   }));
-const FIRST = { id: ONE, number: 1 };
-const SECOND = { id: TWO, number: 2 };
+const KEPT = { continues: ONE, confirmed_id_column: undefined };
 const NOTHING = { continues: undefined, confirmed_id_column: undefined };
 
 describe("a renamed ID column (#1497)", () => {
@@ -247,6 +258,7 @@ describe("a renamed ID column (#1497)", () => {
               sheet: null,
               header_row: 1,
               continues: ONE,
+              continues_file: "old-assets.csv",
               confirmed_id_column: 0,
               mappings: [
                 { kind: "asset", identify: 0, columns: [null, "name", null] },
@@ -260,7 +272,7 @@ describe("a renamed ID column (#1497)", () => {
     one(page.tree(), "Tabs").props.onSelectionChange("whole");
     const drawn = text(page.tree());
     assert.match(drawn, /1 new asset comes in\. 1 asset will be refreshed\./);
-    assert.match(drawn, /Continues Import 1/);
+    assert.match(drawn, /Continues old-assets\.csv from Import 1/);
     assert.match(drawn, /Tag No holds the IDs of Asset ID/);
     assert.ok(sent.every(({ path }) => path.endsWith("/preview")));
     assert.equal(run.done.length, 0);
@@ -364,61 +376,61 @@ describe("a renamed ID column (#1497)", () => {
         "left_out",
       );
       assert.equal(last()[0]?.mappings[0]?.identify, 2);
-      assert.deepEqual(answersOf(last()), [NOTHING]);
+      assert.deepEqual(answersOf(last()), [KEPT]);
       await identify(0);
       await pick(page, columnSelect(page), "left_out");
       assert.equal(last()[0]?.mappings[0]?.identify, 0);
-      assert.deepEqual(answersOf(last()), [NOTHING]);
-      assert.ok(hasButton(page, SAY));
+      assert.deepEqual(answersOf(last()), [KEPT]);
+      assert.ok(hasButton(page, CHECK));
     });
 
     it("another column, there and back", async () => {
       const { page, last } = await confirmed();
       const make = columnSelect(page);
       await pick(page, make, "asset.make");
-      assert.deepEqual(answersOf(last()), [NOTHING]);
+      assert.deepEqual(answersOf(last()), [KEPT]);
       await pick(page, make, "left_out");
-      assert.deepEqual(answersOf(last()), [NOTHING]);
+      assert.deepEqual(answersOf(last()), [KEPT]);
     });
 
     it("the saved matches, chosen again", async () => {
       const { page, last } = await confirmed();
       await pick(page, "Saved matches", "1");
-      assert.deepEqual(answersOf(last()), [NOTHING]);
+      assert.deepEqual(answersOf(last()), [KEPT]);
     });
 
-    it("the import it continues, there and back", async () => {
-      const { page, from, last } = await confirmed();
-      const change = elements(page.tree()).find(
-        (e) => e.props["aria-label"] === "Change where assets.csv is from",
-      );
-      assert.ok(change);
-      change.props.onClick();
-      page.tree();
-      await tick();
-      assert.deepEqual(answersOf(last()), [NOTHING]);
-      await from(SECOND);
+    it("the file it continues, there and back", async () => {
+      const { page, sent, last } = await confirmed();
+      const change = async (continues: typeof FIRST) => {
+        const before = sent.length;
+        elements(page.tree())
+          .find(
+            (e) => e.props["aria-label"] === "Change where assets.csv is from",
+          )
+          ?.props.onClick();
+        const { props } = one(page.tree(), "SourceQuestion");
+        // Opening it takes nothing back.
+        assert.equal(sent.length, before);
+        props.onConfirm({ continues });
+        page.tree();
+        await tick();
+      };
+      await change(SECOND);
       assert.deepEqual(answersOf(last()), [
         { continues: TWO, confirmed_id_column: undefined },
       ]);
-      elements(page.tree())
-        .find(
-          (e) => e.props["aria-label"] === "Change where assets.csv is from",
-        )
-        ?.props.onClick();
-      page.tree();
-      await tick();
-      await from(FIRST);
-      assert.deepEqual(answersOf(last()), [
-        { continues: ONE, confirmed_id_column: undefined },
-      ]);
+      await change(FIRST);
+      assert.deepEqual(answersOf(last()), [KEPT]);
       assert.ok(hasButton(page, CHECK));
     });
   });
 
   describe("overrides nothing else", () => {
     for (const [error, words] of [
-      [{ error: "no_shared_ids", batch: 1 }, /isn’t from the same system/],
+      [
+        { error: "no_shared_ids", batch: 1 },
+        /shares no old number with old-assets\.csv from Import 1/,
+      ],
       [
         { error: "identified_by_other_column", batch: 1, column: 2 },
         /used Make to identify/,
@@ -520,23 +532,6 @@ describe("a renamed ID column (#1497)", () => {
         { continues: ONE, confirmed_id_column: 0 },
       ]);
     });
-
-    it("can't mix a new system with an import that continues one", async () => {
-      const ask = async (value: typeof FIRST | null) => {
-        const { page, from, press } = await open(
-          (sources) =>
-            sources[0]?.continues === undefined
-              ? unclear("a.csv")
-              : unclear("b.csv"),
-          { files },
-        );
-        await from(value);
-        await press(SAY);
-        return one(page.tree(), "SourceQuestion").props.other;
-      };
-      assert.equal(await ask(FIRST), "continues");
-      assert.equal(await ask(null), "new");
-    });
   });
 });
 
@@ -545,61 +540,6 @@ const framed = (page: Mounted) => {
   const { type, props } = one(page.tree(), "Question");
   return mount(type as Drawn["type"], props).tree();
 };
-
-describe("Which import does it continue?", () => {
-  const drawn = (props = {}) => {
-    const said: unknown[] = [];
-    const page = mount(SourceQuestion as Drawn["type"], {
-      file: FILE,
-      batches: [FIRST, SECOND],
-      other: null,
-      past: [],
-      when: () => "",
-      onConfirm: (value: unknown) => said.push(value),
-      onClose: () => said.push("closed"),
-      ...props,
-    });
-    const submit = () =>
-      one(framed(page), "form").props.onSubmit({ preventDefault() {} });
-    const off = () =>
-      elements(framed(page)).find((e) => e.props.type === "submit")?.props
-        .disabled;
-    const radios = () =>
-      elements(page.tree())
-        .filter((e) => nameOf(e) === "Radio")
-        .map((e) => [e.props.value, !!e.props.isDisabled]);
-    return { page, said, submit, off, radios };
-  };
-
-  it("chooses nothing for the Admin, and confirms nothing until they do", () => {
-    const { page, said, submit, off } = drawn();
-    assert.equal(one(page.tree(), "RadioGroup").props.value, null);
-    assert.equal(off(), true);
-    submit();
-    assert.deepEqual(said, []);
-    one(page.tree(), "RadioGroup").props.onChange(TWO);
-    assert.equal(off(), false);
-    submit();
-    one(page.tree(), "RadioGroup").props.onChange("new");
-    submit();
-    assert.deepEqual(said, [SECOND, null]);
-  });
-
-  it("disables what the other file rules out, and says so", () => {
-    const a = drawn({ other: "continues" });
-    assert.deepEqual(a.radios(), [
-      [ONE, false],
-      [TWO, false],
-      ["new", true],
-    ]);
-    assert.match(text(a.page.tree()), /Leave one of the files out/);
-    assert.deepEqual(drawn({ other: "new" }).radios(), [
-      [ONE, true],
-      [TWO, true],
-      ["new", false],
-    ]);
-  });
-});
 
 it("binds an answer to its own sheet of a workbook", () => {
   const upload = { file_name: "plant.xlsx", file: "" };
@@ -614,7 +554,7 @@ it("binds an answer to its own sheet of a workbook", () => {
   });
   const drafts = [
     sheet("East", { continues: FIRST, confirmed: { column: 0, was: "ID" } }),
-    sheet("West", { continues: null }),
+    sheet("West", { continues: null, system: "1" }),
     sheet("North"),
   ];
   const sent = (now: Draft[]) =>
@@ -626,11 +566,13 @@ it("binds an answer to its own sheet of a workbook", () => {
   assert.ok(first && second);
   // Changing one sheet leaves the other's answer, and its own never comes back.
   assert.deepEqual(sent(changeDraft(drafts, first, { ...first })), [
-    NOTHING,
+    KEPT,
     west,
     NOTHING,
   ]);
-  assert.deepEqual(sent(changeDraft(drafts, second, {})), [
+  // Another header row makes it another file to Hum.
+  const table = { header_row: 2, headers: HEADERS, rows: [] };
+  assert.deepEqual(sent(changeDraft(drafts, second, { table })), [
     east,
     NOTHING,
     NOTHING,
@@ -648,7 +590,7 @@ describe("Does it hold the same IDs?", () => {
         rows: [{ row: 2, cells: ["A2", "Press", "Quillon"] }],
       },
       column: 0,
-      batch: 1,
+      continues: FIRST,
       heading,
       value: "A9",
       onConfirm: () => said.push("confirmed"),

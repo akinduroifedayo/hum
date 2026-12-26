@@ -4,9 +4,9 @@ import {
   type ImportBatch,
   type ImportKind,
   type ImportPreview,
-  type ImportRefusal,
   type ImportReport,
   type ImportSet,
+  type ImportSourceQuestion,
   type ImportTable,
   importKinds,
   importTotal,
@@ -32,6 +32,7 @@ import {
 } from "../import-copy.ts";
 import {
   addKind,
+  answerSource,
   applySet,
   assignColumn,
   type ColumnChoice,
@@ -41,8 +42,10 @@ import {
   chooseIdentifier,
   type Draft,
   draftOf,
+  type FileRefusal,
   type Filter,
   fieldChoices,
+  idsAsk,
   kindTable,
   leaveOutRest,
   type Matching,
@@ -50,6 +53,7 @@ import {
   type OpenFiles,
   placeAssets,
   questionCount,
+  readAsOf,
   requestOf,
   rowsIn,
   type SaveOffer,
@@ -57,12 +61,14 @@ import {
   saveOffers,
   sheetLines,
   sourceAsk,
+  sourceChange,
   sourceQuestions,
   splitGroups,
   splitMatches,
   startMatching,
   undecidedColumns,
   valueDecisions,
+  wrongSource,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
@@ -96,7 +102,9 @@ type Check = { key: string } & (
   | { state: "failed" }
   /** It can't use where the Admin said a file is from. */
   | { state: "lost" }
-  | { state: "refused"; refusal: ImportRefusal }
+  /** These files have to say which system they are from. */
+  | { state: "needed"; files: ImportSourceQuestion[] }
+  | { state: "refused"; refusal: FileRefusal }
   | { state: "done"; preview: ImportPreview }
 );
 
@@ -111,11 +119,10 @@ const refusals: readonly string[] = [
   "needs_identifying_column",
   "imported_without_ids",
   "identified_by_other_column",
-  "source_unclear",
   "no_shared_ids",
   "identifier_unconfirmed",
 ];
-const isRefusal = (error: { error: string }): error is ImportRefusal =>
+const isRefusal = (error: { error: string }): error is FileRefusal =>
   refusals.includes(error.error);
 
 /** The request itself is never wrong, so a bad one means what it says of a source no longer holds. */
@@ -201,9 +208,11 @@ export function OpenImport({
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
   const [panel, setPanel] = useState<
-    "identify" | "decide" | "split" | "place" | "source" | number | null
+    "identify" | "decide" | "split" | "place" | "source" | "ids" | number | null
   >(null);
   const [check, setCheck] = useState<Check | null>(null);
+  /** What Hum last asked of each file, to change an answer without losing it first. */
+  const [asked, setAsked] = useState<Record<string, ImportSourceQuestion>>({});
   const [again, setAgain] = useState(0);
   const [changed, setChanged] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -216,10 +225,11 @@ export function OpenImport({
   const work = useRef<HTMLDivElement>(null);
   const records = useRef<HTMLElement>(null);
   /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
-  const focusNext = useRef<number | "identify" | "records" | "ask" | null>(
-    null,
-  );
+  const focusNext = useRef<
+    number | "identify" | "records" | "ask" | "from" | null
+  >(null);
   const askButton = useRef<HTMLButtonElement>(null);
+  const changeButton = useRef<HTMLButtonElement>(null);
 
   const mapping = requestOf(drafts);
   const toSave = (offer: SaveOffer): SaveMatches => {
@@ -240,6 +250,13 @@ export function OpenImport({
   // Until its answer is known, what the import may have saved isn't asked about.
   const held = asking || unheard?.key === key;
 
+  const needSources = (key: string, files: ImportSourceQuestion[]) => {
+    setCheck({ key, state: "needed", files });
+    setAsked((was) => ({
+      ...was,
+      ...Object.fromEntries(files.map((file) => [file.source, file])),
+    }));
+  };
   const lost = useRef(onLost);
   lost.current = onLost;
   useEffect(() => {
@@ -262,7 +279,9 @@ export function OpenImport({
                 ? t("web.import.setBytes")
                 : importFileProblem(e),
         });
-      } else if (isRefusal(result.error))
+      } else if (result.error.error === "sources_needed")
+        needSources(key, result.error.files);
+      else if (isRefusal(result.error))
         setCheck({ key, state: "refused", refusal: result.error });
       else {
         lost.current(result.error.error);
@@ -282,10 +301,11 @@ export function OpenImport({
       records.current.focus({ preventScroll: true });
       return;
     }
-    if (next === "ask") {
-      if (!askButton.current) return;
+    if (next === "ask" || next === "from") {
+      const target = (next === "ask" ? askButton : changeButton).current;
+      if (!target) return;
       focusNext.current = null;
-      askButton.current.focus();
+      target.focus();
       return;
     }
     const target = work.current?.querySelector<HTMLElement>(
@@ -508,29 +528,68 @@ export function OpenImport({
   const decideFirst = () => {
     if (questions[0]) decide(questions[0]);
   };
+  const needed =
+    current?.state === "needed" ? sourceAsk(drafts, current.files) : null;
+  const ids =
+    current?.state === "refused" ? idsAsk(drafts, current.refusal) : null;
+  const wrong =
+    current?.state === "refused" ? wrongSource(drafts, current.refusal) : null;
+  /** What a file could be changed to, once Hum has said or been told where it is from. */
+  const changeOf = (d: Draft) =>
+    d.from || preview?.read_as
+      ? sourceChange(drafts, d, asked[d.source.name])
+      : null;
+  const openSource = (d: Draft, k: ImportKind, next: "source" | "ids") => {
+    selectSource(d, k);
+    setPanel(next);
+  };
+  /** The step the filled button takes about where a file is from. */
+  const sourceButton =
+    current?.state === "lost"
+      ? {
+          label: t("web.import.from.again"),
+          onClick: () => {
+            setDrafts(drafts.map((d) => ({ ...d, from: undefined })));
+            focusNext.current = "ask";
+          },
+        }
+      : needed
+        ? {
+            label: t("web.import.from.say"),
+            onClick: () => openSource(needed.draft, needed.kind, "source"),
+          }
+        : ids
+          ? {
+              label: t("web.import.from.check"),
+              onClick: () => openSource(ids.draft, ids.kind, "ids"),
+            }
+          : wrong
+            ? {
+                label: t("web.import.from.fix"),
+                onClick: () => {
+                  const kind = changeOf(wrong)?.kind;
+                  if (kind) openSource(wrong, kind, "source");
+                },
+              }
+            : null;
+  const answered = (next: Draft[]) => {
+    setDrafts(next);
+    setPanel(null);
+    setChanged(false);
+    focusNext.current = "identify";
+  };
   const closeQuestion = () => {
     setPanel(null);
     focusNext.current =
-      panel === "source"
-        ? "ask"
+      panel === "source" || panel === "ids"
+        ? sourceButton
+          ? "ask"
+          : "from"
         : typeof panel === "number"
           ? panel
           : panel === "split" && draft.split
             ? draft.split.column
             : "identify";
-  };
-  const ask =
-    current?.state === "refused" ? sourceAsk(drafts, current.refusal) : null;
-  const openAsk = () => {
-    if (!ask) return;
-    selectSource(ask.draft, ask.kind);
-    setPanel("source");
-  };
-  const answerAsk = (from: SourceAnswer) => {
-    setDrafts(drafts.map((d) => (d === ask?.draft ? { ...d, from } : d)));
-    setPanel(null);
-    setChanged(false);
-    focusNext.current = "identify";
   };
   const run = async (event: FormEvent) => {
     event.preventDefault();
@@ -563,7 +622,8 @@ export function OpenImport({
       setCheck({ key, state: "done", preview: error.preview });
       setChanged(true);
       setTab("whole");
-    } else if (isRefusal(error))
+    } else if (error.error === "sources_needed") needSources(key, error.files);
+    else if (isRefusal(error))
       setCheck({ key, state: "refused", refusal: error });
     else {
       setCheck(failedCheck(key, mapping, error.error));
@@ -600,6 +660,7 @@ export function OpenImport({
         !online ||
         panel === "split" ||
         panel === "place" ||
+        panel === "source" ||
         typeof panel === "number"
       }
       onClick={() => setAsking(true)}
@@ -633,27 +694,16 @@ export function OpenImport({
           </button>
         </>
       ) : null}
-      {left === 0 && (ask || current?.state === "lost") ? (
+      {left === 0 && sourceButton ? (
         <>
           {narrow ? null : another(false)}
           <button
             ref={askButton}
             type="button"
             className="hum-btn hum-btn--primary"
-            onClick={
-              ask
-                ? openAsk
-                : () => {
-                    setDrafts(drafts.map((d) => ({ ...d, from: undefined })));
-                    focusNext.current = "ask";
-                  }
-            }
+            onClick={sourceButton.onClick}
           >
-            {!ask
-              ? t("web.import.from.again")
-              : ask.about === "source"
-                ? t("web.import.from.say")
-                : t("web.import.from.check")}
+            {sourceButton.label}
           </button>
         </>
       ) : current?.state === "refused" || (left === 0 && incoming === 0) ? (
@@ -830,6 +880,7 @@ export function OpenImport({
       </button>
     </div>
   );
+  const source = needed?.draft === draft ? needed : changeOf(draft);
   const question =
     typeof panel === "number" ? (
       <ValueQuestion
@@ -898,37 +949,42 @@ export function OpenImport({
           focusNext.current = undecidedColumns(next)[0] ?? "identify";
         }}
       />
-    ) : panel === "source" && ask?.draft === draft ? (
-      ask.about === "source" ? (
-        <SourceQuestion
-          key={current?.key}
-          file={name}
-          batches={ask.batches}
-          other={ask.other}
-          past={past}
-          when={when}
-          onClose={closeQuestion}
-          onConfirm={(continues) => answerAsk({ continues })}
-        />
-      ) : (
-        <SameIdsQuestion
-          key={current?.key}
-          file={name}
-          table={table}
-          column={ask.column}
-          batch={ask.batch}
-          heading={ask.heading}
-          value={ask.value}
-          onClose={closeQuestion}
-          onConfirm={() => {
-            if (draft.from)
-              answerAsk({
-                ...draft.from,
-                confirmed: { column: ask.column, was: ask.heading },
-              });
-          }}
-        />
-      )
+    ) : panel === "source" && source ? (
+      <SourceQuestion
+        key={`${name} ${current?.key}`}
+        choices={source}
+        needed={source === needed}
+        past={past}
+        when={when}
+        onClose={closeQuestion}
+        onConfirm={(from) => answered(answerSource(drafts, source, from))}
+      />
+    ) : panel === "ids" && ids?.draft === draft ? (
+      <SameIdsQuestion
+        key={`${name} ${current?.key}`}
+        file={name}
+        table={table}
+        column={ids.column}
+        continues={ids.continues}
+        heading={ids.heading}
+        value={ids.value}
+        onClose={closeQuestion}
+        onConfirm={() =>
+          answered(
+            drafts.map((d) =>
+              d === draft
+                ? {
+                    ...d,
+                    from: {
+                      continues: ids.continues,
+                      confirmed: { column: ids.column, was: ids.heading },
+                    },
+                  }
+                : d,
+            ),
+          )
+        }
+      />
     ) : null;
 
   const errors = (preview?.outcomes ?? []).filter(
@@ -996,8 +1052,21 @@ export function OpenImport({
             current.refusal.kind ?? kind,
             siteName,
             refusedSource?.table?.headers ?? table.headers,
-            !!refusedSource?.from?.confirmed,
+            refusedSource?.from,
           )}
+        </ImportNote>
+      ) : null}
+      {needed ? (
+        <ImportNote
+          title={
+            needed.draft.from
+              ? t("web.import.from.lost", { files: needed.draft.source.name })
+              : t("web.import.from.unclear", {
+                  file: needed.draft.source.name,
+                })
+          }
+        >
+          {words.sourceNeeded(needed)}
         </ImportNote>
       ) : null}
       {current?.state === "lost" ? (
@@ -1009,7 +1078,7 @@ export function OpenImport({
               .join(", "),
           })}
         >
-          {t("web.import.from.lostBody")}
+          {t("web.import.from.lostAnswers")}
         </ImportNote>
       ) : null}
       {current?.state === "failed" ? (
@@ -1044,6 +1113,7 @@ export function OpenImport({
             : t("web.import.checking");
   const sourceLine = (d: Draft, k: ImportKind) => {
     const header = d.table?.header_row ?? 1;
+    const read = readAsOf(drafts, d, preview?.read_as);
     const extra =
       !d.split &&
       importKinds.find((other) => !d.matches.some((m) => m.kind === other));
@@ -1089,26 +1159,25 @@ export function OpenImport({
           {t("web.import.notThis")}
         </button>
         {layoutSelect(d)}
-        {d.from ? (
-          <>
-            {words.from(d.from, d.table?.headers ?? []).map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-            <button
-              type="button"
-              className="ai-text-button"
-              aria-label={t("web.import.from.change", { file: d.source.name })}
-              onClick={() => {
-                replace(d, {});
-                setPanel(null);
-              }}
-            >
-              {t("web.import.change")}
-            </button>
-          </>
+        {read ? <span>{words.readAs(read)}</span> : null}
+        {d.from?.confirmed ? (
+          <span>{words.sameIds(d.from.confirmed, d.table?.headers ?? [])}</span>
+        ) : null}
+        {read && changeOf(d) ? (
+          <button
+            ref={d === draft ? changeButton : undefined}
+            type="button"
+            className="ai-text-button"
+            aria-label={t("web.import.from.change", { file: d.source.name })}
+            onClick={() => openSource(d, k, "source")}
+          >
+            {t("web.import.change")}
+          </button>
         ) : null}
         {drafts.length > 1 &&
-        (current?.state === "refused" || current?.state === "file") ? (
+        (current?.state === "refused" ||
+          current?.state === "needed" ||
+          current?.state === "file") ? (
           <button
             className="ai-text-button"
             type="button"
@@ -1211,6 +1280,25 @@ export function OpenImport({
       {t("web.import.place")}
     </button>
   ) : null;
+  // An old number another file gave comes in only once this one continues that file.
+  const unmatched = drafts.find((d) =>
+    preview?.outcomes.some(
+      (o) =>
+        o.reason?.code === "source_unconfirmed" &&
+        o.origins?.some((origin) => origin.source === d.source.name),
+    ),
+  );
+  const unmatchedKind = unmatched && changeOf(unmatched)?.kind;
+  const originAction =
+    unmatched && unmatchedKind ? (
+      <button
+        type="button"
+        className="ai-text-button"
+        onClick={() => openSource(unmatched, unmatchedKind, "source")}
+      >
+        {unmatched.source.name} · {t("web.import.from.fix")}
+      </button>
+    ) : null;
   const clearAction = drafts.some((d) => d.placements?.length) ? (
     <button
       className="ai-text-button"
@@ -1267,6 +1355,7 @@ export function OpenImport({
       ) : null}
       <div className="import-actions">
         {placeAction}
+        {originAction}
         {clearAction}
         {download}
       </div>
@@ -1409,6 +1498,7 @@ export function OpenImport({
                 {notes}
                 {sourceBar}
                 {placeAction}
+                {originAction}
                 {clearAction}
                 <section className="form-panel">
                   <h2>{t("web.import.columns")}</h2>
@@ -1627,6 +1717,7 @@ export function OpenImport({
                 <div className="import-notes">
                   {notes}
                   {kind === "asset" ? placeAction : null}
+                  {originAction}
                   {clearAction}
                 </div>
                 <div ref={work} className="import-sheet">

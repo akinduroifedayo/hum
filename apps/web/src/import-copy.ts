@@ -9,13 +9,17 @@ import type {
   ImportKind,
   ImportMissing,
   ImportOutcome,
+  ImportReadAs,
   ImportReason,
   ImportRef,
-  ImportRefusal,
   ImportResult,
 } from "@hum/session";
 import { importResults, noImportCounts } from "@hum/session";
-import type { SourceAnswer } from "./import-model.ts";
+import type {
+  FileRefusal,
+  SourceAnswer,
+  SourceChoices,
+} from "./import-model.ts";
 
 const number = (count: number) => count.toLocaleString("en-US");
 const counted = (count: number) => ({ count, n: number(count) });
@@ -139,7 +143,7 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
     case "child_elsewhere":
       return t("web.import.reason.child_elsewhere", { value: reason.value });
     case "source_unconfirmed":
-      return t("web.import.reason.source_unconfirmed", {
+      return t("web.import.reason.otherList", {
         value: reason.value,
         batch: importCopy.batch(reason.batch.number),
       });
@@ -339,29 +343,68 @@ export const importCopy = {
           total: t("web.import.count.records", counted(total)),
         });
   },
-  /** What the Admin said of where a file is from, one line each. */
-  from: (
-    { continues, confirmed }: SourceAnswer,
-    headers: readonly string[],
-  ): string[] => [
-    continues
-      ? t("web.import.from.continues", {
-          name: importCopy.batch(continues.number),
+  /** The file another continues, always with its import: one import can hold several systems. */
+  origin: (
+    { import: batch, file }: NonNullable<ImportReadAs["continues"]>,
+    files: readonly string[],
+  ): string => {
+    const name = importCopy.batch(batch.number);
+    const only = file ?? (files.length === 1 ? files[0] : undefined);
+    return only === undefined
+      ? t("web.import.from.allOf", { name })
+      : t("web.import.from.fileOf", { file: only, name });
+  },
+  /** File names, each once, and how many more past the third. */
+  files: (names: readonly string[]): string => {
+    const each = [...new Set(names)];
+    const more = each.length - 3;
+    return more > 0
+      ? t("web.import.from.more", {
+          files: each.slice(0, 3).join(", "),
+          ...counted(more),
         })
-      : t("web.import.from.new"),
-    ...(confirmed
-      ? [
-          t("web.import.from.sameIds", {
-            now: importCopy.columnName(headers, confirmed.column),
-            was: headingText(confirmed.was),
-          }),
-        ]
-      : []),
-  ],
-  refusalTitle: (refusal: ImportRefusal, name: string, sharedKind: boolean) => {
+      : each.join(", ");
+  },
+  /** Where a file is from. */
+  readAs: ({
+    source,
+    continues,
+    files,
+  }: Pick<ImportReadAs, "source" | "continues" | "files">): string => {
+    if (continues)
+      return t("web.import.from.continuesFile", {
+        name: importCopy.origin(continues, files),
+      });
+    const others = files.filter((file) => file !== source);
+    return others.length
+      ? t("web.import.from.newWith", { files: importCopy.files(others) })
+      : t("web.import.from.new");
+  },
+  /** What stands between a file and its preview, before the Admin says where it is from. */
+  sourceNeeded: ({ draft, options, suggested, systems }: SourceChoices) => {
+    if (draft.from) return t("web.import.from.askedAgain");
+    if (suggested)
+      return t("web.import.from.suggested", {
+        name: importCopy.origin(suggested, suggested.files),
+      });
+    if (options.length)
+      return options.some(({ fits }) => fits)
+        ? t("web.import.from.severalFit")
+        : t("web.import.from.noneFit");
+    return t("web.import.from.beside", {
+      files: importCopy.files(systems.flatMap(({ files }) => files)),
+    });
+  },
+  sameIds: (
+    { column, was }: NonNullable<SourceAnswer["confirmed"]>,
+    headers: readonly string[],
+  ) =>
+    t("web.import.from.sameIds", {
+      now: importCopy.columnName(headers, column),
+      was: headingText(was),
+    }),
+  refusalTitle: (refusal: FileRefusal, name: string, sharedKind: boolean) => {
     const file = refusal.source ?? name;
-    if (refusal.error === "source_unclear")
-      return t("web.import.from.unclear", { file });
     if (refusal.error === "identifier_unconfirmed")
       return t("web.import.from.checkColumn", { file });
     if (refusal.error === "needs_identifying_column" && sharedKind)
@@ -372,12 +415,11 @@ export const importCopy = {
       : t("web.import.refusedFile", { file });
   },
   refusal: (
-    refusal: ImportRefusal,
+    refusal: FileRefusal,
     kind: ImportKind,
     site: string,
     headers: readonly string[],
-    /** The file already has a confirmed ID column, for another kind. */
-    confirmed = false,
+    from?: SourceAnswer,
   ): string => {
     const label = refusal.kind
       ? `${t(`web.import.kind.${refusal.kind}`)} · `
@@ -404,26 +446,22 @@ export const importCopy = {
                 column: importCopy.columnName(headers, refusal.column),
               }))
         );
-      case "source_unclear":
-        return (
-          label +
-          t("web.import.sourceUndecided", {
-            batches: orList(
-              refusal.batches.map((b) => importCopy.batch(b.number)),
-            ),
-          })
-        );
       case "no_shared_ids":
         return (
-          label + t("web.import.noSharedIds", { batch: number(refusal.batch) })
+          label +
+          t("web.import.from.noneShared", {
+            name: from?.continues
+              ? importCopy.origin(from.continues, from.continues.files)
+              : importCopy.batch(refusal.batch),
+          })
         );
       case "identifier_unconfirmed":
         return (
           label +
-          (confirmed
-            ? t("web.import.from.oneColumn")
-            : t("web.import.from.unconfirmed", {
-                name: importCopy.batch(refusal.batch),
+          (from?.confirmed
+            ? // The file has one already, for another kind.
+              t("web.import.from.oneColumn")
+            : t("web.import.from.newNumber", {
                 heading: headingText(refusal.heading),
                 value: refusal.value,
               }))

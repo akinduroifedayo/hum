@@ -50,6 +50,11 @@ export function ImportReportView({
     (k) =>
       report.sources?.some((s) => s.mapping?.kind === k) ?? k === report.kind,
   );
+  /** Several files of one kind, which could be from one system or more. */
+  const mixed = importKinds.some(
+    (k) =>
+      (report.sources?.filter((s) => s.mapping?.kind === k).length ?? 0) > 1,
+  );
   const [kind, setKind] = useState(report.kind);
   const outcomes = report.outcomes.filter(
     (o) => (report.sources ? o.kind : report.kind) === kind,
@@ -203,6 +208,23 @@ export function ImportReportView({
         onOpen={open}
       />
       <p>{words.sum(report.counts, importTotal(report.counts))}</p>
+      {report.read_as?.length ? (
+        <section className="form-panel">
+          <h2>{t("web.import.from.asked")}</h2>
+          <dl className="import-facts import-same">
+            {report.read_as.map((read) => (
+              <div key={read.source}>
+                <dt className="import-file">{read.source}</dt>
+                <dd>{words.readAs(read)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : !undone && mixed ? (
+        <p>
+          {t("web.import.from.notAsked", { name: words.batch(report.number) })}
+        </p>
+      ) : null}
       <div className="import-actions">
         {download}
         {undo}

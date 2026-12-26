@@ -10106,47 +10106,80 @@ export const web = {
     "Import {batch} used {column} to identify each record. Use it again, so nothing comes in twice.",
   "web.import.identifiedByGone":
     "Import {batch} used {heading} to identify each record, and the column chosen here was another one. Choose the one with the same numbers, so nothing comes in twice.",
-  "web.import.sourceUndecided":
-    "Its columns don’t show which import it continues. Say if it continues {batches}, or comes from another system.",
   "web.import.unnamedColumn": "a column with no name",
+  "web.import.from.systemOf": "Which system is {file} from?",
+  "web.import.from.systemBody":
+    "An old number only means the same record in files from one system.",
+  "web.import.from.suggested":
+    "Its columns match {name}, so Hum suggests that system. Two systems can have the same columns, so check it.",
+  "web.import.from.severalFit":
+    "Its columns match files from more than one place, so Hum can’t tell. Say which system it’s from before you see what changes.",
+  "web.import.from.noneFit":
+    "Its columns don’t match an earlier file. Say which system it’s from before you see what changes.",
+  "web.import.from.beside":
+    "It came with {files}. Say if they’re from the same system, because two systems can use one old number for different records.",
+  "web.import.from.fileOf": "{file} from {name}",
+  "web.import.from.allOf": "all files from {name}",
+  "web.import.from.allFiles": "All files from {name}",
+  "web.import.from.allFilesBody":
+    "Hum wasn’t told if these are from one system. Choose this if they are.",
+  "web.import.from.alsoFrom": "With {files}",
+  "web.import.from.fits": "Same columns as this file",
+  "web.import.from.sameAs": "The same system as {files}",
+  "web.import.from.another": "Another system, new to Hum",
+  "web.import.from.anotherBody":
+    "Its records come in as new. They aren’t matched to any in Hum.",
+  "web.import.from.pair": "Is {file} from the same system as {files}?",
+  "web.import.from.same.yes": "The same system",
+  "web.import.from.same.yesBody":
+    "An old number that is in both is one record.",
+  "web.import.from.same.no": "A different system",
+  "web.import.from.same.noBody":
+    "An old number that is in both is two records.",
+  "web.import.from.more": {
+    one: "{files} and {n} more",
+    other: "{files} and {n} more",
+  },
+  "web.import.from.continuesFile": "Continues {name}",
+  "web.import.from.newWith": "From a system new to Hum, the same as {files}",
+  "web.import.from.asked": "Where each file is from",
+  "web.import.from.notAsked":
+    "{name} is from before Hum asked, so Hum doesn’t know if its files are from one system. Hum asks when you import a newer one.",
+  "web.import.from.fix": "Change where it’s from",
+  "web.import.from.askedAgain":
+    "Imports here may have changed since, such as after an undo. Nothing was saved. Say again which system it’s from.",
+  "web.import.from.lostAnswers":
+    "Imports here may have changed since, such as after an undo. Nothing was saved.",
+  "web.import.from.newNumber":
+    "Until now, files from this system used {heading} to identify each record, and none had {value}. Hum can’t tell a new record from another kind of number, so check that the column holds the same IDs.",
+  "web.import.from.noneShared":
+    "It shares no old number with {name}, and its columns are different. Say if it’s from another system.",
+  "web.import.from.file": "File it continues",
+  "web.import.from.wasColumn": "ID column until now",
+  "web.import.from.newId": "Not in that system’s files yet",
+  "web.import.reason.otherList":
+    "Its old number is {value} in Hum, from another file in {batch}. If they’re the same record, change where this file is from to that one.",
   "web.import.from.unclear": "Where is {file} from?",
   "web.import.from.checkColumn": "{file} needs its ID column checked",
-  "web.import.from.unconfirmed":
-    "{name} used {heading} to identify each record, and has no {value}. Hum can’t tell a new record from another kind of number, so check that the column holds the same IDs.",
   "web.import.from.oneColumn":
     "It needs another ID column checked too, and Hum takes one for each file. Leave one kind of record out, import the other, then choose the file again.",
   "web.import.from.say": "Say where it’s from",
   "web.import.from.check": "Check the ID column",
-  "web.import.from.which": "Which import does {file} continue?",
-  "web.import.from.whichBody":
-    "Hum matches its records to the ones that system brought in.",
-  "web.import.from.none": "None of these",
-  "web.import.from.noneBody":
-    "It’s from a system new to Hum. Every record in it comes in as new.",
-  "web.import.from.mixed":
-    "One import can’t bring in a new system and continue an earlier import for the same kind of record. Leave one of the files out and import it by itself.",
   "web.import.from.same": "Does {now} hold the same IDs as {was}?",
   "web.import.from.sameBody":
     "If the column only has a new name, Hum matches by its IDs. If it holds another kind of number, the wrong records would change.",
-  "web.import.from.was": "ID column in {name}",
   "web.import.from.now": "ID column in {file}",
   "web.import.from.samples": "IDs in this file",
-  "web.import.from.unknown": "Not in {name}",
   "web.import.from.tick": "{now} holds the same IDs as {was}",
   "web.import.from.notYet":
     "Nothing is imported yet. You see every change first.",
   "web.import.from.confirm": "Confirm and see the changes",
   "web.import.from.cancel": "Cancel",
-  "web.import.from.continues": "Continues {name}",
   "web.import.from.new": "From a system new to Hum",
   "web.import.from.sameIds": "{now} holds the IDs of {was}",
   "web.import.from.change": "Change where {file} is from",
   "web.import.from.lost": "Hum can’t use what you said about {files}",
-  "web.import.from.lostBody":
-    "Imports here may have changed since, such as after an undo. Nothing was saved.",
   "web.import.from.again": "Choose again",
-  "web.import.noSharedIds":
-    "None of its old numbers came in with import {batch}, so it isn’t from the same system.",
   "web.import.ref.row": "row {row}",
   "web.import.listTwo": "{first} and {last}",
   "web.import.listOr": "{rest} or {last}",
@@ -10198,8 +10231,6 @@ export const web = {
   "web.import.reason.editor.automation_rule": "An automation rule",
   "web.import.reason.editor.sensor_feed": "A sensor feed",
   "web.import.reason.editor.hum": "Hum",
-  "web.import.reason.source_unconfirmed":
-    "Its old number is {value} in Hum, from {batch}. Say whether this file is from the same system.",
   "web.import.reason.child_elsewhere":
     "{value} sits under it and stays where it is, so it can’t move without it.",
   "web.import.reason.difference":

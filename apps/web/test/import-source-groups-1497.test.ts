@@ -1,0 +1,742 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import {
+  countImport,
+  type ImportOutcome,
+  type ImportPreview,
+  type ImportReadAs,
+  type ImportReport,
+  type ImportSet,
+  type ImportSourceOption,
+  type ImportSourceQuestion,
+  readSystemChoice,
+} from "@hum/session";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createImportApi } from "../src/import-api.ts";
+import { importCopy } from "../src/import-copy.ts";
+import type { SourceAnswer, SourceChoices } from "../src/import-model.ts";
+import {
+  button,
+  type Drawn,
+  elements,
+  type Mounted,
+  mount,
+  nameOf,
+  one,
+  unmountAll,
+} from "./drive-component.ts";
+
+const { OpenImport } = await import("../src/import/OpenImport.tsx");
+const { ImportReportView } = await import("../src/import/ImportReportView.tsx");
+const { SourceQuestion } = await import("../src/import/SourceQuestions.tsx");
+
+afterEach(unmountAll);
+
+const ONE = "1d9ba9c0-51b6-4a44-9d8e-3c2f6b7a1497";
+const HEADERS = ["ID", "Name"];
+const SAY = "Say where it’s from";
+
+type Source = ImportSet["files"][number]["sources"][number];
+type Answer = { status: number; body: object };
+
+/** One joint import that held two systems with the same columns. */
+const system = (
+  file: string | null,
+  files = [file ?? ""],
+  fits = true,
+): ImportSourceOption => ({
+  import: { id: ONE, number: 1 },
+  file,
+  files,
+  kinds: ["asset"],
+  fits,
+});
+const NORTH = system("north.csv", ["north.csv", "north-may.csv"]);
+const SOUTH = system("south.csv");
+const ALL = system(null, ["north.csv", "south.csv"]);
+
+const question = (
+  source: string,
+  could_be: ImportSourceOption[] = [],
+  suggested: ImportSourceOption | null = null,
+): ImportSourceQuestion => ({
+  source,
+  kinds: ["asset"],
+  group: true,
+  suggested: suggested && { import: suggested.import, file: suggested.file },
+  could_be,
+});
+const needed = (...files: ImportSourceQuestion[]): Answer => ({
+  status: 409,
+  body: { error: "sources_needed", files },
+});
+const preview = (
+  read_as?: ImportReadAs[],
+  outcomes: ImportOutcome[] = [outcome("new")],
+): Answer => ({
+  status: 200,
+  body: {
+    outcomes,
+    counts: countImport(outcomes),
+    missing: [],
+    ...(read_as ? { read_as } : {}),
+    digest: "d".repeat(64),
+  } satisfies ImportPreview,
+});
+function outcome(
+  result: ImportOutcome["result"],
+  reason: ImportOutcome["reason"] = null,
+): ImportOutcome {
+  return {
+    kind: "asset",
+    origins: [{ source: "a.csv", row: 2 }],
+    rows: [2],
+    source_id: "7",
+    name: "Press",
+    result,
+    reason,
+    parent: null,
+    location: null,
+  };
+}
+
+const text = (tree: unknown) =>
+  renderToStaticMarkup(tree as ReactElement)
+    .replace(/<[^>]*>/g, " ")
+    .replaceAll("&#x27;", "'")
+    .replace(/\s+/g, " ");
+const tick = () => new Promise((settled) => setTimeout(settled));
+
+async function open(
+  answer: (sources: Source[], path: string) => Answer,
+  { files = ["a.csv", "b.csv"], narrow = false } = {},
+) {
+  const sent: Source[][] = [];
+  const api = createImportApi(async (input, init) => {
+    const body = JSON.parse(String(init?.body)) as ImportSet;
+    const sources = body.files.flatMap((f) => f.sources);
+    // Whatever goes out is an answer the contract can read.
+    for (const source of sources)
+      assert.ok(readSystemChoice({ ...source }), JSON.stringify(source));
+    sent.push(sources);
+    const { status, body: reply } = answer(sources, String(input));
+    return Response.json(reply, { status });
+  });
+  const page = mount(OpenImport as Drawn["type"], {
+    siteId: "site",
+    siteName: "Plant",
+    sets: [
+      {
+        id: "1",
+        name: "Machines",
+        updated_at: "",
+        headers: HEADERS,
+        mappings: [{ kind: "asset", columns: [null, "name"], identify: 0 }],
+      },
+    ],
+    past: [],
+    when: () => "1 Dec",
+    open: {
+      issues: [],
+      items: files.map((name) => ({
+        upload: { file_name: name, file: "" },
+        source: {
+          name,
+          sheet: null,
+          rows: [
+            { row: 1, cells: HEADERS },
+            { row: 2, cells: ["7", "Press"] },
+          ],
+        },
+      })),
+    },
+    api,
+    online: true,
+    compact: false,
+    narrow,
+    heading: { current: null },
+    onDone: () => {},
+    onAnother: () => {},
+    onLost: () => {},
+  });
+  page.tree();
+  await tick();
+  const press = async (label: string) => {
+    button(page.tree(), label).props.onClick();
+    page.tree();
+    await tick();
+  };
+  const change = (file: string) => {
+    // On `Whole import` the files' lines are in the table of counts.
+    const table = elements(page.tree()).find(
+      (e) => nameOf(e) === "ImportCountsTable",
+    );
+    const lines = (table?.props.groups ?? []).flatMap((g: { file: unknown }) =>
+      elements(g.file as Drawn),
+    );
+    const found = [...elements(page.tree()), ...lines].find(
+      (e) => e.props["aria-label"] === `Change where ${file} is from`,
+    );
+    found?.props.onClick();
+    return !!found;
+  };
+  const asked = (): SourceChoices & { needed: boolean } => {
+    const { choices, needed } = one(page.tree(), "SourceQuestion").props;
+    return { ...choices, needed };
+  };
+  const answerWith = async (from: SourceAnswer) => {
+    one(page.tree(), "SourceQuestion").props.onConfirm(from);
+    page.tree();
+    await tick();
+  };
+  const last = () =>
+    (sent.at(-1) ?? []).map(({ continues, continues_file, system }) => ({
+      ...(continues === undefined ? {} : { continues }),
+      ...(continues_file === undefined ? {} : { continues_file }),
+      ...(system === undefined ? {} : { system }),
+    }));
+  return { page, sent, press, change, asked, answer: answerWith, last };
+}
+const has = (page: Mounted, name: string) =>
+  elements(page.tree()).some((e) => nameOf(e) === name);
+const hasButton = (page: Mounted, label: string) =>
+  elements(page.tree()).some(
+    (e) => e.type === "button" && e.props.children === label,
+  );
+const whole = (page: Mounted) => {
+  one(page.tree(), "Tabs").props.onSelectionChange("whole");
+  return text(page.tree());
+};
+const isNew = (system: string): SourceAnswer => ({ continues: null, system });
+
+describe("two files of one kind, with nothing in Hum yet", () => {
+  /** Each new file of a kind needs a key. */
+  const first = (sources: Source[]) => {
+    const names = ["a.csv", "b.csv", "c.csv"];
+    const open = sources.flatMap((s, i) =>
+      s.system === undefined ? [question(names[i] ?? "")] : [],
+    );
+    return open.length ? needed(...open) : preview();
+  };
+
+  it("asks once if they are together, and keeps them apart when they aren't", async () => {
+    const { page, press, asked, answer, last } = await open(first);
+    assert.deepEqual(last(), [{}, {}]);
+    assert.match(whole(page), /Where is b\.csv from\?.*It came with a\.csv/);
+    assert.ok(!hasButton(page, "Import 1 asset"));
+    await press(SAY);
+    const { draft, systems, fresh, options } = asked();
+    assert.equal(draft.source.name, "b.csv");
+    assert.deepEqual(options, []);
+    assert.deepEqual(systems, [{ key: "1", files: ["a.csv"] }]);
+    await answer(isNew(fresh));
+    assert.deepEqual(last(), [
+      { continues: null, system: "1" },
+      { continues: null, system: "2" },
+    ]);
+    assert.ok(hasButton(page, "Import 1 asset"));
+    const drawn = whole(page);
+    assert.doesNotMatch(drawn, /the same as/);
+  });
+
+  it("gives files of one system one key", async () => {
+    const { page, press, answer, last } = await open(first);
+    await press(SAY);
+    await answer(isNew("1"));
+    assert.deepEqual(last(), [
+      { continues: null, system: "1" },
+      { continues: null, system: "1" },
+    ]);
+    const drawn = whole(page);
+    assert.match(drawn, /From a system new to Hum, the same as b\.csv/);
+    assert.match(drawn, /From a system new to Hum, the same as a\.csv/);
+  });
+
+  it("asks a third file about each system so far", async () => {
+    const { press, asked, answer, last } = await open(first, {
+      files: ["a.csv", "b.csv", "c.csv"],
+    });
+    await press(SAY);
+    await answer(isNew("2"));
+    await press(SAY);
+    const { draft, systems, fresh } = asked();
+    assert.equal(draft.source.name, "c.csv");
+    assert.deepEqual(systems, [
+      { key: "1", files: ["a.csv"] },
+      { key: "2", files: ["b.csv"] },
+    ]);
+    assert.equal(fresh, "3");
+    await answer(isNew("2"));
+    assert.deepEqual(
+      last().map(({ system }) => system),
+      ["1", "2", "2"],
+    );
+  });
+
+  it("lets either answer be changed, without losing it first", async () => {
+    const { page, sent, press, change, asked, answer, last } =
+      await open(first);
+    await press(SAY);
+    await answer(isNew("1"));
+    const before = sent.length;
+    assert.ok(change("a.csv"));
+    const now = asked();
+    assert.equal(now.draft.source.name, "a.csv");
+    assert.equal(now.needed, false);
+    assert.deepEqual(now.systems, [{ key: "1", files: ["b.csv"] }]);
+    one(page.tree(), "SourceQuestion").props.onClose();
+    page.tree();
+    await tick();
+    assert.equal(sent.length, before);
+    assert.ok(hasButton(page, "Import 1 asset"));
+    change("a.csv");
+    // The preview is there still, but an open correction holds the import.
+    assert.equal(button(page.tree(), "Import 1 asset").props.disabled, true);
+    await answer(isNew(asked().fresh));
+    assert.deepEqual(last(), [
+      { continues: null, system: "2" },
+      { continues: null, system: "1" },
+    ]);
+  });
+});
+
+it("files Hum took as one new system unasked can be told apart", async () => {
+  const together = ["a.csv", "b.csv"];
+  const { page, change, asked, answer, last } = await open((sources) =>
+    sources[0]?.system === undefined
+      ? preview(
+          together.map((source) => ({
+            source,
+            kinds: ["asset"],
+            continues: null,
+            files: together,
+          })),
+        )
+      : preview(),
+  );
+  assert.deepEqual(last(), [{}, {}]);
+  assert.match(whole(page), /From a system new to Hum, the same as b\.csv/);
+  assert.ok(change("b.csv"));
+  const { systems, fresh } = asked();
+  assert.deepEqual(systems, [{ key: "1", files: ["a.csv"] }]);
+  await answer(isNew(fresh));
+  assert.deepEqual(last(), [
+    { continues: null, system: "1" },
+    { continues: null, system: "2" },
+  ]);
+});
+
+it("a first file by itself asks nothing, and has nothing to change", async () => {
+  const { page, change } = await open(
+    () =>
+      preview([
+        { source: "a.csv", kinds: ["asset"], continues: null, files: [] },
+      ]),
+    { files: ["a.csv"] },
+  );
+  assert.ok(hasButton(page, "Import 1 asset"));
+  assert.ok(!hasButton(page, SAY));
+  assert.match(text(page.tree()), /From a system new to Hum/);
+  assert.equal(change("a.csv"), false);
+});
+
+describe("a later file", () => {
+  const later =
+    (could_be: ImportSourceOption[], suggested: ImportSourceOption | null) =>
+    ([source]: Source[]) =>
+      source?.continues === undefined
+        ? needed(question("a.csv", could_be, suggested))
+        : source.continues === null
+          ? preview()
+          : preview([
+              {
+                source: "a.csv",
+                kinds: ["asset"],
+                continues: {
+                  import: { id: ONE, number: 1 },
+                  file: source.continues_file ?? null,
+                },
+                files: ["north.csv", "north-may.csv"],
+              },
+            ]);
+  const alone = { files: ["a.csv"] };
+
+  it("shows the suggestion, and nothing it changes, before the Admin confirms", async () => {
+    const { page, press, asked, answer, last } = await open(
+      later([SOUTH, NORTH], NORTH),
+      alone,
+    );
+    assert.deepEqual(last(), [{}]);
+    const drawn = text(page.tree());
+    assert.match(drawn, /match north\.csv from Import 1, so Hum suggests/);
+    assert.doesNotMatch(drawn, /Continues/);
+    assert.ok(!hasButton(page, "Import 1 asset"));
+    await press(SAY);
+    // It stands first, wherever Hum listed it.
+    assert.deepEqual(asked().options, [NORTH, SOUTH]);
+    assert.equal(asked().suggested, asked().options[0]);
+    await answer({ continues: NORTH });
+    assert.deepEqual(last(), [{ continues: ONE, continues_file: "north.csv" }]);
+    assert.match(text(page.tree()), /Continues north\.csv from Import 1/);
+  });
+
+  it("never names the import alone when it can't tell its files apart", async () => {
+    const { page, press, asked, answer, last } = await open(
+      later([NORTH, SOUTH, ALL], null),
+      alone,
+    );
+    assert.match(text(page.tree()), /match files from more than one place/);
+    await press(SAY);
+    assert.equal(asked().suggested, null);
+    // Null is an answer of its own: not the same as leaving the file out.
+    await answer({ continues: ALL });
+    assert.deepEqual(last(), [{ continues: ONE, continues_file: null }]);
+  });
+
+  it("another system drops the confirmed ID column and the old preview", async () => {
+    const { page, press, change, asked, answer, last, sent } = await open(
+      ([source]) =>
+        source?.continues === undefined
+          ? needed(question("a.csv", [NORTH, SOUTH], NORTH))
+          : source.continues_file === "north.csv" &&
+              source.confirmed_id_column === undefined
+            ? {
+                status: 409,
+                body: {
+                  error: "identifier_unconfirmed",
+                  batch: 1,
+                  heading: "Asset ID",
+                  value: "7",
+                  source: "a.csv",
+                  kind: "asset",
+                },
+              }
+            : preview(),
+      { ...alone, narrow: true },
+    );
+    await press(SAY);
+    await answer({ continues: NORTH });
+    await press("Check the ID column");
+    const same = one(page.tree(), "SameIdsQuestion").props;
+    assert.equal(same.continues.file, "north.csv");
+    same.onConfirm();
+    page.tree();
+    await tick();
+    assert.equal(sent.at(-1)?.[0]?.confirmed_id_column, 0);
+    assert.ok(hasButton(page, "Import 1 asset"));
+    assert.ok(change("a.csv"));
+    assert.equal(asked().needed, false);
+    one(page.tree(), "SourceQuestion").props.onConfirm({ continues: SOUTH });
+    // Before Hum answers, the old preview is gone.
+    assert.ok(!hasButton(page, "Import 1 asset"));
+    await tick();
+    assert.deepEqual(last(), [{ continues: ONE, continues_file: "south.csv" }]);
+    assert.ok(!("confirmed_id_column" in (sent.at(-1)?.[0] ?? {})));
+    change("a.csv");
+    await answer({ continues: NORTH });
+    assert.ok(!("confirmed_id_column" in (sent.at(-1)?.[0] ?? {})));
+    assert.ok(hasButton(page, "Check the ID column"));
+  });
+
+  it("an answer that stopped working is asked for again, by name", async () => {
+    let undone = false;
+    const { page, press, change, answer, asked, last } = await open(
+      ([source]) =>
+        source?.continues === undefined ||
+        (undone && source.continues_file === "north.csv")
+          ? needed(question("a.csv", undone ? [SOUTH] : [NORTH, SOUTH]))
+          : preview(),
+      alone,
+    );
+    await press(SAY);
+    await answer({ continues: SOUTH });
+    undone = true;
+    change("a.csv");
+    await answer({ continues: NORTH });
+    assert.match(
+      text(page.tree()),
+      /can’t use what you said about a\.csv.*Say again which system/,
+    );
+    await press(SAY);
+    assert.equal(asked().needed, true);
+    assert.deepEqual(asked().options, [SOUTH]);
+    await answer({ continues: SOUTH });
+    assert.deepEqual(last(), [{ continues: ONE, continues_file: "south.csv" }]);
+  });
+
+  it("asks again when the import itself finds the answer gone", async () => {
+    const { page, press, answer } = await open(
+      (sources, path) =>
+        path.endsWith("/preview")
+          ? later([NORTH], NORTH)(sources)
+          : needed(question("a.csv", [SOUTH])),
+      alone,
+    );
+    await press(SAY);
+    await answer({ continues: NORTH });
+    await press("Import 1 asset");
+    await one(page.tree(), "Modal").props.onSubmit({ preventDefault() {} });
+    assert.ok(!has(page, "Modal"));
+    assert.ok(hasButton(page, SAY));
+    assert.ok(!hasButton(page, "Import 1 asset"));
+  });
+
+  it("a file refused beside the wrong one can be pointed at another", async () => {
+    const { page, press, asked, answer, last } = await open(
+      ([source]) =>
+        source?.continues === undefined
+          ? needed(question("a.csv", [NORTH, SOUTH]))
+          : source.continues_file === "north.csv"
+            ? {
+                status: 409,
+                body: {
+                  error: "no_shared_ids",
+                  batch: 1,
+                  source: "a.csv",
+                  kind: "asset",
+                },
+              }
+            : preview(),
+      alone,
+    );
+    await press(SAY);
+    await answer({ continues: NORTH });
+    assert.match(
+      text(page.tree()),
+      /shares no old number with north\.csv from Import 1/,
+    );
+    await press("Change where it’s from");
+    assert.equal(asked().needed, false);
+    await answer({ continues: SOUTH });
+    assert.deepEqual(last(), [{ continues: ONE, continues_file: "south.csv" }]);
+  });
+
+  it("an old number another file gave leads to the question", async () => {
+    const { page, press, answer } = await open(
+      ([source]) =>
+        source?.continues === undefined
+          ? needed(question("a.csv", [NORTH, SOUTH], NORTH))
+          : preview(undefined, [
+              outcome("error", {
+                code: "source_unconfirmed",
+                value: "PR-7",
+                batch: { id: ONE, number: 1 },
+              }),
+            ]),
+      alone,
+    );
+    await press(SAY);
+    await answer({ continues: NORTH });
+    const link = elements(page.tree()).find(
+      (e) =>
+        e.type === "button" &&
+        text(e).includes("a.csv · Change where it’s from"),
+    );
+    assert.ok(link);
+    link.props.onClick();
+    assert.ok(has(page, "SourceQuestion"));
+  });
+
+  it("a new system beside a file that continues one is allowed", async () => {
+    const { press, answer, asked, last } = await open((sources) => {
+      const at = sources.findIndex((s) => s.continues === undefined);
+      return at < 0
+        ? preview()
+        : needed(question(["a.csv", "b.csv"][at] ?? "", [NORTH], NORTH));
+    });
+    await press(SAY);
+    await answer({ continues: NORTH });
+    await press(SAY);
+    await answer(isNew(asked().fresh));
+    assert.deepEqual(last(), [
+      { continues: ONE, continues_file: "north.csv" },
+      { continues: null, system: "1" },
+    ]);
+  });
+});
+
+describe("Which system is it from?", () => {
+  const drawn = (choices: Partial<SourceChoices>, needed = true) => {
+    const said: unknown[] = [];
+    const page = mount(SourceQuestion as Drawn["type"], {
+      choices: {
+        draft: { source: { name: "a.csv" }, ...choices.draft },
+        kind: "asset",
+        options: [],
+        suggested: null,
+        systems: [],
+        fresh: "9",
+        lead: [],
+        ...choices,
+      },
+      needed,
+      past: [],
+      when: () => "",
+      onConfirm: (from: unknown) => said.push(from),
+      onClose: () => said.push("closed"),
+    });
+    const frame = () => {
+      const { type, props } = one(page.tree(), "Question");
+      return mount(type as Drawn["type"], props).tree();
+    };
+    const pick = (value: string) =>
+      one(page.tree(), "RadioGroup").props.onChange(value);
+    const values = () =>
+      elements(page.tree())
+        .filter((e) => nameOf(e) === "Radio")
+        .map((e) => e.props.value);
+    const submit = () =>
+      one(frame(), "form").props.onSubmit({ preventDefault() {} });
+    const off = () =>
+      elements(frame()).find((e) => e.props.type === "submit")?.props.disabled;
+    const value = () => one(page.tree(), "RadioGroup").props.value;
+    const key = (name: string) =>
+      one(frame(), "form").props.onKeyDown({ key: name, preventDefault() {} });
+    return { page, said, pick, values, submit, off, value, key };
+  };
+
+  it("chooses nothing for the Admin where Hum can't tell", () => {
+    const q = drawn({ options: [NORTH, SOUTH, ALL] });
+    assert.equal(q.value(), null);
+    assert.equal(q.off(), true);
+    q.submit();
+    assert.deepEqual(q.said, []);
+    const [, south, , another] = q.values();
+    q.pick(south);
+    q.submit();
+    q.pick(another);
+    q.submit();
+    assert.deepEqual(q.said, [
+      { continues: SOUTH },
+      { continues: null, system: "9" },
+    ]);
+  });
+
+  it("has the suggestion chosen, and only confirming it says so", () => {
+    const q = drawn({ options: [NORTH, SOUTH], suggested: NORTH });
+    assert.equal(q.value(), q.values()[0]);
+    assert.deepEqual(q.said, []);
+    q.submit();
+    assert.deepEqual(q.said, [{ continues: NORTH }]);
+  });
+
+  it("closes on the answer it already has, which keeps what follows from it", () => {
+    const draft = {
+      source: { name: "a.csv" },
+      from: { continues: NORTH, confirmed: { column: 0, was: "ID" } },
+    } as unknown as SourceChoices["draft"];
+    const q = drawn({ draft, options: [NORTH, SOUTH] }, false);
+    assert.equal(q.value(), q.values()[0]);
+    q.submit();
+    q.key("Escape");
+    assert.deepEqual(q.said, ["closed", "closed"]);
+    // Asked because that answer failed, it starts empty.
+    assert.equal(drawn({ draft, options: [NORTH, SOUTH] }).value(), null);
+  });
+
+  it("two first files get a plain question, and what each answer does", () => {
+    const q = drawn({
+      systems: [{ key: "1", files: ["b.csv"] }],
+      fresh: "2",
+      lead: ["b.csv"],
+    });
+    assert.equal(
+      one(q.page.tree(), "Question").props.title,
+      "Is a.csv from the same system as b.csv?",
+    );
+    assert.equal(q.value(), null);
+    const [same, other] = q.values();
+    q.pick(same);
+    q.submit();
+    q.pick(other);
+    q.submit();
+    assert.deepEqual(q.said, [
+      { continues: null, system: "1" },
+      { continues: null, system: "2" },
+    ]);
+  });
+});
+
+it("names a system by a file and its import, and all of them only when that is meant", () => {
+  const name = (option: ImportSourceOption) =>
+    importCopy.origin(option, option.files);
+  assert.equal(name(NORTH), "north.csv from Import 1");
+  assert.equal(name(system(null, ["old.csv"])), "old.csv from Import 1");
+  assert.equal(name(ALL), "all files from Import 1");
+  assert.equal(
+    importCopy.files(["a", "b", "a", "c", "d", "e"]),
+    "a, b, c and 2 more",
+  );
+});
+
+describe("a reopened report", () => {
+  const report = (
+    more: Partial<ImportReport>,
+    files = ["a.csv", "b.csv"],
+  ): string => {
+    const outcomes: ImportReport["outcomes"] = [];
+    return text(
+      mount(ImportReportView as Drawn["type"], {
+        report: {
+          id: ONE,
+          number: 2,
+          kind: "asset",
+          file_name: "a.csv",
+          created_at: "2026-12-26T09:00:00.000Z",
+          created_by: "Ada Admin",
+          undone: null,
+          headers: HEADERS,
+          kept: [],
+          undo_first: null,
+          counts: countImport(outcomes),
+          outcomes,
+          missing: [],
+          sources: files.map((name) => ({
+            name,
+            sheet: null,
+            header_row: 1,
+            headers: HEADERS,
+            mapping: { kind: "asset", identify: 0, columns: [null, "name"] },
+          })),
+          ...more,
+        },
+        siteName: "Plant",
+        when: () => "26 Dec",
+        undo: null,
+        compact: false,
+        narrow: true,
+        heading: { current: null },
+        onNext: () => {},
+      }).tree(),
+    );
+  };
+
+  it("says what each file was read as", () => {
+    const words = report({
+      read_as: [
+        {
+          source: "a.csv",
+          kinds: ["asset"],
+          continues: { import: { id: ONE, number: 1 }, file: "north.csv" },
+          files: ["north.csv"],
+        },
+        {
+          source: "b.csv",
+          kinds: ["asset"],
+          continues: null,
+          files: ["b.csv"],
+        },
+      ],
+    });
+    assert.match(words, /a\.csv Continues north\.csv from Import 1/);
+    assert.match(words, /b\.csv From a system new to Hum/);
+    assert.doesNotMatch(words, /before Hum asked/);
+  });
+
+  it("doesn't guess for an import from before Hum asked", () => {
+    assert.match(report({}), /Hum doesn’t know if its files are from one/);
+    // One file is only ever from one.
+    assert.doesNotMatch(report({}, ["a.csv"]), /before Hum asked/);
+  });
+});
