@@ -10,6 +10,7 @@ import {
   parseImportReport,
   parseImportUndo,
 } from "@hum/session";
+import { editsSince } from "../src/import-history.ts";
 import { asked, from, needed } from "./import-answers.ts";
 import {
   again,
@@ -180,9 +181,31 @@ describe("which system each file is from (#1497)", () => {
         [id],
       )
     ).rows.map((r) => r.row);
+  /** What each of the site's imports keeps of its files, which nothing may rewrite. */
+  const imported = async () =>
+    (
+      await h.pool.query(
+        `SELECT id, sources::text, continues::text, headers::text, columns::text
+         FROM import_batch WHERE site_id = $1 ORDER BY number`,
+        [site],
+      )
+    ).rows;
   const sourcesOf = async (id: string): Promise<ImportSourceInfo[]> =>
     (await h.pool.query("SELECT sources FROM import_batch WHERE id = $1", [id]))
       .rows[0].sources;
+
+  /** Who last edited each record by hand, and when. */
+  const edits = async () => {
+    const all = await records();
+    const of = async (kind: Kind) => [
+      ...(await editsSince(
+        h.pool,
+        kind,
+        all.filter((r) => r.kind === kind).map((r) => r.id),
+      )),
+    ];
+    return [...(await of("location")), ...(await of("asset"))];
+  };
 
   type Made = { id: string; key: string; kind: Kind; row: Values };
   /** Every record by the system whose file made it. */
@@ -262,6 +285,7 @@ describe("which system each file is from (#1497)", () => {
     assert.ok(plan.state === "ready", JSON.stringify(plan));
     const { status } = await call("POST", path, { digest: plan.digest });
     assert.equal(status, 200);
+    return plan;
   }
   async function missing(seen: Pick<ImportPreview, "missing">) {
     const all = await records();
@@ -674,6 +698,66 @@ describe("which system each file is from (#1497)", () => {
           "x A2 new",
         ]);
         assert.equal((await state()).filter((r) => /hidden/.test(r)).length, 0);
+      });
+
+      it("a joint refresh undone, each system has back what it had, and what is left is only its own (#1506)", async () => {
+        const first = await run(joint(X, Y));
+        await edit("asset", "x A2", "Guard by hand");
+        // The same new number and name in both, and changes to what they share.
+        const later = (rows: Rows): Rows => ({
+          location: newer(rows).location,
+          asset: [...(newer(rows).asset ?? []), "N1,Lamp,L1,,"],
+        });
+        const mine = {
+          x: again(first, filesOf("x", later(X))),
+          y: again(first, filesOf("y", later(Y), { id })),
+        };
+        const plans = ({ outcomes, missing }: ImportPreview) => ({
+          outcomes,
+          missing,
+        });
+        for (const parts of orders([...mine.x, ...mine.y])) {
+          const was = { state: await state(), left: await imported() };
+          const seen = await preview(parts);
+          const second = await run(parts);
+          assert.deepEqual(said(second), said(seen));
+          assert.ok(said(second).includes("x A2 skipped edited"));
+          assert.ok(said(second).includes("y A2 refreshed"));
+          const plan = await undo(second);
+          assert.equal(plan.removed, 2);
+          assert.equal(plan.refreshes?.restored, 7);
+          assert.deepEqual(plan.refreshes?.edited, []);
+          assert.deepEqual(await state(), was.state);
+          assert.deepEqual(
+            (await imported()).slice(0, 1),
+            was.left.slice(0, 1),
+          );
+          assert.deepEqual(plans(await preview(parts)), plans(seen));
+        }
+
+        // Of one with a Retired lamp of Y, only Y's is left, for Y alone.
+        const second = await run([...mine.x, ...mine.y]);
+        await retire("y N1");
+        const kept = await undo(second);
+        assert.deepEqual(kept.kept, { retired: 1, linked: 0 });
+        assert.equal(kept.removed, 1);
+        const y = await rowsOf("y");
+        const left = await state("y");
+        assert.ok(left.some((r) => /^y N1 .* hidden$/.test(r)));
+        const xs = await run(mine.x);
+        assert.ok(said(xs).includes("x N1 new"));
+        assert.deepEqual(await rowsOf("y"), y);
+        const x = await rowsOf("x");
+        for (const at of [first, second]) {
+          const back = await run(
+            again(at, filesOf("y", { asset: ["N1,Lamp II,L1,,"] }, { id })),
+          );
+          assert.deepEqual(said(back), ["y N1 refreshed"]);
+          assert.ok(!(await state("y")).some((r) => r.endsWith("hidden")));
+          await undo(back);
+          assert.deepEqual(await state("y"), left);
+        }
+        assert.deepEqual(await rowsOf("x"), x);
       });
 
       it("undone with nothing of one system kept, that system can only come in as new", async () => {
@@ -2047,6 +2131,261 @@ describe("which system each file is from (#1497)", () => {
         }
       });
     });
+
+    for (const format of Object.keys(FORMATS) as Format[])
+      describe(`${format}, once the import that answered is undone (#1506)`, () => {
+        const given = {
+          x: { location: ["L1,Kiln Hall II,"], asset: ["A1,Press II,,,S1"] },
+          y: { location: ["K1,Tank Farm II,"], asset: ["B1,Mixer II,,,S9"] },
+        };
+        /** The same files, said to be apart, or one system. */
+        const saying = (
+          first: ImportReport,
+          how: "apart" | "one",
+          { x, y }: Record<"x" | "y", Rows> = given,
+        ): Part[] => {
+          const parts = [...filesOf("x", x), ...filesOf("y", y)];
+          return how === "apart"
+            ? again(first, parts)
+            : parts.map((p) => ({
+                ...p,
+                choice: { continues: first.id, continues_file: null },
+              }));
+        };
+        const other = { apart: "one", one: "apart" } as const;
+        /** What Hum asks of files that say nothing. */
+        const question = async () => {
+          const { status, body } = await see({
+            files: asFiles([
+              ...filesOf("x", given.x),
+              ...filesOf("y", given.y),
+            ]),
+          });
+          assert.equal(status, 409);
+          return body as ReturnType<typeof needed>;
+        };
+        /** Whether each system Hum offers has files of X and of Y, or of one only. */
+        const offered = async () => [
+          ...new Set(
+            (await question()).files.flatMap((q) =>
+              q.could_be.map((o) =>
+                [...new Set(o.files.map(systemIn))].sort().join("+"),
+              ),
+            ),
+          ),
+        ];
+        /** What the files would do, or that Hum asks. */
+        const plan = async (parts: readonly Part[]) => {
+          const { status, body } = await see({ files: asFiles(parts) });
+          if (status !== 200) return body.error;
+          const { outcomes, missing } = parseImportPreview(body);
+          return { outcomes, missing };
+        };
+        const firstsOf = async (id: string) =>
+          (await sourcesOf(id)).map((s) => [s.first_import, s.first_system]);
+
+        for (const how of ["apart", "one"] as const) {
+          it(`with nothing kept, that they are ${how} is taken back, and either can be said again`, async () => {
+            const { first } = await start(format);
+            const was = {
+              state: await state(),
+              asked: await question(),
+              apart: await plan(saying(first, "apart")),
+              one: await plan(saying(first, "one")),
+            };
+            for (const turned of [false, true]) {
+              const parts = saying(first, how);
+              const later = await run(turned ? parts.toReversed() : parts);
+              assert.equal(later.counts.refreshed, 4);
+              assert.notDeepEqual(await question(), was.asked);
+              const theirs = await plan(saying(first, other[how]));
+              assert.notDeepEqual(theirs, was[other[how]]);
+              const history = await imported();
+              const read = later.read_as;
+              assert.ok(read);
+
+              const done = await undo(later);
+              assert.deepEqual(
+                [done.removed, done.kept, done.refreshes?.restored],
+                [0, { retired: 0, linked: 0 }, 4],
+              );
+              assert.deepEqual(await state(), was.state);
+              assert.deepEqual(await imported(), history);
+              // Its own report still says what its files were read as.
+              const report = await call("GET", `${imports()}/${later.id}`);
+              assert.deepEqual(parseImportReport(report.body).read_as, read);
+
+              assert.deepEqual(await question(), was.asked);
+              for (const say of ["apart", "one"] as const)
+                assert.deepEqual(await plan(saying(first, say)), was[say], say);
+              // Nothing of it is left to continue.
+              const { error, files } = was.asked;
+              await refused(
+                asFiles(
+                  again(later, [
+                    ...filesOf("x", given.x),
+                    ...filesOf("y", given.y),
+                  ]),
+                ),
+                { error, files },
+              );
+            }
+            const now = await run(saying(first, other[how]));
+            assert.deepEqual(
+              (await firstsOf(now.id)).sort(),
+              (other[how] === "one"
+                ? [null, null, null, null]
+                : [
+                    "x-assets.csv",
+                    "x-locations.csv",
+                    "y-assets.csv",
+                    "y-locations.csv",
+                  ]
+              ).map((head) => [first.id, head]),
+            );
+          });
+
+          it(`with something kept, that they are ${how} still counts, also after what it left came back and went`, async () => {
+            const { first } = await start(format);
+            const hall = await codeOf("location", "x+y H1");
+            const parts = saying(first, how, {
+              x: given.x,
+              y: { ...given.y, asset: [...given.y.asset, `B2,Tap,${hall},,`] },
+            });
+            const later = await run(parts);
+            const check = async () => {
+              // Said apart, all as one isn't offered or taken; said one, only that is.
+              assert.deepEqual(
+                (await offered()).sort(),
+                how === "apart" ? ["x", "y"] : ["x+y"],
+              );
+              if (how === "apart")
+                assert.equal(
+                  await plan(saying(first, "one")),
+                  "sources_needed",
+                );
+              else
+                assert.deepEqual(
+                  await plan(saying(first, "apart")),
+                  await plan(saying(first, "one")),
+                );
+            };
+            await check();
+            await edit("asset", "y B2", "Tap by hand");
+            await retire("y B2");
+            const history = await imported();
+            const done = await undo(later);
+            assert.deepEqual(
+              [done.removed, done.kept, done.refreshes?.restored],
+              [0, { retired: 1, linked: 0 }, 4],
+            );
+            assert.deepEqual(await imported(), history);
+            const left = {
+              state: await state(),
+              asked: await question(),
+              edits: await edits(),
+            };
+            assert.ok(
+              left.state.includes(
+                "y B2 | Tap by hand | under - | at x+y H1 | - | hidden",
+              ),
+            );
+            await check();
+
+            // Its number is in the system it came in under, by either import.
+            const tap = filesOf("y", { asset: [`B2,Tap II,${hall},,`] });
+            const sayTap = (batch: ImportReport) =>
+              how === "apart"
+                ? again(batch, tap)
+                : tap.map((p) => ({
+                    ...p,
+                    choice: { continues: batch.id, continues_file: null },
+                  }));
+            for (const batch of [first, later]) {
+              const back = await run(sayTap(batch));
+              assert.deepEqual(said(back), ["y B2 refreshed"]);
+              assert.deepEqual(await firstsOf(back.id), [
+                [first.id, how === "apart" ? "y-assets.csv" : null],
+              ]);
+              assert.ok(
+                (await state()).includes(
+                  "y B2 | Tap II | under - | at x+y H1 | -",
+                ),
+              );
+              assert.deepEqual(await edits(), []);
+              await undo(back);
+              assert.deepEqual(await state(), left.state);
+              assert.deepEqual(await edits(), left.edits);
+              assert.deepEqual(await question(), left.asked);
+              await check();
+            }
+            // The other machines' file still doesn't have it.
+            if (how === "apart") {
+              const theirs = await preview(
+                again(first, filesOf("x", { asset: [`B2,Tap II,${hall},,`] })),
+              );
+              assert.deepEqual(said(theirs), ["x B2 new"]);
+            }
+          });
+        }
+
+        it("an edited record its undo left alone doesn't keep the answer", async () => {
+          const { first } = await start(format);
+          const asked = await question();
+          const later = await run(saying(first, "apart"));
+          await edit("asset", "y B1", "Mixer by hand");
+          const done = await undo(later);
+          assert.deepEqual(
+            done.refreshes?.edited.map((r) => r.name),
+            ["Mixer by hand"],
+          );
+          assert.deepEqual(await question(), asked);
+          assert.deepEqual(said(await preview(saying(first, "one"))), [
+            "x L1 refreshed",
+            "y K1 refreshed",
+            "x A1 refreshed",
+            "y B1 skipped edited",
+          ]);
+        });
+
+        it("a row nobody could confirm has no record, and its undo leaves the other file's alone", async () => {
+          const { first } = await start(format);
+          const others = (await records()).filter((r) =>
+            r.key.startsWith("x "),
+          );
+          const later = await run(
+            again(
+              first,
+              filesOf("y", {
+                location: ["K1,Tank Farm II,", "L1,Kiln Hall,"],
+                asset: ["B1,Mixer II,,,S9", "A1,Press,,,S1"],
+              }),
+            ),
+          );
+          const unsure = () =>
+            h.pool
+              .query(
+                `SELECT source_id, result, reason ->> 'code' AS code, record_id
+                 FROM import_batch_row WHERE batch_id = $1 AND result = 'error' ORDER BY 1`,
+                [later.id],
+              )
+              .then(({ rows }) => rows);
+          const rows = ["A1", "L1"].map((source_id) => ({
+            source_id,
+            result: "error",
+            code: "source_unconfirmed",
+            record_id: null,
+          }));
+          assert.deepEqual(await unsure(), rows);
+          const done = await undo(later);
+          assert.deepEqual([done.removed, done.refreshes?.restored], [0, 2]);
+          assert.deepEqual(await unsure(), rows);
+          assert.deepEqual(
+            (await records()).filter((r) => r.key.startsWith("x ")),
+            others,
+          );
+        });
+      });
 
     for (const format of [
       "the one-file request's",

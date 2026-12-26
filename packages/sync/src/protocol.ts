@@ -42,8 +42,13 @@ export interface Change {
   fields: Record<string, Json>;
   /** A reviewed asset create references the reading separately from the record fields. */
   nameplate?: NameplateInput;
-  /** update: per changed field, the field version this device last saw. */
+  /**
+   * update: per changed field, the field version this device last saw. An
+   * asset's move names its place's two fields the same way (WO rule 19).
+   */
   base: Record<string, number>;
+  /** Install that supplied a move's base. On upgrade, the prior cursor or `unknown` if it was refused. */
+  move_origin?: string;
   made_at: string;
   made_offline?: boolean;
   /** The refused change this one corrects and sends again (WO rule 21). */
@@ -173,6 +178,8 @@ export interface PullPage {
 }
 
 export interface PullResponse {
+  /** Stable across changes to which records the person can see. */
+  install_id?: string;
   /** Every site the person belongs to now. */
   sites: string[];
   pages: PullPage[];
@@ -332,6 +339,9 @@ function parseChange(value: unknown, path: string): Change {
     ...(nameplate ? { nameplate } : {}),
     ...(onTheSpot ? { on_the_spot: onTheSpot } : {}),
     base: base as Record<string, number>,
+    ...(value.move_origin === undefined
+      ? {}
+      : { move_origin: text(value.move_origin, `${path}.move_origin`) }),
     made_at: madeAt,
     ...(typeof value.made_offline === "boolean"
       ? { made_offline: value.made_offline }

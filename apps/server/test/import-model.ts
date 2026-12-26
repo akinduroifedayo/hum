@@ -53,8 +53,8 @@ type RowOutcome =
 type Change =
   | { kind: "created"; id: number }
   | { kind: "refreshed"; before: Entry };
-/** `first` names the source when this batch was the first to load it. */
-type Batch = { id: number; first: string | null; changes: Change[] };
+/** `first` names the sources this batch was the first to load. */
+type Batch = { id: number; first: string[]; changes: Change[] };
 type StockMovement = { kind: "stock movement"; id: number; part: number };
 type Undo =
   | { kind: "out of order" }
@@ -221,7 +221,7 @@ export class ImportModel {
 
     const batch: Batch = {
       id: ++this.clock,
-      first: seen ? null : source,
+      first: seen ? [] : [source],
       changes: [],
     };
     const outcomes = groups.map(({ row, positions, conflict }): RowOutcome => {
@@ -301,6 +301,20 @@ export class ImportModel {
     return { kind: "imported", batch: batch.id, outcomes, missing } as const;
   }
 
+  /** The newest loads, one for each source, came in as one import: they go back together or not at all. */
+  join(batches: readonly number[]): number {
+    const parts = this.history.splice(-batches.length);
+    const last = parts.at(-1);
+    if (!last || parts.some(({ id }, i) => id !== batches[i]))
+      throw new Error("Expected the newest batches, oldest first");
+    this.history.push({
+      id: last.id,
+      first: parts.flatMap(({ first }) => first),
+      changes: parts.flatMap(({ changes }) => changes),
+    });
+    return last.id;
+  }
+
   undo(batchId: number, actor: string): Undo {
     const batch = this.history.at(-1);
     if (batch?.id !== batchId) return { kind: "out of order" };
@@ -312,12 +326,16 @@ export class ImportModel {
     );
     const editedRefreshes = new Set<number>();
     const restoredLinks = new Map<number, readonly number[]>();
+    const hiddenAgain = new Set<number>();
     for (const change of batch.changes) {
       if (change.kind !== "refreshed") continue;
-      const { id, links } = change.before;
+      const { id, links, undone } = change.before;
       const edit = this.get(id).edit;
       if (edit && edit.at > batch.id) editedRefreshes.add(id);
-      else restoredLinks.set(id, links);
+      else {
+        restoredLinks.set(id, links);
+        if (undone) hiddenAgain.add(id);
+      }
     }
 
     const kept = new Set<number>();
@@ -341,12 +359,16 @@ export class ImportModel {
     const removed = new Set(
       [...created].filter((id) => !kept.has(id) && !people.includes(id)),
     );
-    // A kept record is hidden, so nothing made since may still name it.
+    // A kept record is hidden, so nothing made since may still name it. Nor
+    // one the batch had brought back, except what stayed hidden with it.
     const gone = new Set([...removed, ...kept]);
     const dependents = this.all()
       .filter((entry) => {
         const links = restoredLinks.get(entry.id) ?? entry.links;
-        return !gone.has(entry.id) && links.some((id) => gone.has(id));
+        if (gone.has(entry.id) || hiddenAgain.has(entry.id)) return false;
+        return links.some(
+          (id) => gone.has(id) || (hiddenAgain.has(id) && !entry.undone),
+        );
       })
       .map((entry) => entry.id);
     const movements = this.stockMovements.filter(({ part }) =>
@@ -383,9 +405,9 @@ export class ImportModel {
     }
     this.history.pop();
     // With nothing left to match, the source may be read another way.
-    const { first } = batch;
-    if (first !== null && !this.all().some(({ source }) => source === first))
-      this.identifyingColumns.delete(first);
+    for (const first of batch.first)
+      if (!this.all().some(({ source }) => source === first))
+        this.identifyingColumns.delete(first);
     this.audit.push({ action: "undo", actor, batch: batch.id });
     return {
       kind: "undone",

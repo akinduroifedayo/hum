@@ -2101,11 +2101,6 @@ describe("undoing an import (#1478)", () => {
     );
     for (const { id } of kept)
       assert.equal((await rowOf("asset", id)).undone_at, null);
-    // Putting them back is #1506's, so nothing is half undone meanwhile.
-    assert.deepEqual(await look(again), { state: "unavailable" });
-    assert.deepEqual(changed(await send(again, await look(again))), {
-      state: "unavailable",
-    });
     const first = await call(ada, "GET", `${imports()}/${pumps.id}`);
     assert.deepEqual(parseImportReport(first.body).kept, kept);
   });
