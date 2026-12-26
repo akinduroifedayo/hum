@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   COMPANY_ROLES,
   dayWithYear,
@@ -29,6 +30,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -38,6 +40,7 @@ import { DateField } from "@/date-field.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
+import { type PersonOff, personOffText } from "../off-since-restore-model.ts";
 import type { PeopleApi, PeopleFailure, PeopleResult } from "../people-api.ts";
 import {
   peopleCopy,
@@ -694,6 +697,9 @@ export function PersonPage({
   onFailure,
   onChanged,
   onRolesChanged,
+  off = null,
+  offDay = null,
+  onSettled,
 }: {
   id: string;
   /** A link just issued for this person by the add form, shown once. */
@@ -707,12 +713,19 @@ export function PersonPage({
   onChanged: (person: PersonDetail) => void;
   /** A role change stood; null when the person is now out of sight. */
   onRolesChanged: (person: PersonDetail | null) => void;
+  /** What a restore dropped and nobody has given them again (#1487). */
+  off?: PersonOff;
+  offDay?: string | null;
+  /** A new invite link, or an end to their access, leaves nothing to settle. */
+  onSettled?: () => void;
 }) {
   const [page, dispatch] = useReducer(personPageReducer, null, () =>
     openPersonPage(id, issued),
   );
   const mailOn = useMailOn(api, site.id);
   const [linkShown, setLinkShown] = useState(issued !== null);
+  /** Whether the link's card takes the place of the button that made it. */
+  const tookButton = useRef(false);
   const sending = useRef(false);
   const detailRequest = useRef(0);
   // A guest's restore needs an end date still ahead (#176).
@@ -733,7 +746,24 @@ export function PersonPage({
   useEffect(() => {
     if (!issued) load();
   }, [issued, load]);
+  // Settled somewhere else, such as by the person: what this page read is from
+  // before that, and mustn't call someone who set a password invited.
+  const settledHere = useRef(false);
+  const lastOff = useRef(off);
+  const [rejoined, setRejoined] = useState(false);
+  if (lastOff.current === "password" && off === null && !rejoined)
+    setRejoined(true);
+  useEffect(() => {
+    const was = lastOff.current;
+    lastOff.current = off;
+    if (was && !off && !settledHere.current)
+      void load().then(() => setRejoined(false));
+  }, [off, load]);
 
+  const settle = useCallback(() => {
+    settledHere.current = true;
+    onSettled?.();
+  }, [onSettled]);
   const answered = useCallback(
     (
       result: PeopleResult<PersonDetail | PersonWithLink | RoleChangeAnswer>,
@@ -744,6 +774,13 @@ export function PersonPage({
       if (result.ok) {
         detailRequest.current++;
         const value = result.value;
+        if (
+          action === "end" ||
+          (action === "link" &&
+            "link" in value &&
+            value.link?.kind === "invite")
+        )
+          settle();
         if (action === "roles" && "person" in value && !("link" in value)) {
           if (value.person)
             notify(peopleCopy.rolesChanged(firstName(value.person.name)));
@@ -782,7 +819,7 @@ export function PersonPage({
         if (result.error.error !== "no_connection") load();
       }
     },
-    [load, notify, onChanged, onFailure, onRolesChanged, page],
+    [load, notify, onChanged, onFailure, onRolesChanged, page, settle],
   );
 
   const run = (action: Exclude<PersonAction, "roles">) => {
@@ -836,10 +873,20 @@ export function PersonPage({
   const mayAct = online && person.may_act;
   const locked = signInLockedUntil(person, now);
   const url = link ? linkUrl(window.location.origin, link) : null;
+  const linkOff =
+    off === "link" && offDay !== null ? personOffText("link", offDay) : null;
+  const hadPassword = off === "password" || rejoined;
+  const noPassword =
+    off === "password" ? personOffText("password", offDay ?? "") : null;
 
   const copyNewLink = async () => {
     const call = run("link");
     if (!call) return false;
+    // One made in place of a link a restore dropped shows here, and stays.
+    if (off === "link") {
+      tookButton.current = true;
+      void call.then(({ ok }) => setLinkShown(ok));
+    }
     const copied = await copyText(
       call.then((result) =>
         result.ok && "person" in result.value
@@ -851,7 +898,7 @@ export function PersonPage({
     setLinkShown(
       result.ok &&
         "person" in result.value &&
-        showsLinkStep(copied, result.value.emailing),
+        (off === "link" || showsLinkStep(copied, result.value.emailing)),
     );
     return copied;
   };
@@ -859,7 +906,11 @@ export function PersonPage({
   return (
     <div className="person-page">
       <header className="person-head">
-        <Avatar initials={person.initials} access={person.access} size="page" />
+        <Avatar
+          initials={person.initials}
+          access={hadPassword ? "active" : person.access}
+          size="page"
+        />
         <div className="person-head-text">
           <h1 className="hum-type-title-page person-name">{person.name}</h1>
           <p className="person-email">{person.email}</p>
@@ -867,7 +918,16 @@ export function PersonPage({
         {person.guest ? (
           <Badge className="person-head-pill">{peopleCopy.guestBadge}</Badge>
         ) : null}
-        <AccessPill access={person.access} className="person-head-pill" />
+        {noPassword ? (
+          <Badge icon="lock" className="person-head-pill">
+            {noPassword}
+          </Badge>
+        ) : (
+          <AccessPill
+            access={rejoined ? "active" : person.access}
+            className="person-head-pill"
+          />
+        )}
 
         <SectionMenu scope=".person-page" headings="h2.person-section-title" />
       </header>
@@ -908,11 +968,41 @@ export function PersonPage({
         <LinkCard
           step={linkStep(link, emailing, first)}
           url={url}
+          takeFocus={tookButton.current}
           onDone={() => setLinkShown(false)}
         />
       ) : null}
 
-      {person.access === "invited" && person.link && mayAct && !linkShown ? (
+      {linkOff && !linkShown ? (
+        <section className="invite-card">
+          <Icon id="clock" />
+          <div>
+            <h2 className="invite-card-title">{linkOff}</h2>
+            {mayAct ? (
+              <>
+                <p className="invite-card-body">
+                  {peopleCopy.inviteExpiredBody(first)}
+                </p>
+                <div className="invite-card-actions">
+                  <CopyButton
+                    primary
+                    busy={busy === "link"}
+                    label={t("web.offSinceRestore.makeLink")}
+                    onCopy={copyNewLink}
+                  />
+                  <span className="invite-card-help">
+                    {peopleCopy.newInviteHelp}
+                  </span>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </section>
+      ) : person.access === "invited" &&
+        !hadPassword &&
+        person.link &&
+        mayAct &&
+        !linkShown ? (
         <section className="invite-card">
           <Icon id="clock" />
           <div>
@@ -1013,7 +1103,7 @@ export function PersonPage({
             </p>
           ) : (
             <ul className="person-rows">
-              {person.access === "active" ? (
+              {person.access === "active" || hadPassword ? (
                 <AccessRow
                   title={peopleCopy.forgottenPassword}
                   help={peopleCopy.forgottenHelp(first)}
@@ -1071,7 +1161,7 @@ export function PersonPage({
                 <AccessRow
                   title={peopleCopy.endAccess}
                   help={
-                    person.access === "invited"
+                    person.access === "invited" && !hadPassword
                       ? peopleCopy.endInvitedHelp(first)
                       : peopleCopy.endActiveHelp(first)
                   }
@@ -1151,12 +1241,18 @@ export function PersonSkeleton() {
 function LinkCard({
   step,
   url,
+  takeFocus,
   onDone,
 }: {
   step: LinkStep;
   url: string;
+  takeFocus: boolean;
   onDone: () => void;
 }) {
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (takeFocus) card.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [takeFocus]);
   const copy = (
     <CopyButton
       primary={step.primary === "copy"}
@@ -1166,7 +1262,7 @@ function LinkCard({
   );
   if (step.primary === "copy")
     return (
-      <section className="link-card">
+      <section ref={card} className="link-card">
         <h2 className="link-card-title">{step.title}</h2>
         <p className="link-card-body">{step.body}</p>
         <div className="link-card-copy">
@@ -1177,7 +1273,7 @@ function LinkCard({
       </section>
     );
   return (
-    <section className="link-card">
+    <section ref={card} className="link-card">
       <p className="link-card-body">{step.emailing}</p>
       <LinkField url={url} />
       <p className="link-card-help">{step.help}</p>

@@ -35,6 +35,7 @@ import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   limits,
@@ -42,6 +43,7 @@ import {
   readArchive,
   replace,
   server,
+  standInRestoreOff,
 } from "./restore-fixture.ts";
 import { PASSWORD, services } from "./sync-harness.ts";
 
@@ -56,6 +58,7 @@ const RESTORES = [
   "0179_restore_completion.sql",
   "0180_restore_upload.sql",
   "0199_restore_jobs.sql",
+  "0200_after_restore.sql",
   "0211_restore_job_runner.sql",
 ];
 const undoZip = join(dir, "undo.zip");
@@ -247,7 +250,9 @@ before(async () => {
   ))
     await copyFile(join(migrationsDir, n), join(old, n));
   source = await restoreDatabase(old);
+  await standInRestoreOff(source.owner);
   await seed(source);
+  await source.owner.query("DROP TABLE restore_off");
   dump(source, join(dir, "early.dump"));
   await mkdir(main);
   for (const name of server.migrations.filter(
@@ -255,6 +260,7 @@ before(async () => {
   ))
     await copyFile(join(migrationsDir, name), join(main, name));
   await migrate(source.owner, main);
+  await standInRestoreOff(source.owner);
   // Match each release's registry while using the same writer and real SQL.
   const columns = CSV_COPIES.find((c) => c.table === "asset")?.columns;
   assert.ok(columns);
@@ -289,9 +295,15 @@ before(async () => {
     assert.deepEqual(await migrate(source.owner, main), [undo]);
     const check = await exported(source.app, admin, undoZip);
     assert.ok(check.older && !check.manifest.left_out.restore_completion);
+    for (const zip of [mainZip, undoZip])
+      await copyFile(
+        await editArchive(await readArchive(zip), dir, before0200),
+        zip,
+      );
   } finally {
     Object.defineProperty(LEFT_OUT, "restore_completion", receipt);
   }
+  await source.owner.query("DROP TABLE restore_off");
   assert.deepEqual(await migrate(source.owner), RESTORES);
   await exported(source.app, admin, current);
   const api = phone(source.app);
@@ -307,6 +319,7 @@ before(async () => {
   await copyFile(
     await editArchive(archive, dir, (m, files) => {
       omitEmpty(m, files, "sync_era");
+      omitEmpty(m, files, "restore_off");
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
       delete m.left_out.restore_completion;
     }),
@@ -320,6 +333,7 @@ before(async () => {
       "import_batch_row",
       "import_batch_kept",
       "sync_era",
+      "restore_off",
       "approval_rule",
     ])
       omitEmpty(m, files, table);
@@ -600,7 +614,11 @@ for (const kind of [
         kind === "0178",
     );
     if (kind === "main")
-      assert.deepEqual(check.missingTables, ["import_batch_kept"]);
+      assert.deepEqual(check.missingTables, [
+        "restore_off",
+        "import_batch_kept",
+      ]);
+    if (kind === "undo") assert.deepEqual(check.missingTables, ["restore_off"]);
     const client = await h.owner.connect();
     try {
       const result = await loadRestore({

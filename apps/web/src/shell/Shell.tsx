@@ -127,8 +127,12 @@ import { flagsCopy } from "../flags-copy.ts";
 import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { pageHeading, returnTarget } from "../focus-return.ts";
 import { FullExportPage } from "../full-export/FullExportPage.tsx";
+import { FullExportTrayContext } from "../full-export/FullExportTray.tsx";
+import type { RestoredLinks } from "../full-export/RestoredPanels.tsx";
 import { useFullExport } from "../full-export/useFullExport.ts";
-import { createFullExportApi } from "../full-export-api.ts";
+import { useOffSinceRestore } from "../full-export/useOffSinceRestore.ts";
+import { useRestored } from "../full-export/useRestored.ts";
+import { createFullExportApi, createRestoredApi } from "../full-export-api.ts";
 import { mayMakeFullExport } from "../full-export-model.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
@@ -194,6 +198,8 @@ import {
   recordTarget,
   type WaitingView,
 } from "../notifications-model.ts";
+import { createOffSinceApi } from "../off-since-restore-api.ts";
+import type { RestoreLanding } from "../off-since-restore-model.ts";
 import { clearAddress } from "../order-address.ts";
 import { PartsPage } from "../parts/PartsPage.tsx";
 import {
@@ -271,6 +277,7 @@ import {
 } from "../requests/RequestViewPage.tsx";
 import type { Board } from "../requests/TriagePage.tsx";
 import { createRequestsApi } from "../requests-api.ts";
+import { siteToSettle, toFinish } from "../restored-model.ts";
 import { lateOf } from "../review-model.ts";
 import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
 import type { ScheduleApi } from "../schedule-api.ts";
@@ -385,7 +392,6 @@ export type ShellSites = Omit<
   | "onCrews"
   | "onLabour"
   | "onNotificationDefaults"
-  | "onFullExport"
   | "onPurchasing"
   | "onApprovalRules"
 > & {
@@ -544,6 +550,10 @@ export function Shell({
   const [openPerson, setOpenPerson] = useState<string | null>(null);
   // Manage › Agents opens People with `Kind` set to `Agents` (#552).
   const [peopleKind, setPeopleKind] = useState<PeopleKind>("people");
+  /** The line of the list after a restore that opened this page (#1487). */
+  const [restoreLanding, setRestoreLanding] = useState<
+    RestoreLanding | "ai" | null
+  >(null);
   const [assetWorkSource, setAssetWorkSource] = useState<
     (AssetWorkOrigin & { siteId: string; stamped: boolean }) | null
   >(null);
@@ -621,6 +631,7 @@ export function Shell({
       setOpenDefaults(false);
       setOpenPerson(null);
       setPeopleKind("people");
+      setRestoreLanding(null);
       setRequestView(null);
       setPurchaseOrder(null);
       setTransferOpening(null);
@@ -662,11 +673,11 @@ export function Shell({
   /** A report being edited saves before anything leaves it, and asks when it can't. */
   const reportLeaveGuard = useRef<ReportLeaveGuard["current"]>(null);
   /** Returns what closes Request links' own dialog unanswered, if it asked. */
-  const leavePage = (leave: () => void, stay?: () => void) => {
+  const leavePage = useCallback((leave: () => void, stay?: () => void) => {
     if (requestLinksLeaveGuard.current)
       return requestLinksLeaveGuard.current(leave, stay);
     leave();
-  };
+  }, []);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
@@ -992,6 +1003,38 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
     onRefused: sites.onSitesChanged,
   });
+  // What a restore left off at the open site, for the screens that settle it.
+  // Only its Admins may ask (#1487).
+  const offSinceApi = useMemo(() => createOffSinceApi(), []);
+  const offSince = useOffSinceRestore({
+    api: offSinceApi,
+    personId: assetTypes.identity.personId,
+    siteId: site.id,
+    enabled: mayHere(session, "managePeople"),
+    online: sites.online,
+    screen:
+      page === "people"
+        ? peopleKind
+        : page === "mail-service" || page === "ai"
+          ? page
+          : null,
+    onSignedOut: sites.onSitesChanged,
+    onRefused: sites.onSitesChanged,
+  });
+  const dropRestored = () => {
+    offSince.drop();
+    sites.onSitesChanged();
+  };
+  const restoredApi = useMemo(() => createRestoredApi(), []);
+  const restored = useRestored({
+    api: restoredApi,
+    personId: assetTypes.identity.personId,
+    enabled: mayFullExport,
+    online: sites.online,
+    settingsPage: pageSection[page] === "manage" ? page : null,
+    onSignedOut: dropRestored,
+    onRefused: dropRestored,
+  });
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
   const partActivityReturn = () => {
     if (!activePartActivitySource) return;
@@ -1059,7 +1102,52 @@ export function Shell({
     onNotificationDefaults: mayNotificationDefaults
       ? () => guard(() => setPage("notification-defaults"))
       : undefined,
-    onFullExport: mayFullExport ? openFullExport : undefined,
+  };
+  /** Each line of the list after a restore, to where it is settled (#1487). */
+  const openLeft = (to: ShellPage, landing: RestoreLanding | "ai" | null) =>
+    guard(() => {
+      setPage(to);
+      if (landing === "agents") setPeopleKind("agents");
+      setRestoreLanding(landing);
+      // `Open` goes with the page it was on.
+      setLanding(document.body);
+    });
+  /** Mail or AI, opened once Hum has switched to the site it is left at. */
+  const [openingLeft, setOpeningLeft] = useState<{
+    siteId: string;
+    kind: "mail" | "ai";
+  } | null>(null);
+  const leftAt = (kind: "mail" | "ai") =>
+    restored.list && siteToSettle(session, restored.list.sites[kind]);
+  const showLeft = (kind: "mail" | "ai") =>
+    kind === "ai" ? openLeft("ai", "ai") : openLeft("mail-service", null);
+  const openLeftAtSite = (kind: "mail" | "ai") => {
+    const siteId = leftAt(kind);
+    if (siteId === null) return;
+    if (siteId === site.id) return showLeft(kind);
+    setOpeningLeft({ siteId, kind });
+    sites.onSwitchSite(siteId);
+  };
+  const leftRef = useRef({ open: openLeftAtSite, show: showLeft });
+  leftRef.current = { open: openLeftAtSite, show: showLeft };
+  // The list and the roles as they are once the leave checks are answered.
+  const openLeftGuarded = (kind: "mail" | "ai") => () =>
+    guard(() => leavePage(() => leftRef.current.open(kind)));
+  useEffect(() => {
+    if (!openingLeft) return;
+    // A switch that was refused, or a role lost on the way, opens nothing.
+    setOpeningLeft(null);
+    if (openingLeft.siteId === site.id && mayMail)
+      leftRef.current.show(openingLeft.kind);
+  }, [openingLeft, site.id, mayMail]);
+  const openRestored: RestoredLinks = {
+    ...(mayPeople && {
+      agents: () => openLeft("people", "agents"),
+      invitations: () => openLeft("people", "invitations"),
+      passwords: () => openLeft("people", "passwords"),
+    }),
+    ...(leftAt("mail") && { mail: openLeftGuarded("mail") }),
+    ...(ai && leftAt("ai") && { ai: openLeftGuarded("ai") }),
   };
   const settings = requestView
     ? ("request" as const)
@@ -3015,6 +3103,17 @@ export function Shell({
     () => (mayImport ? { onOpen: () => guard(() => setPage("import")) } : null),
     [mayImport, guard, setPage],
   );
+  const linesToFinish = toFinish(restored.list);
+  const fullExportTrayRow = useMemo(
+    () =>
+      mayFullExport
+        ? {
+            toFinish: linesToFinish,
+            onOpen: () => guard(() => leavePage(() => setPage("full-export"))),
+          }
+        : null,
+    [mayFullExport, linesToFinish, guard, leavePage, setPage],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -3037,6 +3136,7 @@ export function Shell({
         mailTray={mailTrayRow}
         agentsTray={agentsTrayRow}
         importTray={importTrayRow}
+        fullExportTray={fullExportTrayRow}
       >
         <div
           className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
@@ -3904,6 +4004,8 @@ export function Shell({
               onDirty={dirtyFor.ai}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
+              restore={offSince}
+              landing={restoreLanding === "ai"}
             />
           ) : settings === "mail-service" && mayMail ? (
             <MailServicePage
@@ -3928,6 +4030,7 @@ export function Shell({
               onDirty={dirtyFor["mail-service"]}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
+              restore={offSince}
             />
           ) : settings === "import" ? (
             <ImportPage
@@ -3950,6 +4053,8 @@ export function Shell({
           ) : settings === "full-export" ? (
             <FullExportPage
               exports={fullExports}
+              restored={restored}
+              openRestored={openRestored}
               organisation={sites.organisation}
               siteName={site.name}
               timeZone={site.time_zone}
@@ -4037,6 +4142,8 @@ export function Shell({
               openPerson={openPerson}
               kind={peopleKind}
               openAgentTrail={mayTrail ? openAgentTrail : undefined}
+              restore={offSince}
+              landing={restoreLanding === "ai" ? null : restoreLanding}
             />
           ) : settings === "labour" ? (
             <LabourSettingsPage
@@ -4120,9 +4227,6 @@ export function Shell({
                 mayNotificationDefaults
                   ? () => setPage("notification-defaults")
                   : undefined
-              }
-              onFullExport={
-                mayFullExport ? () => setPage("full-export") : undefined
               }
             />
           ) : settings === "asset-types" ? (
@@ -4673,6 +4777,7 @@ function ShellContexts({
   mailTray,
   agentsTray,
   importTray,
+  fullExportTray,
   children,
 }: {
   account: {
@@ -4684,6 +4789,7 @@ function ShellContexts({
   mailTray: ContextType<typeof MailServiceTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
   importTray: ContextType<typeof ImportTrayContext>;
+  fullExportTray: ContextType<typeof FullExportTrayContext>;
   children: ReactNode;
 }) {
   return (
@@ -4691,7 +4797,9 @@ function ShellContexts({
       <MailServiceTrayContext.Provider value={mailTray}>
         <AgentsTrayContext.Provider value={agentsTray}>
           <ImportTrayContext.Provider value={importTray}>
-            <ProfileProvider {...account}>{children}</ProfileProvider>
+            <FullExportTrayContext.Provider value={fullExportTray}>
+              <ProfileProvider {...account}>{children}</ProfileProvider>
+            </FullExportTrayContext.Provider>
           </ImportTrayContext.Provider>
         </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>

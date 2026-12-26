@@ -6,10 +6,12 @@ import {
   type AiSettingsView,
   type AiSetupMode,
   afterFeatureSave,
+  afterOvertakenRead,
   aiChoices,
   aiFeatureRows,
   aiOverviewCopy,
   aiSummary,
+  awaitsSetup,
   currentSite,
   isAiSetupMode,
   pmDraftReviewCopy,
@@ -41,11 +43,14 @@ import {
   aiSetupDirty,
   aiSetupReducer,
   initialAiSetup,
+  leftToSetUp,
   savedSecretLine,
   setupBlocked,
   setupRequest,
 } from "../ai-model.ts";
 import { Field, PasswordInput } from "../auth/Field.tsx";
+import type { OffSinceRestore } from "../full-export/useOffSinceRestore.ts";
+import type { KeptAi } from "../off-since-restore-api.ts";
 import { SettingsFoot } from "../settings/SettingsFoot.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -88,6 +93,10 @@ export interface AiSettingsPageProps {
   /** False for a Manager: the Features list as text, with no switch (#525). */
   mayEdit?: boolean;
   acceptanceApi?: Parameters<typeof useAiAcceptance>[0]["api"];
+  /** What a restore left off at this site (#1487); null where nobody asked. */
+  restore?: OffSinceRestore | null;
+  /** Opened from the list after a restore: provider setup, if it left any here. */
+  landing?: boolean;
 }
 
 /** Settings › AI for the open site (#164). Mount it per site so no answer crosses sites. */
@@ -106,12 +115,17 @@ export function AiSettingsPage({
   onRefused,
   mayEdit = true,
   acceptanceApi,
+  restore = null,
+  landing: opened = false,
 }: AiSettingsPageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
   const [load, setLoad] = useState<AiLoad>({ kind: "loading" });
   const [refused, setRefused] = useState(false);
   const [setup, setSetup] = useState(false);
+  /** Kept until Hum has said what is off here, or the person moves first. */
+  const [landing, setLanding] = useState(opened);
+  const kept = restore?.off?.ai ?? null;
   const [feature, setFeature] = useState<AiFeature | null>(null);
   const [pending, setPending] = useState<AiFeature | "site" | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -146,6 +160,7 @@ export function AiSettingsPage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<string>(null);
   const requestNumber = useRef(0);
+  const featureSaves = useRef(0);
   const live = useRef(true);
   useLayoutEffect(() => {
     if (drawerOpen) drawerRef.current?.querySelector("button")?.focus();
@@ -177,13 +192,23 @@ export function AiSettingsPage({
 
   const fetchView = useCallback(() => {
     const request = ++requestNumber.current;
+    const saves = featureSaves.current;
     api.settings(site.id).then((result) => {
       if (!live.current || request !== requestNumber.current) return;
+      const overtaken = saves !== featureSaves.current;
       if (result.ok) {
-        if (result.value.site_id === site.id)
-          setLoad({ kind: "loaded", view: result.value });
+        const read = result.value;
+        if (read.site_id === site.id)
+          setLoad((was) => ({
+            kind: "loaded",
+            view:
+              overtaken && was.kind === "loaded"
+                ? afterOvertakenRead(was.view, read)
+                : read,
+          }));
         return;
       }
+      if (overtaken) return;
       onFailure(result.error);
       setLoad((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
     });
@@ -203,6 +228,15 @@ export function AiSettingsPage({
   });
 
   const view = load.kind === "loaded" && !refused ? load.view : null;
+  if (landing && (setup || feature || pending || recordings.dirty))
+    setLanding(false);
+  else if (landing && view && !restore?.checking) {
+    setLanding(false);
+    if (awaitsSetup(view) || leftToSetUp(view, kept)) {
+      returnTo.current = `${overviewId}-provider`;
+      setSetup(true);
+    }
+  }
   const accept = useCallback(
     (next: AiSettingsView) => {
       if (live.current && next.site_id === site.id) {
@@ -212,6 +246,12 @@ export function AiSettingsPage({
     },
     [site.id],
   );
+
+  /** Hum settles what a restore left once a setup passes its check, not when AI goes off. */
+  const acceptSetup = (next: AiSettingsView) => {
+    accept(next);
+    if (next.mode !== "off") restore?.settled("ai");
+  };
 
   const closeDetail = () => {
     setSetup(false);
@@ -236,7 +276,14 @@ export function AiSettingsPage({
       handleFailure(result.error);
       return false;
     }
-    accept(afterFeatureSave(view, result.value));
+    const saved = result.value;
+    if (saved.site_id === site.id) {
+      featureSaves.current++;
+      setLoad((was) => ({
+        kind: "loaded",
+        view: afterFeatureSave(was.kind === "loaded" ? was.view : null, saved),
+      }));
+    }
     notify(aiCopy.featureSaved(label, on), true);
     return true;
   };
@@ -257,7 +304,7 @@ export function AiSettingsPage({
       handleFailure(result.error);
       return;
     }
-    accept(result.value);
+    acceptSetup(result.value);
     notify(aiCopy.siteChanged(on), true);
     if (on) fetchView();
   };
@@ -303,7 +350,6 @@ export function AiSettingsPage({
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
-      onFullExport={navigate(nav.onFullExport)}
       onPriority={navigate(nav.onPriority)}
       onHoldReasons={navigate(nav.onHoldReasons)}
       onCloseOut={navigate(nav.onCloseOut)}
@@ -446,7 +492,8 @@ export function AiSettingsPage({
             online={online}
             notify={notify}
             clearNotice={clearNotice}
-            onSaved={accept}
+            kept={kept}
+            onSaved={acceptSetup}
             onReload={fetchView}
             onFailure={onFailure}
             onBack={closeDetail}
@@ -592,8 +639,10 @@ function Overview({
   const summary = view ? aiSummary(view) : null;
   const current = view?.status.kind;
   const disabled = !online || pending !== null;
-  const title =
-    current === "unavailable"
+  const waits = view !== null && awaitsSetup(view);
+  const title = waits
+    ? aiCopy.setUpAgainTitle
+    : current === "unavailable"
       ? aiCopy.unavailableTitle
       : current === "off"
         ? aiCopy.offTitle
@@ -667,7 +716,7 @@ function Overview({
             <Icon id="chevron-right" size={14} />
           </button>
         ) : null}
-        {current === "unavailable" ? (
+        {current === "unavailable" && !waits ? (
           <div className="ai-row">
             <TryAgain disabled={disabled} onClick={onRetry} />
           </div>
@@ -849,6 +898,7 @@ function ProviderSetup({
   online,
   notify,
   clearNotice,
+  kept,
   onSaved,
   onReload,
   onFailure,
@@ -863,13 +913,25 @@ function ProviderSetup({
   online: boolean;
   notify: (message: string, done?: boolean) => void;
   clearNotice: () => void;
+  /** How AI was set up before a restore took its key or token away. */
+  kept: KeptAi | null;
   onSaved: (view: AiSettingsView) => void;
   onReload: () => void;
   onFailure: (failure: AiFailure) => string;
   onBack: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
-  const [state, dispatch] = useReducer(aiSetupReducer, view, initialAiSetup);
+  const [state, dispatch] = useReducer(aiSetupReducer, null, () =>
+    initialAiSetup(view, kept),
+  );
+  const shownKept = useRef(kept);
+  const lateKept = useRef(false);
+  useLayoutEffect(() => {
+    if (shownKept.current === kept) return;
+    shownKept.current = kept;
+    lateKept.current = true;
+    dispatch({ type: "kept", view, kept });
+  }, [kept, view]);
   const dirty = aiSetupDirty(view, state);
   useEffect(() => {
     onDirty(dirty);
@@ -889,6 +951,10 @@ function ProviderSetup({
 
   useLayoutEffect(() => {
     if (state.open) {
+      // One that a late answer opened takes no focus from a control in use.
+      const late = lateKept.current;
+      lateKept.current = false;
+      if (late && document.activeElement !== document.body) return;
       firstField.current?.focus();
     } else if (restoreFocus.current) {
       setUpRefs.current.get(restoreFocus.current)?.focus();

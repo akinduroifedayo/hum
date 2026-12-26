@@ -27,6 +27,7 @@ import {
 import type { AgentSwitch } from "./agent-grants-model.ts";
 import type { AgentFailure, AgentResult } from "./agents-api.ts";
 import { agentsCopy } from "./agents-copy.ts";
+import { agentOff, type RestoreMarks } from "./off-since-restore-model.ts";
 import { peopleCopy, personProblemMessage } from "./people-copy.ts";
 import {
   type AddEvent,
@@ -45,7 +46,9 @@ export type PeopleKind = "people" | "agents";
 /** The agents a People filter keeps: the name or who it acts for, and its roles here. */
 export function filterAgents(
   agents: readonly AgentRow[],
-  filter: Pick<PeopleFilter, "query" | "role">,
+  filter: Pick<PeopleFilter, "query" | "role"> &
+    Partial<Pick<PeopleFilter, "access">>,
+  marks: RestoreMarks | null = null,
 ): AgentRow[] {
   const wanted = filter.query.trim().toLowerCase();
   return agents.filter(
@@ -55,7 +58,8 @@ export function filterAgents(
         (a.acts_for?.name.toLowerCase().includes(wanted) ?? false)) &&
       (filter.role === "all" ||
         (filter.role !== "guest" &&
-          (a.roles.includes(filter.role) || a.company_role === filter.role))),
+          (a.roles.includes(filter.role) || a.company_role === filter.role))) &&
+      (filter.access !== "agent_off" || agentOff(marks, a.id)),
   );
 }
 

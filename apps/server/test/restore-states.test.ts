@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import pg from "pg";
 import { EXPORT_RECORDS } from "../src/full-export-records.ts";
+import { replacements } from "../src/restore-content.ts";
 import { settle } from "../src/restore-finish.ts";
+import { documentedChanges } from "./restore-changes.ts";
 import { restoreDatabase } from "./restore-db.ts";
 
 // Isolate the UPDATE predicates with one row per state. Use the actual column
@@ -39,7 +41,7 @@ test("settlement only changes pending work and active credentials", async (t) =>
       ["drafting"],
       ["ready", "failed", "dismissed", "confirmed"],
     ],
-    agent: ["read_only_at", [null], [past]],
+    agent: ["read_only_at", [], [null, past]],
     agent_key: ["revoked_at", [null], [past]],
     hum_event: ["dispatched_at", [null], [past]],
     mail_delivery: [
@@ -77,6 +79,17 @@ test("settlement only changes pending work and active credentials", async (t) =>
  INSERT INTO agent_proposal(status,expect_change) SELECT unnest(ARRAY['waiting','closed','confirmed','rejected']),false;
  UPDATE sync_conflict SET status='resolved',undo_until='2020-01-01';
  INSERT INTO sync_conflict(status,route,undo_until,expect_change) VALUES ('resolved','review_queue','2100-01-01',true),('resolved','review_queue',NULL,false),('open','review_queue',NULL,false);
+ INSERT INTO agent(id,read_only_at,expect_change) VALUES
+   ('00000000-0000-4000-8000-000000000001',NULL,true),
+   ('00000000-0000-4000-8000-000000000002','2020-01-01',false),
+   ('00000000-0000-4000-8000-000000000003',NULL,false),
+   ('00000000-0000-4000-8000-000000000004',NULL,false);
+ INSERT INTO agent_key(agent_id,revoked_at,deleted_at,expect_change) VALUES
+   ('00000000-0000-4000-8000-000000000001','2020-01-01',NULL,false),
+   ('00000000-0000-4000-8000-000000000001',NULL,NULL,true),
+   ('00000000-0000-4000-8000-000000000002',NULL,NULL,true),
+   ('00000000-0000-4000-8000-000000000003','2020-01-01',NULL,false),
+   ('00000000-0000-4000-8000-000000000004',NULL,'2020-01-01',true);
  CREATE TEMP TABLE sign_in_failure AS SELECT * FROM public.sign_in_failure WITH NO DATA;
  UPDATE login SET organisation_id=gen_random_uuid(),email='paused@example.test' WHERE expect_change;
  INSERT INTO sign_in_failure(organisation_id,email,reason,created_at) SELECT organisation_id,email,'wrong_details',now() FROM login,generate_series(1,10) WHERE expect_change;
@@ -93,7 +106,40 @@ test("settlement only changes pending work and active credentials", async (t) =>
     await c.query(
       `UPDATE ${pg.escapeIdentifier(name)} x SET original=to_jsonb(x)-'original'`,
     );
+  const sent = t.mock.method(c, "query");
   await settle(c, admin, "invented");
+  const set = sent.mock.calls.flatMap(({ arguments: [text] }) =>
+    [
+      ...String(text).matchAll(
+        /UPDATE (\w+)(?: \w+)? SET ([^;]*?)(?:\sWHERE\s|;)/g,
+      ),
+    ].flatMap(([, table, columns]) =>
+      [...`,${columns}`.matchAll(/,\s*(\w+)\s*=/g)].map(
+        ([, column]) => `${table}.${column}`,
+      ),
+    ),
+  );
+  sent.mock.restore();
+  const documented = (step: string) =>
+    documentedChanges()[step]?.filter(
+      (name) => !/^(pm_interval_look|restore_off)/.test(name),
+    );
+  assert.deepEqual(documented("Settled"), [...new Set(set)].sort());
+  assert.deepEqual(
+    documented("Loaded"),
+    [
+      ...new Set(
+        [
+          ...Object.entries(replacements),
+          ...Object.entries(EXPORT_RECORDS).map(
+            ([table, rule]) => [table, rule.withheld ?? {}] as const,
+          ),
+        ].flatMap(([table, columns]) =>
+          Object.keys(columns).map((column) => `${table}.${column}`),
+        ),
+      ),
+    ].sort(),
+  );
   assert.equal(
     (
       await c.query(
@@ -147,7 +193,7 @@ test("settlement only changes pending work and active credentials", async (t) =>
 // or decide how to disable credentials, automation and outbound activity.
 test("every exported kind has a restore decision", () => {
   const settled = `agent agent_key agent_proposal audit_export closeout_draft hum_event login mail_delivery
- pm_interval_look report_export report_run report_schedule request site_ai_setting site_mail_setting sync_conflict time_sheet_export`;
+ pm_interval_look report_export report_run report_schedule request restore_off site_ai_setting site_mail_setting sync_conflict time_sheet_export`;
   const history = `agent_grant approval_rule asset asset_downtime asset_event asset_part asset_type asset_type_part
 audit_entry backlog_insight_dismissal backlog_view chart_insight_dismissal
 checklist_result checklist_signoff checklist_step checklist_template checkpoint_result

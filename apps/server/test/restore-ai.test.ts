@@ -28,6 +28,8 @@ import {
 } from "./restore-fixture.ts";
 import { assertQuiet, seedQuiet } from "./restore-quiet.ts";
 
+/** The one local server that never had a token. */
+const NO_TOKEN = ["local", "local", "local"] as const;
 const cases = [
   ["on", null, null],
   ["on", "own_key", "on"],
@@ -40,6 +42,7 @@ const cases = [
   ["own_key", "own_key", null],
   ["own_agent", "own_agent", "on"],
   ["local", "local", null],
+  NO_TOKEN,
 ] as const;
 const secrets = [
   "synthetic-key-Q7界X",
@@ -60,7 +63,8 @@ for (const pending of ["on", "local"])
       await withActor(pool, admin, async (tx) => {
         const org = (await pool.query("SELECT id FROM organisation")).rows[0]
           .id;
-        for (const [mode, slot, resume] of cases) {
+        for (const entry of cases) {
+          const [mode, slot, resume] = entry;
           const id = randomUUID();
           sites.push(id);
           await createRecord(tx, "site", {
@@ -72,7 +76,10 @@ for (const pending of ["on", "local"])
             currency: "USD",
           });
           for (const deleted of [true, false]) {
-            const secret = slot ? secrets[slot === "local" ? 1 : 0] : null;
+            const secret =
+              slot && entry !== NO_TOKEN
+                ? secrets[slot === "local" ? 1 : 0]
+                : null;
             const row = {
               site_id: id,
               mode,
@@ -80,7 +87,7 @@ for (const pending of ["on", "local"])
               slot_mode: slot,
               profile_id: slot ? "mill" : null,
               profile_label: slot ? "Mill" : null,
-              secret_replaced_at: slot ? new Date("2025-01-01") : null,
+              secret_replaced_at: secret ? new Date("2025-01-01") : null,
             };
             const values = {
               ...row,
@@ -243,7 +250,9 @@ async function routes(pool: Pool, admin: string, sites: string[]) {
     return site;
   };
   const model = id("local", "local"),
-    on = id("on", "own_key");
+    on = id("on", "own_key"),
+    open = sites[cases.indexOf(NO_TOKEN)];
+  assert.ok(open);
   for (const config of [cloud, local]) {
     const gateway = createAiGateway({ pool, config, fetch: fake });
     await assertQuiet(pool, gateway);
@@ -254,7 +263,9 @@ async function routes(pool: Pool, admin: string, sites: string[]) {
     ).rows[0].id;
     assert.equal(await gateway.ready(bare, "report_drafts"), config === cloud);
     assert.deepEqual(calls, []);
-    assert.equal(await gateway.ready(model, "report_drafts"), config === local);
+    // It had a token, which no package holds: Hum may not ask it without one.
+    assert.equal(await gateway.ready(model, "report_drafts"), false);
+    assert.equal(await gateway.ready(open, "report_drafts"), config === local);
     assert.equal(await gateway.ready(on, "report_drafts"), config === cloud);
     const service = createReportDraftAsks({ pool, gateway });
     for (const mode of ["own_agent", "own_key"]) {
@@ -263,9 +274,10 @@ async function routes(pool: Pool, admin: string, sites: string[]) {
         reason: "ai_off",
       });
     }
-    await service.ask(admin, config === cloud ? model : on, ask);
+    await service.ask(admin, model, ask);
+    await service.ask(admin, config === cloud ? open : on, ask);
     assert.deepEqual(calls, []);
-    await service.ask(admin, config === cloud ? on : model, ask);
+    await service.ask(admin, config === cloud ? on : open, ask);
     assert.deepEqual(calls, [
       config === cloud
         ? "https://managed.example.test/run"

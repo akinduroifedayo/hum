@@ -2,6 +2,7 @@ import {
   type AiFeatureRow,
   type AiSettingsView,
   afterFeatureSave,
+  afterOvertakenRead,
   aiAcceptanceRows,
   aiFeatureRows,
   aiOverviewCopy,
@@ -55,6 +56,7 @@ import { aiAcceptanceApi, aiApi } from "./api.ts";
 import { aiCopy } from "./copy.ts";
 import {
   type AiLoad,
+  aiBanner,
   aiScreenStatus,
   answerEffect,
   lostOf,
@@ -136,8 +138,10 @@ export function AiSettingsScreen({
       live.current = false;
     };
   }, []);
-  // A read answers only when no save landed after it was sent.
+  // A read counts until a later read or a provider change. Past a feature save
+  // it still says whether the provider answered.
   const seq = useRef(0);
+  const featureSaves = useRef(0);
   const recordingSeq = useRef(0);
   const recordingBaseline = useRef<SiteMediaSettings | null>(null);
 
@@ -149,18 +153,28 @@ export function AiSettingsScreen({
 
   const fetchView = useCallback(() => {
     const n = ++seq.current;
+    const saves = featureSaves.current;
     api.settings(site.id).then((answer) => {
       if (!live.current || n !== seq.current) return;
+      const overtaken = saves !== featureSaves.current;
       if (answer.kind === "ok") {
         setReach("answered");
-        if (answer.value.site_id === site.id)
+        const read = answer.value;
+        if (read.site_id === site.id)
           setLoad((was) =>
             was.kind === "refused"
               ? was
-              : { kind: "loaded", view: answer.value },
+              : {
+                  kind: "loaded",
+                  view:
+                    overtaken && was.kind === "loaded"
+                      ? afterOvertakenRead(was.view, read)
+                      : read,
+                },
           );
         return;
       }
+      if (overtaken) return;
       const gone = lostOf(answer);
       if (gone) return lost.current(gone);
       const effect = answerEffect(answer);
@@ -262,7 +276,6 @@ export function AiSettingsScreen({
     }
   };
   const accept = (next: (was: AiSettingsView | null) => AiSettingsView) => {
-    seq.current++;
     setReach("answered");
     setLoad((was) =>
       was.kind === "refused"
@@ -282,6 +295,7 @@ export function AiSettingsScreen({
     if (!live.current) return;
     setPending(null);
     if (answer.kind !== "ok") return failed(answer, "top");
+    featureSaves.current++;
     accept((was) => afterFeatureSave(was, answer.value));
     say(aiCopy.featureSaved(row.label, on), "top");
   };
@@ -295,6 +309,7 @@ export function AiSettingsScreen({
     if (!live.current) return;
     setPending(null);
     if (answer.kind !== "ok") return failed(answer, "top");
+    seq.current++;
     accept(() => answer.value);
     say(aiCopy.siteChanged(on), "top");
     if (on) fetchView();
@@ -346,12 +361,7 @@ export function AiSettingsScreen({
   const retryOffline = view
     ? undefined
     : { label: aiCopy.tryAgain, onPress: retry };
-  const bannerTitle =
-    view?.status.kind === "unavailable"
-      ? aiCopy.unavailableTitle
-      : view?.status.kind === "off"
-        ? aiCopy.offTitle
-        : aiCopy.onTitle;
+  const banner = view ? aiBanner(view) : null;
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
@@ -424,15 +434,15 @@ export function AiSettingsScreen({
               {load.kind === "loading" && connected ? (
                 <SkeletonBars shape="settings" label={aiCopy.loading} />
               ) : null}
-              {view && summary ? (
+              {view && summary && banner ? (
                 <>
                   <Banner
-                    icon={view.status.kind === "unavailable" ? "alert" : "info"}
-                    lead={bannerTitle}
+                    icon={banner.icon}
+                    lead={banner.title}
                     body={summary.note ?? aiOverviewCopy.manualWork}
                     inset={ios}
                     action={
-                      view.status.kind === "unavailable" && status.editable
+                      banner.retry && status.editable
                         ? { label: aiCopy.tryAgain, onPress: fetchView }
                         : undefined
                     }

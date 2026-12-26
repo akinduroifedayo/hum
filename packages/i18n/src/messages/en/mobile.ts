@@ -2768,6 +2768,7 @@ export const mobile = {
   "mobile.ai.onTitle": "AI is on",
   "mobile.ai.offTitle": "AI is off for this site",
   "mobile.ai.unavailableTitle": "AI provider couldn’t be reached",
+  "mobile.ai.setUpAgainTitle": "AI provider must be set up again",
   "mobile.ai.tryAgain": "Try again",
   "mobile.ai.providerGroup": "Provider",
   "mobile.ai.atSite": "AI at this site",

@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 829 user triggers on 156 public tables through migration 0195. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
+This list covers all 829 user triggers on 156 public tables through migration 0211. It uses the names from PostgreSQL, grouped by table. The five exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look` and `restore_off`.
 
 ## Safety boundary
 
@@ -30,11 +30,15 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0176 changes only how `hum_location_tree` and `hum_asset_code` find the next code. Keep the original codes and rebuild both lookup indexes. 0185 makes `hum_record_event`, `hum_work_order_time_rules` and `hum_request_rules` distinguish a new write from a restored one with the same transaction ID. Do not emit events, replay timer decisions or approve requests again. After handoff `hum_sync_era(seq)` groups rows by the greatest boundary strictly below their sequence.
 
+## After a restore (0200)
+
+There are no new triggers. The loader fills `restore_off` as the owner. The app can read it and settle an open row, and row security stops anything else. `hum_close_restored_list` runs with a fixed search path and only sets `closed_at` on the receipt it is given the ID of.
+
 ## By table
 
 | Table | Trigger names or common rules | Replay decision |
 | --- | --- | --- |
-| `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes the agent read-only. |
+| `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes an agent with a live key read-only. |
 | `agent_grant` | Record, `hum_a_agent_grant_rules` | One organisation and the agent and site foreign keys bind scope. The original grantor is historical. Keys are revoked and writes disabled. |
 | `agent_key` | Record, `hum_a_agent_key_rules` | The agent and organisation must match. Old revocations must survive, so the start-active rule cannot run. All keys are unusable. |
 | `agent_proposal` | Record, `hum_a_agent_proposal_rules`, `hum_agent_proposal_comment` | Key, agent, work-order site, meter and comment must agree. Past choices need no new author or initial state, and keep `confirm_reached_at`. Pending choices reopen for human review with no decision or confirm time. |

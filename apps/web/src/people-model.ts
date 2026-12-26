@@ -30,6 +30,12 @@ import {
   toggleSiteRole,
 } from "@hum/session";
 import { firstName } from "./device.ts";
+import {
+  isRestoreFilter,
+  personOff,
+  type RestoreFilter,
+  type RestoreMarks,
+} from "./off-since-restore-model.ts";
 import type { PeopleFailure, PeopleResult } from "./people-api.ts";
 import { peopleCopy } from "./people-copy.ts";
 
@@ -42,7 +48,8 @@ export interface PeopleFilter {
   query: string;
   /** `guest`: contractor guests (#152), who hold no role. */
   role: Role | "guest" | "all";
-  access: PersonAccess | "all";
+  /** A `RestoreFilter` keeps what a restore left off (#1487). */
+  access: PersonAccess | RestoreFilter | "all";
 }
 
 export const NO_FILTER: PeopleFilter = {
@@ -59,7 +66,9 @@ export function filtersSet(filter: PeopleFilter): boolean {
 export function filterPeople(
   people: readonly PersonRow[],
   filter: PeopleFilter,
+  marks: RestoreMarks | null = null,
 ): PersonRow[] {
+  const { access } = filter;
   const wanted = filter.query.trim().toLowerCase();
   return people.filter(
     (p) =>
@@ -70,7 +79,13 @@ export function filterPeople(
         (filter.role === "guest"
           ? p.login === "guest"
           : p.roles.includes(filter.role) || p.company_role === filter.role)) &&
-      (filter.access === "all" || p.access === filter.access),
+      (access === "all" ||
+        (isRestoreFilter(access)
+          ? personOff(marks, p) ===
+            (access === "no_password" ? "password" : "link")
+          : p.access === access &&
+            // They were never invited again: only their password is gone.
+            personOff(marks, p) !== "password")),
   );
 }
 

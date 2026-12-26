@@ -280,6 +280,8 @@ it("offers no start, and says nothing failed, while Hum's answer isn't known", (
           reload() {},
           begin: async () => false,
         },
+        restored: { list: null, known: true, failed: false },
+        openRestored: {},
         organisation: "Northfield Foods",
         siteName: "Dallas Plant 02",
         timeZone: "Europe/Berlin",
