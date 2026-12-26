@@ -335,11 +335,12 @@ interface PersonUndo {
 }
 
 /** Inspect only identities created here. An exact match never transfers ownership.
- * The caller removes same-batch work first. A surviving link blocks removal. */
+ * Only preview can discount assignments. Time, costs and close-outs stay. */
 async function inspectPeople(
   tx: ActorTx,
   site: string,
   batchId: string,
+  removingWorkOrders: readonly string[] = [],
 ): Promise<PersonUndo> {
   const { rows } = await tx.client.query<{
     id: string;
@@ -358,13 +359,19 @@ async function inspectPeople(
         OR EXISTS(SELECT 1 FROM work_order_time_cost WHERE person_id=i.id)
         OR EXISTS(SELECT 1 FROM work_order_time WHERE person_id=i.id AND deleted_at IS NULL)
         OR EXISTS(SELECT 1 FROM work_order_closeout WHERE (confirmed_for=i.id OR confirmed_by=i.id::text) AND deleted_at IS NULL)
-        OR EXISTS(SELECT 1 FROM work_order WHERE (lead_id=i.id OR assignee_ids ? i.id::text) AND deleted_at IS NULL)
+        OR EXISTS(SELECT 1 FROM work_order w
+          WHERE (w.lead_id=i.id OR w.assignee_ids ? i.id::text) AND w.deleted_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM audit_entry e
+              WHERE w.site_id=$1 AND w.id=ANY($3::uuid[])
+                AND e.table_name='work_order' AND e.record_id=w.id AND e.action='create'
+                AND e.source='import' AND e.source_id=$2 AND e.site_id=$1))
         OR EXISTS(SELECT 1 FROM site_crew WHERE (member_ids ? i.id::text OR lead_ids ? i.id::text) AND deleted_at IS NULL)
        ) AS linked
      FROM import_person i JOIN person p ON p.id=i.id AND p.organisation_id=i.organisation_id
      WHERE i.site_id=$1 AND i.batch_id=$2 AND i.deleted_at IS NULL AND p.deleted_at IS NULL
      ORDER BY i.id`,
-    [site, batchId],
+    [site, batchId, removingWorkOrders],
   );
   const plan: PersonUndo = { site, batchId, remove: [], keep: [], blocked: [] };
   for (const { id, name, version, person_version, invited, linked } of rows) {
@@ -379,9 +386,10 @@ export async function planPeopleUndo(
   tx: ActorTx,
   site: string,
   batchId: string,
+  removingWorkOrders: readonly string[] = [],
 ) {
   await lockBatch(tx, site, batchId);
-  return inspectPeople(tx, site, batchId);
+  return inspectPeople(tx, site, batchId, removingWorkOrders);
 }
 
 export async function writePeopleUndo(

@@ -6,6 +6,7 @@ import {
   createRecord,
   readAuditTrail,
   removeRecord,
+  updateRecord,
   withActor,
 } from "@hum/db";
 import {
@@ -279,6 +280,92 @@ describe("People in an import transaction (#1483)", () => {
       assert.equal((await readAuditTrail(h.pool, table, outside.id)).length, 1);
     }
   });
+  async function linkedOrder(tx: ActorTx, at: string, person: string) {
+    const location = await createRecord(tx, "location", {
+      site_id: at,
+      name: "Pump room",
+    });
+    return createRecord(tx, "work_order", {
+      site_id: at,
+      location_id: location.id,
+      title: "Check outlet valve",
+      work_type: "corrective",
+      status: "approved",
+      urgency: "normal",
+      priority: 3,
+      target_from: "2026-12-01T00:00:00Z",
+      finish_by: "2026-12-31T00:00:00Z",
+      lead_id: person,
+    });
+  }
+
+  // Exercise a surviving historical assignment without disabling assignment checks.
+  async function historicalOrder(tx: ActorTx, at: string, person: string) {
+    const member = await createRecord(tx, "site_member", {
+      site_id: at,
+      person_id: person,
+      roles: ["Technician"],
+    });
+    const order = await linkedOrder(tx, at, person);
+    await removeRecord(tx, "site_member", member.id);
+    return order.id;
+  }
+
+  it("previews a same-batch work link but rechecks it before removing the person", async () => {
+    const batchId = randomUUID();
+    const { id, work } = await run(async (tx) => {
+      await batch(tx, batchId);
+      const [person] = await storeReviewedPeople(
+        tx,
+        site,
+        batchId,
+        previewPeople([mention("Hazel", 2)], []).map((match) => ({ match })),
+      );
+      assert.ok(person);
+      return {
+        id: person.id,
+        work: await historicalOrder(tx, site, person.id),
+      };
+    });
+    const plan = (orders: string[]) =>
+      run((tx) => planPeopleUndo(tx, site, batchId, orders));
+    assert.deepEqual((await plan([])).blocked, [{ id, name: "Hazel" }]);
+    await assert.rejects(
+      run((tx) => removeRecord(tx, "work_order", work)),
+      /work_order_kept/,
+    );
+    const preview = await plan([work]);
+    assert.deepEqual(
+      preview.remove.map((p) => p.id),
+      [id],
+    );
+    await assert.rejects(
+      run((tx) => writePeopleUndo(tx, site, batchId, preview)),
+      /preview_changed/,
+    );
+    const unrelated = await run((tx) => historicalOrder(tx, other, id));
+    assert.deepEqual((await plan([work, unrelated])).blocked, [
+      { id, name: "Hazel" },
+    ]);
+    await run(async (tx) => {
+      await updateRecord(tx, "work_order", unrelated, { lead_id: null });
+      await updateRecord(tx, "work_order", work, { lead_id: null });
+      await writePeopleUndo(tx, site, batchId, preview);
+    });
+    assert.deepEqual((await plan([])).remove, []);
+  });
+
+  it("never discounts an unrelated order at the same site even when its ID is supplied", async () => {
+    const { id, batchId } = await save("Heather");
+    await assert.rejects(
+      run((tx) => linkedOrder(tx, site, id)),
+      /work_order_person_invalid/,
+    );
+    const work = await run((tx) => historicalOrder(tx, site, id));
+    const plan = await run((tx) => planPeopleUndo(tx, site, batchId, [work]));
+    assert.deepEqual(plan.blocked, [{ id, name: "Heather" }]);
+  });
+
   it("serializes opposite file orders across sites without revealing the other site's holder", async () => {
     const people = ["Myrtle", "Birch"].map((name) => ({
       name,
