@@ -9,6 +9,7 @@ import {
   type ImportField,
   type ImportReport,
   type ImportUndo,
+  parseApprovalRules,
   parseAssetActivity,
   parseAssetsView,
   parseAssetWorkView,
@@ -553,6 +554,16 @@ describe("undoing an import (#1478)", () => {
         (asset_id) => ({ asset_id, name: "Hours", unit: "h", kind: "counter" }),
       ],
       ["asset_part", (asset_id) => ({ asset_id, part_id })],
+      [
+        "approval_rule",
+        (asset_id) => ({
+          asset_id,
+          name: "Coil press jobs",
+          position: 1,
+          approver_role: "Manager",
+          backup_person_id: h.admin,
+        }),
+      ],
     ];
     const yard = await make("location", { name: "Yard" });
     for (const [kind, values] of cases) {
@@ -1086,6 +1097,61 @@ describe("undoing an import (#1478)", () => {
       await removeRecord(tx, "location", id);
     });
     assert.equal(await writing, "work_order_location_missing");
+  });
+
+  it("an approval rule for an imported place stops it until the rule goes, and can't name a hidden or removed one", async () => {
+    const halls = await run("location", HALLS);
+    const bay = idOf(halls, "L2");
+    const pumps = await run("asset", PUMPS);
+    await retire(idOf(pumps, "A2"));
+    await undo(pumps);
+    const rules = `/api/sites/${site}/approval-rules`;
+    const rule = (place: Values) => ({
+      name: "Bay jobs",
+      work_type: null,
+      cost_over: null,
+      location_id: null,
+      asset_id: null,
+      approver_person_id: null,
+      approver_role: "Manager",
+      backup_person_id: h.admin,
+      forbid_own_request: false,
+      ...place,
+    });
+    const refused = { error: "invalid", field: "place" };
+    const press = idOf(pumps, "A1");
+    const hidden = await call(ada, "POST", rules, rule({ asset_id: press }));
+    assert.deepEqual(hidden.body, refused);
+    const seen = parseApprovalRules((await call(ada, "GET", rules)).body);
+    assert.ok(seen.choices?.places.some((p) => p.id === bay));
+    assert.ok(!seen.choices?.places.some((p) => p.id === press));
+
+    const annex = await run("location", "ID,Name\nL9,Annex\n");
+    const id = idOf(annex, "L9");
+    const made = await call(ada, "POST", rules, rule({ location_id: id }));
+    const [saved] = parseApprovalRules(made.body).rules;
+    assert.ok(saved);
+    const blocked = await look(annex);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.map((d) => [d.kind, d.records]),
+      [["approval_rule", [{ id: saved.id, code: null, name: "Bay jobs" }]]],
+    );
+    const removed = await call(ada, "DELETE", `${rules}/${saved.id}`);
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    assert.equal((await look(annex)).state, "ready");
+
+    // The undo holds the location first: the rule waits, then is refused.
+    let adding: ReturnType<typeof call> | undefined;
+    await withActor(h.pool, h.admin, async (tx) => {
+      await tx.client.query("SELECT 1 FROM location WHERE id = $1 FOR UPDATE", [
+        id,
+      ]);
+      adding = call(ada, "POST", rules, rule({ location_id: id }));
+      await waiting();
+      await removeRecord(tx, "location", id);
+    });
+    assert.deepEqual((await adding)?.body, refused);
   });
 
   it("a move that races the undo never lands in a removed location", async () => {

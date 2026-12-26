@@ -261,7 +261,11 @@ test "$tables" = 0
 restore exec -T postgres sh -ec \
   'exec pg_restore --exit-on-error -U postgres -d "$HUM_DB_NAME"' < "$archive"
 
-# Give the restored copy a new sync identity before any client connects.
+# Bring an older archive up to this version first: the next step needs it.
+restore run --rm --pull never migrate
+
+# Give the restored copy a new sync identity before Hum starts. Phones then
+# download it once and don't download the same records again on every sync.
 restore exec -T postgres sh -ec \
   'exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME"' <<'SQL'
 DO $body$
@@ -273,7 +277,6 @@ BEGIN
 END;
 $body$;
 SQL
-restore run --rm --pull never migrate
 restore up -d --wait --no-build --pull never
 ```
 
@@ -433,7 +436,7 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Purchasing: `get_purchase_approval_settings`, `list_purchase_requests`, `get_purchase_request`, `list_receivable_orders`, `get_purchase_order`, `get_allocated_order`, `get_held_amendment`, `get_allocated_held_amendment`.
 - Vendors and transfers: `list_vendors`, `get_vendor`, `list_part_vendors`, `list_part_transfers`, `get_part_transfer`, `list_opening_balances`.
 - Audit and exports: `list_audit_entries`, `list_audit_exports`, `list_time_sheet_exports`.
-- Site settings and delivery: `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
+- Site settings and delivery: `list_approval_rules`, `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
 - Writes: `propose_work_order`, `propose_work_order_changes`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes` and `propose_triage` (approve, merge or reject a Sent request).
 
 The purchase request list includes orders and combined orders. Meter details include readings. Report numbers cover the charts and combined records of the published version shared with the site or role. A chart or combined record Hum can't work out has an `error` instead of `figures`, and the others still answer. A report shared with one person or a crew isn't open to a key.
