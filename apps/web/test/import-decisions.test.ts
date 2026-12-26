@@ -1469,3 +1469,26 @@ describe("keys on a column's head and in a question", () => {
     assert.equal(confirmsByKey(key("e"), false), false);
   });
 });
+
+describe("with the import's own layout", () => {
+  afterEach(unmountAll);
+
+  it("each question stands beside the column it is about", async () => {
+    const page = open([NINE]);
+    const beside = () => one(page.tree(), "QuestionPlace").props.subjects;
+    page.kind("asset");
+    page.press("Decide the first one");
+    assert.deepEqual(beside(), ["source"]);
+    one(page.tree(), "IdentifyQuestion").props.onClose();
+    page.choose("Colour", "split");
+    assert.deepEqual(beside(), ["8"], "before its first answer");
+    one(page.tree(), "KindValuesQuestion").props.onConfirm({
+      column: 8,
+      choices: [{ value: "red", kind: "asset" }],
+    });
+    page.press("Edit kinds");
+    assert.deepEqual(beside(), ["8"]);
+    page.choose("Note", "split");
+    assert.deepEqual(beside(), ["7"], "over the answer of another column");
+  });
+});

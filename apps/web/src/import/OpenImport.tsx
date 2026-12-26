@@ -1473,8 +1473,8 @@ export function OpenImport({
     panel === "place"
       ? ["on-import", String(matching.columns.indexOf("name"))]
       : [
-          panel === "split" && draft.split
-            ? String(draft.split.column)
+          panel === "split" && splitting !== null
+            ? String(splitting)
             : "source",
         ];
   const lines = sheetLines(table, visible, filter);
