@@ -157,6 +157,7 @@ import {
   type WeekLockService,
 } from "./week-lock.ts";
 import {
+  approvalAsksOn,
   approvalAtStart,
   askForApproval,
   endCancelledApproval,
@@ -430,6 +431,7 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
   const [approved] = await withApprovals(db, [toOrder(await readRow(db, id))]);
   return {
     work_order: approved as WorkOrder,
+    approval_asks_on: await approvalAsksOn(db, id),
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
@@ -454,7 +456,7 @@ async function readGuestDetail(
   id: string,
   guestId: string,
 ): Promise<WorkOrderDetail> {
-  const full = await readDetail(db, id);
+  const { approval_asks_on: _, ...full } = await readDetail(db, id);
   const order = {
     ...full.work_order,
     approval: guestApproval(full.work_order.approval),

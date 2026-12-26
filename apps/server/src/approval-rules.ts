@@ -8,6 +8,7 @@ import {
 } from "@hum/db";
 import { t as sessionText } from "@hum/i18n/session";
 import {
+  type ApprovalAsksOn,
   type ApprovalChoices,
   type ApprovalPerson,
   type ApprovalRule,
@@ -285,22 +286,21 @@ async function asRead(
 
 /**
  * The first rule in the site's list that matches this work (rule 3), or null
- * when none does or the site has approval rules off. For an edit, `before` is
- * the work as it was: null too unless a rule matches now that didn't then, so
- * a rule never reaches back to work it already covered (rule 9).
+ * when none does or the site has approval rules off. `edit` is the work as it
+ * was and which edits ask about it, or nothing for new work.
  */
 export async function firstApprovalRule(
   db: Db,
   site: string,
   work: RuledWork,
-  before?: RuledWork,
+  edit?: { before: RuledWork; asks_on: ApprovalAsksOn },
 ): Promise<ApprovalRule | null> {
   const view = await viewOf(db, site, { company: null, site: [] });
   if ("error" in view || !view.on) return null;
   return approvalRuleAsked(
     view.rules,
     await asRead(db, site, work),
-    before && (await asRead(db, site, before)),
+    edit && { ...edit, before: await asRead(db, site, edit.before) },
   );
 }
 

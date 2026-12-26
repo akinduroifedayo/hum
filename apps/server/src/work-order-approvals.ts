@@ -5,6 +5,7 @@ import {
   updateRecord,
 } from "@hum/db";
 import {
+  type ApprovalAsksOn,
   approvalStopsStart,
   type StartApproval,
   type WaitingApproval,
@@ -86,6 +87,29 @@ async function firstStart(tx: ActorTx, order: string): Promise<string | null> {
 }
 
 /**
+ * Which edits ask about this work: only one that crosses a rule once its
+ * approval waits (rule 9) or when an import made it (rule 4), else any that
+ * changes what the rules read, however old the rule is (rule 1). An approval
+ * that ended was never decided. What a decision changes belongs here: decided
+ * work asks on a crossing (#1488), and work rejected before its start asks
+ * nobody until it is submitted again (#1491).
+ */
+export async function approvalAsksOn(
+  db: Db,
+  order: string,
+): Promise<ApprovalAsksOn> {
+  const { rows } = await db.query<{ crossing: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM work_order_approval
+                    WHERE work_order_id = $1 AND state = 'waiting')
+         OR EXISTS (SELECT 1 FROM audit_entry
+                    WHERE table_name = 'work_order' AND record_id = $1
+                      AND action = 'create' AND source = 'import') AS crossing`,
+    [order],
+  );
+  return rows[0]?.crossing === false ? "change" : "crossing";
+}
+
+/**
  * Reads the site's rules after every write that makes a work order or
  * changes what the rules read of one, and asks the approver when one now
  * matches (rules 3, 4 and 9). `before` is the work order as it was, or null
@@ -109,14 +133,17 @@ export async function askForApproval(
   const row = rows[0];
   if (!row) return;
   const work = ruledWorkOf(row);
-  // An import asks nobody, for work it brings or changes (rule 4).
+  // An import asks nobody, for work it brings or changes (rule 4). The rules
+  // needn't be read for an edit that leaves alone what they read.
   if (row.imported || (before && sameWork(before, work))) return;
   await lockApprovals(tx, row.site_id, "work_order");
   const rule = await firstApprovalRule(
     tx.client,
     row.site_id,
     work,
-    before ?? undefined,
+    before
+      ? { before, asks_on: await approvalAsksOn(tx.client, order) }
+      : undefined,
   );
   if (!rule) return;
   const waiting = await waitingOn(tx, order);

@@ -123,16 +123,15 @@ it("matches a cost only strictly over the limit, and None never", async () => {
   assert.equal(await ruleOf(order), "Any spend", "a lower figure still waits");
 });
 
-it("reaches work already here only when an edit crosses a rule", async () => {
+it("reaches work already here at the next edit of what rules read", async () => {
   const order = await make();
   await cost(order, 3000);
   await rule("Big jobs", { cost_over: 2500 });
   assert.equal(await approvalOf(order), null, "a new rule reaches nothing");
   await edit(order, { title: "Replace press seal and gasket" });
+  await cost(order, 3000);
+  assert.equal(await approvalOf(order), null, "nothing it reads changed");
   await cost(order, 4000);
-  assert.equal(await approvalOf(order), null, "it was over the limit already");
-  await cost(order, 2500);
-  await cost(order, 2501);
   assert.equal(await ruleOf(order), "Big jobs");
 
   await rule("Safety work", { work_type: "safety" });

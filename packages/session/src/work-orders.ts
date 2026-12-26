@@ -34,6 +34,8 @@ import {
   workOrderPlanOf,
 } from "./schedule.ts";
 import {
+  type ApprovalAsksOn,
+  approvalAsksOnOf,
   type SaysApproval,
   workOrderApprovalOf,
 } from "./work-order-approval.ts";
@@ -995,6 +997,8 @@ function serviceBookingOf(value: unknown): WorkOrderServiceBooking | null {
 }
 
 export interface WorkOrderDetail {
+  /** For staff. A reader that isn't told goes by a crossing. */
+  approval_asks_on?: ApprovalAsksOn;
   service_bookings?: WorkOrderServiceBooking[];
   assigned_bin_count?: AssignedBinCount;
   work_order: WorkOrder;
@@ -1111,6 +1115,7 @@ export function agentMarksOf(body: Record<string, unknown>): {
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (!isObject(body)) return null;
   const order = workOrderOf(body.work_order);
+  const asksOn = approvalAsksOnOf(body.approval_asks_on);
   const serviceBookings = listOf(body.service_bookings ?? [], serviceBookingOf);
   if (!serviceBookings) return null;
   const events = listOf(body.events, workOrderEventOf);
@@ -1162,6 +1167,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     guestRejections !== null
     ? {
         work_order: order,
+        ...(asksOn && { approval_asks_on: asksOn }),
         ...(serviceBookings.length > 0 && {
           service_bookings: serviceBookings,
         }),

@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ApprovalAsksOn,
   calculatedLabourText,
   draftChanges,
   draftOf,
@@ -127,10 +128,12 @@ export function EstimateSheet({
   currency,
   readSuggestion,
   asker,
+  asksOn,
   started,
   ...shared
 }: Shared & {
   asker: ApprovalAsker;
+  asksOn?: ApprovalAsksOn;
   started: boolean;
   order: WorkOrder;
   /** Can turn false while the sheet is open: someone closed the work order, or the role went. */
@@ -168,8 +171,9 @@ export function EstimateSheet({
   const asks = useApprovalAsk({
     asker,
     order: initial,
+    asksOn,
     started,
-    work: { ...initial, estimated_cost: cost ?? null },
+    work: cost === undefined ? initial : { ...initial, estimated_cost: cost },
     emergency: initial.urgency === "emergency",
   });
   const { hours, headcount, labour_override } = formProblems(form, true);

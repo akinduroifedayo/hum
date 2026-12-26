@@ -156,7 +156,10 @@ function wholeAnswer(answer: Answer): Answer {
 
 /** What a key doesn't read until approvals open to keys (#1488). */
 const NOT_FOR_KEYS: Record<string, (answer: Answer) => void> = {
-  get_work_order: (answer) => delete answer.work_order.approval,
+  get_work_order: (answer) => {
+    delete answer.work_order.approval;
+    delete answer.approval_asks_on;
+  },
   list_work_orders: withoutApprovals,
   list_asset_work_orders: withoutApprovals,
   list_approval_rules: (answer) => delete answer.waiting,

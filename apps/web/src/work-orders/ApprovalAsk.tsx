@@ -1,7 +1,15 @@
-import type { ApprovalRulesView, WorkOrder } from "@hum/session";
+import type {
+  ApprovalAsksOn,
+  ApprovalRulesView,
+  WorkOrder,
+} from "@hum/session";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../shell/Icon.tsx";
-import { approvalAskLine, placesAbove } from "../work-order-approval-model.ts";
+import {
+  type AskedWork,
+  approvalAskLine,
+  placesAbove,
+} from "../work-order-approval-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 
 /** What a form needs to say whom its save will ask. */
@@ -13,15 +21,11 @@ export interface ApprovalAsker {
   places: Parameters<typeof placesAbove>[1];
 }
 
-type Asked = Pick<WorkOrder, "work_type" | "estimated_cost"> & {
-  asset_id: string | null;
-  location_id: string | null;
-};
-
 /** Whom this save will ask to approve the work, or null for nobody (#1460). */
 export function useApprovalAsk({
   asker,
   order,
+  asksOn,
   started,
   work,
   emergency,
@@ -29,8 +33,10 @@ export function useApprovalAsk({
   asker: ApprovalAsker;
   /** The work order as it was before the edit, or null for a new one. */
   order: WorkOrder | null;
+  /** What its detail says of which edits ask. */
+  asksOn?: ApprovalAsksOn;
   started: boolean;
-  work: Asked;
+  work: AskedWork;
   emergency: boolean;
 }): string | null {
   const { siteId, viewerId, readRules, assets, places } = asker;
@@ -45,7 +51,7 @@ export function useApprovalAsk({
     };
   }, [readRules, siteId]);
   const within = useMemo(() => placesAbove(assets, places), [assets, places]);
-  const read = (at: Asked) => ({
+  const read = (at: AskedWork) => ({
     work_type: at.work_type,
     estimated_cost: at.estimated_cost ?? null,
     within: within(at),
@@ -55,6 +61,7 @@ export function useApprovalAsk({
     view,
     work: read(work),
     before: order && read(order),
+    asksOn,
     waitingRule: approval?.state === "waiting" ? approval.rule.id : null,
     raisedBy: order?.created_by ?? viewerId,
     started,

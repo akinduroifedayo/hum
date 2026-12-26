@@ -32,11 +32,12 @@ function asKeysRead(values) {
   return [...values.filter((v) => v !== "approved" || request), "to_plan"];
 }
 
-/** What key-status.ts takes out of every answer to a key: approvals are people's to read until #1488. */
+/** The types and fields key-status.ts takes out of every answer to a key: approvals are people's to read until #1488. */
 const NOT_FOR_KEYS = new Set([
   "ApprovalWaiting",
   "HeldApproval",
   "WaitingApproval",
+  "approval_asks_on",
 ]);
 
 /** @param {ts.TypeChecker} checker @param {string} root */
@@ -216,6 +217,7 @@ export function createSchemas(checker, root) {
       const parts = held.isUnion() ? held.types : [held];
       const missing = ts.TypeFlags.Undefined | ts.TypeFlags.Never;
       if (parts.every((t) => t.flags & missing)) continue;
+      if (NOT_FOR_KEYS.has(property.name)) continue;
       if (parts.some((t) => NOT_FOR_KEYS.has(nameIn(t)))) continue;
       const optional =
         (property.flags & ts.SymbolFlags.Optional) !== 0 ||

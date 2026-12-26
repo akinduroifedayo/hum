@@ -1612,6 +1612,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       // A key doesn't read approvals until they open to keys (#1488).
       for (const row of human.body.work_orders ?? [human.body.work_order])
         delete row?.approval;
+      delete human.body.approval_asks_on;
       // Work orders and PMs name the stored `approved` to_plan for a key (#1453).
       const named = path.includes("/work-orders") || path.includes("/pms");
       assert.deepEqual(

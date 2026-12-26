@@ -142,6 +142,7 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
   },
   "/api/work-orders/:id": (body) => {
     withoutApproval(body.work_order);
+    delete body.approval_asks_on;
     rename(body.work_order, "status");
     each(body.events, (event) => rename(event, "from_status", "to_status"));
     each(body.holds, (hold) => rename(hold, "from_status"));

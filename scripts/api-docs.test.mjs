@@ -85,6 +85,7 @@ describe("the API reference (#1468)", () => {
     assert.ok(schemas.WorkOrder.properties.status);
     assert.ok(!("approval" in schemas.WorkOrder.properties));
     assert.ok(!("waiting" in schemas.ApprovalRulesView.properties));
+    assert.ok(!JSON.stringify(schemas).includes("approval_asks_on"));
     for (const name of Object.keys(schemas))
       assert.doesNotMatch(name, /Approval.*Wait|Wait.*Approval|HeldApproval/);
   });

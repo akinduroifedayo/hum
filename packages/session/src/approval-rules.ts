@@ -10,7 +10,11 @@ import {
   str,
 } from "./parse.ts";
 import { type Role, roles } from "./roles.ts";
-import { type ApprovalWaitsFor, waitsForOf } from "./work-order-approval.ts";
+import {
+  type ApprovalAsksOn,
+  type ApprovalWaitsFor,
+  waitsForOf,
+} from "./work-order-approval.ts";
 import {
   isWorkType,
   validEstimatedCost,
@@ -204,23 +208,40 @@ export function approvalRuleMatches(
   );
 }
 
+/** Work before an edit, and which edits ask about it. */
+export interface ApprovalEdit {
+  before: ApprovalWork;
+  asks_on: ApprovalAsksOn;
+}
+
+const sameWork = (a: ApprovalWork, b: ApprovalWork) =>
+  a.work_type === b.work_type &&
+  a.estimated_cost === b.estimated_cost &&
+  a.within.size === b.within.size &&
+  [...a.within].every((id) => b.within.has(id));
+
 /**
  * The rule that asks about this work: the first that is on and matches (rule
- * 3), or null. For an edit, `before` is the work as it was, and a rule asks
- * only when one matches now that didn't then, so no rule reaches back to work
- * it already covered (rule 9). `rules` are in the site's order.
+ * 3), or null. An edit that changes nothing the rules read asks nobody. Where
+ * only a crossing asks (rules 4 and 9), a rule has to match now that didn't
+ * before. Hum and the line above a save both read this. `rules` are in the
+ * site's order.
  */
 export function approvalRuleAsked<
   R extends Conditions & Pick<ApprovalRule, "enabled">,
 >(
   rules: readonly R[],
   work: ApprovalWork,
-  before: ApprovalWork | null = null,
+  edit: ApprovalEdit | null = null,
 ): R | null {
+  if (edit && sameWork(edit.before, work)) return null;
   const matching = rules.filter(
     (rule) => rule.enabled && approvalRuleMatches(rule, work),
   );
-  if (before && matching.every((rule) => approvalRuleMatches(rule, before)))
+  if (
+    edit?.asks_on === "crossing" &&
+    matching.every((rule) => approvalRuleMatches(rule, edit.before))
+  )
     return null;
   return matching[0] ?? null;
 }

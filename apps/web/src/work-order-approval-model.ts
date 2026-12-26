@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ApprovalAsksOn,
   type ApprovalRule,
   type ApprovalRulesView,
   type ApprovalWaiting,
@@ -17,6 +18,7 @@ import {
   siteToday,
   type WaitingApproval,
   type WorkOrder,
+  type WorkOrderDraft,
   type WorkOrderStatus,
   workTypeLabels,
 } from "@hum/session";
@@ -283,11 +285,44 @@ function askedBy(
   }).waits_for;
 }
 
+/** What the rules read of a work order, and where it is. */
+export type AskedWork = Pick<WorkOrder, "work_type" | "estimated_cost"> & {
+  asset_id: string | null;
+  location_id: string | null;
+};
+
+/**
+ * What the form would save. A work order stays where it was raised, though its
+ * asset may have moved since, so an edit reads the place from the order.
+ */
+export function workOfForm(
+  form: Pick<WorkOrderDraft, "work_type" | "on" | "asset_id" | "location_id">,
+  order: AskedWork | null,
+  assets: readonly { id: string; location_id: string }[],
+): AskedWork {
+  const { work_type } = form;
+  if (order) {
+    const { estimated_cost, asset_id, location_id } = order;
+    return { work_type, estimated_cost, asset_id, location_id };
+  }
+  const asset =
+    form.on === "asset" ? assets.find((a) => a.id === form.asset_id) : null;
+  return {
+    work_type,
+    estimated_cost: null,
+    asset_id: form.on === "asset" ? form.asset_id : null,
+    location_id:
+      form.on === "asset" ? (asset?.location_id ?? null) : form.location_id,
+  };
+}
+
 export interface ApprovalAsk {
   view: ApprovalRulesView | null;
   work: ApprovalWork;
   /** The work order being changed, as it was; null for a new one. */
   before: ApprovalWork | null;
+  /** What Hum said of it. Undefined, when it said nothing, reads as a crossing. */
+  asksOn?: ApprovalAsksOn;
   /** The rule its approval already waits under. */
   waitingRule: string | null;
   raisedBy: string;
@@ -300,9 +335,13 @@ export interface ApprovalAsk {
  * It informs and never blocks: Hum reads the rules again as it saves.
  */
 export function approvalAskLine(ask: ApprovalAsk): string | null {
-  const { view, work, before, waitingRule, raisedBy } = ask;
+  const { view, work, before, asksOn, waitingRule, raisedBy } = ask;
   if (!view?.on) return null;
-  const rule = approvalRuleAsked(view.rules, work, before);
+  const rule = approvalRuleAsked(
+    view.rules,
+    work,
+    before && { before, asks_on: asksOn ?? "crossing" },
+  );
   if (!rule || rule.id === waitingRule) return null;
   const words = { because: because(rule, view.currency) };
   const who = whoDecides(askedBy(rule, raisedBy));

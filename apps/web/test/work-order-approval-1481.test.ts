@@ -3,11 +3,16 @@ import { describe, it } from "node:test";
 import {
   type ApprovalRule,
   type ApprovalWork,
+  emptyDraft,
   emptyPlan,
   type ReadinessCheck,
   type WaitingApproval,
   type WorkOrder,
 } from "@hum/session";
+import {
+  approvalEditCases,
+  ruleName,
+} from "../../../packages/session/test/approval-edit-cases.ts";
 import { startPrompt } from "../src/readiness-model.ts";
 import { leadBlockOf, leadStateOf } from "../src/record-page-model.ts";
 import {
@@ -22,6 +27,7 @@ import {
   orderState,
   placesAbove,
   rowShowsChecks,
+  workOfForm,
 } from "../src/work-order-approval-model.ts";
 import { rowState } from "../src/work-orders/row-state.ts";
 import { moveOptions } from "../src/work-orders-model.ts";
@@ -295,11 +301,78 @@ describe("the line above a save", () => {
       work: work(),
       before: work({ estimated_cost: null }),
       waitingRule: null,
+      asksOn: "crossing",
       raisedBy: "someone",
       started: false,
       emergency: false,
       ...over,
     });
+
+  it("says what the server does, over the edits both are tested on", () => {
+    for (const row of approvalEditCases) {
+      const rules = row.rules.map((one, index) => {
+        const name = ruleName(one);
+        return rule({
+          id: name,
+          name,
+          enabled: !row.off?.includes(index),
+          cost_over: null,
+          approver: { kind: "person", id: name, name, can_decide: true },
+          ...one,
+        });
+      });
+      const said = line(rules, {
+        work: work({ ...row.before, ...row.edit }),
+        before: work(row.before),
+        asksOn: row.asks_on,
+        waitingRule: row.waits,
+      });
+      if (row.asks === null) assert.equal(said, null, row.name);
+      else
+        assert.ok(
+          said?.includes(`asks ${row.asks} to`),
+          `${row.name}: ${said}`,
+        );
+    }
+  });
+
+  it("goes by a crossing when Hum doesn't say which edits ask", () => {
+    const cheaper = { before: work({ estimated_cost: 2600 }) };
+    assert.ok(line([rule()], { ...cheaper, asksOn: "change" }));
+    assert.equal(line([rule()], { ...cheaper, asksOn: undefined }), null);
+    assert.ok(line([rule()], { asksOn: undefined }));
+  });
+
+  it("reads an order being edited where it is, wherever its asset is now", () => {
+    const form = { ...emptyDraft(), on: "asset", asset_id: "press" } as const;
+    const assets = [{ id: "press", location_id: "store" }];
+    const made = order({
+      work_type: "corrective",
+      estimated_cost: 3000,
+      asset_id: "press",
+      location_id: "line",
+    });
+    assert.deepEqual(
+      workOfForm({ ...form, work_type: "safety" }, made, assets),
+      {
+        work_type: "safety",
+        estimated_cost: 3000,
+        asset_id: "press",
+        location_id: "line",
+      },
+    );
+    assert.deepEqual(workOfForm(form, null, assets), {
+      work_type: form.work_type,
+      estimated_cost: null,
+      asset_id: "press",
+      location_id: "store",
+    });
+    assert.equal(
+      workOfForm({ ...form, on: "location", location_id: "yard" }, null, assets)
+        .location_id,
+      "yard",
+    );
+  });
 
   it("names the reason and who, for an edit that crosses a rule and not for one that doesn't", () => {
     assert.equal(
