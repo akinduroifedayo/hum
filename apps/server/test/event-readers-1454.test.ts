@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import {
   createRecord,
@@ -8,7 +8,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import { dayIn, type WorkOrder } from "@hum/session";
+import { dayIn, labelToken, type WorkOrder } from "@hum/session";
 import pg from "pg";
 import { type ReadEvent, readEvents } from "../src/event-readers.ts";
 import { emitEvent } from "../src/events.ts";
@@ -334,6 +334,62 @@ test("an order's edit carries its terms before and after, though each edit store
   assert.equal(terms?.expected_date?.after, day);
   assert.notEqual(terms?.expected_date?.before, day);
 });
+
+for (const count of [0, 1, 2])
+  test(`a request sent with ${count} photos carries each photo's details, and no address or token`, async () => {
+    const id = randomUUID();
+    const email = "requester@example.test";
+    const photos = Array.from({ length: count }, () => {
+      const photo = randomUUID();
+      return {
+        id: photo,
+        byte_size: 1000,
+        part_size: 65536,
+        digest: createHash("sha256").update(photo).digest("hex"),
+      };
+    });
+    const res = await h.app.request(
+      "http://hum.test/api/public/requests",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          id,
+          label: labelToken({ kind: "asset", id: motor }),
+          description: "Motor is humming",
+          email,
+          photos,
+        }),
+      },
+      { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+    );
+    assert.equal(res.status, 201, await res.clone().text());
+    const { token } = (await res.json()) as { token: string };
+    const [event, ...others] = await eventsOn(id);
+    assert.deepEqual([event?.kind, others], ["request_waiting", []]);
+    assert.deepEqual(event?.payload, {});
+    assert.deepEqual(
+      event?.changes?.map((c) => [c.table, c.record_id]),
+      [["request", id], ...photos.map((p) => ["media", p.id])],
+    );
+    const made = (after: unknown) => ({ before: null, after });
+    assert.deepEqual(
+      event?.changes?.slice(1).map((c) => c.fields),
+      photos.map((photo) => ({
+        site_id: made(site),
+        request_id: made(id),
+        kind: made("photo"),
+        mime_type: made("image/jpeg"),
+        byte_size: made(photo.byte_size),
+        part_size: made(photo.part_size),
+        part_count: made(1),
+        digest: made(photo.digest),
+      })),
+    );
+    const stored = JSON.stringify(event);
+    for (const secret of [email, token, "192.0.2.10"])
+      assert.ok(!stored.includes(secret));
+  });
 
 test("a change made with no signal carries the time on the device and the time Hum received it", async () => {
   const order = await createOrder("Tighten the fan belt");
