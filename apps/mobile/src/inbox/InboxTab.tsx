@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { t as partText } from "@hum/i18n/session";
 import {
-  type ApprovalQueue,
   auditMonoValue,
   checklistValueOf,
   codeDifference,
@@ -264,7 +263,6 @@ interface Props {
   swipeRead?: SwipeRead | undefined;
   /** A feed row was tapped: open its record, or wait for it to arrive. */
   onTarget: (target: RowTarget) => void;
-  approvals?: ApprovalQueue | null;
   /** Outside agents' proposals (#572); its queue is hidden where the person has none to decide. */
   proposals?: InboxProposals | undefined;
   /** Whether what is open here has something typed that isn't saved. */
@@ -300,7 +298,6 @@ export function InboxTab({
   feed,
   swipeRead,
   onTarget,
-  approvals,
   proposals,
   onChanged,
   leave,
@@ -437,7 +434,6 @@ export function InboxTab({
           held={held}
           inbox={inbox}
           requests={requests?.data}
-          approvals={approvals}
           agentProposals={
             proposals ? proposalsWaiting(proposals.queue.state) : null
           }

@@ -164,7 +164,8 @@ export function useNotifications({
   const retry = useCallback(() => {
     if (!inbox || !live) return;
     setRetrying(true);
-    void inbox.refresh();
+    void inbox.refresh("feed");
+    void inbox.refresh("counts");
   }, [inbox, live]);
   const loadMore = useCallback(() => {
     void inbox?.loadMore();

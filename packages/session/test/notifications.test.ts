@@ -21,13 +21,19 @@ describe("notification events (#413)", () => {
   it("makes queue events counts, never feed rows (rule 4)", () => {
     const queues = kinds.filter((k) => NOTIFICATION_EVENTS[k].queue !== null);
     assert.deepEqual(queues.sort(), [
+      "approval_waiting",
       "conflict_waiting",
       "request_waiting",
       "review_entry_waiting",
     ]);
     for (const kind of queues) assert.equal(makesNotification(kind), false);
+    // Rule 3: an approval that waits is the one count that also pushes.
     for (const kind of queues)
-      assert.equal(NOTIFICATION_EVENTS[kind].channels.push, false, kind);
+      assert.equal(
+        NOTIFICATION_EVENTS[kind].channels.push,
+        kind === "approval_waiting",
+        kind,
+      );
   });
 
   it("gives a requester's decision no inbox row (rule 1)", () => {
@@ -38,6 +44,8 @@ describe("notification events (#413)", () => {
   it("pushes work changes and urgent work, and keeps the rest inbox only", () => {
     const pushed = kinds.filter((k) => NOTIFICATION_EVENTS[k].channels.push);
     assert.deepEqual(pushed.sort(), [
+      "approval_rejected",
+      "approval_waiting",
       "breakdown_on_the_spot",
       "mentioned",
       "priority_one_created",

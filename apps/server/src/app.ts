@@ -4897,6 +4897,11 @@ export function createApp({
           ? value.toLowerCase()
           : false;
 
+    // Only an opened list or notification tells its reader of a rejection
+    // (Approval rule 7), never a badge or a timer. It is the client's word.
+    const opened = (c: Context, says: boolean) =>
+      says && c.req.header(AUTOMATIC_READ_HEADER) !== "1";
+
     app.get("/api/notifications", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
@@ -4914,6 +4919,7 @@ export function createApp({
         filter as NotificationFilter,
         before,
         site,
+        { opened: opened(c, c.req.query("opened") === "1") },
       );
       return "error" in result ? answer(c, result) : c.json(result);
     });
@@ -4936,7 +4942,9 @@ export function createApp({
       c.header("Cache-Control", "no-store");
       const id = c.req.param("id");
       if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
-      const result = await notifications.get(who.identity.person_id, id);
+      const result = await notifications.get(who.identity.person_id, id, {
+        opened: opened(c, true),
+      });
       if (result === null) return c.json({ error: "not_found" }, 404);
       return "error" in result ? answer(c, result) : c.json(result);
     });

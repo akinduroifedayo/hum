@@ -62,9 +62,10 @@ const askerWith =
   };
 
 const readsWith = (ask: ReturnType<typeof askerWith>): InboxReads => ({
-  list: (site, filter, before) => {
+  list: (site, filter, before, opened) => {
     const query = new URLSearchParams({ site, filter });
     if (before !== null) query.set("before", before);
+    if (opened) query.set("opened", "1");
     return ask(`/api/notifications?${query.toString()}`, { method: "GET" });
   },
   waiting: (site) =>

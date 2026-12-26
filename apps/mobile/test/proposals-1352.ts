@@ -199,6 +199,8 @@ export const files = [
   "agent-proposals/WorkOrderProposals.tsx",
   "agent-proposals/CreatePreview.tsx",
   "agent-proposals/ProposalBlock.tsx",
+  "approvals/Evidence.tsx",
+  "pms/drafts/ui.tsx",
 ];
 
 /**

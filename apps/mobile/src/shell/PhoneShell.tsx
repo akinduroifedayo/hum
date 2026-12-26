@@ -155,6 +155,7 @@ import {
 } from "../inbox/notifications.ts";
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
+import { useFeedOpening } from "../inbox/useFeedOpening.ts";
 import { AssetSection } from "../locations/AssetSections";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import type { PartsApi } from "../parts/api.ts";
@@ -1903,6 +1904,7 @@ function Frame({
     setTab(id);
     setListScrolled(false);
     setLater(null);
+    if (id === "inbox") feedOpened();
   };
   const leaveHome = (id: TabId) => {
     const offset = { x: 0, y: homeScroll.current };
@@ -1969,6 +1971,7 @@ function Frame({
   const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
     leaveInbox(() => {
+      feedOpened();
       if (origin)
         return backFromReview(origin, (page, tab) => {
           setInboxNav(null);
@@ -2126,6 +2129,11 @@ function Frame({
   }, [scrollTopAsked]);
   /** The tap whose site is opening; it carries on once `site.id` moves. */
   const tapSwitching = useRef<TapTarget | null>(null);
+  /** The approval a tapped push opens, until the open site's store takes it. */
+  const [tappedApproval, setTappedApproval] = useState<{
+    siteId: string;
+    id: string;
+  } | null>(null);
   /** The purchase or transfer window. */
   const notice = useRef<WindowHandle>(null);
   const pushTap = useTapInTheClear(pressedTap, notice, () =>
@@ -2168,12 +2176,27 @@ function Frame({
     assets.show(null);
     setPresses((n) => n + 1);
     setTab(plan.tab);
+    const approval = plan.open?.kind === "approval" ? plan.open.id : null;
+    setTappedApproval(approval ? { siteId: site.id, id: approval } : null);
+    if (plan.open?.kind === "approval") return;
     if (plan.open) openTarget(plan.open, (open) => open());
     else {
       if (plan.scrollToTop) setScrollTopAsked((n) => n + 1);
-      if (feed?.online) feed.refresh();
+      feedOpened();
     }
   }, [pushTap, site.id]);
+  // On a cold start the tap comes before the site's approvals do. Someone who
+  // has gone elsewhere meanwhile stays there.
+  const approvalStore = inbox.approvals?.store;
+  useEffect(() => {
+    if (tappedApproval === null || !approvalStore) return;
+    setTappedApproval(null);
+    const { siteId, id: detailId } = tappedApproval;
+    if (siteId !== site.id || tab !== "inbox" || inboxPushed || workOrderOpen)
+      return;
+    approvalStore.open(detailId);
+    setInboxNav({ siteId, list: "approvals", detailId });
+  }, [tappedApproval, approvalStore]);
   // The record a feed row waits for opens by itself when it lands (rule 9).
   const arrived =
     fetching !== null &&
@@ -2208,7 +2231,7 @@ function Frame({
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
     unread: inboxUnread,
-    approvals: inbox.approvals?.queue?.count,
+    approvals: feed?.approvals?.count,
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
     agentProposals: proposals
       ? (proposalsWaiting(proposals.queue.state)?.count ?? 0)
@@ -2224,7 +2247,7 @@ function Frame({
         label: notificationCopy.tryAgain,
         onPress: () => {
           setLater(null);
-          feed.refresh();
+          feedOpened({ tryAgain: true });
         },
       },
     });
@@ -2733,6 +2756,8 @@ function Frame({
       : undefined;
   const closePurchase = () => {
     setPurchaseNotice(null);
+    // A tapped push closes it on its way to what it opens.
+    if (!pressedTap) feedOpened();
     void phoneHome?.site?.refresh();
   };
   useEffect(() => {
@@ -3019,6 +3044,14 @@ function Frame({
     (!!flags && flagsOpen !== null) ||
     showingPurchase ||
     showingTransfer;
+  const feedOpened = useFeedOpening(
+    feed,
+    tab === "inbox" &&
+      !inboxPushed &&
+      !rootCovered &&
+      !screen &&
+      !accessibilityHidden,
+  );
   const inProposalList =
     tab === "inbox" &&
     inboxList === "agent_proposals" &&
@@ -3122,7 +3155,10 @@ function Frame({
     <InboxTab
       inbox={inbox.data}
       openId={inboxDetail ? inboxId : null}
-      onOpen={setInboxDetail}
+      onOpen={(id) => {
+        setInboxDetail(id);
+        if (id === null) feedOpened();
+      }}
       deviceId={inbox.deviceId}
       timeZone={site.time_zone}
       locationTree={assets.tree}
@@ -3135,7 +3171,6 @@ function Frame({
       feed={feed}
       swipeRead={swipeRead}
       onTarget={openTarget}
-      approvals={inbox.approvals?.queue}
       proposals={inboxProposals}
       onChanged={setInboxChanged}
       leave={leaveInbox}
@@ -3718,7 +3753,10 @@ function Frame({
               ) : inboxFetching && fetching ? (
                 <FetchingRecord
                   code={fetching.code ?? fetching.name}
-                  onBack={() => setFetching(null)}
+                  onBack={() => {
+                    setFetching(null);
+                    feedOpened();
+                  }}
                 />
               ) : (
                 inboxTab
@@ -4153,7 +4191,10 @@ function Frame({
             pms ? (version) => <VersionPage data={pms} {...version} /> : null
           }
           onOpen={setWorkOrderOpen}
-          onClose={() => setWorkOrderOpen(null)}
+          onClose={() => {
+            setWorkOrderOpen(null);
+            feedOpened();
+          }}
           onMessage={(text) => setLater({ text })}
           onSettle={(itemId) =>
             leaveInbox(() => {
@@ -4197,7 +4238,10 @@ function Frame({
             assets.openAsset(id);
             selectTab("assets");
           }}
-          onClose={() => setFlagsOpen(null)}
+          onClose={() => {
+            setFlagsOpen(null);
+            feedOpened();
+          }}
         />
       ) : null}
       {showingTransfer ? (
@@ -4215,7 +4259,10 @@ function Frame({
           session={session}
           online={status.connection === "online"}
           onSignedOut={onSignOut}
-          onClose={() => setTransferNotice(null)}
+          onClose={() => {
+            setTransferNotice(null);
+            if (!pressedTap) feedOpened();
+          }}
         />
       ) : null}
       {openOrderId === null ? purchaseWindow : null}

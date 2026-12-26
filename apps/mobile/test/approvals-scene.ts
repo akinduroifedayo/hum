@@ -292,7 +292,7 @@ export function screen(
   const draw = stage("approvals/ApprovalScreen.tsx", "ApprovalScreen", {
     platform,
     fontScale,
-    more: [...files, "approvals/Evidence.tsx", "pms/drafts/ui.tsx"],
+    more: files,
     extra: {
       ...stands,
       ...approvalWords,

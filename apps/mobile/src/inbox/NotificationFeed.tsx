@@ -1,10 +1,10 @@
 import {
-  type ApprovalQueue,
   countUnread,
   filterNotifications,
   type NotificationFilter,
   notificationSettingsCopy,
   type Role,
+  type WaitingRow as WaitingCount,
   withNotificationsRead,
 } from "@hum/session";
 import { iconSize, motion, phoneSizes, spacing } from "@hum/tokens";
@@ -76,6 +76,10 @@ export interface PhoneNotifications {
   state: FeedState;
   waitedPastDelay: boolean;
   online: boolean;
+  /** What waits for this person's approval here, as Hum counts it. */
+  approvals: WaitingCount | null;
+  /** The person opened the feed, or asked for it again while it shows. */
+  open: () => void;
   refresh: () => void;
   markRead: (ids: readonly string[]) => void;
   /** The record is in this phone's store. */
@@ -98,7 +102,6 @@ export function InboxHome({
   held,
   inbox,
   requests,
-  approvals,
   agentProposals,
   timeZone,
   feed,
@@ -109,7 +112,6 @@ export function InboxHome({
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
-  approvals?: ApprovalQueue | null;
   agentProposals?: { count: number; oldestAt: string | null } | null;
   timeZone: string;
   feed: PhoneNotifications | undefined;
@@ -122,7 +124,7 @@ export function InboxHome({
     held,
     inbox,
     requests,
-    approvals,
+    approvals: feed?.approvals,
     agentProposals,
     now,
   });
@@ -285,7 +287,7 @@ function Feed({
         <LoadFailedNote
           title={copy.errorTitle}
           body={copy.errorBody}
-          action={{ label: copy.tryAgain, onPress: feed.refresh }}
+          action={{ label: copy.tryAgain, onPress: feed.open }}
         />
       ) : null}
       {skeleton ? (
@@ -359,6 +361,7 @@ function FeedRow({
   const [expanded, setExpanded] = useState(false);
   const [menu, setMenu] = useState(false);
   const text = rowText(row, now, timeZone);
+  const byline = [text.who, text.when].filter(Boolean).join(" · ");
   const grouped = row.update_count > 1 && row.items.length > 0;
   // #824 G2: only an unread row swipes, and its ⋯ menu and long-press are
   // the button backups.
@@ -377,7 +380,7 @@ function FeedRow({
             text.code,
             text.title,
             text.what,
-            `${text.who} · ${text.when}`,
+            byline,
             row.unread ? copy.unread : null,
           ]
             .filter(Boolean)
@@ -437,7 +440,7 @@ function FeedRow({
                   {copy.unread}
                 </HumText>
               ) : null}
-              {`${row.unread ? " · " : ""}${text.who} · ${text.when}`}
+              {`${row.unread ? " · " : ""}${byline}`}
             </HumText>
           </View>
         </Press>

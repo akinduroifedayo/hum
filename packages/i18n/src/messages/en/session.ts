@@ -2332,6 +2332,24 @@ export const session = {
   "session.notifications.what.priorityOne": "Priority 1 created",
   "session.notifications.what.safetyProcedureWaiting":
     "Safety procedure waiting for your approval",
+  "session.notifications.what.approvalWaiting": "Waiting for your approval.",
+  "session.notifications.what.approvalWaitingAskedBy":
+    "Waiting for your approval. Asked by {who}.",
+  "session.notifications.what.approvalWaitingPm":
+    "Waiting for your approval. Raised by the PM {pm}.",
+  "session.notifications.what.approvalStartedFirst":
+    "Started before approval. It’s emergency work, so it didn’t wait for you.",
+  "session.notifications.what.approvalApproved": "Approved",
+  "session.notifications.what.approvalApprovedBy": "Approved by {who}.",
+  "session.notifications.what.approvalApprovedCanStart":
+    "Approved by {who}. It can start once its other checks are met.",
+  "session.notifications.what.approvalRejected": "Rejected",
+  "session.notifications.what.approvalRejectedBy": "Rejected by {who}.",
+  "session.notifications.what.approvalRejectedReason":
+    "Rejected by {who}. {reason}",
+  "session.notifications.what.approvalReassigned": "Approval reassigned",
+  "session.notifications.what.approvalReassignedBy":
+    "The approval moved to {to}. Reassigned by {who}.",
   "session.notifications.what.documentNeedsUpdate": "Marked Needs update",
   "session.notifications.what.equipmentFlagged": "Equipment flagged",
   "session.notifications.what.flagHandled": "Your flag was handled",
@@ -2450,6 +2468,10 @@ export const session = {
   "session.notificationSettings.events.safety": "On-the-spot Safety raised",
   "session.notificationSettings.events.priorityOne":
     "Priority 1 work order created",
+  "session.notificationSettings.events.approvalsWaiting":
+    "Approvals waiting for me",
+  "session.notificationSettings.events.approvalOutcome":
+    "Approved, rejected or reassigned",
   "session.notificationSettings.events.document":
     "Document marked Needs update",
   "session.notificationSettings.events.mentioned": "I’m mentioned",
