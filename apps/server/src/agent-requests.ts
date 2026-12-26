@@ -2,11 +2,11 @@ import type { ActorTx } from "@hum/db";
 import {
   isRecordId,
   type LabelRef,
-  type ProposalFieldValue,
   type RequestCreateError,
   type Role,
   requestDescriptionProblem,
 } from "@hum/session";
+import type { StoredValues } from "./agent-fields.ts";
 import { asSystem } from "./close-out.ts";
 import { type AppSender, appSender, sendAsActor } from "./requests.ts";
 
@@ -98,7 +98,7 @@ export async function raiseProposed(
     agent_id: string;
     acting_role: Role;
     acting_company: boolean;
-    proposed: Record<string, ProposalFieldValue>;
+    proposed: StoredValues;
   },
   description: string,
 ): Promise<{ id: string } | RequestRaiseError> {

@@ -137,6 +137,11 @@ const PROPOSALS = {
     kind: "comment_edit",
     refusals: "CommentRefusal",
   },
+  "POST /api/sites/:siteId/requests": {
+    kind: "request_create",
+    refusals: "RequestRaiseError",
+    never: /id_taken/,
+  },
 };
 
 function moveCanRefuse(move, code) {
