@@ -23,7 +23,7 @@
 .asset-record-head > .asset-picture {
   width: 56px;
   height: 56px;
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
 }
 .asset-record-head .asset-picture-tile > svg {
   width: 28px;
@@ -146,7 +146,7 @@
 }
 .asset-page .late-card {
   padding: 12px var(--record-pad);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
 }
 .asset-page > .state-failed {
   padding: 12px 0 0;
@@ -213,6 +213,9 @@
     color: var(--text-primary);
   }
 }
+.asset-page :is(.asset-panes-list, .side-tabs-list) {
+  margin-block-end: 16px;
+}
 .asset-pane:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -222,7 +225,9 @@
   display: inline-flex;
   color: var(--signal-amber-text);
 }
+/* Isolated, so the sticky tabs stay under the tree drawer and its scrim. */
 .asset-record-sheet > .loc-body:has(.asset-page) {
+  isolation: isolate;
   scroll-padding-block-end: 8px;
 }
 @media (width >= 768px) and (height >= 520px) {
@@ -256,7 +261,7 @@
   margin: 0;
   padding: 0 var(--record-pad) var(--record-pad);
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 .asset-page
@@ -365,7 +370,7 @@
   box-sizing: border-box;
   padding: 14px var(--record-pad);
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 .asset-page .asset-section :is(.at-banner, .loc-failed) {
@@ -573,25 +578,25 @@
 
 /* A location's side column is the shell's rail: its tabs stay in view and
    the panel scrolls under them. */
-.shell-rail > .side-tabs {
+:is(.shell-rail, .at-rail-inner) > .side-tabs {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
-.shell-rail > .side-tabs > .side-tabs-list {
+:is(.shell-rail, .at-rail-inner) > .side-tabs > .side-tabs-list {
   flex-shrink: 0;
   box-sizing: border-box;
   height: var(--sheet-head-height);
   padding: 0 var(--space-lg);
   border-block-end: 1px solid var(--border-hairline);
 }
-.shell-rail > .side-tabs > .side-panel.rail-body {
+:is(.shell-rail, .at-rail-inner) > .side-tabs > .side-panel.rail-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
-.is-compact .shell-rail > .side-tabs > .side-tabs-list {
+.is-compact :is(.shell-rail, .at-rail-inner) > .side-tabs > .side-tabs-list {
   padding: 0 var(--space-2xl);
 }
 
@@ -972,12 +977,6 @@
   font-weight: 500;
   line-height: 18px;
 }
-.asset-page :is(.doc-group-title > .hum-type-telemetry, .doc-meta) {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  word-spacing: normal;
-}
 .asset-page .doc-section-head + .doc-group,
 .asset-page .doc-section-head + :not(p) > .doc-group:first-child {
   margin-block-start: -12px;
@@ -1280,7 +1279,7 @@
   box-sizing: border-box;
   margin: 0;
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   background: var(--border-hairline);
   overflow: clip;
 }

@@ -667,7 +667,6 @@ function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
                         label={group.asset.name}
                         trigger={
                           <>
-                            <Icon id="calendar" size={15} />{" "}
                             <span className="pm-group-count">
                               {group.items.reduce(
                                 (count, item) =>

@@ -1335,7 +1335,7 @@
   padding-block: 22px 16px;
 }
 .pm-list-sheet .pm-table-wrap {
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
 }
 .pm-table .pm-asset-row th {
   background: var(--bg-tray);
@@ -1356,10 +1356,7 @@ button.pm-asset-head:hover .pm-asset-name {
   text-underline-offset: 3px;
 }
 .pm-asset-head .pm-asset-icon {
-  color: var(--tab-current-fg);
-  background: var(--tab-current-bg);
-  border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .pm-group-count {
   font-size: 12px;
@@ -1631,6 +1628,9 @@ button.pm-asset-head:hover .pm-asset-name {
 @media (min-width: 1200px) {
   .pm-row-last-said {
     display: none;
+  }
+  .pm-row-last > .pm-muted {
+    white-space: nowrap;
   }
 }
 @media (min-width: 768px) {

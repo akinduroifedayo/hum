@@ -186,7 +186,6 @@ button.rov-stat {
 }
 .rov-stat-value small {
   font-size: 13px;
-  font-weight: 500;
 }
 .rov-stat-note {
   display: flex;

@@ -34,7 +34,6 @@ const SCREENS = [
   "work-orders/TimeCategoryControl.tsx",
   "schedule/CrewsShiftsPage.tsx",
   "auth/FirstRunSheet.tsx",
-  "asset-types/TypeRail.tsx",
   "notifications/NotificationList.tsx",
   "shell/Tray.tsx",
   "asset-types/AssetTypesPage.tsx",
@@ -68,7 +67,7 @@ describe("segmented controls are the copied part (#881)", () => {
     // Screen CSS is not in a cascade layer, so a rule that sets a segment's
     // type, colour, fill or padding beats the part. Layout is still fine.
     const classes =
-      /\.(?:rail-tabs|wo-views|asset-view-switch|lst-segments|notif-filters|people-tabs|at-filter|auth-units|wo-priority-pick|wo-time-segments|cos-types|asset-cost-periods|meter-tabs|meter-segments|inbox-segment|inbox-segments|pw-backlog-tabs)\b/;
+      /\.(?:wo-views|asset-view-switch|lst-segments|notif-filters|people-tabs|at-filter|auth-units|wo-priority-pick|wo-time-segments|cos-types|asset-cost-periods|meter-tabs|meter-segments|inbox-segment|inbox-segments|pw-backlog-tabs)\b/;
     const look =
       /(?:^|[;\s])(?:font(?:-size|-weight|-family)?|color|background|border(?:-color)?|padding(?:-[a-z]+)?|line-height|transition(?:-property)?)\s*:/;
     const found = files
