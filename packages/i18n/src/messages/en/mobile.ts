@@ -5199,6 +5199,8 @@ export const mobile = {
   "mobile.agent-proposals.copy.block.priority": "Priority {p}",
   "mobile.agent-proposals.copy.block.spokenRow":
     "{field}, now {now}, proposed {proposed}",
+  "mobile.agent-proposals.copy.block.spokenStale":
+    "{field}, now {now}, proposed {proposed}, {status}",
   "mobile.agent-proposals.copy.block.failedTitle":
     "Couldn’t load this proposal",
   "mobile.agent-proposals.copy.block.failedChange":

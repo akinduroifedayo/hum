@@ -62,6 +62,13 @@ export const blockCopy = {
     t("mobile.agent-proposals.copy.block.priority", { p }),
   spokenRow: (field: string, now: string, proposed: string) =>
     t("mobile.agent-proposals.copy.block.spokenRow", { field, now, proposed }),
+  spokenStale: (field: string, now: string, proposed: string, status: string) =>
+    t("mobile.agent-proposals.copy.block.spokenStale", {
+      field,
+      now,
+      proposed,
+      status,
+    }),
   failedTitle: t("mobile.agent-proposals.copy.block.failedTitle"),
   failedChange: (code: string) =>
     t("mobile.agent-proposals.copy.block.failedChange", { code }),

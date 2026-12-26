@@ -444,10 +444,6 @@ function rowView(
   const changed = row.changed_since !== null;
   const settled = stale && !changed ? settledNote(row) : null;
   const status = changed ? blockCopy.changed : settled;
-  const spoken =
-    now === null
-      ? `${label}, ${shown}`
-      : blockCopy.spokenRow(label, now, shown);
   return {
     field: row.field,
     label,
@@ -473,7 +469,12 @@ function rowView(
         ? triageCopy.words(view.agent.name)
         : null,
     mono: isMonoProposalField(row.field),
-    spoken: status ? `${spoken}, ${status}` : spoken,
+    spoken:
+      now === null
+        ? `${label}, ${shown}`
+        : status
+          ? blockCopy.spokenStale(label, now, shown, status)
+          : blockCopy.spokenRow(label, now, shown),
   };
 }
 
