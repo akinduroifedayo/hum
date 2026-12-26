@@ -9,9 +9,6 @@ import {
 } from "@hum/session";
 import "./drive-component.ts";
 
-// What a work order's approval draws, and what a screen reader hears (#1481).
-// All names are invented.
-
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ChecksPanel } = await import("../src/work-orders/RecordPanels.tsx");
