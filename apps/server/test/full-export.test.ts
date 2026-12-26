@@ -22,8 +22,10 @@ import {
 import {
   type AddAgentRequest,
   AGENT_KEY_PREFIX,
+  AGENT_WRITES_HEADER,
   type ApprovalRuleInput,
   type ApprovalRulesView,
+  agentWrites,
   type FullExportContents,
   type FullExportPage,
   type ImportField,
@@ -70,10 +72,11 @@ async function call(
   method: string,
   path: string,
   body?: unknown,
+  headers: Record<string, string> = {},
 ): Promise<Response> {
   return app.request(`http://hum.test${path}`, {
     method,
-    headers: callHeaders(token ? h.bearer(token) : {}),
+    headers: callHeaders({ ...(token ? h.bearer(token) : {}), ...headers }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
@@ -903,7 +906,6 @@ describe("a full export's package", () => {
         name: "Run hours",
         kind: "hours",
         unit: "hr",
-        flag_multiple: 10,
         starting_reading: {
           id: randomUUID(),
           value: 1000,
@@ -912,7 +914,7 @@ describe("a full export's package", () => {
         },
       },
     );
-    assert.equal(meterMade.status, 201);
+    assert.equal(meterMade.status, 200);
     ids.meter = (
       (await meterMade.json()) as { meter: { id: string } }
     ).meter.id;
@@ -934,13 +936,17 @@ describe("a full export's package", () => {
       return ((await res.json()) as { proposal: { id: string } }).proposal.id;
     };
     ids.confirmedReading = await proposed(await readBy(1010, 30));
+    const asWeb = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
     const shown = await call(
       h,
       h.app,
       plannerToken,
       "GET",
       `/api/agent-proposals/${ids.confirmedReading}`,
+      undefined,
+      asWeb,
     );
+    assert.equal(shown.status, 200);
     const { proposal } = (await shown.json()) as { proposal: { seen: string } };
     const confirmed = await call(
       h,
@@ -949,6 +955,7 @@ describe("a full export's package", () => {
       "POST",
       `/api/agent-proposals/${ids.confirmedReading}/confirm`,
       { seen: proposal.seen },
+      asWeb,
     );
     assert.equal(confirmed.status, 200);
     await services(
