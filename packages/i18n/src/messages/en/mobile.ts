@@ -4536,6 +4536,7 @@ export const mobile = {
   "mobile.estimate.use": "Use it",
   "mobile.estimate.offline": "No signal since {time}",
   "mobile.estimate.wait": "What you save here goes when you’re back.",
+  "mobile.estimate.onlineAsOf": "As of {time}",
   "mobile.estimate.asOf": "As of {time}, before the signal went.",
   "mobile.estimate.save": "Save on this phone",
   "mobile.estimate.invalid":

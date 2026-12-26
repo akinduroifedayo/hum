@@ -1210,14 +1210,21 @@ describe("the activity timeline", () => {
 });
 
 for (const platform of platforms) {
-  it(`keeps the offline estimate blank until Use it and queues only on Save, ${platform} (#1515)`, () => {
+  it(`keeps the offline estimate blank until Use it and queues only on Save, ${platform} (#1515)`, async () => {
     const saved: unknown[] = [];
     const at = Date.parse("2026-12-05T07:50:00Z");
+    let connection = "offline";
+    const total = {
+      at,
+      value: { amount: 14.01, reserved_parts: 2, unpriced_parts: 0 },
+    };
+    let cached: typeof total | null = null;
     const source = {
-      read: () => ({
-        at,
-        value: { amount: 14.01, reserved_parts: 2, unpriced_parts: 0 },
-      }),
+      read: () => cached,
+      load: async () => {
+        cached = total;
+        return total;
+      },
     };
     const sheet = mounted(
       "work-orders/EstimatedCostSheet.tsx",
@@ -1226,7 +1233,7 @@ for (const platform of platforms) {
         words: workOrderCopy,
         typedEstimate,
         suggestionLines,
-        useShellStatus: () => ({ connection: "offline" }),
+        useShellStatus: () => ({ connection }),
         useLeaveForm: () => () => {},
         Modal: host("View"),
         KeyboardRoom: host("View"),
@@ -1259,7 +1266,15 @@ for (const platform of platforms) {
     const amount = () => named(draw(), "TextInput")[0]?.props;
     assert.equal(amount()?.value, "");
     saying(draw(), "No signal since 07:50");
+    saying(draw(), "The reserved parts total is unavailable.");
+    assert.ok(!draw().parts.some((p) => p.props.label === "Use it"));
+    connection = "online";
+    draw();
+    await Promise.resolve();
+    saying(draw(), "As of 07:50");
+    connection = "offline";
     saying(draw(), "As of 07:50, before the signal went.");
+    assert.equal(amount()?.value, "");
     saying(draw(), "Labour hours 10 h, not in this amount");
     press(button(draw(), "Use it"));
     assert.equal(amount()?.value, "14.01");

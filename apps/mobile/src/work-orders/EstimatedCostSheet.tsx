@@ -128,9 +128,13 @@ export function EstimatedCostSheet({
               {suggestion?.lines.map((line) => (
                 <StepNote key={line}>{line}</StepNote>
               ))}
-              {offline && saved ? (
+              {saved ? (
                 <StepNote>
-                  {t("mobile.estimate.asOf", { time: clock(saved.at) })}
+                  {offline
+                    ? t("mobile.estimate.asOf", { time: clock(saved.at) })
+                    : t("mobile.estimate.onlineAsOf", {
+                        time: clock(saved.at),
+                      })}
                 </StepNote>
               ) : null}
               {useAmount != null && !stale ? (

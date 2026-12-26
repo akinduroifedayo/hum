@@ -1416,7 +1416,12 @@ describe("estimated cost on phones (#1515)", () => {
           url,
           `https://hum.test/api/work-orders/${PULLED}/estimated-cost-suggestion`,
         );
-        return Response.json(value);
+        return Response.json({
+          ...value,
+          labour_rate: 37,
+          labour_cost: 370,
+          unit_price: 7,
+        });
       },
     });
     assert.equal(api.read(PULLED), null);
