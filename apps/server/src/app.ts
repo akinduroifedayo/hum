@@ -1642,7 +1642,11 @@ export function createApp({
     const site = c.req.query("site") ?? "";
     if (!UUID.test(site)) return peopleAnswer(c, { error: "bad_request" });
     const actorId = who.identity.person_id;
-    const list = await people.list(actorId, site.toLowerCase());
+    const list = await people.list(
+      actorId,
+      site.toLowerCase(),
+      c.req.query("not_invited") === "1",
+    );
     if ("error" in list || !agents) return peopleAnswer(c, list);
     return c.json({
       ...list,

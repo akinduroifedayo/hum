@@ -155,6 +155,45 @@ export function withPerson(view: PeopleView, person: PersonDetail): PeopleView {
   };
 }
 
+/** Separate from login rows so old clients and account actions never see them. */
+export interface NotInvitedPerson {
+  id: string;
+  name: string;
+  initials: string;
+  email: string | null;
+  access: "not_invited";
+  import_number: number;
+  imported_at: string;
+}
+
+/** The optional section of GET /api/people?site=…&not_invited=1 (#1519). */
+export function parseImportedPeople(value: unknown): NotInvitedPerson[] {
+  const rows = object(value, "people").not_invited;
+  if (rows === undefined) return [];
+  if (!Array.isArray(rows))
+    throw new SessionViewError("not_invited is not a list");
+  return rows.map((item, i) => {
+    const path = `not_invited[${i}]`;
+    const row = object(item, path);
+    if (
+      row.access !== "not_invited" ||
+      typeof row.import_number !== "number" ||
+      !Number.isSafeInteger(row.import_number) ||
+      row.import_number < 1
+    )
+      throw new SessionViewError(`${path} is not an imported person`);
+    return {
+      id: str(row.id, `${path}.id`),
+      name: str(row.name, `${path}.name`),
+      initials: str(row.initials, `${path}.initials`),
+      email: nullable(row.email, (e) => str(e, `${path}.email`)),
+      access: "not_invited",
+      import_number: row.import_number,
+      imported_at: str(row.imported_at, `${path}.imported_at`),
+    };
+  });
+}
+
 /** What `GET /api/people?site=` answers. */
 export interface PeopleView {
   people: PersonRow[];
