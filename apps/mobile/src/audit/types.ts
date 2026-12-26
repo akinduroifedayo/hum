@@ -5,8 +5,10 @@ import {
   type AuditPage,
   auditKinds,
   auditSources,
+  nameByOf,
   parseAuditFilter,
   roles,
+  wordsByOf,
 } from "@hum/session";
 
 /** The audit trail's wire shapes (#74) come from `@hum/session`, shared with the server. */
@@ -80,6 +82,8 @@ function oneOf<T extends string>(
 function parseField(value: unknown, path: string): AuditField {
   const o = object(value, path);
   const mark = o.nameplate;
+  const before_by = wordsByOf(o.before_by);
+  const after_by = wordsByOf(o.after_by);
   return {
     ...(o.format === "code" ? { format: "code" } : {}),
     ...(mark === "confirmed" ||
@@ -92,6 +96,8 @@ function parseField(value: unknown, path: string): AuditField {
     name: str(o, "name", path),
     before: strOrNull(o, "before", path),
     after: strOrNull(o, "after", path),
+    ...(before_by && { before_by }),
+    ...(after_by && { after_by }),
   };
 }
 
@@ -114,6 +120,7 @@ export function parseAuditEntry(
     recordId: str(o, "recordId", path),
     code: strOrNull(o, "code", path),
     name: str(o, "name", path),
+    ...nameByOf(o),
     kind: oneOf(auditKinds, o.kind, `${path}.kind`),
     activityKind: str(o, "activityKind", path),
     action: str(o, "action", path),

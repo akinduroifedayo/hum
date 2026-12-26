@@ -1,5 +1,9 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenText } from "@hum/session";
+import {
+  creditedWords,
+  type WordsBy as Program,
+  spokenText,
+} from "@hum/session";
 import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -8,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { Segments } from "../asset-types/ui";
 import { SearchField } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
@@ -110,12 +115,14 @@ function RunningClock({ since }: { since: string }) {
 
 function RunningJob({
   title,
+  by,
   step,
   since,
   now,
   onPress,
 }: {
   title: string;
+  by: Program | undefined;
   step: string | null;
   since: string;
   now: number;
@@ -128,7 +135,7 @@ function RunningJob({
     <RailCard
       label={[
         t("mobile.work-orders.list.running"),
-        title,
+        creditedWords(title, by),
         step,
         formatPhoneDuration(Math.max(0, now - Date.parse(since))),
       ]
@@ -156,6 +163,7 @@ function RunningJob({
           >
             {unbroken(title)}
           </HumText>
+          <WordsBy by={by} color={colors.railTextQuiet} />
           {step ? (
             <HumText
               type="body"
@@ -514,6 +522,7 @@ export function WorkOrderList({
           {running ? (
             <RunningJob
               title={running.order.title}
+              by={running.order.title_by}
               step={
                 step && checklist?.known
                   ? t("mobile.today.continue", {

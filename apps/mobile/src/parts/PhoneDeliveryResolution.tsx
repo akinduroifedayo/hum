@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   allocatedReceiptOrder,
+  creditedWords,
   formatMinor,
   type PurchaseOrderRecord,
   type PurchaseReceiptEntry,
@@ -8,6 +9,7 @@ import {
   purchaseCopy,
   purchaseExceptionPath,
   receivingCopy,
+  type WordsBy,
   purchaseExceptionCopy as words,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -458,6 +460,7 @@ function DeliveryReview({
     id: string;
     code: string;
     title: string;
+    title_by?: WordsBy | undefined;
     lead: string | null;
   }[];
   online: boolean;
@@ -561,7 +564,11 @@ function DeliveryReview({
             {jobs.map((job) => (
               <PanelRow key={job.id}>
                 <PurchaseWords>
-                  {words.workAndLead(job.code, job.title, job.lead)}
+                  {words.workAndLead(
+                    job.code,
+                    creditedWords(job.title, job.title_by),
+                    job.lead,
+                  )}
                 </PurchaseWords>
               </PanelRow>
             ))}

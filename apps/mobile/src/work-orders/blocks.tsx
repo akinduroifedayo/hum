@@ -1,4 +1,4 @@
-import { spokenText } from "@hum/session";
+import { type WordsBy as Program, spokenText } from "@hum/session";
 import { type HumColors, iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
   Children,
@@ -15,6 +15,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { dottedText } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
 import {
@@ -316,6 +317,7 @@ export function ListRow({
   leading,
   beside,
   title,
+  by,
   titleLines = 1,
   titleStyle,
   quiet = false,
@@ -335,6 +337,8 @@ export function ListRow({
   /** A mark with a press of its own, as a photo that opens: before the row's. */
   beside?: ReactNode;
   title: string;
+  /** The program whose words the title is. */
+  by?: Program | undefined;
   /** A request's title may take two lines, and a flag's or a spare part's name all it needs; every other name takes one. */
   titleLines?: 1 | 2 | "wrap";
   /** Only where the title is a figure: its digits, or a line through it. */
@@ -408,6 +412,7 @@ export function ListRow({
               </HumText>
             ) : null}
           </View>
+          <WordsBy by={by} />
           {under || state ? (
             <View style={large ? styles.listStack : styles.secondLine}>
               {typeof under === "string" ? (

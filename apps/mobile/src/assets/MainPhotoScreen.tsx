@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type AssetPhotos,
+  creditedWords,
   type MainPhoto,
   parseAssetPhotos,
 } from "@hum/session";
@@ -216,8 +217,8 @@ export function MainPhotoScreen({
                     return (
                       <PickRow
                         key={`${choice.photo.kind}:${choice.photo.id}`}
-                        label={`${choice.title}. ${[code, detail].filter(Boolean).join(" · ")}`}
-                        title={choice.title}
+                        label={`${creditedWords(choice.title, choice.title_by)}. ${[code, detail].filter(Boolean).join(" · ")}`}
+                        title={creditedWords(choice.title, choice.title_by)}
                         code={code}
                         detail={detail}
                         chosen={selected}

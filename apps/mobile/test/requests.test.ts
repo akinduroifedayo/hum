@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { rejectStarters, triageFields } from "@hum/session";
+import { rejectStarters, titleFromRequest, triageFields } from "@hum/session";
 import type { ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -26,6 +26,7 @@ import {
   type TriageOrder,
 } from "../src/requests/model.ts";
 import { reaches, tabLayout } from "../src/shell/tabs.ts";
+import { workRowOf } from "../src/work-orders/list.ts";
 import { workOrdersOf } from "../src/work-orders/store.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -468,6 +469,120 @@ describe("a program's request with no signal (#1475)", () => {
       ["work_order", order(WORDS)],
     ]);
     assert.equal(onOrder(merged), undefined, "a merge copies no words");
+  });
+
+  it("names it on the title while that quotes the request, with no signal", () => {
+    const LINE = { agent_name: "Line Watch", kind: "integration" };
+    const long = `${"Vibration on the outfeed drive ".repeat(5)}again`;
+    const titled = (title: string, version = 1): [string, ServerRow] => [
+      "work_order",
+      { ...order("Bearing is worn"), title, version },
+    ];
+    const source = (over: Partial<ServerRow> = {}): [string, ServerRow] => [
+      "request",
+      request(DONE, {
+        state: "approved",
+        work_order_id: WO,
+        decided_at: "2026-12-04T08:00:00.000Z",
+        raised_by,
+        ...over,
+      }),
+    ];
+    const shown = (store: DeviceStore) => {
+      const [found] = workOrdersOf(store, SITE, me, []).orders;
+      assert.ok(found);
+      return found;
+    };
+    const store = storeWith([source(), titled(WORDS)]);
+    assert.deepEqual(shown(store).title_by, LINE);
+    assert.equal(shown(store).request_raised_by, undefined, "judged apart");
+    const row = workRowOf(
+      shown(store),
+      {
+        orders: [],
+        assets: [],
+        places: [],
+        holds: [],
+        schedule: { people: [], crews: [], shifts: [] },
+        timeZone: TZ,
+        personId: me.id,
+      },
+      { now: NOW.getTime(), plan: false, large: false },
+    );
+    assert.deepEqual(row.title_by, LINE);
+    assert.match(row.spoken, /drive end\. · by Integration Line Watch/);
+    pull(store, [titled("Swap the bearing", 2)]);
+    assert.ok(!("title_by" in shown(store)));
+    pull(store, [titled(WORDS, 3)]);
+    assert.deepEqual(shown(store).title_by, LINE, "typed back");
+
+    const cut = titleFromRequest(long);
+    assert.ok(cut.endsWith("…"));
+    const lengthy = storeWith([source({ description: long }), titled(cut)]);
+    assert.deepEqual(shown(lengthy).title_by, LINE);
+    for (const none of [{ state: "merged" }, { raised_by: undefined }])
+      assert.ok(
+        !("title_by" in shown(storeWith([source(none), titled(WORDS)]))),
+      );
+    // A guest's phone holds no requests: its order comes with the mark.
+    const guests = storeWith([
+      ["work_order", { ...order(WORDS), title: WORDS, title_by: LINE }],
+    ]);
+    assert.deepEqual(shown(guests).title_by, LINE);
+  });
+
+  it("names it in the Inbox, on a clash and on the request itself", () => {
+    const LINE = { agent_name: "Line Watch", kind: "integration" };
+    const clash = (table_name: string, record_id: string): ServerRow => ({
+      id: "f0000000-0000-4000-8000-000000000001",
+      site_id: SITE,
+      table_name,
+      record_id,
+      field: "description",
+      status: "open",
+      version: 1,
+      field_versions: {},
+      detail: true,
+      base_value: "a",
+      server_value: "b",
+      client_value: "c",
+      base_field_version: 0,
+      server_field_version: 1,
+      client_person_id: me.id,
+      client_device_id: "phone-1",
+      client_name: "Priya Sample",
+      client_device: "phone",
+      client_made_at: "2026-12-04T09:52:00.000Z",
+      client_made_offline: true,
+      client_received_at: "2026-12-04T10:20:00.000Z",
+      created_at: "2026-12-04T10:20:00.000Z",
+      server_steps: [],
+      resolution: null,
+      resolved_value: null,
+      resolved_name: null,
+    });
+    const by = (table: string, id: string, title: string, raised = true) => {
+      const store = storeWith([
+        [
+          "request",
+          request(DONE, {
+            state: "approved",
+            work_order_id: WO,
+            decided_at: "2026-12-04T08:00:00.000Z",
+            ...(raised && { raised_by }),
+          }),
+        ],
+        ["work_order", { ...order(WORDS), title }],
+        ["sync_conflict", clash(table, id)],
+      ]);
+      const [item] = inboxOf(store, SITE, ["Planner"]).items;
+      assert.ok(item?.kind === "clash" && item.record);
+      return item.record.by;
+    };
+    assert.deepEqual(by("work_order", WO, WORDS), LINE);
+    assert.equal(by("work_order", WO, "Swap the bearing"), undefined);
+    assert.deepEqual(by("request", DONE, WORDS), LINE);
+    assert.equal(by("request", DONE, WORDS, false), undefined);
   });
 
   it("says a grant's request without a person, and an edited one as edited", () => {

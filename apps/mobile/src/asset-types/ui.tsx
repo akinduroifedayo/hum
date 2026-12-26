@@ -1,6 +1,10 @@
 import { t } from "@hum/i18n/mobile";
-import type { CriticalityLevel } from "@hum/session";
-import { spokenText } from "@hum/session";
+import {
+  type CriticalityLevel,
+  creditedWords,
+  type WordsBy as Program,
+  spokenText,
+} from "@hum/session";
 import {
   disabledOpacity,
   iconSize,
@@ -34,6 +38,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { WordsBy } from "../agents/WordsBy";
 import { Note, SearchField, TextButton, useFormLook } from "../auth/ui";
 import { choiceLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
@@ -390,6 +395,7 @@ export function SearchEmpty({
 /** A plain row: label and detail on the left, a value on the right. */
 export function InfoRow({
   label,
+  by,
   detail,
   value,
   trailing,
@@ -403,6 +409,8 @@ export function InfoRow({
   mono = false,
 }: {
   label: string;
+  /** The program whose words the label is. */
+  by?: Program | undefined;
   detail?: string;
   value?: string;
   /** The value is a code or an ID, like a serial number. */
@@ -446,6 +454,7 @@ export function InfoRow({
         >
           {label}
         </HumText>
+        <WordsBy by={by} />
         {detail ? (
           <HumText type="body" color={colors.textSecondary}>
             {detail}
@@ -480,7 +489,9 @@ export function InfoRow({
       ) : null}
     </>
   );
-  const label_ = spoken ?? [label, detail, value].filter(Boolean).join(", ");
+  const label_ =
+    spoken ??
+    [creditedWords(label, by), detail, value].filter(Boolean).join(", ");
   if (plain)
     return (
       <View style={styles.rowWrap}>

@@ -1,5 +1,6 @@
 import {
   countUnread,
+  creditedWords,
   filterNotifications,
   type NotificationFilter,
   notificationSettingsCopy,
@@ -28,6 +29,7 @@ import Reanimated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { WordsBy } from "../agents/WordsBy";
 import { showMenu } from "../asset-types/menu";
 import {
   OptionSheet,
@@ -355,7 +357,14 @@ function FeedRow({
   const markRead = () => onRead?.();
   const readActions = [{ id: "read", label: copy.markRead }];
   const openMenu = () => {
-    if (!showMenu(text.title, readActions, inboxCopy.cancel, markRead))
+    if (
+      !showMenu(
+        creditedWords(text.title, text.by),
+        readActions,
+        inboxCopy.cancel,
+        markRead,
+      )
+    )
       setMenu(true);
   };
   return (
@@ -364,7 +373,7 @@ function FeedRow({
         <Press
           label={[
             text.code,
-            text.title,
+            creditedWords(text.title, text.by),
             text.what,
             `${text.who} · ${text.when}`,
             row.unread ? copy.unread : null,
@@ -401,6 +410,7 @@ function FeedRow({
             >
               {text.title}
             </HumText>
+            <WordsBy by={text.by} />
             <HumText
               type="body"
               text={type.rowMeta}
@@ -432,7 +442,7 @@ function FeedRow({
         </Press>
         {readable ? (
           <Press
-            label={copy.rowMenu(text.title)}
+            label={copy.rowMenu(creditedWords(text.title, text.by))}
             onPress={openMenu}
             style={[
               styles.rowMenu,
@@ -450,7 +460,7 @@ function FeedRow({
       </SwipeToRead>
       {menu ? (
         <OptionSheet
-          title={text.title}
+          title={creditedWords(text.title, text.by)}
           options={readActions}
           onPick={() => {
             setMenu(false);

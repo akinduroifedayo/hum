@@ -22,6 +22,7 @@ import {
   backlogTargetLine,
   backlogTargetText,
   clearBacklogFilters,
+  creditedWords,
   filterBacklog,
   judgeBacklogSelection,
   judgePmCompliance,
@@ -1239,8 +1240,11 @@ function WorkRecords({
             key={order.id}
             plain={!opens}
             label={order.title}
+            by={order.title_by}
             detail={facts.join(" · ")}
-            spoken={[order.title, ...facts].join(", ")}
+            spoken={[creditedWords(order.title, order.title_by), ...facts].join(
+              ", ",
+            )}
             onPress={opens ? () => onOpenOrder(order.id) : undefined}
           />
         );

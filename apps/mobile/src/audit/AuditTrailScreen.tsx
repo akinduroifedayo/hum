@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/mobile";
-import { auditKindName, auditSourceName, spokenText } from "@hum/session";
+import {
+  auditKindName,
+  auditSourceName,
+  creditedWords,
+  spokenText,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, ScrollView, StyleSheet, View } from "react-native";
@@ -496,7 +501,9 @@ export function AuditTrailScreen({
                 entry.recordId,
                 {
                   id: entry.recordId,
-                  label: [entry.code, entry.name].filter(Boolean).join(" "),
+                  label: [entry.code, creditedWords(entry.name, entry.name_by)]
+                    .filter(Boolean)
+                    .join(" "),
                 },
               ]),
             ).values(),
@@ -509,7 +516,12 @@ export function AuditTrailScreen({
               record: entry
                 ? {
                     id,
-                    label: [entry.code, entry.name].filter(Boolean).join(" "),
+                    label: [
+                      entry.code,
+                      creditedWords(entry.name, entry.name_by),
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
                   }
                 : null,
             }));

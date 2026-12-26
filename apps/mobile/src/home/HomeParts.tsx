@@ -1,7 +1,8 @@
-import { backlogCopy, spokenText } from "@hum/session";
+import { backlogCopy, type WordsBy as Program, spokenText } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -173,6 +174,7 @@ export function Figure({ value, text }: { value: string; text: string }) {
 export function HomeRow({
   label,
   title,
+  by,
   aside,
   strong = false,
   where,
@@ -183,6 +185,8 @@ export function HomeRow({
   /** What a screen reader says for the whole row. */
   label: string;
   title: string;
+  /** The program whose words the title is. */
+  by?: Program | undefined;
   aside?: string | null | undefined;
   /** Something new: the aside is said as strongly as the title. */
   strong?: boolean;
@@ -229,6 +233,7 @@ export function HomeRow({
           </HumText>
           {large ? null : beside}
         </View>
+        <WordsBy by={by} />
         {where ? (
           <HumText
             type="body"

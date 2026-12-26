@@ -8,12 +8,14 @@ import {
   backlogShown,
   backlogTargetLines,
   backlogTargetText,
+  creditedWords,
   type PmComplianceAnswer,
   spokenText,
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { Segments } from "../asset-types/ui";
 import { ChartLegend } from "../charts/ChartPlot";
 import { CycleTimeline } from "../pm-compliance/CycleTimeline";
@@ -99,7 +101,7 @@ function ReviewItem({
   const place = [row.code, row.place, row.owner].filter(Boolean);
   const spoken = [
     row.code,
-    row.title,
+    creditedWords(row.title, row.title_by),
     row.place,
     row.owner,
     row.reason,
@@ -127,6 +129,7 @@ function ReviewItem({
         >
           {unbroken(row.title)}
         </HumText>
+        <WordsBy by={row.title_by} />
         <HumText
           type="body"
           text={type.rowMeta}
@@ -375,10 +378,16 @@ export function BacklogCard({
           return (
             <HomeRow
               key={job.id}
-              label={[job.code, job.title, job.asset, age]
+              label={[
+                job.code,
+                creditedWords(job.title, job.title_by),
+                job.asset,
+                age,
+              ]
                 .filter(Boolean)
                 .join(", ")}
               title={job.title}
+              by={job.title_by}
               aside={age}
               where={[job.code, job.asset].filter(Boolean).join(" · ")}
               onPress={() => onOpenWorkOrder(job.id)}

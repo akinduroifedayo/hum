@@ -7,6 +7,7 @@ import {
   conflictFieldLabel,
   correctedValue,
   correctionFor,
+  creditedWords,
   dayWithYear,
   documentTextProblem,
   isApprovalHold,
@@ -41,6 +42,7 @@ import {
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
 import { RequestProposals } from "../agent-proposals/WorkOrderProposals";
+import { WordsBy } from "../agents/WordsBy";
 import { InfoRow, Section, Tag } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { newDeviceId } from "../auth/device-id.ts";
@@ -364,6 +366,7 @@ export function InboxTab({
               id: order.id,
               code: order.code,
               name: order.title,
+              by: order.title_by,
             })
           }
         />
@@ -656,6 +659,7 @@ function LateRow({
     <ListRow
       leading={<KindIcon table={entry.table_name} />}
       title={lateName(item)}
+      by={item.record?.by}
       titleLines={2}
       under={
         hasCode(code, entry.table_name) ? (
@@ -667,7 +671,13 @@ function LateRow({
           pill={{ label: lateLabel(entry), tone: "amber", icon: "warning" }}
         />
       }
-      label={[item.record?.code, lateName(item), line, meta, lateLabel(entry)]
+      label={[
+        item.record?.code,
+        creditedWords(lateName(item), item.record?.by),
+        line,
+        meta,
+        lateLabel(entry),
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
@@ -710,6 +720,7 @@ function DecidedRow({
         >
           {lateName(item)}
         </HumText>
+        <WordsBy by={item.record?.by} />
       </View>
       <DecisionBar
         item={item}
@@ -1260,7 +1271,9 @@ function LateSheet({
               note
                 ? [
                     item.now.state === "retired"
-                      ? copy.staysRetired(lateName(item))
+                      ? copy.staysRetired(
+                          creditedWords(lateName(item), item.record?.by),
+                        )
                       : null,
                     unchanged,
                     copy.noteHelp(name),
@@ -1399,6 +1412,7 @@ function InboxRow({
     <ListRow
       leading={<KindIcon table={record?.table ?? null} />}
       title={title}
+      by={record?.by}
       titleLines={2}
       under={
         hasCode(code, table) ? <RowCode code={code} table={table} /> : null
@@ -1414,7 +1428,12 @@ function InboxRow({
           />
         ) : null
       }
-      label={[record?.code, title, rowLine(item, timeZone, now), status]
+      label={[
+        record?.code,
+        creditedWords(title, record?.by),
+        rowLine(item, timeZone, now),
+        status,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
@@ -1886,6 +1905,7 @@ function RecordLine({
         >
           {record.name}
         </HumText>
+        <WordsBy by={record.by} />
       </View>
       {record.table === "request" ? null : (
         <TextButton

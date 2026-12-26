@@ -3,6 +3,7 @@ import { isoWeekNumber } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { SectionTitle, Tag } from "../asset-types/ui";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -263,6 +264,7 @@ function Change({ row }: { row: ChangeRow }) {
         <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
           {row.title}
         </HumText>
+        <WordsBy by={row.title_by} />
         <HumText type="body" text={type.fact} color={colors.textPrimary}>
           {row.line}
         </HumText>

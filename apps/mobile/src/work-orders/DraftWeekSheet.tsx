@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  creditedWords,
   draftImpact,
   isClock,
   liveShifts,
@@ -21,6 +22,7 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { SectionTitle, Tag } from "../asset-types/ui";
 import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { KeyboardRoom } from "../shell/keyboard-room";
@@ -325,7 +327,11 @@ export function DraftWeekSheet({
                             key={l.order.id}
                             accessible
                             accessibilityLabel={spokenText(
-                              [l.order.code, l.order.title, l.reason]
+                              [
+                                l.order.code,
+                                creditedWords(l.order.title, l.order.title_by),
+                                l.reason,
+                              ]
                                 .filter(Boolean)
                                 .join(", "),
                             )}
@@ -339,6 +345,7 @@ export function DraftWeekSheet({
                             >
                               {l.order.title}
                             </HumText>
+                            <WordsBy by={l.order.title_by} />
                             {l.icon === "warning" ? (
                               <StatusLine
                                 icon={l.icon}
@@ -399,9 +406,10 @@ function Placement({
   onLeave: () => void;
 }) {
   const { colors, type } = useShell();
-  const { code, title } = row.order;
+  const { code, title, title_by } = row.order;
+  const said = creditedWords(title, title_by);
   const actionName = (action: string) =>
-    [action, code, title].filter(Boolean).join(" · ");
+    [action, code, said].filter(Boolean).join(" · ");
   return (
     <View style={[styles.row, styles.placement]}>
       {groupHead ? (
@@ -430,7 +438,7 @@ function Placement({
         accessibilityLabel={spokenText(
           [
             code,
-            title,
+            said,
             line,
             hours,
             reading?.status,
@@ -458,6 +466,7 @@ function Placement({
         <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
           {title}
         </HumText>
+        <WordsBy by={title_by} />
         <Tag label={line} />
         {reading ? <PmReading {...reading} /> : null}
         {notReady ? (
@@ -606,6 +615,7 @@ function EditPlacement({
                 {[order.code, order.title].filter(Boolean).join(" · ")}
               </HumText>
             ) : null}
+            <WordsBy by={order?.title_by} />
             <WeekChoices
               label={draftCopy.day}
               options={days.map((d) => ({

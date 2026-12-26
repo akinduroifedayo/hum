@@ -20,6 +20,7 @@ import {
 } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { Tag } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { useBottomInset } from "../shell/frame";
@@ -152,6 +153,7 @@ function BacklogRow({
       <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
         {order.title}
       </HumText>
+      <WordsBy by={order.title_by} />
       <HumText
         type="meta"
         text={type.rowMeta}

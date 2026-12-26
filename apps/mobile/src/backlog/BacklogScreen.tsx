@@ -27,6 +27,7 @@ import {
   backlogTargetLines,
   backlogTargetText,
   clearBacklogFilters,
+  creditedWords,
   filterBacklog,
   isBacklogClear,
   judgeBacklogSelection,
@@ -344,10 +345,14 @@ function Population({
                       key={order.id}
                       plain={!opens}
                       label={order.title}
+                      by={order.title_by}
                       detail={facts.join(
                         view.presentation === "table" ? "\n" : " · ",
                       )}
-                      spoken={[order.title, ...facts].join(", ")}
+                      spoken={[
+                        creditedWords(order.title, order.title_by),
+                        ...facts,
+                      ].join(", ")}
                       onPress={opens ? () => onOpenOrder(order.id) : undefined}
                     />
                   );

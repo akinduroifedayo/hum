@@ -803,6 +803,7 @@ function WorkOrderRow({
     <HomeRow
       label={row.label}
       title={row.title}
+      by={row.title_by}
       aside={[dated ? row.day : null, row.time].filter(Boolean).join(" · ")}
       where={[unbroken(row.code), ...row.facts].filter(Boolean).join(" · ")}
       third={[

@@ -15,6 +15,7 @@ import {
   addDays,
   assetStateLabels,
   closedLine,
+  creditedWords,
   dayLabel,
   dayText,
   dayWithYear,
@@ -30,6 +31,7 @@ import {
   liveCrews,
   liveShifts,
   type Priority,
+  type WordsBy as Program,
   type ProposalFieldValue,
   type ProposalTarget,
   type ProposalValue,
@@ -173,6 +175,7 @@ export interface QueueRowView {
   /** The tag ID chip; null shows the neutral `New` chip. */
   code: string | null;
   title: string;
+  title_by?: Program | undefined;
   what: string;
   meta: string;
   kind: AgentProposalQueueRow["agent"]["kind"];
@@ -195,12 +198,13 @@ export function queueRowView(
     id: row.id,
     code,
     title,
+    title_by: row.record?.title_by,
     what,
     meta,
     kind: row.agent.kind,
     label: [
       code ?? queueCopy.newChip,
-      title,
+      creditedWords(title, row.record?.title_by),
       what,
       row.agent.kind === "integration"
         ? `${agentRow.badge(row.agent.kind)} ${meta}`
