@@ -47,6 +47,10 @@ export type RouteRule =
   | { kind: "endedGuest"; why: string };
 
 const health = { kind: "public", why: "health check, no data" } as const;
+const apiDocs = {
+  kind: "public",
+  why: "the API reference built from the code, no data",
+} as const;
 const firstRun = {
   kind: "public",
   why: "first run, refused once the organisation exists",
@@ -395,6 +399,8 @@ export const ROUTE_RULES = {
   },
   "GET /health": health,
   "GET /api/health": health,
+  "GET /api/docs": apiDocs,
+  "GET /api/openapi.json": apiDocs,
   "GET /api/comments": { ...readAssigned, requestOwner: true },
   "POST /api/comments": {
     kind: "action",
