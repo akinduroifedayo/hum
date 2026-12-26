@@ -98,9 +98,7 @@ export async function writeImportedPm(
   const organisationId = await importingInto(tx, siteId);
   const body = pmSaveBody(draft, { editTolerance: false });
   const cells = Object.entries(safety).flatMap(([field, text]) =>
-    text?.trim()
-      ? [{ field: field as Cell, text, data: Buffer.from(text) }]
-      : [],
+    text ? [{ field: field as Cell, text, data: Buffer.from(text) }] : [],
   );
   for (const { field, text, data } of cells) {
     if (data.toString() !== text) return refused(field, "invalid");

@@ -540,6 +540,7 @@ it("safety cells come in byte for byte as unapproved safety procedures, which no
   assert.deepEqual(
     rows.map((r) => [r.file_name, r.data.toString("hex")]),
     [
+      ["checklist.txt", Buffer.from(safety.checklist).toString("hex")],
       ["procedure.txt", Buffer.from(safety.procedure).toString("hex")],
       ["steps.txt", Buffer.from(safety.steps).toString("hex")],
     ],
@@ -564,6 +565,15 @@ it("safety cells come in byte for byte as unapproved safety procedures, which no
     );
   }
   assert.deepEqual((await pmRow(made)).checklist, []);
+
+  // Only a cell that is absent or holds no bytes leaves nothing to keep.
+  const { made: empty } = await importing((tx) =>
+    write(tx, calendar(asset, { steps: "", checklist: undefined })),
+  );
+  const none = await h.pool.query("SELECT 1 FROM document WHERE pm_id = $1", [
+    empty,
+  ]);
+  assert.equal(none.rowCount, 0);
 
   await switchOn(made);
   clock = new Date("2026-11-05T12:00:00Z");
