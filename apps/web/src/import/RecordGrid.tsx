@@ -33,7 +33,7 @@ const isPinned = (head: Element) => getComputedStyle(head).zIndex === "2";
  * columns. A browser counts what is behind them as in view.
  */
 function reveal(scroller: HTMLElement, target: HTMLElement) {
-  const cell = target.closest<HTMLTableCellElement>("th, td");
+  const cell = target.closest("td") ?? target.closest("th");
   if (!cell) return;
   const heads = [...scroller.querySelectorAll("thead th")];
   const own = heads[cell.cellIndex];
