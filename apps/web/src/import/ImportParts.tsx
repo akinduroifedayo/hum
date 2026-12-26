@@ -364,11 +364,11 @@ export function IdentifyQuestion({
             </span>
           </Radio>
         </RadioGroup>
+      </div>
+      <footer>
         {unclear > 0 ? (
           <p className="import-unclear">{words.identifyErrors(unclear)}</p>
         ) : null}
-      </div>
-      <footer>
         <button
           type="submit"
           className="hum-btn hum-btn--primary"

@@ -9774,9 +9774,9 @@ export const web = {
     "Hum keeps this number with each record, so a later file finds it again.",
   "web.import.identifyFacts": "Empty {empty} · Repeated {repeated}",
   "web.import.identifyErrors": {
-    one: "{n} row has no number here, or the same one as another row. It comes in only if the rows say the same.",
+    one: "{n} row has no number here, so it can’t come in.",
     other:
-      "{n} rows have no number here, or the same one as another row. They come in only if the rows say the same.",
+      "{n} rows have no number here, or share one. A row with no number can’t come in, and rows that share one must say the same.",
   },
   "web.import.identifyNone": "None of these",
   "web.import.identifyNoneBody":
