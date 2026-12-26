@@ -6206,7 +6206,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 | Someone else changed the rule | `Priya Natarajan changed this rule at 09:20.` with `Show their version`. Nothing is overwritten |
 | Something it names is gone | In amber on the row and the field: `Crew B was archived. Choose another crew.` That action does nothing until then |
 | No connection | The rules can be read. `No connection. Changing automation rules needs a connection; the web keeps nothing on this computer.` |
-| No permission | `Automation rules` is absent from Settings. A page that is open turns to plain values |
+| No permission | `Automation rules` is absent from Settings. A page that is open turns to plain values. If the person can still read the page and unsaved words remain, show “Your changes weren’t saved. You can still copy them from here.” A change of order alone shows no note. If access to the site ends, show neither the page nor its words. (Ife, 2026-12-26) |
 | Long words | Names and sentences wrap, on the list and in the read-back |
 
 | Width | Automation rules |

@@ -15,6 +15,7 @@ import {
   type RuleCondition,
   siteToday,
 } from "@hum/session";
+import pg from "pg";
 import type { TakeAction } from "../src/automation-engine.ts";
 import { raiseWorkOrder } from "../src/automation-raise.ts";
 import { createMetersService } from "../src/meters.ts";
@@ -494,4 +495,85 @@ for (const from of ["reading", "PM"] as const)
       from === "PM" ? ["no_asset", "no_asset"] : [],
     );
     assert.equal(await deadlocks(), before);
+  });
+
+for (const kind of [
+  "asset_changed",
+  "location_changed",
+  "meter_reading_confirmed",
+] as const)
+  test(`an unreadable rule beside a healthy one: a lock delays ${kind}, then undo stops both`, async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const at = await plant();
+    const place = kind === "location_changed";
+    const batch = place
+      ? await at.imports.bringIn("L1,Paint bay,\n", "location")
+      : at.batch;
+    const record = place ? importedAs(batch, "L1") : at.oven;
+    const on = (name: string) =>
+      steps.addOn(
+        planner,
+        at.site,
+        ruleOf({
+          name,
+          event: kind,
+          actions: [
+            { kind: "notify", people: [planner], crews: [], roles: [] },
+          ],
+        }),
+      );
+    const bad = await on("Future");
+    const good = await on("Healthy");
+    await as(h.admin, (tx) =>
+      updateRecord(tx, "automation_rule", bad, {
+        actions: JSON.stringify([{ kind: "future_action" }]),
+        switch_id: randomUUID(),
+      }),
+    );
+    if (place)
+      await as(planner, (tx) =>
+        updateRecord(tx, "location", record, { name: "Paint shed" }),
+      );
+    const event = place
+      ? await latest(record, kind)
+      : kind === "asset_changed"
+        ? await changed(record)
+        : await read(at, at.ovenMeter, 95);
+    const check = async () => {
+      assert.deepEqual(await didAt(at), []);
+      for (const sql of [
+        "SELECT 1 FROM automation_rule_run WHERE rule_id=ANY($1)",
+        "SELECT 1 FROM audit_entry WHERE source_id=ANY($1) OR caused_by_rule=ANY($1)",
+        "SELECT 1 FROM hum_event WHERE caused_by_rule=ANY($1)",
+      ])
+        assert.equal((await h.pool.query(sql, [[bad, good]])).rowCount, 0, sql);
+    };
+    const pool = new pg.Pool({ ...h.appPool.options, lock_timeout: 200 });
+    try {
+      await as(h.admin, async (tx) => {
+        await tx.client.query(
+          `SELECT 1 FROM ${place ? "location" : "asset"} WHERE id=$1 FOR UPDATE`,
+          [record],
+        );
+        await automationSteps(pool, h.pool).deliver([event]);
+      });
+    } finally {
+      await pool.end();
+    }
+    assert.equal(await waitingFor(event), true);
+    assert.ok(
+      errors.mock.calls.some((c) =>
+        c.arguments
+          .join(" ")
+          .includes(`could not read event ${event}: error 55P03`),
+      ),
+    );
+    await check();
+    if (place) await at.imports.undo(batch);
+    else await undoOven(at, "removed");
+    errors.mock.resetCalls();
+    await steps.deliver([event]);
+    assert.equal(await waitingFor(event), false);
+    assert.equal(errors.mock.callCount(), 0);
+    await check();
   });

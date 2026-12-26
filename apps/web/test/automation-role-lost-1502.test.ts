@@ -15,7 +15,12 @@ import {
   type RuleDraft,
 } from "../src/automation-rules-model.ts";
 import type { mount } from "./client-root.ts";
-import "./drive-component.ts";
+import {
+  button,
+  mount as drive,
+  elements,
+  unmountAll,
+} from "./drive-component.ts";
 
 const { RuleEditor } = await import("../src/automation-rules/RuleEditor.tsx");
 const { useRulePreview } = await import(
@@ -147,28 +152,97 @@ const API = Object.fromEntries(
     (name) => [name, noCall],
   ),
 ) as unknown as AutomationRulesApi;
+const editorProps = (mayBuild: boolean) => ({
+  mayBuild,
+  rule: RULE,
+  rules: [RULE],
+  title: RULE.name,
+  choices: CHOICES,
+  site: { id: id(1), name: "Example Plant", time_zone: "America/Chicago" },
+  admin: false,
+  online: true,
+  api: API,
+  ask: noCall,
+  reload: noCall,
+  notify: noCall,
+  onRule: noCall,
+  onDirty: () => {},
+  onRefusal: noCall,
+  onLeave: noCall,
+  onDone: noCall,
+});
 const editor = (mayBuild: boolean) =>
-  renderToStaticMarkup(
-    createElement(RuleEditor, {
-      mayBuild,
-      rule: RULE,
-      rules: [RULE],
-      title: RULE.name,
-      choices: CHOICES,
-      site: { id: id(1), name: "Example Plant", time_zone: "America/Chicago" },
-      admin: false,
-      online: true,
-      api: API,
-      ask: noCall,
-      reload: noCall,
-      notify: noCall,
-      onRule: noCall,
-      onDirty: () => {},
-      onRefusal: noCall,
-      onLeave: noCall,
-      onDone: noCall,
-    }),
-  );
+  renderToStaticMarkup(createElement(RuleEditor, editorProps(mayBuild)));
+
+function openEditor() {
+  const note = "Your changes weren’t saved. You can still copy them from here.";
+  const rule: AutomationRule = {
+    ...RULE,
+    event: "work_order_created",
+    conditions: [],
+    actions: [{ kind: "fill_crew", value: id(2) }],
+  };
+  let dirty = false;
+  const props = (mayBuild: boolean, current = rule) => ({
+    ...editorProps(mayBuild),
+    online: false,
+    rule: current,
+    rules: [{ ...rule, id: id(8), name: "Earlier" }, current],
+    onDirty: (value: boolean) => {
+      dirty = value;
+    },
+  });
+  let current = props(true);
+  const page = drive(() => RuleEditor(current), {});
+  const show = (mayBuild: boolean, saved = rule) => {
+    current = props(mayBuild, saved);
+    page.update({});
+  };
+  const has = (text: string) =>
+    elements(page.tree()).some((e) => e.props.children === text);
+  const input = () =>
+    elements(page.tree()).find(
+      (e) => e.type === "input" && e.props.value !== undefined,
+    )?.props ?? assert.fail("no name");
+  return {
+    page,
+    show,
+    rule,
+    input,
+    has,
+    note: () => has(note),
+    dirty: () => dirty,
+  };
+}
+
+test("only unsaved edits leave words to copy after losing the role", (t) => {
+  t.after(unmountAll);
+  const { show, rule, input, has, note, dirty } = openEditor();
+  input().onChange({ target: { value: "Check the seal" } });
+  assert.equal(note(), false);
+  show(false);
+  assert.ok(note());
+  assert.ok(has("Check the seal"));
+  show(true);
+  assert.equal(input().value, "Check the seal");
+  assert.equal(note(), false);
+  show(false, { ...rule, name: "Check the seal", version: 4 });
+  assert.equal(note(), false, "saved");
+  assert.equal(dirty(), false);
+});
+
+test("moving alone guards leaving but leaves no words to copy", (t) => {
+  t.after(unmountAll);
+  const { page, show, note, dirty } = openEditor();
+  show(false);
+  assert.equal(note(), false, "unchanged");
+  show(true);
+  Object.assign(document, { getElementById: () => null });
+  button(page.tree(), "Move up").props.onClick();
+  show(false);
+  assert.equal(note(), false, "only moved");
+  assert.equal(dirty(), true);
+});
 
 test("without the role the page has the rule in plain words, who can change it, and only a way out", () => {
   assert.match(editor(true), /<input/);

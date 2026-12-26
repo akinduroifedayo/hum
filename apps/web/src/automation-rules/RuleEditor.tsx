@@ -388,7 +388,7 @@ export function RuleEditor({
         </div>
         <div className="settings-foot">
           <div className="settings-foot-row">
-            {dirty ? (
+            {edited ? (
               <div className="settings-foot-note" role="status">
                 <p>{t("web.automationRules.unsaved")}</p>
               </div>
