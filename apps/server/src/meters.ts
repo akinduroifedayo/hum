@@ -259,13 +259,14 @@ export async function recordMeterReading(
     siteId: site,
     recordId: input.id,
   });
-  if (flag)
+  // A held one is neither until a supervisor accepts it.
+  if (!heldForReview)
     await emitEvent(tx, {
-      kind: "meter_reading_flagged",
+      kind: flag ? "meter_reading_flagged" : "meter_reading_confirmed",
       siteId: site,
       recordId: input.id,
     });
-  else if (!heldForReview) await settleMeterPms(tx, site, meter.id, now);
+  if (!heldForReview && !flag) await settleMeterPms(tx, site, meter.id, now);
   return { id: input.id, created: true } as const;
 }
 

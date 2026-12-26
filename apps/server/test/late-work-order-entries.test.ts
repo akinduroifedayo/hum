@@ -711,7 +711,24 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
       "applied",
     );
     assert.equal((await detail()).confirmed.length, 1);
+    const events = async (reading: string) =>
+      (
+        await h.pool.query<{ kind: string }>(
+          "SELECT kind FROM hum_event WHERE record_id = $1 ORDER BY created_at",
+          [reading],
+        )
+      ).rows.map((row) => row.kind);
+    for (const { record_id } of [keep, reject])
+      assert.deepEqual(await events(record_id), ["meter_reading_recorded"]);
     await pastUndo();
+    assert.deepEqual(await events(keep.record_id), [
+      "meter_reading_recorded",
+      "meter_reading_confirmed",
+    ]);
+    assert.deepEqual(await events(reject.record_id), [
+      "meter_reading_recorded",
+      "meter_reading_voided",
+    ]);
     history = await detail();
     assert.deepEqual(
       history.confirmed.map((r: { value: number }) => r.value),
