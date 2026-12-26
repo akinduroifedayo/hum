@@ -106,9 +106,8 @@ function useFixes(
     return () => control.abort();
   }, [request, sync]);
   return {
-    result: !synced
-      ? []
-      : loaded?.request === request
+    result:
+      loaded?.request === request
         ? loaded.fixes
         : // A dropped signal asks again; its last answer keeps the reader's place.
           loaded?.request.question === question
@@ -150,12 +149,13 @@ export function SimilarFixes({
     visible,
     data.similar?.sync,
   );
+  const mode = !online ? "offline" : order.version > 0 ? "live" : "waiting";
   const fixes = useMemo(
     () =>
-      online
+      mode === "live"
         ? result && liveFixes(data, order, result)
         : heldFixes(data, order, new Date().toISOString()),
-    [online, result, data, order],
+    [mode, result, data, order],
   );
   const nested =
     allowed && open && selected && visible.has(selected) ? selected : null;
@@ -171,7 +171,7 @@ export function SimilarFixes({
       ? t("mobile.similar.loading")
       : fixes === null
         ? t("mobile.similar.failed")
-        : online && !fixes.length
+        : mode === "live" && !fixes.length
           ? t("mobile.similar.empty")
           : String(fixes.length);
   const close = () => {
@@ -231,7 +231,7 @@ export function SimilarFixes({
             />
             <FixList
               fixes={fixes}
-              online={online}
+              mode={mode}
               typed={!!name}
               noun={noun}
               context={t("mobile.similar.context", {
@@ -252,7 +252,7 @@ export function SimilarFixes({
 
 function FixList({
   fixes,
-  online,
+  mode,
   typed,
   noun,
   context,
@@ -261,7 +261,7 @@ function FixList({
   select,
 }: {
   fixes: SimilarFix[] | null | undefined;
-  online: boolean;
+  mode: "live" | "offline" | "waiting";
   typed: boolean;
   noun: string;
   context: string;
@@ -283,18 +283,28 @@ function FixList({
       <HumText type="body" color={colors.textSecondary}>
         {context}
       </HumText>
-      {!online && (
+      {mode !== "live" && (
         <View style={{ gap: spacing.sm }}>
           <HumText type="row-title" color={colors.textPrimary}>
-            {t("mobile.similar.offline")}
+            {t(
+              mode === "waiting"
+                ? "mobile.similar.waiting"
+                : "mobile.similar.offline",
+            )}
           </HumText>
           <HumText type="body" color={colors.textSecondary}>
             {t(
-              !fixes?.length
-                ? "mobile.similar.missing"
-                : typed
-                  ? "mobile.similar.held"
-                  : "mobile.similar.local",
+              mode === "waiting"
+                ? !fixes?.length
+                  ? "mobile.similar.waitingEmpty"
+                  : typed
+                    ? "mobile.similar.waitingHeld"
+                    : "mobile.similar.local"
+                : !fixes?.length
+                  ? "mobile.similar.missing"
+                  : typed
+                    ? "mobile.similar.held"
+                    : "mobile.similar.local",
               { type: noun },
             )}
           </HumText>
@@ -309,7 +319,7 @@ function FixList({
           </HumText>
           <StepButton label={t("mobile.similar.retry")} onPress={retry} />
         </>
-      ) : online && !fixes.length ? (
+      ) : mode === "live" && !fixes.length ? (
         <>
           <HumText type="row-title" color={colors.textPrimary}>
             {t("mobile.similar.none")}

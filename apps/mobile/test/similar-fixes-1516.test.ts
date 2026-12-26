@@ -661,3 +661,37 @@ it("the end of a pull in flight cannot settle the requested rerun", async () => 
   control.abort();
   assert.equal(await cancelled, false);
 });
+
+it("shows held work while waiting to send, then searches when synced", async () => {
+  for (const count of [1, 0]) {
+    const draw = screen();
+    const order = { ...current, version: 0 };
+    let reads = 0;
+    const reader = async () => {
+      reads++;
+      return { kind: "ok", value: [] };
+    };
+    const data = source([order, ...prior.slice(0, count)]);
+    const props = { data, order, reader };
+    const row = draw(props);
+    assert.ok(
+      row.parts.some((p) => p.props.spoken === `Similar past fixes, ${count}`),
+      "expected a numeric held count",
+    );
+    tap(row, `Similar past fixes, ${count}`);
+    const text = words(draw(props));
+    assert.match(text, /Waiting to send/);
+    assert.doesNotMatch(text, /No signal|None yet|No similar/);
+    assert.match(
+      text,
+      count
+        ? /Hum looks further once this work order has synced/
+        : /No earlier work on this conveyor is on this phone. Hum looks again once this work order has synced/,
+    );
+    assert.equal(reads, 0);
+    draw({ reader });
+    await Promise.resolve();
+    assert.match(words(draw({ reader })), /No similar work finished yet/);
+    assert.equal(reads, 1);
+  }
+});

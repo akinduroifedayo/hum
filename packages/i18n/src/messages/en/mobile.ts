@@ -25,6 +25,11 @@ export const mobile = {
   "mobile.similar.loading": "Looking for similar work",
   "mobile.similar.failed": "Couldn’t look for similar work",
   "mobile.similar.retry": "Try again",
+  "mobile.similar.waiting": "Waiting to send",
+  "mobile.similar.waitingHeld":
+    "Showing earlier work on this {type} that this phone holds. Hum looks further once this work order has synced.",
+  "mobile.similar.waitingEmpty":
+    "No earlier work on this {type} is on this phone. Hum looks again once this work order has synced.",
   "mobile.similar.offline": "No signal",
   "mobile.similar.held":
     "Showing earlier work on this {type} that this phone holds. Work on others like it needs a connection.",
