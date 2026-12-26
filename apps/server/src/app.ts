@@ -2439,20 +2439,23 @@ export function createApp({
     );
     app.post(`${detail}/readings`, (c) => {
       const caller = agentCallers.get(c.req.raw);
-      if (!caller) return meterRoute(meters.record)(c);
-      const { siteId = "", id = "" } = c.req.param();
-      return propose(c, caller, (rest, why) => {
-        if (!UUID.test(siteId) || !UUID.test(id)) return { error: "not_found" };
-        const reading = parseProgramReading(id, rest);
-        return reading
-          ? {
-              kind: "meter_reading",
-              siteId: siteId.toLowerCase(),
-              reading,
-              ...why,
-            }
-          : { error: "meter_input_invalid" };
-      });
+      if (caller) {
+        const { siteId = "", id = "" } = c.req.param();
+        return propose(c, caller, (rest, why) => {
+          if (!UUID.test(siteId) || !UUID.test(id))
+            return { error: "not_found" };
+          const reading = parseProgramReading(id, rest);
+          return reading
+            ? {
+                kind: "meter_reading",
+                siteId: siteId.toLowerCase(),
+                reading,
+                ...why,
+              }
+            : { error: "meter_input_invalid" };
+        });
+      }
+      return meterRoute(meters.record)(c);
     });
     app.post(`${detail}/decisions`, meterRoute(meters.decide));
   }

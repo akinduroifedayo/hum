@@ -1254,7 +1254,9 @@ export type ProposeCall = {
 );
 
 /** What a reading's own rules refuse. */
-export type ReadingError = { error: "meter_input_invalid" | "asset_retired" };
+export type ReadingError =
+  | { error: "meter_input_invalid" }
+  | { error: "asset_retired" };
 
 /** What the record's own rules refuse, for any kind of proposal. */
 export type TargetError =
@@ -1262,7 +1264,7 @@ export type TargetError =
   | AssetError
   | LocationError
   | TriageError
-  | ReadingError;
+  | Extract<ReadingError, { error: "meter_input_invalid" }>;
 
 /** An agent's requester reason that breaks the rule: named apart from its own `reason`. */
 export type RequesterReasonError = {
