@@ -220,9 +220,17 @@
 }
 .nq-approval {
   justify-self: end;
+  /* Its stamp makes the line 2px taller than the row's own. */
+  margin-block: -1px;
   font-size: 12.5px;
   line-height: 18px;
-  white-space: nowrap;
+}
+.nq-row > .pill-end {
+  min-width: max-content;
+}
+/* After a readiness word it takes a line of its own, and the row grows. */
+.nq-wait + .nq-approval {
+  grid-column: 2 / -1;
 }
 .wo-approval-note {
   margin: 0;
@@ -3160,15 +3168,18 @@ td.wo-muted {
 }
 .wo-tray.is-beside .wo-card.nq-row {
   display: grid;
-  grid-template-columns: var(--nq-tile) minmax(0, 1fr) auto;
-  grid-template-rows: 20px 18px;
+  /* The state keeps to one line while the code still fits beside it. */
+  grid-template-columns:
+    var(--nq-tile) minmax(0, 1fr)
+    fit-content(calc(100% - var(--nq-tile) - 24px - 4em));
+  grid-template-rows: minmax(20px, auto) minmax(18px, auto);
   align-content: center;
   align-items: center;
   gap: 0 12px;
   box-sizing: border-box;
   width: 100%;
-  height: var(--nq-row);
-  padding: 0 16px;
+  min-height: var(--nq-row);
+  padding: 8px 16px;
   border: 0;
   border-bottom: 1px solid var(--border-hairline);
   border-radius: 0;
@@ -3230,9 +3241,15 @@ td.wo-muted {
 .nq-wait.is-waiting {
   color: var(--signal-amber-text);
 }
+.nq-wait {
+  text-align: end;
+  white-space: normal;
+}
+/* The place shortens first; the other marks take a new line when it can't. */
 .nq-meta {
   grid-column: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -3247,6 +3264,8 @@ td.wo-muted {
   letter-spacing: 0;
 }
 .nq-place {
+  flex: 1 1 0;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3258,6 +3277,8 @@ td.wo-muted {
 }
 .nq-priority {
   flex: none;
+  /* It may use a little of the space before the state, so it wraps last. */
+  margin-inline-end: -4px;
   color: var(--text-primary);
 }
 .nq-full {
@@ -4110,11 +4131,11 @@ li[data-met="true"] .nq-check-state {
 /* In a narrow list a code that will not fit is left out, never cut short. */
 @media (max-width: 1439px) {
   .nq-meta {
-    flex-wrap: wrap;
     overflow: hidden;
-    height: 18px;
+    height: 1lh;
   }
   .nq-place {
+    flex: 0 1 auto;
     order: 1;
   }
 }

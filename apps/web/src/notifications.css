@@ -683,10 +683,40 @@
   color: var(--text-secondary);
 }
 .notif-settings-matrix .notif-note {
-  display: block;
-  padding-block-end: var(--space-unit);
+  padding-block: 2px;
   color: var(--text-muted);
   font-size: var(--type-meta-size);
+}
+/* The push switch's words sit beside it while the event names keep the 200px
+   that shows them on two lines, and under it where they would lose that. Every
+   row's push switch starts at one edge, so none moves for the words. */
+.notif-settings-channels {
+  container: notif-channels / inline-size;
+}
+@container notif-channels (width >= 388px) {
+  .notif-settings-matrix:not(:has(.is-email)) .is-push {
+    text-align: start;
+    text-indent: var(--space-sm);
+  }
+  .notif-settings-matrix:not(:has(.is-email)) .is-push > .notif-switch {
+    min-width: 139px;
+  }
+}
+@container notif-channels (width >= 452px) {
+  .notif-settings-matrix .is-push {
+    text-align: start;
+    text-indent: var(--space-sm);
+  }
+  .notif-settings-matrix .is-push > .notif-switch {
+    min-width: 139px;
+  }
+}
+.notif-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-sm);
+  text-indent: 0;
 }
 .notif-settings-matrix td > .shell-icon {
   display: block;

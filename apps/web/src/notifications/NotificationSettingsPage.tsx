@@ -445,7 +445,11 @@ export function NotificationSettingsPage({
                           <th scope="col">{words.event}</th>
                           <th scope="col">{words.inbox}</th>
                           {channels.map((channel) => (
-                            <th scope="col" key={channel}>
+                            <th
+                              scope="col"
+                              key={channel}
+                              className={`is-${channel}`}
+                            >
                               {words[channel]}
                             </th>
                           ))}
@@ -514,49 +518,55 @@ export function NotificationSettingsPage({
                                     : null;
                                 const noteId = `delivery-${event.kind}-${channel}-note`;
                                 return (
-                                  <td key={channel}>
-                                    <AiSwitch
-                                      describedBy={note ? noteId : undefined}
-                                      id={`delivery-${event.kind}-${channel}`}
-                                      label={words.channelFor(
-                                        words[channel],
-                                        label,
-                                      )}
-                                      checked={event[channel]}
-                                      disabled={disabled}
-                                      onChange={(on) => {
-                                        if (editor.mode === "mine") {
-                                          const choices = editor.draft.choices;
-                                          edit({
-                                            ...editor,
-                                            draft: {
-                                              ...editor.draft,
-                                              choices: {
-                                                ...choices,
-                                                [event.kind]: {
-                                                  ...choices[event.kind],
-                                                  [channel]: on,
+                                  <td key={channel} className={`is-${channel}`}>
+                                    <div className="notif-switch">
+                                      <AiSwitch
+                                        describedBy={note ? noteId : undefined}
+                                        id={`delivery-${event.kind}-${channel}`}
+                                        label={words.channelFor(
+                                          words[channel],
+                                          label,
+                                        )}
+                                        checked={event[channel]}
+                                        disabled={disabled}
+                                        onChange={(on) => {
+                                          if (editor.mode === "mine") {
+                                            const choices =
+                                              editor.draft.choices;
+                                            edit({
+                                              ...editor,
+                                              draft: {
+                                                ...editor.draft,
+                                                choices: {
+                                                  ...choices,
+                                                  [event.kind]: {
+                                                    ...choices[event.kind],
+                                                    [channel]: on,
+                                                  },
                                                 },
                                               },
-                                            },
-                                          });
-                                        } else {
-                                          edit({
-                                            ...editor,
-                                            draft: editor.draft.map((row) =>
-                                              row.kind === event.kind
-                                                ? { ...row, [channel]: on }
-                                                : row,
-                                            ),
-                                          });
-                                        }
-                                      }}
-                                    />
-                                    {note ? (
-                                      <span id={noteId} className="notif-note">
-                                        {note}
-                                      </span>
-                                    ) : null}
+                                            });
+                                          } else {
+                                            edit({
+                                              ...editor,
+                                              draft: editor.draft.map((row) =>
+                                                row.kind === event.kind
+                                                  ? { ...row, [channel]: on }
+                                                  : row,
+                                              ),
+                                            });
+                                          }
+                                        }}
+                                      />
+                                      {note ? (
+                                        <span
+                                          id={noteId}
+                                          className="notif-note"
+                                        >
+                                          {note}
+                                        </span>
+                                      ) : null}
+                                    </div>
                                   </td>
                                 );
                               })}
