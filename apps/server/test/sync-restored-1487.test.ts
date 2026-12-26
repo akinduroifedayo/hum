@@ -371,6 +371,19 @@ describe("a phone returning to an export (#1487)", () => {
     await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
     const second = await version(phone.token);
     assert.notEqual(second, first);
+    for (const identity of [
+      guestVersion,
+      `${"0".repeat(64)}.${"1".repeat(64)}`,
+    ]) {
+      const other = await h.app.request("/api/session", {
+        headers: {
+          ...h.bearer(phone.token),
+          "x-hum-sync-identity": identity,
+        },
+      });
+      assert.equal(other.status, 401);
+      assert.deepEqual(await other.json(), { error: "signed_out" });
+    }
     await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
     const third = await version(phone.token);
     assert.notEqual(third, first);

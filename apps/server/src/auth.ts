@@ -565,19 +565,16 @@ export function createAuthService({
     },
 
     async authenticate(token, activity = "active", syncIdentity) {
-      if (syncIdentity !== undefined) {
-        if (!isSyncIdentity(syncIdentity))
-          return { ok: false, error: "signed_out" };
-        if (syncIdentity !== (await phoneVersion(syncIdentity.slice(0, 64))))
-          return { ok: false, error: "session_ended", restored: true };
-      }
-      const session = await findSession(token);
-      if (
-        !session ||
-        (syncIdentity &&
-          syncIdentity.slice(0, 64) !== hashToken(session.person_id))
-      )
+      if (syncIdentity !== undefined && !isSyncIdentity(syncIdentity))
         return { ok: false, error: "signed_out" };
+      const scope = syncIdentity?.slice(0, 64);
+      const session = await findSession(token);
+      // Another person's identity learns nothing about this copy of Hum.
+      if (scope && session && scope !== hashToken(session.person_id))
+        return { ok: false, error: "signed_out" };
+      if (scope && syncIdentity !== (await phoneVersion(scope)))
+        return { ok: false, error: "session_ended", restored: true };
+      if (!session) return { ok: false, error: "signed_out" };
       // A guest past their end date is ended here, before the sweep gets
       // to them, so every route sees the gate at once (#176).
       if (session.guest && session.guest_expired && !session.removed) {
