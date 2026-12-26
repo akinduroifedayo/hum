@@ -79,7 +79,12 @@ async function job(estimate: number | null, over: object = {}) {
   await schedule(order);
   return order;
 }
-const three = () => Promise.all(AMOUNTS.map((amount) => job(amount)));
+/** One after another: the first one scheduled makes the shift the others use. */
+async function three() {
+  const orders: string[] = [];
+  for (const amount of AMOUNTS) orders.push(await job(amount));
+  return orders;
+}
 /** A start sent from a phone that has signal, `over` changing what it sends. */
 const online = (who: Caller, order: string, over: Partial<Change> = {}) =>
   startByPhone(who, order, { made_offline: false, ...over });
