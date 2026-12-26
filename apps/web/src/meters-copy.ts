@@ -8,8 +8,10 @@ import {
   type NoForecast,
   type MeterPoint as Point,
   type MeterReading as Reading,
+  type ReadingProgram,
   type ReadingSource,
 } from "@hum/session";
+import { proposalsCopy } from "./agent-proposals-copy.ts";
 import type { IconId } from "./shell-model.ts";
 
 export function numberText(value: number) {
@@ -97,6 +99,16 @@ const sources = {
 
 export const sourceText = (source: ReadingSource) => t(sources[source][0]);
 export const sourceIcon = (source: ReadingSource): IconId => sources[source][1];
+
+/** Who let a program's reading in (#1472); null when it wrote it under a grant. */
+export function acceptedText(program: ReadingProgram): string | null {
+  const { accepted } = program;
+  if (!accepted) return null;
+  const name = accepted.by_name ?? proposalsCopy.someone;
+  return accepted.edited
+    ? t("web.meters.editedBy", { name })
+    : t("web.meters.acceptedBy", { name });
+}
 
 // i18n-ignore: catalog keys looked up by the server's reason code
 const lateReasons = {

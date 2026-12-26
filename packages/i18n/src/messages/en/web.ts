@@ -5857,6 +5857,8 @@ export const web = {
   "web.meters.cancel": "Cancel",
   "web.meters.close": "Close",
   "web.meters.dismissCheck": "Not now",
+  "web.meters.acceptedBy": "Accepted by {name}",
+  "web.meters.editedBy": "Edited and confirmed by {name}",
   "web.meters.numberError": "Use numbers only, like 14,298.",
   "web.meters.recordFailed":
     "Couldn’t save. Nothing was saved, and what you typed is still here. Try Save again.",
