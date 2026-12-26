@@ -32,14 +32,14 @@ export function stockTargetsOf(
 }
 
 /**
- * Whether the alert's stock was already below its minimum at the restore, and
+ * Whether the target's stock was already below its minimum at the restore, and
  * no sweep since has seen it above. What it held then is what its first audit
  * entry since replaced, or what it holds now.
  */
 async function lowAtRestore(
   tx: ActorTx,
   { entry }: Restored,
-  alert: string,
+  target: string,
 ): Promise<boolean> {
   const then = (table: string, row: string) => `LEFT JOIN LATERAL (
        SELECT true AS changed, before_value AS value FROM audit_entry
@@ -48,24 +48,23 @@ async function lowAtRestore(
      CROSS JOIN LATERAL jsonb_populate_record(NULL::${table},
        CASE WHEN ${row}_first.changed THEN ${row}_first.value ELSE to_jsonb(${row}) END) ${row}_then`;
   const { rowCount } = await tx.client.query(
-    `SELECT 1 FROM part_stock_alert a
-     JOIN part_stock_target t ON t.id = a.target_id
+    `SELECT 1 FROM part_stock_target t
      ${then("part_stock_target", "t")}
      JOIN part_bin b ON b.site_id = t.site_id AND b.part_id = t.part_id
        AND b.storeroom_id = t.storeroom_id
      ${then("part_bin", "b")}
      JOIN storeroom_bin s ON s.id = b.bin_id
      ${then("storeroom_bin", "s")}
-     WHERE a.id = $1 AND t_then.maximum IS NOT NULL
+     WHERE t.id = $1 AND t_then.maximum IS NOT NULL
        AND b_then.id IS NOT NULL AND b_then.deleted_at IS NULL
        AND s_then.deleted_at IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM part_stock_alert o
          JOIN audit_entry e ON e.table_name = 'part_stock_alert' AND e.record_id = o.id
-         WHERE o.target_id = a.target_id AND o.id <> a.id AND e.id > $2)
+         WHERE o.target_id = t.id AND e.id > $2)
      GROUP BY t_then.minimum
      HAVING sum(b_then.on_hand - b_then.reserved) < t_then.minimum`,
-    [alert, entry],
+    [target, entry],
   );
   return rowCount === 1;
 }
@@ -109,6 +108,25 @@ async function lowSince(
 
 const ALERT_LOCK = "hum:stock-replenishment";
 const SWEEP = "system:stock-replenishment";
+/** Authors the alerts of stock already low at a restore, which tell nobody. */
+const RESTORE = "system:restore";
+
+/** Lasts for the transaction, so a failure leaves no other actor behind. */
+const setActor = (tx: ActorTx, actor: string) =>
+  tx.client.query("SELECT set_config('hum.actor', $1, true)", [actor]);
+
+async function openAlerts(tx: ActorTx, targets: readonly string[]) {
+  if (!targets.length) return [];
+  const { rows } = await tx.client.query<{ id: string; site_id: string }>(
+    `INSERT INTO part_stock_alert (site_id, target_id)
+     SELECT site_id, target_id FROM part_stock_below_minimum
+     WHERE target_id = ANY($1::uuid[])
+     ON CONFLICT (target_id) WHERE resolved_at IS NULL DO NOTHING
+     RETURNING id, site_id`,
+    [targets],
+  );
+  return rows;
+}
 
 /**
  * Records, and tells nobody of, each part a quiet work order has just taken
@@ -148,15 +166,15 @@ export async function openQuietStockAlerts(
      WHERE target_id = ANY($1::uuid[]) AND resolved_at IS NULL AND created_by <> $2`,
     [targets, SWEEP],
   );
-  await tx.client.query(
-    `INSERT INTO part_stock_alert (site_id, target_id)
-     SELECT $1, unnest($2::uuid[])
-     ON CONFLICT (target_id) WHERE resolved_at IS NULL DO NOTHING`,
-    [site, targets],
-  );
+  await openAlerts(tx, targets);
 }
 
-/** Closes each quiet alert whose stock recovered, so a later fall opens one that tells. */
+/**
+ * Closes each quiet alert whose stock recovered, so a later fall opens one
+ * that tells. A quiet order holds the site's stock while it opens its alert,
+ * so what came after has a later audit entry. The sweep holds nothing, so an
+ * alert of its own is judged from the restore.
+ */
 async function endQuietAlerts(tx: ActorTx, { entry }: Restored) {
   const { rows } = await tx.client.query<{
     id: string;
@@ -165,9 +183,10 @@ async function endQuietAlerts(tx: ActorTx, { entry }: Restored) {
   }>(
     `SELECT a.id, a.target_id, greatest($2::bigint, (
        SELECT max(e.id) FROM audit_entry e
-       WHERE e.table_name = 'part_stock_alert' AND e.record_id = a.id))::text AS since
+       WHERE e.table_name = 'part_stock_alert' AND e.record_id = a.id
+         AND a.created_by <> $3))::text AS since
      FROM part_stock_alert a WHERE a.resolved_at IS NULL AND a.created_by <> $1`,
-    [SWEEP, entry],
+    [SWEEP, entry, RESTORE],
   );
   for (const alert of rows)
     if (!(await lowSince(tx, alert.target_id, alert.since)))
@@ -192,29 +211,29 @@ export async function sweepStockAlerts(pool: Pool) {
     );
     const restored = await restoredFrom(tx.client);
     if (restored) await endQuietAlerts(tx, restored);
-    const { rows } = await tx.client.query<{
-      id: string;
-      site_id: string;
-      target_id: string;
-    }>(
-      `INSERT INTO part_stock_alert (site_id, target_id)
-       SELECT site_id, target_id FROM part_stock_below_minimum
-       ON CONFLICT (target_id) WHERE resolved_at IS NULL DO NOTHING
-       RETURNING id, site_id, target_id`,
+    const { rows: low } = await tx.client.query<{ target_id: string }>(
+      `SELECT low.target_id FROM part_stock_below_minimum low
+       WHERE NOT EXISTS (SELECT 1 FROM part_stock_alert a
+         WHERE a.target_id = low.target_id AND a.resolved_at IS NULL)`,
     );
-    for (const row of rows) {
-      if (
+    const silent: string[] = [];
+    const told: string[] = [];
+    for (const { target_id } of low) {
+      const quiet =
         restored &&
-        (await lowAtRestore(tx, restored, row.id)) &&
-        (await lowSince(tx, row.target_id, restored.entry))
-      )
-        continue;
+        (await lowAtRestore(tx, restored, target_id)) &&
+        (await lowSince(tx, target_id, restored.entry));
+      (quiet ? silent : told).push(target_id);
+    }
+    await setActor(tx, RESTORE);
+    await openAlerts(tx, silent);
+    await setActor(tx, SWEEP);
+    for (const alert of await openAlerts(tx, told))
       await emitEvent(tx, {
         kind: "stock_below_minimum",
-        siteId: row.site_id,
-        recordId: row.id,
+        siteId: alert.site_id,
+        recordId: alert.id,
       });
-    }
   });
 }
 

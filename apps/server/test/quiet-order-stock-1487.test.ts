@@ -4,6 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, type TestContext, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { addDays, localClock, type Role } from "@hum/session";
 import pg, { type Pool } from "pg";
@@ -123,6 +124,58 @@ const CASES: Record<string, Case> = {
     after: (by, part) => by.issue(part, 18),
     want: once,
   },
+  "Low at the restore, then used further": {
+    bins: [2],
+    seen: (by, part) => by.issue(part, 1),
+    want: silent,
+  },
+  "Low at the restore, then moved between bins": {
+    bins: [2, 2],
+    seen: (by, part) => by.move(part, 1),
+    want: silent,
+  },
+  "Low at the restore, refilled and issued between sweeps": {
+    bins: [2],
+    seen: async (by, part) => {
+      await by.count(part, 20);
+      await by.issue(part, 18);
+    },
+    want: silentThenOnce,
+  },
+  "Low at the restore, refilled and reserved between sweeps": {
+    bins: [2],
+    seen: async (by, part) => {
+      await by.count(part, 20);
+      await by.reserve(part, 16);
+    },
+    want: silentThenOnce,
+  },
+  "Low at the restore, refilled and counted down between sweeps": {
+    bins: [2],
+    seen: async (by, part) => {
+      await by.count(part, 20);
+      await by.count(part, 3);
+    },
+    want: silentThenOnce,
+  },
+  "Low at the restore, told between sweeps, then used further": {
+    bins: [2],
+    seen: async (by, part) => {
+      await by.count(part, 20);
+      await by.issue(part, 16);
+    },
+    again: (by, part) => by.issue(part, 1),
+    want: silentThenOnce,
+  },
+  "Low at the restore, refilled, issued, then a quiet order": {
+    bins: [2],
+    due: [1],
+    before: async (by, part) => {
+      await by.count(part, 20);
+      await by.issue(part, 16);
+    },
+    want: once,
+  },
   "Reserved, then a quiet order": {
     bins: [8],
     due: [4],
@@ -237,7 +290,12 @@ interface Site {
   bins: Record<string, string[]>;
 }
 
-async function seed(pool: Pool, by: string, h: SyncHarness): Promise<Site> {
+async function seed(
+  pool: Pool,
+  by: string,
+  h: SyncHarness,
+  cases: Record<string, Pick<Case, "bins" | "due" | "tomorrow">> = CASES,
+): Promise<Site> {
   const oda = await h.person("Oda Brandt");
   const { id: site } = await h.createSite(
     "Tinmill East",
@@ -294,7 +352,7 @@ async function seed(pool: Pool, by: string, h: SyncHarness): Promise<Site> {
           })
         ).id,
       );
-    for (const [name, { bins: held }] of Object.entries(CASES)) {
+    for (const [name, { bins: held }] of Object.entries(cases)) {
       part[name] = (
         await createRecord(tx, "part", {
           organisation_id,
@@ -346,7 +404,7 @@ async function seed(pool: Pool, by: string, h: SyncHarness): Promise<Site> {
     });
     assert.ok("pm" in saved, JSON.stringify(saved));
   };
-  for (const [name, { due = [], tomorrow }] of Object.entries(CASES)) {
+  for (const [name, { due = [], tomorrow }] of Object.entries(cases)) {
     for (const quantity of due) await pm(name, quantity, addDays(today, -31));
     if (tomorrow) await pm(name, tomorrow, addDays(today, -29));
   }
@@ -371,7 +429,7 @@ let dir = "";
 let admin = "";
 let s: Site;
 
-async function restored(t: TestContext, from = path) {
+async function restored(t: TestContext, from = path, person = admin, at = s) {
   const h = await restoreDatabase();
   const client = await h.owner.connect();
   const second = new pg.Pool({ connectionString: h.url });
@@ -387,12 +445,12 @@ async function restored(t: TestContext, from = path) {
     check,
     restoreId: randomUUID(),
     admin: {
-      personId: admin,
+      personId: person,
       passwordHash: await hashPassword("Glintmill red pin 2026!"),
     },
   });
   assert.ok(result.ok, JSON.stringify(result));
-  await registerPhone(h.app, s.oda);
+  await registerPhone(h.app, at.oda);
   return { ...h, second };
 }
 
@@ -404,6 +462,7 @@ async function dispatch(pool: Pool) {
     relay: { send: async () => true },
   });
   await dispatchEvents(pool, {
+    batch: 1000,
     mailer: createNotificationMailer({
       secretKey,
       publicUrl: "https://hum.example.test",
@@ -414,6 +473,13 @@ async function dispatch(pool: Pool) {
 
 /** What Hum holds about each part's low stock, once everything is dispatched. */
 async function told(t: TestContext, pool: Pool, at = s) {
+  const found = await dispatched(pool, at);
+  for (const [name, counts] of Object.entries(found))
+    t.diagnostic(`${name}: ${Object.values(counts).join(" ")}`);
+  return found;
+}
+
+async function dispatched(pool: Pool, at: Site) {
   await dispatch(pool);
   const { rows } = await pool.query(
     `SELECT p.name, a.open, a.resolved, a.audited, e.events, n.items, n.mail, n.push
@@ -436,12 +502,9 @@ async function told(t: TestContext, pool: Pool, at = s) {
      WHERE t.site_id=$1 ORDER BY t.created_at`,
     [at.site],
   );
-  const found = Object.fromEntries(
+  return Object.fromEntries(
     rows.map(({ name, ...counts }) => [name, counts]),
   ) as Record<string, Counts>;
-  for (const [name, counts] of Object.entries(found))
-    t.diagnostic(`${name}: ${Object.values(counts).join(" ")}`);
-  return found;
 }
 
 /** Stock changes people make, through the services their screens call. */
@@ -581,12 +644,17 @@ before(async () => {
   });
 });
 
-for (const early of [false, true])
-  test(`what last took a part below its minimum decides who is told${early ? ", with a stock sweep before the PM sweep" : ""}`, async (t) => {
+const FIRST_SWEEPS = [
+  "after the quiet orders",
+  "at the restore",
+  "at the restore and before the quiet orders",
+];
+for (const [early, when] of FIRST_SWEEPS.entries())
+  test(`what last took a part below its minimum decides who is told, with stock sweeps from ${when}`, async (t) => {
     const { app } = await restored(t);
     if (early) await sweepStockAlerts(app);
     await step(app, "before");
-    if (early) await sweepStockAlerts(app);
+    if (early === 2) await sweepStockAlerts(app);
     await runPmSweep(app, new Date());
     await step(app, "after");
     await sweepStockAlerts(app);
@@ -595,12 +663,16 @@ for (const early of [false, true])
     await step(app, "again");
     await sweepStockAlerts(app);
     await sweepStockAlerts(app);
-    const refilledUnseen = "Low at the restore, refilled, then issued";
-    const refilledQuiet = "Low at the restore, refilled, then a quiet order";
     const now: Record<string, Counts> = early
       ? {
-          [refilledUnseen]: silentThenOnce,
-          [refilledQuiet]: { ...silent, resolved: 1, audited: 3 },
+          "Low at the restore, refilled, then issued": silentThenOnce,
+          "Low at the restore, refilled, issued, then a quiet order":
+            silentThenOnce,
+          "Low at the restore, refilled, then a quiet order": {
+            ...silent,
+            resolved: 1,
+            audited: 3,
+          },
         }
       : {};
     assert.deepEqual(await told(t, app), wanted(now));
@@ -661,6 +733,14 @@ test("a quiet order is on record, and its shortage shows where stock and purchas
   );
 });
 
+/** Keeps PMs from the PM sweep, so one can make its order later than the rest. */
+const holdPms = (root: Pool, ids: string[], held: boolean) =>
+  root.query(
+    `SET session_replication_role=replica;
+     UPDATE pm SET deleted_at=${held ? "now()" : "NULL"} WHERE id IN ('${ids.join("','")}');
+     RESET session_replication_role`,
+  );
+
 test("a later quiet order is quiet too, and leaves a told alert as it was", async (t) => {
   const { app, admin: root } = await restored(t);
   const by = people(app);
@@ -671,20 +751,14 @@ test("a later quiet order is quiet too, and leaves a told alert as it was", asyn
     PLAIN,
   ]);
   const late = [twice[1].id, plain[0].id];
-  const hold = (deleted: string) =>
-    root.query(
-      `SET session_replication_role=replica;
-       UPDATE pm SET deleted_at=${deleted} WHERE id IN ('${late.join("','")}');
-       RESET session_replication_role`,
-    );
-  await hold("now()");
+  await holdPms(root, late, true);
   await by.count("Two quiet orders", 6);
   await by.issue(PLAIN, 4);
   await runPmSweep(app, new Date());
   await sweepStockAlerts(app);
   await by.count("Two quiet orders", 8);
   await by.count(PLAIN, 8);
-  await hold("NULL");
+  await holdPms(root, late, false);
   await runPmSweep(app, new Date());
   await sweepStockAlerts(app);
   assert.deepEqual(await told(t, app), {
@@ -706,6 +780,9 @@ test("an install never restored tells of the same overdue PMs", async (t) => {
     part,
     counts === silent ? once : counts,
   ]);
+  assert.deepEqual(await told(t, h.appPool, at), Object.fromEntries(every));
+  await refillAndDrop(people(h.appPool, at), LOW);
+  await sweepStockAlerts(h.appPool);
   assert.deepEqual(await told(t, h.appPool, at), Object.fromEntries(every));
 });
 
@@ -772,4 +849,214 @@ test("a quiet order that rolls back leaves no alert, order or reservation", asyn
   await runPmSweep(app, new Date());
   await sweepStockAlerts(app);
   assert.deepEqual(await told(t, app), QUIET_ONLY);
+});
+
+const LOW = "Low at the restore";
+const FURTHER = "Low at the restore, then used further";
+/** Refilled and taken low again, with no stock sweep in between. */
+async function refillAndDrop(by: People, part: string) {
+  await by.count(part, 20);
+  await by.issue(part, 18);
+}
+
+test("an alert opened silently after one restore is silent after the next", async (t) => {
+  const first = await restored(t);
+  await people(first.app).issue(PLAIN, 4);
+  await sweepStockAlerts(first.app);
+  const { rows: authors } = await first.app.query(
+    `SELECT p.name, a.created_by, e.created_by AS audited, e.source, v.actor AS event
+     FROM part_stock_alert a JOIN part_stock_target t ON t.id=a.target_id
+     JOIN part p ON p.id=t.part_id
+     JOIN audit_entry e ON e.record_id=a.id
+     LEFT JOIN hum_event v ON v.record_id=a.id
+     WHERE p.name=ANY($1) ORDER BY t.created_at`,
+    [[PLAIN, LOW]],
+  );
+  const by = (created_by: string) => ({
+    created_by,
+    audited: created_by,
+    source: "hum",
+  });
+  const sweep = "system:stock-replenishment";
+  assert.deepEqual(authors, [
+    { name: PLAIN, ...by(sweep), event: sweep },
+    { name: LOW, ...by("system:restore"), event: null },
+  ]);
+  await refillAndDrop(people(first.app), FURTHER);
+  const again = join(dir, "again-low.zip");
+  await exported(first.app, admin, again);
+
+  const { app } = await restored(t, again);
+  const low = async () => {
+    await sweepStockAlerts(app);
+    const { [LOW]: untouched, [FURTHER]: dropped } = await told(t, app);
+    return [untouched, dropped];
+  };
+  assert.deepEqual(await low(), [silent, silent]);
+  await refillAndDrop(people(app), LOW);
+  assert.deepEqual(await low(), [silentThenOnce, silent]);
+  assert.deepEqual(await low(), [silentThenOnce, silent]);
+  await refillAndDrop(people(app), FURTHER);
+  assert.deepEqual(await low(), [silentThenOnce, silentThenOnce]);
+});
+
+test("an alert the source install raised is no silent one, sent or not", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const at = await seed(h.pool, h.admin, h, {
+    Sent: { bins: [2] },
+    Waiting: { bins: [8] },
+  });
+  await sweepStockAlerts(h.pool);
+  await told(t, h.pool, at);
+  await people(h.pool, at).issue("Waiting", 4);
+  await sweepStockAlerts(h.pool);
+  const from = join(dir, "told.zip");
+  await exported(h.pool, h.admin, from);
+
+  const { app } = await restored(t, from, h.admin, at);
+  const by = people(app, at);
+  // The restore settles an event still waiting, so it goes to nobody.
+  const sent = { ...once, mail: 0, push: 0 };
+  const waiting = { ...sent, items: 0 };
+  const after = async (change: (part: string) => Promise<unknown>) => {
+    for (const part of ["Sent", "Waiting"]) await change(part);
+    await sweepStockAlerts(app);
+    return told(t, app, at);
+  };
+  const as = { Sent: sent, Waiting: waiting };
+  assert.deepEqual(await after(async () => {}), as);
+  assert.deepEqual(await after((part) => refillAndDrop(by, part)), as);
+  await after((part) => by.count(part, 20));
+  const again = await after((part) => by.issue(part, 18));
+  for (const part of ["Sent", "Waiting"])
+    assert.deepEqual(again[part], {
+      ...silentThenOnce,
+      events: 2,
+      items: as[part as keyof typeof as].items + 1,
+    });
+});
+
+const ROUNDS = 30;
+const parts = (kind: string) =>
+  Array.from({ length: ROUNDS }, (_, i) => `${kind} ${i + 1}`);
+const RACES = {
+  "Swept twice at once": {},
+  "Dropped during a sweep": {},
+  "Dropped during a PM sweep": {},
+  "Taken by a quiet order": { due: [4] },
+} satisfies Record<string, { due?: number[] }>;
+
+test("sweeps racing each other, a drop and quiet orders tell once of the drop only", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const at = await seed(
+    h.pool,
+    h.admin,
+    h,
+    Object.fromEntries(
+      Object.entries(RACES).flatMap(([kind, race]) =>
+        parts(kind).map((part) => [part, { bins: [2], ...race }]),
+      ),
+    ),
+  );
+  const from = join(dir, "races.zip");
+  await exported(h.pool, h.admin, from);
+  const { app, second, admin: root } = await restored(t, from, h.admin, at);
+  const by = people(app, at);
+  const both = () =>
+    Promise.all([sweepStockAlerts(app), sweepStockAlerts(second)]);
+  const { rows: orders } = await root.query(
+    "SELECT id FROM pm WHERE site_id=$1 ORDER BY created_at",
+    [at.site],
+  );
+  await holdPms(
+    root,
+    orders.map(({ id }) => id),
+    true,
+  );
+  await both();
+
+  for (const part of parts("Swept twice at once")) {
+    await refillAndDrop(by, part);
+    await both();
+  }
+  for (const [i, part] of parts("Dropped during a sweep").entries()) {
+    await by.count(part, 20);
+    await Promise.all([both(), sleep(4 * i).then(() => by.issue(part, 18))]);
+    await both();
+  }
+  const quiet = parts("Taken by a quiet order");
+  for (const [i, part] of parts("Dropped during a PM sweep").entries()) {
+    await by.count(part, 20);
+    await by.count(quiet[i] as string, 8);
+    await holdPms(root, [orders[i].id], false);
+    await Promise.all([
+      runPmSweep(app, new Date()),
+      runPmSweep(second, new Date()),
+      by.issue(part, 18),
+      sleep(2 * i).then(both),
+    ]);
+    await both();
+  }
+
+  const found = await dispatched(app, at);
+  const silentAgain = { ...silent, resolved: 1, audited: 3 };
+  for (const kind of Object.keys(RACES))
+    for (const part of parts(kind))
+      assert.deepEqual(
+        found[part],
+        kind === "Taken by a quiet order" ? silentAgain : silentThenOnce,
+        part,
+      );
+  const { rows } = await app.query(
+    `SELECT regexp_replace(p.name, ' [0-9]+$', '') AS kind, count(*)::int AS parts,
+            count(*) FILTER (WHERE ended.id<fall.id)::int AS split,
+            count(*) FILTER (WHERE ended.id<fall.id AND ended.sync_txid=opened.sync_txid)::int AS within
+     FROM part_stock_alert a JOIN part_stock_target t ON t.id=a.target_id JOIN part p ON p.id=t.part_id
+     JOIN audit_entry ended ON ended.record_id=a.id AND ended.action='update'
+     JOIN part_stock_alert o ON o.target_id=t.id AND o.resolved_at IS NULL
+     JOIN audit_entry opened ON opened.record_id=o.id
+     JOIN LATERAL (SELECT max(e.id) AS id FROM part_bin b JOIN audit_entry e ON e.record_id=b.id
+       WHERE b.part_id=t.part_id) fall ON true
+     GROUP BY 1 ORDER BY 1`,
+  );
+  for (const { kind, parts, split, within } of rows)
+    t.diagnostic(
+      `${kind}: ${parts} rounds, a sweep saw the refill first in ${split}, and the fall as well in ${within}`,
+    );
+});
+
+test("a refill and drop that land while the silent alert is being written still tell", async (t) => {
+  const { app, owner } = await restored(t);
+  const { rows } = await app.query(
+    "SELECT id FROM part_stock_target WHERE part_id=$1",
+    [s.part[LOW]],
+  );
+  // The alert's foreign key waits for its target, after the sweep has judged it.
+  const holder = await owner.connect();
+  let sweeping: Promise<void>;
+  try {
+    await holder.query("BEGIN");
+    await holder.query(
+      "SELECT 1 FROM part_stock_target WHERE id=$1 FOR UPDATE",
+      [rows[0].id],
+    );
+    sweeping = sweepStockAlerts(app);
+    for (let waiting = 0; !waiting; await sleep(5)) {
+      const { rowCount } = await holder.query(
+        "SELECT 1 FROM pg_locks WHERE NOT granted",
+      );
+      waiting = rowCount ?? 0;
+    }
+    await refillAndDrop(people(app), LOW);
+    await holder.query("ROLLBACK");
+  } finally {
+    holder.release();
+  }
+  await sweeping;
+  await sweepStockAlerts(app);
+  await sweepStockAlerts(app);
+  const { [LOW]: { open, events, items } = none } = await told(t, app);
+  assert.deepEqual({ open, events, items }, { open: 1, events: 1, items: 1 });
 });
