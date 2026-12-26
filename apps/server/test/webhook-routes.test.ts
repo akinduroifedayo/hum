@@ -345,7 +345,7 @@ describe("webhook routes", () => {
     const rules = Object.entries(ROUTE_RULES).filter(([route]) =>
       /\/webhooks(?:\/|$)/.test(route),
     );
-    assert.equal(rules.length, 10);
+    assert.equal(rules.length, 16);
     for (const [route, rule] of rules)
       assert.deepEqual(
         rule,

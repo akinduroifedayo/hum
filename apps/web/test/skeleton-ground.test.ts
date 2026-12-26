@@ -1147,6 +1147,16 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "webhooks/delivery/WebhookDeliveryLogPage.tsx": [
+    own(
+      "Webhook delivery log",
+      [
+        pageGround("delivery-log.css", ".dlog-page"),
+        ["webhooks/delivery/WebhookDeliveryLogPage.tsx", /dlog-page/],
+      ],
+      ["bg-ground", "bg-sheet"],
+    ),
+  ],
   "work-orders/AssetWork.tsx": [
     sheet("Asset work", ["work-orders/AssetWork.tsx", /wo-skel-row/]),
     assetRecordPage("Asset work on the asset's record page"),

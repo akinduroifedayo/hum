@@ -22,21 +22,21 @@ import { deliveryLogCopy as words } from "./copy.ts";
 
 export { clockText };
 
-export interface DeliveryDay {
+export interface DeliveryDay<T = DeliveryEntry> {
   /** The site's calendar day, `YYYY-MM-DD`. */
   key: string;
   label: string;
-  entries: DeliveryEntry[];
+  entries: T[];
 }
 
 /** Newest first under `Today · Tue 8 Dec` / `Mon 7 Dec`, in site time. */
-export function deliveryDays(
-  entries: readonly DeliveryEntry[],
+export function deliveryDays<T extends { created_at: string }>(
+  entries: readonly T[],
   timeZone: string,
   now: Date,
-): DeliveryDay[] {
+): DeliveryDay<T>[] {
   const today = siteDate(now, timeZone);
-  const days: DeliveryDay[] = [];
+  const days: DeliveryDay<T>[] = [];
   for (const entry of entries) {
     const at = new Date(entry.created_at);
     const key = Number.isNaN(at.getTime())

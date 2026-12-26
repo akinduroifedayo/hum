@@ -25,11 +25,16 @@ import {
   type WebhookEdit,
   type WebhookIntent,
   type WebhookList,
+  type WebhookLogQuery,
   type WebhookRemoved,
+  type WebhookResend,
+  type WebhookResent,
   type WebhookSaved,
   type WebhookSecretIssued,
   type WebhookSettings,
   type WebhookSetupError,
+  type WebhookTestAnswer,
+  type WebhookVersionIntent,
   type WebhookView,
 } from "@hum/session";
 import type { DatabaseError, Pool, PoolClient } from "pg";
@@ -56,6 +61,12 @@ import type {
   WebhookAddressNeeds,
   WebhookAddressPolicy,
 } from "./webhook-address.ts";
+import {
+  drainWebhooks,
+  testWebhook,
+  type WebhookQueue,
+} from "./webhook-delivery.ts";
+import { webhookLog, webhookLogDetail } from "./webhook-log.ts";
 import type {
   createWebhookSaveCheck,
   WebhookSaveCheckResult,
@@ -100,11 +111,13 @@ interface WebhookRow extends RecordFields {
   address_needs: WebhookAddressNeeds;
   events: string[];
   account_id: string;
-  off_reason: "restore" | null;
+  off_reason: NonNullable<WebhookView["off"]>["reason"] | null;
   off_since: Date | null;
 }
 
 interface WebhookFound extends WebhookRow {
+  last_accepted_at: Date | null;
+  skipped_count: number;
   dedicated: boolean;
   account_name: string;
   updated_by_name: string | null;
@@ -255,6 +268,7 @@ export function createWebhookSetup({
   install,
   secretKey,
   check,
+  delivery,
   now = () => new Date(),
 }: {
   pool: Pool;
@@ -262,6 +276,7 @@ export function createWebhookSetup({
   install: WebhookAddressPolicy["install"];
   secretKey: Buffer | null;
   check: ReturnType<typeof createWebhookSaveCheck>;
+  delivery?: Omit<WebhookQueue, "pool" | "now" | "setup">;
   now?: () => Date;
 }) {
   /** Hum Cloud allows none, whatever a stored or restored row says. */
@@ -288,13 +303,20 @@ export function createWebhookSetup({
     webhookId?: string,
   ): Promise<WebhookFound[]> {
     const { rows } = await db.query<WebhookFound>(
-      `SELECT w.*, a.kind = 'webhook' AS dedicated, p.name AS account_name,
+      `SELECT w.*, stats.last_accepted_at,stats.skipped_count,a.kind = 'webhook' AS dedicated, p.name AS account_name,
               editor.name AS updated_by_name, current.id AS secret_id,
               current.created_at AS secret_issued_at,
               (SELECT max(old.works_until) FROM webhook_secret old
                WHERE old.webhook_id = w.id AND old.deleted_at IS NULL
                  AND old.works_until > $2) AS old_secret_works_until
        FROM webhook w
+       CROSS JOIN LATERAL (
+         SELECT max((SELECT max(t.tried_at) FROM webhook_try t WHERE t.delivery_id=d.id AND t.outcome='accepted')) AS last_accepted_at,
+           count(*) FILTER (WHERE d.state='skipped' AND (w.off_since IS NULL OR d.created_at>=w.off_since))::int AS skipped_count
+         FROM webhook_delivery d LEFT JOIN webhook_event e ON e.event_id=d.event_id
+         WHERE d.webhook_id=w.id AND d.created_at>$2::timestamptz-interval '720 hours'
+           AND coalesce(e.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+       ) stats
        JOIN agent a ON a.id = w.account_id
        JOIN person p ON p.id = w.account_id
        LEFT JOIN person editor ON editor.id::text = w.updated_by
@@ -336,6 +358,12 @@ export function createWebhookSetup({
           roles: account ? heldList(heldAt(account, siteId)) : [],
           dedicated: row.dedicated,
         },
+        ...(row.last_accepted_at && {
+          last_accepted_at: row.last_accepted_at.toISOString(),
+        }),
+        ...(row.off_reason || row.skipped_count
+          ? { skipped_count: row.skipped_count }
+          : {}),
         off:
           row.off_reason && row.off_since
             ? { reason: row.off_reason, since: row.off_since.toISOString() }
@@ -370,7 +398,7 @@ export function createWebhookSetup({
   async function applied(
     db: Db,
     intent: string,
-    as: "create" | "edit" | "secret" | "remove" | "setting",
+    as: "create" | "edit" | "secret" | "remove" | "setting" | "command",
     siteId: string,
     webhookId: string | null,
   ): Promise<boolean> {
@@ -379,7 +407,8 @@ export function createWebhookSetup({
       site_id: string;
       webhook_id: string | null;
     }>(
-      `SELECT 1 AS n, 'create' AS used, site_id, id AS webhook_id FROM webhook WHERE id = $1
+      `SELECT 0 AS n, 'reserved' AS used,site_id,NULL::uuid AS webhook_id FROM webhook_command WHERE intent=$1
+       UNION ALL SELECT 1, 'create' AS used, site_id, id AS webhook_id FROM webhook WHERE id = $1
        UNION ALL
        SELECT 2, 'secret', site_id, webhook_id FROM webhook_secret WHERE id = $1
        UNION ALL
@@ -685,7 +714,308 @@ export function createWebhookSetup({
     last_intent,
   });
 
+  /**
+   * Where and as whom to send right now, or why not to. For the worker, not
+   * for a person: read it again before each try.
+   */
+  async function deliveryTarget(
+    webhookId: string,
+    testing = false,
+    version?: number,
+  ): Promise<WebhookDeliveryTarget | { notSent: WebhookNotSent }> {
+    const { rows } = await pool.query<
+      WebhookRow & {
+        secrets: { id: string; sealed: string; current: boolean }[];
+      }
+    >(
+      `SELECT w.*, ARRAY(
+                  SELECT jsonb_build_object('id', s.id, 'sealed', s.secret_ciphertext, 'current', s.works_until IS NULL)
+                  FROM webhook_secret s
+                  WHERE s.webhook_id = w.id AND s.deleted_at IS NULL
+                    AND (s.works_until IS NULL OR s.works_until > $2)
+                  ORDER BY s.works_until DESC NULLS FIRST) AS secrets
+         FROM webhook w JOIN site ON site.id = w.site_id AND site.deleted_at IS NULL
+         WHERE w.id = $1 AND w.deleted_at IS NULL`,
+      [webhookId, now()],
+    );
+    const [row] = rows;
+    if (!row) return { notSent: "removed" };
+    if (version !== undefined && row.version !== version)
+      refuse({
+        error: "changed",
+        by_name: null,
+        at: row.updated_at.toISOString(),
+      });
+    if (row.off_reason && !(testing && row.off_reason === "failures"))
+      return { notSent: "off" };
+    const siteId = row.site_id;
+    const held = await rolesAt(pool, row.account_id, siteId);
+    if (heldList(held).length === 0) return { notSent: "no_access" };
+    if (!row.secrets[0]?.current) return { notSent: "no_secret" };
+    const [current, ...older] = row.secrets.map(({ id, sealed }) =>
+      secretKey
+        ? opened(secretKey, siteId, row.id, {
+            id,
+            secret_ciphertext: sealed,
+          })
+        : null,
+    );
+    if (current === undefined) return { notSent: "no_secret" };
+    const old = older.filter((secret) => secret !== null);
+    if (current === null || old.length < older.length)
+      return { notSent: "secret_unavailable" };
+    return {
+      siteId,
+      address: row.address,
+      policy: policyOf(await allowedAt(pool, siteId)),
+      secrets: [current, ...old],
+      events: row.events.filter(isNotificationKind),
+      accountId: row.account_id,
+      held,
+    };
+  }
+  function queue(): WebhookQueue {
+    if (!delivery) refuse({ error: "delivery_unavailable" });
+    return { ...delivery, pool, now, setup: { deliveryTarget } };
+  }
+
+  // Serialize intent reservation with #1490 mutations. No database connection
+  // is held over a send. Replays get only the saved outcome, never a secret.
+  async function reserve<T>(
+    tx: ActorTx,
+    site: string,
+    intent: string,
+    operation: "test" | "resend" | "pause" | "resume",
+    ids: string[],
+    version?: number,
+  ): Promise<T | null> {
+    const {
+      rows: [prior],
+    } = await tx.client.query<{ same: boolean; answer: T | null }>(
+      `
+      SELECT (site_id=$2 AND person_id=$3 AND operation=$4 AND ids=$5::uuid[]
+        AND version IS NOT DISTINCT FROM $6::int AND epoch=(SELECT id FROM sync_epoch)) AS same,answer
+      FROM webhook_command WHERE intent=$1`,
+      [intent, site, tx.actor, operation, ids, version],
+    );
+    if (prior) {
+      if (!prior.same || !prior.answer) refuse({ error: "intent_conflict" });
+      return prior.answer;
+    }
+    await applied(tx.client, intent, "command", site, null);
+    await tx.client.query(
+      `INSERT INTO webhook_command(intent,site_id,person_id,operation,ids,version,epoch)
+      VALUES ($1,$2,$3,$4,$5,$6,(SELECT id FROM sync_epoch))`,
+      [intent, site, tx.actor, operation, ids, version],
+    );
+    return null;
+  }
+
+  async function remember(
+    db: Db,
+    intent: string,
+    result: WebhookTestAnswer | WebhookResent | { version: number },
+  ) {
+    await db.query("UPDATE webhook_command SET answer=$2 WHERE intent=$1", [
+      intent,
+      result,
+    ]);
+  }
+
+  function changeState(
+    actor: string,
+    site: string,
+    id: string,
+    by: WebhookVersionIntent,
+    action: "pause" | "resume",
+  ) {
+    return answered(async (): Promise<WebhookSaved> => {
+      const siteId = uuidOf(site),
+        hook = uuidOf(id),
+        intent = uuidOf(by.intent, "bad_request");
+      await access(pool, actor, siteId);
+      if (delivery && !(await delivery.maySend(siteId)))
+        refuse({ error: "workspace_read_only" });
+      return write(actor, siteId, intent, async (tx) => {
+        const db = tx.client;
+        const prior = await reserve<{ version: number }>(
+          tx,
+          siteId,
+          intent,
+          action,
+          [hook],
+          by.version,
+        );
+        await db.query(
+          "SELECT id FROM webhook WHERE id=$1 AND site_id=$2 FOR UPDATE",
+          [hook, siteId],
+        );
+        const row = await unchanged(
+          db,
+          siteId,
+          hook,
+          prior?.version ?? by.version,
+        );
+        if (!prior) {
+          if (action === "pause" && row.off_reason)
+            refuse({ error: "webhook_off" });
+          if (action === "resume") {
+            if (!row.off_reason) refuse({ error: "webhook_on" });
+            if (row.off_reason === "restore") refuse({ error: "webhook_off" });
+            const current = (await liveSecrets(db, hook)).find(
+              (s) => !s.works_until,
+            );
+            if (!current || !opened(keyHere(), siteId, hook, current))
+              refuse({ error: "webhook_secret_unavailable" });
+          }
+          const updated = await updateRecord(tx, "webhook", hook, {
+            off_reason: action === "pause" ? "paused" : null,
+            off_since: action === "pause" ? now() : null,
+            last_intent: intent,
+          });
+          await remember(db, intent, { version: updated.version });
+        }
+        return { webhook: await viewOf(db, siteId, hook), replayed: !!prior };
+      });
+    });
+  }
+
   return {
+    deliveryTarget: (id: string) => deliveryTarget(id),
+    drain: () => drainWebhooks(queue()),
+    changeState,
+    deliveries(actor: string, site: string, query: WebhookLogQuery) {
+      return answered(async () => {
+        const siteId = uuidOf(site);
+        await access(pool, actor, siteId);
+        return webhookLog(pool, siteId, now(), query);
+      });
+    },
+    delivery(actor: string, site: string, id: string) {
+      return answered(async () => {
+        const siteId = uuidOf(site);
+        await access(pool, actor, siteId);
+        return (
+          (await webhookLogDetail(pool, siteId, now(), uuidOf(id))) ??
+          refuse({ error: "not_found" })
+        );
+      });
+    },
+    test(actor: string, site: string, id: string, by: WebhookVersionIntent) {
+      return answered(async (): Promise<WebhookTestAnswer> => {
+        const siteId = uuidOf(site),
+          hook = uuidOf(id),
+          intent = uuidOf(by.intent, "bad_request");
+        await access(pool, actor, siteId);
+        const q = queue();
+        const writable = await q.maySend(siteId);
+        const prior = await write(actor, siteId, intent, async (tx) => {
+          const replay = await reserve<WebhookTestAnswer>(
+            tx,
+            siteId,
+            intent,
+            "test",
+            [hook],
+            by.version,
+          );
+          if (!replay) {
+            if (!writable) refuse({ error: "workspace_read_only" });
+            const row = await unchanged(tx.client, siteId, hook, by.version);
+            if (row.off_reason && row.off_reason !== "failures")
+              refuse({ error: "webhook_off" });
+          }
+          return replay;
+        });
+        if (prior) return { ...prior, replayed: true };
+        if (!(await q.maySend(siteId)))
+          refuse({ error: "workspace_read_only" });
+        await access(pool, actor, siteId);
+        const target = await deliveryTarget(hook, true, by.version);
+        if ("notSent" in target) {
+          if (target.notSent === "removed") refuse({ error: "not_found" });
+          if (target.notSent === "off") refuse({ error: "webhook_off" });
+          if (target.notSent === "no_access")
+            refuse({ error: "account_unavailable" });
+          refuse({ error: "webhook_secret_unavailable" });
+        }
+        const result = await testWebhook(q, randomUUID(), hook, target, actor);
+        await remember(pool, intent, result);
+        await access(pool, actor, siteId);
+        return result;
+      });
+    },
+    resend(actor: string, site: string, by: WebhookResend) {
+      return answered(async (): Promise<WebhookResent> => {
+        const siteId = uuidOf(site),
+          intent = uuidOf(by.intent, "bad_request");
+        const ids = by.ids.map((id) => uuidOf(id, "bad_request"));
+        await access(pool, actor, siteId);
+        const q = queue();
+        const writable = await q.maySend(siteId);
+        const batch = await write(actor, siteId, intent, async (tx) => {
+          const replay = await reserve<WebhookResent>(
+            tx,
+            siteId,
+            intent,
+            "resend",
+            ids,
+          );
+          if (replay) return { replay };
+          if (!writable) refuse({ error: "workspace_read_only" });
+          const found = await tx.client.query<{
+            id: string;
+            webhook_id: string;
+            off_reason: string | null;
+          }>(
+            `SELECT d.id,d.webhook_id,w.off_reason FROM webhook_delivery d
+            JOIN webhook w ON w.id=d.webhook_id LEFT JOIN webhook_event s ON s.event_id=d.event_id
+            WHERE d.id=ANY($1::uuid[]) AND w.site_id=$2 AND w.deleted_at IS NULL
+            AND d.created_at > $3::timestamptz-interval '720 hours'
+            AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+            ORDER BY array_position($1::uuid[],d.id)`,
+            [ids, siteId, now()],
+          );
+          if (found.rowCount !== ids.length) refuse({ error: "not_found" });
+          if (found.rows.some((r) => r.off_reason))
+            refuse({ error: "webhook_off" });
+          return { rows: found.rows };
+        });
+        if (batch.replay) return { ...batch.replay, replayed: true };
+        // Serialize one receiver's sends without delaying any other receiver.
+        const groups = new Map<string, string[]>();
+        for (const row of batch.rows) {
+          const group = groups.get(row.webhook_id) ?? [];
+          group.push(row.id);
+          groups.set(row.webhook_id, group);
+        }
+        const sent = new Set<string>();
+        const authorized = async () => {
+          const check = await answered(() => access(pool, actor, siteId));
+          return !("error" in check);
+        };
+        await Promise.all(
+          [...groups.values()].map(async (group) => {
+            for (const deliveryId of group) {
+              const attempted = await drainWebhooks(q, {
+                siteId,
+                deliveryId,
+                personId: actor,
+                authorized,
+              });
+              if (attempted) sent.add(deliveryId);
+            }
+          }),
+        );
+        const result: WebhookResent = {
+          sent: ids.filter((id) => sent.has(id)),
+          skipped: ids.filter((id) => !sent.has(id)),
+          replayed: false,
+        };
+        await remember(pool, intent, result);
+        await access(pool, actor, siteId);
+        return result;
+      });
+    },
     list(actorId: string, site: string) {
       return answered(async (): Promise<WebhookList> => {
         const siteId = uuidOf(site);
@@ -837,6 +1167,7 @@ export function createWebhookSetup({
           ready: async (db) => {
             const row = await unchanged(db, siteId, webhookId, checked);
             if (!row.off_reason) refuse({ error: "webhook_on" });
+            if (row.off_reason !== "restore") refuse({ error: "webhook_off" });
             keyHere();
             checked = row.version;
             return row.address;
@@ -936,55 +1267,6 @@ export function createWebhookSetup({
           };
         });
       });
-    },
-
-    /**
-     * Where and as whom to send right now, or why not to. For the worker, not
-     * for a person: read it again before each try.
-     */
-    async deliveryTarget(
-      webhookId: string,
-    ): Promise<WebhookDeliveryTarget | { notSent: WebhookNotSent }> {
-      const { rows } = await pool.query<
-        WebhookRow & { secrets: { id: string; sealed: string }[] }
-      >(
-        `SELECT w.*, ARRAY(
-                  SELECT jsonb_build_object('id', s.id, 'sealed', s.secret_ciphertext)
-                  FROM webhook_secret s
-                  WHERE s.webhook_id = w.id AND s.deleted_at IS NULL
-                    AND (s.works_until IS NULL OR s.works_until > $2)
-                  ORDER BY s.works_until DESC NULLS FIRST) AS secrets
-         FROM webhook w JOIN site ON site.id = w.site_id AND site.deleted_at IS NULL
-         WHERE w.id = $1 AND w.deleted_at IS NULL`,
-        [webhookId, now()],
-      );
-      const [row] = rows;
-      if (!row) return { notSent: "removed" };
-      if (row.off_reason) return { notSent: "off" };
-      const siteId = row.site_id;
-      const held = await rolesAt(pool, row.account_id, siteId);
-      if (heldList(held).length === 0) return { notSent: "no_access" };
-      const [current, ...older] = row.secrets.map(({ id, sealed }) =>
-        secretKey
-          ? opened(secretKey, siteId, row.id, {
-              id,
-              secret_ciphertext: sealed,
-            })
-          : null,
-      );
-      if (current === undefined) return { notSent: "no_secret" };
-      const old = older.filter((secret) => secret !== null);
-      if (current === null || old.length < older.length)
-        return { notSent: "secret_unavailable" };
-      return {
-        siteId,
-        address: row.address,
-        policy: policyOf(await allowedAt(pool, siteId)),
-        secrets: [current, ...old],
-        events: row.events.filter(isNotificationKind),
-        accountId: row.account_id,
-        held,
-      };
     },
   };
 

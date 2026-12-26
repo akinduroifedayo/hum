@@ -1172,6 +1172,18 @@ describe("webhook setup", () => {
       }
     });
 
+    it("does not use the old secret alone after the current one is cleared", async () => {
+      const hook = await made();
+      const intent = randomUUID();
+      await saved(webhooks.rotateSecret(h.admin, home, hook.id, { intent }));
+      await asAda((tx) =>
+        removeRecord(tx, "webhook_secret", intent, { secret_ciphertext: null }),
+      );
+      assert.deepEqual(await webhooks.deliveryTarget(hook.id), {
+        notSent: "no_secret",
+      });
+    });
+
     it("opens a secret only on its own webhook, site and row", async () => {
       const one = await made();
       const two = await made();

@@ -1,0 +1,183 @@
+/* Settings › Webhooks › Webhook delivery log (#1499, DESIGN.md "Webhooks (#1459)").
+   It wears the delivery log's look; only what differs is here. */
+.whlog-col-choose {
+  width: 48px;
+}
+.whlog-col-webhook {
+  width: 16%;
+}
+.whlog-col-event {
+  width: 22%;
+}
+.whlog-col-record {
+  width: 110px;
+}
+.whlog-col-next {
+  width: 112px;
+}
+@media (max-width: 1199px) {
+  .whlog-col-webhook {
+    width: 15%;
+  }
+  .whlog-col-event {
+    width: 20%;
+  }
+  .whlog-col-record {
+    width: 84px;
+  }
+  .whlog-col-next {
+    width: 92px;
+  }
+}
+.whlog-name,
+.whlog-open {
+  overflow-wrap: anywhere;
+}
+
+/* The event opens the row, so its press area covers the whole of it. The tick
+   box and the record link stay above. */
+.whlog-row {
+  position: relative;
+}
+.whlog-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.whlog-open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.whlog-row:has(.whlog-open:active) {
+  background: var(--nav-press-bg);
+}
+.whlog-choose,
+.whlog-record {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .whlog-row:hover .whlog-open {
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 3px;
+  }
+}
+
+.dlog-entry.whlog-entry {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.whlog-entry-body {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-unit);
+}
+.whlog-choose-all {
+  padding-bottom: var(--space-md);
+}
+
+/* Stays in view while the list scrolls, so what was chosen can be sent. */
+.whlog-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-2xl);
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+}
+.whlog-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+.whlog-chosen > .hum-btn {
+  margin-left: auto;
+}
+.whlog-waits,
+.whlog-line {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.whlog-notice {
+  display: grid;
+  gap: var(--space-sm);
+}
+.whlog-notice:not(:has(.whlog-notice-text)) {
+  position: absolute;
+}
+.whlog-notice-text {
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.whlog-involved {
+  display: grid;
+  gap: var(--space-sm);
+  max-height: 120px;
+  margin: 0;
+  padding: var(--space-unit);
+  overflow-y: auto;
+  list-style: none;
+}
+.whlog-involved .audit-link {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.whlog-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.whlog-sheet-foot {
+  display: grid;
+  gap: var(--space-md);
+}
+.whlog-id {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-unit);
+}
+.whlog-id code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.whlog-tries {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.whlog-tries > li {
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 767px) {
+  .whlog-dock {
+    padding-inline: var(--space-lg);
+  }
+}
+
+.whlog-open:focus-visible,
+.whlog-dock:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

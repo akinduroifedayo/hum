@@ -1,0 +1,96 @@
+import type {
+  WebhookLog,
+  WebhookLogDetail,
+  WebhookLogQuery,
+  WebhookLogRow,
+  WebhookTry,
+} from "@hum/session";
+import type { Pool } from "pg";
+import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
+
+// Only the record reference and event times cross the log boundary.
+export async function webhookLog(
+  pool: Pool,
+  site: string,
+  now: Date,
+  query: WebhookLogQuery,
+  id?: string,
+): Promise<WebhookLog> {
+  const cursor = query.before ? decodeCursor(query.before) : null;
+  const limit = query.limit ?? 50;
+  const { rows } = await pool.query<{
+    delivery: WebhookLogRow | null;
+    total: number;
+    skipped_count: number;
+  }>(
+    `
+ WITH available AS (
+ SELECT d.*,w.name,w.deleted_at IS NOT NULL AS removed,
+        CASE WHEN d.state='waiting' THEN 'retry' ELSE d.state END AS result
+ FROM webhook_delivery d JOIN webhook w ON w.id=d.webhook_id
+ LEFT JOIN webhook_event s ON s.event_id=d.event_id
+ WHERE w.site_id=$1 AND d.created_at > $2::timestamptz - interval '720 hours'
+   AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+   AND ($3::uuid IS NULL OR w.id=$3)
+   AND ($4::uuid IS NULL OR d.id=$4)
+ ), page AS (
+ SELECT * FROM available WHERE ($5::text IS NULL OR result=$5)
+ AND ($6::timestamptz IS NULL OR (created_at,id)<($6,$7::uuid))
+ ORDER BY created_at DESC,id DESC LIMIT $8
+ ), totals AS (
+ SELECT count(*) FILTER (WHERE $5::text IS NULL OR result=$5)::int total,
+ count(*) FILTER (WHERE result='skipped')::int skipped_count FROM available
+ )
+ SELECT totals.*, CASE WHEN p.id IS NOT NULL THEN jsonb_build_object(
+ 'id',p.id,'webhook_id',p.webhook_id,'name',p.name,'removed',p.removed,
+ 'event',coalesce(e.kind,'test'),'record_id',e.record_id,'record_table',e.record_table,
+ 'created_at',p.created_at,'made_at',e.made_at,'reached_at',coalesce(e.created_at,p.created_at),
+ 'result',p.result,'skipped',CASE WHEN p.skipped='off' AND p.stopped_by='paused' THEN 'paused' ELSE p.skipped END,
+ 'attempts',p.attempts,'next_try',p.due_at,'outcome',t.outcome,'status',t.status,'refusal',t.refusal)
+ END AS delivery FROM totals LEFT JOIN page p ON true
+ LEFT JOIN hum_event e ON e.id=p.event_id
+ LEFT JOIN webhook_try t ON t.delivery_id=p.id AND t.attempt=p.attempts
+ ORDER BY p.created_at DESC,p.id DESC`,
+    [
+      site,
+      now,
+      query.webhook_id,
+      id,
+      query.result,
+      cursor?.at,
+      cursor?.id,
+      limit + 1,
+    ],
+  );
+  const deliveries = rows.flatMap((r) => (r.delivery ? [r.delivery] : []));
+  const last = deliveries[limit - 1];
+  return {
+    deliveries: deliveries.slice(0, limit),
+    total: rows[0]?.total ?? 0,
+    skipped_count: rows[0]?.skipped_count ?? 0,
+    next:
+      deliveries.length > limit && last
+        ? encodeCursor(new Date(last.created_at).toISOString(), last.id)
+        : null,
+  };
+}
+
+export async function webhookLogDetail(
+  pool: Pool,
+  site: string,
+  now: Date,
+  id: string,
+): Promise<WebhookLogDetail | null> {
+  const [delivery] = (await webhookLog(pool, site, now, {}, id)).deliveries;
+  if (!delivery) return null;
+  const { rows } = await pool.query<Omit<WebhookTry, "at"> & { at: Date }>(
+    `SELECT t.tried_at AS at,t.outcome,t.status,t.refusal,t.manual,p.name AS by_name
+ FROM webhook_try t LEFT JOIN person p ON t.person_id=p.id
+ WHERE t.delivery_id=$1 ORDER BY t.attempt`,
+    [id],
+  );
+  return {
+    delivery,
+    tries: rows.map((r) => ({ ...r, at: r.at.toISOString() })),
+  };
+}

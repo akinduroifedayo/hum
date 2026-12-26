@@ -1,0 +1,378 @@
+import { isDeepStrictEqual } from "node:util";
+import { type ActorTx, updateRecord, withActor } from "@hum/db";
+import type { WebhookTestAnswer } from "@hum/session";
+import type { Pool } from "pg";
+import { type ReadEvent, readEvents } from "./event-readers.ts";
+import { peopleWhoMay } from "./notifications.ts";
+import type { WebhookSendResult } from "./webhook-send.ts";
+import type { WebhookDeliveryTarget, WebhookSetup } from "./webhook-setup.ts";
+import { signWebhook } from "./webhook-signature.ts";
+
+type Projection = Pick<WebhookDeliveryTarget, "siteId" | "accountId" | "held">;
+export interface WebhookQueue {
+  pool: Pool;
+  setup: Pick<WebhookSetup, "deliveryTarget">;
+  now: () => Date;
+  maySend: (siteId: string) => Promise<boolean>;
+  webhookPayload: (
+    pool: Pool,
+    input: { deliveryId: string; event: ReadEvent; target: Projection },
+  ) => Promise<object | null>;
+  send: (
+    request: Pick<WebhookDeliveryTarget, "address" | "policy"> & {
+      body: Buffer;
+      headers: ReturnType<typeof signWebhook>;
+    },
+  ) => Promise<WebhookSendResult>;
+  /** Optional mail queue adapter. Inbox rows are written here even without mail. */
+  switchedOff?: (
+    tx: ActorTx,
+    notice: {
+      siteId: string;
+      webhookId: string;
+      deliveryId: string;
+      admins: string[];
+    },
+  ) => Promise<void>;
+}
+
+// Ten increasing gaps, totalling 72 hours.
+const retryMinutes = [1, 4, 10, 15, 30, 60, 120, 480, 1440, 2160];
+const actor = "system:webhooks";
+interface Job {
+  id: string;
+  webhook_id: string;
+  attempts: number;
+  automatic: number;
+  scheduled: boolean;
+  claim: string;
+  event: ReadEvent | null;
+  created: Date;
+}
+interface Resend {
+  siteId: string;
+  deliveryId: string;
+  personId?: string;
+  authorized?: () => Promise<boolean>;
+}
+
+async function enqueue({ pool, now }: WebhookQueue) {
+  await readEvents(pool, "webhooks", async (client, event) => {
+    // Serialize with the stop trigger. A separate INSERT sees its committed
+    // snapshot after a wait, even if the webhook has already resumed.
+    await client.query(
+      `SELECT w.id FROM webhook_event s JOIN webhook w ON w.id = ANY(s.subscribed)
+       WHERE s.event_id=$1 AND s.epoch=(SELECT id FROM sync_epoch)
+       ORDER BY w.id FOR SHARE OF w`,
+      [event.id],
+    );
+    await client.query(
+      `INSERT INTO webhook_delivery
+      (webhook_id,event_id,created_at,state,skipped,stopped_by,due_at)
+      SELECT w.id,s.event_id,$2,
+        CASE WHEN disabled THEN 'skipped' ELSE 'waiting' END,
+        CASE WHEN disabled THEN 'off' END,
+        CASE WHEN w.id=ANY(s.paused) THEN 'paused' ELSE w.off_reason END,
+        CASE WHEN NOT disabled THEN $2::timestamptz END
+      FROM webhook_event s JOIN webhook w ON w.id = ANY(s.subscribed)
+      CROSS JOIN LATERAL (SELECT w.off_reason IS NOT NULL OR w.id = ANY(s.switched_off) AS disabled) d
+      WHERE s.event_id=$1 AND s.epoch=(SELECT id FROM sync_epoch) AND w.deleted_at IS NULL
+      ON CONFLICT (event_id,webhook_id) DO NOTHING`,
+      [event.id, now()],
+    );
+  });
+}
+
+// One per webhook per pass. A crash may repeat a POST with the same ID.
+// The lease outlasts the sender's 15s deadline. Only its owner can finish.
+async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
+  const at = now();
+  await pool.query(
+    "UPDATE webhook_delivery SET claim=NULL,claimed_until=NULL WHERE claimed_until <= $1",
+    [at],
+  );
+  const { rows } = await pool.query<
+    Omit<Job, "id" | "event"> & ReadEvent & { delivery_id: string }
+  >(
+    `
+    WITH candidates AS (
+      SELECT next.* FROM webhook w
+      CROSS JOIN LATERAL (
+        SELECT d.id,d.attempts,d.due_at FROM webhook_delivery d LEFT JOIN webhook_event s ON s.event_id=d.event_id
+        WHERE d.webhook_id=w.id AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+          AND d.created_at > $1::timestamptz - interval '720 hours'
+          AND (($2::uuid IS NULL AND d.due_at <= $1)
+            OR (d.id=$2 AND w.site_id=$3 AND w.deleted_at IS NULL AND w.off_reason IS NULL))
+          AND NOT EXISTS (SELECT FROM webhook_delivery busy
+            WHERE busy.webhook_id=w.id AND busy.claim IS NOT NULL)
+        ORDER BY d.due_at,d.id LIMIT 1
+      ) AS next
+      FOR UPDATE OF w SKIP LOCKED
+    ), claimed AS (
+      UPDATE webhook_delivery d SET claim=gen_random_uuid(),claimed_until=$1::timestamptz+interval '1 minute'
+      FROM candidates c WHERE d.id=c.id AND d.claim IS NULL AND d.attempts=c.attempts AND d.due_at IS NOT DISTINCT FROM c.due_at
+      RETURNING d.*
+    )
+    SELECT d.id delivery_id,d.created_at AS created,d.webhook_id,d.attempts,d.claim,
+           d.due_at IS NOT NULL AS scheduled,
+           (SELECT count(*)::int FROM webhook_try t
+            WHERE t.delivery_id=d.id AND NOT t.manual) AS automatic,
+           e.id,e.organisation_id,e.site_id,e.kind,e.record_table,e.record_id,
+           e.actor,e.actor_person_id,e.actor_role,e.source,e.made_offline,
+           e.made_at,e.created_at,e.changes
+    FROM claimed d LEFT JOIN hum_event e ON e.id=d.event_id`,
+    [at, resend?.deliveryId, resend?.siteId],
+  );
+  return rows.map(
+    ({
+      delivery_id,
+      webhook_id,
+      attempts,
+      automatic,
+      scheduled,
+      claim,
+      created,
+      ...event
+    }) => ({
+      id: delivery_id,
+      webhook_id,
+      attempts,
+      automatic,
+      scheduled,
+      claim,
+      created,
+      event: event.id ? event : null,
+    }),
+  );
+}
+
+async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
+  const { id, event } = job;
+  const target = await q.setup.deliveryTarget(job.webhook_id);
+  if ("notSent" in target) return { skip: target.notSent };
+  const { siteId, accountId, held } = target;
+  if (
+    event &&
+    (siteId !== event.site_id ||
+      !target.events.some((kind) => kind === event.kind))
+  )
+    return { skip: "unsubscribed" };
+  const payload = event
+    ? await q.webhookPayload(q.pool, {
+        deliveryId: id,
+        event,
+        target: { siteId, accountId, held },
+      })
+    : testPayload(id, job.created);
+  if (!payload) return { skip: "no_access" };
+  if (!(await q.maySend(siteId))) return { skip: "workspace" };
+  // Projection can take time. Never reuse it under different permissions.
+  const latest = await q.setup.deliveryTarget(job.webhook_id);
+  if ("notSent" in latest) return { skip: latest.notSent };
+  if (
+    latest.siteId !== siteId ||
+    latest.accountId !== accountId ||
+    !isDeepStrictEqual(latest.held, held) ||
+    (event && !latest.events.some((kind) => kind === event.kind))
+  )
+    return { skip: "changed" };
+  if (resend?.authorized && !(await resend.authorized()))
+    return { skip: "no_access" };
+  const current = await q.pool.query(
+    `SELECT FROM webhook_delivery d LEFT JOIN webhook_event s ON s.event_id=d.event_id
+     WHERE d.id=$1 AND d.claim=$2 AND d.claimed_until > $3
+       AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)
+       AND EXISTS(SELECT FROM webhook w WHERE w.id=d.webhook_id AND w.off_reason IS NULL AND w.deleted_at IS NULL)
+       AND (d.due_at IS NOT NULL OR $4)`,
+    [id, job.claim, q.now(), !!resend],
+  );
+  if (!current.rowCount) return null;
+  return send(q, id, latest, payload);
+}
+
+function testPayload(id: string, at: Date) {
+  return {
+    type: "test",
+    version: 1,
+    deliveryId: id,
+    timestamp: at.toISOString(),
+    data: {},
+  };
+}
+
+async function send(
+  q: WebhookQueue,
+  id: string,
+  { address, policy, secrets }: WebhookDeliveryTarget,
+  payload: object,
+) {
+  const body = Buffer.from(JSON.stringify(payload));
+  const at = q.now();
+  const headers = signWebhook(secrets, id, at, body);
+  try {
+    return { at, result: await q.send({ address, policy, body, headers }) };
+  } catch {
+    return { at, result: { outcome: "no_answer" as const } };
+  }
+}
+
+function refusal(result: WebhookSendResult) {
+  return result.outcome === "refused"
+    ? "problem" in result
+      ? result.problem
+      : result.reason
+    : null;
+}
+
+export async function testWebhook(
+  q: WebhookQueue,
+  id: string,
+  webhookId: string,
+  target: WebhookDeliveryTarget,
+  person: string,
+): Promise<WebhookTestAnswer> {
+  const { at, result } = await send(q, id, target, testPayload(id, q.now()));
+  const status = "status" in result ? result.status : null;
+  await q.pool.query(
+    `WITH logged AS (
+ INSERT INTO webhook_delivery(id,webhook_id,created_at,test_epoch,state,attempts)
+ VALUES ($1,$2,$3,(SELECT id FROM sync_epoch),$4,1) RETURNING id)
+ INSERT INTO webhook_try(delivery_id,attempt,tried_at,manual,outcome,status,refusal,person_id)
+ SELECT id,1,$3,false,$5,$6,$7,$8 FROM logged`,
+    [
+      id,
+      webhookId,
+      at,
+      result.outcome === "accepted" ? "accepted" : "failed",
+      result.outcome,
+      status,
+      refusal(result),
+      person,
+    ],
+  );
+  return {
+    outcome: result.outcome === "refused" ? "not_accepted" : result.outcome,
+    status,
+    at: at.toISOString(),
+    replayed: false,
+  };
+}
+
+async function finish(
+  q: WebhookQueue,
+  job: Job,
+  resend: Resend | undefined,
+  answer: Awaited<ReturnType<typeof attempt>>,
+) {
+  const { id, webhook_id, claim } = job;
+  const manual = !!resend;
+  return withActor(q.pool, actor, async (tx) => {
+    const db = tx.client;
+    const {
+      rows: [hook],
+    } = await db.query<{ site_id: string; disabled: boolean }>(
+      "SELECT site_id,off_reason IS NOT NULL OR deleted_at IS NOT NULL AS disabled FROM webhook WHERE id=$1 FOR UPDATE",
+      [webhook_id],
+    );
+    if (!hook) return;
+    const owned = await db.query<{ stopped: boolean }>(
+      "UPDATE webhook_delivery SET claim=NULL,claimed_until=NULL WHERE id=$1 AND claim=$2 RETURNING state IN ('skipped','failed') AS stopped",
+      [id, claim],
+    );
+    if (!owned.rowCount) return;
+    const stopped = !manual && owned.rows[0]?.stopped;
+    if (!answer) return;
+    if ("skip" in answer) {
+      if (!manual && !stopped)
+        await db.query(
+          "UPDATE webhook_delivery SET state='skipped',skipped=$2,due_at=NULL WHERE id=$1",
+          [id, answer.skip],
+        );
+      return;
+    }
+    const { at, result } = answer;
+    const accepted = result.outcome === "accepted";
+    const gap = manual || accepted ? undefined : retryMinutes[job.automatic];
+    const stop = !accepted && !manual && (hook.disabled || stopped);
+    const due =
+      gap && !stop ? new Date(q.now().getTime() + gap * 60_000) : null;
+    await db.query(
+      `INSERT INTO webhook_try(delivery_id,attempt,tried_at,manual,outcome,status,person_id,refusal)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        id,
+        job.attempts + 1,
+        at,
+        manual,
+        result.outcome,
+        "status" in result ? result.status : null,
+        resend?.personId,
+        refusal(result),
+      ],
+    );
+    // A failed resend adds history only when automatic work was pending.
+    // Keep the live schedule or the stop trigger's decision, even after resume.
+    if (!accepted && (stopped || (manual && job.scheduled))) {
+      await db.query(
+        "UPDATE webhook_delivery SET attempts=attempts+1 WHERE id=$1",
+        [id],
+      );
+      return true;
+    }
+    await db.query(
+      `UPDATE webhook_delivery SET attempts=attempts+1,state=$2,skipped=$3,due_at=$4 WHERE id=$1`,
+      [
+        id,
+        accepted ? "accepted" : stop ? "skipped" : due ? "retry" : "failed",
+        stop ? "off" : null,
+        due,
+      ],
+    );
+    if (!manual && !accepted && !due && !stop) {
+      await updateRecord(tx, "webhook", webhook_id, {
+        off_reason: "failures",
+        off_since: q.now(),
+      });
+      const {
+        rows: [site],
+      } = await db.query<{ organisation_id: string }>(
+        "SELECT organisation_id FROM site WHERE id=$1",
+        [hook.site_id],
+      );
+      if (!site) throw new Error("Missing webhook site");
+      const admins = await peopleWhoMay(
+        db,
+        site.organisation_id,
+        hook.site_id,
+        "setUpWebhooks",
+      );
+      await db.query(
+        `INSERT INTO notification(organisation_id,person_id,site_id,kind,record_table,record_id,first_event_at,last_event_at)
+      SELECT $1,person,$2,'webhook_switched_off','webhook',$3,$4,$4 FROM unnest($5::uuid[]) AS person`,
+        [site.organisation_id, hook.site_id, webhook_id, q.now(), admins],
+      );
+      await q.switchedOff?.(tx, {
+        admins,
+        siteId: hook.site_id,
+        webhookId: webhook_id,
+        deliveryId: id,
+      });
+    }
+    return true;
+  });
+}
+
+/** Internal worker entry. The Admin service authorizes a one-shot resend. */
+export async function drainWebhooks(q: WebhookQueue, resend?: Resend) {
+  if (!resend) {
+    await q.pool.query("SELECT hum_prune_webhook_deliveries()");
+    await enqueue(q);
+  }
+  const jobs = await claim(q, resend);
+  const results = await Promise.all(
+    jobs.map(async (job) =>
+      finish(q, job, resend, await attempt(q, job, resend)),
+    ),
+  );
+  return resend ? results.filter(Boolean).length : jobs.length;
+}
