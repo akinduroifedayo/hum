@@ -1,0 +1,42 @@
+{
+  "server": "d747ebe00",
+  "note": "New since compat-readback.json: the field that names an integration says so as `program`. Every other shape there is unchanged.",
+  "newClient": {
+    "id": "128",
+    "action": "Integration proposal confirmed · Title",
+    "source": "Person",
+    "actorName": "Priya Nair",
+    "fields": [
+      {
+        "name": "Proposed by",
+        "before": null,
+        "after": "Integration Line Watch",
+        "program": "integration"
+      },
+      {
+        "name": "Title",
+        "before": null,
+        "after": "Replace the drive end bearing"
+      }
+    ]
+  },
+  "withoutHeader": {
+    "id": "128",
+    "action": "Integration proposal confirmed · Title",
+    "source": "Person",
+    "actorName": "Priya Nair",
+    "fields": [
+      {
+        "name": "Proposed by",
+        "before": null,
+        "after": "Integration Line Watch",
+        "program": "integration"
+      },
+      {
+        "name": "Title",
+        "before": null,
+        "after": "Replace the drive end bearing"
+      }
+    ]
+  }
+}
