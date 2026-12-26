@@ -90,12 +90,18 @@ CREATE TRIGGER hum_add_only_stamp
   FOR EACH ROW EXECUTE FUNCTION hum_add_only_stamp();
 
 -- As 0177, except: a waiting approval can be reassigned to another person, a
--- decided state needs its decision, and a rejected approval can end.
+-- decided state needs its decision, a rejected approval can end, and a decided
+-- one takes a start made with no signal that arrives after the decision (rule 7).
 CREATE OR REPLACE FUNCTION hum_work_order_approval_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
-    IF OLD.state <> 'waiting' AND NOT (OLD.state = 'rejected' AND NEW.state = 'ended') THEN
+    IF OLD.state <> 'waiting'
+       AND NOT (OLD.state = 'rejected' AND NEW.state = 'ended'
+                AND NEW.started_event_id IS NOT DISTINCT FROM OLD.started_event_id)
+       AND NOT (OLD.state IN ('approved', 'rejected')
+                AND OLD.started_event_id IS NULL AND NEW.started_event_id IS NOT NULL
+                AND to_jsonb(NEW) - 'started_event_id' = to_jsonb(OLD) - 'started_event_id') THEN
       RAISE EXCEPTION 'work_order_approval_over';
     END IF;
     IF (NEW.site_id, NEW.work_order_id, NEW.rule_id, NEW.rule_name,

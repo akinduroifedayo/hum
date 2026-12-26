@@ -30,14 +30,24 @@ type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** What an approver goes by. A change to one of them after they looked asks them to look again. */
+/**
+ * What an approver goes by. A change to one of them after they looked asks
+ * them to look again. Labour hours are the planner's own, else duration times
+ * crew size. Reserved parts are in their own table, so they aren't covered.
+ */
 const DECIDED_ON = [
   "title",
   "description",
   "work_type",
   "asset_id",
   "location_id",
+  "urgency",
+  "priority",
+  "finish_by",
   "estimated_cost",
+  "estimated_hours",
+  "planned_headcount",
+  "labour_hours_override",
 ] as const;
 
 const APPROVER = ["approver_person_id", "approver_role"] as const;

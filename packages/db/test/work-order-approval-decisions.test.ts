@@ -27,6 +27,7 @@ describe("work order approval decisions in the database (#1488)", () => {
   let site = "";
   let line = "";
   let rule = "";
+  let shift = "";
   const people = { approver: "", backup: "", other: "", agent: "" };
 
   before(async () => {
@@ -48,6 +49,17 @@ describe("work order approval decisions in the database (#1488)", () => {
         await createRecord<RecordFields>(tx, "location", {
           site_id: site,
           name: "Example Line",
+        })
+      ).id;
+      shift = (
+        await createRecord<RecordFields>(tx, "site_shift", {
+          site_id: site,
+          name: "Every day",
+          start_time: "06:00",
+          end_time: "14:00",
+          rotation_kind: "weekly",
+          days_of_week: [1, 2, 3, 4, 5, 6, 7],
+          effective_on: "2000-01-01",
         })
       ).id;
       for (const who of Object.keys(people) as (keyof typeof people)[])
@@ -125,6 +137,32 @@ describe("work order approval decisions in the database (#1488)", () => {
         [approval],
       )
     ).rows[0]?.state;
+
+  /** Starts the approval's work order, and gives the event of that start. */
+  const started = (approval: string) =>
+    as(people.other, async (tx) => {
+      const { rows } = await tx.client.query<{ order: string }>(
+        `SELECT work_order_id AS "order" FROM work_order_approval WHERE id = $1`,
+        [approval],
+      );
+      const order = rows[0]?.order ?? "";
+      for (const changes of [
+        { status: "planned" },
+        {
+          status: "scheduled",
+          scheduled_day: "2026-12-03",
+          scheduled_shift_id: shift,
+        },
+        { status: "in_progress" },
+      ])
+        await updateRecord(tx, "work_order", order, changes);
+      const events = await tx.client.query<{ id: string }>(
+        `SELECT id FROM work_order_event
+         WHERE work_order_id = $1 AND to_status = 'in_progress'`,
+        [order],
+      );
+      return events.rows[0]?.id ?? "";
+    });
 
   it("moves the approval and audits who, when, the rule and the cost", async () => {
     const approval = await asked();
@@ -248,5 +286,62 @@ describe("work order approval decisions in the database (#1488)", () => {
       [made.id],
     );
     assert.deepEqual(rows, [{ decision: "rejected", reason: "Too dear" }]);
+  });
+
+  for (const decision of ["approved", "rejected"])
+    it(`takes one late start on ${decision} work, and nothing else`, async () => {
+      const approval = await asked();
+      const made = await as(people.approver, (tx) =>
+        decide(tx, approval, {
+          decision,
+          reason: decision === "rejected" ? "Too dear" : null,
+        }),
+      );
+      const start = await started(approval);
+      const elsewhere = await started(await asked());
+      const over = refusedWith("work_order_approval_over");
+      for (const [changes, refused] of [
+        [
+          { started_event_id: elsewhere },
+          refusedWith("work_order_approval_not_a_start"),
+        ],
+        [{ started_event_id: null }, over],
+        [{ started_event_id: start, rule_name: "Other" }, over],
+        [{ started_event_id: start, approver_person_id: people.other }, over],
+        [
+          { started_event_id: start, state: "ended", end_cause: "cancelled" },
+          over,
+        ],
+      ] as const)
+        await assert.rejects(change(approval, changes), refused);
+
+      await change(approval, { started_event_id: start });
+      assert.equal(await stateOf(approval), decision);
+      for (const again of [start, elsewhere, null])
+        await assert.rejects(
+          change(approval, { started_event_id: again }),
+          over,
+        );
+      const { rows } = await pool.query(
+        `SELECT a.started_event_id, d.id, d.decision FROM work_order_approval a
+         JOIN work_order_approval_decision d ON d.approval_id = a.id WHERE a.id = $1`,
+        [approval],
+      );
+      assert.deepEqual(rows, [
+        { started_event_id: start, id: made.id, decision },
+      ]);
+    });
+
+  it("takes no start on an approval that ended", async () => {
+    const approval = await asked();
+    await as(people.approver, (tx) =>
+      decide(tx, approval, { decision: "rejected", reason: "Too dear" }),
+    );
+    const start = await started(approval);
+    await change(approval, { state: "ended", end_cause: "cancelled" });
+    await assert.rejects(
+      change(approval, { started_event_id: start }),
+      refusedWith("work_order_approval_over"),
+    );
   });
 });

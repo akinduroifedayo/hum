@@ -24,7 +24,10 @@ import {
   standingDecisions,
   type WorkOrderApprovalDecisionsService,
 } from "../src/work-order-approval-decisions.ts";
-import { askForApproval } from "../src/work-order-approvals.ts";
+import {
+  askForApproval,
+  recordStartedBefore,
+} from "../src/work-order-approvals.ts";
 import {
   callHeaders,
   noCloseOutRequired,
@@ -177,7 +180,8 @@ const setRoles = (who: Who, to: Role[]) =>
 
 /** Until some transaction waits for a lock. */
 async function lockWaited() {
-  for (;;) {
+  const until = Date.now() + 10_000;
+  while (Date.now() < until) {
     const { rows } = await h.pool.query(
       `SELECT 1 FROM pg_stat_activity
        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
@@ -185,6 +189,7 @@ async function lockWaited() {
     if (rows.length > 0) return;
     await new Promise((r) => setTimeout(r, 10));
   }
+  assert.fail("nothing waited for a lock within 10 seconds");
 }
 
 /** Starts `then` while `hold` keeps its locks, and commits once `then` waits for one. */
@@ -366,6 +371,29 @@ it("records a rejection after emergency work started, and stops nothing", async 
   const before = await decided(reject("Grace", early));
   assert.equal(before.started_before, false);
   assert.equal(decisionStopsStart(before), true, "rejected before it started");
+});
+
+it("lets work started offline carry on when its rejection got there first", async () => {
+  await rule({ cost_over: 1000 });
+  const order = await make();
+  await edit(order, { lead_id: id("Dana") });
+  const move = (who: Who, kind: string, from: string) =>
+    ok(who, "POST", `/api/work-orders/${order}/${kind}`, { from });
+  await move("Priya", "plan", "approved");
+  await readyToSchedule(h.pool, id("Priya"), order);
+  await move("Priya", "schedule", "planned");
+  await edit(order, { estimated_cost: 4850 });
+  const made = await decided(reject("Grace", order));
+  assert.equal(decisionStopsStart(made), true);
+
+  await move("Dana", "start", "scheduled");
+  await writeAs(id("Dana"), (tx) =>
+    recordStartedBefore(tx, made.approval_id, order),
+  );
+  const now = (await standingDecisions(h.pool, [order])).get(order);
+  assert.deepEqual(now, { ...made, started_before: true });
+  assert.equal(now && decisionStopsStart(now), false);
+  assert.equal((await asked(order)).state, "rejected");
 });
 
 it("asks the named person or the backup, and nobody else whatever their role", async () => {
@@ -556,6 +584,44 @@ it("decides on what the person saw, not on what changed under them", async () =>
   );
   assert.equal(made.estimated_cost, 9000, "a new lead changes no decision");
 });
+
+const SHOWN = {
+  estimated_hours: 2.5,
+  planned_headcount: 4,
+  labour_hours_override: 7.5,
+  priority: 1,
+  finish_by: new Date("2027-01-15T06:00:00Z"),
+  urgency: "emergency",
+};
+for (const [field, value] of Object.entries(SHOWN))
+  it(`asks again when ${field} changed after the person looked`, async () => {
+    await rule();
+    const order = await make();
+    const { version } = await orderOf(order);
+    const { id: approval } = await asked(order);
+    await withActor(h.pool, id("Priya"), async (tx) => {
+      // No edit can change urgency today: the database keeps it as raised.
+      const kept = (does: string) =>
+        field === "urgency" &&
+        tx.client.query(
+          `ALTER TABLE work_order ${does} TRIGGER hum_a_work_order_rules`,
+        );
+      // A new priority needs a reason.
+      await tx.client.query(
+        "SELECT set_config('hum.reason', 'Press is down', true)",
+      );
+      await kept("DISABLE");
+      await updateRecord(tx, "work_order", order, { [field]: value });
+      await kept("ENABLE");
+    });
+    const body = { version, decision: "approved" };
+    assert.equal(
+      await errorOf(decisions.decide(id("Grace"), approval, body)),
+      "approval_work_changed",
+    );
+    assert.equal(await count(order), 0);
+    await decided(approve("Grace", order));
+  });
 
 it("refuses an approval its rule, its site or a cancel ended, and one another rule replaced", async () => {
   const ends: ((order: string, by: string) => Promise<unknown>)[] = [

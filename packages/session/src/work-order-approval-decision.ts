@@ -20,7 +20,10 @@ export interface ApprovalDecision {
   estimated_cost: number | null;
   /** They asked for the work themselves (rule 11). */
   own_request: boolean;
-  /** The work had started before the decision, so it carries on (rule 6). */
+  /**
+   * The work had started before the decision, so it carries on (rule 6). It
+   * turns true later when a start made with no signal arrives (rule 7).
+   */
   started_before: boolean;
 }
 
