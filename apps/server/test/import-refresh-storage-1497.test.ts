@@ -459,7 +459,7 @@ describe("importing again (#1497)", () => {
       assert.deepEqual(results(unsure.outcomes), [
         ["L1", "no_change", null],
         ["T1", "error", "source_unconfirmed"],
-        ["T2", "no_change", null],
+        ["T2", "error", "source_unconfirmed"],
       ]);
       const reason = unsure.outcomes[1]?.reason;
       assert.ok(reason?.code === "source_unconfirmed");

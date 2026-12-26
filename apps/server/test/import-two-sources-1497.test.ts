@@ -682,7 +682,7 @@ describe("files of two sources in one import (#1497)", () => {
       );
       assert.deepEqual(said(seen), [
         "x L1 no_change",
-        "x K4 no_change",
+        "x K4 error source_unconfirmed",
         "x X9 error parent_error",
         "x X8 error parent_error",
       ]);
@@ -1538,9 +1538,9 @@ describe("files of two sources in one import (#1497)", () => {
       );
       assert.deepEqual(said(seen), [
         "y 1 no_change",
-        "y L1 no_change",
+        "y L1 error source_unconfirmed",
         "y 11 no_change",
-        "y A1 no_change",
+        "y A1 error source_unconfirmed",
       ]);
       assert.deepEqual(await missing(seen), ["y 12", "y 2"]);
       assert.deepEqual(await state(), was);
@@ -2120,6 +2120,191 @@ describe("files of two sources in one import (#1497)", () => {
         "unsure",
       ])
         assert.ok((seen.get(what) ?? 0) > 10, `${what}: ${seen.get(what)}`);
+    });
+  });
+
+  describe("a row that reads the same as a record only the other system gave", () => {
+    const X: Rows = {
+      location: ["L1,Kiln Hall,"],
+      asset: ["A1,Press,L1,,S1"],
+    };
+    const Y: Rows = {
+      location: ["1,Tank Farm,"],
+      asset: ["11,Mixer,1,,Halden"],
+    };
+    /** Each way both can be in: the import that gave X's numbers, and the one Y's file continues. */
+    const starts = {
+      "one after the other": async () => {
+        const { x, y } = await both("files", { x: X, y: Y });
+        return { gave: x, named: y };
+      },
+      "in one import": async () => {
+        const first = await run(...partsOf("x", X), ...partsOf("y", Y));
+        return { gave: first, named: first };
+      },
+    };
+    async function codeOf(kind: Kind, key: string): Promise<string> {
+      const { rows } = await h.pool.query(
+        `SELECT code FROM ${kind} WHERE id = $1`,
+        [await idOf(kind, key)],
+      );
+      return rows[0].code;
+    }
+    /** Y's files again: its own, X's L1 and A1 as they are in Hum, and new rows. */
+    const filesOf = async (whole: boolean, choice: Choice = {}) => {
+      const hall = await codeOf("location", "x L1");
+      const cut = (p: Part, columns: number): Part => ({
+        ...p,
+        csv: p.csv
+          .split("\n")
+          .map((line) => line.split(",").slice(0, columns).join(","))
+          .join("\n"),
+      });
+      const alike = {
+        location: part("y", "location", ["L1,Kiln Hall,"], {
+          ...choice,
+          page: 2,
+        }),
+        asset: part("y", "asset", [`A1,Press,${whole ? hall : ""},,`], {
+          ...choice,
+          page: 2,
+        }),
+      };
+      return [
+        ...partsOf(
+          "y",
+          {
+            location: ["1,Tank Farm,", "3,Shed,L1", "4,Gate,1"],
+            asset: ["11,Mixer,1,,Halden", "12,Valve,L1,,", "13,Motor,,A1,"],
+          },
+          choice,
+        ),
+        // A shorter export says nothing of what it leaves out.
+        whole ? alike.location : cut(alike.location, 2),
+        whole ? alike.asset : cut(alike.asset, 2),
+      ];
+    };
+    const byNumber = (seen: Pick<ImportPreview, "outcomes">) =>
+      said({ outcomes: outcomesOf(seen, "y") }).sort();
+
+    for (const [how, start] of Object.entries(starts)) {
+      const link =
+        how === "in one import" ? "error ambiguous" : "error parent_error";
+      const expected = [
+        "y 1 no_change",
+        "y 11 no_change",
+        `y 12 ${link}`,
+        `y 13 ${link}`,
+        `y 3 ${link}`,
+        "y 4 new",
+        "y A1 error source_unconfirmed",
+        "y L1 error source_unconfirmed",
+      ];
+      for (const whole of [true, false])
+        it(`${how}, ${whole ? "every value the same" : "only names given"}: it is an error, and X's record stays`, async () => {
+          for (const [at, beside] of ["alone", "first", "last"].entries()) {
+            if (at > 0) site = await newSite();
+            const { gave } = await start();
+            const was = await rowsOf("x");
+            const mine = await filesOf(whole);
+            const parts =
+              beside === "alone"
+                ? mine
+                : beside === "first"
+                  ? [...mine, ...partsOf("x", X)]
+                  : [...partsOf("x", X), ...mine];
+            const seen = await preview(...parts);
+            assert.deepEqual(byNumber(seen), expected, beside);
+            assert.deepEqual(await missing(seen), []);
+            for (const [kind, key] of [
+              ["location", "L1"],
+              ["asset", "A1"],
+            ] as const) {
+              const o = outcomesOf(seen, "y").find((o) => o.source_id === key);
+              assert.deepEqual(o?.reason, {
+                code: "source_unconfirmed",
+                value: await codeOf(kind, `x ${key}`),
+                batch: { id: gave.id, number: 1 },
+              });
+            }
+            const report = await run(...parts);
+            assert.deepEqual(byNumber(report), expected);
+            assert.deepEqual(await rowsOf("x"), was);
+            const { rows } = await h.pool.query(
+              `SELECT result, record_id FROM import_batch_row
+               WHERE batch_id = $1 AND (record_id = ANY ($2::uuid[]) OR result = 'error')
+                 AND origins::text LIKE '%"y-%'`,
+              [report.id, was.map((r) => r.id)],
+            );
+            assert.deepEqual(
+              rows,
+              Array.from({ length: 5 }, () => ({
+                result: "error",
+                record_id: null,
+              })),
+            );
+            // Again, it has nothing new, and says the same of those rows.
+            const all = await state();
+            const again = await preview(...parts);
+            assert.deepEqual(
+              byNumber(again),
+              expected.map((o) => o.replace("4 new", "4 no_change")),
+            );
+            const sent = await confirm(asFiles(parts), again.digest);
+            assert.equal(sent.body.error, "nothing_new");
+            assert.deepEqual(await state(), all);
+          }
+        });
+
+      it(`${how}: a file of only such rows has nothing new`, async () => {
+        await start();
+        const was = await state();
+        const parts = (await filesOf(true)).slice(2);
+        const { digest, counts } = await preview(...parts);
+        assert.equal(counts.error, 2);
+        const sent = await confirm(asFiles(parts), digest);
+        assert.equal(sent.body.error, "nothing_new");
+        assert.deepEqual(await state(), was);
+      });
+
+      it(`${how}: an answer makes it a record of its own`, async () => {
+        for (const said of ["the import", "null"] as const) {
+          site = await newSite();
+          const { named } = await start();
+          const was = await rowsOf("x");
+          const isNew = said === "null";
+          const parts = await filesOf(true, {
+            continues: isNew ? null : named.id,
+          });
+          const known = isNew ? "new" : "no_change";
+          // In one import, either L1 may be meant.
+          const linked = isNew || link !== "error ambiguous" ? "new" : link;
+          const report = await run(...parts);
+          assert.deepEqual(
+            byNumber(report),
+            [
+              `y 1 ${known}`,
+              `y 11 ${known}`,
+              `y 12 ${linked}`,
+              `y 13 ${linked}`,
+              `y 3 ${linked}`,
+              "y 4 new",
+              "y A1 new",
+              "y L1 new",
+            ],
+            said,
+          );
+          assert.deepEqual(await rowsOf("x"), was);
+        }
+      });
+    }
+
+    it("a link its file can't place is still said first", async () => {
+      await starts["one after the other"]();
+      const seen = await preview(
+        part("y", "location", ["1,Tank Farm,", "L1,Kiln Hall,Nowhere"]),
+      );
+      assert.deepEqual(byNumber(seen), ["y 1 no_change", "y L1 error unknown"]);
     });
   });
 

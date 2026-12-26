@@ -133,8 +133,11 @@ interface FileRecord {
   names: Set<string>;
   own: ImportReason | null;
   existing: SiteRecord | SiteAsset | null;
-  /** The import whose old number it shares, when nothing says it is from the same source. */
-  unconfirmed: ImportBatchName | null;
+  /**
+   * Set when only another source or list gave its old number, so nothing says
+   * it is that record: `existing` stays null, whatever its values are.
+   */
+  unconfirmed: ImportReason | null;
 }
 
 type Target = { id: string } | { index: number };
@@ -506,11 +509,10 @@ export function planImportSet(
     );
     if (kind === "location")
       records.forEach((record, i) => {
-        const own = record.unconfirmed ? null : record.existing;
-        const id = own?.id ?? `@${offset + i}`;
+        const id = record.existing?.id ?? `@${offset + i}`;
         locationOutcomes.set(id, offset + i);
         places.add(record, { id });
-        if (!own)
+        if (!record.existing)
           locations.set(id, {
             id,
             name: record.values.name ?? "",
@@ -590,24 +592,22 @@ function planKind(
         code: "source_id_ambiguous",
         matches: matches.map(({ code }) => ({ by: "code", value: code })),
       };
-    record.existing = matches.length === 1 ? (matches[0] ?? null) : null;
-    if (record.existing && own.length === 0) {
-      record.unconfirmed = record.existing.batch ?? null;
+    const [match = null] = matches.length === 1 ? matches : [];
+    if (match?.batch && own.length === 0) {
+      const { code: value, batch, undone } = match;
+      record.unconfirmed = { code: "source_unconfirmed", value, batch };
       // Never a second copy of a kept record, nor one brought back by a file
       // that only shares its old number.
-      if (record.existing.undone)
-        record.own ??= { code: "kept_undone", value: record.existing.code };
-    }
+      if (undone) record.own ??= { code: "kept_undone", value };
+    } else record.existing = match;
     parents.add(
       record,
-      record.existing && !record.unconfirmed
-        ? { id: record.existing.id }
-        : { index },
+      record.existing ? { id: record.existing.id } : { index },
     );
   });
   const indexOf = new Map(
-    records.flatMap(({ existing, unconfirmed }, index) =>
-      existing && !unconfirmed ? [[existing.id, index] as const] : [],
+    records.flatMap(({ existing }, index) =>
+      existing ? [[existing.id, index] as const] : [],
     ),
   );
   const parentsOf = ({ from, lists }: FileRecord, value: string) =>
@@ -767,7 +767,8 @@ function planKind(
             left_out: placeOutcome.name,
           }),
         };
-      if (!existing && !location) reason ??= { code: "location_missing" };
+      if (!existing && !file.unconfirmed && !location)
+        reason ??= { code: "location_missing" };
       names.location =
         (location === null ? null : locations.get(location)?.name) ?? null;
       if (existing && isAsset(existing)) location ??= existing.location_id;
@@ -802,6 +803,7 @@ function planKind(
 
     let result: ImportOutcome["result"] = "new";
     let refresh: PlannedRefresh | undefined;
+    reason ??= file.unconfirmed;
     if (existing && !reason) {
       const decided = decide(existing, file, parent, location);
       const nameOf = (id: string | null) =>
@@ -819,12 +821,6 @@ function planKind(
         result = "skipped";
         reason = { code: "edited", ...existing.edited, differences };
       } else if (decided.kind === "matched") result = "no_change";
-      else if (file.unconfirmed)
-        reason = {
-          code: "source_unconfirmed",
-          value: existing.code,
-          batch: file.unconfirmed,
-        };
       else {
         reason = treeProblem();
         if (!reason) {
@@ -968,12 +964,7 @@ function planKind(
 
   return {
     outcomes: settled.flatMap((s) => (s ? [s.outcome] : [])),
-    // A record of another source that stops this row is not what it is.
-    existing: records.map(({ existing, unconfirmed }, i) =>
-      unconfirmed && settled[i]?.outcome.result === "error"
-        ? null
-        : (existing?.id ?? null),
-    ),
+    existing: records.map(({ existing }) => existing?.id ?? null),
     records: topDown(written),
   };
 
@@ -1041,8 +1032,7 @@ function planKind(
             ...(asset && { location: asset.location_id }),
             ...nameplate((field) => asset?.[field] ?? null),
           },
-          // Whose edit it was says nothing while the source is unknown.
-          editedBy: file.unconfirmed ? null : (existing.edited?.by ?? null),
+          editedBy: existing.edited?.by ?? null,
           undone: existing.undone ?? false,
         },
       ],
