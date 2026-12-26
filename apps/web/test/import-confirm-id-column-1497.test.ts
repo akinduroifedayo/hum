@@ -5,6 +5,7 @@ import {
   type ImportOutcome,
   type ImportPreview,
   type ImportSet,
+  type ImportSourceOption,
 } from "@hum/session";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -34,6 +35,7 @@ afterEach(unmountAll);
 const FILE = "assets.csv";
 const ONE = "1d9ba9c0-51b6-4a44-9d8e-3c2f6b7a1497";
 const TWO = "2d9ba9c0-51b6-4a44-9d8e-3c2f6b7a1497";
+const THREE = "3d9ba9c0-51b6-4a44-9d8e-3c2f6b7a1497";
 const HEADERS = ["Tag No", "Name", "Make"];
 const SAY = "Say where it’s from";
 const CHECK = "Check the ID column";
@@ -577,6 +579,87 @@ it("binds an answer to its own sheet of a workbook", () => {
     NOTHING,
     NOTHING,
   ]);
+});
+
+describe("a system whose ID column was renamed before", () => {
+  // Import 1 brought two systems, 2 went on with one, and 3 renamed its column.
+  const OTHER = option(ONE, 1, "x-assets.csv");
+  const JUNE = option(TWO, 2, "y-june.csv");
+  const RENAMED = option(THREE, 3, "y-renamed.csv");
+  const renamedAgain = (could_be: ImportSourceOption[], batch: number) =>
+    open(([source]) =>
+      source?.continues === undefined
+        ? no({
+            error: "sources_needed",
+            files: [
+              {
+                source: FILE,
+                kinds: ["asset"],
+                group: true,
+                suggested: null,
+                could_be,
+              },
+            ],
+          })
+        : no({
+            error: "identifier_unconfirmed",
+            batch,
+            heading: "Nr",
+            value: "A9",
+            source: FILE,
+            kind: "asset",
+          }),
+    );
+  /** What the Admin reads: the refusal, then each fact of the question. */
+  const read = async (could_be: ImportSourceOption[], batch: number) => {
+    const { page, press, last } = await renamedAgain(could_be, batch);
+    await press(SAY);
+    const { options } = one(page.tree(), "SourceQuestion").props.choices;
+    const [newest] = could_be;
+    assert.ok(newest);
+    one(page.tree(), "SourceQuestion").props.onConfirm({ continues: newest });
+    page.tree();
+    await tick();
+    const refusal = text(page.tree());
+    await press(CHECK);
+    const { type, props } = one(page.tree(), "SameIdsQuestion");
+    const asked = mount(type as Drawn["type"], props).tree();
+    const facts = elements(asked).flatMap((e) =>
+      e.type === "dt" || e.type === "dd" ? [text(e).trim()] : [],
+    );
+    return { options, refusal, facts, sent: last()[0] };
+  };
+
+  it("names the latest file and the latest column, not the first", async () => {
+    const { options, refusal, facts, sent } = await read([RENAMED, OTHER], 3);
+    // Each file of the joint import is a choice of its own.
+    assert.deepEqual(options, [RENAMED, OTHER]);
+    assert.deepEqual(
+      [sent?.continues, sent?.continues_file],
+      [THREE, "y-renamed.csv"],
+    );
+    assert.match(refusal, /used Nr to identify each record/);
+    assert.deepEqual(facts.slice(0, 4), [
+      "File it continues",
+      "y-renamed.csv from Import 3",
+      "ID column until now",
+      "Nr",
+    ]);
+  });
+
+  // The refusal's `batch` is the import the Admin named, and its `heading` is
+  // from the system's latest file, which can be another import's.
+  it("never says which import the column is from, as Hum isn't told", async () => {
+    const { refusal, facts } = await read([JUNE, OTHER], 2);
+    assert.deepEqual(facts.slice(0, 4), [
+      "File it continues",
+      "y-june.csv from Import 2",
+      "ID column until now",
+      "Nr",
+    ]);
+    const another = await read([JUNE, OTHER], 99);
+    assert.deepEqual([another.refusal, another.facts], [refusal, facts]);
+  });
 });
 
 describe("Does it hold the same IDs?", () => {

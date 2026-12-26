@@ -381,6 +381,37 @@ describe("a later file", () => {
     assert.match(text(page.tree()), /Continues north\.csv from Import 1/);
   });
 
+  it("a system new to Hum with columns Hum knows is never shown as a refresh", async () => {
+    const { page, press, asked, answer, last } = await open(
+      ([source]) =>
+        source?.continues === undefined
+          ? needed(question("a.csv", [NORTH], NORTH))
+          : preview(
+              [
+                {
+                  source: "a.csv",
+                  kinds: ["asset"],
+                  continues: null,
+                  files: ["a.csv"],
+                },
+              ],
+              [outcome(source.continues === null ? "new" : "refreshed")],
+            ),
+      alone,
+    );
+    const before = text(page.tree());
+    assert.doesNotMatch(before, /Refreshed|Continues/);
+    assert.ok(!hasButton(page, "Import 1 asset"));
+    await press(SAY);
+    await answer(isNew(asked().fresh));
+    assert.deepEqual(last(), [{ continues: null, system: "1" }]);
+    assert.ok(hasButton(page, "Import 1 asset"));
+    const drawn = whole(page);
+    assert.match(drawn, /1 new asset comes in\./);
+    assert.match(drawn, /From a system new to Hum/);
+    assert.doesNotMatch(drawn, /will be refreshed|Continues/);
+  });
+
   it("never names the import alone when it can't tell its files apart", async () => {
     const { page, press, asked, answer, last } = await open(
       later([NORTH, SOUTH, ALL], null),
@@ -513,18 +544,20 @@ describe("a later file", () => {
     assert.deepEqual(last(), [{ continues: ONE, continues_file: "south.csv" }]);
   });
 
-  it("an old number another file gave leads to the question", async () => {
-    const { page, press, answer } = await open(
+  it("an old number another file gave leads to the question, and the right file fixes it", async () => {
+    const { page, press, asked, answer, last } = await open(
       ([source]) =>
         source?.continues === undefined
           ? needed(question("a.csv", [NORTH, SOUTH], NORTH))
-          : preview(undefined, [
-              outcome("error", {
-                code: "source_unconfirmed",
-                value: "PR-7",
-                batch: { id: ONE, number: 1 },
-              }),
-            ]),
+          : source.continues_file === "south.csv"
+            ? preview(undefined, [outcome("refreshed")])
+            : preview(undefined, [
+                outcome("error", {
+                  code: "source_unconfirmed",
+                  value: "PR-7",
+                  batch: { id: ONE, number: 1 },
+                }),
+              ]),
       alone,
     );
     await press(SAY);
@@ -535,8 +568,13 @@ describe("a later file", () => {
         text(e).includes("a.csv · Change where it’s from"),
     );
     assert.ok(link);
+    assert.ok(!hasButton(page, "Import 1 asset"));
     link.props.onClick();
-    assert.ok(has(page, "SourceQuestion"));
+    assert.equal(asked().needed, false);
+    await answer({ continues: SOUTH });
+    assert.deepEqual(last(), [{ continues: ONE, continues_file: "south.csv" }]);
+    assert.ok(hasButton(page, "Import 1 asset"));
+    assert.doesNotMatch(text(page.tree()), /Change where it’s from/);
   });
 
   it("a new system beside a file that continues one is allowed", async () => {
