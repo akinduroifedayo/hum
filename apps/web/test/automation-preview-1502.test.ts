@@ -3,7 +3,11 @@ import { test } from "node:test";
 import type { RuleMatch, RulePreviewView } from "@hum/session";
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { footAction, previewTexts } from "../src/automation-rules-model.ts";
+import {
+  footAction,
+  previewTexts,
+  runText,
+} from "../src/automation-rules-model.ts";
 import "./drive-component.ts";
 
 /** The preview's amber line about a rule that would have run too often (#1502). */
@@ -163,4 +167,17 @@ test("it never keeps a rule from being switched on", () => {
     ),
     { kind: "switch-on", waits: false },
   );
+});
+
+test("a run that did nothing ends with its time", () => {
+  const run = {
+    id: "r",
+    at: "2026-12-21T14:05:00Z",
+    record_table: "asset" as const,
+    record_id: "a",
+    code: "AST-0001",
+    name: "Tunnel oven",
+    did: "",
+  };
+  assert.equal(runText(run, ZONE), "AST-0001 · Mon 21 Dec, 08:05");
 });

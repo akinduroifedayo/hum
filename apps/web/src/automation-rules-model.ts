@@ -1165,7 +1165,8 @@ export function exampleText(
 export const runText = (
   { code, name, at, did }: AutomationRuleRun,
   timeZone: string,
-): string => [code ?? name, siteDayTime(at, timeZone), did].join(" · ");
+): string =>
+  [code ?? name, siteDayTime(at, timeZone), did].filter(Boolean).join(" · ");
 
 /** As many as the preview shows before its `Show all`. */
 export const EXAMPLES = 5;
