@@ -9,6 +9,7 @@ import type {
 import type { ImportFileProblem } from "./import-csv.ts";
 
 /** The systems a file may look like it came from (Import rules 9 and 23): the ones the spec names. */
+// i18n-ignore: product names, the same in every language
 export const importSystems = ["Atlas CMMS", "MaintainX", "UpKeep"] as const;
 export type ImportSystem = (typeof importSystems)[number];
 
