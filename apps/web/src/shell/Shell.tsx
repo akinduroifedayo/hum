@@ -82,6 +82,8 @@ import { useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
+import { AutomationRulesPage } from "../automation-rules/AutomationRulesPage.tsx";
+import { rulesAccess } from "../automation-rules-model.ts";
 import { CloseOutSettingsPage } from "../close-out/CloseOutSettingsPage.tsx";
 import {
   type CommandId,
@@ -388,6 +390,7 @@ export type ShellSites = Omit<
   | "onFullExport"
   | "onPurchasing"
   | "onApprovalRules"
+  | "onAutomationRules"
 > & {
   onSwitchSite: (siteId: string) => void;
   /** Reads the person's roles again. True once the server has confirmed them. */
@@ -1032,11 +1035,15 @@ export function Shell({
     ? () => guard(() => setPage("purchase-approval-settings"))
     : undefined;
   const mayApprovalRules = mayHere(session, "setUpApprovalRules");
+  const automation = rulesAccess(session);
   const settingsLinks = {
     onApprovalRules: mayApprovalRules
       ? () => guard(() => setPage("approval-rules"))
       : undefined,
     onPurchasing: openPurchaseSettings,
+    onAutomationRules: automation.builds
+      ? () => guard(() => setPage("automation-rules"))
+      : undefined,
     onSites: managesSites(session)
       ? () => guard(() => setPage("sites"))
       : undefined,
@@ -1117,6 +1124,7 @@ export function Shell({
       settings === "hold-reasons" ||
       settings === "close-out" ||
       settings === "approval-rules" ||
+      settings === "automation-rules" ||
       settings === "request-links" ||
       settings === "import" ||
       settings === "crews");
@@ -3046,7 +3054,7 @@ export function Shell({
         importTray={importTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" || settings === "automation-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -4082,6 +4090,23 @@ export function Shell({
               }}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "automation-rules" ? (
+            <AutomationRulesPage
+              key={`automation-rules:${site.id}`}
+              site={site}
+              access={automation}
+              online={sites.online}
+              compact={layout === "compact"}
+              notify={notify}
+              tray={{
+                ...settingsLinks,
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+              }}
+              onDirty={dirtyFor["automation-rules"]}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "purchase-approval-settings" ? (
             <PurchaseApprovalSettingsPage
               key={`purchase-approval-settings:${site.id}`}
@@ -4115,6 +4140,11 @@ export function Shell({
               }
               onApprovalRules={
                 mayApprovalRules ? () => setPage("approval-rules") : undefined
+              }
+              onAutomationRules={
+                automation.builds
+                  ? () => setPage("automation-rules")
+                  : undefined
               }
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onHoldReasons={
@@ -4207,7 +4237,9 @@ export function Shell({
                     ? () => openTrail(null)
                     : mayLabour
                       ? () => setPage("labour")
-                      : undefined
+                      : automation.builds
+                        ? () => setPage("automation-rules")
+                        : undefined
               }
             />
           ) : restrictedAssets ? (
