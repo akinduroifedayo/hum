@@ -370,11 +370,15 @@ export function ImportPage({
                       if (!result.value.length) heading.current?.focus();
                     } else if (result.error.error === "matches_changed") {
                       const now = await api.matches(site.id);
-                      setSets(
-                        now.ok ? now.value : sets.filter((s) => s.id !== id),
-                      );
+                      const left = now.ok
+                        ? now.value
+                        : sets.filter((s) => s.id !== id);
+                      setSets(left);
                       // A set someone else deleted is as deleted as it was meant to be.
-                      if (name === null) return null;
+                      if (name === null) {
+                        if (!left.length) heading.current?.focus();
+                        return null;
+                      }
                     } else refuse(result.error.error);
                     return result.ok ? null : result.error.error;
                   }}

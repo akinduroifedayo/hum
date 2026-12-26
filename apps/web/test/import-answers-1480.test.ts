@@ -32,6 +32,7 @@ import {
 } from "./drive-component.ts";
 
 const { OpenImport } = await import("../src/import/OpenImport.tsx");
+const { ImportPage } = await import("../src/import/ImportPage.tsx");
 const { SavedList } = await import("../src/import/SavedList.tsx");
 const { ValueQuestion } = await import("../src/import/ValueQuestion.tsx");
 
@@ -274,6 +275,48 @@ describe("saved matches someone else deleted", () => {
     list.update({ ...props, sets: [], edit: async () => null });
     const alert = elements(list.tree()).find((e) => e.props.role === "alert");
     assert.match(String(alert?.props.children), /couldn’t confirm that change/);
+    assert.equal(focused, 1);
+  });
+});
+
+describe("the last saved matches, deleted twice", () => {
+  afterEach(unmountAll);
+
+  it("move focus to the page's heading when their list goes", async () => {
+    let left = [rooms];
+    let focused = 0;
+    const page = mount(ImportPage as Drawn["type"], {
+      session: {
+        currentSiteCode: "P1",
+        rolesAt: { P1: ["Admin"] },
+        sites: [{ id: "site", name: "Plant", code: "P1" }],
+      },
+      organisation: "Company",
+      api: {
+        list: async () => ({ ok: true, value: [] }),
+        matches: async (_: string, edit?: object) => {
+          if (!edit) return { ok: true, value: left };
+          left = [];
+          return { ok: false, error: { error: "matches_changed" } };
+        },
+      },
+      online: true,
+      layout: "wide",
+      narrow: false,
+      notify: () => undefined,
+      nav: {},
+      onDirty: () => undefined,
+      onImported: () => undefined,
+      onSignedOut: () => undefined,
+      onRefused: () => undefined,
+    });
+    page.tree();
+    await new Promise((done) => setTimeout(done));
+    one(page.tree(), "ImportStart").props.heading.current = {
+      focus: () => focused++,
+    };
+    const { edit } = one(page.tree(), "SavedList").props;
+    assert.equal(await edit("rooms", null), null);
     assert.equal(focused, 1);
   });
 });
