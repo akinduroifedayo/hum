@@ -220,7 +220,7 @@ export function AuthFrame({
   /** A request is running: the form dims and takes no press. */
   busy?: boolean;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const { platform, fontScale, reduceMotion } = useShell();
   const background = useBackground();
   const size = look[platform];
   const large = fontScale >= largeTextScale;
@@ -977,7 +977,7 @@ export function SegmentedField<T extends string>({
         track,
         widest,
         count: choices.length,
-        look: { padding: 0 },
+        look: { padding: 0, borderWidth: 0 },
         gap: spacing.sm,
         padX: spacing.md,
       }),

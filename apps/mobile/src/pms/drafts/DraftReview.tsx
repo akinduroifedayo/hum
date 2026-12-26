@@ -24,17 +24,10 @@ import {
   urgencyLabels,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
-  Keyboard,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -56,6 +49,7 @@ import { useBottomInset } from "../../shell/frame";
 import { Icon } from "../../shell/icons";
 import { barShowsTitle } from "../../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../../shell/pinned-bar";
+import { useSheetMotion } from "../../shell/sheet-motion";
 import { LoadFailedNote, SkeletonBars } from "../../shell/states";
 import { HumText, LargeTitle, useShell } from "../../shell/ui";
 import { useLeaveForm } from "../../sites/leave-form.ts";
@@ -921,7 +915,8 @@ function RejectSheet({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const leaveForm = useLeaveForm(reason !== "", null);
-  const close = () => leaveForm(onClose);
+  const motion = useSheetMotion();
+  const close = () => leaveForm(() => motion.leave(onClose));
   const confirm = async () => {
     const typed = switchReason(reason);
     if (!typed.ok) return setProblem(reasonProblemText(typed.problem));
@@ -932,7 +927,7 @@ function RejectSheet({
   return (
     <FormSheet
       title={copy.rejectTitle}
-      bottom
+      bottom={motion}
       footer={
         <>
           <ActionButton
@@ -1013,7 +1008,7 @@ function SourcePage({
     >
       <View style={[styles.page, pad]}>
         {plate?.pageOf ? (
-          <HumText type="meta" mono color={colors.textSecondary}>
+          <HumText type="meta" tabular color={colors.textSecondary}>
             {plate.pageOf}
           </HumText>
         ) : null}
