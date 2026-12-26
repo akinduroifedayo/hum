@@ -554,7 +554,11 @@ export function createReportExports({
         finished_at: new Date(now()),
       });
       if (row.record_count <= backgroundAbove) return;
-      const about = { siteId: job.site, recordId: job.run };
+      const about = {
+        siteId: job.site,
+        recordId: job.run,
+        changed: [{ table: "report_export", id: job.id }],
+      };
       await emitEvent(
         tx,
         ready

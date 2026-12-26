@@ -1306,6 +1306,7 @@ async function persist(
       siteId: pm.site_id,
       recordId: pm.id,
       payload: { outcome: record.outcome, outcome_id: row.id },
+      changed: [{ table: "pm_cycle_outcome", id: row.id }],
     });
   }
   for (const effect of step.effects) {
