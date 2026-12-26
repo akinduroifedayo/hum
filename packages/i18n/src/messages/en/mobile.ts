@@ -2087,6 +2087,8 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedReason.3":
     "Your role doesn’t allow settling this conflict.",
   "mobile.inbox.copy.notAppliedReason.4": "Hum couldn’t apply this choice.",
+  "mobile.inbox.copy.notAppliedReason.gone":
+    "This record is no longer available at this site.",
   "mobile.inbox.copy.settledFirstTitle": "Someone",
   "mobile.inbox.copy.settledFirstTitle.2": "{value} settled this first",
   "mobile.inbox.copy.settledFirstBody.who": "Someone",

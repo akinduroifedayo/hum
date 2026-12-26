@@ -13,12 +13,15 @@ import {
   parseImportUndo,
   parseLocationsView,
 } from "@hum/session";
+import type { Change, Json, Receipt } from "@hum/sync";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { parseConflictsView } from "../../web/src/conflicts-view.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { ImportModel, type MappedRow } from "./import-model.ts";
 import {
   conflictsBy,
   count,
+  type Device,
   type SyncHarness,
   startSyncHarness,
 } from "./sync-harness.ts";
@@ -55,6 +58,8 @@ describe("undoing an import (#1478)", () => {
   let h: SyncHarness;
   let ada: Headers;
   let site: string;
+  // Hum's clock, moved past the Undo time by `pastUndo`.
+  let skew = 0;
 
   async function call(
     who: Headers,
@@ -181,7 +186,7 @@ describe("undoing an import (#1478)", () => {
   }
 
   before(async () => {
-    h = await startSyncHarness();
+    h = await startSyncHarness({ now: () => Date.now() + skew });
     ada = h.bearer((await h.signIn(h.admin)).token);
   });
   after(() => h.close());
@@ -826,6 +831,315 @@ describe("undoing an import (#1478)", () => {
       2,
     );
     assert.deepEqual([names(), await listed("asset")], [[], []]);
+  });
+
+  describe("a late entry on a record the undo took away", () => {
+    const EDIT = { asset: { model: "QF-9" }, location: { name: "Dry Yard" } };
+    const STOPPED = {
+      op: "command" as const,
+      fields: {
+        kind: "state",
+        from: "in_service",
+        to: "out_of_service",
+        reason: null,
+      },
+    };
+
+    async function sendOne(
+      from: Device,
+      change: Pick<Change, "table" | "record_id" | "op" | "fields" | "access">,
+    ): Promise<Receipt> {
+      const { receipts } = await from.transport.push({
+        changes: [
+          {
+            change_id: randomUUID(),
+            site_id: site,
+            made_at: new Date().toISOString(),
+            base: {},
+            ...change,
+          },
+        ],
+      });
+      const receipt = receipts[0];
+      assert.ok(receipt);
+      return receipt;
+    }
+
+    /** A change queued before its author's access ended, so it waits in review. */
+    async function lateOn(
+      from: Device,
+      table: Kind,
+      id: string,
+      change: Pick<Change, "op" | "fields"> = {
+        op: "update",
+        fields: EDIT[table],
+      },
+    ) {
+      const receipt = await sendOne(from, {
+        table,
+        record_id: id,
+        access: 7,
+        ...change,
+      });
+      assert.equal(receipt.outcome, "late", JSON.stringify(receipt));
+      return {
+        table,
+        id,
+        review: receipt.outcome === "late" ? receipt.review_id : "",
+      };
+    }
+    type Late = Awaited<ReturnType<typeof lateOn>>;
+
+    /** Late entries on a removed asset, a kept one and a removed location, before the undo. */
+    async function setUp() {
+      await run("location", HALLS);
+      const yards = await run("location", "ID,Name\nY1,Yard\n");
+      const pumps = await run("asset", PUMPS);
+      const [press, pump, fan] = ["A1", "A2", "A3"].map((id) =>
+        idOf(pumps, id),
+      );
+      assert.ok(press && pump && fan);
+      await retire(pump);
+      const author = (await phoneOf(["Planner"])).phone;
+      return {
+        pump,
+        author,
+        reviewer: (await phoneOf(["Supervisor"])).phone,
+        entries: [
+          await lateOn(author, "asset", fan),
+          await lateOn(author, "asset", fan, STOPPED),
+          await lateOn(author, "asset", press),
+          await lateOn(author, "asset", press, STOPPED),
+          await lateOn(author, "location", idOf(yards, "Y1")),
+        ],
+        undoBoth: async () => {
+          await undo(pumps);
+          await undo(yards);
+        },
+      };
+    }
+
+    const decide = (
+      from: Device,
+      review: string,
+      fields: Record<string, Json>,
+    ) =>
+      sendOne(from, {
+        table: "sync_conflict",
+        record_id: review,
+        op: "command",
+        fields,
+      });
+    const accept = async (from: Device, { table, id, review }: Late) =>
+      decide(from, review, {
+        kind: "accept",
+        seen: (await rowOf(table, id)).version,
+      });
+
+    const recordsOf = (entries: Late[]) =>
+      Promise.all(entries.map(({ table, id }) => rowOf(table, id)));
+
+    /** Every conflict row at the site: its route, status and answer. */
+    const conflicts = async () =>
+      (
+        await h.pool.query(
+          `SELECT id, route, status, resolution, reject_reason
+           FROM sync_conflict WHERE site_id = $1`,
+          [site],
+        )
+      ).rows;
+    const waiting = (entries: Late[]) =>
+      entries.map(({ review }) => ({
+        id: review,
+        route: "review_queue",
+        status: "open",
+        resolution: null,
+        reject_reason: null,
+      }));
+    const byId = <T extends { id: string }>(rows: T[]) =>
+      rows.toSorted((a, b) => a.id.localeCompare(b.id));
+
+    async function pastUndo(): Promise<number> {
+      skew += REVIEW_UNDO_GRACE_MS + 1;
+      return h.sync.finalizeDue();
+    }
+
+    async function refusesEach(reviewer: Device, entries: Late[]) {
+      const before = await recordsOf(entries);
+      for (const entry of entries) {
+        const receipt = await accept(reviewer, entry);
+        assert.equal(
+          receipt.outcome === "refused" ? receipt.reason : receipt.outcome,
+          "unknown_record",
+          entry.table,
+        );
+      }
+      assert.equal(await pastUndo(), 0);
+      assert.deepEqual(byId(await conflicts()), byId(waiting(entries)));
+      assert.deepEqual(await recordsOf(entries), before);
+    }
+
+    it("can't be accepted: it stays open, writes nothing, and can be rejected", async () => {
+      const { reviewer, entries, undoBoth } = await setUp();
+      await undoBoth();
+      await refusesEach(reviewer, entries);
+      const before = await recordsOf(entries);
+      for (const { review } of entries)
+        assert.equal(
+          (
+            await decide(reviewer, review, {
+              kind: "reject",
+              reason: "The import was undone",
+            })
+          ).outcome,
+          "applied",
+        );
+      assert.equal(await pastUndo(), entries.length);
+      assert.deepEqual(
+        byId(await conflicts()),
+        byId(
+          waiting(entries).map((c) => ({
+            ...c,
+            status: "resolved",
+            resolution: "rejected",
+            reject_reason: "The import was undone",
+          })),
+        ),
+      );
+      assert.deepEqual(await recordsOf(entries), before);
+    });
+
+    it("accepted before the undo, it opens again when the accept would be written", async () => {
+      const { reviewer, entries, undoBoth } = await setUp();
+      for (const entry of entries)
+        assert.equal((await accept(reviewer, entry)).outcome, "applied");
+      await undoBoth();
+      const before = await recordsOf(entries);
+      assert.equal(await pastUndo(), entries.length);
+      assert.deepEqual(byId(await conflicts()), byId(waiting(entries)));
+      assert.deepEqual(await recordsOf(entries), before);
+      await refusesEach(reviewer, entries);
+    });
+
+    it("on a kept Retired asset is still accepted as a note", async () => {
+      const { author, reviewer, pump, undoBoth } = await setUp();
+      const entry = await lateOn(author, "asset", pump);
+      await undoBoth();
+      const before = await recordsOf([entry]);
+      assert.equal((await accept(reviewer, entry)).outcome, "applied");
+      assert.equal(await pastUndo(), 1);
+      assert.equal(
+        (await conflicts()).find((c) => c.id === entry.review)?.resolution,
+        "noted",
+      );
+      assert.deepEqual(await recordsOf([entry]), before);
+    });
+  });
+
+  it("what a phone makes on an undone record is refused by name, stays on the phone and holds nothing up", async () => {
+    await run("location", HALLS);
+    const yards = await run("location", "ID,Name\nY1,Yard\n");
+    const pumps = await run("asset", `${PUMPS}A4,Yard crane,Yard,\n`);
+    const [press, pump, fan, crane] = ["A1", "A2", "A3", "A4"].map((id) =>
+      idOf(pumps, id),
+    );
+    const yard = idOf(yards, "Y1");
+    assert.ok(press && pump && fan && crane);
+    await retire(pump);
+    const dock = await make("location", { name: "Dock" });
+    const lift = await make("asset", { name: "Dock lift", location_id: dock });
+    const { person, phone } = await phoneOf(["Planner", "Technician"]);
+
+    const made: Array<{ id: string; why: string; fields: Values }> = [];
+    const placeOf = async (asset: string): Promise<string> =>
+      (await rowOf("asset", asset)).location_id;
+    const job = (asset: string | null, location: string) => ({
+      title: "Belt squeals",
+      asset_id: asset,
+      location_id: location,
+      work_type: "breakdown" as const,
+      urgency: "high" as const,
+    });
+    const flag = (asset: string | null, location: string, why: string) => {
+      const fields = {
+        name: "Small pump by the drain",
+        location_id: location,
+        near_asset_id: asset,
+        note: "Hums when the belt runs",
+        photo_id: null,
+      };
+      const { record_id: id } = phone.store.create(
+        "equipment_flag",
+        site,
+        fields,
+      );
+      made.push({ id, why, fields });
+    };
+    const plan = (asset: string | null, location: string, why: string) => {
+      const fields = job(asset, location);
+      const { record_id: id } = phone.store.create("work_order", site, fields);
+      made.push({ id, why, fields });
+    };
+    // Removed assets, one of them in a removed location, and a kept one.
+    for (const asset of [fan, crane, press]) {
+      const at = await placeOf(asset);
+      plan(asset, at, "work_order_asset_missing");
+      const fields = { ...job(asset, at), asset_id: asset };
+      made.push({
+        id: phone.store.createAndStart(site, fields, {
+          person_id: person,
+          machine_stopped: true,
+          timer_snapshot: [],
+        }),
+        why: "work_order_asset_missing",
+        fields,
+      });
+    }
+    flag(fan, dock, "flag_asset_missing");
+    flag(press, dock, "flag_asset_missing");
+    plan(null, yard, "work_order_location_missing");
+    flag(null, yard, "flag_location_missing");
+    phone.store.update("asset", lift, { model: "DL-2" });
+
+    await undo(pumps);
+    await undo(yards);
+    const gone = async () => [
+      await rowOf("asset", fan),
+      await rowOf("asset", press),
+      await rowOf("asset", crane),
+      await rowOf("location", yard),
+    ];
+    const before = await gone();
+    await phone.engine.syncUntilDrained();
+
+    assert.equal(phone.store.pendingCount(), 0);
+    assert.deepEqual(
+      phone.store.notApplied().map(({ change, reason, detail }) => ({
+        id: change.record_id,
+        reason,
+        why: detail,
+        fields: change.fields,
+      })),
+      made.map((m) => ({ ...m, reason: "invalid" })),
+    );
+    for (const table of [
+      "work_order",
+      "work_order_time",
+      "asset_downtime",
+      "equipment_flag",
+      "sync_conflict",
+    ])
+      assert.equal(
+        await count(
+          h.pool,
+          `SELECT count(*) AS n FROM ${table} WHERE site_id = $1`,
+          [site],
+        ),
+        0,
+        table,
+      );
+    assert.deepEqual(await gone(), before);
+    assert.equal((await rowOf("asset", lift)).model, "DL-2");
   });
 
   it("only an Admin of the site may look or undo", async () => {

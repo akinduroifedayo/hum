@@ -232,6 +232,7 @@ export function decisionRefusalText(
   if (detail === "review_changed") return copy.reviewChanged;
   if (detail === "author_not_allowed")
     return copy.authorNotAllowed(item.entry.client_name ?? copy.someone);
+  if (reason === "unknown_record") return copy.refusedMissing;
   return reason === "settled_first" ? copy.settledFirstPill : copy.reviewFailed;
 }
 
