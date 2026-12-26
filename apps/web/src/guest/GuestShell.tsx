@@ -3,6 +3,7 @@ import {
   type AssignedBinCount,
   type CloseOutChanges,
   type CloseOutCommand,
+  creditedWords,
   currentSite,
   dayWithYear,
   type GuestWorkRow,
@@ -33,6 +34,7 @@ import {
 import { emailLink } from "../links.ts";
 import { BinCountDialog } from "../parts/BinCountDialog.tsx";
 import { partsCopy } from "../parts-copy.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { preparePhoto } from "../requests/photo.ts";
 import { RequestRefused } from "../requests/RequestViewPage.tsx";
@@ -326,6 +328,7 @@ function Today({
                           <span className="hum-tag-id">{row.code}</span>
                         ) : null}
                         {row.place ? <span>{row.place}</span> : null}
+                        <WordsBy by={row.title_by} />
                       </span>
                       <StatusPill status={row.status} />
                     </button>
@@ -585,6 +588,7 @@ function Work({
         <p className="guest-row-meta">
           {order.code ? <span className="hum-tag-id">{order.code}</span> : null}
           <span>{site.name}</span>
+          <WordsBy by={order.title_by} />
         </p>
         <h1 className="guest-title">{order.title}</h1>
         <StatusPill status={order.status} />
@@ -606,7 +610,9 @@ function Work({
         </details>
       ) : null}
       {order.description ? (
-        <p className="guest-body">{order.description}</p>
+        <p className="guest-body">
+          {order.description} <WordsBy by={order.request_raised_by} />
+        </p>
       ) : null}
       <dl className="nq-facts">
         <div>
@@ -695,7 +701,7 @@ function Work({
         record={order.id}
         personId={personId}
         name={session.person.name}
-        label={order.code ?? order.title}
+        label={order.code ?? creditedWords(order.title, order.title_by)}
         zone={site.time_zone}
         online={online}
       />

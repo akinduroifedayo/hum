@@ -5,6 +5,7 @@ import {
   type ChecklistFollowUp,
   type CriticalityAnswers,
   calculatedLabourText,
+  creditedWords,
   draftChanges,
   draftOf,
   emptyDraft,
@@ -407,7 +408,10 @@ function FormDialog({
         order
           ? words.editIntro
           : origin
-            ? words.followUpOf(codeOf(origin), origin.title)
+            ? words.followUpOf(
+                codeOf(origin),
+                creditedWords(origin.title, origin.title_by),
+              )
             : words.newIntro
       }
       busy={busy}

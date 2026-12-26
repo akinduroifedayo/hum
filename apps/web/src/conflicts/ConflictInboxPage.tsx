@@ -1,16 +1,17 @@
 import { t } from "@hum/i18n/web";
-import type { MovementReviewDecision } from "@hum/session";
 import {
   type ConflictDetail,
   codeDifference,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
+  creditedWords,
   dayWithYear,
   isApprovalHold,
   isDay,
   type Keep,
   type LocationTree,
+  type MovementReviewDecision,
   siteToday,
   UNDO_HOLD_MS,
 } from "@hum/session";
@@ -64,6 +65,7 @@ import {
   TOP_LEVEL,
   undoChange,
 } from "../conflicts-model.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import {
   acceptsAsNote,
   decisionChange,
@@ -1095,6 +1097,9 @@ function InboxRows({
           </span>
           <span className="inbox-row-text">
             <span className="inbox-name">{name}</span>
+            <WordsBy
+              by={i.kind === "not_applied" ? undefined : i.record?.name_by}
+            />
             <RowSecond
               title={[open ? copy.needsReview : null, description, who]
                 .filter(Boolean)
@@ -1248,7 +1253,8 @@ function ClashSheet({
           crumbs={[
             copy.title,
             copy.clashed,
-            item.record.code ?? item.record.name,
+            item.record.code ??
+              creditedWords(item.record.name ?? "", item.record.name_by),
           ]}
           position={position}
           onMove={onMove}
@@ -1264,6 +1270,7 @@ function ClashSheet({
               <span className="hum-tag-id">{item.record.code}</span>
             ) : null}
             <span className="inbox-name">{item.record.name}</span>
+            <WordsBy by={item.record.name_by} />
           </span>
           <button
             type="button"

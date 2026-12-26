@@ -1,5 +1,11 @@
-import { backlogPriorityText, type WorkOrder } from "@hum/session";
+import {
+  backlogPriorityText,
+  creditedWords,
+  type WordsBy as Program,
+  type WorkOrder,
+} from "@hum/session";
 import type { ReactNode } from "react";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { codeOf } from "../work-orders-model.ts";
@@ -36,6 +42,7 @@ export function StateNote({ text, icon, quiet }: RowState) {
 /** Two lines: a title, then its facts. It is plain text where the person can't open it. */
 export function HomeRow({
   title,
+  by,
   children,
   end,
   selected,
@@ -45,6 +52,8 @@ export function HomeRow({
 }: {
   /** Cut on one line, and in full on hover and focus. */
   title: string;
+  /** The program whose words the title is. */
+  by?: Program | undefined;
   /** The facts on the second line. */
   children: ReactNode;
   /** A figure at the end of the row. */
@@ -58,9 +67,12 @@ export function HomeRow({
 }) {
   const body = (
     <>
-      <span className="home-row-main" title={title}>
+      <span className="home-row-main" title={creditedWords(title, by)}>
         <strong>{title}</strong>
-        <span className="home-row-facts">{children}</span>
+        <span className="home-row-facts">
+          <WordsBy by={by} />
+          {children}
+        </span>
       </span>
       {end ? <span className="home-row-end">{end}</span> : null}
       {!onOpen ? null : action ? (
@@ -97,7 +109,7 @@ export function WorkRow({
   state,
   ...row
 }: {
-  order: Pick<WorkOrder, "code" | "title"> &
+  order: Pick<WorkOrder, "code" | "title" | "title_by"> &
     Partial<Pick<WorkOrder, "priority">>;
   facts?: readonly (string | null | undefined)[];
   state?: RowState | null;
@@ -107,7 +119,7 @@ export function WorkRow({
   onOpen?: (() => void) | undefined;
 }) {
   return (
-    <HomeRow title={order.title} {...row}>
+    <HomeRow title={order.title} by={order.title_by} {...row}>
       <Tag>{codeOf(order)}</Tag>
       {order.priority === undefined ? null : (
         <span>{backlogPriorityText(order.priority)}</span>

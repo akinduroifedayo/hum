@@ -4,6 +4,7 @@ import {
   buildPlannerWeek,
   capacityRatioText,
   cellWorkload,
+  creditedWords,
   dayAgendaOf,
   dayLabel,
   defaultAgendaDay,
@@ -382,7 +383,7 @@ export function PlannerWeekPage({
   const breakInTileName = (tile: WeekSingleTile) =>
     breakInName(
       codeOf(tile.order),
-      tile.order.title,
+      creditedWords(tile.order.title, tile.order.title_by),
       tile.hours,
       tile.ready ? null : `${words.notReady}: ${tile.unmetLabels.join(", ")}`,
     );
@@ -1886,7 +1887,9 @@ export function PlannerWeekPage({
                 )
               : words.placementTitle(placementCodes)
           }
-          intro={placementOrders.map((o) => o.title).join(" · ")}
+          intro={placementOrders
+            .map((o) => creditedWords(o.title, o.title_by))
+            .join(" · ")}
           busy={saving}
           onClose={closePlacement}
           onSubmit={handleConfirmSchedule}

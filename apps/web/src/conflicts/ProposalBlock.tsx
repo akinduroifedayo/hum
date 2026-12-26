@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type AgentProposalField,
+  type AgentProposalKind,
   type AgentProposalReading,
   type AgentProposalRow,
   type AgentProposalSource,
@@ -65,6 +66,7 @@ import {
   priorityFor,
   proposedReading,
   readingFlagNote,
+  requestOn,
   settledNote,
   staleNote,
   type Typed,
@@ -78,6 +80,7 @@ import { MentionField } from "../comments/MentionField.tsx";
 import { CommentText, readMentionable } from "../comments/Thread.tsx";
 import { meterDate, noneConfirmed, readingText } from "../meters-copy.ts";
 import { ProgramBadge } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { UnitInput } from "../shell/UnitInput.tsx";
@@ -308,6 +311,7 @@ export function ProposalBlock({
           />
         ) : (
           <FieldControl
+            kind={view.kind}
             field={row.field}
             label={label(row.field)}
             typed={typed}
@@ -323,6 +327,7 @@ export function ProposalBlock({
     );
   };
 
+  const on = requestOn(view);
   const moved = priorityChange(pickedOn, view, urgency, timeZone);
   const priority = priorityFor(view, urgency);
   const confirmLabel =
@@ -456,6 +461,14 @@ export function ProposalBlock({
             {kind === "plain" ? <span aria-hidden="true" /> : null}
             <span>{copy.proposed}</span>
           </div>
+          {on ? (
+            <div className="ap-tr-group">
+              <div className="ap-tr">
+                <span className="ap-field">{copy.on}</span>
+                <span className="ap-proposed">{on}</span>
+              </div>
+            </div>
+          ) : null}
           {rows.map((row) => (
             <div key={row.field} className="ap-tr-group">
               <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
@@ -767,6 +780,7 @@ function SourceLine({ source }: { source: AgentProposalSource }) {
         <span className="hum-tag-id is-tray">{source.code}</span>
       ) : null}
       <span className="ap-source-title">{source.title}</span>
+      <WordsBy by={source.title_by} />
     </>
   );
 }
@@ -953,6 +967,7 @@ function CommentControl({
 
 /** A proposed value as the field's own control, while editing in place. */
 function FieldControl({
+  kind,
   field,
   label,
   typed,
@@ -962,6 +977,7 @@ function FieldControl({
   busy,
   onChange,
 }: {
+  kind: AgentProposalKind;
   field: AgentProposalField;
   label: string;
   typed: Typed;
@@ -972,7 +988,7 @@ function FieldControl({
   onChange: (typed: Typed) => void;
 }) {
   // Its button is off while a value is wrong, so leaving the field says why.
-  const { error, leave } = useLeftCheck(typedProblem(field, typed));
+  const { error, leave } = useLeftCheck(typedProblem(field, typed, kind));
   const errorId = useId();
   const text = Array.isArray(typed) ? "" : typed;
   const control = {
