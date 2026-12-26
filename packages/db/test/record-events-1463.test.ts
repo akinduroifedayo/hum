@@ -51,3 +51,38 @@ it("a migration that rewrites records is audited and raises no event (#1463)", a
   );
   assert.deepEqual(await kinds(), ["location_created", "location_changed"]);
 });
+
+it("a migration whose quiet setting fails leaves no transaction open (#1463)", {
+  timeout: 60_000,
+}, async (t) => {
+  const { pool, close } = await freshDatabase();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "9999_rename.sql"), "SELECT 1;");
+  const client = await pool.connect();
+  t.after(async () => {
+    client.release();
+    await close();
+  });
+  const query = client.query.bind(client);
+  const failing = Object.create(client, {
+    release: { value: () => {} },
+    query: {
+      value: (text: string, values?: unknown[]) =>
+        text.includes("hum.quiet")
+          ? Promise.reject(new Error("no setting"))
+          : query(text, values),
+    },
+  });
+  await assert.rejects(
+    migrate(
+      Object.create(pool, { connect: { value: async () => failing } }),
+      dir,
+    ),
+    /no setting/,
+  );
+  const { rows } = await client.query<{ idle: boolean }>(
+    "SELECT now() = statement_timestamp() AS idle",
+  );
+  assert.equal(rows[0]?.idle, true, "the connection is outside a transaction");
+});

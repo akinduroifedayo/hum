@@ -22,13 +22,16 @@ import {
   readPm,
 } from "@hum/session";
 import type { Change } from "@hum/sync";
+import { asSystem } from "../src/close-out.ts";
 import { copyDefaultPms } from "../src/default-pm-copies.ts";
 import { type ReadEvent, readEvents } from "../src/event-readers.ts";
+import { emitEvent } from "../src/events.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
 import {
+  callHeaders,
   closeOutRuleAt,
   noCloseOutRequired,
   readyToSchedule,
@@ -75,21 +78,30 @@ function orderIn(answer: unknown) {
   return detail;
 }
 
-async function call(token: string, method: string, path: string, body: object) {
+async function call(
+  token: string,
+  method: string,
+  path: string,
+  body: object,
+  headers: Record<string, string> = {},
+) {
   const res = await h.app.request(
     `http://hum.test${path}`,
     {
       method,
-      headers: { ...h.bearer(token), "content-type": "application/json" },
+      headers: callHeaders({ ...h.bearer(token), ...headers }),
       ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
     },
     { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
   );
-  const answer: unknown = await res.json();
+  const text = await res.text();
+  const streamed = /^data: (.+)$/m.exec(text)?.[1];
+  const answer: unknown = JSON.parse(streamed ?? text);
   return { status: res.status, answer };
 }
-async function send(token: string, method: string, path: string, body: object) {
-  const { status, answer } = await call(token, method, path, body);
+async function send(...sent: Parameters<typeof call>) {
+  const [, method, path] = sent;
+  const { status, answer } = await call(...sent);
   assert.ok(status < 300, `${method} ${path}: ${JSON.stringify(answer)}`);
   return answer;
 }
@@ -691,6 +703,79 @@ test("a granted key's own calls raise one event for each asset and location it m
   }
 });
 
+test("a key's call or MCP tool sent again with its request ID raises no second event", async () => {
+  const agent = await addAgent("Retry Bot", "editAssetsAndLocations");
+  const made = async (name: string) => {
+    const found = await h.pool.query<{ id: string }>(
+      "SELECT id FROM location WHERE name = $1",
+      [name],
+    );
+    return found.rows.map((r) => r.id);
+  };
+  const request = () => ({ "x-hum-request-id": randomUUID() });
+  const bay = { ...why, name: "Bay 20", parent_id: line };
+  const list = `/api/sites/${site}/locations`;
+  const once = request();
+  const first = await send(agent.key, "POST", list, bay, once);
+  assert.deepEqual(await send(agent.key, "POST", list, bay, once), first);
+  const [place, ...others] = await made("Bay 20");
+  assert.ok(place);
+  assert.deepEqual(others, []);
+  assert.deepEqual(await kinds(place), ["location_created"]);
+
+  const rename = { ...why, name: "Bay 21" };
+  const edit = request();
+  const path = `/api/locations/${place}`;
+  const renamed = await send(agent.key, "PATCH", path, rename, edit);
+  await api("Manager", "PATCH", path, { name: "Bay 22" });
+  assert.deepEqual(await send(agent.key, "PATCH", path, rename, edit), renamed);
+  assert.deepEqual(await made("Bay 22"), [place], "the retry wrote nothing");
+  const raised = await events(place);
+  assert.deepEqual(
+    raised.map((e) => [e.kind, e.actor]),
+    [
+      ["location_created", agent.id],
+      ["location_changed", agent.id],
+      ["location_changed", id("Manager")],
+    ],
+  );
+
+  const tool = async (call_id: string, name: string) => {
+    const answer = await send(
+      agent.key,
+      "POST",
+      "/api/mcp",
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "propose_location",
+          arguments: { ...bay, site_id: site, name, call_id },
+        },
+      },
+      {
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      },
+    );
+    const result = part(answer, "result");
+    assert.equal(part(result, "isError"), false, JSON.stringify(answer));
+    return result;
+  };
+  const callId = randomUUID();
+  const told = await tool(callId, "Bay 30");
+  assert.deepEqual(await tool(callId, "Bay 30"), told);
+  await tool(randomUUID(), "Bay 31");
+  for (const name of ["Bay 30", "Bay 31"]) {
+    const places = await made(name);
+    assert.equal(places.length, 1, name);
+    const [event, ...rest] = await events(...places);
+    assert.deepEqual([event?.kind, rest], ["location_created", []]);
+    byAgent(event, agent.id);
+  }
+});
+
 test("no grant lets a key make or move a work order, or write a PM; written as an agent, each raises its event", async () => {
   const agent = await addAgent(
     "Work Bot",
@@ -879,6 +964,57 @@ test("an import, its first schedule and a quiet restore are audited and reach no
   await read();
   assert.ok(seen.includes(imported.pump.id));
 });
+
+const importSources: { label: string; source: "import" }[] = [
+  { label: "an unnamed import", source: "import" },
+];
+for (const { label, source } of importSources)
+  test(`${label} stays quiet through Hum's own steps and later sources, and each is audited`, async () => {
+    const steps = await as(h.admin, async (tx) => {
+      await setAuditContext(tx, { source });
+      const place = await createRecord(tx, "location", {
+        site_id: site,
+        name: "Import hall",
+      });
+      const inner = await asSystem(
+        tx,
+        "import_step",
+        ["system:pm", "", "", "hum"],
+        (system) =>
+          asSystem(system, "inner_step", ["system:pm", "", "", "hum"], (hum) =>
+            createRecord(hum, "location", { site_id: site, name: "Hum hall" }),
+          ),
+      );
+      const after = await createRecord(tx, "location", {
+        site_id: site,
+        name: "Later hall",
+      });
+      await setAuditContext(tx, { source: "person" });
+      const last = await createRecord(tx, "location", {
+        site_id: site,
+        name: "Last hall",
+      });
+      await emitEvent(tx, {
+        kind: "work_reopened",
+        siteId: site,
+        recordId: place.id,
+      });
+      return [place.id, inner.id, after.id, last.id];
+    });
+    const audited = await h.pool.query<{ source: string }>(
+      "SELECT source FROM audit_entry WHERE record_id = ANY($1::uuid[]) ORDER BY id",
+      [steps],
+    );
+    assert.deepEqual(
+      audited.rows.map((r) => r.source),
+      ["import", "hum", "import", "person"],
+    );
+    const raised = await h.pool.query(
+      "SELECT kind FROM hum_event WHERE record_id = ANY($1::uuid[])",
+      [steps],
+    );
+    assert.deepEqual(raised.rows, []);
+  });
 
 test("nobody is notified because of these events, and none waits in the notifications queue", async () => {
   for (const kind of RECORD_KINDS) assert.equal(makesNotification(kind), false);

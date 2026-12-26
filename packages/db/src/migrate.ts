@@ -48,8 +48,8 @@ export async function migrate(
       if (done.has(file)) continue;
       const sql = fs.readFileSync(path.join(dir, file), "utf8");
       await client.query("BEGIN");
-      await client.query("SELECT set_config('hum.quiet', 'true', true)");
       try {
+        await client.query("SELECT set_config('hum.quiet', 'true', true)");
         await client.query(sql);
         await client.query(
           `INSERT INTO ${MIGRATIONS_TABLE} (name) VALUES ($1)`,
