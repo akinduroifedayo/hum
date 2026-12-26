@@ -14,10 +14,12 @@ import {
 } from "../audit/RecordActivity.tsx";
 import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { ProgramName } from "../people/ProgramBadge.tsx";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import {
   decidedBy,
   photoCaption,
+  raisedLine,
   type requestCard,
 } from "../request-view-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -122,7 +124,19 @@ export function RequestRecord({
         </div>
       </div>
       <div className="rq-from">
-        <p>{source}</p>
+        {request.raised_by ? (
+          <p>
+            {words.raisedBy}{" "}
+            <ProgramName
+              kind={request.raised_by.kind}
+              name={request.raised_by.agent_name}
+            />
+            {" · "}
+            {raisedLine(request.raised_by, request.created_at, timeZone)}
+          </p>
+        ) : (
+          <p>{source}</p>
+        )}
         {since ? (
           <p className="rq-state">
             <RequestStatePill

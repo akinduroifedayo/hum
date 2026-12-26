@@ -447,6 +447,18 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.newLocation": "New location",
   "web.agent-proposals-copy.proposalsCopy.newLocationAt":
     "New location · {place}",
+  "web.agent-proposals-copy.proposalsCopy.newRequest": "New request",
+  "web.agent-proposals-copy.proposalsCopy.newRequestOn":
+    "New request on {place}",
+  "web.agent-proposals-copy.proposalsCopy.on": "On",
+  "web.agent-proposals-copy.proposalsCopy.requestSent":
+    "Request sent to triage",
+  "web.agent-proposals-copy.proposalsCopy.requestPaused":
+    "Requests are paused for this asset or location, so nothing was sent. Confirm this once they are back on, or reject it.",
+  "web.agent-proposals-copy.proposalsCopy.requestPlaceGone":
+    "This asset or location was removed or retired, so nothing was sent. You can reject this proposal.",
+  "web.agent-proposals-copy.proposalsCopy.requestWordsProblem":
+    "Say what’s wrong, in up to {max} characters.",
   "web.agent-proposals-copy.proposalsCopy.openAsset": "Open asset",
   "web.agent-proposals-copy.proposalsCopy.openLocation": "Open location",
   "web.agent-proposals-copy.proposalsCopy.openRequest": "Open request",
@@ -6252,6 +6264,9 @@ export const web = {
     "From the QR label on {place} · no account",
   "web.requestView.fromLabelSignedIn":
     "From the QR label on {place} · signed in",
+  "web.requestView.raisedBy": "Raised by",
+  "web.requestView.raisedConfirmed": "confirmed by {name}",
+  "web.requestView.raisedEdited": "edited and confirmed by {name}",
   "web.requestView.decision": "Decision",
   "web.requestView.decidedBy": "By {name} · {time}",
   "web.requestView.whereItStands": "Where it stands",

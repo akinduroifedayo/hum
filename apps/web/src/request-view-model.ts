@@ -3,6 +3,7 @@ import {
   type EmailUpdates,
   isLocked,
   mayHere,
+  type RequestRaisedBy,
   type Session,
   type SitePerson,
   type SiteRequest,
@@ -87,6 +88,22 @@ export function sourceLine(
   return signedIn(request.created_by)
     ? words.fromLabelSignedIn(place)
     : words.fromLabelNoAccount(place);
+}
+
+/**
+ * After the name of the agent or integration that raised a request (#1475):
+ * `Tue 23 Dec, 07:52 · confirmed by Lena Okafor`, or the time alone when it
+ * was sent under a grant.
+ */
+export function raisedLine(
+  raisedBy: RequestRaisedBy,
+  createdAt: string,
+  timeZone: string,
+): string {
+  const { confirmed_by_name: name, edited } = raisedBy;
+  const at = siteDayTime(createdAt, timeZone);
+  if (!name) return at;
+  return `${at} · ${edited ? words.raisedEdited(name) : words.raisedConfirmed(name)}`;
 }
 
 /**

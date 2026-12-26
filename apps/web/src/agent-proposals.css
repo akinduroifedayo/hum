@@ -347,7 +347,7 @@ button.ap-source:focus-visible {
   font-feature-settings: normal;
   overflow-wrap: anywhere;
 }
-.triage-agent-waiting .shell-icon {
+:is(.triage-agent-waiting, .triage-raised-by) .shell-icon {
   display: inline-block;
   margin-inline-end: var(--space-unit);
   vertical-align: -1px;

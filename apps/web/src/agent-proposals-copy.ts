@@ -18,6 +18,19 @@ export const proposalsCopy = {
   newLocation: t("web.agent-proposals-copy.proposalsCopy.newLocation"),
   newLocationAt: (place: string) =>
     t("web.agent-proposals-copy.proposalsCopy.newLocationAt", { place }),
+  newRequest: t("web.agent-proposals-copy.proposalsCopy.newRequest"),
+  newRequestOn: (place: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.newRequestOn", { place }),
+  on: t("web.agent-proposals-copy.proposalsCopy.on"),
+  requestSent: t("web.agent-proposals-copy.proposalsCopy.requestSent"),
+  requestPaused: t("web.agent-proposals-copy.proposalsCopy.requestPaused"),
+  requestPlaceGone: t(
+    "web.agent-proposals-copy.proposalsCopy.requestPlaceGone",
+  ),
+  requestWordsProblem: (max: number) =>
+    t("web.agent-proposals-copy.proposalsCopy.requestWordsProblem", {
+      max: max.toLocaleString("en-GB"),
+    }),
   openAsset: t("web.agent-proposals-copy.proposalsCopy.openAsset"),
   openLocation: t("web.agent-proposals-copy.proposalsCopy.openLocation"),
   openRequest: t("web.agent-proposals-copy.proposalsCopy.openRequest"),

@@ -42,7 +42,10 @@ import {
 } from "@/segmented-control.tsx";
 import { Select } from "@/select.tsx";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
+import { agentsCopy } from "../agents-copy.ts";
+import { programSource } from "../agents-model.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import { SourceGlyph } from "../audit/AuditEntry.tsx";
 import { useRecordActivity } from "../audit/RecordActivity.tsx";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
@@ -944,6 +947,20 @@ function RequestCard({
               {words.likelyDuplicate(duplicate)}
             </span>
           ) : null}
+        </span>
+      ) : null}
+      {request.raised_by ? (
+        <span className="wo-card-meta">
+          {viewWords.raisedBy}{" "}
+          <span className="triage-raised-by">
+            <SourceGlyph source={programSource(request.raised_by)} size={12} />
+            <span className="sr-only">
+              {request.raised_by.kind === "integration"
+                ? agentsCopy.integrationBadge
+                : agentsCopy.badge}{" "}
+            </span>
+            {request.raised_by.agent_name}
+          </span>
         </span>
       ) : null}
       <span className="wo-card-meta">

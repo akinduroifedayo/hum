@@ -8,6 +8,10 @@ export const requestViewCopy = {
     t("web.requestView.crumb", { name, time }),
   readAndComment: t("web.requestView.readAndComment"),
   readOnly: t("web.requestView.readOnly"),
+  raisedBy: t("web.requestView.raisedBy"),
+  raisedConfirmed: (name: string) =>
+    t("web.requestView.raisedConfirmed", { name }),
+  raisedEdited: (name: string) => t("web.requestView.raisedEdited", { name }),
   fromLabelNoAccount: (place: string) =>
     t("web.requestView.fromLabelNoAccount", { place }),
   fromLabelSignedIn: (place: string) =>

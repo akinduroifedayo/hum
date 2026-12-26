@@ -29,6 +29,7 @@ import {
   agentChips,
   barredView,
   confirmBody,
+  createTitle,
   decisionToast,
   earlierWord,
   keepOpen,
@@ -37,6 +38,7 @@ import {
   makesRecord,
   newRecordWord,
   nextAfter,
+  openMadeWord,
   openWord,
   type ProposalAct,
   type ProposalPick,
@@ -404,7 +406,7 @@ export function AgentProposalsInbox({
     leave(shown.id);
     if (decision.kind === "confirm" && makesRecord(shown) && made) {
       notify(text, true, {
-        label: copy.openCode(made.code),
+        label: openMadeWord(made),
         run: () => onOpenRecord(made.target, made.id),
       });
       reloadQueue();
@@ -541,7 +543,7 @@ export function AgentProposalsInbox({
                       <span className="hum-tag-id is-tray">
                         {r.record.code}
                       </span>
-                    ) : (
+                    ) : r.kind === "request_create" ? null : (
                       <span className="ap-new">{copy.newChip}</span>
                     )}
                     <span className="ap-age">
@@ -767,14 +769,7 @@ function RecordHeader({
     ...(place?.asset ? [place.asset.name] : []),
   ].join(" › ");
   const create = isCreateProposal(view.kind);
-  const named = view.rows.find(
-    (r) => r.field === (view.kind === "create" ? "title" : "name"),
-  )?.proposed.value;
-  const title = create
-    ? typeof named === "string"
-      ? named
-      : newRecordWord(view.kind)
-    : (view.record?.title ?? "");
+  const title = create ? createTitle(view) : (view.record?.title ?? "");
   return (
     <div className="inbox-record ap-record-head">
       <span className="inbox-record-tile" aria-hidden="true">
@@ -782,7 +777,7 @@ function RecordHeader({
       </span>
       <span className="inbox-record-text">
         <span className="inbox-record-name">
-          {create ? (
+          {view.kind === "request_create" ? null : create ? (
             <span className="ap-new">{copy.newChip}</span>
           ) : view.record ? (
             <span className="hum-tag-id">{view.record.code}</span>
@@ -857,7 +852,7 @@ function AgentRail({
                   {e.record ? (
                     <span className="hum-tag-id is-tray">{e.record.code}</span>
                   ) : null}
-                  <span>{whatChanges(e.fields)}</span>
+                  <span>{whatChanges(e.fields, e.kind)}</span>
                 </span>
                 <span className="inbox-meta">
                   {earlierWord(e.state)} ·{" "}

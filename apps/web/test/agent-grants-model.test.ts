@@ -105,6 +105,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         "Override a work order’s priority with a reason",
         // #575's two rows.
         "Add and edit assets and locations",
+        "Raise requests",
         "Triage requests and pick their urgency",
         "Record meter readings",
       ],
@@ -168,6 +169,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
+        [false, "Proposals only"],
       ],
     );
     const theirs = grantSites({
@@ -211,6 +213,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [false, false],
         [false, false],
         [false, false],
+        [false, false],
       ],
     );
     assert.equal(
@@ -236,6 +239,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, "Paused"],
         [false, "Paused"],
         [true, "Paused"],
+        [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],

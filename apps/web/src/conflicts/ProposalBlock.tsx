@@ -1,5 +1,6 @@
 import {
   type AgentProposalField,
+  type AgentProposalKind,
   type AgentProposalRow,
   type AgentProposalSource,
   type AgentProposalView,
@@ -53,6 +54,7 @@ import {
   type ProposalPick,
   priorityChange,
   priorityFor,
+  requestOn,
   settledNote,
   staleNote,
   type Typed,
@@ -236,6 +238,7 @@ export function ProposalBlock({
     return (
       <span className="ap-edit">
         <FieldControl
+          kind={view.kind}
           field={row.field}
           label={label(row.field)}
           typed={typed}
@@ -250,6 +253,7 @@ export function ProposalBlock({
     );
   };
 
+  const on = requestOn(view);
   const moved = priorityChange(pickedOn, view, urgency, timeZone);
   const priority = priorityFor(view, urgency);
   const confirmLabel =
@@ -353,6 +357,14 @@ export function ProposalBlock({
           {kind === "plain" ? <span aria-hidden="true" /> : null}
           <span>{copy.proposed}</span>
         </div>
+        {on ? (
+          <div className="ap-tr-group">
+            <div className="ap-tr">
+              <span className="ap-field">{copy.on}</span>
+              <span className="ap-proposed">{on}</span>
+            </div>
+          </div>
+        ) : null}
         {rows.map((row) => (
           <div key={row.field} className="ap-tr-group">
             <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
@@ -607,6 +619,7 @@ function NowValue({ text, empty }: { text: string; empty: boolean }) {
 
 /** A proposed value as the field's own control, while editing in place. */
 function FieldControl({
+  kind,
   field,
   label,
   typed,
@@ -616,6 +629,7 @@ function FieldControl({
   busy,
   onChange,
 }: {
+  kind: AgentProposalKind;
   field: AgentProposalField;
   label: string;
   typed: Typed;
@@ -626,7 +640,7 @@ function FieldControl({
   onChange: (typed: Typed) => void;
 }) {
   // Its button is off while a value is wrong, so leaving the field says why.
-  const { error, leave } = useLeftCheck(typedProblem(field, typed));
+  const { error, leave } = useLeftCheck(typedProblem(field, typed, kind));
   const errorId = useId();
   const text = Array.isArray(typed) ? "" : typed;
   const control = {

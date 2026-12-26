@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  AgentProposalQueueRow,
-  AgentProposalRow,
-  AgentProposalView,
-  WorkOrderAgentField,
+import {
+  type AgentProposalQueueRow,
+  type AgentProposalRow,
+  type AgentProposalView,
+  MAX_REQUEST_TEXT,
+  type WorkOrderAgentField,
 } from "@hum/session";
 import type { ProposalFailure } from "../src/agent-proposals-api.ts";
 import {
@@ -13,6 +14,7 @@ import {
   blockMode,
   confirmBody,
   confirmEnabled,
+  createTitle,
   decisionText,
   decisionToast,
   draftsOf,
@@ -28,6 +30,7 @@ import {
   mayReadProposals,
   mergeNote,
   nextAfter,
+  openMadeWord,
   type ProposalPick,
   priorityChange,
   priorityFor,
@@ -35,11 +38,13 @@ import {
   provenanceLine,
   provenanceOf,
   refusalOf,
+  requestOn,
   rowTitle,
   staleNote,
   stillHidden,
   tableKind,
   trayRows,
+  typedProblem,
   undoLine,
   valueText,
   whenText,
@@ -1188,5 +1193,104 @@ describe("a proposal whose agent's person lost access (#1008)", () => {
     );
     assert.equal(keyOffNote(off({ key_off: null }), NOW), null);
     assert.equal(keyOffNote(view(), NOW), null);
+  });
+});
+
+describe("a new request from a key (#1475)", () => {
+  const words = "Outfeed bearing is running hot";
+  const requestView = (over: Partial<AgentProposalView> = {}) =>
+    createView({
+      kind: "request_create",
+      rows: [
+        {
+          field: "description",
+          base: null,
+          now: null,
+          proposed: { value: words, names: [] },
+          changed_since: null,
+          saved: null,
+          outcome: null,
+        },
+      ],
+      urgency: null,
+      ...over,
+    });
+  const atPlace = () => {
+    const { place } = createView();
+    return place && { ...place, asset: null };
+  };
+
+  it("is titled by its asset's code or its place, in the list and on its page", () => {
+    assert.equal(createTitle(requestView()), "New request on AST-0304");
+    assert.equal(
+      createTitle(requestView({ place: atPlace() })),
+      "New request on Line 3",
+    );
+    assert.equal(requestOn(requestView()), "AST-0304 · Filler 3");
+    assert.equal(requestOn(requestView({ place: atPlace() })), "Line 3");
+    assert.equal(requestOn(createView()), null);
+    const row: AgentProposalQueueRow = {
+      id: "r1",
+      kind: "request_create",
+      agent: { id: BRIDGE, name: "Line Watch", kind: "integration" },
+      record: null,
+      place_name: "M-304",
+      fields: ["description"],
+      created_at: "2026-12-09T08:12:00.000Z",
+    };
+    assert.equal(rowTitle(row), "New request on M-304");
+    assert.equal(createTitle(createView()), "Filler 3 leaking");
+  });
+
+  it("asks for no urgency and sends only the words a person changed", () => {
+    assert.equal(confirmEnabled(requestView(), true, noPick), true);
+    assert.deepEqual(confirmBody(requestView(), noPick), { seen: {} });
+    const drafts = { description: "Bearing hot at the outfeed" };
+    assert.deepEqual(confirmBody(requestView(), { ...noPick, drafts }), {
+      seen: {},
+      edits: drafts,
+    });
+  });
+
+  it("keeps Confirm off while the words are blank or too long", () => {
+    for (const description of [" ", "x".repeat(MAX_REQUEST_TEXT + 1)]) {
+      assert.equal(
+        confirmEnabled(requestView(), true, {
+          ...noPick,
+          drafts: { description },
+        }),
+        false,
+      );
+      assert.equal(
+        typedProblem("description", description, "request_create"),
+        "Say what’s wrong, in up to 2,000 characters.",
+      );
+    }
+    assert.equal(typedProblem("description", " ", "create"), null);
+  });
+
+  it("offers the request it made, never an Undo", () => {
+    const made = { target: "request" as const, id: "q1", code: "AST-0304" };
+    assert.equal(makesRecord(requestView()), true);
+    assert.equal(
+      decisionToast(requestView(), { kind: "confirm", pick: noPick }, made),
+      "Request sent to triage",
+    );
+    assert.equal(openMadeWord(made), "Open request");
+    assert.equal(
+      openMadeWord({ target: "asset", code: "AST-0312" }),
+      "Open AST-0312",
+    );
+  });
+
+  it("says why it can't be sent now, and leaves it waiting", () => {
+    assert.deepEqual(refusalOf({ error: "request_paused" }), {
+      kind: "toast",
+      text: "Requests are paused for this asset or location, so nothing was sent. Confirm this once they are back on, or reject it.",
+    });
+    assert.deepEqual(refusalOf({ error: "request_place_missing" }), {
+      kind: "toast",
+      text: "This asset or location was removed or retired, so nothing was sent. You can reject this proposal.",
+    });
   });
 });

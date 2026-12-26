@@ -19,6 +19,7 @@ import {
   photoCaption,
   placeLine,
   plannersHere,
+  raisedLine,
   requestCard,
   requestHelper,
   requestRoute,
@@ -158,6 +159,24 @@ describe("the request sheet's lines", () => {
       ),
       "From the QR label on Line 3 · no account",
     );
+  });
+
+  it("says when an agent or integration raised it, and who confirmed it (#1475)", () => {
+    const by = {
+      agent_id: "g1",
+      agent_name: "Line Watch",
+      kind: "integration" as const,
+      confirmed_by_name: "Lena Okafor",
+      edited: false,
+    };
+    const line = (over: Partial<typeof by> | { confirmed_by_name: null }) =>
+      raisedLine({ ...by, ...over }, "2026-12-03T13:38:00.000Z", ZONE);
+    assert.equal(line({}), "Thu 3 Dec, 07:38 · confirmed by Lena Okafor");
+    assert.equal(
+      line({ edited: true }),
+      "Thu 3 Dec, 07:38 · edited and confirmed by Lena Okafor",
+    );
+    assert.equal(line({ confirmed_by_name: null }), "Thu 3 Dec, 07:38");
   });
 
   it("says how old a request shown offline is, decided or not, and how long one has waited", () => {
