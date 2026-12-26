@@ -16,7 +16,7 @@ export interface FirstWeekState {
   /** The last read didn't come back. */
   failed: boolean;
   reading: boolean;
-  /** Something pressed is on its way to Hum. */
+  /** A press is still on its way to Hum. */
   saving: boolean;
   /** The site whose Home had the panel last time in this browser. */
   expected: string | null;
@@ -25,6 +25,9 @@ export interface FirstWeekState {
   /** Goes up each time the person asks for the list, to move focus to it. */
   asked: number;
 }
+
+/** What one press makes of the list. */
+type Press = (list: FirstWeek) => FirstWeek;
 
 /** What Home at `site` draws. Null leaves no gap. */
 export function firstWeekPanel(
@@ -85,7 +88,9 @@ export function createFirstWeekStore({
   };
   /** The server said this person has no list. */
   let none = false;
-  let saving = 0;
+  /** The list as Hum last had it. `state.list` adds the presses still on their way. */
+  let known: FirstWeek | null = null;
+  let presses: Press[] = [];
   let readAgain = false;
   let writes: Promise<unknown> = Promise.resolve();
 
@@ -110,10 +115,13 @@ export function createFirstWeekStore({
     }
   }
 
-  function setList(list: FirstWeek, read: Partial<FirstWeekState> = {}) {
+  function draw(change: Partial<FirstWeekState> = {}) {
+    if (!known) return;
+    const list = presses.reduce((now, press) => press(now), known);
     const { done, skipped } = firstWeekProgress(list.steps);
     set({
-      ...read,
+      ...change,
+      saving: presses.length > 0,
       list,
       ...(done !== null && skipped !== null && { counted: { done, skipped } }),
     });
@@ -121,7 +129,7 @@ export function createFirstWeekStore({
   }
 
   async function read(from: Pick<FirstWeekApi, "read">) {
-    if (state.reading || saving > 0) {
+    if (state.reading || presses.length > 0) {
       readAgain = true;
       return;
     }
@@ -129,18 +137,20 @@ export function createFirstWeekStore({
     set({ reading: true });
     const answer = await from.read();
     // Something was pressed meanwhile, so this may be from before it.
-    if (readAgain || saving > 0) {
-      set({ reading: false });
-      if (saving === 0) await read(from);
+    if (readAgain || presses.length > 0) {
+      if (presses.length > 0) {
+        set({ reading: false });
+        return;
+      }
+      // Straight into the next read, so nobody sees it as settled.
+      state = { ...state, reading: false };
+      await read(from);
       return;
     }
     if (answer.ok) {
       none = false;
-      setList(answer.value, {
-        reading: false,
-        failed: false,
-        readAt: now(),
-      });
+      known = answer.value;
+      draw({ reading: false, failed: false, readAt: now() });
       return;
     }
     const { error } = answer.error;
@@ -149,6 +159,7 @@ export function createFirstWeekStore({
       return;
     }
     none = error === "not_found";
+    known = null;
     set({
       reading: false,
       failed: false,
@@ -159,47 +170,40 @@ export function createFirstWeekStore({
     remember();
   }
 
-  /** One at a time and in order, so the last press is the one Hum keeps. */
+  /**
+   * One at a time and in order, so the last press is the one Hum keeps. Each
+   * is for the Hum whose list the person pressed on, whatever is read since.
+   */
   async function save(
-    write: () => Promise<{ ok: boolean }>,
-    undo?: () => void,
+    press: Press,
+    write: (install: string) => ReturnType<FirstWeekApi["setHidden"]>,
   ): Promise<boolean> {
-    saving += 1;
-    if (!state.saving) set({ saving: true });
+    if (!known) return false;
+    const { install } = known;
+    presses.push(press);
     if (state.reading) readAgain = true;
-    const turn = writes.then(write);
+    draw();
+    const turn = writes.then(() => write(install));
     writes = turn;
-    const { ok } = await turn;
-    saving -= 1;
-    if (!ok) undo?.();
-    if (saving === 0) {
-      // The read starts first, so nobody sees a moment with neither.
-      if (readAgain) void read(api);
-      set({ saving: false });
-    }
-    return ok;
+    const answer = await turn;
+    presses = presses.filter((each) => each !== press);
+    if (answer.ok) known = known && press(known);
+    // Another Hum's list needs a new look at it, never the same press again.
+    else if (answer.error.error === "install_changed") readAgain = true;
+    // The read starts first, so nobody sees a moment with neither.
+    if (presses.length === 0 && readAgain) void read(api);
+    draw();
+    return answer.ok;
   }
 
-  function change(edit: (list: FirstWeek) => FirstWeek) {
-    if (state.list) setList(edit(state.list));
-  }
-  const setSkipped = (step: FirstWeekStep, skipped: boolean) =>
-    change((list) => ({
-      ...list,
-      steps: list.steps.map((each) =>
-        each.step === step && each.known ? { ...each, skipped } : each,
-      ) as FirstWeek["steps"],
-    }));
-  const hide = (hidden: boolean) => change((list) => ({ ...list, hidden }));
   const finished = () =>
     state.list !== null && firstWeekProgress(state.list.steps).finished;
 
   function setHidden(hidden: boolean): Promise<boolean> {
     if (hidden) set({ staying: false });
-    hide(hidden);
     return save(
-      () => api.setHidden(hidden),
-      () => hide(!hidden),
+      (list) => ({ ...list, hidden }),
+      (install) => api.setHidden(install, hidden),
     );
   }
 
@@ -225,12 +229,15 @@ export function createFirstWeekStore({
         void read(api);
     },
     skip(step: FirstWeekStep, skipped: boolean): Promise<boolean> {
-      const saved = save(
-        () => api.skip(step, skipped),
-        () => setSkipped(step, !skipped),
+      return save(
+        (list) => ({
+          ...list,
+          steps: list.steps.map((each) =>
+            each.step === step && each.known ? { ...each, skipped } : each,
+          ) as FirstWeek["steps"],
+        }),
+        (install) => api.skip(install, step, skipped),
       );
-      setSkipped(step, skipped);
-      return saved;
     },
     setHidden,
     /** From the account menu, or `Undo` after hiding. */
@@ -245,12 +252,9 @@ export function createFirstWeekStore({
       if (!list || !finished()) return;
       if (!state.staying) set({ staying: true });
       if (list.completion_seen) return;
-      const seen = (completion_seen: boolean) =>
-        change((now) => ({ ...now, completion_seen }));
-      seen(true);
       void save(
-        () => api.completionSeen(),
-        () => seen(false),
+        (now) => ({ ...now, completion_seen: true }),
+        api.completionSeen,
       );
     },
     leftHome() {
@@ -261,7 +265,10 @@ export function createFirstWeekStore({
       const { list } = state;
       const step = list?.steps.find((each) => each.step === "report");
       if (none || list?.site_id !== site || !step?.known || step.done) return;
-      void save(() => api.reportOpened(site, report));
+      void save(
+        (now) => now,
+        (install) => api.reportOpened(install, site, report),
+      );
     },
   };
 }

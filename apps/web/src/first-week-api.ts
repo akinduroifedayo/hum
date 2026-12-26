@@ -19,6 +19,7 @@ function parseError(body: unknown): FirstWeekError | null {
   switch (body.error) {
     case "not_found":
     case "not_finished":
+    case "install_changed":
     case "signed_out":
     case "session_ended":
       return { error: body.error };
@@ -40,13 +41,19 @@ export function createFirstWeekApi(fetchImpl: Fetch = humFetch) {
   return {
     read: (): Promise<Result<FirstWeek, FirstWeekError>> =>
       call(at, { method: "GET" }, parseFirstWeek),
-    skip: (step: FirstWeekStep, skipped: boolean) =>
-      write("PUT", `steps/${step}`, { skipped }),
-    setHidden: (hidden: boolean) => write("PUT", "visibility", { hidden }),
-    completionSeen: () => write("PUT", "completion-seen", {}),
+    /** Every write names the `install` of the list the person had in front of them. */
+    skip: (install: string, step: FirstWeekStep, skipped: boolean) =>
+      write("PUT", `steps/${step}`, { install, skipped }),
+    setHidden: (install: string, hidden: boolean) =>
+      write("PUT", "visibility", { install, hidden }),
+    completionSeen: (install: string) =>
+      write("PUT", "completion-seen", { install }),
     /** A null report is one of Hum's own. */
-    reportOpened: (site_id: string, report_id: string | null) =>
-      write("POST", "report-opened", { site_id, report_id }),
+    reportOpened: (
+      install: string,
+      site_id: string,
+      report_id: string | null,
+    ) => write("POST", "report-opened", { install, site_id, report_id }),
     /** The next step's AI suggestion. Null when there is nothing to say, whatever the reason. */
     suggest: (
       signal?: AbortSignal,

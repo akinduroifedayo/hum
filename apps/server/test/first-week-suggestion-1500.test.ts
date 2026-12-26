@@ -23,6 +23,7 @@ describe("the first week's AI suggestion (#1500)", () => {
   let h: SyncHarness;
   let home: string;
   let firstWeek: ReturnType<typeof createFirstWeekService>;
+  let install: string;
   /** What the AI was sent, and at which site. */
   let asked: { site: string; ask: FirstWeekAsk }[];
   let answer: () => unknown;
@@ -141,7 +142,9 @@ describe("the first week's AI suggestion (#1500)", () => {
 
   const skip = async (...steps: FirstWeekStep[]) => {
     for (const step of steps)
-      assert.deepEqual(await firstWeek.skip(h.admin, step), { saved: true });
+      assert.deepEqual(await firstWeek.skip(h.admin, install, step), {
+        saved: true,
+      });
   };
   const codes = async (table: "asset" | "pm") =>
     new Map(
@@ -154,6 +157,7 @@ describe("the first week's AI suggestion (#1500)", () => {
   beforeEach(async () => {
     h = await startSyncHarness();
     firstWeek = createFirstWeekService({ pool: h.appPool });
+    install = (await firstWeek.read(h.admin))?.install ?? "";
     home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
     await aiOn();
     asked = [];
@@ -312,7 +316,7 @@ describe("the first week's AI suggestion (#1500)", () => {
     };
     assert.equal(await suggest(), null, "unknown step before");
     firstWeek = { ...firstWeek, read };
-    await firstWeek.hide(h.admin);
+    await firstWeek.hide(h.admin, install);
     assert.equal(await suggest(), null, "hidden");
     assert.deepEqual(asked, []);
   });
@@ -386,7 +390,7 @@ describe("the first week's AI suggestion (#1500)", () => {
         () => update("asset", boiler, { name: "Steam boiler" }),
       ],
       ["the step was skipped", () => skip("pms")],
-      ["the list was hidden", () => firstWeek.hide(h.admin)],
+      ["the list was hidden", () => firstWeek.hide(h.admin, install)],
     ];
     for (const [why, change] of changes)
       it(`drops the answer when ${why} meanwhile`, async () => {

@@ -161,26 +161,23 @@
   width: min(520px, 95%);
   height: 12px;
   margin-block: 4px;
+  /* --bg-skeleton is under 1.10:1 on the next step's ground (#796). */
+  background: var(--bg-sheet);
 }
 .fw-suggestion > .hum-skeleton + .hum-skeleton {
   width: min(280px, 60%);
 }
 .fw-actions {
-  display: grid;
-  overflow: clip;
-  overflow-clip-margin: 4px;
   grid-column: 2 / -1;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 160ms var(--ease-out);
+  transition: opacity var(--duration-popover) var(--ease-out);
 }
 @starting-style {
   .fw-actions {
-    grid-template-rows: 0fr;
+    opacity: 0;
   }
 }
 .fw-actions > div {
   display: flex;
-  min-height: 0;
   flex-wrap: wrap;
   gap: var(--space-sm);
   padding-block: 8px 4px;
@@ -238,7 +235,7 @@
     margin-block-start: 2px;
   }
   .fw-side {
-    grid-column: 2;
+    grid-column: 2 / -1;
     grid-row: 2;
   }
   .fw-suggestion {
@@ -258,8 +255,13 @@
   .fw-skip {
     min-height: 44px;
   }
-  .fw-end > .hum-btn {
+  .fw-end > .hum-btn,
+  .fw-failed > .hum-btn,
+  .fw-side > .hum-btn {
     width: 100%;
+  }
+  .fw-side:has(> .hum-btn) {
+    padding-block-start: 4px;
   }
   .fw-from > .home-link {
     min-width: 44px;
@@ -289,10 +291,5 @@
   .fw-controls > .home-icon {
     width: 44px;
     height: 44px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .fw-actions {
-    transition: none;
   }
 }

@@ -18,7 +18,7 @@ const GIVE_UP_MS = 3_000;
 export interface SuggestionSubject {
   site: string;
   step: FirstWeekStep;
-  /** Changes with the step's own counts. */
+  /** Changes with the step's own counts, and in a restored or copied Hum. */
   key: string;
 }
 
@@ -43,7 +43,7 @@ export function suggestionSubject(
   return {
     site: list.site_id,
     step: step.step,
-    key: JSON.stringify([list.site_id, step.step, step.counts]),
+    key: JSON.stringify([list.install, list.site_id, step.step, step.counts]),
   };
 }
 

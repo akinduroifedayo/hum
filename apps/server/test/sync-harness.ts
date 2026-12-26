@@ -404,6 +404,16 @@ export async function startSyncHarness(
       }),
     },
   });
+  // Today's first run writes a first-week list (#1493), which an upgrade test's
+  // older schema has no table for. It gets one for first run only.
+  const { rows: lists } = await db.pool.query(
+    "SELECT to_regclass('first_week_list') IS NOT NULL AS there",
+  );
+  if (!lists[0].there)
+    await db.pool.query(
+      `CREATE TABLE first_week_list (organisation_id uuid, site_id uuid, person_id uuid);
+       GRANT ALL ON first_week_list TO PUBLIC`,
+    );
   const first = await auth.setup({
     organisation: { name: "Example Foods Ltd", units: "metric" },
     admin: { name: "Ada Admin", email: "ada@example.test", password: PASSWORD },
@@ -417,6 +427,7 @@ export async function startSyncHarness(
     device_id: randomUUID(),
   });
   if (!first.ok) throw new Error(`first run failed: ${first.error}`);
+  if (!lists[0].there) await db.pool.query("DROP TABLE first_week_list");
   const admin = first.view.person.id;
   const organisationId = first.view.organisation.id;
   const emails = new Map([[admin, first.view.person.email]]);

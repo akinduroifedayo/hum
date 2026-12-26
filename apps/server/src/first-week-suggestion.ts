@@ -32,6 +32,8 @@ type Fact = Omit<FirstWeekSuggestion, "site_id" | "step" | "written_at"> & {
 };
 
 interface Found {
+  /** A restored Hum can reach the same ids and versions with other settings and records behind them. */
+  install: string;
   site_id: string;
   /** The AI settings' version, so off and on again still reads as a change. */
   settings: string;
@@ -205,6 +207,7 @@ export function createFirstWeekSuggestions({
     const facts = read.facts.filter(({ critical }) => critical > 0);
     if (facts.length === 0) return null;
     return {
+      install: list.install,
       site_id: list.site_id,
       settings: read.settings,
       ask: {

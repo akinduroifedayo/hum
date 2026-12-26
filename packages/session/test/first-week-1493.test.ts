@@ -10,6 +10,7 @@ import {
 } from "../src/index.ts";
 
 const list: FirstWeek = {
+  install: "0123456789abcdef".repeat(4),
   site_id: "10000000-0000-4000-8000-000000000001",
   hidden: false,
   completion_seen: false,
@@ -111,6 +112,23 @@ describe("parseFirstWeek (#1493)", () => {
     assert.deepEqual(parseFirstWeek(asSent()), list);
     const steps = failing("pms");
     assert.deepEqual(parseFirstWeek({ ...asSent(), steps }).steps, steps);
+  });
+
+  it("refuses a list without a readable install", () => {
+    for (const install of [
+      undefined,
+      null,
+      "",
+      "0123456789abcdef",
+      list.install.toUpperCase(),
+      `${list.install}\n`,
+      "10000000-0000-4000-8000-000000000001",
+    ])
+      assert.throws(
+        () => parseFirstWeek({ ...asSent(), install }),
+        /install/,
+        String(install),
+      );
   });
 
   it("refuses steps missing, out of order or half there", () => {

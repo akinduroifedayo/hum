@@ -367,6 +367,7 @@ describe("the facts", () => {
       typeLine: "Corrective",
       breakIn: false,
       actions: ["edit", "plan", "priority"],
+      currency: "EUR",
       ...more,
     });
   const one = (id: string, more?: Partial<Input>) =>
@@ -375,7 +376,16 @@ describe("the facts", () => {
   it("run in DESIGN.md's order", () =>
     assert.deepEqual(
       facts().map((f) => f.id),
-      ["where", "priority", "finish", "day", "lead", "type", "since"],
+      [
+        "where",
+        "priority",
+        "finish",
+        "day",
+        "lead",
+        "type",
+        "estimate",
+        "since",
+      ],
     ));
 
   it("open today's screens only for someone who may change them", () => {
@@ -383,6 +393,23 @@ describe("the facts", () => {
     assert.equal(one("lead")?.opens, "plan");
     assert.equal(one("priority", { actions: [] })?.opens, null);
     assert.equal(one("lead", { actions: [] })?.opens, "planSection");
+  });
+
+  it("shows the site amount to every reader, with an action only for editors", () => {
+    assert.equal(one("estimate")?.text, "Estimated cost");
+    assert.equal(one("estimate")?.sub, "None");
+    assert.equal(one("estimate")?.opens, "estimate");
+    const read = one("estimate", {
+      actions: [],
+      order: { ...order, estimated_cost: 0 },
+    });
+    assert.equal(read?.opens, null);
+    assert.match(read?.sub ?? "", /€.*0/);
+    assert.match(
+      one("estimate", { order: { ...order, estimated_cost: 438.27 } })?.sub ??
+        "",
+      /€.*438[.,]27/,
+    );
   });
 
   it("say late in words as well as colour", () => {

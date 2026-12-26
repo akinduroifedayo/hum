@@ -39,6 +39,8 @@ const AUDITED: Record<string, number> = {
   // Headings focused from code only (tabindex=-1), not controls (#403, #723).
   "close-out.css": 1,
   "delivery-log.css": 1,
+  // .fw-open: the whole row rings, as in locations.css.
+  "home/first-week.css": 1,
   "import.css": 1,
   "notifications.css": 2,
   "pm-compliance.css": 1,

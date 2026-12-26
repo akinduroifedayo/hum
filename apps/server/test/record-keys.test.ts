@@ -40,22 +40,13 @@ function legacyMigrationDirectory(
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const file of fs.readdirSync(migrationsDir)) {
     // This audit test runs the current server against historical label data.
-    // Install its unrelated auth and first run schema without running the
-    // migrations under test.
+    // Install its unrelated auth schema without running the migrations under test.
     if (
       file < "0046" ||
-      (withGuestAuth &&
-        (file === "0052_contractor_guests.sql" ||
-          file === "0181_first_week.sql"))
+      (withGuestAuth && file === "0052_contractor_guests.sql")
     )
       fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
   }
-  // The first-week list refuses an agent, and there are none yet.
-  if (withGuestAuth)
-    fs.writeFileSync(
-      path.join(dir, "0046_no_agents.sql"),
-      "CREATE FUNCTION hum_is_agent(text) RETURNS boolean LANGUAGE sql AS 'SELECT false';",
-    );
   return dir;
 }
 
@@ -358,7 +349,6 @@ test("historical settings audit shows actual edits and uses each revision's star
     migrationDirectory: legacyMigrationDirectory(t, true),
   });
   t.after(() => h.close());
-  await h.pool.query("DROP FUNCTION hum_is_agent(text)");
   const site = await h.createSite("West Plant", []);
   const { token } = await h.signIn(h.admin);
 

@@ -95,6 +95,10 @@ describe("the first week suggestion's route (#1500)", () => {
       });
     });
 
+  /** A restored Hum answers with the same records and settings as another install. */
+  const restored = () =>
+    h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+
   beforeEach(async () => {
     h = await startSyncHarness();
     home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
@@ -172,8 +176,12 @@ describe("the first week suggestion's route (#1500)", () => {
       return asset.id;
     });
     await importedPm();
+    const install = (await all.firstWeek.read(h.admin))?.install;
     for (const step of ["labels", "people"])
-      await call(ada, "PUT", `/first-week/steps/${step}`, { skipped: true });
+      await call(ada, "PUT", `/first-week/steps/${step}`, {
+        install,
+        skipped: true,
+      });
   });
   afterEach(async () => {
     provider?.closeAllConnections();
@@ -222,6 +230,14 @@ describe("the first week suggestion's route (#1500)", () => {
     await feature("first_week_suggestions", false);
     assert.deepEqual(await suggest(), NOTHING);
     assert.equal(seen.length, 3);
+  });
+
+  it("asks again on a restored or copied Hum", async () => {
+    await suggest();
+    await restored();
+    const again = await suggest();
+    assert.ok(parseFirstWeekSuggestion(again[1]));
+    assert.equal(seen.length, 2);
   });
 
   it("isn't activity: the page asks, not the person", async () => {
@@ -306,6 +322,7 @@ describe("the first week suggestion's route (#1500)", () => {
       () =>
         setting({ profile_id: "spare-model", profile_label: "Spare model" }),
     ],
+    ["another Hum was restored", () => restored()],
   ];
   for (const [why, change] of switches)
     it(`drops the answer when ${why} before it came`, async () => {

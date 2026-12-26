@@ -17,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { createFirstWeekApi } from "../first-week-api.ts";
@@ -48,7 +49,7 @@ import {
   suggestionSubject,
 } from "./first-week-suggestion.ts";
 import type { HomeContext } from "./HomeParts.tsx";
-import { type HomeVisit, useStore } from "./useHome.ts";
+import type { HomeVisit } from "./useHome.ts";
 import "./first-week.css";
 
 type SuggestionSource = FirstWeekSuggestion["sources"][number];
@@ -291,7 +292,11 @@ function useSuggestion(state: FirstWeekState, context: HomeContext) {
     [writing, subject, state],
   );
   useEffect(() => writing.stop, [writing]);
-  return useStore(writing, writing.current);
+  return useSyncExternalStore(
+    writing.subscribe,
+    writing.current,
+    writing.current,
+  );
 }
 
 /** Tells Hum the six ticks were seen once they are really on the screen. */

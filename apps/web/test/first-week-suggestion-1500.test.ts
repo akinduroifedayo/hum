@@ -72,14 +72,14 @@ async function home(list: FirstWeek = onPms()) {
   const api: FirstWeekApi = {
     read: async () =>
       world.down ? lost : { ok: true, value: structuredClone(world.list) },
-    skip: (step, skipped) =>
+    skip: (_install, step, skipped) =>
       saved((list) => ({
         ...list,
         steps: list.steps.map((each) =>
           each.step === step && each.known ? { ...each, skipped } : each,
         ) as FirstWeek["steps"],
       })),
-    setHidden: (hidden) => saved((list) => ({ ...list, hidden })),
+    setHidden: (_install, hidden) => saved((list) => ({ ...list, hidden })),
     completionSeen: () => saved((list) => list),
     reportOpened: () => saved((list) => list),
     suggest: (signal) =>
@@ -213,6 +213,65 @@ describe("the AI suggestion on Home (#1500)", () => {
     await store.skip("labels", false);
     await settle();
     assert.equal(said(), null, "put back, so labels are next again");
+    assert.equal(asked.length, 3);
+  });
+
+  it("is never settled between a press and the list read after it", async () => {
+    const { world, store, tick } = await home();
+    const seen: string[] = [];
+    store.subscribe(() => {
+      const { saving, reading, list } = store.current();
+      const labels = list?.steps.find(({ step }) => step === "labels");
+      seen.push(
+        `${saving || reading ? "busy" : "settled"} ${labels?.known && labels.skipped}`,
+      );
+    });
+    await store.skip("labels", false);
+    await settle();
+    assert.deepEqual([...new Set(seen)], ["busy false", "settled false"]);
+    assert.equal(seen.at(-1), "settled false");
+    assert.equal(seen.filter((each) => each === "settled false").length, 1);
+
+    // One pressed while a read was already on its way needs another read.
+    seen.length = 0;
+    const reading = tick();
+    await store.skip("labels", true);
+    await reading;
+    await settle();
+    assert.equal(seen.filter((each) => each.startsWith("settled")).length, 1);
+    assert.equal(seen.at(-1), "settled true");
+    assert.equal(world.list.hidden, false);
+  });
+
+  it("drops an answer from before a skip that was put back at once", async () => {
+    const { asked, said, store } = await home();
+    const saves = [store.skip("pms", true), store.skip("pms", false)];
+    assert.equal(asked[0]?.signal?.aborted, true);
+    await Promise.all(saves);
+    await settle();
+    await asked[0]?.answer(suggestion());
+    assert.equal(said(), null);
+    assert.equal(asked.length, 2);
+    await asked[1]?.answer(suggestion());
+    assert.deepEqual(said(), suggestion());
+  });
+
+  it("starts over in a restored or copied Hum, asked or shown", async () => {
+    const { asked, said, tick, world } = await home();
+    const install = (mark: string) => {
+      world.list = { ...world.list, install: mark.repeat(64) };
+      return tick();
+    };
+    mock.timers.tick(1_000);
+    await install("b");
+    assert.equal(asked[0]?.signal?.aborted, true);
+    await asked[0]?.answer(suggestion());
+    assert.equal(said(), null);
+    assert.equal(asked.length, 2);
+    await asked[1]?.answer(suggestion());
+    assert.deepEqual(said(), suggestion());
+    await install("c");
+    assert.equal(said(), null);
     assert.equal(asked.length, 3);
   });
 

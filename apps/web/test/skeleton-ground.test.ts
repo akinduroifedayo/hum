@@ -478,6 +478,35 @@ const hosts: Record<string, Host[]> = {
   "hold-reasons/HoldReasonsPage.tsx": [
     settingsPanel("Hold reasons", "hold-reasons/HoldReasonsPage.tsx"),
   ],
+  "home/FirstWeek.tsx": [
+    own(
+      "The first week list before its counts arrive",
+      [
+        cssPaint("home/first-week.css", ".fw-panel", "bg-sheet"),
+        [
+          "home/FirstWeek.tsx",
+          /<Panel>\s*<div role="status" aria-busy="true">[\s\S]*?className="hum-skeleton fw-mark"/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+    own(
+      "The next step while its suggestion is written",
+      [
+        cssPaint(
+          "home/first-week.css",
+          ".fw-step[data-next]",
+          "signal-focus-bg",
+        ),
+        [
+          "home/FirstWeek.tsx",
+          /suggestion === "waiting" \? \(\s*<div className="fw-suggestion" aria-hidden="true">\s*<span className="hum-skeleton"/,
+        ],
+      ],
+      ["signal-focus-bg"],
+      [fill("home/first-week.css", ".fw-suggestion > .hum-skeleton")],
+    ),
+  ],
   "home/HomeBar.tsx": [
     homeGround("Published layout opening on Home", [
       "home/HomePage.tsx",

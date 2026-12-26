@@ -24,9 +24,15 @@ import {
 import type { ComponentProps } from "react";
 import ts from "typescript";
 import { memoryStore, webRequestReadMarks } from "../src/device.ts";
+import {
+  createFirstWeekStore,
+  type FirstWeekState,
+  firstWeekPanel,
+} from "../src/home/first-week-store.ts";
 import { createMyRequests } from "../src/my-requests-controller.ts";
 import { requestsCopy } from "../src/requests-copy.ts";
 import type { DetailState } from "../src/work-orders-model.ts";
+import { firstWeek, SITE } from "./first-week-sample.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -73,6 +79,7 @@ const { filledButton, homeSections } = await import(
   "../src/home/home-model.ts"
 );
 const { RequestsView } = await import("../src/home/HomeRequests.tsx");
+const { FirstWeekPanel } = await import("../src/home/FirstWeek.tsx");
 
 const NOW = new Date("2026-12-22T15:00:00.000Z");
 const AT = NOW.toISOString();
@@ -764,11 +771,55 @@ describe("the one filled button", () => {
     order_id: "active",
     since: "2026-12-22T14:15:00.000Z",
   };
-  /** Every filled button on this person's Home, with something waiting in every section. */
-  const filledFor = async (session: Session, customizing = false) => {
+  const noList: FirstWeekState = {
+    list: null,
+    counted: null,
+    readAt: null,
+    failed: false,
+    reading: false,
+    saving: false,
+    expected: null,
+    staying: false,
+    asked: 0,
+  };
+  /**
+   * Every filled button on this person's Home, with something waiting in every
+   * section and their first week list as given. Built as HomePage builds it.
+   */
+  const filledFor = async (
+    session: Session,
+    customizing = false,
+    week = noList,
+  ) => {
     const sections = homeSections(session);
-    const which = filledButton(sections, customizing);
+    const which = filledButton(
+      sections,
+      customizing,
+      firstWeekPanel(week, SITE) === "list",
+    );
+    const alone = sections[0] === "guest" || sections[0] === "requests";
     const parts = [
+      alone
+        ? ""
+        : renderToStaticMarkup(
+            createElement(FirstWeekPanel, {
+              home: {
+                store: createFirstWeekStore({
+                  api: {} as never,
+                  kept: memoryStore(),
+                  personId: ME,
+                }),
+                onGo: () => {},
+                onOpenSource: () => {},
+                onHidden: () => {},
+                onNotSaved: () => {},
+              },
+              state: week,
+              filled: which === "first_week",
+              visit: { firstWeek: null, firstWeekAsked: 0 } as never,
+              context: { ...context, siteId: SITE },
+            }),
+          ),
       sections.includes("guest")
         ? renderToStaticMarkup(
             createElement(GuestWork, {
@@ -829,6 +880,46 @@ describe("the one filled button", () => {
       assert.deepEqual(await filledFor(holding(...held), true), []);
     });
 
+  const steps = ["data", "labels", "people", "pms", "close", "report"] as const;
+  /** The panel in each state it has, and the next step's button in it. */
+  const weeks: Record<string, [Partial<FirstWeekState>, string | null]> = {
+    "no list": [{}, null],
+    "a next step": [{ list: firstWeek() }, "Import"],
+    "a later next step": [
+      { list: firstWeek({ done: ["data"], skipped: ["labels"] }) },
+      "Invite people",
+    ],
+    "only skipped steps left": [
+      { list: firstWeek({ done: ["data"], skipped: steps.slice(1) }) },
+      null,
+    ],
+    finished: [{ list: firstWeek({ done: steps }), staying: true }, null],
+    hidden: [{ list: firstWeek({ hidden: true }) }, null],
+    loading: [{ expected: SITE }, null],
+    failed: [{ expected: SITE, failed: true }, null],
+  };
+  const people: [Role[], string[], boolean][] = [
+    [["Technician"], ["Stop timer"], true],
+    [["Supervisor"], ["Review"], true],
+    [["Requester"], ["Report a problem"], false],
+    [["Viewer"], [], true],
+    [["Admin"], [], true],
+    [["Admin", "Technician"], ["Stop timer"], true],
+    [["Admin", "Supervisor"], ["Review"], true],
+  ];
+  for (const [held, before, hasPanel] of people)
+    for (const [name, [state, next]] of Object.entries(weeks))
+      it(`${held.join(" and ")}, first week list: ${name}`, async () => {
+        const week = { ...noList, ...state };
+        const session = holding(...held);
+        const own = next && hasPanel ? [next] : [];
+        assert.deepEqual(
+          await filledFor(session, false, week),
+          before.length > 0 ? before : own,
+        );
+        assert.deepEqual(await filledFor(session, true, week), []);
+      });
+
   it("a guest has none", async () => {
     assert.deepEqual(
       await filledFor({
@@ -855,6 +946,7 @@ describe("the one filled button", () => {
     assert.match(save ?? "", /web\.home\.edit\.save/);
     assert.deepEqual(more, []);
     for (const file of [
+      "FirstWeek.tsx",
       "HomeBacklog.tsx",
       "HomeBar.tsx",
       "HomeDuties.tsx",
@@ -867,9 +959,27 @@ describe("the one filled button", () => {
     ])
       assert.deepEqual(literal(file), [], file);
     const page = readFileSync(new URL("home/HomePage.tsx", src), "utf8");
-    assert.match(page, /filledButton\(sections, isEditing\)/);
-    for (const which of ["timer", "review", "report"])
-      assert.match(page, new RegExp(`filled=\\{filled === "${which}"\\}`));
+    // One choice for the page, from everything it depends on, and one for the
+    // Home that is only requests. Every section takes its own part of it.
+    assert.deepEqual(
+      [...page.matchAll(/filledButton\(([\s\S]*?)\)(?= === "report"|;)/g)].map(
+        ([, asked]) => asked?.replace(/\s+/g, " ").replace(/^ |,? $/g, ""),
+      ),
+      [
+        "sections, false",
+        'sections, isEditing, firstWeekPanel(week, siteId) === "list"',
+      ],
+    );
+    assert.deepEqual(
+      [...page.matchAll(/ filled=\{(.*)\}/g)].map(([, given]) => given).sort(),
+      [
+        'filled === "first_week"',
+        'filled === "report"',
+        'filled === "review"',
+        'filled === "timer"',
+        'filledButton(sections, false) === "report"',
+      ],
+    );
   });
 });
 
