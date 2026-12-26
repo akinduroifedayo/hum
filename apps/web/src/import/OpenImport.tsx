@@ -114,7 +114,7 @@ export function OpenImport({
   compact: boolean;
   narrow: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
-  onDone: (report: ImportReport) => void;
+  onDone: (report: ImportReport, singleKind?: ImportKind) => void;
   onAnother: () => void;
   /** The person may not import here any more, or is signed out. */
   onLost: (error: string) => void;
@@ -148,6 +148,7 @@ export function OpenImport({
     );
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
+  const singleKind = kinds.length === 1 ? kinds[0] : undefined;
   const questions = drafts.flatMap((d) =>
     sourceQuestions(d).map((q) => ({ d, ...q })),
   );
@@ -228,11 +229,17 @@ export function OpenImport({
     <OfflineNote body={t("web.import.offline")} />
   ) : null;
 
-  const notices = issues.map((issue) => (
-    <ImportNote key={issue.file} title={issue.file}>
-      {issue.text}
-    </ImportNote>
-  ));
+  const notices = issues.map((issue) =>
+    issue.excluded ? (
+      <p className="import-by" key={issue.file}>
+        <span className="import-file">{issue.file}</span> {issue.text}
+      </p>
+    ) : (
+      <ImportNote key={issue.file} title={issue.file}>
+        {issue.text}
+      </ImportNote>
+    ),
+  );
   const sourceName = draft?.source.name;
   useEffect(() => {
     if (sourceName && pending) heading.current?.focus();
@@ -286,7 +293,11 @@ export function OpenImport({
               onClick={() => {
                 setIssues([
                   ...issues,
-                  { file: source.name, text: t("web.import.excluded") },
+                  {
+                    file: source.name,
+                    excluded: true,
+                    text: t("web.import.excluded"),
+                  },
                 ]);
                 setDrafts(drafts.filter((d) => d !== draft));
               }}
@@ -346,7 +357,9 @@ export function OpenImport({
           d.split?.column !== index &&
           d.matches.every((m) => choiceOf(m, index) === "left_out")
             ? [
-                `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
+                drafts.length === 1
+                  ? words.columnName(d.table?.headers ?? [], index)
+                  : `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
               ]
             : [],
         )
@@ -389,7 +402,7 @@ export function OpenImport({
       ...mapping,
     });
     setSending(false);
-    if (result.ok) return onDone(result.value);
+    if (result.ok) return onDone(result.value, singleKind);
     const { error } = result;
     if (error.error === "no_connection" || error.error === "server_error") {
       setUnheard(attempt);
@@ -435,10 +448,12 @@ export function OpenImport({
       onClick={() => setAsking(true)}
     >
       {ready
-        ? t("web.import.setAction", {
-            count: counts.new,
-            n: words.number(counts.new),
-          })
+        ? singleKind
+          ? words.importAction(singleKind, counts.new)
+          : t("web.import.setAction", {
+              count: counts.new,
+              n: words.number(counts.new),
+            })
         : t("web.import.importNone")}
     </button>
   );
@@ -743,15 +758,19 @@ export function OpenImport({
 
   const state =
     left > 0
-      ? words.decisions(left)
+      ? singleKind
+        ? words.stateDecide(singleKind, left)
+        : words.decisions(left)
       : !mapping
         ? t("web.import.needsName")
         : counts
           ? counts.new > 0
-            ? t("web.import.setReady", {
-                count: counts.new,
-                n: words.number(counts.new),
-              })
+            ? singleKind
+              ? words.stateReady(singleKind, counts.new)
+              : t("web.import.setReady", {
+                  count: counts.new,
+                  n: words.number(counts.new),
+                })
             : t("web.import.nothingNew")
           : current
             ? t("web.import.nothingSaved")
@@ -803,7 +822,11 @@ export function OpenImport({
             onClick={() => {
               setIssues([
                 ...issues,
-                { file: d.source.name, text: t("web.import.excluded") },
+                {
+                  file: d.source.name,
+                  excluded: true,
+                  text: t("web.import.excluded"),
+                },
               ]);
               setDrafts(drafts.filter((item) => item !== d));
               setTab("whole");
@@ -913,7 +936,8 @@ export function OpenImport({
       </p>
       {notes}
       {notices}
-      <ImportCountsTable narrow={narrow}
+      <ImportCountsTable
+        narrow={narrow}
         groups={groups}
         outcomes={preview?.outcomes}
         total={counts}
@@ -956,11 +980,15 @@ export function OpenImport({
   const dialog = asking && preview && mapping && (
     <Modal
       width={520}
-      title={t("web.import.setConfirm", {
-        site: siteName,
-        count: preview.counts.new,
-        n: words.number(preview.counts.new),
-      })}
+      title={
+        singleKind
+          ? words.dialogTitle(singleKind, preview.counts.new, siteName)
+          : t("web.import.setConfirm", {
+              site: siteName,
+              count: preview.counts.new,
+              n: words.number(preview.counts.new),
+            })
+      }
       intro={t("web.import.dialogIntro", { file: names })}
       busy={sending}
       onClose={() => setAsking(false)}

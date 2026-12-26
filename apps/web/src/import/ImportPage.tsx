@@ -348,14 +348,16 @@ export function ImportPage({
             heading={heading}
             onAnother={leave.close}
             onLost={refuse}
-            onDone={(report) => {
+            onDone={(report, singleKind) => {
               setView({ kind: "report", batch: report, report });
               notify(
-                t("web.import.setDone", {
-                  site: site.name,
-                  count: report.counts.new,
-                  n: words.number(report.counts.new),
-                }),
+                singleKind
+                  ? words.doneToast(singleKind, report.counts.new, site.name)
+                  : t("web.import.setDone", {
+                      site: site.name,
+                      count: report.counts.new,
+                      n: words.number(report.counts.new),
+                    }),
                 true,
               );
               onImported();

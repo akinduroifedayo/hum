@@ -313,7 +313,7 @@ export function moveCell(
 
 export interface OpenFiles {
   items: { source: ImportSource; upload: ImportUpload }[];
-  issues: { file: string; text: string }[];
+  issues: { file: string; text: string; excluded?: boolean }[];
 }
 
 export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {

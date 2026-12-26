@@ -285,8 +285,11 @@
 .import-notes {
   display: grid;
   gap: var(--space-sm);
-  padding: var(--space-md) 16px;
+  padding: var(--space-md) var(--space-lg);
   border-block-end: 1px solid var(--border-hairline);
+}
+.import-notes > .ai-text-button {
+  justify-self: start;
 }
 .import-notes:empty {
   display: none;
@@ -755,11 +758,15 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.import-table.import-values tbody th {
+  background: transparent;
+}
 .import-table.import-values th:first-child {
   position: static;
 }
 .import-table.import-values th:nth-child(2) {
-  width: 56px;
+  width: 80px;
+  white-space: nowrap;
 }
 .import-table.import-values th:last-child {
   width: 44%;
