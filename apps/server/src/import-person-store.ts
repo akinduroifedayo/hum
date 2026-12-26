@@ -87,7 +87,7 @@ export async function storeImportedPerson(
     return { error: "preview_changed" } as const;
   if (existing) return { id: existing, action: "no_change" } as const;
   // The preview may use an address as its label. History is readable beyond Admins.
-  if (nameProblem(name) || !emailProblem(name))
+  if (nameProblem(name) || /[^\s@<>]+@[^\s@<>]+/.test(name))
     return { error: "name_required" } as const;
   if (rate !== null && !isRate(rate)) return { error: "invalid" } as const;
   await setAuditContext(tx, {
