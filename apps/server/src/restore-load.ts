@@ -109,12 +109,13 @@ export async function loadRestore({
     const epoch = randomUUID();
     await progress("load");
     const records = await loadContent(c, check, epoch, person, checkpoint);
+    const { sync, audit } = await resetSequences(c);
     await progress("migrate");
     await staged.forward();
     await progress("validate");
     await validateLoaded(c, organisation.id, person);
     await settle(c, person, admin.passwordHash);
-    const { sync, audit } = await resetSequences(c);
+    await resetSequences(c);
     await progress("finish");
     await c.query(
       "SELECT set_config('hum.actor',$1,true),set_config('hum.actor_role','Admin',true),set_config('hum.actor_company_role','true',true)",

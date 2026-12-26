@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -313,6 +314,65 @@ describe("owner restore", () => {
     } finally {
       other.release(true);
     }
+  });
+  it("starts forward migration writes beyond the package maxima", async (t) => {
+    const path = await editArchive(await readArchive(source), dir, (m) => {
+      m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
+      delete m.left_out.restore_completion;
+    });
+    const check = await checkRestore(path, server, limits);
+    assert.ok(check.ok && check.older);
+    const { client } = await target(t);
+    // Simulate a later data migration without adding a loader SQL input.
+    const read = fs.readFileSync;
+    t.mock.method(
+      fs,
+      "readFileSync",
+      (file: string, encoding: BufferEncoding) => {
+        const sql = read(file, encoding);
+        if (file !== join(migrationsDir, "0179_restore_completion.sql"))
+          return sql;
+        return (
+          sql +
+          `
+        SELECT set_config('hum.actor','system:migration',true);
+        UPDATE location SET name='Migration bay';
+        INSERT INTO location(site_id,name) SELECT id,'Migration room' FROM site LIMIT 1;`
+        );
+      },
+    );
+    const result = await loadRestore({ ...args, check, client });
+    assert.ok(result.ok);
+    assert.deepEqual(
+      (
+        await client.query(
+          "SELECT restored_sync_seq,restored_audit_id FROM restore_completion",
+        )
+      ).rows,
+      [
+        {
+          restored_sync_seq: "9007199254740994",
+          restored_audit_id: "9007199254740993",
+        },
+      ],
+    );
+    const writes = await client.query(
+      "SELECT action,id,sync_seq FROM audit_entry WHERE id>9007199254740993 ORDER BY id",
+    );
+    assert.deepEqual(
+      writes.rows.map((r) => r.action),
+      ["update", "create", "restore"],
+    );
+    for (const r of writes.rows)
+      assert.ok(BigInt(r.sync_seq) > 9007199254740994n);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT FROM location WHERE sync_seq<=9007199254740994",
+        )
+      ).rowCount,
+      0,
+    );
   });
   it("stages a genuine pre-change-sources schema, then applies the remaining migrations", async (t) => {
     const old = join(dir, "old");
