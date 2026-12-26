@@ -553,7 +553,7 @@ export type WorkOrderOpen =
       fromPm?: string;
       returnLabel?: string;
       action?: "hold" | { checklistStep: string };
-      /** From the Agent proposals list: scrolled to the proposal blocks (#572). */
+      /** From the Agent proposals list: scrolled to the tapped proposal (#572). */
       proposalId?: string;
       /** From a kit or shortage on Home: scrolled to the Pick list once it loads. */
       toPickList?: true;

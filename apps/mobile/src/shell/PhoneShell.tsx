@@ -1362,7 +1362,6 @@ function Frame({
     detailId?: string | null;
     list?: InboxList | null;
     fetching?: (RecordRef & { proposalId?: string }) | null;
-    proposalOffset?: number;
   } | null>(null);
   const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
   // The request a Today row opened My requests on (#861); each opening sets it.
@@ -1485,7 +1484,6 @@ function Frame({
   const inboxId = activeInboxNav?.detailId ?? null;
   const inboxList = activeInboxNav?.list ?? null;
   const fetching = activeInboxNav?.fetching ?? null;
-  const proposalListScroll = useRef(0);
   const setInboxDetail = (detailId: string | null) =>
     setInboxNav((was) => ({
       ...(was?.siteId === site.id ? was : { siteId: site.id }),
@@ -1495,7 +1493,6 @@ function Frame({
     setInboxNav((was) => ({
       ...(was?.siteId === site.id ? was : { siteId: site.id }),
       list,
-      proposalOffset: undefined,
     }));
   const setFetching = (record: NonNullable<typeof fetching> | null) =>
     setInboxNav((was) => ({
@@ -2017,8 +2014,6 @@ function Frame({
     setWorkOrderOpen({ kind: "page", id, fromInbox: true, proposalId });
   };
   const openProposal = (target: QueueTarget) => {
-    const proposalOffset = proposalListScroll.current;
-    setInboxNav((was) => was && { ...was, proposalOffset });
     if (target.kind === "create")
       setInboxDetail(proposalItemId(target.proposalId));
     else if (target.kind === "work_order")
@@ -3459,16 +3454,11 @@ function Frame({
                 tab === "reports" || inboxDetail
               }
               contentOffset={
-                tab === "home"
-                  ? homeOffset(homeLeft, site.id)
-                  : inProposalList
-                    ? { x: 0, y: activeInboxNav?.proposalOffset ?? 0 }
-                    : undefined
+                tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }
               onScroll={(e) => {
                 const { y } = e.nativeEvent.contentOffset;
                 if (tab === "home") homeScroll.current = y;
-                if (inProposalList) proposalListScroll.current = y;
                 setListScrolled(y > 0);
               }}
               scrollEventThrottle={16}
