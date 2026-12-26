@@ -33,6 +33,8 @@ export const guestCopy = {
   photoUnreadable: t("web.guest-copy.guestCopy.photoUnreadable"),
   photoTooLarge: t("web.guest-copy.guestCopy.photoTooLarge"),
   refused: t("web.guest-copy.guestCopy.refused"),
+  cantOpenTitle: t("web.guest-copy.guestCopy.cantOpenTitle"),
+  cantOpenBody: t("web.guest-copy.guestCopy.cantOpenBody"),
   back: t("web.guest-copy.guestCopy.back"),
   site: (site: string) => t("web.guest-copy.guestCopy.site", { site }),
   endsOn: (day: string) => t("web.guest-copy.guestCopy.endsOn", { day }),

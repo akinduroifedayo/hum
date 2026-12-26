@@ -1783,6 +1783,9 @@ export const web = {
     "That photo is larger than this site takes.",
   "web.guest-copy.guestCopy.refused":
     "Hum didn’t take that. Reload and try again.",
+  "web.guest-copy.guestCopy.cantOpenTitle": "You can’t open this work order",
+  "web.guest-copy.guestCopy.cantOpenBody":
+    "It may not be assigned to you, or the link may be wrong.",
   "web.guest-copy.guestCopy.back": "Back to Today",
   "web.guest-copy.guestCopy.site": "Contractor at {site}",
   "web.guest-copy.guestCopy.endsOn":

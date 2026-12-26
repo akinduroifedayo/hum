@@ -223,6 +223,39 @@ export function GuestShell({
   );
 }
 
+/**
+ * A work order this guest can't open: missing, at another site, not assigned
+ * to them, or no longer. All read the same, so a link can't be probed. The one
+ * action takes focus, and is read with the title and the sentence.
+ */
+function WorkRefused({ onBack }: { onBack: () => void }) {
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => back.current?.focus(), []);
+  return (
+    <div className="rv-page rv-refused">
+      <div className="rv-refused-body">
+        <section className="req-guard" aria-labelledby="guest-refused-title">
+          <h1 id="guest-refused-title" className="req-guard-title">
+            {guestCopy.cantOpenTitle}
+          </h1>
+          <p id="guest-refused-body" className="hum-type-body">
+            {guestCopy.cantOpenBody}
+          </p>
+          <button
+            ref={back}
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            aria-describedby="guest-refused-title guest-refused-body"
+            onClick={onBack}
+          >
+            {guestCopy.back}
+          </button>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function Retry({
   offline,
   onRetry,
@@ -416,8 +449,7 @@ function Work({
     if (refused) clearAddress();
   }, [refused]);
 
-  // Not theirs, or no such work order: S5 says the same for both (#706).
-  if (refused) return <RequestRefused onBack={onBack} onOpenMySite={onBack} />;
+  if (refused) return <WorkRefused onBack={onBack} />;
   const back = (
     <button type="button" className="guest-link" onClick={onBack}>
       {guestCopy.back}

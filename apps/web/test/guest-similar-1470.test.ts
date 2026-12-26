@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import type { SimilarFix } from "@hum/session";
 import { partsCopy } from "../src/parts-copy.ts";
-import { statesCopy } from "../src/states-copy.ts";
 import {
   button,
   type Drawn,
@@ -229,31 +228,37 @@ describe("a guest's link to a work order", () => {
   };
   const SERVER_ERROR = { error: "server_error", status: 500 };
 
-  it("shows the refusal when it isn't theirs: no Try again, no ID", async () => {
+  it("says only that it can't be opened when it isn't theirs, with one way on", async () => {
     const work = await guestOn(fakeTab({ start: at(NOT_THEIRS) })).opened();
-    assert.deepEqual(work.names(), ["RequestRefused"]);
-    const { type, props } = one(work.tree(), "RequestRefused");
-    const said = JSON.stringify(
-      deep(type as (props: never) => unknown, props).map((e) => e.props),
-    );
-    assert.match(said, /Back/);
-    assert.ok(!said.includes(statesCopy.tryAgain));
-    for (const id of [NOT_THEIRS, SITE]) assert.ok(!said.includes(id));
+    assert.deepEqual(work.names(), ["WorkRefused"]);
+    const { type, props } = one(work.tree(), "WorkRefused");
+    const drawn = deep(type as (props: never) => unknown, props);
+    const said = drawn
+      .map((e) => e.props.children)
+      .filter((child) => typeof child === "string");
+    assert.deepEqual(said, [
+      "You can’t open this work order",
+      "It may not be assigned to you, or the link may be wrong.",
+      "Back to Today",
+    ]);
+    assert.equal(drawn.filter((e) => e.type === "button").length, 1);
+    const all = JSON.stringify(drawn.map((e) => e.props));
+    for (const id of [NOT_THEIRS, SITE]) assert.ok(!all.includes(id));
   });
 
-  for (const way of ["onBack", "onOpenMySite"])
-    it(`${way} on the refusal opens Today, and nothing leads back to the link`, async () => {
-      const tab = fakeTab({ start: at(NOT_THEIRS) });
-      const guest = guestOn(tab);
-      const work = await guest.opened();
-      assert.deepEqual(tab.urls, [">/"], "plain once it is refused");
-      one(work.tree(), "RequestRefused").props[way]();
-      assert.equal(guest.order, null);
-      assert.deepEqual(tab.urls, [">/"]);
-      guest.reload();
-      assert.equal(guest.order, null);
-      assert.ok(one(guest.tree(), "Today"));
-    });
+  it("Back to Today on the refusal opens Today, and nothing leads back to the link", async () => {
+    const tab = fakeTab({ start: at(NOT_THEIRS) });
+    const guest = guestOn(tab);
+    const work = await guest.opened();
+    assert.deepEqual(tab.urls, [">/"], "plain once it is refused");
+    const { type, props } = one(work.tree(), "WorkRefused");
+    button(mount(type, props).tree(), "Back to Today").props.onClick();
+    assert.equal(guest.order, null);
+    assert.deepEqual(tab.urls, [">/"]);
+    guest.reload();
+    assert.equal(guest.order, null);
+    assert.ok(one(guest.tree(), "Today"));
+  });
 
   it("Back and Forward pass a refused link without opening it again", async () => {
     const tab = fakeTab();
@@ -271,7 +276,7 @@ describe("a guest's link to a work order", () => {
   it("offline with nothing loaded has no button, and loads on reconnect", async () => {
     for (const [id, shows] of [
       [A, "SimilarFixes"],
-      [NOT_THEIRS, "RequestRefused"],
+      [NOT_THEIRS, "WorkRefused"],
     ] as const) {
       const guest = guestOn(fakeTab({ start: at(id) }));
       guest.server.fails = { error: "no_connection" };
@@ -290,7 +295,7 @@ describe("a guest's link to a work order", () => {
     const guest = guestOn(tab);
     guest.server.fails = SERVER_ERROR;
     const work = await guest.opened();
-    assert.ok(!work.names().includes("RequestRefused"));
+    assert.ok(!work.names().includes("WorkRefused"));
     assert.deepEqual(tab.urls, [`>${at(A)}`]);
     const again = work.retry().tryAgain();
     delete guest.server.fails;
@@ -301,7 +306,7 @@ describe("a guest's link to a work order", () => {
 
   it("access lost before a bin count opens is the refusal; a server error isn't", async () => {
     for (const [fails, shows] of [
-      [{ error: "not_found" }, "RequestRefused"],
+      [{ error: "not_found" }, "WorkRefused"],
       [SERVER_ERROR, "Retry"],
     ] as const) {
       const tab = fakeTab({ start: at(A) });
