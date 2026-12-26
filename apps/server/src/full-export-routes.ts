@@ -7,6 +7,9 @@ import type { RouteGate, Target } from "./route-gate.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const idOrNull = (v: unknown): v is string | null =>
+  v === null || (typeof v === "string" && UUID.test(v));
+
 /** `readBody` answers the request's JSON, or null when it isn't an object. */
 export function mountFullExportRoutes(
   gate: RouteGate,
@@ -44,14 +47,15 @@ export function mountFullExportRoutes(
   gate.post(
     "/api/full-exports",
     async (c, { actor, heldRoles }) => {
-      const body = (await readBody(c)) as { site_id?: unknown } | null;
-      const site = body?.site_id ?? null;
-      if (
-        !body ||
-        (site !== null && !(typeof site === "string" && UUID.test(site)))
-      )
+      const body = (await readBody(c)) as {
+        site_id?: unknown;
+        after?: unknown;
+      } | null;
+      const siteId = body?.site_id ?? null;
+      const after = body?.after;
+      if (!idOrNull(siteId) || !idOrNull(after))
         return c.json({ error: "bad_request" }, 400);
-      const page = await exports.start(actor, heldRoles, site);
+      const page = await exports.start(actor, heldRoles, { siteId, after });
       return page ? c.json(page, 202) : notFound(c);
     },
     company,

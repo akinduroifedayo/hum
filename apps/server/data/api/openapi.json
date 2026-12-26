@@ -2722,6 +2722,230 @@
     ]
    }
   },
+  "/api/work-orders/{id}/similar-fixes/summary": {
+   "get": {
+    "operationId": "get-api-work-orders-id-similar-fixes-summary",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "The summary already written over a work order's similar fixes, and the fixes it was made from.",
+    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "ai_on": {
+               "type": "boolean"
+              },
+              "ready": {
+               "type": "boolean",
+               "enum": [
+                false
+               ]
+              },
+              "summary": {
+               "type": "null"
+              }
+             },
+             "required": [
+              "ai_on",
+              "ready",
+              "summary"
+             ]
+            },
+            {
+             "type": "object",
+             "properties": {
+              "ai_on": {
+               "type": "boolean",
+               "enum": [
+                true
+               ]
+              },
+              "ready": {
+               "type": "boolean",
+               "enum": [
+                true
+               ]
+              },
+              "summary": {
+               "type": [
+                "object",
+                "null"
+               ],
+               "properties": {
+                "text": {
+                 "type": "string"
+                },
+                "written_at": {
+                 "type": "string"
+                },
+                "fixes": {
+                 "description": "The list it was written from, as this person may see it.",
+                 "type": "array",
+                 "items": {
+                  "$ref": "#/components/schemas/SimilarFix"
+                 }
+                }
+               },
+               "required": [
+                "text",
+                "written_at",
+                "fixes"
+               ]
+              }
+             },
+             "required": [
+              "ai_on",
+              "ready",
+              "summary"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "get_similar_fixes_summary"
+    ]
+   }
+  },
   "/api/work-orders/{id}/priority": {
    "post": {
     "operationId": "post-api-work-orders-id-priority",
@@ -37354,6 +37578,159 @@
     ]
    }
   },
+  "/api/sites/{siteId}/approval-rules": {
+   "get": {
+    "operationId": "get-api-sites-siteid-approval-rules",
+    "tags": [
+     "Site settings and notifications"
+    ],
+    "summary": "A site's approval rules, in the order they are read.",
+    "description": "The first rule switched on that matches a work order names who decides. on is the site's own switch. choices, the people and places a rule can name, comes only to an Admin.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/ApprovalRulesView"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "list_approval_rules"
+    ]
+   }
+  },
   "/api/sites/{siteId}/close-out-settings": {
    "get": {
     "operationId": "get-api-sites-siteid-close-out-settings",
@@ -38059,6 +38436,7 @@
                  "pm_interval_proposals",
                  "purchase_suggestions",
                  "report_drafts",
+                 "similar_fixes",
                  "structured_close_out",
                  "triage_suggestions",
                  "week_drafts"
@@ -41614,6 +41992,9 @@
        },
        "report_drafts": {
         "type": "boolean"
+       },
+       "similar_fixes": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -41625,7 +42006,8 @@
        "week_drafts",
        "purchase_suggestions",
        "nameplate_reading",
-       "report_drafts"
+       "report_drafts",
+       "similar_fixes"
       ]
      },
      "saved": {
@@ -41790,6 +42172,309 @@
        "provider"
       ]
      }
+    ]
+   },
+   "ApprovalApprover": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "person"
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "can_decide": {
+        "description": "Still has access and a role at the site that may decide.",
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "kind",
+       "id",
+       "name",
+       "can_decide"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "role"
+        ]
+       },
+       "role": {
+        "type": "string",
+        "enum": [
+         "Admin",
+         "Manager",
+         "Planner",
+         "Requester",
+         "Storekeeper",
+         "Supervisor",
+         "Team lead",
+         "Technician",
+         "Viewer"
+        ]
+       },
+       "holders": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "kind",
+       "role",
+       "holders"
+      ]
+     }
+    ]
+   },
+   "ApprovalChoices": {
+    "description": "What an Admin picks from.",
+    "type": "object",
+    "properties": {
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "roles": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "enum": [
+           "Admin",
+           "Manager",
+           "Planner",
+           "Requester",
+           "Storekeeper",
+           "Supervisor",
+           "Team lead",
+           "Technician",
+           "Viewer"
+          ]
+         }
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "roles"
+       ]
+      }
+     },
+     "places": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ApprovalPlace"
+      }
+     }
+    },
+    "required": [
+     "people",
+     "places"
+    ]
+   },
+   "ApprovalPerson": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "can_decide": {
+      "description": "Still has access and a role at the site that may decide.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "can_decide"
+    ]
+   },
+   "ApprovalPlace": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "asset",
+       "location"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "parent_id": {
+      "description": "The asset or location it sits under.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "location_id": {
+      "description": "An asset's location.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "retired": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "code",
+     "name",
+     "parent_id",
+     "location_id",
+     "retired"
+    ]
+   },
+   "ApprovalRule": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "name": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "work_type": {
+      "description": "Null conditions match any work; every other one must match.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "breakdown",
+       "corrective",
+       "improvement",
+       "inspection",
+       "preventive",
+       "safety",
+       null
+      ]
+     },
+     "cost_over": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "place": {
+      "description": "An asset or location, with anything under it.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "asset",
+         "location"
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "code": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "id",
+       "code",
+       "name"
+      ]
+     },
+     "approver": {
+      "$ref": "#/components/schemas/ApprovalApprover"
+     },
+     "backup": {
+      "$ref": "#/components/schemas/ApprovalPerson"
+     },
+     "forbid_own_request": {
+      "description": "Nobody approves work they asked for: the backup decides.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "name",
+     "enabled",
+     "work_type",
+     "cost_over",
+     "place",
+     "approver",
+     "backup",
+     "forbid_own_request"
+    ]
+   },
+   "ApprovalRulesView": {
+    "type": "object",
+    "properties": {
+     "on": {
+      "description": "The site's own switch; off, nobody is asked.",
+      "type": "boolean"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "rules": {
+      "description": "In the order they are read: the first that matches decides.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ApprovalRule"
+      }
+     },
+     "choices": {
+      "description": "Only for someone who may set the rules up.",
+      "$ref": "#/components/schemas/ApprovalChoices"
+     }
+    },
+    "required": [
+     "on",
+     "currency",
+     "rules"
     ]
    },
    "AssetActivity": {
@@ -64727,6 +65412,34 @@
    }
   },
   {
+   "name": "get_similar_fixes_summary",
+   "title": "Get similar fixes summary",
+   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+   "call": "GET /api/work-orders/:id/similar-fixes/summary",
+   "input": {
+    "type": "object",
+    "properties": {
+     "work_order_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "work_order_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "get_work_order_labour",
    "title": "Get work order labour",
    "description": "Time logged on a work order. Labour cost shows only where this agent's role may see money at the site.",
@@ -65501,6 +66214,34 @@
    "title": "Get metric targets",
    "description": "Get metric targets.",
    "call": "GET /api/sites/:siteId/metric-targets",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "list_approval_rules",
+   "title": "List approval rules",
+   "description": "A site's approval rules, in order: the first one switched on that matches a work order says who decides. on is the site's own switch.",
+   "call": "GET /api/sites/:siteId/approval-rules",
    "input": {
     "type": "object",
     "properties": {

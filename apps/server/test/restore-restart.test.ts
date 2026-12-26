@@ -24,7 +24,7 @@ before(async () => {
   const source = join(dir, "current.zip");
   await fixture(source);
   path = await editArchive(await readArchive(source), dir, (m, files) => {
-    m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
+    m.hum.migrations = m.hum.migrations.filter((n) => !/^0(179|200)_/.test(n));
     delete m.left_out.restore_completion;
     before0200(m, files);
   });

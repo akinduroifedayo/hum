@@ -50,6 +50,7 @@ import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
+import { ApprovalRulesPage } from "../approval-rules/ApprovalRulesPage.tsx";
 import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
 import { type AskLeaving, askLeave } from "../ask/ask-leave.ts";
 import {
@@ -386,6 +387,7 @@ export type ShellSites = Omit<
   | "onNotificationDefaults"
   | "onFullExport"
   | "onPurchasing"
+  | "onApprovalRules"
 > & {
   onSwitchSite: (siteId: string) => void;
   /** Reads the person's roles again. True once the server has confirmed them. */
@@ -1029,7 +1031,11 @@ export function Shell({
   const openPurchaseSettings = mayConfigurePurchase
     ? () => guard(() => setPage("purchase-approval-settings"))
     : undefined;
+  const mayApprovalRules = mayHere(session, "setUpApprovalRules");
   const settingsLinks = {
+    onApprovalRules: mayApprovalRules
+      ? () => guard(() => setPage("approval-rules"))
+      : undefined,
     onPurchasing: openPurchaseSettings,
     onSites: managesSites(session)
       ? () => guard(() => setPage("sites"))
@@ -1084,6 +1090,7 @@ export function Shell({
                       (page === "request-links" && !mayRequestLinks) ||
                       (page === "crews" && !mayCrews) ||
                       (page === "labour" && !mayLabour) ||
+                      (page === "approval-rules" && !mayApprovalRules) ||
                       (page === "purchase-approval-settings" &&
                         !mayConfigurePurchase)
                     ? managesSites(session)
@@ -1109,6 +1116,7 @@ export function Shell({
       settings === "priority" ||
       settings === "hold-reasons" ||
       settings === "close-out" ||
+      settings === "approval-rules" ||
       settings === "request-links" ||
       settings === "import" ||
       settings === "crews");
@@ -3031,7 +3039,7 @@ export function Shell({
         importTray={importTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -4052,6 +4060,21 @@ export function Shell({
               onDirty={dirtyFor.labour}
               onAccessChange={sites.onSitesChanged}
             />
+          ) : settings === "approval-rules" ? (
+            <ApprovalRulesPage
+              key={`approval-rules:${site.id}`}
+              site={site}
+              online={sites.online}
+              compact={layout === "compact"}
+              notify={notify}
+              tray={{
+                ...settingsLinks,
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+              }}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "purchase-approval-settings" ? (
             <PurchaseApprovalSettingsPage
               key={`purchase-approval-settings:${site.id}`}
@@ -4082,6 +4105,9 @@ export function Shell({
                 mayConfigurePurchase
                   ? () => setPage("purchase-approval-settings")
                   : undefined
+              }
+              onApprovalRules={
+                mayApprovalRules ? () => setPage("approval-rules") : undefined
               }
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onHoldReasons={

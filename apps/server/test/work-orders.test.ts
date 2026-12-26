@@ -931,3 +931,90 @@ test("the cost suggestion prices reserved stock and rounds the total once to cen
   const detail = await s.call("Planner", "GET", `/api/work-orders/${order.id}`);
   assert.equal(detail.body.work_order.estimated_cost, null);
 });
+
+test("offline estimated cost is audited once and a later clash keeps the amount seen (#1515)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { id } = (await s.create("Planner")).body.work_order;
+  const person = s.people.get("Planner") as string;
+  const phone = await s.h.device(
+    person,
+    "estimate",
+    undefined,
+    undefined,
+    () => true,
+  );
+  await phone.engine.syncUntilDrained();
+  const queue = (estimated_cost: number | null) =>
+    phone.store.update("work_order", id, { estimated_cost });
+  queue(438.27);
+  phone.restart();
+  const [entry] = phone.store.outbox();
+  assert.ok(entry?.change.made_offline);
+  const first = await phone.transport.push({ changes: [entry.change] });
+  assert.equal(first.receipts[0]?.outcome, "applied");
+  await phone.engine.syncUntilDrained();
+  assert.equal(
+    phone.store.record("work_order", id)?.data.estimated_cost,
+    438.27,
+  );
+  const audit = await s.h.pool.query(
+    "SELECT created_by FROM audit_entry WHERE table_name = 'work_order' AND record_id = $1 AND after_value->>'estimated_cost' = '438.27'",
+    [id],
+  );
+  assert.deepEqual(audit.rows, [{ created_by: person }]);
+  queue(0);
+  assert.equal(
+    (
+      await s.call("Planner", "PATCH", `/api/work-orders/${id}`, {
+        estimated_cost: 12.34,
+      })
+    ).status,
+    200,
+  );
+  await phone.engine.syncUntilDrained();
+  const clashes = await s.h.pool.query(
+    "SELECT field, base_value, server_value, client_value FROM sync_conflict WHERE route = 'conflict_inbox' AND record_id = $1",
+    [id],
+  );
+  assert.deepEqual(clashes.rows, [
+    {
+      field: "estimated_cost",
+      base_value: 438.27,
+      server_value: 12.34,
+      client_value: 0,
+    },
+  ]);
+
+  for (const estimated_cost of ["12", -1, 1.001]) {
+    const invalid = await phone.transport.push({
+      changes: [
+        {
+          ...entry.change,
+          change_id: randomUUID(),
+          fields: { estimated_cost },
+        },
+      ],
+    });
+    const receipt = invalid.receipts[0];
+    assert.ok(receipt?.outcome === "refused");
+    assert.equal(receipt.reason, "invalid");
+  }
+  const clear = queue(null);
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    tx.client.query(
+      "UPDATE site_member SET roles = ARRAY['Viewer'] WHERE person_id = $1 AND site_id = $2",
+      [person, s.site.id],
+    ),
+  );
+  await phone.engine.syncUntilDrained();
+  assert.equal(
+    phone.store.notApplied().find((r) => r.change.change_id === clear)?.reason,
+    "not_allowed",
+  );
+  assert.equal(
+    (await s.call("Viewer", "GET", `/api/work-orders/${id}`)).body.work_order
+      .estimated_cost,
+    12.34,
+  );
+});

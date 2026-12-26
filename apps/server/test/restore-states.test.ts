@@ -143,7 +143,7 @@ test("settlement only changes pending work and active credentials", async (t) =>
 test("every exported kind has a restore decision", () => {
   const settled = `agent agent_key agent_proposal audit_export closeout_draft hum_event login mail_delivery
  pm_interval_look report_export report_run report_schedule request restore_off site_ai_setting site_mail_setting sync_conflict time_sheet_export`;
-  const history = `agent_grant asset asset_downtime asset_event asset_part asset_type asset_type_part
+  const history = `agent_grant approval_rule asset asset_downtime asset_event asset_part asset_type asset_type_part
 audit_entry backlog_insight_dismissal backlog_view chart_insight_dismissal
 checklist_result checklist_signoff checklist_step checklist_template checkpoint_result
 closeout_ai_field comment comment_version document document_note document_part
@@ -166,7 +166,7 @@ report_snapshot_reader report_template report_view request_email request_suggest
 serial_spare_action serial_spare_repair_cycle sign_in_failure site site_closeout_setting
 site_crew site_guest site_hold_reasons site_labour_setting site_member
 site_notification_setting site_other_cost_setting site_priority_setting site_shift
-storeroom storeroom_bin sync_change time_category_multiplier vendor work_order
+storeroom storeroom_bin sync_change sync_era time_category_multiplier vendor work_order
 work_order_bin_count_assignment work_order_checkpoint work_order_closeout
 work_order_event work_order_hold work_order_other_cost work_order_part_pick
 work_order_part_reservation work_order_time work_order_time_cost work_sub_type`;
@@ -179,11 +179,34 @@ work_order_part_reservation work_order_time work_order_time_cost work_sub_type`;
 test("imports are history, record events stay quiet and the receiving install owns the baseline", async (t) => {
   const h = await restoreDatabase();
   t.after(() => h.close());
+  assert.deepEqual(
+    (
+      await h.owner.query(`SELECT count(*) AS triggers,count(DISTINCT tgrelid) AS tables
+    FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
+    WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
+    ).rows,
+    [{ triggers: "807", tables: "155" }],
+  );
+  for (const name of [
+    "hum_location_tree()",
+    "hum_asset_code()",
+    "hum_sync_era(bigint)",
+    "hum_request_rules()",
+    "hum_work_order_time_rules()",
+  ])
+    assert.ok(
+      (await h.owner.query("SELECT to_regprocedure($1) AS f", [name])).rows[0]
+        .f,
+      name,
+    );
   const stored = {
     import_batch:
       "id site_id number kind file_name headers columns identify digest version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
     import_batch_row:
       "id site_id batch_id position rows source_id name result reason parent location record_id cells sync_seq sync_txid created_at created_by",
+    approval_rule:
+      "id site_id position name enabled work_type cost_over location_id asset_id approver_person_id approver_role backup_person_id forbid_own_request version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
+    sync_era: "last_seq",
     sync_epoch: "only_row id base_seq",
   };
   for (const [name, fields] of Object.entries(stored)) {
@@ -203,10 +226,25 @@ test("imports are history, record events stay quiet and the receiving install ow
     await h.owner.query(`SELECT c.relname,t.tgname,t.tgenabled,t.tginitdeferred,p.proname
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc p ON p.oid=t.tgfoid
     WHERE c.relnamespace='public'::regnamespace AND NOT t.tgisinternal AND
-    (c.relname IN ('import_batch','import_batch_row','sync_epoch') OR t.tgname='hum_record_event') ORDER BY 1,2`);
+    (c.relname IN ('import_batch','import_batch_row','sync_epoch','sync_era','approval_rule') OR t.tgname='hum_record_event') ORDER BY 1,2`);
   assert.deepEqual(
     triggers.rows.map((r) => Object.values(r)),
     [
+      ...[
+        "hum_a_approval_rule_site",
+        "hum_record_audit",
+        "hum_record_no_delete",
+        "hum_record_no_truncate",
+        "hum_record_stamp",
+      ].map((name) => [
+        "approval_rule",
+        name,
+        "O",
+        false,
+        name === "hum_a_approval_rule_site"
+          ? "hum_approval_rule_site"
+          : name.replace("no_truncate", "no_delete"),
+      ]),
       ["audit_entry", "hum_record_event", "O", true, "hum_record_event"],
       ["import_batch", "hum_record_audit", "O", false, "hum_record_audit"],
       [
@@ -246,6 +284,21 @@ test("imports are history, record events stay quiet and the receiving install ow
         "hum_add_only_stamp",
       ],
       ["sync_epoch", "hum_sync_epoch_base", "A", false, "hum_sync_epoch_base"],
+      ["sync_epoch", "hum_sync_era_end", "A", false, "hum_sync_era_end"],
+      [
+        "sync_era",
+        "hum_add_only_no_change",
+        "O",
+        false,
+        "hum_add_only_no_change",
+      ],
+      [
+        "sync_era",
+        "hum_add_only_no_truncate",
+        "O",
+        false,
+        "hum_add_only_no_change",
+      ],
     ],
   );
   assert.equal(

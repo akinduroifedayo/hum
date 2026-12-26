@@ -131,9 +131,18 @@ export async function loadRestore({
       "SELECT set_config('hum.actor',$1,true),set_config('hum.actor_role','Admin',true),set_config('hum.actor_company_role','true',true)",
       [person],
     );
+    // The marker closes the exported era. A local xid can already occur in
+    // it, including on forward migration writes. Postgres never issues xid 0.
+    insist(
+      !(
+        await c.query(
+          "SELECT FROM audit_entry WHERE sync_txid='0'::xid8 AND sync_seq>coalesce((SELECT max(last_seq) FROM sync_era),0) LIMIT 1",
+        )
+      ).rowCount,
+    );
     await c.query(
-      `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,created_at,created_by)
-      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),clock_timestamp(),$5)`,
+      `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,sync_txid,created_at,created_by)
+      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),'0'::xid8,clock_timestamp(),$5)`,
       [organisation.id, restoreId, made_at, hum.version, person],
     );
     await c.query(

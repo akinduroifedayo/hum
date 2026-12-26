@@ -49,6 +49,18 @@ export async function seedQuiet(
     );
     const org = (await db.query("SELECT id FROM organisation")).rows[0].id;
     await db.query(
+      `WITH login AS (
+      INSERT INTO auth_session(organisation_id,person_id,device_id,client,token_hash)
+      VALUES ($1,$2,'synthetic','phone',repeat('1',64)) RETURNING id)
+      INSERT INTO push_device(organisation_id,person_id,auth_session_id,platform,token)
+      SELECT $1,$2,id,'ios','synthetic-device-token' FROM login`,
+      [org, admin],
+    );
+    await db.query(
+      "UPDATE login SET link_kind='reset',link_hash=repeat('f',64),link_expires_at=now()+interval '1 day' WHERE person_id=$1",
+      [admin],
+    );
+    await db.query(
       "UPDATE login SET password_hash=NULL,link_kind='invite',link_hash=$1,link_expires_at=now()+interval '1 day' WHERE person_id=$2",
       [hashToken(invitation), local],
     );
@@ -167,6 +179,9 @@ export async function assertQuiet(pool: Pool) {
     "SELECT FROM report_export WHERE state<>'cancelled'",
     "SELECT FROM hum_event_read",
     "SELECT FROM api_request",
+    "SELECT FROM push_device",
+    "SELECT FROM site_ai_setting WHERE secret IS NOT NULL OR secret_last4 IS NOT NULL",
+    "SELECT FROM site_mail_setting WHERE password_ciphertext IS NOT NULL",
   ])
     assert.equal((await pool.query(sql)).rowCount, 0, sql);
   assert.deepEqual(

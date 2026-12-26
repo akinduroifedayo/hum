@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 799 user triggers on 153 tables through migration 0200. It uses the names from PostgreSQL, grouped by table. The five exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look` and `restore_off`.
+This list covers all 807 user triggers on 155 public tables through migration 0200. It uses the names from PostgreSQL, grouped by table. The five exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look` and `restore_off`.
 
 ## Safety boundary
 
@@ -20,6 +20,10 @@ There are no new triggers. The private `restore_staging.upload` and `upload_part
 
 The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `read` check space, coordinate first run and serve parts. Only the owner calls `finish` in the restore transaction or `release` outside it. The sweep leaves a claim alone. After success other browsers can have expired status rows for a day, with no parts.
 
+## Updated functions
+
+0176 changes only how `hum_location_tree` and `hum_asset_code` find the next code. Keep the original codes and rebuild both lookup indexes. 0185 makes `hum_record_event`, `hum_work_order_time_rules` and `hum_request_rules` distinguish a new write from a restored one with the same transaction ID. Do not emit events, replay timer decisions or approve requests again. After handoff `hum_sync_era(seq)` groups rows by the greatest boundary strictly below their sequence.
+
 ## After a restore (0200)
 
 There are no new triggers. The loader fills `restore_off` as the owner. The app can read it and settle an open row, and row security stops anything else. `hum_close_restored_list` runs with a fixed search path and only sets `closed_at` on the receipt it is given the ID of.
@@ -32,6 +36,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `agent_grant` | Record, `hum_a_agent_grant_rules` | One organisation and the agent and site foreign keys bind scope. The original grantor is historical. Keys are revoked and writes disabled. |
 | `agent_key` | Record, `hum_a_agent_key_rules` | The agent and organisation must match. Old revocations must survive, so the start-active rule cannot run. All keys are unusable. |
 | `agent_proposal` | Record, `hum_a_agent_proposal_rules` | Key, agent and work-order site must agree. Past choices need no new author or initial state. Pending choices reopen for human review. |
+| `approval_rule` | Record, `hum_a_approval_rule_site` | Keep the rule, its position and `site.approval_rules_on`. Recheck location and asset site and the single organisation for all people. The fixed-site update guard has no previous row to compare. |
 | `asset` | Record, `hum_a_asset_rules`, `hum_asset_nameplate_ai`, `hum_asset_tree_check`, `hum_b_asset_main_photo`, `hum_b_asset_place`, `hum_c_asset_code`, `hum_c_asset_criticality` | Check site, location, parent and acyclicity. Keep codes, nameplate results, photos and scores. An asset may since have retired or its fields changed. No new scoring or AI call runs. |
 | `asset_downtime` | Record, `hum_a_asset_downtime_rules` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
 | `asset_event` | Append, `hum_a_asset_event_site` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
@@ -165,7 +170,8 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `storeroom_bin` | Record, `hum_a_storeroom_bin_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `sync_change` | Append, `hum_sync_change_audit` | Keep original change IDs, results and audit together. Do not apply the change a second time. |
 | `sync_conflict` | Record | Only the common rules apply. |
-| `sync_epoch` | `hum_sync_epoch_base` | This install owns the identity and 0178’s `base_seq`. Neither comes from the ZIP. The trigger stays enabled ALWAYS. Its function records the last sequence issued on the final identity change and refuses concurrent writers. A repeated ID preserves the baseline. |
+| `sync_era` | `hum_add_only_no_change`, `hum_add_only_no_truncate` | Replay positive, unique boundaries unchanged. No update or truncate is needed. Both sequence resets include the highest boundary. |
+| `sync_epoch` | `hum_sync_epoch_base`, `hum_sync_era_end` | This install owns the identity and 0178’s `base_seq`. Neither comes from the ZIP. Both triggers stay enabled ALWAYS. The first records the last sequence issued on the final identity change and refuses concurrent writers. The second appends the boundary. A repeated ID preserves the baseline. |
 | `time_category_multiplier` | Append | Only the common rules apply. |
 | `time_sheet_export` | Record | Only the common rules apply. |
 | `vendor` | Record, `hum_a_vendor_rules` | Codes, scope and vendor links are historical and may predate deactivation. No live sourcing or code assignment occurs. |
