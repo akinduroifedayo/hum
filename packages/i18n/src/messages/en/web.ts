@@ -9844,6 +9844,49 @@ export const web = {
     one: "{n} new asset comes in.",
     other: "{n} new assets come in.",
   },
+  "web.import.reason.left_out_value":
+    "You chose to leave out records with “{value}”.",
+  "web.import.reason.unplaced": "No match for “{value}”.",
+  "web.import.matches": "Saved matches",
+  "web.import.whichSet": "Which saved matches should Hum use?",
+  "web.import.matchesFailed": "Saved matches didn’t load",
+  "web.import.matchesRetry": "Try again to check which matches fit this file.",
+  "web.import.valueCount": { one: "{n} value", other: "{n} values" },
+  "web.import.confirmValues.location": {
+    one: "Confirm for {n} location",
+    other: "Confirm for {n} locations",
+  },
+  "web.import.confirmValues.asset": {
+    one: "Confirm for {n} asset",
+    other: "Confirm for {n} assets",
+  },
+  "web.import.dateHint.day": {
+    one: "{n} other date here can only be day first, such as {value}.",
+    other: "{n} other dates here can only be day first, such as {value}.",
+  },
+  "web.import.dateHint.month": {
+    one: "{n} other date here can only be month first, such as {value}.",
+    other: "{n} other dates here can only be month first, such as {value}.",
+  },
+  "web.import.uses": "Uses “{name}”",
+  "web.import.noMatches": "None",
+  "web.import.renameSet": "Rename",
+  "web.import.deleteSet": "Delete",
+  "web.import.deleteNote":
+    "Delete these matches? Nothing already imported changes.",
+  "web.import.saveSet": "Save these matches for next time",
+  "web.import.setName": "Name for these matches",
+  "web.import.newSet": "Save as a new set",
+  "web.import.updateSet": "Update “{name}”",
+  "web.import.nameTaken":
+    "That name is used. Choose another, or update the saved set.",
+  "web.import.values": "Match values",
+  "web.import.dates": "How should Hum read these dates?",
+  "web.import.readDate": "{value} is {date}",
+  "web.import.noMatch": "No match",
+  "web.import.target": "In Hum",
+  "web.import.keepValue": "Keep this value",
+  "web.import.replaceValue": "Use another value",
   "web.import.leftOut": "Columns left out",
   "web.import.leftOutBody": "These columns don’t come in: {columns}.",
   "web.import.sameRows": {
@@ -9973,6 +10016,8 @@ export const web = {
   "web.import.reason.unknownLocation":
     "Location “{value}” isn’t in Hum. Import locations first.",
   "web.import.reason.ambiguous": "{field} “{value}” could be {matches}.",
+  "web.import.reason.parentLeftOut":
+    "It goes under “{name}”, which you left out.",
   "web.import.reason.parent_error":
     "It goes under {parent}, which has an error.",
   "web.import.reason.parent_loop":

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import {
+  type ColumnRule,
+  type ImportMapping,
   type ImportOutcome,
   type ImportPreview,
   type ImportReason,
@@ -18,6 +20,7 @@ import {
   importReason,
   importReasonParts,
 } from "../src/import-copy.ts";
+import * as model from "../src/import-model.ts";
 import {
   cellText,
   choiceOf,
@@ -31,7 +34,9 @@ import {
   leaveOutRest,
   leftOutColumns,
   mappingOf,
+  matchingLayouts,
   moveCell,
+  reuseMapping,
   revealShift,
   sheetLines,
   startMatching,
@@ -291,6 +296,21 @@ describe("the error rows to download", () => {
     );
   });
 
+  it("distinguishes a parent the Admin left out from one with an error", () => {
+    assert.equal(
+      importReason(
+        {
+          code: "parent_error",
+          parent: { by: "source", value: "L81" },
+          value: "L81",
+          left_out: "Pine Yard",
+        },
+        "asset",
+      ),
+      "It goes under “Pine Yard”, which you left out.",
+    );
+  });
+
   it("sets apart the value a reason quotes, and only that", () => {
     assert.deepEqual(importReasonParts(unclear([a1, row]), "asset"), {
       before: "Parent asset “",
@@ -396,6 +416,7 @@ describe("below 768", () => {
       {
         siteId: "site",
         siteName: "Plant",
+        sets: [],
         open: {
           issues: [],
           items: [
@@ -757,4 +778,323 @@ describe("narrow whole import", () => {
         elements(page.tree()).some((e) => e.props.children === "Plant · row 4"),
       );
     });
+});
+
+it("reuses only the ordered layout, including blanks, and clears decisions on a reassigned column", () => {
+  const mapping = {
+    kind: "location" as const,
+    columns: [null, "name" as const, null, null, "parent" as const],
+    identify: 0,
+    rules: [{ column: 4, matches: [{ from: "Hall", to: "North" }] }],
+  };
+  const set = {
+    name: "Areas",
+    headers: FILE.headers,
+    mappings: [mapping],
+    id: "1",
+    updated_at: "",
+  };
+  assert.deepEqual(
+    matchingLayouts(
+      [
+        set,
+        { ...set, headers: ["ID", "Name", "", "Name", "Parent"] },
+        { ...set, headers: ["ID"] },
+      ],
+      FILE,
+    ),
+    [set],
+  );
+  const matching = reuseMapping(mapping);
+  assert.deepEqual(mappingOf(matching), mapping);
+  assert.deepEqual(chooseColumn(matching, 4, "left_out").rules, []);
+  assert.equal(choiceOf(matching, 0), "source_id");
+  const lines = sheetLines(
+    FILE,
+    [
+      outcome([3, 4], "left_out", {
+        reason: { code: "left_out", value: "Hall" },
+      }),
+    ],
+    "left_out",
+  );
+  assert.deepEqual(
+    lines.map((line) => line.first),
+    [true, false],
+  );
+});
+
+it("the sheet shows the same calendar day as the preview", () => {
+  const table = tableOf("Name,Date\nBelt,03/04/2026");
+  const matching = reuseMapping({
+    kind: "asset",
+    columns: ["name", "installed_on"],
+    identify: null,
+    rules: [{ column: 1, order: "day" }],
+  });
+  const [line] = sheetLines(table, [outcome([2], "new")], "all");
+  assert.ok(line);
+  assert.deepEqual(cellText(line, matching, 1), {
+    file: "03/04/2026",
+    hum: "2026-04-03",
+  });
+});
+
+it("marks a new value in a reused column and an unreadable date without marking a blank", () => {
+  const matching = reuseMapping({
+    kind: "asset",
+    columns: ["name", "make", "installed_on"],
+    identify: null,
+    rules: [{ column: 1, matches: [{ from: "Former", to: "Current" }] }],
+  });
+  const [line, blank] = sheetLines(
+    tableOf("Name,Make,Date\nFan,Other,31/04/2026\nBelt,,"),
+    null,
+    "all",
+  );
+  assert.ok(line && blank);
+  assert.ok(cellText(line, matching, 1).noMatch);
+  assert.ok(cellText(line, matching, 2).noMatch);
+  assert.ok(!cellText(blank, matching, 1).noMatch);
+  assert.ok(!cellText(blank, matching, 2).noMatch);
+});
+
+describe("saved layout review", () => {
+  const table = tableOf(
+    "ID,Name,Parent\n1,Fan,Yard\n2,Belt,Hall\n2,Belt,Hall\n3,Pump, West \n4,Door,\n5,Beam,Out",
+  );
+  const mapping: ImportMapping = {
+    kind: "location",
+    columns: [null, "name", "parent"],
+    identify: 0,
+    rules: [
+      {
+        column: 2,
+        matches: [
+          { from: "Yard", to: "Yard" },
+          { from: "Out", to: null },
+        ],
+      },
+    ],
+  };
+  const set = {
+    id: "1",
+    name: "Rooms",
+    updated_at: "",
+    headers: table.headers,
+    mappings: [mapping],
+  };
+  const item = (rows: ImportTable, name = "rooms.csv") => ({
+    source: {
+      name,
+      sheet: null,
+      rows: [{ row: 1, cells: [...rows.headers] }, ...rows.rows],
+    },
+    upload: { file_name: name, file: "" },
+  });
+  const openSaved = (narrow = false) =>
+    mount(OpenImport as Drawn["type"], {
+      siteId: "site",
+      siteName: "Plant",
+      sets: [set],
+      open: { items: [item(table)], issues: [] },
+      online: false,
+      narrow,
+      heading: { current: null },
+    });
+  it("separates the column name from the count on a narrow screen", (t) => {
+    t.after(unmountAll);
+    const page = openSaved(true);
+    const head = elements(page.tree()).find(
+      ({ props }) => props["data-column"] === 2,
+    );
+    const label = one(head, "button")
+      .props.children.map((part: Drawn | string) =>
+        typeof part === "string" ? part : part.props.children,
+      )
+      .join("");
+    assert.equal(label, "Parent 2 values");
+  });
+
+  it("reapplies the fitting set when the column names row is chosen again", (t) => {
+    t.after(unmountAll);
+    const page = openSaved();
+    button(page.tree(), "Change").props.onClick();
+    one(page.tree(), "HeaderQuestion").props.onChoose(1);
+    const saved = elements(page.tree()).find(
+      ({ props }) => props["aria-label"] === "Saved matches",
+    );
+    assert.equal(saved?.props.value, set.id);
+  });
+  it("applies one fitting set and asks before choosing among several", () => {
+    const other = { ...set, id: "2", name: "Places" };
+    const one = model.draftOf(item(table), 1, [
+      set,
+      { ...other, headers: ["Name"] },
+    ]);
+    assert.equal(one.saved, set);
+    assert.deepEqual(one.matches.map(mappingOf), [mapping]);
+    const several = model.draftOf(item(table), 1, [set, other]);
+    assert.equal(several.saved, undefined);
+    assert.deepEqual(several.matches, []);
+    assert.equal(model.draftOf(item(table), 1).saved, null);
+    const none = model.applySet(one, null);
+    assert.equal(none.saved, null);
+    assert.deepEqual(none.matches, []);
+  });
+  it("offers to save only what changed, one name for files of one layout", () => {
+    const ready = (rows: string, name: string, saved = [set]) => {
+      const draft = model.draftOf(item(tableOf(rows), name), 1, saved);
+      return draft;
+    };
+    const same = ready("ID,Name,Parent\n1,Fan,Yard", "same.csv");
+    assert.deepEqual(model.saveOffers([same]), []);
+    const matched = (name: string, from: string, to: string) => {
+      const draft = ready(`ID,Name,Parent\n1,Fan,${from}`, name, []);
+      return {
+        ...draft,
+        matches: [
+          reuseMapping({
+            ...mapping,
+            rules: [{ column: 2, matches: [{ from, to }] }],
+          }),
+        ],
+      };
+    };
+    assert.deepEqual(
+      model.saveOffers([
+        same,
+        matched("a.csv", "East", "Yard"),
+        matched("b.csv", "West", "Yard"),
+        matched("c.csv", "East", "Hall"),
+      ]),
+      [
+        { sources: ["a.csv", "b.csv"], saved: null },
+        { sources: ["c.csv"], saved: null },
+      ],
+    );
+    const update = (name: string, to: string) => ({
+      ...matched(name, "East", to),
+      saved: set,
+    });
+    assert.deepEqual(
+      model
+        .saveOffers([update("a.csv", "Yard"), update("b.csv", "Hall")])
+        .map((offer) => offer.saved?.id),
+      ["1", undefined],
+    );
+  });
+  it("reuses a kind column, asks only about its new values and keeps what this file lacks", () => {
+    const columns = (field: "name" | null) => [null, field, null];
+    const mixed = {
+      ...set,
+      headers: ["What", "Name", "Note"],
+      mappings: [
+        { kind: "location", columns: columns("name"), identify: 1 },
+        { kind: "asset", columns: columns("name"), identify: 1 },
+      ] as ImportMapping[],
+      split: {
+        column: 0,
+        choices: [
+          { value: "Room", kind: "location" },
+          { value: "Machine", kind: "asset" },
+          { value: "Meter", kind: "left_out" },
+        ],
+      } as const,
+    };
+    const open = (rows: string) =>
+      model.draftOf(item(tableOf(`What,Name,Note\n${rows}`)), 1, [mixed]);
+    const rooms = open("Room,Hall,\nMeter,Dial,");
+    assert.deepEqual(
+      rooms.matches.map((m) => m.kind),
+      ["location"],
+    );
+    assert.deepEqual(model.sourceQuestions(rooms), []);
+    assert.deepEqual(
+      model
+        .requestOf([rooms])
+        ?.files[0]?.sources[0]?.split?.choices.map((c) => c.value),
+      ["Room", "Meter"],
+    );
+    assert.deepEqual(model.saveOffers([rooms]), []);
+    const fresh = open("Room,Hall,\nPump,P-1,");
+    assert.equal(model.requestOf([fresh]), null);
+    assert.deepEqual(model.sourceQuestions(fresh), [
+      { kind: "location", target: 0 },
+    ]);
+    assert.equal(fresh.split?.choices.length, 3);
+  });
+  it("asks about each kind's own values and counts every one", () => {
+    const draft = model.draftOf(item(table), 1, [set]);
+    const questions = model.sourceQuestions(draft);
+    assert.deepEqual(questions, [{ kind: "location", target: 2, values: 2 }]);
+    assert.equal(model.questionCount(questions), 2);
+  });
+  it("counts only distinct new values in a reused column and one missing date order", () => {
+    const matching = reuseMapping(mapping);
+    const pending = model.valueDecisions(matching, table);
+    assert.deepEqual([...pending], [[2, 2]]);
+    const asset = reuseMapping({
+      kind: "asset",
+      columns: [null, "name", "installed_on"],
+      identify: 0,
+    });
+    const dates = tableOf("ID,Name,Date\n1,Belt,01/02/2026\n2,Fan,02/03/2026");
+    assert.deepEqual([...model.valueDecisions(asset, dates)], [[2, 1]]);
+    assert.equal(
+      model.valueDecisions(
+        { ...asset, rules: [{ column: 2, order: "month" }] },
+        dates,
+      ).size,
+      0,
+    );
+  });
+  it("compares the mapping by content, including identifiers, exclusions and date order", () => {
+    const rules: ColumnRule[] = [
+      {
+        column: 2,
+        matches: [
+          { from: "Out", to: null },
+          { from: "Yard", to: "Yard" },
+        ],
+      },
+    ];
+    assert.ok(model.sameMapping(mapping, { ...mapping, rules }));
+    assert.ok(!model.sameMapping(mapping, { ...mapping, identify: null }));
+    assert.ok(
+      !model.sameMapping(mapping, {
+        ...mapping,
+        rules: [
+          {
+            column: 2,
+            matches: [
+              { from: "Out", to: "Hall" },
+              { from: "Yard", to: "Yard" },
+            ],
+          },
+        ],
+      }),
+    );
+    const dates: ImportMapping = {
+      kind: "asset",
+      columns: ["name", "installed_on"],
+      identify: null,
+      rules: [{ column: 1, order: "day" }],
+    };
+    assert.ok(
+      !model.sameMapping(dates, {
+        ...dates,
+        rules: [{ column: 1, order: "month" }],
+      }),
+    );
+  });
+  it("names the records covered by this question, ignoring blank cells and repeated ids", () => {
+    assert.equal(model.coveredRecords(table, 2, 0), 4);
+    assert.equal(model.coveredRecords(table, 2, null), 5);
+    assert.equal(
+      importCopy.confirmValues("location", 4),
+      "Confirm for 4 locations",
+    );
+    assert.equal(importCopy.confirmValues("asset", 1), "Confirm for 1 asset");
+  });
 });

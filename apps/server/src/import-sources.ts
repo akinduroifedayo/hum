@@ -131,7 +131,7 @@ export async function readRequest(
   if (!object(body)) return bad;
   const legacy = !("files" in body);
   const keys = legacy ? ["file", "file_name", "mapping"] : ["files"];
-  if (run) keys.push("id", "digest");
+  if (run) keys.push("id", "digest", ...(legacy ? [] : ["save"]));
   if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
   const uploads = legacy ? [body] : body.files;
   if (!Array.isArray(uploads) || !uploads.length) return bad;
@@ -210,7 +210,9 @@ export async function readRequest(
       const kinds = new Set();
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);
-        if (!mapping || kinds.has(mapping.kind)) return bad;
+        // The one-file request came before confirmed values.
+        if (!mapping || (legacy && mapping.rules) || kinds.has(mapping.kind))
+          return bad;
         kinds.add(mapping.kind);
         const selected = groups ? groups.get(mapping.kind) : table.rows;
         if (

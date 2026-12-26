@@ -29,6 +29,13 @@ import {
 } from "./access.ts";
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
+  editMatches,
+  MatchesTaken,
+  readSaves,
+  savedMatches,
+  saveMatches,
+} from "./import-matches.ts";
+import {
   type ImportPlan,
   type ManualLocation,
   originKey,
@@ -55,6 +62,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ImportsService {
   read: typeof readSources;
+  matches(site: string): ReturnType<typeof savedMatches>;
+  editMatches(
+    actor: string,
+    site: string,
+    body: unknown,
+  ): ReturnType<typeof editMatches>;
   /** What importing the file would do. Saves nothing. */
   preview(siteId: string, body: unknown): Promise<ImportPreview | ImportError>;
   /** Imports the file exactly as the preview its digest names, or saves nothing. */
@@ -545,6 +558,8 @@ async function importingAt(
 export function createImportsService({ pool }: { pool: Pool }): ImportsService {
   return {
     read: readSources,
+    matches: (site) => savedMatches(pool, site),
+    editMatches: (actor, site, body) => editMatches(pool, actor, site, body),
     async preview(siteId, body) {
       const file = await readRequest(body);
       if ("error" in file) return file;
@@ -555,13 +570,15 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
     async run(personId, siteId, body) {
       const file = await readRequest(body, true);
       if ("error" in file) return file;
-      const { id, digest } = body as Record<string, unknown>;
+      const { id, digest, save } = body as Record<string, unknown>;
       if (
         typeof id !== "string" ||
         !UUID.test(id) ||
         typeof digest !== "string"
       )
         return { error: "bad_request" };
+      const saves = readSaves(save, file.sources ?? []);
+      if (!saves) return { error: "bad_request" };
       const batchId = id.toLowerCase();
       try {
         return await withActor(pool, personId, async (tx) => {
@@ -591,12 +608,20 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return { error: "preview_changed", preview: planned.preview };
           if (planned.plan.records.length === 0)
             return { error: "nothing_new" };
+          if (saves.length > 0) {
+            const role = actingRole(held, "importRecords");
+            if (!role) return { error: "role_refused" };
+            await setAuditContext(tx, { role });
+            await saveMatches(tx, site.organisation_id, saves);
+          }
           await writeImport(tx, held, site, batchId, file, planned);
           const report = await readReport(tx.client, siteId, batchId);
           if (!report) throw new Error(`import ${batchId} is gone`);
           return report;
         });
       } catch (err) {
+        if (err instanceof MatchesTaken)
+          return { error: "matches_taken", name: err.message };
         if (
           !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
         )

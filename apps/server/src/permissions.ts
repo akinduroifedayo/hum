@@ -259,6 +259,8 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance-views": read,
   "PUT /api/sites/:siteId/pm-compliance-views/:id": read,
   "DELETE /api/sites/:siteId/pm-compliance-views/:id": read,
+  "GET /api/sites/:siteId/import-matches": imports,
+  "POST /api/sites/:siteId/import-matches": imports,
   "GET /api/sites/:siteId/imports": imports,
   "GET /api/sites/:siteId/imports/:id": imports,
   "GET /api/sites/:siteId/imports/:id/undo": imports,

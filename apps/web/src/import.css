@@ -829,3 +829,27 @@
   font-weight: 400;
   color: var(--text-secondary);
 }
+.import-value-target .hum-input {
+  width: 100%;
+  margin-block-start: var(--space-unit);
+}
+.import-save,
+.import-save label {
+  display: grid;
+  gap: var(--space-sm);
+}
+.import-columns .import-value-button {
+  justify-self: start;
+  text-align: start;
+}
+.import-grid .import-value-button {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+}
+
+/* The Select portal can still cover the next answer while it closes. */
+body:has(.import-question) [data-trigger="Select"][data-exiting] {
+  pointer-events: none;
+}

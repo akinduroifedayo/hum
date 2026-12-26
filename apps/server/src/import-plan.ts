@@ -10,11 +10,13 @@ import {
   type ImportReason,
   type ImportRef,
   type ImportTable,
+  importDate,
   importDependencies,
   importFields,
   importKinds,
   locationNameProblem,
   MAX_NAMEPLATE_LENGTH,
+  mapCell,
   type Nameplate,
   nameplateFields,
   nameplateProblem,
@@ -70,7 +72,6 @@ interface FileRecord {
   mapping: ImportMapping;
   origins: ImportOrigin[];
   mixedLocation?: string;
-  leftOut?: boolean;
   rows: number[];
   source_id: string | null;
   values: Values;
@@ -85,6 +86,44 @@ type Target = { id: string } | { index: number };
 const isAsset = (record: SiteRecord): record is SiteAsset =>
   "location_id" in record;
 
+/** Each column's confirmed values, or the order its dates are read in. */
+const rulesOf = (mapping: ImportMapping) =>
+  new Map(
+    mapping.rules?.map((rule) => [
+      rule.column,
+      "matches" in rule
+        ? new Map(rule.matches.map(({ from, to }) => [from, to]))
+        : rule.order,
+    ]),
+  );
+
+/** One row's values as confirmed, and what stops them. Leaving the record out wins. */
+function valuesOf(
+  mapping: ImportMapping,
+  rules: ReturnType<typeof rulesOf>,
+  cell: (index: number) => string,
+): { values: Values; problem: ImportReason | null } {
+  const values: Values = {};
+  let problem: ImportReason | null = null;
+  for (const [index, field] of mapping.columns.entries()) {
+    const raw = cell(index);
+    if (!field || !raw) continue;
+    const rule = rules.get(index);
+    values[field] = raw;
+    if (field === "installed_on") {
+      const { iso } = importDate(raw, rule instanceof Map ? null : rule);
+      if (iso) values[field] = iso;
+      else problem ??= { code: "bad_date", value: raw };
+    } else if (rule instanceof Map) {
+      const mapped = mapCell(raw, { multiple: false }, rule);
+      if (mapped.leftOut) problem = { code: "left_out", value: raw };
+      else if (mapped.error) problem ??= { code: "unplaced", value: raw };
+      else values[field] = mapped.values?.[0] ?? raw;
+    }
+  }
+  return { values, problem };
+}
+
 /** The file's records as mapped: identical rows of one old number are one record, others stay apart. */
 function recordsOf(
   sources: PlanSource[],
@@ -94,12 +133,10 @@ function recordsOf(
   const identified = new Map<string, { record: FileRecord; key: string }>();
   for (const { name, table, mapping } of sources) {
     const links = mixed.get(name);
+    const rules = rulesOf(mapping);
     for (const { row, cells } of table.rows) {
       const cell = (index: number) => (cells[index] ?? "").trim();
-      const values: Values = {};
-      mapping.columns.forEach((field, index) => {
-        if (field && cell(index) !== "") values[field] = cell(index);
-      });
+      const { values, problem } = valuesOf(mapping, rules, cell);
       const source_id =
         mapping.identify === null ? null : cell(mapping.identify) || null;
       if (links && !source_id && !Object.keys(values).length) continue;
@@ -108,11 +145,12 @@ function recordsOf(
       const extra = cells
         .slice(table.headers.length)
         .some((c) => c.trim() !== "");
-      const own = ownProblem(mapping, source_id, values, extra);
+      const own = problem ?? ownProblem(mapping, source_id, values, extra);
       const key = JSON.stringify([
         importFields[mapping.kind].map((f) => values[f]),
         extra,
         mixedLocation,
+        problem,
       ]);
       const identity =
         source_id !== null
@@ -254,7 +292,7 @@ export function planImportSet(
         const origin = record.origins[0];
         const choice = origin && placements.get(originKey(origin));
         if (!choice) continue;
-        if (choice === "left_out") record.leftOut = true;
+        if (choice === "left_out") record.own = { code: "left_out" };
         else if ("error" in choice) record.own = choice.error;
         else record.mixedLocation = choice.id;
       }
@@ -434,9 +472,17 @@ function planKind(
       if (inLoop) reason = { code: "parent_loop", value };
       else if (
         above?.outcome.result === "error" ||
-        above?.outcome.result === "left_out"
+        // One already in Hum still holds what goes under it.
+        (above?.outcome.result === "left_out" && !("id" in parent))
       )
-        reason = { code: "parent_error", value, parent: refOf(parent) };
+        reason = {
+          code: "parent_error",
+          value,
+          parent: refOf(parent),
+          ...(above.outcome.result === "left_out" && {
+            left_out: above.outcome.name,
+          }),
+        };
       else if ("id" in parent) {
         const inHum = here.get(parent.id);
         names.parent = inHum?.name ?? null;
@@ -456,15 +502,19 @@ function planKind(
         : place("location", places);
       location = placed && "id" in placed ? placed.id : parentLocation;
       const at = location ? locationOutcomes.get(location) : undefined;
+      const placeOutcome = at === undefined ? undefined : prior.outcomes[at];
       if (
         location &&
-        at !== undefined &&
-        prior.outcomes[at]?.result === "error"
+        (placeOutcome?.result === "error" ||
+          (placeOutcome?.result === "left_out" && location.startsWith("@")))
       )
         reason ??= {
           code: "parent_error",
           value: values.location ?? "",
           parent: refOf({ id: location }),
+          ...(placeOutcome.result === "left_out" && {
+            left_out: placeOutcome.name,
+          }),
         };
       if (!existing) {
         if (!location) reason ??= { code: "location_missing" };
@@ -486,18 +536,18 @@ function planKind(
           })
         : [];
     if (differences.length > 0) reason = { code: "differs", differences };
-    if (file.leftOut) reason = { code: "left_out" };
-    const result = file.leftOut
-      ? "left_out"
-      : existing
-        ? !reason
-          ? "no_change"
-          : reason.code === "differs"
-            ? "skipped"
-            : "error"
-        : reason
-          ? "error"
-          : "new";
+    const result =
+      reason?.code === "left_out"
+        ? "left_out"
+        : existing
+          ? !reason
+            ? "no_change"
+            : reason.code === "differs"
+              ? "skipped"
+              : "error"
+          : reason
+            ? "error"
+            : "new";
     const record: PlannedRecord | null =
       result === "new"
         ? {
