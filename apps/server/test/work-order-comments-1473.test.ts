@@ -2739,6 +2739,129 @@ describe("comments on work orders from a key (#1473)", () => {
       );
     });
 
+    it("says it alike for a reading and a comment: entry, CSV and Last activity", async () => {
+      const bot = "Both Bot";
+      await addProgram(bot, ["Technician"]);
+      const place = "Both kinds of write";
+      const job = await makeOrder(place);
+      const asset = await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "asset", {
+          site_id: north,
+          location_id: bay,
+          name: place,
+        }),
+      );
+      const made = await call(
+        ada,
+        "POST",
+        `/api/sites/${north}/assets/${asset.id}/meters`,
+        { name: "Run hours", kind: "hours", unit: "hr", flag_multiple: 2 },
+      );
+      const { id: meter } = objectOf(objectOf(made.body).meter);
+      let value = 100;
+      const writes = {
+        meter_reading: () =>
+          call(
+            as(bot),
+            "POST",
+            `/api/sites/${north}/meters/${meter}/readings`,
+            {
+              value: ++value,
+              recorded_at: new Date(clock).toISOString(),
+              ...why,
+            },
+          ),
+        comment: () => send(bot, job.id, `Both bot says ${++value}`),
+      };
+      const EDITED = {
+        meter_reading: { edits: { value: 150 } },
+        comment: { edits: { comment: "Both bot says 150" } },
+      };
+      const WAYS = ["confirmed", "edited", "granted"] as const;
+      const expected = {
+        confirmed: ["Confirmed by: Tess Sample"],
+        edited: ["Edited and confirmed by: Tess Sample"],
+        granted: [] as string[],
+      };
+      for (const [kind, action, label] of [
+        ["meter_reading", "recordMeterReading", "Record meter readings"],
+        ["comment", GRANT, LABEL],
+      ] as const) {
+        expected.granted = [`Under grant: ${label}`];
+        for (const way of WAYS) {
+          const seen = async () =>
+            parseAgentDetail(
+              (
+                await call(
+                  { ...ada, ...NEW_CLIENT },
+                  "GET",
+                  `/api/agents/${programs.get(bot)}`,
+                )
+              ).body,
+            ).activity;
+          await grant(bot, action, way === "granted");
+          const res = await writes[kind]();
+          if (way === "granted") written(res);
+          else {
+            const id = proposed(res);
+            const sure = await confirm(
+              id,
+              way === "edited" ? EDITED[kind] : {},
+            );
+            assert.equal(sure.status, 200, JSON.stringify(sure.body));
+            assert.equal(await pastUndo(), 1);
+          }
+          const what = `${kind} ${way}`;
+          const words = kind === "comment" ? "Comments" : "Readings";
+          const { entries } = await trail(
+            `record=${kind === "comment" ? job.id : asset.id}&${kind === "comment" ? "kind" : "activity"}=${words}`,
+          );
+          const entry = entries.find((e) => e.actorName === bot);
+          assert.ok(entry, what);
+          const grantLine = auditUnderGrant(entry);
+          const by = auditDisplayFields(entry)
+            .filter((f) => /onfirmed by$/.test(f.name))
+            .map((f) => `${f.name}: ${f.after}`);
+          assert.deepEqual(
+            [...(grantLine ? [grantLine] : []), ...by],
+            expected[way],
+            what,
+          );
+          const newest = csvRows(await exportNow(place)).filter(
+            (r) => r[9] === bot,
+          );
+          const time = newest[0]?.[1];
+          const said = newest
+            .filter((r) => r[1] === time)
+            .flatMap(
+              (r) =>
+                r
+                  .join("|")
+                  .match(
+                    /(Under grant|(Edited and c|C)onfirmed by)\|\|[^|]*/g,
+                  ) ?? [],
+            )
+            .map((line) => line.replace("||", ": "));
+          assert.deepEqual(said, expected[way], `${what} in the CSV`);
+          const last = (await seen())?.recent[0];
+          assert.deepEqual(
+            [last?.kind, last?.outcome],
+            way === "granted"
+              ? ["wrote", null]
+              : [
+                  "proposed",
+                  {
+                    state: way === "edited" ? "edited" : "confirmed",
+                    by_name: "Tess Sample",
+                  },
+                ],
+            `${what} in Last activity`,
+          );
+          await grant(bot, action, false);
+        }
+      }
+    });
+
     it("names the grant in the CSV for every other direct write too", async () => {
       const title = "Granted plan";
       await addProgram("Estimate Bot", ["Planner"]);
