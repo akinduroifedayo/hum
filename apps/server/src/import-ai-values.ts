@@ -5,30 +5,13 @@ import {
   importDate,
   importTokens,
 } from "@hum/session";
-import {
-  type ImportQuestionDraft,
-  type ImportScopeColumn,
-  openScope,
+import { closedValue, MASK } from "./import-ai-outputs.ts";
+import type {
+  ImportQuestionDraft,
+  ImportScopeColumn,
 } from "./import-ai-proposals.ts";
 
 const SEPARATORS = [";", ",", "/", "\n"] as const;
-
-/** A choice value as the AI would get it, or null when it lost a word. */
-function sentValue(heading: string, value: string): string | null {
-  const scope = openScope([
-    {
-      sources: [
-        {
-          headers: [heading],
-          header_row: 1,
-          rows: [{ row: 2, cells: [value] }],
-        },
-      ],
-    },
-  ]);
-  const text = scope?.sent.get("f1s1c1")?.values?.[0];
-  return text && !text.includes("[masked]") ? text : null;
-}
 
 /**
  * One question for each distinct value of a column, in the file's own case and
@@ -36,7 +19,7 @@ function sentValue(heading: string, value: string): string | null {
  * gives none until its separator is known.
  */
 export function valueQuestions(
-  { id, sent, heading, cells }: ImportScopeColumn,
+  { id, sent, cells }: ImportScopeColumn,
   field: string,
   optionsFor: (value: string) => readonly string[],
   as: CellField = { multiple: false },
@@ -50,8 +33,8 @@ export function valueQuestions(
     if (!sent) return { kept: "heading_masked" };
     if (!as.multiple && SEPARATORS.some((mark) => value.includes(mark)))
       return { kept: "several_values" };
-    const text = sentValue(heading, value);
-    if (text === null) return { kept: "value_masked" };
+    const text = closedValue(value);
+    if (text === MASK) return { kept: "value_masked" };
     if (!sent.values?.includes(text)) return { kept: "not_sent" };
     return { packet: { ask: field, header: sent.header, value: text } };
   };

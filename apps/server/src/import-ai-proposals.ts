@@ -24,7 +24,7 @@ export interface ImportScope {
 export interface ImportScopeColumn {
   id: string;
   heading: string;
-  /** Null when its heading lost a word: what is left is no evidence to infer from. */
+  /** Null when its heading isn't one Hum sends, so the AI is asked nothing about it. */
   sent: SentColumn | null;
   /** Every row of the sheet, trimmed. */
   cells: { row: number; text: string }[];

@@ -683,11 +683,12 @@ describe("PM drafts from an import (#1495, Import rules 5 and 25)", () => {
   it("proposes only an exact word, and leaves a month or a bare number unresolved", () => {
     assert.deepEqual(review.input(review.questions)?.data.kinds, [
       "pm.interval:7 days",
-      "pm.mode:fixed",
-      "pm.mode:floating",
       "dates:day",
       "dates:month",
     ]);
+    // "Recurrence Based On" isn't a heading Hum sends, so its mode is by hand.
+    const mode = question(review, "f1s1c4:pm.mode:1");
+    assert.deepEqual([mode.kept, mode.options.length], ["heading_masked", 2]);
     for (const at of [2, 3]) {
       const calendar = question(review, `${I}:${at}`);
       assert.deepEqual(

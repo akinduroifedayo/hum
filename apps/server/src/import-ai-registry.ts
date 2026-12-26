@@ -21,7 +21,8 @@ const SHIPPED: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     "asset.state": assetStates,
     "asset.type": assetTypeDrawings.map(({ name }) => name),
     "work_order.status": workOrderStatuses,
-    "work_order.work_type": workTypes,
+    // Safety work is a person's to name (Import rule 25).
+    "work_order.work_type": workTypes.filter((type) => type !== "safety"),
     "work_order.urgency": urgencies,
     "pm.mode": Object.keys(PM_MODES),
     // Hum counts whole days, so a month or a year has no answer here.

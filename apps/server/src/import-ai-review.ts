@@ -6,6 +6,9 @@ import {
   type ImportTable,
   readImportMapping,
 } from "@hum/session";
+import type { Pool } from "pg";
+import type { AiReceipt, AiReceiptGateway } from "./ai.ts";
+import { type ImportMatches, importRefusal } from "./import-ai.ts";
 import {
   type ImportTypeRules,
   parentQuestion,
@@ -21,7 +24,6 @@ import {
 import {
   type ImportAiFile,
   type ImportAiInput,
-  importAiInput,
   type RefusedImportAiProposal,
   readImportAiReply,
 } from "./import-ai-input.ts";
@@ -73,6 +75,16 @@ export interface ImportReviewSheet {
   pm?: ImportPmColumns;
 }
 
+export type ImportAsk =
+  | (ImportRead & { outcome: "proposals"; receipt: AiReceipt })
+  | Exclude<ImportMatches, { outcome: "proposals" }>;
+
+export interface ImportRead {
+  proposals: ImportProposal[];
+  unknown: string[];
+  refused: RefusedImportAiProposal[];
+}
+
 type OpenRefusal =
   | "malformed"
   | "unknown_sheet"
@@ -97,6 +109,10 @@ type DecisionRefusal =
   | "not_an_option"
   | "nothing_to_leave_out"
   | "nothing_to_convert";
+
+/** The most one request sends, as `proposeImportMatches` has it. */
+const MAX_SENT_QUESTIONS = 300;
+const MAX_SENT_BYTES = 256 * 1024;
 
 /** As far ahead as Hum plans, about 100 years. */
 const MAX_DAYS = 36_500;
@@ -192,8 +208,8 @@ function draftsFor(
  * One import's review questions, from the files to the decisions the importer
  * runs (Import rules 12, 23 to 27). It keeps its own copy of the files and
  * builds every question itself, so nothing a caller hands back can add to what
- * is sent. It reads and writes nothing else: the caller checks the person's
- * role, sends `input` through the AI gateway and saves the result.
+ * is sent. It saves nothing: the caller checks the person's role again when it
+ * saves the result.
  */
 export class ImportReview {
   readonly #scope: ImportScope;
@@ -298,25 +314,17 @@ export class ImportReview {
   }
 
   #inputFor(asked: readonly OpenQuestion[]): ImportAiInput | null {
-    // The matching request's own filter keeps procedure words out of the answers.
-    const kinds =
-      importAiInput(
-        [],
-        Object.fromEntries(
-          asked.flatMap(({ packet, sendable }) =>
-            packet ? sendable.map((option) => [option, []]) : [],
-          ),
-        ),
-      )?.data.kinds ?? [];
-    if (kinds.length === 0) return null;
     const sent = asked.filter(({ packet }) => packet);
+    if (sent.length === 0) return null;
     return {
       ...this.#scope.input,
       data: {
         columns: sent.map(({ packet }) => JSON.stringify(packet)),
-        kinds,
+        kinds: [...new Set(sent.flatMap(({ sendable }) => sendable))],
         fields: [],
+        systems: [],
       },
+      files: [],
       sheets: sent.map(({ question }) => question.id),
       columns: [],
     };
@@ -345,6 +353,71 @@ export class ImportReview {
     );
   }
 
+  /**
+   * Asks the site's AI about these questions, always as `import_matching` and
+   * in the person's name, so the gateway checks the site's switch and their
+   * role as it sends. Any other outcome leaves the questions to do by hand.
+   */
+  async ask(
+    { pool, gateway }: { pool: Pool; gateway: AiReceiptGateway },
+    {
+      person,
+      site,
+      questions,
+      signal,
+    }: {
+      person: string;
+      site: string;
+      questions: readonly ImportQuestion[];
+      signal?: AbortSignal;
+    },
+  ): Promise<ImportAsk> {
+    const input = this.input(questions);
+    if (!input) return { outcome: "by_hand", why: "nothing_to_send" };
+    if (
+      input.sheets.length > MAX_SENT_QUESTIONS ||
+      Buffer.byteLength(JSON.stringify(input.data)) > MAX_SENT_BYTES
+    )
+      return { outcome: "by_hand", why: "too_large" };
+    const answer = await gateway.send(
+      site,
+      "import_matching",
+      input.data,
+      signal,
+      person,
+    );
+    // The right to import, or the switch, may have gone while the AI answered.
+    const lost = await importRefusal(pool, person, site);
+    if (lost) return lost;
+    if (!answer.sent)
+      switch (answer.reason) {
+        case "site_missing":
+          return { error: "not_found" };
+        case "not_allowed":
+          return { error: "role_refused" };
+        case "site_off":
+        case "feature_off":
+          return { outcome: "by_hand", why: "ai_off" };
+        case "refused_field":
+          return { outcome: "by_hand", why: "malformed" };
+        case "unavailable":
+          return { outcome: "try_again", why: "unavailable" };
+        case "unreachable":
+          return {
+            outcome: "try_again",
+            why: signal?.aborted ? "cancelled" : "unreachable",
+          };
+      }
+    if (!(await gateway.ready(site, "import_matching")))
+      return { outcome: "by_hand", why: "ai_off" };
+    if (answer.status < 200 || answer.status > 299)
+      return { outcome: "try_again", why: "bad_status" };
+    const read = this.read(questions, answer.body);
+    return read
+      ? { outcome: "proposals", ...read, receipt: answer.receipt }
+      : { outcome: "try_again", why: "unreadable_reply" };
+  }
+
   /** Why an answer to a question can't be proposed, or null when it can. */
   #problem(
     { sendable, supports, question }: OpenQuestion,
@@ -365,11 +438,7 @@ export class ImportReview {
   read(
     questions: readonly ImportQuestion[],
     reply: unknown,
-  ): {
-    proposals: ImportProposal[];
-    unknown: string[];
-    refused: RefusedImportAiProposal[];
-  } | null {
+  ): ImportRead | null {
     const asked = new Map<string, OpenQuestion>();
     const unknown: string[] = [];
     for (const question of questions) {

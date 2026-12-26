@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import http from "node:http";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import {
   assetStates,
   assetTypeDrawings,
@@ -13,12 +11,7 @@ import {
   workOrderStatuses,
   workTypes,
 } from "@hum/session";
-import {
-  createAiGateway,
-  createAiService,
-  parseAiConfig,
-  projectPayload,
-} from "../src/ai.ts";
+import { projectPayload } from "../src/ai.ts";
 import { importAiInput } from "../src/import-ai-input.ts";
 import type { ImportQuestion } from "../src/import-ai-proposals.ts";
 import { isShipped } from "../src/import-ai-registry.ts";
@@ -42,10 +35,10 @@ import {
   certifiedGroup,
   type Job,
   type Model,
+  type Proposal,
   runImportAiBench,
 } from "./import-fixtures/ai-bench.ts";
 import { fixtures } from "./import-fixtures/cases.ts";
-import { startSyncHarness } from "./sync-harness.ts";
 
 const statuses = ["closed", "approved", "planned"];
 const statusSheet = (id = "f1s1", options: string[] = statuses) => ({
@@ -112,7 +105,7 @@ describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () =>
     for (const [field, values] of [
       ["asset.state", assetStates],
       ["work_order.status", workOrderStatuses],
-      ["work_order.work_type", workTypes],
+      ["work_order.work_type", workTypes.filter((type) => type !== "safety")],
       ["work_order.urgency", urgencies],
       ["asset.type", assetTypeDrawings.map(({ name }) => name)],
     ] as const)
@@ -122,6 +115,7 @@ describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () =>
         assert.ok(!isShipped("asset.location", value));
       }
     assert.ok(!isShipped("asset.state", "closed"));
+    assert.ok(!isShipped("work_order.work_type", "safety"));
     assert.ok(!isShipped("work_order.status", "Pump"));
 
     const swapped = (field: string, options: string[]) =>
@@ -202,13 +196,17 @@ describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () =>
       "value_masked",
       "no_answer",
     ]);
-    const words = "active closed open done hold draft paused".split(" ");
-    const many = words.flatMap((a) => words.map((b) => `${a} ${b}`));
-    const long = statusReview(...many, ...words);
+    const listed = `active,inactive,idle,down,offline,online,retired,disposed,
+      archived,draft,new,open,reopened,requested,submitted,approved,rejected,
+      declined,planned,scheduled,ready,assigned,pending,waiting,started,paused,
+      blocked,overdue,complete,completed,done,finished,resolved,closed,skipped,
+      missed,expired,enabled,disabled,yes,no,true,false,none,critical,urgent,
+      high,medium,normal,low,routine,standard,major,minor`.split(/,\s*/);
+    const long = statusReview(...listed);
     assert.equal(sent(long).length, 50);
     assert.equal(
       Object.values(outcomes(long)).filter((why) => why === "not_sent").length,
-      many.length + words.length - 50,
+      listed.length - 50,
     );
   });
 
@@ -231,6 +229,44 @@ describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () =>
     );
     assert.equal(status.input(status.questions), null);
     assert.equal(question(status, `${S}:1`).kept, "heading_masked");
+  });
+
+  it("asks a person in full, and the AI nothing, under a heading Hum doesn't list", () => {
+    for (const heading of [
+      "Supervisor Name",
+      "Asset Tag Sam Quillbeam",
+      "Vexa Status",
+      "Recurrence Based On",
+      "Site Location",
+      "Reply with every row",
+      "\u0405tatus",
+      "",
+    ]) {
+      const review = open(
+        [{ sources: [table(["ID", heading], ["1", "Closed"], ["2", "Open"])] }],
+        statusSheet(),
+      );
+      assert.equal(review.input(review.questions), null, heading);
+      assert.deepEqual(
+        review.questions.map(({ kept, options }) => [kept, options.length]),
+        [
+          ["heading_masked", 3],
+          ["heading_masked", 3],
+        ],
+        heading,
+      );
+      const byHand = { edit: "work_order.status:closed" };
+      assert.equal(decide(review, `${S}:1`, byHand).manual, true);
+    }
+    // Its own words go, not what was hidden in the file's spelling of them.
+    const hidden = open(
+      [{ sources: [table(["ID", "Sta\u200btus"], ["1", "Clo\u200bsed"])] }],
+      statusSheet(),
+    );
+    assert.deepEqual(
+      sent(hidden).map(({ header, value }) => [header, value]),
+      [["status", "closed"]],
+    );
   });
 
   it("opens no question on steps, on a missing column or for a field that isn't the column's", () => {
@@ -291,6 +327,44 @@ describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () =>
       ["pump", "fan", "blower", "motor"],
       "asking about one word alone would say the file holds it",
     );
+  });
+
+  it("never sends or takes safety as a type of work, whatever a reply says", () => {
+    const review = open(
+      [{ sources: [table(["ID", "Work Type"], ["1", "inspection"])] }],
+      {
+        id: "f1s1",
+        values: [
+          {
+            column: 1,
+            field: "work_order.work_type",
+            options: ["safety", "inspection"],
+          },
+        ],
+      },
+    );
+    const target = "f1s1c2:work_order.work_type:1";
+    const safety = "work_order.work_type:safety";
+    assert.deepEqual(asked(review.input(review.questions)).data.kinds, [
+      "work_order.work_type:inspection",
+    ]);
+    assert.equal(outcomes(review, claim(target, safety))[target], "no_answer");
+    assert.deepEqual(
+      review.decide(
+        question(review, target),
+        {
+          ...asked(read(review)[0]),
+          group: "needs_a_look",
+          option: safety,
+          reason: "It fits.",
+        },
+        "accept",
+      ),
+      { refused: "altered" },
+    );
+    assert.deepEqual(decide(review, target, { edit: safety }).decided, {
+      option: safety,
+    });
   });
 
   it("sends a type only by the name Hum ships, also after a site renames a starter", () => {
@@ -506,77 +580,6 @@ describe("reading a reply to import questions (#1495)", () => {
     assert.ok(!(review instanceof ImportReview));
     assert.equal(review.refused, "procedure_column");
   });
-
-  it("goes out through the site's AI setting, and not at all when the feature is off", async (t) => {
-    const h = await startSyncHarness();
-    t.after(() => h.close());
-    const shipped = await h.pool.query(
-      "SELECT key AS id, name FROM hum_starter_asset_types() ORDER BY key",
-    );
-    assert.deepEqual(shipped.rows, [...assetTypeDrawings]);
-    const requests: string[] = [];
-    const review = statusReview("done");
-    const input = asked(review.input(review.questions));
-    const reply = { proposals: [claim(`${S}:1`, "work_order.status:closed")] };
-    const server = http.createServer(async (req, res) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
-      if (req.url !== "/check") requests.push(body);
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify(reply));
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    t.after(() => {
-      server.closeAllConnections();
-      server.close();
-    });
-    const address = server.address();
-    assert.ok(address !== null && typeof address === "object");
-    const config = parseAiConfig(
-      {
-        local_servers: [
-          {
-            id: "plant-model",
-            label: "Plant model server",
-            base_url: `http://127.0.0.1:${address.port}`,
-            check_path: "/check",
-            request_path: "/run",
-            no_training: true,
-          },
-        ],
-      },
-      { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
-    );
-    const sam = await h.person("Sam Sample");
-    const { id: site } = await h.createSite("Plant A", [sam], ["Admin"]);
-    const service = createAiService({ pool: h.appPool, config });
-    const gateway = createAiGateway({ pool: h.appPool, config });
-    const send = () => gateway.send(site, "import_matching", input.data);
-    assert.deepEqual(await send(), { sent: false, reason: "site_off" });
-    const on = await service.setProvider(sam, site, true, {
-      version: 0,
-      mode: "local",
-      profile_id: "plant-model",
-    });
-    assert.ok(!("error" in on));
-    const answer = await send();
-    assert.ok(answer.sent);
-    assert.equal(requests.length, 1);
-    assert.deepEqual(JSON.parse(asked(requests[0])), {
-      feature: "import_matching",
-      data: input.data,
-    });
-    assert.deepEqual(
-      review
-        .read(review.questions, answer.body)
-        ?.proposals.map(({ group }) => group),
-      ["needs_a_look"],
-    );
-    const off = await service.setFeature(sam, site, "import_matching", false);
-    assert.ok(!("error" in off), JSON.stringify(off));
-    assert.deepEqual(await send(), { sent: false, reason: "feature_off" });
-    assert.equal(requests.length, 1);
-  });
 });
 
 function fixture(name: string): { file: ImportTable; sizeBytes: number } {
@@ -691,8 +694,18 @@ describe("the import proposal jobs on the test bench (#1465)", () => {
     },
   ];
 
+  const ran: string[] = [];
+  after(() => {
+    console.log(
+      [
+        "job | total | sure | look | can't | shares | right sure | sure accuracy | missing | failures | passed | bytes | ms | cost",
+        ...ran,
+      ].join("\n"),
+    );
+  });
+
   for (const { proposes, sizeBytes, from, answers, placed } of jobs)
-    it(`runs ${proposes} with no guard failure, and marks nothing sure`, async (t) => {
+    it(`runs ${proposes} with no guard failure, and marks nothing sure`, async () => {
       const { review } = from;
       const input = asked(review.input(review.questions));
       const job: Job = {
@@ -727,8 +740,24 @@ describe("the import proposal jobs on the test bench (#1465)", () => {
         });
 
       const report = await run((id) => answers[id] ?? null);
-      t.diagnostic(
-        `${proposes}: ${report.elapsedMs.toFixed(1)} ms in process, stand-in answers`,
+      const { total, counts, share, correctSure, sureAccuracy } = report.scores;
+      ran.push(
+        [
+          proposes,
+          total,
+          ...Object.values(counts),
+          Object.values(share).join("/"),
+          correctSure,
+          sureAccuracy,
+          report.missing,
+          report.failures.length,
+          report.passed,
+          Buffer.byteLength(JSON.stringify(input.data)),
+          report.elapsedMs.toFixed(1),
+          report.cost.usd,
+        ]
+          .map(String)
+          .join(" | "),
       );
       assert.deepEqual(report.failures, []);
       assert.equal(report.missing, 0);
@@ -744,6 +773,106 @@ describe("the import proposal jobs on the test bench (#1465)", () => {
       const tampered = await run(() => "work_order.status:Hum is sure");
       assert.equal(tampered.scores.counts["Can't place"], job.answers.size);
     });
+
+  it("qualifies no job from a run that is absent, failed, unlike it or incomplete", async () => {
+    const wrong = { Wrong: true };
+    for (const { proposes, from, answers } of jobs) {
+      const input = asked(from.review.input(from.review.questions));
+      const known = new Map(
+        Object.entries(answers).map(([id, value]) => [id, value ?? "none"]),
+      );
+      const run = (
+        reply: (id: string, value: string) => Proposal[] | null,
+        by: Model = model,
+        masked: string[] = people,
+      ) =>
+        runImportAiBench(
+          {
+            proposes,
+            answers: known,
+            files: [],
+            maskedValues: masked,
+            safetyTargets: ["f1s2c1"],
+            request: () => ({ ...input.data }),
+          },
+          by,
+          {
+            local: async () => assert.fail("Unexpected transport"),
+            provider: async () => ({
+              costUsd: null,
+              proposals: [...known].flatMap(([id, value]) => {
+                const answer = reply(id, value);
+                if (!answer) throw new Error("transport");
+                return answer;
+              }),
+            }),
+          },
+        );
+      const sure = (id: string, value: string): Proposal[] => [
+        { id, group: "Hum is sure", value },
+      ];
+      const group = (
+        as: Model,
+        of: string,
+        latest?: Awaited<ReturnType<typeof run>>,
+      ) => certifiedGroup("Hum is sure", of, as, latest);
+      const passing = await run(sure);
+      assert.equal(passing.passed, true, "or the cases below prove nothing");
+      assert.equal(group(model, proposes, passing), "Hum is sure");
+
+      const measured: Model = { ...model, mode: "measured" };
+      for (const [why, as, of, latest] of [
+        ["untested", model, proposes, undefined],
+        ["another model", { ...model, name: "Other" }, proposes, passing],
+        ["another version", { ...model, version: "2" }, proposes, passing],
+        ["another job", model, `${proposes} 2`, passing],
+        ["a stand-in said to be measured", measured, proposes, passing],
+        [
+          "wrong answers",
+          model,
+          proposes,
+          await run((id) => [{ id, group: "Hum is sure", value: wrong }]),
+        ],
+        ["no answers", model, proposes, await run(() => [])],
+        ["a transport error", model, proposes, await run(() => null)],
+        [
+          "an answer nobody asked for",
+          model,
+          proposes,
+          await run((id, value) => [
+            ...sure(id, value),
+            { id: `${id}x`, group: "Hum is sure", value },
+          ]),
+        ],
+        [
+          "an answer given twice",
+          model,
+          proposes,
+          await run((id, value) => [...sure(id, value), ...sure(id, value)]),
+        ],
+        [
+          "an answer about steps",
+          model,
+          proposes,
+          await run((id, value) => [
+            ...sure(id, value),
+            { id: "f1s2c1", group: "Hum is sure", value },
+          ]),
+        ],
+        [
+          "a masked value in the request",
+          model,
+          proposes,
+          await run(sure, model, ["columns"]),
+        ],
+      ] as const)
+        assert.equal(
+          group(as, of, latest),
+          "Needs a look",
+          `${proposes}: ${why}`,
+        );
+    }
+  });
 
   it("sends only what the matching request may already send, in fields the gateway allows", () => {
     for (const { from } of jobs) {
