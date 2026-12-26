@@ -9,10 +9,18 @@ import {
   withNotificationsRead,
 } from "@hum/session";
 import { iconSize, motion, phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Animated,
   Easing,
+  type HostInstance,
   PanResponder,
   StyleSheet,
   useWindowDimensions,
@@ -72,11 +80,17 @@ import {
   swipeOffsetOf,
   swipeReleaseOf,
 } from "./swipe-read.ts";
-import type { UpgradeList } from "./upgrade-orders.ts";
+import type { UpgradeList, upgradeJourney } from "./upgrade-orders.ts";
 
 /** What the Inbox tab needs from the person's feed (`useNotifications`, SignedIn). */
 export interface PhoneNotifications {
-  upgrades?: { store: UpgradeList; list: ReturnType<UpgradeList["snapshot"]> };
+  heading?: RefObject<HostInstance | null>;
+  place?: (node: HostInstance) => void;
+  upgrades?: {
+    journey: ReturnType<typeof upgradeJourney>;
+    store: UpgradeList;
+    list: ReturnType<UpgradeList["snapshot"]>;
+  };
   state: FeedState;
   waitedPastDelay: boolean;
   online: boolean;
@@ -225,6 +239,19 @@ function Feed({
     swipeRead?.held ?? noneHeld,
   );
   const visible = summaryRows(here, feed.upgrades);
+  const heading = feed.heading;
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      previous.current &&
+      !visible.some((r) => r.id === previous.current) &&
+      heading?.current
+    )
+      feed.place?.(heading.current);
+    const list = feed.upgrades?.list;
+    previous.current =
+      list && list.state !== "gone" && list.state !== "folded" ? list.id : null;
+  });
   const shown = filterNotifications(visible, filter);
   const now = new Date();
   const sections = feedSections(shown, now, timeZone);
@@ -259,6 +286,7 @@ function Feed({
     <View style={styles.feed}>
       <View style={[styles.feedHead, large && styles.feedHeadStacked]}>
         <HumText
+          ref={heading}
           type={ios ? "title-section" : "body-large"}
           color={colors.textPrimary}
           accessibilityRole="header"
@@ -346,12 +374,14 @@ function Feed({
                     ? feed.upgrades
                     : undefined
                 }
+                place={feed.place}
                 onOrder={(order) => {
                   const target = feed.upgrades?.store.target(
                     order,
                     feed.recordOnPhone,
                   );
                   if (!target) return;
+                  if (filter !== "all") setFilter("all");
                   feed.markRead([row.id]);
                   onTarget(target);
                 }}
@@ -368,6 +398,7 @@ function Feed({
 function FeedRow({
   row,
   upgrades,
+  place,
   onOrder,
   now,
   timeZone,
@@ -376,6 +407,7 @@ function FeedRow({
 }: {
   row: NotificationView;
   upgrades: PhoneNotifications["upgrades"];
+  place: PhoneNotifications["place"];
   onOrder: (order: UpgradeOrder) => void;
   now: Date;
   timeZone: string;
@@ -388,6 +420,11 @@ function FeedRow({
   const [updatesOpen, setExpanded] = useState(false);
   const list =
     upgrades?.list && upgrades.list.id === row.id ? upgrades.list : null;
+  const destination = useRef<HostInstance>(null);
+  const focus = list?.focus;
+  useEffect(() => {
+    if (focus && destination.current) place?.(destination.current);
+  }, [focus]);
   const expanded = upgrades ? !!list && list.state !== "folded" : updatesOpen;
   const label = upgrades
     ? copy.orderCount(row.what.params.count ?? 0)
@@ -511,6 +548,7 @@ function FeedRow({
       {upgrades || grouped ? (
         <>
           <Press
+            ref={focus?.order === null ? destination : undefined}
             label={label}
             state={{ expanded }}
             onPress={
@@ -546,6 +584,8 @@ function FeedRow({
                 return (
                   <Press
                     key={order.id}
+                    ref={focus?.order === order.id ? destination : undefined}
+                    onFocusChange={(on) => upgrades.store.focus(order.id, on)}
                     label={name}
                     onPress={() => onOrder(order)}
                     style={[styles.toggle, target, styles.order]}
@@ -572,7 +612,7 @@ function FeedRow({
                 </HumText>
               ) : null}
               {list.state === "failed" ||
-              (list.state === "ready" && list.next) ? (
+              (list.state === "ready" && list.next !== null) ? (
                 <TextButton
                   label={
                     list.state === "failed" ? copy.tryAgain : copy.moreOrders

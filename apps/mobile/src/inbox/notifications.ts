@@ -488,6 +488,21 @@ export function visibleNotifications(
 // ---------------------------------------------------------------------------
 // Opening a row
 
+/** Apply the same eligibility and visibility to the badge and the feed. */
+export function summaryFeed<
+  T extends {
+    state: { saved: SavedNotifications | null };
+    upgrades?: Parameters<typeof summaryRows>[1];
+  },
+>(feed: T | undefined): T | undefined {
+  const saved = feed?.state.saved;
+  if (!feed || !saved) return feed;
+  const rows = summaryRows(saved.rows, feed.upgrades);
+  return rows.length === saved.rows.length
+    ? feed
+    : { ...feed, state: { ...feed.state, saved: { ...saved, rows } } };
+}
+
 /** Refreshing a summary changes only the two counts in this rendering.
  * The shelf, read marks and Inbox badge still belong to the original row. */
 export function summaryRows(

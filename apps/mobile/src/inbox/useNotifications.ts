@@ -16,6 +16,7 @@ import { createPhoneInbox, type PhoneInbox } from "./phone-inbox.ts";
 
 export interface Notifications {
   state: FeedState;
+  accessLost?: boolean;
   /** The load on its way has run past the skeleton delay. */
   waitedPastDelay: boolean;
   /** What waits for this person's approval here, as Hum counts it (#1523). */
@@ -119,6 +120,7 @@ export function useNotifications(options: {
   );
   const saved = visibleNotifications(state.saved, mayReadPurchases);
   return {
+    accessLost: view?.siteId === siteId && view.access !== "open",
     state: saved === state.saved ? state : { ...state, saved },
     waitedPastDelay,
     // One draw can still hold the site just left.

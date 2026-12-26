@@ -32,6 +32,7 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,6 +42,7 @@ import {
   Animated,
   AppState,
   Easing,
+  type HostInstance,
   RefreshControl,
   type ScrollViewInstance,
   StyleSheet,
@@ -151,6 +153,7 @@ import {
 import {
   inboxBadge,
   type RowTarget,
+  summaryFeed,
   waitingRows,
 } from "../inbox/notifications.ts";
 import type { SwipeRead } from "../inbox/swipe-read.ts";
@@ -2035,7 +2038,7 @@ function Frame({
       selectTab("assets");
     });
   };
-  const feed = inbox.feed;
+  const feed = summaryFeed(inbox.feed);
   const proposals = inbox.proposals;
   // A work order not yet on this phone waits for it, as a feed row's does (#409 rule 9).
   const openInboxOrder = (id: string, code: string, proposalId?: string) => {
@@ -2107,15 +2110,18 @@ function Frame({
       });
     },
   };
-  const feedOffset = useRef({ siteId: site.id, y: 0 });
-  const switchingOrder = useRef<RowTarget | null>(null);
   const openTarget = (target: RowTarget, leave = leaveInbox) => {
     if (target.kind === "none") return;
     const { kind: _kind, siteId, ...record } = target;
-    if (siteId && siteId !== site.id) {
-      const next = session.sites.find((s) => s.id === siteId);
-      if (next && onSiteChange(next.code)) switchingOrder.current = target;
-      return;
+    if (siteId) {
+      const upgrades = feed?.upgrades;
+      if (
+        !upgrades?.journey.leave(upgrades.store, record.id, site.id, (id) => {
+          const next = session.sites.find((s) => s.id === id);
+          return !!next && onSiteChange(next.code);
+        })
+      )
+        return;
     }
     if (target.kind === "open") openInboxRecord(record, leave);
     else {
@@ -2123,18 +2129,6 @@ function Frame({
       feed?.fetchRecord();
     }
   };
-  useEffect(() => {
-    const target = switchingOrder.current;
-    switchingOrder.current = null;
-    if (
-      target &&
-      target.kind !== "none" &&
-      target.siteId === site.id &&
-      tab === "inbox" &&
-      feed?.upgrades
-    )
-      openInboxOrder(target.id, target.code ?? target.name);
-  }, [site.id]);
   // A tapped push (#414) carries out `tapPlan`: the record's site opens
   // first, then the record as its feed row would, the rule 9 fetching state
   // included; a placeholder, or a record the phone opens no page for, opens
@@ -3062,14 +3056,48 @@ function Frame({
     (!!flags && flagsOpen !== null) ||
     showingPurchase ||
     showingTransfer;
-  const feedOpened = useFeedOpening(
-    feed,
+  const feedVisible =
     tab === "inbox" &&
-      !inboxPushed &&
-      !rootCovered &&
-      !screen &&
-      !accessibilityHidden,
-  );
+    !inboxPushed &&
+    !rootCovered &&
+    !screen &&
+    !accessibilityHidden;
+  const feedOpened = useFeedOpening(feed, feedVisible);
+  const feedHeading = useRef<HostInstance>(null);
+  function placeInFeed(node: HostInstance) {
+    const scroll = bodyScroll.current;
+    const content = scroll?.getInnerViewRef();
+    if (!scroll || !content) return;
+    node.measureLayout(content, (_x, y) => {
+      if (scroll !== bodyScroll.current) return;
+      scroll.scrollTo({
+        y: Math.max(0, y - spacing.lg),
+        animated: false,
+      });
+      node.focus();
+      AccessibilityInfo.sendAccessibilityEvent(node, "focus");
+    });
+  }
+  // Back (including native dismissal) and returning through Review all
+  // expose the same Inbox. Read only once it actually becomes visible.
+  useLayoutEffect(() => {
+    const upgrades = feed?.upgrades;
+    if (!upgrades) return;
+    const step = upgrades.journey.arrive(
+      site.id,
+      tab === "inbox" && inboxShown,
+      feedVisible && (!!feed.state.saved || feed.state.failed || !feed.online),
+    );
+    if (step?.kind === "open") openInboxOrder(step.order, inboxCopy.noCode);
+    else if (step?.kind === "back") {
+      const row = feed.state.saved?.rows.find(
+        (r) => r.id === step.id && r.site_id === step.site,
+      );
+      if (row) void upgrades.store.reopen(row, step.order);
+      else if (feedHeading.current) placeInFeed(feedHeading.current);
+    }
+    if (tab !== "inbox" && upgrades.list) upgrades.store.close();
+  });
   const inProposalList =
     tab === "inbox" &&
     inboxList === "agent_proposals" &&
@@ -3186,7 +3214,7 @@ function Frame({
       held={held}
       list={inboxList === "approvals" ? null : inboxList}
       onList={setInboxList}
-      feed={feed}
+      feed={feed && { ...feed, heading: feedHeading, place: placeInFeed }}
       swipeRead={swipeRead}
       onTarget={openTarget}
       proposals={inboxProposals}
@@ -3590,20 +3618,11 @@ function Frame({
                 tab === "reports" || inboxDetail
               }
               contentOffset={
-                tab === "home"
-                  ? homeOffset(homeLeft, site.id)
-                  : tab === "inbox" &&
-                      !inboxPushed &&
-                      feedOffset.current.siteId === site.id &&
-                      feed?.upgrades?.list?.orders.length
-                    ? { x: 0, y: feedOffset.current.y }
-                    : undefined
+                tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }
               onScroll={(e) => {
                 const { y } = e.nativeEvent.contentOffset;
                 if (tab === "home") homeScroll.current = y;
-                if (tab === "inbox" && !inboxPushed)
-                  feedOffset.current = { siteId: site.id, y };
                 setListScrolled(y > 0);
               }}
               scrollEventThrottle={16}

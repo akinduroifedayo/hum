@@ -389,6 +389,6 @@ it("is told of an opening by the shell's own ways to the feed, and by nothing el
   assert.doesNotMatch(shell, /feed\??\.(refresh|open)\(/);
   assert.match(
     shell,
-    /useFeedOpening\( feed, tab === "inbox" && !inboxPushed && !rootCovered && !screen && !accessibilityHidden,? \)/,
+    /const feedVisible = tab === "inbox" && !inboxPushed && !rootCovered && !screen && !accessibilityHidden; const feedOpened = useFeedOpening\(feed, feedVisible\);/,
   );
 });

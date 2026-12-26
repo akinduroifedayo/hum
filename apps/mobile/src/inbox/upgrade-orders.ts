@@ -69,7 +69,11 @@ interface List {
   orders: UpgradeOrder[];
   next: string | null;
   state: "loading" | "ready" | "failed" | "folded" | "gone";
+  /** A new request to place focus. Null order means the disclosure. */
+  focus?: { order: string | null };
 }
+
+type Ask = { after: string | null; reloaded?: boolean; seek?: string };
 
 /** Private to this session, site and set of roles. Nothing here enters the feed shelf. */
 export function upgradeList(
@@ -81,74 +85,118 @@ export function upgradeList(
   let list: List | null = null;
   let request: AbortController | null = null;
   let online = false;
+  let retry: Ask | null = null;
+  let focused: string | null = null;
+  // Keep a focused link mounted through a replacement spanning several pages.
+  let replacement: UpgradeOrder[] | null = null;
   function show(next: List | null) {
+    if (!next?.orders.length) replacement = null;
     list = next;
     for (const notify of listeners) notify();
   }
-  function close() {
+  function stop() {
     request?.abort();
     request = null;
+  }
+  function close() {
+    stop();
+    focused = null;
+    retry = null;
     show(null);
   }
 
-  async function load(from: List) {
-    if (!online) {
-      show({ ...from, state: "failed" });
-      return;
-    }
+  // A request holds only identifiers while waiting. A late answer can
+  // neither reach a new opening nor retain the previous list's titles.
+  async function load(ask: Ask): Promise<void> {
+    if (!list) return;
+    stop();
+    if (ask.after === null) replacement = null;
+    retry = ask;
     const pending = new AbortController();
     request = pending;
-    show({ ...from, state: "loading" });
-    let orders = new Map(from.orders.map((o) => [o.id, o]));
-    let after = from.next;
-    let count = from.count;
-    for (;;) {
-      const page = await read(from.id, from.site, after, pending.signal);
-      if (request !== pending) return;
-      if (page === "failed") {
-        show({ ...from, state: "failed" });
-        return;
-      }
-      if (page === "denied") {
-        close();
-        refresh();
-        return;
-      }
-      if (page === "gone" || page === "unsupported") {
-        show({
-          ...from,
-          state: page === "gone" ? "gone" : "folded",
-          orders: [],
-          next: null,
-        });
-        refresh();
-        if (page === "unsupported") approvals();
-        return;
-      }
-      // A decision can remove even the last id of the previous page.
-      // Rebuild the requested range before replacing any links on screen.
-      if (after && page.count !== count) {
-        orders = new Map();
-        after = null;
-        continue;
-      }
-      count = page.count;
-      for (const order of page.orders) orders.set(order.id, order);
-      if (page.next && page.next === after) {
-        show({ ...from, state: "failed" });
-        return;
-      }
-      after = page.next;
-      if (!after || orders.size > from.orders.length) break;
+    show({ ...list, focus: undefined, state: online ? "loading" : "failed" });
+    if (!online || !list) return;
+    const page = await read(list.id, list.site, ask.after, pending.signal);
+    if (request !== pending || !list) return;
+    request = null;
+    if (page === "failed") {
+      show({ ...list, state: "failed" });
+      return;
     }
-    show({
-      ...from,
-      state: "ready",
-      count,
+    if (page === "denied") {
+      close();
+      refresh();
+      return;
+    }
+    if (page === "gone" || page === "unsupported") {
+      retry = null;
+      focused = null;
+      show({
+        ...list,
+        state: page === "gone" ? "gone" : "folded",
+        orders: [],
+        next: null,
+      });
+      refresh();
+      if (page === "unsupported") approvals();
+      return;
+    }
+
+    // Keep the current links until the replacement arrives. One restart
+    // per action suffices even if another decision races the replacement.
+    if (!ask.reloaded && page.count !== list.count) {
+      list = { ...list, count: page.count };
+      return load({ after: null, reloaded: true, seek: ask.seek });
+    }
+    const orders = new Map<string, UpgradeOrder>();
+    if (ask.after !== null)
+      for (const order of replacement ?? list.orders)
+        orders.set(order.id, order);
+    for (const order of page.orders)
+      if (!orders.has(order.id)) orders.set(order.id, order);
+    const next = {
+      ...list,
+      count: page.count,
       orders: [...orders.values()],
-      next: after,
-    });
+      next: page.next,
+    };
+    if (ask.reloaded && focused && !orders.has(focused) && page.next !== null) {
+      replacement = next.orders;
+      list = { ...list, count: page.count };
+      return load({ ...ask, after: page.next });
+    }
+    replacement = null;
+    if (ask.seek && !orders.has(ask.seek) && page.next !== null) {
+      list = next;
+      return load({ ...ask, after: page.next });
+    }
+    retry = null;
+    const focus = ask.seek
+      ? { order: orders.has(ask.seek) ? ask.seek : null }
+      : focused && !orders.has(focused)
+        ? { order: null }
+        : undefined;
+    if (focus) focused = null;
+    show({ ...next, state: "ready", focus });
   }
+
+  function start(row: NotificationView, seek?: string) {
+    if (row.kind !== "approval_upgrade_summary" || !row.site_id) return;
+    const count = row.what.params.count ?? 0;
+    stop();
+    focused = null;
+    list = {
+      id: row.id,
+      site: row.site_id,
+      count,
+      feedCount: count,
+      orders: [],
+      next: null,
+      state: "loading",
+    };
+    return load({ after: null, seek });
+  }
+
   return {
     snapshot: () => list,
     subscribe(notify: () => void) {
@@ -161,8 +209,7 @@ export function upgradeList(
     connect(value: boolean) {
       online = value;
       if (!online && list?.state === "loading") {
-        request?.abort();
-        request = null;
+        stop();
         show({ ...list, state: "failed" });
       }
     },
@@ -171,37 +218,42 @@ export function upgradeList(
       const row = rows.find(
         (r) => r.id === list?.id && r.site_id === list.site,
       );
-      if (
-        !row ||
-        (row.what.params.count !== list.feedCount &&
-          row.what.params.count !== list.count)
-      )
-        close();
+      const count = row?.what.params.count;
+      if (!count) return close();
+      if (list.state === "gone" || count === list.feedCount) return;
+      list = { ...list, feedCount: count };
+      if (count === list.count) return;
+      list = { ...list, count };
+      if (list.state === "folded") return show(list);
+      return load({ after: null, reloaded: true, seek: retry?.seek });
     },
-    async toggle(row: NotificationView) {
-      if (row.kind !== "approval_upgrade_summary" || !row.site_id) return;
-      const current = list?.id === row.id ? list : null;
-      close();
-      if (current && current.state !== "folded") {
-        show({ ...current, state: "folded", orders: [], next: null });
+    focus(order: string, on: boolean) {
+      if (on) focused = order;
+      else if (focused === order) focused = null;
+    },
+    reopen(row: NotificationView, order: string) {
+      return start(row, order);
+    },
+    toggle(row: NotificationView) {
+      if (list?.id === row.id && list.state !== "folded") {
+        stop();
+        focused = null;
+        retry = null;
+        show({
+          ...list,
+          state: "folded",
+          orders: [],
+          next: null,
+          focus: undefined,
+        });
         return;
       }
-      await load({
-        id: row.id,
-        site: row.site_id,
-        feedCount: current?.feedCount ?? row.what.params.count ?? 0,
-        count: current?.count ?? row.what.params.count ?? 0,
-        state: "loading",
-        orders: [],
-        next: null,
-      });
+      return start(row);
     },
-    async more() {
-      if (
-        list &&
-        (list.state === "failed" || (list.state === "ready" && list.next))
-      )
-        await load(list);
+    more() {
+      if (list?.state === "failed" && retry) return load(retry);
+      if (list?.state === "ready" && list.next !== null)
+        return load({ after: list.next });
     },
     target(
       order: UpgradeOrder,
@@ -224,3 +276,52 @@ export function upgradeList(
 }
 
 export type UpgradeList = ReturnType<typeof upgradeList>;
+
+/** The Inbox origin of a work order, owned by one signed-in session. A site
+ * selection dispatches a profile change synchronously. Only its very next
+ * commit may open the order. No titles or list data survive the departure. */
+export function upgradeJourney() {
+  let origin: { site: string; id: string; order: string } | null = null;
+  let switching = false;
+  function forget() {
+    origin = null;
+    switching = false;
+  }
+  return {
+    forget,
+    leave(
+      store: UpgradeList,
+      order: string,
+      here: string,
+      switchTo: (site: string) => boolean,
+    ) {
+      forget();
+      const list = store.snapshot();
+      if (!list?.orders.some((o) => o.id === order)) return false;
+      const { site, id } = list;
+      switching = site !== here;
+      if (switching && !switchTo(site)) {
+        forget();
+        return false;
+      }
+      origin = { site, id, order };
+      store.close();
+      return !switching;
+    },
+    arrive(site: string, inInbox: boolean, feedVisible: boolean) {
+      if (!origin) return null;
+      if (!inInbox || origin.site !== site) {
+        forget();
+        return null;
+      }
+      if (switching) {
+        switching = false;
+        return { kind: "open" as const, order: origin.order };
+      }
+      if (!feedVisible) return null;
+      const back = origin;
+      forget();
+      return { kind: "back" as const, ...back };
+    },
+  };
+}

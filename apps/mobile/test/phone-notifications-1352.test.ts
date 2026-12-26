@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import type { NotificationView } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import * as notifications from "../src/inbox/notifications.ts";
 import * as swipe from "../src/inbox/swipe-read.ts";
@@ -606,7 +607,7 @@ it("keeps links through Show more, failure and Try again; a missing route leaves
     async () => {
       switch (++request) {
         case 1:
-          return { count: 2, orders: [first], next: first.id };
+          return { count: 2, orders: [first], next: "next page" };
         case 2:
           return "failed";
         case 3:
@@ -655,4 +656,77 @@ it("keeps links through Show more, failure and Try again; a missing route leaves
     ["read", ["n1"]],
     ["list", "approvals"],
   ]);
+});
+it("keeps button identity on count changes and places focus after a removal or fresh return", async () => {
+  const a = { id: "one", title: "Pump", code: "WO-1" };
+  const b = { id: "two", title: "Belt", code: "WO-2" };
+  let jobs = [a, b];
+  const summary = row({
+    kind: "approval_upgrade_summary",
+    title: "Approvals",
+    record_table: "site",
+    record_id: "s1",
+    code: null,
+    actor: null,
+    what: {
+      kind: "approval_upgrade_summary",
+      key: "approvalUpgradeSummary",
+      params: { count: 2 },
+    },
+  });
+  const store = upgradeList(
+    async () => ({ count: jobs.length, orders: jobs, next: null }),
+    assert.fail,
+    assert.fail,
+  );
+  const placed: string[] = [];
+  const { show, calls } = open({
+    upgrades: {
+      store,
+      get list() {
+        return store.snapshot();
+      },
+    },
+    place: (node: { host: string }) => placed.push(node.host),
+    state: {
+      saved: { rows: [summary], savedAt: NOW },
+      loading: false,
+      failed: false,
+    },
+  });
+  store.connect(true);
+  const control = button(show(), "2 work orders");
+  await tap(control);
+  const keep = button(show(), "WO-2, Belt");
+  (keep.props.onFocusChange as (value: boolean) => void)(true);
+  const summaryAt = (count: number) =>
+    ({
+      ...summary,
+      what: { ...summary.what, params: { count } },
+    }) as NotificationView;
+  jobs = [b];
+  await store.reconcile([summaryAt(1)]);
+  const one = show();
+  assert.equal(button(one, "1 work order").path, control.path);
+  assert.equal(button(one, "WO-2, Belt").path, keep.path);
+  assert.deepEqual(placed, []);
+  jobs = [a, { id: "three", title: "Seal", code: "WO-3" }];
+  await store.reconcile([summaryAt(2)]);
+  const two = show();
+  assert.deepEqual(placed, [control.path]);
+  assert.equal(button(two, "2 work orders").path, control.path);
+  assert.ok(!screen(two).join("").includes("Belt"));
+  store.close();
+  show();
+  const back = store.reopen(summaryAt(2), a.id);
+  const loading = show();
+  assert.deepEqual(button(loading, "2 work orders").props.state, {
+    expanded: true,
+  });
+  words(loading, phone.notificationCopy.loading);
+  assert.ok(!screen(loading).join("").includes("Pump"));
+  await back;
+  const restored = show();
+  assert.equal(placed.at(-1), button(restored, "WO-1, Pump").path);
+  assert.deepEqual(calls, []);
 });

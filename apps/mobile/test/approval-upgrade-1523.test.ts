@@ -3,15 +3,25 @@ import { afterEach, beforeEach, it } from "node:test";
 import {
   AUTOMATIC_READ_HEADER,
   can,
+  countUnread,
   type NotificationView,
   type SavedNotifications,
   UPGRADE_PAGE_SIZE,
 } from "@hum/session";
 import type { Fetch } from "../src/auth/api.ts";
-import { inboxBadge } from "../src/inbox/notifications.ts";
+import { feedState } from "../src/inbox/notification-feed.ts";
+import {
+  inboxBadge,
+  summaryFeed,
+  summaryRows,
+} from "../src/inbox/notifications.ts";
 import { notificationsTransport } from "../src/inbox/notifications-api.ts";
 import { createPhoneInbox } from "../src/inbox/phone-inbox.ts";
-import { upgradeList, upgradeReader } from "../src/inbox/upgrade-orders.ts";
+import {
+  upgradeJourney,
+  upgradeList,
+  upgradeReader,
+} from "../src/inbox/upgrade-orders.ts";
 import { mount } from "./render-bar.ts";
 
 // Keep the server's TypeScript project out of the phone's. These fixtures
@@ -45,7 +55,7 @@ async function upgrade(n: number, rule = {}) {
   await before.upgrade();
   await sumUpUpgrade(a.h.appPool);
   await post.dispatch();
-  return ids.sort();
+  return ids;
 }
 
 async function phone(
@@ -138,8 +148,8 @@ for (const n of [1, 2, 25, 26, 60]) {
     while (store.snapshot()?.next) await store.more();
     assert.equal(store.snapshot()?.count, n);
     assert.deepEqual(
-      store.snapshot()?.orders.map((o) => o.id),
-      ids,
+      new Set(store.snapshot()?.orders.map((o) => o.id)),
+      new Set(ids),
     );
     assert.deepEqual(headers, Array(Math.ceil(n / 25)).fill("1"));
     assert.deepEqual(counts(), was);
@@ -157,7 +167,7 @@ for (const n of [1, 2, 25, 26, 60]) {
       assert.ok(target && target.kind !== "none");
       assert.deepEqual(
         [target.kind, target.table, target.id, target.siteId],
-        [saved ? "open" : "fetch", "work_order", ids[0], a.site],
+        [saved ? "open" : "fetch", "work_order", order.id, a.site],
       );
     }
     await store.toggle(row);
@@ -179,17 +189,18 @@ it("keeps the first page on failure, retries once and removes a decision at the 
   const { store, row, intercept } = await phone(a.tokens.get("Supervisor"));
   await store.toggle(row);
   const first = store.snapshot()?.orders;
-  assert.equal(store.snapshot()?.next, ids[24]);
+  const boundary = first?.at(-1)?.id ?? assert.fail();
+  assert.ok(store.snapshot()?.next);
   intercept(async () => new Response(null, { status: 503 }));
   await store.more();
   assert.equal(store.snapshot()?.state, "failed");
   assert.deepEqual(store.snapshot()?.orders, first);
-  await calls.good(calls.approve("Manager", ids[24]));
+  await calls.good(calls.approve("Manager", boundary));
   intercept(send);
   await Promise.all([store.more(), store.more()]);
   assert.deepEqual(
-    store.snapshot()?.orders.map((o) => o.id),
-    ids.filter((id) => id !== ids[24]),
+    new Set(store.snapshot()?.orders.map((o) => o.id)),
+    new Set(ids.filter((id) => id !== boundary)),
   );
   assert.equal(store.snapshot()?.count, 25);
   assert.equal(store.snapshot()?.next, null);
@@ -361,6 +372,17 @@ it("isolates two sites and denies ended access", async () => {
   await left.store.toggle(left.row);
   await left.store.toggle({ ...left.row, site_id: other });
   assert.equal(left.store.snapshot()?.state, "gone");
+  const journey = upgradeJourney();
+  journey.leave(right.store, there, a.site, (site) => site === other);
+  assert.equal(right.store.snapshot(), null);
+  assert.deepEqual(journey.arrive(other, true, true), {
+    kind: "open",
+    order: there,
+  });
+  const back = journey.arrive(other, true, true);
+  assert.ok(back?.kind === "back" && back.id === right.row.id);
+  await right.store.reopen(right.row, back.order);
+  assert.equal(right.store.snapshot()?.focus?.order, there);
   await right.store.toggle(right.row);
   await a.endAccess(holder.person);
   await right.store.toggle(right.row);
@@ -370,14 +392,25 @@ it("the mounted phone drops a slow response across a role, site, session or sign
   await upgrade(1);
   const { row } = await phone();
   for (const change of [
-    { held: ["Technician"] },
+    { held: ["Viewer"] },
+    { held: ["Planner"] },
+    {
+      notifications: {
+        accessLost: true,
+        refresh: assert.fail,
+        state: { saved: { rows: [row] } },
+      },
+    },
     { siteId: crypto.randomUUID() },
     { token: "next" },
+    { personId: a.id("Supervisor") },
+    { server: "https://other.test" },
     null,
   ]) {
     const sent = Promise.withResolvers<void>();
     const hold = Promise.withResolvers<void>();
     let current!: ReturnType<typeof upgradeList>;
+    let visit!: ReturnType<typeof upgradeJourney>;
     const page = mount(
       {
         platform: "ios",
@@ -390,6 +423,10 @@ it("the mounted phone drops a slow response across a role, site, session or sign
       "useApprovals",
       {
         can,
+        upgradeJourney: () => {
+          visit = upgradeJourney();
+          return visit;
+        },
         useSyncExternalStore: (_: unknown, snapshot: () => unknown) =>
           snapshot(),
         AppState: {
@@ -423,7 +460,7 @@ it("the mounted phone drops a slow response across a role, site, session or sign
       token: a.tokens.get("Manager"),
       personId: a.id("Manager"),
       siteId: a.site,
-      held: ["Manager"],
+      held: ["Manager", "Planner"],
       online: true,
       syncedAt: null,
       notifications: {
@@ -436,14 +473,383 @@ it("the mounted phone drops a slow response across a role, site, session or sign
       const original = current;
       const done = original.toggle(row);
       await sent.promise;
+      const originalVisit = visit;
+      page.show(() => ({
+        ...props,
+        held: ["Planner", "Manager"],
+        syncedAt: 1,
+      }));
+      assert.equal(original, current);
+      assert.equal(original.snapshot()?.state, "loading");
+      const sample = changing(1, async () => ({
+        count: 1,
+        orders: [link("job")],
+        next: null,
+      }));
+      await sample.store.toggle(sample.row);
+      originalVisit.leave(sample.store, "job", "elsewhere", () => true);
       if (change) page.show(() => ({ ...props, ...change }));
       else page.unmount();
       hold.resolve();
       await done;
       assert.equal(original.snapshot(), null);
       assert.equal(current.snapshot(), null);
+      if (change?.siteId)
+        assert.equal(originalVisit.arrive(change.siteId, true, true), null);
+      assert.equal(originalVisit.arrive("site", true, true), null);
     } finally {
       page.unmount();
     }
   }
+});
+
+// Synthetic pages force transitions (including growth) that one immutable
+// upgrade grant cannot produce on demand.
+function changing(count: number, read: Parameters<typeof upgradeList>[0]) {
+  const row = {
+    id: "summary",
+    site_id: "site",
+    kind: "approval_upgrade_summary",
+    what: { params: { count } },
+  } as NotificationView;
+  const store = upgradeList(
+    read,
+    () => {},
+    () => {},
+  );
+  store.connect(true);
+  return { row, store };
+}
+const link = (id: string) => ({ id, code: null, title: `Check ${id}` });
+const page = (count: number, ids: string[], next: string | null = null) => ({
+  count,
+  orders: ids.map(link),
+  next,
+});
+const cursor = "request/oldest?x=1&more=+%";
+it("passes an opaque cursor unchanged to the shared path", async () => {
+  let path = "";
+  const read = upgradeReader(server, "test", {
+    fetch: async (url) => {
+      path = url;
+      return Response.json({
+        count: 1,
+        orders: [link(crypto.randomUUID())],
+        next: null,
+      });
+    },
+  });
+  await read("n", "s", cursor, new AbortController().signal);
+  assert.equal(new URL(path).searchParams.get("after"), cursor);
+});
+
+for (const diff of [-1, 1]) {
+  it(`reloads just once when the first count changes by ${diff}, even if it moves again`, async () => {
+    let reads = 0;
+    const { row, store } = changing(3, async () =>
+      ++reads === 1 ? page(3 + diff, ["old"]) : page(3 + 2 * diff, ["new"]),
+    );
+    await store.toggle(row);
+    assert.equal(reads, 2);
+    assert.equal(store.snapshot()?.count, 3 + 2 * diff);
+    assert.deepEqual(store.snapshot()?.orders, [link("new")]);
+  });
+  it(`page two changes by ${diff}, keeps the old links during reload and accepts the newest count`, async () => {
+    const calls: (string | null)[] = [];
+    const again = Promise.withResolvers<ReturnType<typeof page>>();
+    const { row, store } = changing(4, async (_id, _site, after) => {
+      calls.push(after);
+      if (calls.length === 1) return page(4, ["old"], cursor);
+      if (calls.length === 2) return page(4 + diff, ["wrong"]);
+      return again.promise;
+    });
+    await store.toggle(row);
+    const more = store.more();
+    await Promise.resolve();
+    assert.equal(store.snapshot()?.count, 4 + diff);
+    assert.deepEqual(store.snapshot()?.orders, [link("old")]);
+    again.resolve(page(4 + 2 * diff, ["new"], "later"));
+    await more;
+    assert.deepEqual(calls, [null, cursor, null]);
+    assert.deepEqual(store.snapshot()?.orders, [link("new")]);
+    assert.equal(store.snapshot()?.count, 4 + 2 * diff);
+  });
+}
+
+it("a feed change supersedes page two in place and keeps server order and the first position", async () => {
+  const old = Promise.withResolvers<ReturnType<typeof page>>();
+  let calls = 0;
+  const { row, store } = changing(3, async () => {
+    switch (++calls) {
+      case 1:
+        return page(3, ["z", "x"], cursor);
+      case 2:
+        return old.promise;
+      case 3:
+        return page(4, ["z", "a"], "opaque");
+      default:
+        return page(4, ["a", "c", "b"]);
+    }
+  });
+  await store.toggle(row);
+  const pending = store.more();
+  await store.reconcile([
+    { ...row, what: { ...row.what, params: { count: 4 } } },
+  ]);
+  assert.equal(store.snapshot()?.state, "ready");
+  await store.more();
+  old.resolve(page(3, ["late"]));
+  await pending;
+  assert.deepEqual(
+    store.snapshot()?.orders.map((o) => o.id),
+    ["z", "a", "c", "b"],
+  );
+  assert.equal(calls, 4);
+});
+
+it("a page two retry keeps its cursor and a terminal answer removes every link", async () => {
+  await upgrade(26);
+  const live = await phone();
+  await live.store.toggle(live.row);
+  const firstPage = live.store.snapshot() ?? assert.fail();
+  assert.ok(firstPage.next);
+  for (const status of [401, 403, 404, "old"] as const) {
+    const paths: (string | null)[] = [];
+    const store = upgradeList(
+      upgradeReader(server, "test", {
+        fetch: async (url) => {
+          paths.push(new URL(url).searchParams.get("after"));
+          if (paths.length === 1) return Response.json(firstPage);
+          if (paths.length === 2) return new Response(null, { status: 502 });
+          return status === "old"
+            ? new Response("404 Not Found", { status: 404 })
+            : Response.json({ error: "not_found" }, { status });
+        },
+      }),
+      () => {},
+      () => {},
+    );
+    const { row } = changing(26, assert.fail);
+    store.connect(true);
+    await store.toggle(row);
+    const first = store.snapshot()?.orders[0] ?? assert.fail();
+    await store.more();
+    assert.equal(store.snapshot()?.orders[0], first);
+    await store.more();
+    assert.deepEqual(paths, [null, firstPage.next, firstPage.next]);
+    assert.ok(!store.snapshot()?.orders.length);
+    assert.equal(
+      store.target(first, () => true),
+      null,
+    );
+  }
+});
+it("Back reads only as far as the linked order and a later decision sends focus to the count", async () => {
+  await upgrade(60);
+  const { store, row, paths, counts } = await phone();
+  const before = counts();
+  await store.toggle(row);
+  await store.more();
+  const order = store.snapshot()?.orders[28] ?? assert.fail();
+  const stale = store.more();
+  store.close();
+  const start = paths.length;
+  const returning = store.reopen(row, order.id);
+  assert.equal(store.snapshot()?.state, "loading");
+  assert.deepEqual(store.snapshot()?.orders, []);
+  await returning;
+  await stale;
+  assert.equal(paths.length - start, 2);
+  assert.equal(store.snapshot()?.orders.length, 50);
+  assert.equal(store.snapshot()?.focus?.order, order.id);
+  assert.deepEqual(counts(), before);
+  store.close();
+  await calls.good(calls.approve("Supervisor", order.id));
+  await store.reopen(row, order.id);
+  assert.equal(store.snapshot()?.focus?.order, null);
+  assert.ok(!store.snapshot()?.orders.some((o) => o.id === order.id));
+  assert.equal(store.snapshot()?.count, 59);
+  assert.ok(
+    !paths.some((path) => path.includes("opened=") || path.includes("/read")),
+  );
+});
+
+it("Back offline has no remembered titles, retries, then drops a gone summary", async () => {
+  const [id] = await upgrade(1);
+  const { store, row } = await phone();
+  await store.toggle(row);
+  store.close();
+  store.connect(false);
+  await store.reopen(row, id ?? assert.fail());
+  assert.equal(store.snapshot()?.state, "failed");
+  assert.deepEqual(store.snapshot()?.orders, []);
+  store.connect(true);
+  await store.more();
+  assert.equal(store.snapshot()?.focus?.order, id);
+  store.close();
+  await calls.good(calls.approve("Supervisor", id));
+  await store.reopen(row, id ?? assert.fail());
+  assert.equal(store.snapshot()?.state, "gone");
+  assert.deepEqual(store.snapshot()?.orders, []);
+});
+
+it("a late page two from before leaving cannot overwrite a fresh return", async () => {
+  const late = Promise.withResolvers<ReturnType<typeof page>>();
+  let reads = 0;
+  const { row, store } = changing(2, async () => {
+    if (++reads === 1) return page(2, ["a"], cursor);
+    if (reads === 2) return late.promise;
+    return page(2, ["b", "a"]);
+  });
+  await store.toggle(row);
+  const more = store.more();
+  store.close();
+  await store.reopen(row, "a");
+  late.resolve(page(2, ["stale"]));
+  await more;
+  assert.deepEqual(
+    store.snapshot()?.orders.map((o) => o.id),
+    ["b", "a"],
+  );
+  assert.equal(store.snapshot()?.focus?.order, "a");
+});
+it("an abandoned or refused site switch cannot open an order on a later visit", async () => {
+  const { row, store } = changing(1, async () => page(1, ["job"]));
+  const journey = upgradeJourney();
+  await store.toggle(row);
+  assert.equal(
+    journey.leave(store, "job", "elsewhere", () => false),
+    false,
+  );
+  assert.equal(journey.arrive("site", true, true), null);
+  assert.equal(
+    journey.leave(store, "job", "elsewhere", () => true),
+    false,
+  );
+  assert.equal(journey.arrive("elsewhere", true, true), null);
+  assert.equal(journey.arrive("site", true, true), null);
+  for (const [site, tab] of [
+    ["another", true],
+    ["site", false],
+  ] as const) {
+    await store.toggle(row);
+    assert.equal(journey.leave(store, "job", "site", assert.fail), true);
+    assert.equal(journey.arrive(site, tab, true), null);
+    assert.equal(journey.arrive("site", true, true), null);
+  }
+});
+
+it("a return through Review or fetching waits for the Inbox and keeps just the origin ids", async () => {
+  const { row, store } = changing(1, async () => page(1, ["job"]));
+  const journey = upgradeJourney();
+  await store.toggle(row);
+  const selected: string[] = [];
+  journey.leave(store, "job", "elsewhere", (site) => {
+    selected.push(site);
+    return true;
+  });
+  assert.deepEqual(selected, ["site"]);
+  assert.equal(store.snapshot(), null);
+  assert.deepEqual(journey.arrive("site", true, true), {
+    kind: "open",
+    order: "job",
+  });
+  for (let i = 0; i < 3; i++)
+    assert.equal(journey.arrive("site", true, false), null);
+  assert.deepEqual(journey.arrive("site", true, true), {
+    kind: "back",
+    site: "site",
+    id: "summary",
+    order: "job",
+  });
+  assert.equal(journey.arrive("site", true, true), null);
+});
+
+it("losing access after the first page clears every real link", async () => {
+  const holder = await calls.someone("Departing Sample", "Manager");
+  await upgrade(26, { approver_person_id: holder.person });
+  const { store, row } = await phone(holder.by.authorization.slice(7));
+  await store.toggle(row);
+  const link = store.snapshot()?.orders[0] ?? assert.fail();
+  await a.endAccess(holder.person);
+  await store.more();
+  assert.equal(store.snapshot(), null);
+  assert.equal(
+    store.target(link, () => true),
+    null,
+  );
+});
+
+it("the same visible rows supply Mark all read and the unread badge during warm-up or access loss", async () => {
+  await upgrade(1);
+  const { inbox, row } = await phone();
+  const saved = feedState(inbox.snapshot()).saved ?? assert.fail();
+  for (const upgrades of [
+    undefined,
+    { list: null },
+    { list: { id: row.id, state: "gone", count: 1 } },
+  ]) {
+    const feed = summaryFeed({ state: { saved }, upgrades });
+    const badge = feed?.state.saved.rows ?? [];
+    const visible = summaryRows(saved.rows, upgrades);
+    assert.deepEqual(
+      visible.map((r) => r.id),
+      badge.map((r) => r.id),
+    );
+    assert.equal(countUnread(badge), visible.filter((r) => r.unread).length);
+    assert.equal(
+      badge.some((r) => r.id === row.id),
+      upgrades?.list === null,
+    );
+  }
+});
+
+it("a real page two after signal loss asks again with the same cursor", async () => {
+  await upgrade(26);
+  const { row, store, intercept, paths } = await phone();
+  await store.toggle(row);
+  intercept(async () => {
+    throw new Error("offline");
+  });
+  await store.more();
+  const failed = paths.at(-1);
+  assert.ok(failed?.includes("after="));
+  assert.equal(store.snapshot()?.orders.length, 25);
+  intercept(send);
+  await store.more();
+  assert.equal(paths.at(-1), failed);
+  assert.equal(store.snapshot()?.orders.length, 26);
+});
+
+it("a focused link on page two stays mounted through a count change", async () => {
+  const pending = Promise.withResolvers<ReturnType<typeof page>>();
+  let reads = 0;
+  const { row, store } = changing(2, async () => {
+    switch (++reads) {
+      case 1:
+        return page(2, ["old"], cursor);
+      case 2:
+        return page(2, ["focused"]);
+      case 3:
+        return page(3, ["new"], "second");
+      default:
+        return pending.promise;
+    }
+  });
+  await store.toggle(row);
+  await store.more();
+  store.focus("focused", true);
+  const reload = store.reconcile([
+    { ...row, what: { ...row.what, params: { count: 3 } } },
+  ]);
+  await Promise.resolve();
+  assert.deepEqual(store.snapshot()?.orders, [link("old"), link("focused")]);
+  pending.resolve(page(3, ["focused", "later"]));
+  await reload;
+  assert.deepEqual(store.snapshot()?.orders, [
+    link("new"),
+    link("focused"),
+    link("later"),
+  ]);
+  assert.equal(store.snapshot()?.focus, undefined);
 });

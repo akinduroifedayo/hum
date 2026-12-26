@@ -3,10 +3,15 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from "react";
 import { AppState } from "react-native";
-import { upgradeList, upgradeReader } from "../inbox/upgrade-orders.ts";
+import {
+  upgradeJourney,
+  upgradeList,
+  upgradeReader,
+} from "../inbox/upgrade-orders.ts";
 import type { Notifications } from "../inbox/useNotifications.ts";
 import { approvalApi } from "./api.ts";
 import { approvalStore } from "./store.ts";
@@ -34,7 +39,7 @@ export function useApprovals(options: {
     refreshOrders,
   } = options;
   const enabled = held.some((r) => can(r, "decideWorkOrderApproval"));
-  const roles = held.join();
+  const roles = [...held].sort().join();
   const store = useMemo(
     () =>
       approvalStore(
@@ -75,6 +80,26 @@ export function useApprovals(options: {
     };
   }, [store, connected, syncedAt, roles]);
   const { refresh, state } = options.notifications;
+  const permitted = !!siteId && enabled && !options.notifications.accessLost;
+  const journey = useMemo(() => {
+    // A new identity or lost permission ends even a pending site switch.
+    void server;
+    void token;
+    void personId;
+    void permitted;
+    return upgradeJourney();
+  }, [server, token, personId, permitted]);
+  useLayoutEffect(() => journey.forget, [journey]);
+  const lastGrant = useRef({ siteId, roles });
+  useLayoutEffect(() => {
+    // Switching to the row's site can itself change the roles held there.
+    if (
+      lastGrant.current.siteId === siteId &&
+      lastGrant.current.roles !== roles
+    )
+      journey.forget();
+    lastGrant.current = { siteId, roles };
+  }, [journey, siteId, roles]);
   const upgrades = useMemo(
     () =>
       upgradeList(
@@ -86,19 +111,20 @@ export function useApprovals(options: {
   );
   const list = useSyncExternalStore(upgrades.subscribe, upgrades.snapshot);
   useLayoutEffect(() => {
+    // A role holder can lose this grant and still approve other work.
     void roles;
+    if (!permitted) upgrades.close();
     return upgrades.close;
-  }, [upgrades, roles]);
+  }, [upgrades, permitted, roles]);
   useLayoutEffect(() => upgrades.connect(connected), [upgrades, connected]);
-  useLayoutEffect(
-    () => upgrades.reconcile(state.saved?.rows ?? []),
-    [upgrades, state.saved],
-  );
+  useLayoutEffect(() => {
+    void upgrades.reconcile(state.saved?.rows ?? []);
+  }, [upgrades, state.saved]);
   return siteId
     ? {
         store,
         queue,
-        upgrades: enabled ? { store: upgrades, list } : undefined,
+        upgrades: permitted ? { store: upgrades, list, journey } : undefined,
       }
     : null;
 }
