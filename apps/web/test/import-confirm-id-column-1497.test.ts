@@ -129,6 +129,7 @@ async function open(
   {
     files = [FILE],
     narrow = false,
+    mixed = false,
     headers = HEADERS,
     identify = 0 as number,
     // The other column with values is out, so the ID column can move to it.
@@ -154,7 +155,18 @@ async function open(
         name: "Machines",
         updated_at: "",
         headers,
-        mappings: [{ kind: "asset", columns, identify }],
+        mappings: mixed
+          ? ["location", "asset"].map((kind) => ({ kind, columns, identify }))
+          : [{ kind: "asset", columns, identify }],
+        ...(mixed && {
+          split: {
+            column: 2,
+            choices: [
+              { value: "Quillon", kind: "location" },
+              { value: "Orrin", kind: "asset" },
+            ],
+          },
+        }),
       },
     ],
     past: [
@@ -821,4 +833,38 @@ it("explicit ID confirmation context for one kind cannot answer for another on t
   assert.equal(next.heading, "Unit");
   assert.equal(next.previous?.file, SECOND.file);
   assert.equal(next.context, "b".repeat(64));
+});
+
+it("shows only the heading confirmed for the kind on this tab", async () => {
+  const location = "a".repeat(64),
+    asset = "b".repeat(64);
+  const run = await open(
+    ([s]) => {
+      if (!s?.continues) return unclear();
+      if (!s.id_context?.location)
+        return no({
+          ...unconfirmed(FILE, "location").body,
+          context: location,
+          heading: "Plot",
+        });
+      if (!s.id_context.asset)
+        return no({ ...unconfirmed().body, context: asset, heading: "Unit" });
+      return { status: 200, body: CHANGES };
+    },
+    { mixed: true },
+  );
+  await run.from(FIRST);
+  await run.same();
+  await run.same();
+  assert.deepEqual(run.last()[0]?.id_context, { location, asset });
+  for (const [kind, heading] of [
+    ["location", "Plot"],
+    ["asset", "Unit"],
+  ]) {
+    one(run.page.tree(), "Tabs").props.onSelectionChange(kind);
+    assert.match(
+      text(run.page.tree()),
+      new RegExp("Tag No holds the IDs of " + heading),
+    );
+  }
 });

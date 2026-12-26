@@ -413,7 +413,7 @@ export const importCopy = {
     });
   },
   sameIds: (
-    { column, was }: NonNullable<SourceAnswer["confirmed"]>,
+    { column, was }: { column: number; was: string },
     headers: readonly string[],
   ) =>
     t("web.import.from.sameIds", {

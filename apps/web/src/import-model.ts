@@ -367,7 +367,8 @@ export type SourceAnswer = {
   /** The ID column they said is only renamed, and what that system called it. */
   confirmed?: {
     column: number;
-    was: string;
+    /** Older responses asked once. Bound questions name each kind's own prior heading. */
+    was: string | Partial<Record<ImportKind, string>>;
     contexts?: Partial<Record<ImportKind, string>>;
   };
 } & (

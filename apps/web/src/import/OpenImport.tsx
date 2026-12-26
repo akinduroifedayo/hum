@@ -979,7 +979,14 @@ export function OpenImport({
                       continues: ids.continues,
                       confirmed: {
                         column: ids.column,
-                        was: ids.heading,
+                        was: ids.context
+                          ? {
+                              ...(typeof d.from?.confirmed?.was === "object"
+                                ? d.from.confirmed.was
+                                : {}),
+                              [ids.kind]: ids.heading,
+                            }
+                          : ids.heading,
                         ...(ids.context && {
                           contexts: {
                             ...d.from?.confirmed?.contexts,
@@ -1127,6 +1134,9 @@ export function OpenImport({
       current?.state === "needed" &&
       current.files.some(({ source }) => source === d.source.name);
     const read = asksAgain ? null : readAsOf(drafts, d, preview?.read_as);
+    const confirmed = d.from?.confirmed;
+    const was =
+      typeof confirmed?.was === "string" ? confirmed.was : confirmed?.was[k];
     const extra =
       !d.split &&
       importKinds.find((other) => !d.matches.some((m) => m.kind === other));
@@ -1173,8 +1183,13 @@ export function OpenImport({
         </button>
         {layoutSelect(d)}
         {read ? <span>{words.readAs(read, drafts.length > 1)}</span> : null}
-        {read && d.from?.confirmed ? (
-          <span>{words.sameIds(d.from.confirmed, d.table?.headers ?? [])}</span>
+        {read && confirmed && was !== undefined ? (
+          <span>
+            {words.sameIds(
+              { column: confirmed.column, was },
+              d.table?.headers ?? [],
+            )}
+          </span>
         ) : null}
         {read && changeOf(d) ? (
           <button
