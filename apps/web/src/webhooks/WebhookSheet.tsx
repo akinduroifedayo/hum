@@ -138,7 +138,7 @@ export function WebhookSheet({
       }
       onClose={leave.close}
       footer={
-        showsSecret ? undefined : (
+        showsSecret || !(draft || failure || !online) ? undefined : (
           <div className="webhook-foot">
             {draft ? lostNote : null}
             {failure}
@@ -150,15 +150,13 @@ export function WebhookSheet({
                 body={t("web.webhooks.offlineHelp")}
               />
             )}
-            <div className="wk-row-actions">
-              <Secondary
-                busy={busy !== null}
-                label={
-                  draft ? t("web.webhooks.cancel") : t("web.webhooks.close")
-                }
-                onClick={leave.close}
-              />
-              {draft ? (
+            {draft ? (
+              <div className="wk-row-actions">
+                <Secondary
+                  busy={busy !== null}
+                  label={t("web.webhooks.cancel")}
+                  onClick={leave.close}
+                />
                 <button
                   type="submit"
                   form={`${id}-form`}
@@ -168,8 +166,8 @@ export function WebhookSheet({
                 >
                   {t("web.webhooks.save")}
                 </button>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
           </div>
         )
       }
@@ -209,7 +207,19 @@ export function WebhookSheet({
             <div className="webhook-address-field">
               <Row
                 label={t("web.webhooks.field.address")}
-                error={problems.address}
+                error={
+                  sheet.allowPrivate ? (
+                    <button
+                      type="button"
+                      className="at-link"
+                      onClick={onPrivate}
+                    >
+                      {problems.address}
+                    </button>
+                  ) : (
+                    problems.address
+                  )
+                }
               >
                 {(control) => (
                   <input
@@ -227,11 +237,6 @@ export function WebhookSheet({
                   />
                 )}
               </Row>
-              {sheet.allowPrivate ? (
-                <button type="button" className="at-link" onClick={onPrivate}>
-                  {t("web.webhooks.private.open")}
-                </button>
-              ) : null}
             </div>
             <Row
               label={t("web.webhooks.field.runsAs")}

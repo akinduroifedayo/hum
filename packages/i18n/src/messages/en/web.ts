@@ -6007,7 +6007,6 @@ export const web = {
   "web.webhookLog.column.result": "Result",
   "web.webhookLog.column.nextTry": "Next try",
   "web.webhookLog.chooseRow": "Choose {row}",
-  "web.webhookLog.chooseAll": "Choose all shown",
   "web.webhookLog.row": "{webhook}, {event}, {time}",
   "web.webhookLog.entryLine": "{time} · {webhook} · {event}",
   "web.webhookLog.removedWebhook": "{name}, removed",
@@ -6073,7 +6072,6 @@ export const web = {
   "web.webhookLog.refusedTitle":
     "Only an Admin at {site} can read webhook deliveries.",
   "web.webhookLog.chosen": "{count} chosen",
-  "web.webhookLog.clearChosen": "Clear",
   "web.webhookLog.sendAgain": "Send again",
   "web.webhookLog.sendCount": "Send {count} again",
   "web.webhookLog.sending": "Sending…",
@@ -6142,7 +6140,6 @@ export const web = {
   "web.webhookLog.refused.unavailable":
     "Nothing was sent. This version of Hum can’t send it yet.",
   "web.webhookLog.refused.other": "Nothing was sent. Try again in a minute.",
-  "web.webhookLog.dismiss": "Dismiss",
   "web.webhookLog.involved": "Deliveries to look at",
   "web.webhookLog.happened": "Happened {happened}. Reached Hum {reached}.",
   "web.webhookLog.deliveryId": "Delivery ID",
@@ -10525,7 +10522,6 @@ export const web = {
     "No events chosen. It sends only when an automation rule calls it.",
   "web.webhooks.importsSilent": "Imports and restores send nothing.",
   "web.webhooks.cancel": "Cancel",
-  "web.webhooks.close": "Close",
   "web.webhooks.save": "Save webhook",
   "web.webhooks.showTheirs": "Show their version",
   "web.webhooks.error.noName": "Give the webhook a name.",
@@ -10621,7 +10617,6 @@ export const web = {
   "web.webhooks.test.refused": "Not accepted. It answered {status} at {time}.",
   "web.webhooks.test.noAnswer": "No answer by {time}.",
   "web.webhooks.private.title": "Private addresses",
-  "web.webhooks.private.open": "Go to Private addresses",
   "web.webhooks.private.allow": "Allow addresses inside your own network",
   "web.webhooks.private.allowHelp":
     "For a system in the plant that isn’t on the internet. Addresses that belong to a cloud machine itself stay refused.",

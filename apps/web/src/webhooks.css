@@ -127,9 +127,9 @@
 .webhook-address-field {
   gap: 6px;
 }
-.webhook-address-field > .at-link {
-  justify-self: start;
+.webhook-address-field .at-link {
   min-height: 24px;
+  text-align: start;
 }
 .webhook-test {
   justify-items: start;
@@ -220,7 +220,7 @@
   .webhook-events-group {
     gap: 24px;
   }
-  .webhook-address-field > .at-link {
+  .webhook-address-field .at-link {
     min-height: 44px;
   }
 }

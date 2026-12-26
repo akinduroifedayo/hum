@@ -180,7 +180,7 @@ export function createWebhookResend({
     again() {
       if (pending && state.kind === "unknown") void send(pending, false);
     },
-    /** Clears the notice of a settled send. Never lets go of an unsettled one. */
+    /** Clears the notice of a settled send, on `Refresh` or another filter. Never lets go of an unsettled one. */
     dismiss() {
       if (state.kind === "done" || state.kind === "refused")
         show({ kind: "idle" });

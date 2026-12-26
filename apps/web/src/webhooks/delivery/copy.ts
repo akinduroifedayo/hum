@@ -68,7 +68,6 @@ export const webhookLogCopy = {
     nextTry: () => t("web.webhookLog.column.nextTry"),
   },
   chooseRow: (row: string) => t("web.webhookLog.chooseRow", { row }),
-  chooseAll: () => t("web.webhookLog.chooseAll"),
   row: (webhook: string, event: string, time: string) =>
     t("web.webhookLog.row", { webhook, event, time }),
   entryLine: (time: string, webhook: string, event: string) =>
@@ -107,7 +106,6 @@ export const webhookLogCopy = {
   olderRemoved: () => t("web.webhookLog.olderRemoved"),
   refusedTitle: (site: string) => t("web.webhookLog.refusedTitle", { site }),
   chosen: (count: number) => t("web.webhookLog.chosen", { count }),
-  clearChosen: () => t("web.webhookLog.clearChosen"),
   sendAgain: () => t("web.webhookLog.sendAgain"),
   sendCount: (count: number) => t("web.webhookLog.sendCount", { count }),
   sending: () => t("web.webhookLog.sending"),
@@ -145,7 +143,6 @@ export const webhookLogCopy = {
     unavailable: () => t("web.webhookLog.refused.unavailable"),
     other: () => t("web.webhookLog.refused.other"),
   },
-  dismiss: () => t("web.webhookLog.dismiss"),
   involved: () => t("web.webhookLog.involved"),
   happened: (happened: string, reached: string) =>
     t("web.webhookLog.happened", { happened, reached }),

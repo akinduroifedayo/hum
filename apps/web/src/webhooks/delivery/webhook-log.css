@@ -78,10 +78,6 @@
   justify-items: start;
   gap: var(--space-unit);
 }
-.whlog-choose-all {
-  padding-bottom: var(--space-md);
-}
-
 /* Stays in view while the list scrolls, so what was chosen can be sent. */
 .whlog-dock {
   position: sticky;

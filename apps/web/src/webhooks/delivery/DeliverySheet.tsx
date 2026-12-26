@@ -44,7 +44,6 @@ export function DeliverySheet({
   onSend,
   onAgain,
   onRelease,
-  onDismiss,
   onOpen,
   onOpenRecord,
   onLost,
@@ -64,7 +63,6 @@ export function DeliverySheet({
   onSend: () => void;
   onAgain: () => void;
   onRelease: () => void;
-  onDismiss: () => void;
   onOpen: (id: string) => void;
   onOpenRecord: ((target: DeliveryRecordTarget) => void) | undefined;
   onLost: (error: WebhookLogFailure) => void;
@@ -122,7 +120,6 @@ export function DeliverySheet({
             showing={id}
             onAgain={onAgain}
             onRelease={onRelease}
-            onDismiss={onDismiss}
             onOpen={onOpen}
           />
           {row && !row.removed && !gone ? (

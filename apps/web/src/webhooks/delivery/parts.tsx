@@ -80,7 +80,6 @@ export function ResendStatus({
   showing,
   onAgain,
   onRelease,
-  onDismiss,
   onOpen,
 }: {
   state: ResendState;
@@ -91,7 +90,6 @@ export function ResendStatus({
   showing?: string;
   onAgain: () => void;
   onRelease: () => void;
-  onDismiss: () => void;
   onOpen: (id: string) => void;
 }) {
   const notice = resendNotice(state);
@@ -147,12 +145,6 @@ export function ResendStatus({
               {words.checked()}
             </button>
           ) : null}
-        </div>
-      ) : notice ? (
-        <div className="whlog-notice-actions">
-          <button type="button" className="audit-link" onClick={onDismiss}>
-            {words.dismiss()}
-          </button>
         </div>
       ) : null}
     </div>

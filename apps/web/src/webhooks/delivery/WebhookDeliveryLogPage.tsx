@@ -132,8 +132,10 @@ function LogPage({
     sender.dismiss();
     dispatch({ type: "reload" });
   };
-  const setFilters = (filters: WebhookLogFilters) =>
+  const setFilters = (filters: WebhookLogFilters) => {
+    sender.dismiss();
     dispatch({ type: "filters", filters });
+  };
   const older = () => {
     focusFrom.current = state.rows.length;
     loadMore();
@@ -295,7 +297,6 @@ function LogPage({
             online={online}
             onAgain={sender.again}
             onRelease={sender.release}
-            onDismiss={sender.dismiss}
             onOpen={setOpened}
           />
           {chosen.length > 0 ? (
@@ -307,13 +308,6 @@ function LogPage({
                 chosen.length > 1
                   ? setConfirming(true)
                   : sender.start(chosen.map(({ id }) => id))
-              }
-              onClear={() =>
-                dispatch({
-                  type: "choose",
-                  ids: [...state.chosen],
-                  on: false,
-                })
               }
             />
           ) : null}
@@ -368,7 +362,6 @@ function LogPage({
           onSend={() => sender.start([opened])}
           onAgain={sender.again}
           onRelease={sender.release}
-          onDismiss={sender.dismiss}
           onOpen={setOpened}
           onOpenRecord={onOpenRecord}
           onLost={lost}
@@ -384,27 +377,17 @@ function SendChosen({
   sending,
   waits,
   onSend,
-  onClear,
 }: {
   count: number;
   sending: boolean;
   waits: string | null;
   onSend: () => void;
-  onClear: () => void;
 }) {
   return (
     <div className="whlog-chosen">
       <span className="dlog-match" role="status">
         {words.chosen(count)}
       </span>
-      <button
-        type="button"
-        className="audit-link"
-        disabled={sending}
-        onClick={onClear}
-      >
-        {words.clearChosen()}
-      </button>
       {waits ? (
         <span id="whlog-chosen-waits" className="whlog-waits">
           {waits}
@@ -570,30 +553,6 @@ interface ListProps {
 }
 
 /** Rows of a removed webhook can't be sent again, so they have no tick box. */
-const sendable = (days: ListProps["days"]) =>
-  days.flatMap(({ entries }) => entries).filter(({ removed }) => !removed);
-
-function ChooseAll({
-  days,
-  chosen,
-  onChoose,
-  labelled,
-}: Pick<ListProps, "days" | "chosen" | "onChoose"> & { labelled: boolean }) {
-  const ids = sendable(days).map(({ id }) => id);
-  const on = ids.filter((id) => chosen.has(id)).length;
-  if (ids.length === 0) return null;
-  return (
-    <Checkbox
-      isSelected={on === ids.length}
-      isIndeterminate={on > 0 && on < ids.length}
-      onChange={(next) => onChoose(ids, next)}
-      aria-label={labelled ? undefined : words.chooseAll()}
-    >
-      {labelled ? words.chooseAll() : undefined}
-    </Checkbox>
-  );
-}
-
 function ChooseRow({
   row,
   timeZone,
@@ -615,12 +574,12 @@ function ChooseRow({
   );
 }
 
-function LedgerHead({ choose }: { choose?: React.ReactNode }) {
+function LedgerHead() {
   return (
     <thead>
       <tr>
         <th scope="col" className="whlog-col-choose">
-          {choose ?? <span className="sr-only">{words.columns.choose()}</span>}
+          <span className="sr-only">{words.columns.choose()}</span>
         </th>
         <th scope="col" className="dlog-col-when">
           {log.columns.when()}
@@ -659,16 +618,7 @@ function Ledger({
       className="audit-ledger dlog-ledger"
       aria-label={words.ledgerLabel(siteName)}
     >
-      <LedgerHead
-        choose={
-          <ChooseAll
-            days={days}
-            chosen={chosen}
-            onChoose={onChoose}
-            labelled={false}
-          />
-        }
-      />
+      <LedgerHead />
       {days.map((day) => (
         <tbody key={day.key}>
           <tr className="audit-day">
@@ -764,9 +714,6 @@ function StackedList({
   let index = 0;
   return (
     <section className="dlog-stacked" aria-label={words.ledgerLabel(siteName)}>
-      <div className="whlog-choose-all">
-        <ChooseAll days={days} chosen={chosen} onChoose={onChoose} labelled />
-      </div>
       {days.map((day) => (
         <section
           key={day.key}
