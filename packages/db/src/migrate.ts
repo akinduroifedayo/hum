@@ -48,6 +48,9 @@ export async function migrate(
       if (done.has(file)) continue;
       const sql = fs.readFileSync(path.join(dir, file), "utf8");
       await client.query("BEGIN");
+      // A migration that rewrites records raises no events: nothing happened
+      // to them.
+      await client.query("SELECT set_config('hum.quiet', 'true', true)");
       try {
         await client.query(sql);
         await client.query(

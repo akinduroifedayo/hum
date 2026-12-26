@@ -85,6 +85,12 @@ export interface AuditContext {
   /** The role the actor acted in, and whether it was their company role. */
   role?: { role: string; company: boolean };
   source?: "person" | "import" | "sensor_feed" | "agent";
+  /**
+   * The rest of the transaction raises no event and is still audited (Event
+   * rules 5): for the undo of an import or a refresh, and a restore. An
+   * import is always quiet.
+   */
+  quiet?: true;
   /** A change a device queued: the session's device, and its time on the device. */
   device?: {
     id: string;
@@ -147,6 +153,8 @@ export async function setAuditContext(
       ["hum.actor_company_role", String(context.role.company)],
     );
   if (context.source) settings.push(["hum.source", context.source]);
+  if (context.quiet || context.source === "import")
+    settings.push(["hum.quiet", "true"]);
   if (context.device) {
     const made = context.device.madeAt;
     settings.push(

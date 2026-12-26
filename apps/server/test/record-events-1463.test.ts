@@ -1,0 +1,749 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import {
+  type ActorTx,
+  createRecord,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  makesNotification,
+  parseAgentProposalDetail,
+  parseAgentWithKey,
+  type Role,
+} from "@hum/session";
+import type { Change, Receipt } from "@hum/sync";
+import { copyDefaultPms } from "../src/default-pm-copies.ts";
+import { type ReadEvent, readEvents } from "../src/event-readers.ts";
+import { dispatchEvents } from "../src/notifications.ts";
+import { runPmSweep } from "../src/pms.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import { insertWorkOrder } from "../src/work-orders.ts";
+import {
+  closeOutRuleAt,
+  noCloseOutRequired,
+  readyToSchedule,
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// The events of work orders, assets, locations and PMs (#1463; Event rules 2
+// to 7), raised by every way the change can happen.
+
+// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
+type Answer = any;
+
+const RECORD_KINDS = [
+  "work_order_created",
+  "work_order_status_moved",
+  "asset_created",
+  "asset_changed",
+  "location_created",
+  "location_changed",
+  "pm_created",
+  "pm_changed",
+] as const;
+
+let h: SyncHarness;
+let site: string;
+let line: string;
+let motor: string;
+let pumpType: string;
+let clock = Date.now();
+const people = new Map<Role, { id: string; token: string }>();
+
+const id = (role: Role) => people.get(role)?.id as string;
+
+async function send(token: string, method: string, path: string, body: object) {
+  const res = await h.app.request(
+    `http://hum.test${path}`,
+    {
+      method,
+      headers: { ...h.bearer(token), "content-type": "application/json" },
+      ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
+    },
+    { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+  );
+  const answer: Answer = await res.json();
+  assert.ok(res.ok, `${method} ${path}: ${JSON.stringify(answer)}`);
+  return answer;
+}
+const api = (role: Role, method: string, path: string, body: object = {}) =>
+  send(people.get(role)?.token as string, method, path, body);
+
+const move = (order: string, kind: string, from: string, role: Role) =>
+  api(role, "POST", `/api/work-orders/${order}/${kind}`, {
+    from,
+    ...(["back", "cancel", "reopen"].includes(kind) && { reason: "Checked" }),
+  });
+
+const plainWork = {
+  location_id: null,
+  work_type: "corrective",
+  sub_type_id: null,
+  description: null,
+  estimated_hours: 2,
+  urgency: "normal",
+} as const;
+
+async function createOrder(title: string, work_type = "corrective") {
+  const made = await api("Planner", "POST", `/api/sites/${site}/work-orders`, {
+    ...plainWork,
+    asset_id: motor,
+    title,
+    work_type,
+  });
+  return made.work_order.id as string;
+}
+
+async function startOrder(order: string) {
+  await move(order, "plan", "approved", "Planner");
+  await readyToSchedule(h.appPool, id("Planner"), order);
+  await move(order, "schedule", "planned", "Planner");
+  await move(order, "start", "scheduled", "Technician");
+}
+
+async function push(
+  role: Role,
+  change: Partial<Change> & Pick<Change, "table" | "record_id" | "op">,
+): Promise<Receipt> {
+  const sent = await api(role, "POST", "/api/sync/push", {
+    changes: [
+      {
+        change_id: randomUUID(),
+        site_id: site,
+        fields: {},
+        base: {},
+        made_at: new Date(clock).toISOString(),
+        made_offline: true,
+        ...change,
+      },
+    ],
+  });
+  return sent.receipts[0];
+}
+
+/** The events of the four record tables, oldest first. */
+async function events(...records: string[]): Promise<ReadEvent[]> {
+  const res = await h.pool.query<ReadEvent>(
+    `SELECT * FROM hum_event WHERE record_id = ANY($1::uuid[]) AND kind = ANY($2)
+     ORDER BY created_at`,
+    [records, RECORD_KINDS],
+  );
+  return res.rows;
+}
+const kinds = async (...records: string[]) =>
+  (await events(...records)).map((e) => e.kind);
+
+const fields = (event: ReadEvent | undefined) => {
+  assert.equal(event?.changes?.length, 1);
+  assert.equal(event?.changes?.[0]?.record_id, event?.record_id);
+  return event?.changes?.[0]?.fields ?? {};
+};
+
+const moves = async (order: string) =>
+  (await events(order))
+    .filter((e) => e.kind === "work_order_status_moved")
+    .map((e) => {
+      const { status } = fields(e);
+      return `${status?.before} > ${status?.after}`;
+    });
+
+const as = <T>(actor: string, fn: (tx: ActorTx) => Promise<T>) =>
+  withActor(h.appPool, actor, fn);
+
+const auditCount = async (record: string) =>
+  (
+    await h.pool.query("SELECT 1 FROM audit_entry WHERE record_id = $1", [
+      record,
+    ])
+  ).rowCount;
+
+before(async () => {
+  h = await startSyncHarness({ now: () => clock });
+  site = (await h.createSite("Example Plant 02", [])).id;
+  await noCloseOutRequired(h.pool, site);
+  for (const role of [
+    "Planner",
+    "Technician",
+    "Supervisor",
+    "Manager",
+  ] as const) {
+    const person = await h.person(`Sample ${role}`);
+    await as(h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person,
+        roles: [role],
+      }),
+    );
+    people.set(role, { id: person, token: (await h.signIn(person)).token });
+  }
+  await as(h.admin, async (tx) => {
+    line = (await createRecord(tx, "location", { site_id: site, name: "Hall" }))
+      .id;
+    motor = (
+      await createRecord(tx, "asset", {
+        site_id: site,
+        name: "Drive Motor M-304",
+        location_id: line,
+      })
+    ).id;
+  });
+  const types = await h.pool.query<{ id: string }>(
+    "SELECT id FROM asset_type WHERE name = 'Pump'",
+  );
+  pumpType = types.rows[0]?.id as string;
+});
+after(() => h?.close());
+
+test("a work order made on the web raises one created event, and each move of its life names both statuses", async () => {
+  const order = await createOrder("Inspect the drive motor");
+  const [made, ...others] = await events(order);
+  assert.deepEqual(
+    [made?.kind, made?.site_id, made?.actor, made?.actor_role, made?.source],
+    ["work_order_created", site, id("Planner"), "Planner", "person"],
+  );
+  assert.deepEqual(others, []);
+  assert.deepEqual(fields(made).status, { before: null, after: "approved" });
+  assert.deepEqual(fields(made).title?.after, "Inspect the drive motor");
+
+  await api("Planner", "PATCH", `/api/work-orders/${order}`, {
+    title: "Inspect both motors",
+    lead_id: id("Technician"),
+  });
+  assert.equal((await events(order)).length, 1, "an edit is no status move");
+
+  await move(order, "plan", "approved", "Planner");
+  await move(order, "back", "planned", "Supervisor");
+  await startOrder(order);
+  const hold = { from: "in_progress", reason_key: "parts" };
+  const held = await api(
+    "Technician",
+    "POST",
+    `/api/work-orders/${order}/hold`,
+    hold,
+  );
+  await api("Technician", "POST", `/api/work-orders/${order}/undo-hold`, {
+    hold_id: held.holds.at(-1).id,
+  });
+  const again = await api(
+    "Technician",
+    "POST",
+    `/api/work-orders/${order}/hold`,
+    hold,
+  );
+  await api("Technician", "POST", `/api/work-orders/${order}/resume`, {
+    hold_id: again.holds.at(-1).id,
+  });
+  await move(order, "complete", "in_progress", "Technician");
+  await move(order, "back", "complete", "Supervisor");
+  await move(order, "complete", "in_progress", "Technician");
+  await move(order, "close", "complete", "Supervisor");
+  await move(order, "reopen", "closed", "Supervisor");
+  await move(order, "cancel", "in_progress", "Supervisor");
+  assert.deepEqual(await moves(order), [
+    "approved > planned",
+    "planned > approved",
+    "approved > planned",
+    "planned > scheduled",
+    "scheduled > in_progress",
+    "in_progress > on_hold",
+    "on_hold > in_progress",
+    "in_progress > on_hold",
+    "on_hold > in_progress",
+    "in_progress > complete",
+    "complete > in_progress",
+    "in_progress > complete",
+    "complete > closed",
+    "closed > in_progress",
+    "in_progress > cancelled",
+  ]);
+});
+
+test("two moves in one transaction are two events, each under who made it", async () => {
+  await closeOutRuleAt(h.pool, site, "breakdown", {
+    required: [],
+    close_automatically: true,
+  });
+  const order = await createOrder("Clear the jam", "breakdown");
+  await api("Planner", "PATCH", `/api/work-orders/${order}`, {
+    lead_id: id("Technician"),
+  });
+  await startOrder(order);
+  await move(order, "complete", "in_progress", "Technician");
+  assert.deepEqual((await moves(order)).slice(-2), [
+    "in_progress > complete",
+    "complete > closed",
+  ]);
+  assert.deepEqual(
+    (await events(order)).slice(-2).map((e) => [e.actor, e.source]),
+    [
+      [id("Technician"), "person"],
+      ["system:auto-close", "hum"],
+    ],
+  );
+});
+
+test("assets, locations and PMs raise one event for each save, with what it changed", async () => {
+  const { location } = await api(
+    "Manager",
+    "POST",
+    `/api/sites/${site}/locations`,
+    { id: randomUUID(), name: "Line 4", parent_id: line },
+  );
+  await api("Manager", "PATCH", `/api/locations/${location.id}`, {
+    name: "Line 5",
+  });
+  await api("Manager", "PATCH", `/api/locations/${location.id}`, {
+    name: "Line 5",
+  });
+  const [placed, renamed, ...none] = await events(location.id);
+  assert.deepEqual(
+    [placed?.kind, renamed?.kind, none],
+    ["location_created", "location_changed", []],
+    "a save that changes nothing raises nothing",
+  );
+  assert.deepEqual(fields(renamed), {
+    name: { before: "Line 4", after: "Line 5" },
+  });
+
+  const parent = randomUUID();
+  await api("Manager", "POST", `/api/sites/${site}/assets`, {
+    id: parent,
+    name: "Feed pump",
+    location_id: line,
+    parent_id: null,
+    asset_type_id: pumpType,
+    field_values: {},
+  });
+  const child = await as(h.admin, (tx) =>
+    createRecord(tx, "asset", {
+      site_id: site,
+      name: "Seal",
+      location_id: line,
+      parent_id: parent,
+    }),
+  );
+  await api("Manager", "POST", `/api/assets/${parent}/move`, {
+    from: { location_id: line, parent_id: null },
+    to: { location_id: location.id, parent_id: null },
+  });
+  for (const asset of [parent, child.id]) {
+    const [made, moved, ...rest] = await events(asset);
+    assert.deepEqual(
+      [made?.kind, moved?.kind, rest],
+      ["asset_created", "asset_changed", []],
+    );
+    assert.deepEqual(fields(moved), {
+      location_id: { before: line, after: location.id },
+    });
+  }
+  const copies = await h.pool.query<{ id: string }>(
+    "SELECT id FROM pm WHERE asset_id = $1",
+    [parent],
+  );
+  assert.deepEqual(await kinds(...copies.rows.map((r) => r.id)), [
+    "pm_created",
+    "pm_created",
+  ]);
+});
+
+test("a PM raises created once with its due day, then its work order, and never its inner schedule", async () => {
+  const today = new Date(clock).toISOString().slice(0, 10);
+  const { pm } = await api("Planner", "POST", `/api/sites/${site}/pms`, {
+    asset_id: motor,
+    title: "Inspect seals",
+    interval_days: 10,
+    start_on: today,
+    lead_days: 4,
+  });
+  await api("Planner", "PATCH", `/api/sites/${site}/pms/${pm.id}`, {
+    asset_id: motor,
+    title: "Inspect seals and guards",
+    version: pm.version,
+    interval_days: 10,
+    start_on: today,
+    lead_days: 4,
+  });
+  const [made, renamed, ...rest] = await events(pm.id);
+  assert.deepEqual(
+    [made?.kind, renamed?.kind, rest],
+    ["pm_created", "pm_changed", []],
+  );
+  assert.ok(fields(made).next_due_on?.after);
+  assert.deepEqual(fields(renamed), {
+    title: { before: "Inspect seals", after: "Inspect seals and guards" },
+  });
+
+  await runPmSweep(h.appPool, new Date(clock + 8 * 86_400_000));
+  const raised = await h.pool.query<{ id: string }>(
+    "SELECT id FROM work_order WHERE pm_id = $1",
+    [pm.id],
+  );
+  assert.equal(raised.rowCount, 1);
+  const [order, ...others] = await events(raised.rows[0]?.id as string);
+  assert.deepEqual(
+    [order?.kind, order?.actor, order?.source, others],
+    ["work_order_created", "system:pm", "hum", []],
+  );
+  assert.equal(fields(order).pm_id?.after, pm.id);
+  for (const event of await events(pm.id))
+    for (const inner of [
+      "schedule",
+      "next_check_on",
+      "meter_adjustment",
+      "last_completed_at",
+      "cycle_index",
+    ])
+      assert.ok(!(inner in fields(event)), inner);
+});
+
+test("a phone's queued and on-the-spot work raises the same events once, with the time on the device", async () => {
+  const madeAt = new Date(clock - 3_600_000).toISOString();
+  const [location, asset, order, spot] = [0, 1, 2, 3].map(() => randomUUID());
+  const queued: Parameters<typeof push>[] = [
+    [
+      "Manager",
+      {
+        table: "location",
+        record_id: location as string,
+        op: "create",
+        fields: { name: "Line 6", parent_id: null },
+      },
+    ],
+    [
+      "Manager",
+      {
+        table: "asset",
+        record_id: asset as string,
+        op: "create",
+        fields: { name: "Spare fan", location_id: line, parent_id: null },
+      },
+    ],
+    [
+      "Planner",
+      {
+        table: "work_order",
+        record_id: order as string,
+        op: "create",
+        fields: {
+          asset_id: motor,
+          title: "Tighten the belt",
+          work_type: "corrective",
+          urgency: "normal",
+        },
+      },
+    ],
+    [
+      "Planner",
+      {
+        table: "work_order",
+        record_id: order as string,
+        op: "command",
+        fields: { kind: "plan", from: "approved" },
+      },
+    ],
+    [
+      "Technician",
+      {
+        table: "work_order",
+        record_id: spot as string,
+        op: "create",
+        fields: {
+          title: "Belt snapped",
+          asset_id: motor,
+          location_id: line,
+          work_type: "breakdown",
+          urgency: "high",
+        },
+        on_the_spot: {
+          person_id: id("Technician"),
+          machine_stopped: false,
+          timer_snapshot: [],
+        },
+      },
+    ],
+  ];
+  for (const [role, change] of queued) {
+    const sent = { change_id: randomUUID(), made_at: madeAt, ...change };
+    const receipt = await push(role, sent);
+    assert.equal(receipt.outcome, "applied", JSON.stringify(receipt));
+    assert.deepEqual(await push(role, sent), { ...receipt, replayed: true });
+  }
+  assert.deepEqual(await kinds(location as string), ["location_created"]);
+  assert.deepEqual(await kinds(asset as string), ["asset_created"]);
+  assert.deepEqual(await kinds(order as string), [
+    "work_order_created",
+    "work_order_status_moved",
+  ]);
+  const [started, ...rest] = await events(spot as string);
+  assert.deepEqual(
+    [started?.kind, fields(started).status?.after, rest],
+    ["work_order_created", "in_progress", []],
+  );
+  for (const event of await events(
+    location as string,
+    asset as string,
+    order as string,
+    spot as string,
+  )) {
+    assert.equal(event.made_offline, true);
+    assert.equal(event.made_at?.toISOString(), madeAt);
+    assert.ok(event.created_at.getTime() > Date.parse(madeAt));
+  }
+
+  const stale = await push("Planner", {
+    table: "work_order",
+    record_id: order as string,
+    op: "command",
+    fields: { kind: "plan", from: "approved" },
+  });
+  assert.notEqual(stale.outcome, "applied");
+  assert.equal((await events(order as string)).length, 2);
+});
+
+test("a confirmed proposal and a key's own write raise what a person's change would", async () => {
+  const admin = (await h.signIn(h.admin)).token;
+  const added = parseAgentWithKey(
+    await send(admin, "POST", "/api/agents", {
+      name: "Plant Copilot",
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Planner"] }],
+      company_role: null,
+    }),
+  );
+  const propose = async (method: string, path: string, body: object) => {
+    const { proposal } = await send(added.key.key, method, path, {
+      reason: "Bearing noise rose on the last three rounds",
+      ...body,
+    });
+    const view = await api(
+      "Planner",
+      "GET",
+      `/api/agent-proposals/${proposal.id}`,
+    );
+    return parseAgentProposalDetail(view).proposal;
+  };
+  const create = await propose("POST", `/api/sites/${site}/work-orders`, {
+    asset_id: motor,
+    location_id: null,
+    title: "Replace the bearing",
+    work_type: "corrective",
+    urgency: "normal",
+  });
+  const edit = await propose("PATCH", `/api/assets/${motor}`, {
+    model: "M-304 B",
+  });
+  assert.equal((await events(create.id)).length, 0);
+  await api("Planner", "POST", `/api/agent-proposals/${create.id}/confirm`, {
+    seen: create.seen,
+    urgency: "normal",
+    priority: create.urgency?.options.find((o) => o.urgency === "normal")
+      ?.priority,
+  });
+  await api("Planner", "POST", `/api/agent-proposals/${edit.id}/confirm`, {
+    seen: edit.seen,
+  });
+  assert.deepEqual(
+    await kinds(motor),
+    ["asset_created"],
+    "an edit waits for its Undo time",
+  );
+  clock += REVIEW_UNDO_GRACE_MS + 1;
+  const { agentProposals } = services(
+    h.appPool,
+    undefined,
+    undefined,
+    () => clock,
+  );
+  await agentProposals.finalizeDue();
+  await agentProposals.finalizeDue();
+  const confirmed = [
+    ...(await events(create.id)),
+    ...(await events(motor)).slice(1),
+  ];
+  assert.deepEqual(
+    confirmed.map((e) => [e.kind, e.actor, e.source]),
+    [
+      ["work_order_created", id("Planner"), "person"],
+      ["asset_changed", id("Planner"), "person"],
+    ],
+  );
+  assert.deepEqual(fields(confirmed[1]), {
+    model: { before: null, after: "M-304 B" },
+  });
+
+  // No route writes these directly for a key yet; whichever does will write
+  // the record as the key's agent, as here.
+  const written = await as(added.agent.id, async (tx) => {
+    const place = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Bay 7",
+    });
+    const fan = await createRecord(tx, "asset", {
+      site_id: site,
+      name: "Fan F-9",
+      location_id: place.id,
+    });
+    const order = await insertWorkOrder(
+      tx,
+      added.agent.id,
+      site,
+      {
+        ...plainWork,
+        asset_id: fan.id,
+        location_id: place.id,
+        title: "Balance the fan",
+      },
+      null,
+    );
+    return [place.id, fan.id, order.id];
+  });
+  await as(added.agent.id, (tx) =>
+    updateRecord(tx, "work_order", written[2] as string, { status: "planned" }),
+  );
+  const direct = await events(...written);
+  assert.deepEqual(
+    direct.map((e) => e.kind),
+    [
+      "location_created",
+      "asset_created",
+      "work_order_created",
+      "work_order_status_moved",
+    ],
+  );
+  for (const event of direct)
+    assert.deepEqual([event.actor, event.source], [added.agent.id, "agent"]);
+});
+
+test("a change that rolls back, whole or in part, raises nothing", async () => {
+  const order = await createOrder("Check the guard");
+  const before = await kinds(motor);
+  await assert.rejects(
+    as(id("Planner"), async (tx) => {
+      await updateRecord(tx, "work_order", order, { status: "planned" });
+      throw new Error("stop");
+    }),
+    /stop/,
+  );
+  await as(id("Planner"), async (tx) => {
+    await tx.client.query("SAVEPOINT part");
+    await updateRecord(tx, "work_order", order, { status: "planned" });
+    await tx.client.query("ROLLBACK TO SAVEPOINT part");
+    await updateRecord(tx, "asset", motor, { name: "Passing name" });
+    await updateRecord(tx, "asset", motor, { name: "Drive Motor M-304" });
+  });
+  assert.deepEqual(await kinds(order), ["work_order_created"]);
+  assert.deepEqual(await kinds(motor), before);
+});
+
+test("an import, its first schedule and a quiet restore are audited and reach no reader; a person's next change does", async () => {
+  await h.appPool.query("SELECT hum_add_event_reader('import_watch')");
+  const seen: string[] = [];
+  const read = () =>
+    readEvents(h.appPool, "import_watch", async (_, event) => {
+      seen.push(event.record_id);
+    });
+  const imported = await as(h.admin, async (tx) => {
+    await setAuditContext(tx, { source: "import" });
+    const place = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Old hall",
+    });
+    const pump = await createRecord(tx, "asset", {
+      site_id: site,
+      name: "Old pump",
+      location_id: place.id,
+      asset_type_id: pumpType,
+    });
+    await copyDefaultPms(tx, pump.id);
+    const pm = await createRecord(tx, "pm", {
+      site_id: site,
+      asset_id: pump.id,
+      title: "Old plan",
+      interval_days: 10,
+      start_on: "2026-01-01",
+      lead_days: 4,
+    });
+    const order = await insertWorkOrder(
+      tx,
+      h.admin,
+      site,
+      {
+        ...plainWork,
+        asset_id: pump.id,
+        location_id: place.id,
+        title: "Old work",
+        urgency: "emergency",
+      },
+      null,
+    );
+    return { place, pump, pm, order };
+  });
+  const records = Object.values(imported).map((r) => r.id);
+  await runPmSweep(h.appPool, new Date(clock));
+  const started = await h.pool.query<{ schedule: unknown }>(
+    "SELECT schedule FROM pm WHERE id = $1",
+    [imported.pm.id],
+  );
+  assert.ok(started.rows[0]?.schedule, "the sweep started the imported PM");
+  await as(h.admin, async (tx) => {
+    await setAuditContext(tx, { quiet: true });
+    await updateRecord(tx, "asset", imported.pump.id, { name: "Older pump" });
+    await updateRecord(tx, "work_order", imported.order.id, {
+      status: "planned",
+    });
+  });
+  for (const record of records) assert.ok(await auditCount(record));
+  const copies = await h.pool.query<{ id: string }>(
+    "SELECT id FROM pm WHERE asset_id = $1",
+    [imported.pump.id],
+  );
+  assert.equal(copies.rowCount, 3);
+  const raised = await h.pool.query(
+    "SELECT kind FROM hum_event WHERE record_id = ANY($1::uuid[])",
+    [[...records, ...copies.rows.map((r) => r.id)]],
+  );
+  assert.deepEqual(raised.rows, []);
+  await read();
+  assert.ok(!seen.some((record) => records.includes(record)));
+
+  await api("Manager", "PATCH", `/api/assets/${imported.pump.id}`, {
+    name: "Pump P-9",
+  });
+  assert.deepEqual(await kinds(imported.pump.id), ["asset_changed"]);
+  await read();
+  assert.ok(seen.includes(imported.pump.id));
+});
+
+test("nobody is notified because of these events, and none waits in the notifications queue", async () => {
+  for (const kind of RECORD_KINDS) assert.equal(makesNotification(kind), false);
+  const waiting = async (kinds: readonly string[] | null) =>
+    (
+      await h.pool.query(
+        `SELECT 1 FROM hum_event
+         WHERE dispatched_at IS NULL AND ($1::text[] IS NULL OR kind = ANY($1))`,
+        [kinds],
+      )
+    ).rowCount;
+  assert.equal(await waiting(RECORD_KINDS), 0);
+  while (await waiting(null)) await dispatchEvents(h.appPool);
+  const raised = await h.pool.query<{ kind: string }>(
+    "SELECT DISTINCT kind FROM hum_event WHERE kind = ANY($1) ORDER BY kind",
+    [RECORD_KINDS],
+  );
+  assert.deepEqual(
+    raised.rows.map((r) => r.kind),
+    [...RECORD_KINDS].sort(),
+  );
+  const told = await h.pool.query(
+    `SELECT 1 FROM notification_item i JOIN hum_event e ON e.id = i.event_id
+     WHERE e.kind = ANY($1)`,
+    [RECORD_KINDS],
+  );
+  assert.equal(told.rowCount, 0);
+});

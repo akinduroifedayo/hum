@@ -4,6 +4,7 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
@@ -2025,6 +2026,9 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
       await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
       const facts = await factsOf(tx.client, pm, meter, now);
       if (!state) {
+        // An imported PM's first schedule is still part of its import.
+        if (pm.switched_off_by_import)
+          await setAuditContext(tx, { quiet: true });
         const { step, columns } = stepWithMeter(pm, null, facts, day);
         await persist(tx, pm, step, null, columns);
       } else {
