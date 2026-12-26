@@ -582,7 +582,6 @@ describe("undoing an import (#1478)", () => {
   describe("what an undo keeps, named by its id", () => {
     const NOT_FOUND = { status: 404, body: { error: "not_found" } };
 
-    /** Ada plans and issues parts here too, and the store holds five seals. */
     async function stocked() {
       const made = await undone();
       await make("site_member", {
@@ -1447,14 +1446,14 @@ describe("undoing an import (#1478)", () => {
     }
   });
 
-  /** Until something at this database waits for a lock. */
-  const waiting = async () => {
+  /** Until this many sessions at this database wait for a lock. */
+  const waiting = async (sessions = 1) => {
     while (
       (await count(
         h.pool,
-        `SELECT count(*) AS n FROM pg_locks WHERE NOT granted
-           AND (database IS NULL OR database = (SELECT oid FROM pg_database WHERE datname = current_database()))`,
-      )) === 0
+        `SELECT count(*) AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      )) < sessions
     )
       await new Promise((done) => setTimeout(done, 5));
   };
@@ -1500,6 +1499,94 @@ describe("undoing an import (#1478)", () => {
     });
     assert.equal(await writing, "work_order_location_missing");
   });
+
+  for (const starting of [false, true])
+    it(`a meter ${starting ? "with a starting reading " : ""}that races the undo is saved whole or not at all`, async () => {
+      // Recording a reading takes a role at the site.
+      await make("site_member", {
+        person_id: h.admin,
+        roles: ["Technician"],
+      });
+      const add = (id: string) =>
+        call(ada, "POST", `/api/sites/${site}/assets/${id}/meters`, {
+          name: "Running hours",
+          kind: "hours",
+          ...(starting && {
+            starting_reading: {
+              id: randomUUID(),
+              source: "typed",
+              recorded_at: new Date().toISOString(),
+              value: 40,
+            },
+          }),
+        });
+      const written = async () =>
+        (
+          await h.pool.query(
+            `SELECT (SELECT count(*)::int FROM meter WHERE site_id = $1) AS meters,
+               (SELECT count(*)::int FROM meter_reading WHERE site_id = $1) AS readings,
+               (SELECT count(*)::int FROM audit_entry WHERE site_id = $1
+                AND table_name IN ('meter', 'meter_reading')) AS trail,
+               (SELECT count(*)::int FROM hum_event WHERE site_id = $1) AS events`,
+            [site],
+          )
+        ).rows[0];
+
+      // The undo holds its assets first: each meter waits, then is refused.
+      const { pumps, kept, fan } = await family();
+      const targets = [...kept, fan];
+      const ready = await look(pumps);
+      const before = await written();
+      let undoing: ReturnType<typeof send> | undefined;
+      let adding: ReturnType<typeof add>[] = [];
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query("LOCK TABLE import_batch_kept IN SHARE MODE");
+        undoing = send(pumps, ready);
+        await waiting();
+        adding = targets.map(({ id }) => add(id));
+        await waiting(1 + targets.length);
+      });
+      assert.equal((await undoing)?.status, 200);
+      const refused = { status: 404, body: { error: "not_found" } };
+      for (const answer of await Promise.all(adding))
+        assert.deepEqual(answer, refused);
+      for (const { id } of targets) assert.deepEqual(await add(id), refused);
+      assert.deepEqual(await written(), before);
+
+      // The meter holds its asset first: the undo waits, then sees it.
+      const next = await run(
+        "asset",
+        "ID,Name,Location\nB1,Booster,Kiln Hall\n",
+      );
+      const booster = idOf(next, "B1");
+      const plan = await look(next);
+      let saving: ReturnType<typeof add> | undefined;
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query("LOCK TABLE meter IN SHARE MODE");
+        saving = add(booster);
+        await waiting();
+        undoing = send(next, plan);
+        await waiting(2);
+      });
+      assert.equal((await saving)?.status, 200);
+      const late = await undoing;
+      assert.ok(late);
+      const blocked = changed(late);
+      assert.ok(blocked.state === "blocked");
+      assert.deepEqual(
+        blocked.dependents.map((d) => [d.kind, d.count]),
+        [["meter", 1]],
+      );
+      assert.equal((await rowOf("asset", booster)).deleted_at, null);
+      assert.equal((await rowOf("import_batch", next.id)).undone_at, null);
+      const more = starting ? 1 : 0;
+      assert.deepEqual(await written(), {
+        meters: before.meters + 1,
+        readings: before.readings + more,
+        trail: before.trail + 1 + more,
+        events: before.events + more,
+      });
+    });
 
   it("an approval rule for an imported place stops it until the rule goes, and can't name a hidden or removed one", async () => {
     const halls = await run("location", HALLS);
