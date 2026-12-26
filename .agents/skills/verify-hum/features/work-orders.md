@@ -16,6 +16,7 @@ Preconditions: Priya holds Planner at D02. The base fixture seeds the motor, sub
 
 1. Select `New work order`. Choose the asset `Drive Motor M-304`, work type Breakdown, sub-type `Electrical fault`, an urgency, and enter the title `Inspect motor terminal box`. Choose `Create work order` on web or `Create` on phone. Wait for a WO code; reopen by that code and verify the status, title and asset. The status reads To plan on web and Approved on a phone until #1514.
 2. As Priya choose `Change status` → `Planned`. Check the new status and the dated To plan (Approved on a phone) and Planned steps. Open the motor's `Open work` section and select the same order by its code. Cross-check it in `GET /api/assets/:id/work-orders` and inspect its Activity for the transition.
+3. An approval, over the API until its screens land (#1488). As Ada turn rules on with `PATCH /api/sites/:id/approval-rules` `{"on": true}` and `POST` a rule for work over 2500 that names Mei, with Sam as backup. As Priya set an order's estimated cost to 4850. Mei finds it in `GET /api/sites/:id/work-order-approvals`, reads `facts_version` from `GET /api/work-order-approvals/:id`, and rejects it with a reason at `/decision`. Schedule the order: Dana's start answers 409 `work_order_approval_rejected`. Priya's `POST /api/work-orders/:id/submit-approval` answers `approval_nothing_changed` until she changes the cost, then `asked`. After Mei approves, Dana's start answers 200.
 
 ## Gotchas
 

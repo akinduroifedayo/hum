@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
 import type { Role } from "@hum/session";
+import { createAuditService } from "../src/audit.ts";
 import { toldOf } from "../src/work-order-approval-reads.ts";
-import { detailIn } from "./approval-answers.ts";
+import { auditIn, detailIn } from "./approval-answers.ts";
 import {
   activity,
   approve,
@@ -15,18 +16,20 @@ import {
   latest,
   lockWaited,
   orderAs,
+  peopleTold,
   REJECTED,
   reject,
   rejectedWork,
   said,
   someone,
   startByPhone,
-  told,
+  submit,
 } from "./approval-calls.ts";
 import {
   byKey,
   edit,
   guestOn,
+  h,
   id,
   make,
   rule,
@@ -35,6 +38,7 @@ import {
   statusOf,
   writeAs,
 } from "./approval-harness.ts";
+import { callHeaders } from "./sync-harness.ts";
 
 const KNOWN = ["refused", "work_order_approval_rejected"];
 const HELD = ["refused", "work_order_waiting_approval"];
@@ -134,7 +138,7 @@ it("never stops work that had started when it was rejected", async () => {
     [true, null],
   );
   assert.deepEqual(
-    await told((await latest(order)).id),
+    await peopleTold((await latest(order)).id),
     [],
     "it stops nothing",
   );
@@ -142,7 +146,7 @@ it("never stops work that had started when it was rejected", async () => {
 
 it("keeps a start made with no signal by someone Hum hadn't told, and records it", async () => {
   const { order, approval } = await rejectedWork();
-  assert.deepEqual(await told(approval), [id("Manager")]);
+  assert.deepEqual(await peopleTold(approval), [id("Manager")]);
   assert.deepEqual(await startByPhone("Technician", order), STANDS);
   assert.equal(await statusOf(order), "in_progress");
   const now = await latest(order);
@@ -158,6 +162,9 @@ it("keeps a start made with no signal by someone Hum hadn't told, and records it
   );
 });
 
+const activityPath = (query: Record<string, string> = {}) =>
+  `/api/sites/${site}/audit?${new URLSearchParams(query)}`;
+
 const LEARNS: Record<string, (order: string) => Promise<unknown>> = {
   "the work order": (order) => orderAs("Technician", order),
   "the list": () =>
@@ -172,13 +179,21 @@ const LEARNS: Record<string, (order: string) => Promise<unknown>> = {
     ),
   Home: () =>
     good(ask("Technician", "GET", `/api/sites/${site}/monitor/assigned_work`)),
+  "its Activity": (order) =>
+    good(
+      ask(
+        "Technician",
+        "GET",
+        activityPath({ table: "work_order", record: order }),
+      ),
+    ),
   "a refused start": (order) => begin("Technician", order),
 };
 for (const [how, learn] of Object.entries(LEARNS))
   it(`refuses a start sent as offline once ${how} said it was rejected`, async () => {
     const { order, approval } = await rejectedWork();
     await learn(order);
-    assert.ok((await told(approval)).includes(id("Technician")), how);
+    assert.ok((await peopleTold(approval)).includes(id("Technician")), how);
     for (const over of [
       { made_offline: true },
       { made_offline: true, made_at: "2026-01-05T08:00:00.000Z" },
@@ -187,6 +202,71 @@ for (const [how, learn] of Object.entries(LEARNS))
       assert.deepEqual(await startByPhone("Technician", order, over), KNOWN);
     assert.equal(await statusOf(order), "scheduled");
   });
+
+const LEARNS_AT_SITE: Record<
+  string,
+  (who: { person: string; by: Record<string, string> }) => Promise<unknown>
+> = {
+  "the site's Activity": ({ by }) => good(ask(by, "GET", activityPath())),
+  "an export": async ({ by }) => {
+    const res = await h.app.request(
+      `http://hum.test/api/sites/${site}/audit/exports`,
+      { method: "POST", headers: callHeaders(by), body: "{}" },
+    );
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /rejected this/);
+  },
+  "an export made in the background": async ({ person }) => {
+    const audit = createAuditService({ pool: h.appPool, backgroundAbove: 0 });
+    const sent = await audit.startExport(person, site, {});
+    assert.ok("job" in sent, JSON.stringify(sent));
+    await audit.idle();
+    const { rows } = await h.pool.query(
+      "SELECT 1 FROM work_order_approval_told WHERE person_id = $1",
+      [person],
+    );
+    assert.equal(rows.length, 0, "nobody has opened the file yet");
+    const file = await audit.download(person, site, sent.job.id);
+    assert.ok("csv" in file, JSON.stringify(file));
+    assert.match(file.csv, /rejected this/);
+  },
+};
+for (const [n, [how, learn]] of Object.entries(LEARNS_AT_SITE).entries())
+  it(`refuses a start sent as offline once ${how} said it was rejected`, async () => {
+    const { order, approval } = await rejectedWork();
+    const reader = await someone(`Rosa Sample ${n}`, "Technician", "Manager");
+    await edit(order, { lead_id: reader.person });
+    await learn(reader);
+    assert.ok((await peopleTold(approval)).includes(reader.person));
+    assert.deepEqual(await startByPhone(reader.by, order), KNOWN);
+  });
+
+it("counts only the rejections on the page of Activity that was read", async () => {
+  const { order, approval } = await rejectedWork();
+  await edit(order, { title: "Refit press seal" });
+  await good(submit(order, approval));
+  await good(reject("Manager", order));
+  const second = (await latest(order)).id;
+  const query = { table: "work_order", record: order } as const;
+  const newest = await createAuditService({ pool: h.appPool }).page(
+    id("Admin"),
+    site,
+    query,
+    1,
+  );
+  assert.ok("entries" in newest && newest.nextCursor);
+  const { what, body } = await good(
+    ask(
+      "Technician",
+      "GET",
+      activityPath({ ...query, cursor: newest.nextCursor }),
+    ),
+  );
+  const older = auditIn(what, body);
+  assert.ok(older.entries.some((e) => /rejected this/.test(e.action)));
+  assert.ok(!(await peopleTold(second)).includes(id("Technician")));
+  assert.deepEqual(await startByPhone("Technician", order), STANDS);
+});
 
 it("refuses a start made with a signal, and the same one sent again as offline", async () => {
   const { order } = await rejectedWork();
@@ -203,7 +283,7 @@ it("doesn't hold what one person was told against another", async () => {
   const other = await someone("Omar Sample", "Technician");
   await edit(order, { assignee_ids: [other.person] });
   assert.deepEqual(await said(begin("Technician", order)), REJECTED);
-  assert.ok(!(await told(approval)).includes(other.person));
+  assert.ok(!(await peopleTold(approval)).includes(other.person));
   assert.deepEqual(await startByPhone(other.by, order), STANDS);
 });
 
@@ -243,7 +323,7 @@ it("tells once, however often it is read, and never an agent's key", async () =>
   );
   await good(ask(byKey(), "GET", `/api/work-orders/${order}`));
   assert.deepEqual(
-    (await told(approval)).sort(),
+    (await peopleTold(approval)).sort(),
     [id("Manager"), id("Technician")].sort(),
   );
 });
@@ -267,7 +347,7 @@ it("tells a guest only that the start is held, and holds them to it", async () =
   const raw = JSON.stringify([seen, refused.body]);
   for (const hidden of ["Grace Sample", id("Manager"), "Too dear", "rejected"])
     assert.ok(!raw.includes(hidden), hidden);
-  assert.ok((await told(approval)).includes(guest.person));
+  assert.ok((await peopleTold(approval)).includes(guest.person));
   const sent: unknown = (
     await guest.call("POST", "/api/sync/push", {
       changes: [

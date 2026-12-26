@@ -30,7 +30,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { lockApprovals } from "./approval-rules.ts";
-import { ASKERS, type AskedOf, barredFrom } from "./approvals-waiting.ts";
+import { ASKERS, type AskedOf, barredAsAsker } from "./approvals-waiting.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import {
   changedFacts,
@@ -109,7 +109,6 @@ async function holdWork(
   return { id, site, held };
 }
 
-/** The approval as it is now, with its work order held (`holdWork`). */
 async function open(
   tx: ActorTx,
   approval: string,
@@ -209,7 +208,8 @@ export function createWorkOrderApprovalDecisionsService({
           return { error: "approval_not_asked" };
         const role = decidingRole(held, byRole ? asked.approver_role : null);
         if (!role) return { error: "role_refused" };
-        if (barredFrom(asked, actor)) return { error: "approval_own_request" };
+        if (barredAsAsker(asked, actor))
+          return { error: "approval_own_request" };
         const changes = await changedFacts(
           tx.client,
           asked.site_id,
@@ -263,7 +263,7 @@ export function createWorkOrderApprovalDecisionsService({
         if (name === undefined || !decidingRole(theirs, null))
           return refuse("cannot_decide");
         // Who sent the request stays unsaid, so only who raised the work is named.
-        if (barredFrom(asked, person))
+        if (barredAsAsker(asked, person))
           return refuse(
             person === asked.raised_by ? "own_request" : "cannot_decide",
           );

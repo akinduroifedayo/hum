@@ -18,6 +18,7 @@ import {
   item,
   latest,
   orderAs,
+  pushed,
   reject,
   rejectedWork,
   reserve,
@@ -204,6 +205,83 @@ it("refuses to submit work that has started", async () => {
     "work_order_started",
   ]);
 });
+
+type Edit = (order: string, fields: object) => Promise<unknown>;
+const pushEdit: Edit = async (order, fields) => {
+  const { rows } = await h.pool.query<{ base: Record<string, number> }>(
+    `SELECT jsonb_object_agg(f, coalesce((field_versions ->> f)::int, 0)) AS base
+     FROM work_order, unnest($2::text[]) f WHERE id = $1`,
+    [order, Object.keys(fields)],
+  );
+  const sent = await pushed("Planner", {
+    op: "update",
+    record_id: order,
+    fields: { ...fields },
+    base: rows[0]?.base ?? {},
+  });
+  assert.deepEqual(sent, ["applied", null]);
+};
+/** What takes the work out of its rule and back in. A phone can't change the estimate. */
+const EDITS: Record<string, { change: Edit; out: object; back: object }> = {
+  "an edit": {
+    change: edit,
+    out: { estimated_cost: 400 },
+    back: { estimated_cost: 600 },
+  },
+  "an edit pushed from a phone": {
+    change: pushEdit,
+    out: { work_type: "inspection" },
+    back: { work_type: "corrective" },
+  },
+};
+const dearRepair = async (over: object) => {
+  await rule("Dear repairs", { work_type: "corrective", cost_over: 500 });
+  await rule("Safety work", {
+    work_type: "safety",
+    approver_person_id: id("Technician"),
+  });
+  const order = await make(over);
+  await cost(order, 900);
+  await schedule(order);
+  return order;
+};
+
+for (const [how, { change, out, back }] of Object.entries(EDITS)) {
+  for (const urgency of ["normal", "emergency"])
+    it(`leaves rejected ${urgency} work to Submit again after ${how}`, async () => {
+      const order = await dearRepair({ urgency });
+      await good(reject("Manager", order));
+      const { id: rejected } = await latest(order);
+      const stands = async (after: string) => {
+        assert.deepEqual(await approvalsOn(order), ["rejected"], after);
+        assert.deepEqual(
+          await said(begin("Technician", order)),
+          [409, "work_order_approval_rejected"],
+          after,
+        );
+      };
+      await change(order, out);
+      await change(order, back);
+      await stands("the same rule matches again");
+      await change(order, { work_type: "safety" });
+      await stands("another rule matches");
+      assert.equal(await outcome(submit(order, rejected)), "asked");
+      assert.deepEqual(await approvalsOn(order), ["rejected", "waiting"]);
+      const now = await latest(order);
+      assert.equal(now.approver_person_id, id("Technician"));
+    });
+
+  it(`asks again about work rejected after it started, after ${how}`, async () => {
+    const order = await dearRepair({ urgency: "emergency" });
+    await good(begin("Technician", order));
+    await good(reject("Manager", order));
+    await change(order, out);
+    assert.deepEqual(await approvalsOn(order), ["rejected"]);
+    await change(order, back);
+    assert.deepEqual(await approvalsOn(order), ["rejected", "waiting"]);
+    assert.equal((await latest(order)).started, true);
+  });
+}
 
 it("ends what waits or was rejected when the work is cancelled, and keeps one given", async () => {
   await rule("Big jobs");
