@@ -22,14 +22,17 @@ import {
 import {
   type AddAgentRequest,
   AGENT_KEY_PREFIX,
+  AGENT_WRITES_HEADER,
   type ApprovalRuleInput,
   type ApprovalRulesView,
+  agentWrites,
   type FullExportContents,
   type FullExportPage,
   type ImportField,
   type ImportKind,
   type ImportPreview,
   type ImportReport,
+  importKinds,
   parseAgentWithKey,
   parseApprovalRules,
   parseImportPreview,
@@ -47,7 +50,9 @@ import { createMailSetup } from "../src/mail-setup.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { sha256, unpack } from "./full-export-package.ts";
+import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
   callHeaders,
@@ -70,10 +75,11 @@ async function call(
   method: string,
   path: string,
   body?: unknown,
+  headers: Record<string, string> = {},
 ): Promise<Response> {
   return app.request(`http://hum.test${path}`, {
     method,
-    headers: callHeaders(token ? h.bearer(token) : {}),
+    headers: callHeaders({ ...(token ? h.bearer(token) : {}), ...headers }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
@@ -900,6 +906,87 @@ describe("a full export's package", () => {
     canaries["the change's receipt"] = receipt?.content_hash.toString(
       "hex",
     ) as string;
+    // Its meter readings (#1472): one a person confirms, one saved under its
+    // grant and one still waiting.
+    const meterMade = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/sites/${siteA}/assets/${ids.pump}/meters`,
+      {
+        name: "Run hours",
+        kind: "hours",
+        unit: "hr",
+        starting_reading: {
+          id: randomUUID(),
+          value: 1000,
+          source: "typed",
+          recorded_at: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      },
+    );
+    assert.equal(meterMade.status, 200);
+    ids.meter = (
+      (await meterMade.json()) as { meter: { id: string } }
+    ).meter.id;
+    const readBy = (value: number, minutesAgo: number) =>
+      call(
+        h,
+        h.app,
+        key,
+        "POST",
+        `/api/sites/${siteA}/meters/${ids.meter}/readings`,
+        {
+          value,
+          recorded_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+          reason: "Read from the line controller",
+        },
+      );
+    const proposed = async (res: Response) => {
+      assert.equal(res.status, 202);
+      return ((await res.json()) as { proposal: { id: string } }).proposal.id;
+    };
+    ids.confirmedReading = await proposed(await readBy(1010, 30));
+    const asWeb = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
+    const shown = await call(
+      h,
+      h.app,
+      plannerToken,
+      "GET",
+      `/api/agent-proposals/${ids.confirmedReading}`,
+      undefined,
+      asWeb,
+    );
+    assert.equal(shown.status, 200);
+    const { proposal } = (await shown.json()) as { proposal: { seen: string } };
+    const confirmed = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/agent-proposals/${ids.confirmedReading}/confirm`,
+      { seen: proposal.seen },
+      asWeb,
+    );
+    assert.equal(confirmed.status, 200);
+    await services(
+      h.appPool,
+      undefined,
+      undefined,
+      () => Date.now() + REVIEW_UNDO_GRACE_MS + 1,
+    ).agentProposals.finalizeDue();
+    ids.waitingReading = await proposed(await readBy(1015, 20));
+    const readingGrant = await call(
+      h,
+      h.app,
+      token,
+      "PUT",
+      `/api/agents/${ids.gateway}/grants`,
+      { site_id: siteA, action: "recordMeterReading", on: true },
+    );
+    assert.equal(readingGrant.status, 200);
+    assert.ok((await readBy(1020, 10)).ok);
     for (const source of namedSources(planner))
       await withActor(h.pool, h.admin, async (tx) => {
         await setAuditContext(tx, { source });
@@ -1246,6 +1333,50 @@ describe("a full export's package", () => {
       (e) => e.record_id === ids.priced && e.action === "update",
     );
     assert.deepEqual(madeBy(byHand), ["person", ...unnamed]);
+  });
+
+  it("holds a program's meter readings as that program's, with the proposals behind them", async () => {
+    const readings = (await sameAsStored(h, made, "meter_reading"))
+      .filter((r) => r.meter_id === ids.meter)
+      .sort((a, b) => Number(a.value) - Number(b.value));
+    assert.deepEqual(
+      readings.map((r) => [Number(r.value), r.source, r.created_by]),
+      [
+        [1000, "typed", ids.planner],
+        [1010, "api", ids.gateway],
+        [1020, "api", ids.gateway],
+      ],
+    );
+    assert.equal(readings[1]?.id, ids.confirmedReading);
+    const program = made.records("person").find((p) => p.id === ids.gateway);
+    assert.equal(program?.name, "Line gateway");
+
+    const proposals = await sameAsStored(h, made, "agent_proposal");
+    assert.deepEqual(
+      [ids.confirmedReading, ids.waitingReading].map((id) => {
+        const p = proposals.find((row) => row.id === id);
+        return [p?.kind, p?.agent_id, p?.meter_id, p?.status, p?.decided_by];
+      }),
+      [
+        ["meter_reading", ids.gateway, ids.meter, "confirmed", ids.planner],
+        ["meter_reading", ids.gateway, ids.meter, "waiting", null],
+      ],
+    );
+    assert.equal(made.about.records.agent_proposal?.withheld, undefined);
+
+    const trail = made
+      .records("audit_entry")
+      .filter((e) => e.table_name === "meter_reading");
+    const [confirmed, direct] = readings
+      .slice(1)
+      .map((r) => trail.find((e) => e.record_id === r.id));
+    for (const entry of [confirmed, direct])
+      assert.deepEqual(
+        [entry?.created_by, entry?.actor_name, entry?.source],
+        [ids.gateway, "Line gateway", "integration"],
+      );
+    assert.equal(confirmed?.grant_actions, null);
+    assert.deepEqual(direct?.grant_actions, ["recordMeterReading"]);
   });
 
   it("holds each import whole, column by column, with what became of every row", async () => {
@@ -2229,6 +2360,113 @@ test("an export holds the people an import brought in, before and after its undo
   });
   assert.equal(undone.status, 200);
   assert.deepEqual(byId(await exported()), held(true));
+});
+
+test("an export holds what an import of every kind brought in, safety text to the byte, and what its undo took out", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  const steps = "  1. Isolate Ω\r\n\t2. Prove dead ";
+  const imports = importRunner(h, token, site);
+  const file = (
+    kind: ImportKind,
+    rows: Record<string, ImportField | null>,
+    ...cells: string[]
+  ) =>
+    upload(csv(`${kind}.csv`, [Object.keys(rows), cells]), {
+      kind,
+      heads: Object.fromEntries(
+        Object.entries(rows).flatMap(([head, field]) =>
+          field ? [[head, field] as const] : [],
+        ),
+      ),
+    });
+  const report = await imports.load(
+    file("location", { ID: null, Name: "name" }, "L1", "Bay 2"),
+    file(
+      "asset",
+      { ID: null, Name: "name", Place: "location" },
+      "A1",
+      "Press",
+      "L1",
+    ),
+    file(
+      "part",
+      { ID: null, Name: "name", Unit: "stock_unit" },
+      "S1",
+      "Belt",
+      "each",
+    ),
+    file(
+      "person",
+      { Name: "name", Email: "email", Rate: "rate" },
+      "Fern Lowe",
+      "fern@example.test",
+      "28",
+    ),
+    file(
+      "meter",
+      {
+        ID: null,
+        Name: "name",
+        Asset: "asset",
+        Kind: "meter_kind",
+        Unit: "unit",
+        Reads: "latest_reading",
+      },
+      "M1",
+      "Strokes",
+      "A1",
+      "counter",
+      "strokes",
+      "40",
+    ),
+    file(
+      "pm",
+      {
+        ID: null,
+        Title: "title",
+        Asset: "asset",
+        Every: "interval_days",
+        Steps: "steps",
+      },
+      "P1",
+      "Check guards",
+      "A1",
+      "7",
+      steps,
+    ),
+  );
+  assert.equal(report.counts.new, 6);
+  const exported = async (gone: boolean) => {
+    const page = await make(h, token);
+    const { bytes } = await downloaded(h, token, page.latest?.id as string);
+    const made = unpack(bytes);
+    t.after(made.remove);
+    for (const kind of importKinds) {
+      const row = (await sameAsStored(h, made, kind)).find(
+        (r) => r.id === onlyId(report, kind),
+      );
+      assert.equal(!!row?.deleted_at, gone, kind);
+    }
+    for (const table of [
+      "import_batch",
+      "import_batch_row",
+      "import_person",
+      "document",
+      "document_version",
+    ])
+      await sameAsStored(h, made, table);
+    const [part] = made.records("document_part");
+    assert.deepEqual(
+      made.read(`files/documents/${part?.version_id}.txt`),
+      Buffer.from(steps),
+    );
+  };
+  await exported(false);
+  await imports.undo(report.id);
+  await exported(true);
 });
 
 test("a full export keeps saved value and kind choices and the retired asset kept by Undo", async (t) => {

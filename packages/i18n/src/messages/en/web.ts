@@ -454,7 +454,9 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
   "web.agent-proposals-copy.proposalsCopy.introV2":
     "What agents and integrations want to change at {site}. Nothing is saved until a person confirms.",
-  "web.agent-proposals-copy.proposalsCopy.allAgents": "All agents",
+  "web.agent-proposals-copy.proposalsCopy.from": "Show proposals from",
+  "web.agent-proposals-copy.proposalsCopy.fromEveryone": "From: everyone",
+  "web.agent-proposals-copy.proposalsCopy.fromProgram": "From: {agent}",
   "web.agent-proposals-copy.proposalsCopy.newChip": "New",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrder": "New work order",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrderAt":
@@ -551,6 +553,27 @@ export const web = {
     "{name}: {agent}’s proposal isn’t here any more, so nothing was saved.",
   "web.agent-proposals-copy.proposalsCopy.lateUnsure":
     "{name}: The connection dropped, so Hum can’t tell if your choice on {agent}’s proposal was saved. Check the proposal.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedReading":
+    "Confirmed the reading for {meter} on {code}",
+  "web.agent-proposals-copy.proposalsCopy.meter": "Meter",
+  "web.agent-proposals-copy.proposalsCopy.lastReading": "Last reading",
+  "web.agent-proposals-copy.proposalsCopy.newReading": "New reading",
+  "web.agent-proposals-copy.proposalsCopy.ifFlagged":
+    "{flag}. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.ifFlaggedReader":
+    "{flag}. If it’s confirmed, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.returned.role":
+    "This was confirmed but not saved: whoever confirmed it can’t make this change here any more. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.flag":
+    "This was confirmed but not saved: something else changed on the meter first, and Hum now checks this reading differently. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.notSaved":
+    "This was confirmed but Hum couldn’t save it. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.role":
+    "{name}: {agent}’s proposal wasn’t saved. Your role can’t make this change here any more, so it’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.flag":
+    "{name}: {agent}’s reading wasn’t saved. Something else changed on the meter first, so it’s waiting again. Check it once more.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.notSaved":
+    "{name}: Hum couldn’t save {agent}’s proposal, so it’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.undoRefused":
     "{name}: Hum couldn’t undo your choice on {agent}’s proposal. It has changed since, or isn’t here any more.",
   "web.agent-proposals-copy.proposalsCopy.undoTooLate":
@@ -5368,6 +5391,10 @@ export const web = {
     "Upload this procedure as a PDF or image to approve it.",
   "web.documents-copy.words.approveNewer":
     "v{newer} is newer. This approves v{n} only.",
+  "web.documents-copy.words.replacesImported":
+    "v{n} replaces safety text imported with this PM. Approving it switches the PM off until someone switches it on again.",
+  "web.documents-copy.words.replacesImportedNotPdf":
+    "Only a PDF can replace safety text imported with this PM. If you approve v{n}, this PM can’t make work orders.",
   "web.documents-copy.words.approvedToast": "v{n} approved",
   "web.documents-copy.words.versionSummary": "Issued v{issued}",
   "web.documents-copy.words.versionSummary.2":
@@ -5888,6 +5915,7 @@ export const web = {
   "web.meters.scanned": "Scanned",
   "web.meters.route": "Route checkpoint",
   "web.meters.sensor": "Sensor",
+  "web.meters.api": "API",
   "web.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
   "web.meters.voidBy": "Void · {name}: {reason}",
   "web.meters.voidReading": "Void reading…",
@@ -5923,6 +5951,8 @@ export const web = {
   "web.meters.cancel": "Cancel",
   "web.meters.close": "Close",
   "web.meters.dismissCheck": "Not now",
+  "web.meters.acceptedBy": "Accepted by {name}",
+  "web.meters.editedBy": "Edited and confirmed by {name}",
   "web.meters.numberError": "Use numbers only, like 14,298.",
   "web.meters.recordFailed":
     "Couldn’t save. Nothing was saved, and what you typed is still here. Try Save again.",
@@ -9773,18 +9803,18 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
-  "web.import.findAll":
-    "Bring in locations, assets, parts and people from CSV and Excel files",
+  "web.import.findEvery":
+    "Bring in locations, assets, parts, people, meters and PMs from CSV and Excel files",
   "web.import.dropFiles": "Drop CSV or Excel files here",
-  "web.import.filesHold":
-    "Bring in locations, assets, parts and people together. Up to 5 MB and 2,000 data rows across all files.",
+  "web.import.filesEvery":
+    "Bring in locations, assets, parts, people, meters and PMs together. Up to 5 MB and 2,000 data rows across all files.",
   "web.import.chooseFiles": "Choose files",
   "web.import.nextFiles": "Import the next files",
   "web.import.otherFiles": "Choose other files",
   "web.import.localRead":
     "Hum reads these files on your server. You match the columns by hand.",
-  "web.import.links":
-    "An asset can use a location in these files or one already in Hum. Opening stock goes to a bin already in Hum. Excel error cells and formulas without a saved result appear blank.",
+  "web.import.linkedRecords":
+    "A record can use a location, asset or meter in these files or one already in Hum. Opening stock goes to a bin already in Hum. Excel error cells and formulas without a saved result appear blank.",
   "web.import.filesOffline": "Connect to read your files and check the import.",
   "web.import.file.no_header":
     "Move the column names into the first ten rows and try again.",
@@ -9860,6 +9890,8 @@ export const web = {
   "web.import.kind.asset": "Assets",
   "web.import.kind.part": "Parts",
   "web.import.kind.person": "People",
+  "web.import.kind.meter": "Meters",
+  "web.import.kind.pm": "PMs",
   "web.import.kindTitle": "What does {file} hold?",
   "web.import.kindBody": "One file holds one kind of record.",
   "web.import.count.records": { one: "{n} record", other: "{n} records" },
@@ -9879,6 +9911,22 @@ export const web = {
   "web.import.field.bin": "Bin",
   "web.import.field.quantity": "Opening quantity",
   "web.import.field.unit_cost": "Unit cost",
+  "web.import.field.title": "Title",
+  "web.import.field.asset": "Asset",
+  "web.import.field.meter_kind": "Meter kind",
+  "web.import.field.unit": "Unit",
+  "web.import.field.latest_reading": "Latest reading",
+  "web.import.field.mode": "Schedule",
+  "web.import.field.interval_days": "Interval (days)",
+  "web.import.field.first_due": "First due",
+  "web.import.field.last_done_on": "Last done on",
+  "web.import.field.meter": "Meter",
+  "web.import.field.meter_interval": "Meter interval",
+  "web.import.field.last_done_reading": "Reading when last done",
+  "web.import.field.steps": "Steps",
+  "web.import.field.checklist": "Checklist",
+  "web.import.field.procedure": "Procedure",
+  "web.import.field.name.pm": "Name in the old system",
   "web.import.field.source_id": "Old system number",
   "web.import.field.email": "Email",
   "web.import.field.rate": "Labour rate",
@@ -9899,7 +9947,7 @@ export const web = {
     one: "Leave out the other column",
     other: "Leave out the other {n} columns",
   },
-  "web.import.needsName": "Match one column to Name first.",
+  "web.import.needsField": "{kind}: match one column to {field} first.",
   "web.import.needsDecisions": "Every column needs a choice first.",
   "web.import.import.location": {
     one: "Import {n} location",
@@ -9916,6 +9964,14 @@ export const web = {
   "web.import.import.person": {
     one: "Import {n} person",
     other: "Import {n} people",
+  },
+  "web.import.import.meter": {
+    one: "Import {n} meter",
+    other: "Import {n} meters",
+  },
+  "web.import.import.pm": {
+    one: "Import {n} PM",
+    other: "Import {n} PMs",
   },
   "web.import.importNone": "Import",
   "web.import.nothingNew": "Nothing in this file is new.",
@@ -9934,8 +9990,6 @@ export const web = {
   "web.import.kindQuestion": "What does each value in {column} mean?",
   "web.import.kindExplanation":
     "Choose what to import for each value. Each record belongs to one kind.",
-  "web.import.unsupported":
-    "Hum can’t import {value} yet. Leave these records out.",
   "web.import.skipRecords": "Leave these records out",
   "web.import.inFile": "In the file",
   "web.import.choose": "Choose",
@@ -9958,6 +10012,11 @@ export const web = {
     "Their rows give no stock unit. Your choice goes to all of them.",
   "web.import.unitNone": "No stock unit",
   "web.import.unitAll": "Use one unit",
+  "web.import.chooseMeterKind": "Choose what the meters count",
+  "web.import.meterKindQuestion": "What do these meters count?",
+  "web.import.meterKindBody":
+    "Their rows don’t say. Your choice goes to all of them.",
+  "web.import.meterKindNone": "No meter kind",
   "web.import.confirmRecords": {
     one: "Confirm for {n} record",
     other: "Confirm for {n} records",
@@ -10019,6 +10078,14 @@ export const web = {
     one: "{n} decision left, then Hum checks the people.",
     other: "{n} decisions left, then Hum checks the people.",
   },
+  "web.import.stateDecide.meter": {
+    one: "{n} decision left, then Hum checks the meters.",
+    other: "{n} decisions left, then Hum checks the meters.",
+  },
+  "web.import.stateDecide.pm": {
+    one: "{n} decision left, then Hum checks the PMs.",
+    other: "{n} decisions left, then Hum checks the PMs.",
+  },
   "web.import.stateReady.location": {
     one: "{n} new location comes in.",
     other: "{n} new locations come in.",
@@ -10034,6 +10101,14 @@ export const web = {
   "web.import.stateReady.person": {
     one: "{n} new person comes in.",
     other: "{n} new people come in.",
+  },
+  "web.import.stateReady.meter": {
+    one: "{n} new meter comes in.",
+    other: "{n} new meters come in.",
+  },
+  "web.import.stateReady.pm": {
+    one: "{n} new PM comes in, Switched off.",
+    other: "{n} new PMs come in, Switched off.",
   },
   "web.import.reason.left_out_value":
     "You chose to leave out records with “{value}”.",
@@ -10125,6 +10200,14 @@ export const web = {
     one: "Confirm for {n} person",
     other: "Confirm for {n} people",
   },
+  "web.import.confirmValues.meter": {
+    one: "Confirm for {n} meter",
+    other: "Confirm for {n} meters",
+  },
+  "web.import.confirmValues.pm": {
+    one: "Confirm for {n} PM",
+    other: "Confirm for {n} PMs",
+  },
   "web.import.dateHint.day": {
     one: "{n} other date here can only be day first, such as {value}.",
     other: "{n} other dates here can only be day first, such as {value}.",
@@ -10162,6 +10245,8 @@ export const web = {
   "web.import.identify.location": "Which column identifies each location?",
   "web.import.identify.asset": "Which column identifies each asset?",
   "web.import.identify.part": "Which column identifies each part?",
+  "web.import.identify.meter": "Which column identifies each meter?",
+  "web.import.identify.pm": "Which column identifies each PM?",
   "web.import.identifyBody":
     "Hum keeps this number with each record, so a later file finds it again.",
   "web.import.identifyFacts": "Empty {empty} · Repeated {repeated}",
@@ -10184,6 +10269,14 @@ export const web = {
   "web.import.confirmIdentify.part": {
     one: "Confirm for {n} part",
     other: "Confirm for {n} parts",
+  },
+  "web.import.confirmIdentify.meter": {
+    one: "Confirm for {n} meter",
+    other: "Confirm for {n} meters",
+  },
+  "web.import.confirmIdentify.pm": {
+    one: "Confirm for {n} PM",
+    other: "Confirm for {n} PMs",
   },
   "web.import.notInFile": "Not in the file",
   "web.import.notChosen": "Not chosen yet",
@@ -10209,6 +10302,14 @@ export const web = {
     one: "Import {n} person into {site}?",
     other: "Import {n} people into {site}?",
   },
+  "web.import.dialogTitle.meter": {
+    one: "Import {n} meter into {site}?",
+    other: "Import {n} meters into {site}?",
+  },
+  "web.import.dialogTitle.pm": {
+    one: "Import {n} PM into {site}?",
+    other: "Import {n} PMs into {site}?",
+  },
   "web.import.undo.fromFiles": "From {n} files. Nobody is notified.",
   "web.import.missingIdentifier":
     "{file} needs a column that identifies each record",
@@ -10221,6 +10322,12 @@ export const web = {
   "web.import.dialogHere": {
     one: "{n} record is already in Hum and isn’t changed.",
     other: "{n} records are already in Hum and aren’t changed.",
+  },
+  "web.import.pmsOff": "PMs arrive Switched off",
+  "web.import.pmsOffCount": {
+    one: "{n} PM comes in Switched off and makes no work orders until someone switches it on. Any steps, checklist or procedure text needs approval first.",
+    other:
+      "{n} PMs come in Switched off and make no work orders until someone switches them on. Any steps, checklist or procedure text needs approval first.",
   },
   "web.import.dialogOnce": "{file} can’t be imported a second time",
   "web.import.notYet": "Not yet",
@@ -10253,7 +10360,21 @@ export const web = {
     one: "{n} person imported into {site}",
     other: "{n} people imported into {site}",
   },
+  "web.import.doneToast.meter": {
+    one: "{n} meter imported into {site}",
+    other: "{n} meters imported into {site}",
+  },
+  "web.import.doneToast.pm": {
+    one: "{n} PM imported into {site}, Switched off",
+    other: "{n} PMs imported into {site}, Switched off",
+  },
   "web.import.by": "{who} · {when}",
+  "web.import.next": "What to do next",
+  "web.import.nextPms": {
+    one: "{n} PM came in Switched off. Open it to approve any safety text, then switch it on.",
+    other:
+      "{n} PMs came in Switched off. Open each one to approve any safety text, then switch it on.",
+  },
   "web.import.code": "In Hum",
   "web.import.reportFailed": "This import didn’t load",
   "web.import.refused": "You can’t import at {site} any more",
@@ -10285,6 +10406,10 @@ export const web = {
     "Assets came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.needsId.part":
     "Parts came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
+  "web.import.needsId.meter":
+    "Meters came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
+  "web.import.needsId.pm":
+    "PMs came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.withoutIds":
     "Import {batch} brought in a file with these columns and no identifying column, so Hum can’t tell which records are already here.",
   "web.import.otherColumn":
@@ -10308,6 +10433,23 @@ export const web = {
   "web.import.reason.unknown": "{field} “{value}” isn’t in the file or in Hum.",
   "web.import.reason.unknownLocation":
     "Location “{value}” isn’t in Hum. Import locations first.",
+  "web.import.reason.blank": "{field} is blank.",
+  "web.import.reason.invalid": "Hum can’t use “{value}” for {field}.",
+  "web.import.reason.unreadable":
+    "{field} holds only spaces or characters that don’t show. Write its text, or empty the cell.",
+  "web.import.reason.conflict.last_done_on":
+    "It was last done on {value}, and that isn’t one interval before First due.",
+  "web.import.reason.conflict.last_done_reading":
+    "It was last done at {value}, and the meter’s latest reading is lower.",
+  "web.import.reason.conflict":
+    "{field} “{value}” doesn’t agree with the rest of the record.",
+  "web.import.reason.invalidPm": "{field}: {problem}",
+  "web.import.reason.asset_retired": "Asset “{value}” is Retired in Hum.",
+  "web.import.reason.linkError":
+    "{field} {record} has an error, so this record can’t come in.",
+  "web.import.reason.linkLeftOut":
+    "{field} “{name}” is left out, so this record can’t come in.",
+  "web.import.reason.overMegabytes": "{field} is larger than {limit} MB.",
   "web.import.reason.ambiguous": "{field} “{value}” could be {matches}.",
   "web.import.reason.parentLeftOut":
     "It goes under “{name}”, which you left out.",
@@ -10321,6 +10463,7 @@ export const web = {
   "web.import.reason.differs": "Hum’s stays: {differences}.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.reason.differenceText": "{field} isn’t the same text as in Hum",
   "web.import.undo.action": "Undo {name}",
   "web.import.undo.first": "Undo {name} first",
   "web.import.undo.title": "Undo {name}?",
@@ -10347,6 +10490,16 @@ export const web = {
     one: "{n} person goes, with any change made to them since.",
     other: "{n} people go, with any changes made to them since.",
   },
+  "web.import.undo.goes.meter": {
+    one: "{n} meter goes, with its first reading and any change made to it since.",
+    other:
+      "{n} meters go, with their first readings and any changes made to them since.",
+  },
+  "web.import.undo.goes.pm": {
+    one: "{n} PM goes, with its safety text and any change made to it since.",
+    other:
+      "{n} PMs go, with their safety text and any changes made to them since.",
+  },
   "web.import.undo.retired": {
     one: "{n} Retired asset stays, so its history isn’t lost.",
     other: "{n} Retired assets stay, so their history isn’t lost.",
@@ -10359,6 +10512,10 @@ export const web = {
     one: "On {n} imported record",
     other: "On {n} imported records",
   },
+  "web.import.undo.fix.meter":
+    "Nothing has changed. To fix a mistake, open the meter on its asset and change it there.",
+  "web.import.undo.fix.pm":
+    "Nothing has changed. To fix a mistake, open the PM and change it there.",
   "web.import.undo.fix.several":
     "Move or remove what depends on these records, then try again.",
   "web.import.undo.linked": {
@@ -10393,6 +10550,14 @@ export const web = {
     one: "On {n} imported person",
     other: "On {n} imported people",
   },
+  "web.import.undo.on.meter": {
+    one: "On {n} imported meter",
+    other: "On {n} imported meters",
+  },
+  "web.import.undo.on.pm": {
+    one: "On {n} imported PM",
+    other: "On {n} imported PMs",
+  },
   "web.import.undo.made.work_order": {
     one: "{n} work order",
     other: "{n} work orders",
@@ -10424,6 +10589,18 @@ export const web = {
   "web.import.undo.made.meter": {
     one: "{n} meter",
     other: "{n} meters",
+  },
+  "web.import.undo.made.meter_reading": {
+    one: "{n} meter reading",
+    other: "{n} meter readings",
+  },
+  "web.import.undo.made.meter_decision": {
+    one: "{n} meter rollover or replacement",
+    other: "{n} meter rollovers or replacements",
+  },
+  "web.import.undo.made.pm_cycle_outcome": {
+    one: "{n} PM cycle recorded",
+    other: "{n} PM cycles recorded",
   },
   "web.import.undo.made.asset_downtime": {
     one: "{n} downtime record",

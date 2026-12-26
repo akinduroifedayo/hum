@@ -120,6 +120,7 @@ function fileOf(value: unknown): DocumentFile {
     created_by_name: text(v.created_by_name),
     digest: text(v.digest),
     part_size: count(v.part_size),
+    ...(v.imported_text === true && { imported_text: true }),
   };
 }
 
@@ -244,6 +245,7 @@ function waitingOf(value: unknown): WaitingVersion {
   return {
     ...versionRefOf(v),
     ...(v.mime_type === undefined ? {} : { mime_type: text(v.mime_type) }),
+    ...(v.imported_text === true && { imported_text: true }),
     approve: flag(v.approve),
   };
 }

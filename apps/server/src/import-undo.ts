@@ -17,6 +17,7 @@ import {
   type PersonUndo,
   writePeopleUndo,
 } from "./import-person-store.ts";
+import { pmImportDependents, undoPmImport } from "./import-pm-writes.ts";
 import { stockLedger } from "./stock-ledger.ts";
 import { lockAssets } from "./sync/shared.ts";
 
@@ -36,7 +37,7 @@ interface Created {
  * links to them don't count. Its kind's writer removes it.
  */
 export interface RemovedRecord {
-  table: "pm" | "work_order";
+  table: "pm" | "work_order" | "meter";
   id: string;
 }
 
@@ -89,11 +90,26 @@ async function createdBy(db: Db, batchId: string): Promise<Created[]> {
  LEFT JOIN asset a ON coalesce(r.kind,b.kind)='asset' AND a.id=r.record_id AND a.deleted_at IS NULL
  LEFT JOIN location l ON coalesce(r.kind,b.kind)='location' AND l.id=r.record_id AND l.deleted_at IS NULL
  LEFT JOIN part p ON coalesce(r.kind,b.kind)='part' AND p.id=r.record_id AND p.deleted_at IS NULL
- WHERE r.batch_id=$1 AND r.result='new' AND coalesce(a.id,l.id,p.id) IS NOT NULL
+ LEFT JOIN meter m ON coalesce(r.kind,b.kind)='meter' AND m.id=r.record_id AND m.deleted_at IS NULL
+ LEFT JOIN pm ON coalesce(r.kind,b.kind)='pm' AND pm.id=r.record_id AND pm.deleted_at IS NULL
+ WHERE r.batch_id=$1 AND r.result='new' AND coalesce(a.id,l.id,p.id,m.id,pm.id) IS NOT NULL
  ORDER BY r.position`,
     [batchId],
   );
   return rows;
+}
+
+/**
+ * The PMs and meters the batch brought in, which its undo removes through
+ * their own writer (`removeUpkeep`). Every other undo step is told of them.
+ */
+export async function upkeepOf(
+  db: Db,
+  batchId: string,
+): Promise<RemovedRecord[]> {
+  return (await createdBy(db, batchId)).flatMap(({ kind, id }) =>
+    kind === "pm" || kind === "meter" ? [{ table: kind, id }] : [],
+  );
 }
 
 /** The Retired assets, and what of the same batch each one sits under. */
@@ -113,6 +129,8 @@ function keptOf(
 }
 
 const removalOrder: readonly ImportKind[] = [
+  "pm",
+  "meter",
   "part",
   "asset",
   "location",
@@ -311,7 +329,13 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
     },
   ],
   meter: [
-    { from: "meter x", links: "x.asset_id", code: "NULL", name: "x.name" },
+    {
+      from: "meter x",
+      links: "x.asset_id",
+      code: "NULL",
+      name: "x.name",
+      where: "x.id::text <> ALL ($3::text[])",
+    },
   ],
   asset_downtime: [
     { from: "asset_downtime x JOIN asset a ON a.id = x.asset_id", ...ON_ASSET },
@@ -400,6 +424,10 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
   serial_spare_repair: [onPart("serial_spare_repair_cycle")],
   // Found by `inspectPeople`, which sees every site and names none of them.
   person_use: [],
+  // Only on a PM or meter, which `pmImportDependents` reads.
+  meter_reading: [],
+  meter_decision: [],
+  pm_cycle_outcome: [],
 };
 
 /** Rows never taken away, so they have no `deleted_at`. */
@@ -430,6 +458,40 @@ const DEPENDENTS_SQL = importDependentKinds
   // i18n-ignore: SQL
   .join(" UNION ALL ");
 
+interface DependentRow {
+  kind: ImportDependentKind;
+  id: string;
+  code: string | null;
+  name: string;
+  key: string | null;
+  kept: ImportKeptReason | null;
+  link: string;
+}
+
+/** What was made since on the batch's PMs and meters, by its own name or its PM's or meter's. */
+async function upkeepDependents(
+  db: Db,
+  siteId: string,
+  batchId: string,
+): Promise<DependentRow[]> {
+  const found = await pmImportDependents(db, siteId, batchId);
+  if (found.length === 0) return [];
+  const { rows } = await db.query<DependentRow>(
+    `SELECT n.kind, n.id, coalesce(w.code, p.code, o.code) AS code,
+            coalesce(w.title, p.title, d.title, o.title, m.name) AS name,
+            d.title_message_key AS key, NULL AS kept, n.link::text AS link
+     FROM jsonb_to_recordset($1::jsonb) AS n (kind text, id uuid, link uuid)
+     LEFT JOIN work_order w ON n.kind = 'work_order' AND w.id = n.id
+     LEFT JOIN pm p ON n.kind = 'pm' AND p.id = n.id
+     LEFT JOIN document d ON n.kind = 'document' AND d.id = n.id
+     LEFT JOIN pm o ON o.id = n.link
+     LEFT JOIN meter m ON m.id = n.link
+     ORDER BY coalesce(w.sync_seq, p.sync_seq, d.sync_seq, 0), n.id`,
+    [JSON.stringify(found.map(({ on, ...row }) => ({ ...row, link: on })))],
+  );
+  return rows;
+}
+
 /** What was made since on these records and people, by kind. */
 async function dependentsOn(
   db: Db,
@@ -439,23 +501,22 @@ async function dependentsOn(
   people: PersonUndo["blocked"],
   removing: readonly RemovedRecord[],
 ): Promise<ImportDependents[]> {
-  const { rows } = await db.query<{
-    kind: ImportDependentKind;
-    id: string;
-    code: string | null;
-    name: string;
-    key: string | null;
-    kept: ImportKeptReason | null;
-    link: string;
-  }>(`${DEPENDENTS_SQL} ORDER BY seq, id`, [
-    siteId,
-    [...ids, ...people.map(({ id }) => id)],
-    removing.map(({ id }) => id),
-    batchId,
-  ]);
-  const linked = new Set(rows.map((r) => r.link));
+  const linked = await db.query<DependentRow>(
+    `${DEPENDENTS_SQL} ORDER BY seq, id`,
+    [
+      siteId,
+      [...ids, ...people.map(({ id }) => id)],
+      removing.map(({ id }) => id),
+      batchId,
+    ],
+  );
+  const rows = [
+    ...linked.rows,
+    ...(await upkeepDependents(db, siteId, batchId)),
+  ];
+  const named = new Set(linked.rows.map((r) => r.link));
   for (const { id, name } of people)
-    if (!linked.has(id))
+    if (!named.has(id))
       rows.push({
         kind: "person_use",
         id,
@@ -510,6 +571,13 @@ async function checkRemoved(
   );
   if (rows.length > 0)
     throw new UndoRefused({ code: "not_from_batch", records: rows });
+}
+
+function countKinds(records: readonly Created[]) {
+  const counts: Record<"location" | "asset" | "part", number> &
+    Partial<Record<ImportKind, number>> = { location: 0, asset: 0, part: 0 };
+  for (const { kind } of records) counts[kind] = (counts[kind] ?? 0) + 1;
+  return counts;
 }
 
 /**
@@ -575,9 +643,7 @@ export async function planUndo(
       ...([...kinds].some((kind) => kind !== batch.kind)
         ? {
             by_kind: {
-              asset: remove.filter((x) => x.kind === "asset").length,
-              location: remove.filter((x) => x.kind === "location").length,
-              part: remove.filter((x) => x.kind === "part").length,
+              ...countKinds(remove),
               person: people.remove.length,
               kept_locations: [...keep.keys()].filter(
                 (id) => created.get(id)?.kind === "location",
@@ -647,12 +713,18 @@ export async function lockCreated(
   const others = removing.length > 0 || kinds.some(needsAssets);
   if (parts || removing.length > 0) await lockStock(tx, siteId, others);
   else if (others) await lockAssets(tx, siteId);
-  for (const table of ["work_order", "pm"] as const)
+  // Work orders, then meters, then PMs, as every PM step locks them.
+  for (const table of ["work_order", "meter", "pm"] as const)
     await tx.client.query(
       `SELECT 1 FROM ${table}
        WHERE id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
       [removing.filter((r) => r.table === table).map((r) => r.id), siteId],
     );
+  await tx.client.query(
+    `SELECT 1 FROM document
+     WHERE pm_id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
+    [removing.filter((r) => r.table === "pm").map((r) => r.id), siteId],
+  );
   await rows("asset", "UPDATE");
   // i18n-ignore: SQL lock
   await rows("location", "NO KEY UPDATE");
@@ -670,6 +742,20 @@ export async function lockCreated(
      ORDER BY id FOR UPDATE`,
     [batchId],
   );
+}
+
+/** Takes the batch's PMs and meters out, for `writeUndo` to call. */
+export async function removeUpkeep(
+  tx: ActorTx,
+  siteId: string,
+  batchId: string,
+): Promise<void> {
+  const removed = await undoPmImport(tx, siteId, batchId);
+  if ("blocked" in removed)
+    throw new UndoRefused({
+      code: "still_used",
+      dependents: await dependentsOn(tx.client, siteId, batchId, [], [], []),
+    });
 }
 
 /** The part's stock, which goes with it. What the ledger recorded keeps its rows. */
@@ -724,7 +810,9 @@ export async function writeUndo(
     tx,
     remove.filter((r) => r.kind === "part").map((r) => r.id),
   );
-  for (const { id, kind } of remove) await removeRecord(tx, kind, id);
+  // PMs and meters went with `removeOthers`.
+  for (const { id, kind } of remove)
+    if (kind !== "pm" && kind !== "meter") await removeRecord(tx, kind, id);
   for (const id of keep.keys()) {
     const record = created.get(id);
     if (!record) throw new Error(`missing kept record ${id}`);

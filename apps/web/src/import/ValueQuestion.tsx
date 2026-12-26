@@ -5,12 +5,15 @@ import {
   type DateOrder,
   dateHints,
   type ImportTable,
+  importChoices,
   importDate,
+  isChoiceField,
+  isDateField,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
-import { importCopy as words } from "../import-copy.ts";
+import { importChoiceName, importCopy as words } from "../import-copy.ts";
 import { coveredRecords, type Matching } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
@@ -39,7 +42,15 @@ export function ValueQuestion({
   const title = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => title.current?.focus(), []);
-  const dates = matching.columns[column] === "installed_on";
+  const field = matching.columns[column];
+  const dates = isDateField(field);
+  /** Hum's own words, for a field that takes no others. */
+  const offered = isChoiceField(field)
+    ? importChoices[field].map((value) => ({
+        value,
+        label: importChoiceName(field, value),
+      }))
+    : null;
   const rule = matching.rules?.find((r) => r.column === column);
   const [order, setOrder] = useState<DateOrder | null>(
     rule && "order" in rule ? rule.order : null,
@@ -50,9 +61,9 @@ export function ValueQuestion({
         rule && "matches" in rule
           ? rule.matches.map(({ from, to }) => [
               from,
-              from === to ? keepOriginalValue : to,
+              from === to && !offered ? keepOriginalValue : to,
             ])
-          : [],
+          : offered?.map(({ value }) => [value, value]),
       ),
   );
   const [examples] = useState(
@@ -139,9 +150,11 @@ export function ValueQuestion({
                   ? ""
                   : target === null
                     ? "omit"
-                    : target === keepOriginalValue
-                      ? "keep"
-                      : "replace";
+                    : offered && typeof target === "string"
+                      ? target
+                      : target === keepOriginalValue
+                        ? "keep"
+                        : "replace";
               return (
                 <tr key={value}>
                   <td className="import-file">{value}</td>
@@ -197,19 +210,29 @@ export function ValueQuestion({
                                 ? keepOriginalValue
                                 : event.target.value === "omit"
                                   ? null
-                                  : "",
+                                  : offered
+                                    ? event.target.value
+                                    : "",
                             )
                           }
                         >
                           <option value="" disabled>
                             {t("web.import.noMatch")}
                           </option>
-                          <option value="keep">
-                            {t("web.import.keepValue")}
-                          </option>
-                          <option value="replace">
-                            {t("web.import.replaceValue")}
-                          </option>
+                          {offered?.map(({ value, label }) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          )) ?? (
+                            <>
+                              <option value="keep">
+                                {t("web.import.keepValue")}
+                              </option>
+                              <option value="replace">
+                                {t("web.import.replaceValue")}
+                              </option>
+                            </>
+                          )}
                           <option value="omit">
                             {t("web.import.skipRecords")}
                           </option>

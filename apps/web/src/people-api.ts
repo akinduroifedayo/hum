@@ -154,9 +154,10 @@ function parseInviteResults(body: unknown): ImportedInviteResult[] {
 export function createPeopleApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): PeopleApi {
-  const call = api.createCaller(fetchImpl, parsePeopleError);
-  const callToInvite = api.createCaller(fetchImpl, parseInviteError);
-  const callForEmail = api.createCaller(fetchImpl, parseImportedEmailError);
+  const reading = api.readingAgentWrites(fetchImpl);
+  const call = api.createCaller(reading, parsePeopleError);
+  const callToInvite = api.createCaller(reading, parseInviteError);
+  const callForEmail = api.createCaller(reading, parseImportedEmailError);
   const person = (id: string, action = "") =>
     `/api/people/${encodeURIComponent(id)}${action}`;
   const at = (siteId: string) => `?site=${encodeURIComponent(siteId)}`;
