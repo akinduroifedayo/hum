@@ -358,7 +358,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-snapshots/:id/readers": "person_only",
       "/api/sites/:siteId/report-runs/:id/explanation": "person_only",
       "/api/sites/:siteId/pm-compliance/explanation": "person_only",
+      "/api/work-orders/:id/estimated-cost-suggestion": "person_only",
     });
+    // The work order itself, its estimated cost included, stays readable (#1469).
+    assert.equal(agentCall("GET", "/api/work-orders/:id"), "read");
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",
       "/api/sites/:siteId/ai-acceptance",
@@ -374,6 +377,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       );
     assert.equal(agentCall("HEAD", "/api/sites"), "read");
     assert.equal(agentCall("HEAD", "/api/session"), "person_only");
+    assert.equal(
+      agentCall("HEAD", "/api/work-orders/:id/estimated-cost-suggestion"),
+      "person_only",
+    );
     assert.equal(
       agentCall("HEAD", "/api/sites/:siteId/my-requests"),
       "person_only",

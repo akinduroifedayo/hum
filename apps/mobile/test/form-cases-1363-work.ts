@@ -121,7 +121,6 @@ const page = (start: FormCase["start"], record: object = order) =>
       pmVersion: null,
       openHold: false,
       initialStep: null,
-      toProposals: false,
       toPickList: false,
       onOpen: nothing,
       onClose,

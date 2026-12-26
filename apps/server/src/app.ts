@@ -2833,6 +2833,16 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    app.get("/api/work-orders/:id/estimated-cost-suggestion", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.estimatedCostSuggestion(
+        req.personId,
+        req.id,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -2884,7 +2894,10 @@ export function createApp({
           const changes = readWorkOrderChanges(rest);
           if ("error" in changes) return changes;
           if (changes.reason !== undefined) return { error: "bad_request" };
-          if (labourPlanFields.some((field) => field in changes))
+          if (
+            "estimated_cost" in changes ||
+            labourPlanFields.some((field) => field in changes)
+          )
             return {
               error: "not_yet_for_agents",
               reason: agentProposeReason("not_yet_for_agents"),
