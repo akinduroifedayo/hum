@@ -1013,7 +1013,8 @@ export const EVENTS = {
   meter_reading_recorded: "A meter reading was recorded.",
   meter_reading_flagged:
     "A meter reading looks wrong and is waiting for a person.",
-  meter_reading_confirmed: "A meter reading was confirmed.",
+  meter_reading_confirmed:
+    "A meter reading counts: Hum didn't flag it when it was saved, or a person confirmed it or recorded a rollover or replacement for it. Each reading gives this once at most.",
   meter_reading_voided: "A meter reading was voided.",
   agent_added: "An agent was added.",
   agent_key_issued: "An agent was given a new key.",

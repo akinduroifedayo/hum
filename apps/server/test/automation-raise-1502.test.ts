@@ -11,22 +11,19 @@ import {
 import {
   type AutomationRuleInput,
   defaultPrioritySetting,
+  parseRulePreview,
+  type RaiseWorkOrderAction,
   type WorkOrderMove,
   type WorkOrderStatus,
 } from "@hum/session";
-import { firstApprovalRule } from "../src/approval-rules.ts";
 import {
   runAutomationRules,
   type TakeAction,
 } from "../src/automation-engine.ts";
-import {
-  type AskForApproval,
-  previewRaises,
-  type RaiseWorkOrderAction,
-  raisedByRule,
-  raiseWorkOrder,
-} from "../src/automation-raise.ts";
-import { createMetersService, settleLateReading } from "../src/meters.ts";
+import { raisedByRule, raiseWorkOrder } from "../src/automation-raise.ts";
+import { createAutomationRulesService } from "../src/automation-rules.ts";
+import { createMetersService } from "../src/meters.ts";
+import { dispatchEvents } from "../src/notifications.ts";
 import { applyWorkOrderCommand, insertWorkOrder } from "../src/work-orders.ts";
 import { automationSteps } from "./automation-steps.ts";
 import {
@@ -92,15 +89,22 @@ const RULE: AutomationRuleInput = {
   name: "Hot bearing",
   event: "asset_changed",
   conditions: [],
-  // Saved rules can only notify until the action joins the shared contract.
-  actions: [{ kind: "notify", people: [], roles: ["Planner"], crews: [] }],
+  actions: [ACTION],
 };
-const nobodyAsked: AskForApproval = async () => {};
-const raising =
-  (ask = nobodyAsked, action = ACTION): TakeAction =>
-  (tx, run) =>
-    raiseWorkOrder(tx, run, action, ask);
-const deliver = (...events: string[]) => steps.deliver(events, raising());
+const overLimit = (
+  at: Plant,
+  limit = 90,
+  is: "over" | "under" = "over",
+): AutomationRuleInput => ({
+  ...RULE,
+  event: "meter_reading_confirmed",
+  conditions: [
+    { kind: "reading", value: { meter_id: at.meter, is, limit, unit: "°C" } },
+  ],
+});
+/** The engine's own way to take the raise action, for a test that adds a step to it. */
+const raise: TakeAction = (tx, run) => raiseWorkOrder(tx, run, ACTION);
+const deliver = (...events: string[]) => steps.deliver(events);
 
 const latestEvent = async (record: string, kind = "asset_changed") => {
   const { rows } = await h.pool.query<{ id: string }>(
@@ -175,19 +179,24 @@ async function read(at: Plant, value: number) {
   assert.ok(!("error" in answer), JSON.stringify(answer));
   return id;
 }
-/** The event a reading gives once a rule can start from it: the engine finds it as any other. */
-async function readingEvent(at: Plant, reading: string) {
-  const { rows } = await h.pool.query<{ id: string }>(
-    `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id,
-                            actor, source, dispatched_at, rules_on, facts)
-     SELECT s.organisation_id, s.id, 'asset_changed', 'meter_reading', $2, $3, 'person', now(),
-            ARRAY(SELECT switch_id FROM automation_rule WHERE site_id = s.id AND state = 'on'),
-            '{"record": {}, "asset": null, "places": []}'
-     FROM site s WHERE s.id = $1 RETURNING id`,
-    [at.site, reading, planner],
-  );
-  return rows[0]?.id ?? assert.fail();
-}
+/** The event the meter flow gave this reading. */
+const confirmation = (reading: string) =>
+  latestEvent(reading, "meter_reading_confirmed");
+const readAndRun = async (at: Plant, value: number) =>
+  deliver(await confirmation(await read(at, value)));
+const decide = async (at: Plant, decision: object) => {
+  const answer = await meters().decide(planner, at.site, at.meter, decision);
+  assert.ok(!("error" in answer), JSON.stringify(answer));
+};
+/** Whether the event is still to be read, as when the engine gave way. */
+const waitingFor = async (event: string) =>
+  (
+    await h.pool.query(
+      `SELECT 1 FROM hum_event_read
+       WHERE event_id = $1 AND reader = 'automation_rules' AND read_at IS NULL`,
+      [event],
+    )
+  ).rowCount === 1;
 
 test("a match raises work To plan on the asset, with the table's priority, under the rule's name and author", async () => {
   const at = await plant();
@@ -329,9 +338,9 @@ test("two servers with a match each raise one work order between them", async ()
   );
   let other: Promise<number> | undefined;
   const first: TakeAction = async (tx, run, action) => {
-    const done = await raising()(tx, run, action);
+    const done = await raise(tx, run, action);
     // The other server reaches its own match before this one commits.
-    other = runAutomationRules(h.appPool, { take: raising(), limit: 1 });
+    other = runAutomationRules(h.appPool, { limit: 1 });
     await waiting();
     return done;
   };
@@ -344,7 +353,8 @@ test("two servers with a match each raise one work order between them", async ()
   assert.deepEqual(await didAt(at.site), ["raised", "matched_again"]);
 });
 
-test("work being completed or cancelled as the rule matches is waited for, and counts as it ends", async () => {
+test("work being completed or cancelled as the rule matches makes the event wait, and counts as it ends", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
   const at = await plant();
   await steps.addOn(planner, at.site, RULE);
   for (const end of [
@@ -355,18 +365,103 @@ test("work being completed or cancelled as the rule matches is waited for, and c
     const order = (await raisedAt(at.site)).at(-1) ?? assert.fail();
     await start(order.id);
     const event = await changed(at.oven);
-    let matched: Promise<number> | undefined;
     await as(planner, async (tx) => {
       await end(tx, order.id);
-      matched = deliver(event);
-      await waiting();
+      await deliver(event);
     });
-    await matched;
+    assert.ok(await waitingFor(event));
+    assert.equal((await raisedAt(at.site)).at(-1)?.id, order.id);
+    await deliver(event);
     const last = (await raisedAt(at.site)).at(-1) ?? assert.fail();
     assert.notEqual(last.id, order.id);
     await as(planner, (tx) => cancel(tx, last.id, "approved"));
   }
   assert.deepEqual(await didAt(at.site), Array(4).fill("raised"));
+  assert.equal(errors.mock.callCount(), 2);
+});
+
+test("the engine gives way to a write that holds the open work and needs a lock the engine holds", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const at = await plant();
+  await steps.addOn(planner, at.site, { ...RULE, name: "Has work open" });
+  await deliver(await changed(at.oven));
+  const open = await onlyOrder(at.site);
+  // It runs first, and holds the site's next work order code when the other looks for open work.
+  const first = await steps.addOn(planner, at.site, RULE);
+  const rules = await steps.rules(planner, at.site);
+  await steps.reorder(planner, at.site, [
+    first,
+    ...rules.map((r) => r.id).filter((id) => id !== first),
+  ]);
+  const event = await changed(at.oven);
+  let ran: Promise<number> | undefined;
+  let holding = () => {};
+  const held = new Promise<void>((done) => {
+    holding = done;
+  });
+  const slow: TakeAction = async (tx, run, action) => {
+    const done = await raise(tx, run, action);
+    if (run.rule.id === first) {
+      holding();
+      await waiting();
+    }
+    return done;
+  };
+  // Confirming a close-out with a follow-up takes the same two steps.
+  await as(planner, async (tx) => {
+    await tx.client.query(
+      "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+      [open.id],
+    );
+    ran = steps.deliver([event], slow);
+    await held;
+    await insertWorkOrder(tx, planner, at.site, {
+      ...ACTION,
+      title: "Follow-up",
+      asset_id: at.oven,
+      location_id: at.line,
+      follow_up_of: open.id,
+      sub_type_id: null,
+      description: null,
+      estimated_hours: null,
+    });
+  });
+  await ran;
+  assert.ok(await waitingFor(event));
+  assert.equal((await raisedAt(at.site)).length, 1);
+  await deliver(event);
+  await deliver(event);
+  assert.equal((await raisedAt(at.site)).length, 2);
+  assert.deepEqual(await didAt(at.site), ["raised", "raised", "matched_again"]);
+});
+
+test("while two are open after a reopen, matches go on the newest and nothing more is raised", async () => {
+  const at = await plant();
+  await steps.addOn(planner, at.site, RULE);
+  await deliver(await changed(at.oven));
+  const first = await onlyOrder(at.site);
+  await start(first.id);
+  await as(planner, async (tx) => {
+    await complete(tx, first.id);
+    await move(tx, first.id, { kind: "close", from: "complete" });
+  });
+  await deliver(await changed(at.oven));
+  const second = (await raisedAt(at.site))[1] ?? assert.fail();
+  await as(planner, (tx) =>
+    move(tx, first.id, {
+      kind: "reopen",
+      from: "closed",
+      reason: "Still hot",
+    }),
+  );
+  await deliver(await changed(at.oven));
+  const again = async (id: string) =>
+    (await raisedByRule(h.appPool, id))?.matched_again.length;
+  assert.deepEqual([await again(first.id), await again(second.id)], [0, 1]);
+  await as(planner, (tx) => cancel(tx, second.id, "approved"));
+  await deliver(await changed(at.oven));
+  assert.deepEqual([await again(first.id), await again(second.id)], [1, 1]);
+  assert.equal((await raisedAt(at.site)).length, 2);
 });
 
 test("the same event delivered again raises and lists nothing more", async () => {
@@ -382,49 +477,54 @@ test("the same event delivered again raises and lists nothing more", async () =>
   );
 });
 
-test("only a confirmed reading raises work, and it says which readings matched", async () => {
+test("a reading past the limit raises work, and one just at it doesn't", async () => {
   const at = await plant();
-  const rule = await steps.addOn(planner, at.site, RULE);
-  const decide = async (decision: object) => {
-    const answer = await meters().decide(planner, at.site, at.meter, decision);
-    assert.ok(!("error" in answer), JSON.stringify(answer));
-  };
-  await read(at, 500);
-  const flagged = await read(at, 94);
-  await deliver(await readingEvent(at, flagged));
-  assert.deepEqual(await didAt(at.site), ["reading_not_confirmed"]);
+  await steps.addOn(planner, at.site, overLimit(at));
+  await steps.addOn(planner, at.site, overLimit(at, 20, "under"));
+  for (const value of [20, 20.01, 89.99, 90]) await readAndRun(at, value);
+  assert.deepEqual(await raisedAt(at.site), []);
+  await readAndRun(at, 90.01);
+  await onlyOrder(at.site);
 
-  const heldReading = async () => {
-    const id = randomUUID();
-    await as(planner, (tx) =>
-      tx.client.query(
-        `INSERT INTO meter_reading (id, site_id, meter_id, value, source, recorded_at, held)
-         VALUES ($1, $2, $3, 501, 'typed', $4, true)`,
-        [id, at.site, at.meter, nextTime()],
-      ),
-    );
-    return id;
-  };
-  const settle = (reading: string, reason: string | null) =>
-    as(planner, (tx) => settleLateReading(tx, at.site, reading, reason));
-  const held = await heldReading();
-  await deliver(await readingEvent(at, held));
-  const refused = await heldReading();
-  await settle(refused, "Wrong machine");
-  await deliver(await readingEvent(at, refused));
-  const voided = await read(at, 502);
-  await decide({ kind: "void", reading_id: voided, reason: "Misread" });
-  await deliver(await readingEvent(at, voided));
-  assert.deepEqual(
-    await didAt(at.site),
-    Array(4).fill("reading_not_confirmed"),
-  );
+  const cold = await plant();
+  await steps.addOn(planner, cold.site, overLimit(cold, 20, "under"));
+  await readAndRun(cold, 19.99);
+  await onlyOrder(cold.site);
+  // Another meter's reading never counts, whatever its value.
+  const other = await plant();
+  await steps.addOn(planner, other.site, overLimit(other));
+  const spare = await make("meter", {
+    site_id: other.site,
+    asset_id: other.oven,
+    name: "Fan speed",
+    kind: "counter",
+    unit: "°C",
+  });
+  await readAndRun({ ...other, meter: spare }, 500);
+  assert.deepEqual(await didAt(other.site), []);
+});
+
+test("a flagged reading raises work once it is confirmed, and one voided first never does", async () => {
+  const at = await plant();
+  const rule = await steps.addOn(planner, at.site, overLimit(at));
+  await read(at, 89);
+  const flagged = await read(at, 88);
+  await assert.rejects(confirmation(flagged));
+  await decide(at, { kind: "confirm", reading_id: flagged });
+  await deliver(await confirmation(flagged));
+  assert.deepEqual(await didAt(at.site), []);
+
+  const voided = await read(at, 200);
+  await decide(at, { kind: "void", reading_id: voided, reason: "Misread" });
+  await deliver(await confirmation(voided));
+  assert.deepEqual(await didAt(at.site), ["reading_not_confirmed"]);
   assert.deepEqual(await raisedAt(at.site), []);
 
-  await decide({ kind: "confirm", reading_id: flagged });
-  await deliver(await readingEvent(at, flagged));
-  const plain = await read(at, 503);
-  await deliver(await readingEvent(at, plain));
+  await readAndRun(at, 94);
+  await readAndRun(at, 96.5);
+  const low = await read(at, 93);
+  await decide(at, { kind: "confirm", reading_id: low });
+  await deliver(await confirmation(low));
   const order = await onlyOrder(at.site);
   assert.equal(order.asset_id, at.oven);
   const raised = await raisedByRule(h.appPool, order.id);
@@ -435,10 +535,200 @@ test("only a confirmed reading raises work, and it says which readings matched",
       m?.reading?.value,
       m?.reading?.unit,
     ]),
+    // The one that raised it, then the newest first.
     [
       [94, "°C"],
-      [503, "°C"],
+      [93, "°C"],
+      [96.5, "°C"],
     ],
+  );
+});
+
+test("a reading queued with no signal raises work when it reaches Hum, once however often it is sent", async () => {
+  const at = await plant();
+  await steps.addOn(planner, at.site, overLimit(at));
+  const { token } = await h.signIn(planner);
+  const change = {
+    change_id: randomUUID(),
+    site_id: at.site,
+    table: "meter_reading",
+    record_id: randomUUID(),
+    op: "create",
+    base: {},
+    fields: { meter_id: at.meter, value: 95, source: "typed" },
+    made_at: nextTime().toISOString(),
+    made_offline: true,
+  };
+  for (let i = 0; i < 2; i++) {
+    const res = await h.app.request("/api/sync/push", {
+      method: "POST",
+      headers: { ...h.bearer(token), "content-type": "application/json" },
+      body: JSON.stringify({ changes: [change] }),
+    });
+    assert.equal(res.status, 200);
+    await deliver(await confirmation(change.record_id));
+  }
+  await onlyOrder(at.site);
+  assert.deepEqual(await didAt(at.site), ["raised"]);
+});
+
+test("a rule that tells people of a reading opens its asset, and tells only who it names", async () => {
+  const at = await plant();
+  const mechanic = await h.person("Sample Mechanic");
+  await make("site_member", {
+    site_id: at.site,
+    person_id: mechanic,
+    roles: ["Technician"],
+  });
+  await steps.addOn(planner, at.site, {
+    ...overLimit(at),
+    actions: [
+      { kind: "notify", people: [mechanic], roles: [], crews: [] },
+      ACTION,
+    ],
+  });
+  await readAndRun(at, 95);
+  await dispatchEvents(h.appPool);
+  const { rows } = await h.pool.query(
+    `SELECT person_id, record_table, record_id FROM notification
+     WHERE site_id = $1 AND kind = 'automation_rule_notice'`,
+    [at.site],
+  );
+  assert.deepEqual(rows, [
+    { person_id: mechanic, record_table: "asset", record_id: at.oven },
+  ]);
+  await onlyOrder(at.site);
+});
+
+test("a rule Hum can't read, or an action the database refuses, does nothing and stops nobody else", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const at = await plant();
+  const store = (id: string, actions: object[]) =>
+    as(h.admin, (tx) =>
+      updateRecord(tx, "automation_rule", id, {
+        actions: JSON.stringify(actions),
+      }),
+    );
+  const broken: string[] = [];
+  for (const actions of [
+    [{ ...ACTION, title: " " }],
+    [{ ...ACTION, title: "x".repeat(201) }],
+    [{ kind: "close_work_order" }],
+  ]) {
+    const id = await steps.addOn(planner, at.site, RULE);
+    await store(id, actions);
+    broken.push(id);
+  }
+  const healthy = await steps.addOn(planner, at.site, RULE);
+  const events = [await changed(at.oven), await changed(at.fan)];
+  assert.equal(await deliver(...events), 2);
+  assert.equal((await raisedAt(at.site)).length, 2);
+  assert.deepEqual(await didAt(at.site), [
+    ...Array(3).fill("rule_unreadable"),
+    "raised",
+    ...Array(3).fill("rule_unreadable"),
+    "raised",
+  ]);
+  assert.equal(errors.mock.callCount(), 0);
+
+  // The others can still be listed, moved, paused and added to.
+  assert.deepEqual(
+    (await steps.rules(planner, at.site)).map((r) => r.id),
+    [healthy],
+  );
+  const next = await steps.addOn(planner, at.site, RULE);
+  await steps.reorder(planner, at.site, [next, healthy]);
+  assert.deepEqual(
+    (await steps.rules(planner, at.site)).map((r) => r.id),
+    [next, healthy],
+  );
+  await steps.pause(planner, at.site, next);
+
+  // A value only the database refuses is given up at once.
+  const refused = await changed(at.oven);
+  const tooLong: TakeAction = (tx, run) =>
+    raiseWorkOrder(tx, run, { ...ACTION, title: "x".repeat(201) });
+  await as(planner, async (tx) => {
+    for (const { id, asset_id } of await raisedAt(at.site))
+      if (asset_id === at.oven) await cancel(tx, id, "approved");
+  });
+  assert.equal(await steps.deliver([refused], tooLong), 1);
+  assert.equal(await waitingFor(refused), false);
+  assert.equal((await didAt(at.site)).at(-1), "refused");
+  // An error that may pass is tried again.
+  const later = await changed(at.oven);
+  await steps.deliver([later], async () => {
+    throw new Error("connection lost");
+  });
+  assert.ok(await waitingFor(later));
+  await deliver(later);
+  assert.equal((await didAt(at.site)).at(-1), "raised");
+});
+
+test("a rule is saved only with a title, work type, urgency, limit and meter that can be used", async () => {
+  const at = await plant();
+  const elsewhere = await plant();
+  const rules = createAutomationRulesService({ pool: h.appPool });
+  const add = (rule: object) =>
+    rules.add(planner, at.site, { id: randomUUID(), ...rule });
+  const good = overLimit(at);
+  for (const over of [
+    { title: "  " },
+    { title: "x".repeat(201) },
+    { title: "Bad \0 title" },
+    { work_type: "party" },
+    { urgency: "soon" },
+  ])
+    assert.deepEqual(
+      await add({ ...good, actions: [{ ...ACTION, ...over }] }),
+      { error: "invalid", field: "actions" },
+    );
+  const [condition] = good.conditions;
+  assert.ok(condition?.kind === "reading");
+  for (const over of [
+    { limit: null },
+    { limit: Number.POSITIVE_INFINITY },
+    { limit: "90" },
+    { is: "at" },
+    { unit: "°F" },
+    { meter_id: elsewhere.meter },
+  ])
+    assert.deepEqual(
+      await add({
+        ...good,
+        conditions: [{ ...condition, value: { ...condition.value, ...over } }],
+      }),
+      { error: "invalid", field: "conditions" },
+    );
+  // A reading fits this event alone, and this event has no work type.
+  for (const rule of [
+    { ...good, event: "asset_changed" },
+    { ...good, conditions: [{ kind: "work_type", value: "safety" }] },
+  ])
+    assert.deepEqual(await add(rule), {
+      error: "invalid",
+      field: "conditions",
+    });
+  const longest = { ...ACTION, title: ` ${"x".repeat(200)} ` };
+  const saved = await add({ ...good, actions: [longest] });
+  assert.ok("rules" in saved);
+  assert.deepEqual(saved.rules[0]?.actions, [
+    { ...ACTION, title: "x".repeat(200) },
+  ]);
+  assert.deepEqual(saved.rules[0]?.refs, [
+    {
+      kind: "meter",
+      id: at.meter,
+      code: "AST-0001",
+      name: "Bearing temperature",
+      gone: false,
+    },
+  ]);
+  const listed = await rules.list(planner, at.site);
+  assert.ok("choices" in listed);
+  assert.deepEqual(
+    listed.choices?.meter?.map(({ id, unit }) => [id, unit]),
+    [[at.meter, "°C"]],
   );
 });
 
@@ -479,55 +769,29 @@ test("raised work starts no rule, and changes no status, stock or order", async 
   );
 });
 
-test("the approver is asked once, in the transaction that raises the work", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const at = await plant();
-  await steps.addOn(planner, at.site, RULE);
-  await make("approval_rule", {
-    site_id: at.site,
-    position: 1,
-    name: "Corrective work",
-    work_type: "corrective",
-    approver_role: "Planner",
-    backup_person_id: planner,
-  });
-  await as(h.admin, (tx) =>
-    updateRecord(tx, "site", at.site, { approval_rules_on: true }),
-  );
-  const asked: [string, string | undefined][] = [];
-  const ask: AskForApproval = async (tx, id, before) => {
-    assert.equal(before, null);
-    const { rows } = await tx.client.query(
-      "SELECT work_type, location_id, asset_id FROM work_order WHERE id = $1",
-      [id],
-    );
-    const rule = await firstApprovalRule(tx.client, at.site, {
-      ...rows[0],
-      estimated_cost: null,
-    });
-    asked.push([id, rule?.name]);
+/** What the rules page would ask, for a rule as it is or a saved one. */
+async function preview(at: Plant, rule: object) {
+  const answer = await createAutomationRulesService({
+    pool: h.appPool,
+  }).preview(planner, at.site, rule);
+  assert.ok(!("error" in answer), JSON.stringify(answer));
+  const read = parseRulePreview(JSON.parse(JSON.stringify(answer)));
+  return {
+    ...read,
+    at_least: read.raises?.at_least,
+    /** Oldest first, as the engine would have met them. */
+    did: read.matches
+      .map(({ raise }) =>
+        raise?.did === "nothing" ? raise.why : (raise?.did ?? null),
+      )
+      .toReversed(),
   };
-  const events = [await changed(at.oven), await changed(at.oven)];
-  await steps.deliver(
-    events.slice(0, 1),
-    raising(async () => {
-      throw new Error("the approval could not be asked for");
-    }),
-  );
-  assert.deepEqual(await raisedAt(at.site), []);
-  await steps.deliver(events, raising(ask));
-  const order = await onlyOrder(at.site);
-  assert.deepEqual(asked, [[order.id, "Corrective work"]]);
-});
+}
 
-test("the 30-day preview counts what it would have raised and writes nothing", async () => {
+test("the 30-day preview says what the engine then does with the same readings, and writes nothing", async () => {
   const at = await plant();
-  const elsewhere = await plant();
-  const oven = await changed(at.oven);
-  const again = await changed(at.oven);
-  const stranger = await h.person("Sample Stranger");
-  const fan = await changed(at.fan);
-  await changed(elsewhere.oven);
+  const values = [89, 91, 90, 95, 97];
+  for (const value of values) await read(at, value);
   const written = async () =>
     (
       await h.pool.query(
@@ -537,36 +801,86 @@ test("the 30-day preview counts what it would have raised and writes nothing", a
       )
     ).rows;
   const before = await written();
-  const preview = (person: string, now = new Date()) =>
-    previewRaises(
-      h.appPool,
-      person,
-      at.site,
-      {
-        event: "asset_changed",
-        conditions: [{ kind: "location", value: at.line }],
-      },
-      now,
-    );
-  const answer = await preview(planner);
-  assert.ok(!("error" in answer));
-  assert.equal(answer.raised, 2);
-  assert.deepEqual(
-    answer.matches.slice(0, 3).map((m) => [m.event_id, m.did]),
-    [
-      [fan, "raised"],
-      [again, "matched_again"],
-      [oven, "matched_again"],
-    ],
-  );
-  // Setting the oven's criticality was its first change.
-  assert.equal(answer.matches.length, 4);
-  assert.equal(answer.matches[3]?.did, "raised");
-  const later = await preview(planner, new Date(Date.now() + 31 * 86_400_000));
-  assert.ok(!("error" in later));
-  assert.equal(later.raised, 0);
-  assert.deepEqual(await preview(stranger), {
-    error: "not_found",
-  });
+  // 90 after 91 is flagged, so it was never confirmed.
+  const foreseen = await preview(at, overLimit(at));
+  assert.deepEqual(foreseen.did, ["raised", "matched_again", "matched_again"]);
+  assert.equal(foreseen.at_least, 1);
+  assert.equal(foreseen.unknown, 0);
+  assert.equal(foreseen.matches[0]?.title, "Bearing temperature");
   assert.deepEqual(await written(), before);
+
+  const twin = await plant();
+  await steps.addOn(planner, twin.site, overLimit(twin));
+  for (const value of values) {
+    const reading = await read(twin, value);
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'meter_reading_confirmed'",
+      [reading],
+    );
+    await deliver(...rows.map((row) => row.id));
+  }
+  assert.deepEqual(await didAt(twin.site), foreseen.did);
+
+  // One that raises nothing answers as before.
+  const { actions: _, ...trigger } = overLimit(at);
+  const plain = await preview(at, trigger);
+  assert.equal(plain.raises, undefined);
+  assert.equal(plain.key, foreseen.key);
+  assert.deepEqual(
+    await createAutomationRulesService({ pool: h.appPool }).preview(
+      planner,
+      at.site,
+      { ...trigger, actions: [{ ...ACTION, title: "" }] },
+    ),
+    { error: "invalid", field: "actions" },
+  );
+});
+
+test("the preview counts a saved rule's own work for as long as it was open", async () => {
+  const at = await plant();
+  const id = await steps.addOn(planner, at.site, overLimit(at));
+  await readAndRun(at, 91);
+  await readAndRun(at, 92);
+  const first = await onlyOrder(at.site);
+  await as(planner, (tx) => cancel(tx, first.id, "approved"));
+  await readAndRun(at, 93);
+  await steps.pause(planner, at.site, id);
+  await read(at, 94);
+  const saved = await preview(at, { ...overLimit(at), id });
+  assert.deepEqual(saved.did, [
+    "raised",
+    "matched_again",
+    "raised",
+    "matched_again",
+  ]);
+  assert.equal(saved.at_least, 2);
+  // As a new rule nothing says that its work ever ended.
+  assert.equal((await preview(at, overLimit(at))).at_least, 1);
+});
+
+test("the preview judges the asset as it was, marks a reading voided since, and leaves out what kept no facts", async () => {
+  const at = await plant();
+  const voided = await read(at, 95);
+  await decide(at, { kind: "void", reading_id: voided, reason: "Misread" });
+  await as(h.admin, (tx) =>
+    updateRecord(tx, "asset", at.oven, { state: "retired" }),
+  );
+  await read(at, 96);
+  const seen = await preview(at, overLimit(at));
+  assert.deepEqual(seen.did, ["raised", "asset_retired"]);
+  assert.deepEqual(
+    seen.matches.map((m) => m.voided_since),
+    [undefined, true],
+  );
+  await h.pool.query(
+    "UPDATE hum_event SET facts = NULL WHERE site_id = $1 AND record_id = $2",
+    [at.site, voided],
+  );
+  const without = await preview(at, overLimit(at));
+  assert.deepEqual([without.did, without.unknown], [["asset_retired"], 1]);
+
+  const applied = await h.pool.query<{ at: Date }>(
+    "SELECT applied_at AS at FROM schema_migration WHERE name = '0204_reading_confirmed.sql'",
+  );
+  assert.ok(applied.rows[0] && new Date(seen.from) >= applied.rows[0].at);
 });

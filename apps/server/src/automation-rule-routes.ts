@@ -2,6 +2,7 @@ import type {
   AutomationRulesError,
   AutomationRulesView,
   RulePreviewView,
+  SavedAutomationRule,
 } from "@hum/session";
 import type { Context } from "hono";
 import type { createAutomationRulesService } from "./automation-rules.ts";
@@ -24,7 +25,10 @@ const STATUS = {
 
 function answer(
   c: Context,
-  result: AutomationRulesView | RulePreviewView | AutomationRulesError,
+  result:
+    | AutomationRulesView<SavedAutomationRule>
+    | RulePreviewView
+    | AutomationRulesError,
 ) {
   c.header("Cache-Control", "no-store");
   return "error" in result

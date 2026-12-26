@@ -4,10 +4,11 @@ import {
   criticalityLevel,
   criticalityOf,
   daysBetween,
+  type ReadingCondition,
   type Role,
-  type RuleCondition,
-  type RuleEventKind,
   type RulePreview,
+  type RuleStart,
+  type RuleTest,
   roles,
   ruleBuilderRoles,
   siteToday,
@@ -24,15 +25,17 @@ import { type HeldRoles, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 
 /** What keeps an event's facts, so a preview reaches no further back. */
 export const FACTS_SINCE = "0189_automation_rules.sql";
+const READING_FACTS_SINCE = "0204_reading_confirmed.sql";
 
 type Values = Record<string, unknown>;
 
 /**
- * What an event's record was when it happened, as migration 0189's
- * `hum_event_seen` keeps it in `hum_event.facts`. A column missing from
- * `Values` is unknown; null is none.
+ * What an event's record was when it happened, as `hum_event_seen` (0189)
+ * and, for a reading, `hum_reading_confirmed` (0204) keep it in
+ * `hum_event.facts`. A column missing from `Values` is unknown; null is none.
  */
 export interface RuleFacts {
+  /** A reading's holds its value, with its meter's id, name and unit. */
   record: Values;
   /** The record's asset, or the record itself when it is one. */
   asset: Values | null;
@@ -57,10 +60,22 @@ const wordsOf = (text: string) =>
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
 
+function matchesReading(
+  { meter_id, is, limit, unit }: ReadingCondition["value"],
+  read: Values,
+): boolean | null {
+  if (typeof read.meter_id !== "string") return null;
+  if (read.meter_id !== meter_id) return false;
+  if (typeof read.value !== "number" || read.unit !== unit) return null;
+  return is === "over" ? read.value > limit : read.value < limit;
+}
+
 function matchesOne(
-  condition: RuleCondition,
+  condition: RuleTest,
   { record, asset, places }: RuleFacts,
 ): boolean | null {
+  if (condition.kind === "reading")
+    return matchesReading(condition.value, record);
   const { kind, value } = condition;
   const same = (held: unknown) => (held === undefined ? null : held === value);
   const ofAsset = (column: string) =>
@@ -89,7 +104,7 @@ function matchesOne(
 
 /** Whether every condition matches; null when what the event kept can't settle it, which is never a match. */
 export function matchesRule(
-  conditions: readonly RuleCondition[],
+  conditions: readonly RuleTest[],
   facts: RuleFacts | null,
 ): boolean | null {
   if (!facts) return null;
@@ -114,7 +129,7 @@ interface StartingEvent {
 async function startingEvents(
   db: Pool | PoolClient,
   siteId: string,
-  kind: RuleEventKind,
+  kind: RuleStart,
   from: Date,
   to: Date,
 ): Promise<StartingEvent[]> {
@@ -175,12 +190,16 @@ export async function previewRule(
   db: Pool | PoolClient,
   personId: string,
   siteId: string,
-  rule: { event: RuleEventKind; conditions: readonly RuleCondition[] },
+  rule: { event: RuleStart; conditions: readonly RuleTest[] },
   now: Date,
 ): Promise<RulePreview | { error: "not_found" | "role_refused" }> {
   const access = await ruleAccess(db, personId, siteId);
   if ("error" in access) return access;
   if (!access.builds) return { error: "role_refused" };
+  const factsSince =
+    rule.event === "meter_reading_confirmed"
+      ? READING_FACTS_SINCE
+      : FACTS_SINCE;
   const found = await db.query<{
     time_zone: string;
     created_at: Date;
@@ -189,11 +208,11 @@ export async function previewRule(
     `SELECT s.time_zone, s.created_at,
             (SELECT applied_at FROM ${MIGRATIONS_TABLE} WHERE name = $2) AS facts_since
      FROM site s WHERE s.id = $1`,
-    [siteId, FACTS_SINCE],
+    [siteId, factsSince],
   );
   const site = found.rows[0];
   if (!site) return { error: "not_found" };
-  if (!site.facts_since) throw new Error(`${FACTS_SINCE} is not applied`);
+  if (!site.facts_since) throw new Error(`${factsSince} is not applied`);
 
   const today = siteToday(now, site.time_zone);
   const first = addDays(today, 1 - PREVIEW_DAYS);

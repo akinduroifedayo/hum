@@ -3,6 +3,7 @@ import { type RuleAction, ruleBuilderRoles } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
 import { actingAs, matchesRule } from "./automation-match.ts";
+import { raiseWorkOrder } from "./automation-raise.ts";
 import { type RunnableRule, runnableRules } from "./automation-rules.ts";
 import {
   lockRuleAuthors,
@@ -40,17 +41,35 @@ export type TakeAction = (
   action: RuleAction,
 ) => Promise<Json>;
 
-/** `notify` raises one event, about the same record; the notifications sender finds and tells the people. */
-const takeAction: TakeAction = async (tx, { rule, event }, action) => {
+type NoticeRecord = "work_order" | "asset" | "location" | "pm";
+
+/** The record a notice opens: the event's own, or the asset a reading was taken on. */
+function noticeAbout(event: ReadEvent): {
+  recordTable: NoticeRecord;
+  recordId: string;
+} | null {
+  if (event.record_table !== "meter_reading")
+    return {
+      recordTable: event.record_table as NoticeRecord,
+      recordId: event.record_id,
+    };
+  const asset = event.facts?.asset?.id;
+  return typeof asset === "string"
+    ? { recordTable: "asset", recordId: asset }
+    : null;
+}
+
+/** `notify` raises one event; the notifications sender finds and tells the people. */
+const takeAction: TakeAction = async (tx, run, action) => {
+  if (action.kind === "raise_work_order")
+    return raiseWorkOrder(tx, run, action);
+  const { rule, event } = run;
+  const about = noticeAbout(event);
+  if (!about) return null;
   await emitEvent(tx, {
     kind: "automation_rule_notice",
     siteId: rule.site_id,
-    recordTable: event.record_table as
-      | "work_order"
-      | "asset"
-      | "location"
-      | "pm",
-    recordId: event.record_id,
+    ...about,
     // The change's own time, so it joins that change's other notices.
     at: event.created_at,
     payload: {
@@ -87,7 +106,8 @@ async function runRules(
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);
   for (const rule of rules) {
-    if (matchesRule(rule.conditions, facts) !== true) continue;
+    if (rule.conditions && matchesRule(rule.conditions, facts) !== true)
+      continue;
     await setAuditContext(tx, {
       source: {
         kind: "automation_rule",
@@ -118,12 +138,15 @@ async function runRules(
       ],
     );
     const id = rows[0]?.id;
-    if (!id || (await pauseIfRunningTooOften(tx, rule, id))) continue;
+    if (!id) continue;
     const did: Json[] = [];
-    for (const action of rule.actions) {
-      const done = await take(tx, { id, rule, event }, action);
-      if (done !== null) did.push(done);
-    }
+    if (!rule.conditions) did.push({ did: "nothing", why: "rule_unreadable" });
+    else if (await pauseIfRunningTooOften(tx, rule, id)) continue;
+    else
+      for (const action of rule.actions) {
+        const done = await take(tx, { id, rule, event }, action);
+        if (done !== null) did.push(done);
+      }
     if (did.length > 0)
       await client.query(
         "UPDATE automation_rule_run SET did = $2 WHERE id = $1",
