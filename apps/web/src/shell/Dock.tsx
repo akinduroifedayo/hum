@@ -315,6 +315,12 @@ function DockButton({
   );
 }
 
+/** `Your first week` in the account menu, with its count once Hum has one. */
+export interface FirstWeekRow {
+  count: string | null;
+  onOpen: () => void;
+}
+
 /**
  * The account menu (DESIGN.md › Menus and action pop-ups (web) (#870)):
  * beside the dock avatar, or above the narrow bar's More with the bar's other
@@ -330,6 +336,7 @@ function AccountMenu({
   destinations = [],
   onSignOut,
   onNotificationSettings,
+  firstWeek,
 }: {
   label: string;
   placement: "beside" | "above";
@@ -340,6 +347,7 @@ function AccountMenu({
   destinations?: Destination[];
   onSignOut: () => void;
   onNotificationSettings?: () => void;
+  firstWeek?: FirstWeekRow | null;
 }) {
   const openProfile = useContext(ProfileContext);
   return (
@@ -396,21 +404,37 @@ function AccountMenu({
             </span>
           </MenuItem>
         )}
-        {onNotificationSettings ? (
-          <>
-            <MenuSeparator />
-            <MenuItem
-              id="notification-settings"
-              textValue={notificationSettingsCopy.title}
-              className="account-action"
-              onAction={onNotificationSettings}
-            >
-              <span className="account-row">
-                <Icon id="notifications" size={16} />
-                {notificationSettingsCopy.title}
+        {firstWeek || onNotificationSettings ? <MenuSeparator /> : null}
+        {firstWeek ? (
+          <MenuItem
+            id="first-week"
+            textValue={[t("web.firstWeek.title"), firstWeek.count].join(" ")}
+            className="account-action"
+            onAction={firstWeek.onOpen}
+          >
+            <span className="account-row">
+              <Icon id="checklist" size={16} />
+              <span className="account-item-label">
+                {t("web.firstWeek.title")}
               </span>
-            </MenuItem>
-          </>
+              {firstWeek.count ? (
+                <span className="account-item-note">{firstWeek.count}</span>
+              ) : null}
+            </span>
+          </MenuItem>
+        ) : null}
+        {onNotificationSettings ? (
+          <MenuItem
+            id="notification-settings"
+            textValue={notificationSettingsCopy.title}
+            className="account-action"
+            onAction={onNotificationSettings}
+          >
+            <span className="account-row">
+              <Icon id="notifications" size={16} />
+              {notificationSettingsCopy.title}
+            </span>
+          </MenuItem>
         ) : null}
         <MenuSeparator />
         <MenuItem
@@ -564,6 +588,7 @@ export function Dock({
   inboxBadge = null,
   bell = null,
   onNotificationSettings,
+  firstWeek = null,
   narrowStatus,
   fixture,
 }: {
@@ -575,6 +600,8 @@ export function Dock({
   bell?: DockBell | null;
   narrowStatus?: ReactNode;
   onNotificationSettings?: () => void;
+  /** The first Admin's own list (#1493); null for everyone else. */
+  firstWeek?: FirstWeekRow | null;
   session: Session;
   organisation: string;
   email?: string;
@@ -714,6 +741,7 @@ export function Dock({
       destinations={destinations}
       onSignOut={onSignOut}
       onNotificationSettings={onNotificationSettings}
+      firstWeek={firstWeek}
     />
   );
 
