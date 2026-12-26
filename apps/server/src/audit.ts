@@ -1138,6 +1138,8 @@ async function readNames(
        FROM part_bin p JOIN storeroom s ON s.id = p.storeroom_id AND s.site_id = p.site_id
        JOIN storeroom_bin b ON b.id = p.bin_id AND b.site_id = p.site_id
        WHERE p.id = ANY ($1::uuid[]) AND p.site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM storeroom WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM storeroom_bin WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM meter WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT r.id::text, NULL, concat(r.value, ' ', m.unit), NULL, NULL
        FROM meter_reading r JOIN meter m ON m.site_id=r.site_id AND m.id=r.meter_id
