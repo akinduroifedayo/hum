@@ -21,7 +21,7 @@ import {
 import { useProblemFocus } from "../pms/problem-focus";
 import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { fieldForm, saveError } from "./copy.ts";
 import {
@@ -132,12 +132,11 @@ export function FieldSheet({
     });
   };
 
-  const close = () =>
-    leaveForm(
-      !saving && changed && fieldDraftChanged(draft, openedAt),
-      field?.name ?? sent?.name ?? null,
-      onClose,
-    );
+  const leaveForm = useLeaveForm(
+    !saving && changed && fieldDraftChanged(draft, openedAt),
+    field?.name ?? sent?.name ?? null,
+  );
+  const close = () => leaveForm(onClose);
 
   const errorCount = Object.keys(errors).length;
   const name = (

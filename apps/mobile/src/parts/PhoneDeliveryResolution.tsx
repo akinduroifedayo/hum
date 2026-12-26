@@ -20,7 +20,7 @@ import { ActionButton } from "../shell/action-button";
 import { AndroidModalFrame, SheetInsets } from "../shell/frame";
 import { useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import { PurchaseButtons, PurchasePage } from "./PurchasePage.tsx";
 import { PurchaseFact, PurchaseWords } from "./PurchaseParts.tsx";
@@ -69,8 +69,22 @@ export function PhoneDeliveryResolution({
   const [fresh, setFresh] = useState<PurchaseOrderRecord | null>();
   const [checked, setChecked] = useState(false);
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
+  const orderCode = data?.order_code ?? order.code;
+  const selected =
+    review && review.kind !== "close"
+      ? data?.history.find((row) => row.id === review.row.id)
+      : undefined;
+  const recorded =
+    operation.current &&
+    (data?.closure?.operation_id === operation.current ||
+      selected?.supplier_return?.operation_id === operation.current ||
+      selected?.amendment?.operation_id === operation.current ||
+      selected?.amendment?.acceptance_operation_id === operation.current);
+  const leaveForm = useLeaveForm(
+    !busy && changed && !recorded,
+    sent && (orderCode ?? order.part),
+  );
   if (!data) return null;
-  const orderCode = data.order_code ?? order.code;
 
   function path(row?: PurchaseReceiptEntry, amendment = false) {
     return purchaseExceptionPath(
@@ -201,16 +215,6 @@ export function PhoneDeliveryResolution({
         break;
     }
   }
-  const selected =
-    review && review.kind !== "close"
-      ? data.history.find((row) => row.id === review.row.id)
-      : undefined;
-  const recorded =
-    operation.current &&
-    (data.closure?.operation_id === operation.current ||
-      selected?.supplier_return?.operation_id === operation.current ||
-      selected?.amendment?.operation_id === operation.current ||
-      selected?.amendment?.acceptance_operation_id === operation.current);
   const stale =
     review?.kind === "close"
       ? data.due !== review.due
@@ -374,10 +378,7 @@ export function PhoneDeliveryResolution({
     ) : null,
   ].filter((row) => row !== null);
   const leave = () => {
-    if (!busy)
-      leaveForm(changed && !recorded, sent && (orderCode ?? order.part), () =>
-        reset(null),
-      );
+    if (!busy) leaveForm(() => reset(null));
   };
   const reviewed = review ? (
     <DeliveryReview

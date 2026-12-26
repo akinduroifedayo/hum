@@ -21,7 +21,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import { TimeCategoryField } from "../work-orders/HoldSection";
@@ -346,7 +346,8 @@ function CorrectTimeSheet({
     duration: duration(draft.entry.ms),
     category: categoryCaption(draft.entry.categoryName, draft.entry.multiplier),
   });
-  const close = () => leaveForm(!busy && changed, sent && entry, onClose);
+  const leaveForm = useLeaveForm(!busy && changed, sent && entry);
+  const close = () => leaveForm(onClose);
   useBack(close);
 
   // Never retarget: once the row on screen is replaced, saving stops until

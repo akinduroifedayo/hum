@@ -6,7 +6,7 @@ import { FormSheet } from "../asset-types/ui";
 import { Field, PrimaryButton } from "../auth/ui";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { rejectCopy } from "./copy.ts";
 import { REJECT_COUNTER_FROM } from "./model.ts";
 
@@ -30,7 +30,8 @@ export function RejectSheet({
   const ios = platform === "ios";
   const [reason, setReason] = useState("");
   const empty = reason.trim() === "";
-  const close = () => leaveForm(!busy && !empty, null, onClose);
+  const leaveForm = useLeaveForm(!busy && !empty, null);
+  const close = () => leaveForm(onClose);
   const send = () => {
     if (!empty && !busy) onReject(reason.trim());
   };

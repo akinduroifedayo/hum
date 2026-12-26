@@ -78,7 +78,7 @@ import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm, useFormChanged } from "../sites/leave-form.ts";
+import { useFormChanged, useLeaveForm } from "../sites/leave-form.ts";
 import { BarIcon, PageTitle, ScreenBar } from "../sites/ui";
 import {
   CardCell,
@@ -242,7 +242,8 @@ export function FlagsScreen({
     history.length > 1 ? setHistory(history.slice(0, -1)) : onClose();
   const replace = (next: Step) => setHistory([...history.slice(0, -1), next]);
   const [changed, setChanged] = useState(false);
-  const leave = () => leaveForm(changed, null, back);
+  const leaveForm = useLeaveForm(changed, null);
+  const leave = () => leaveForm(back);
   useBack(leave);
   const flagById = (id: string) => data.flags.find((f) => f.id === id);
 
@@ -1002,7 +1003,8 @@ function FlagForm({
     near !== openedAt.near ||
     note !== openedAt.note ||
     photo !== undefined;
-  const cancel = () => leaveForm(changed, editing?.name ?? null, onCancel);
+  const leaveForm = useLeaveForm(changed, editing?.name ?? null);
+  const cancel = () => leaveForm(onCancel);
   useBack(cancel);
   const nameProblem = flagNameProblem(name);
   const place = data.places.find((entry) => entry.id === location);

@@ -36,7 +36,7 @@ import { ActionButton } from "../shell/action-button";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
 import { Notice, StatusLine } from "../work-orders/blocks";
 import { documentsApi } from "./api.ts";
@@ -291,9 +291,9 @@ function RecordDocuments({
     !current.archived_at &&
     current.powers.keep_on_phones &&
     (current.owner.kind === "part" || openedPowers.keep_on_phones);
+  const leaveForm = useLeaveForm(!busy && changed, null);
   const back = () => {
-    if (!busy)
-      leaveForm(changed, null, () => setRoutes((old) => old.slice(0, -1)));
+    if (!busy) leaveForm(() => setRoutes((old) => old.slice(0, -1)));
   };
   const push = (next: Route) => setRoutes((old) => [...old, next]);
   // TalkBack's focus on the title once per route visit (#754): at once when

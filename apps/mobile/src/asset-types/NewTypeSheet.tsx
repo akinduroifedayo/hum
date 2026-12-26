@@ -17,7 +17,7 @@ import { useBottomInset, useTopInset } from "../shell/frame";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import type { AssetTypesApi } from "./api.ts";
 import { newType, saveError, typePage } from "./copy.ts";
@@ -81,12 +81,11 @@ export function NewTypeSheet(props: Props) {
 
   const draft = { name, drawing, copyFrom };
   const { changed, sent, setSent } = useSentDraft(draft);
-  const close = () =>
-    leaveForm(
-      !saving && changed,
-      editing?.name ?? sent?.name ?? null,
-      props.onClose,
-    );
+  const leaveForm = useLeaveForm(
+    !saving && changed,
+    editing?.name ?? sent?.name ?? null,
+  );
+  const close = () => leaveForm(props.onClose);
 
   const refuseName = (text: string) => {
     setNameError(text);

@@ -30,7 +30,7 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import { HoldFields, HoldFooter, HoldPanel, TimeTotal } from "./HoldPanel";
 import {
@@ -95,8 +95,8 @@ export function PutOnHoldSheet({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
 
-  const close = () =>
-    leaveForm(reasonKey !== null || note !== "", null, onClose);
+  const leaveForm = useLeaveForm(reasonKey !== null || note !== "", null);
+  const close = () => leaveForm(onClose);
   useBack(close);
 
   const confirm = () => {
@@ -386,8 +386,8 @@ function TimeEntrySheet({
     ? category
     : NORMAL_CATEGORY;
 
-  const close = () =>
-    leaveForm(changed || selected !== NORMAL_CATEGORY, null, onClose);
+  const leaveForm = useLeaveForm(changed || selected !== NORMAL_CATEGORY, null);
+  const close = () => leaveForm(onClose);
   useBack(close);
 
   return (

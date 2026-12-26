@@ -16,7 +16,7 @@ import { formLook } from "../auth/look.ts";
 import { BusyForm, Field, FieldGroup, Note, SegmentedField } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Panel, StatusLine } from "../work-orders/blocks";
 import { Lane } from "../work-orders/step-blocks";
 import {
@@ -249,7 +249,8 @@ export function ResetSheet({
   });
   const [typed, setTyped] = useState(typedAtOpen);
   const changed = JSON.stringify(typed) !== JSON.stringify(typedAtOpen);
-  const close = () => leaveForm(!write.held && changed, null, onClose);
+  const leaveForm = useLeaveForm(!write.held && changed, null);
+  const close = () => leaveForm(onClose);
   const [tried, setTried] = useState(false);
   const draft = resetDraft(history, reading, typed, initial, tz);
   const errors: Partial<typeof draft.errors> = tried ? draft.errors : {};
@@ -402,7 +403,8 @@ export function VoidSheet({
   const write = useMeterWrite(context, onClose);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
-  const close = () => leaveForm(!write.held && reason !== "", null, onClose);
+  const leaveForm = useLeaveForm(!write.held && reason !== "", null);
+  const close = () => leaveForm(onClose);
   const { meter } = view;
   const before = view.history.confirmed.findLast(
     (p) =>
@@ -499,8 +501,8 @@ export function MeterForm({
   });
   const [typed, setTyped] = useState(typedAtOpen);
   const changed = JSON.stringify(typed) !== JSON.stringify(typedAtOpen);
-  const close = () =>
-    leaveForm(!write.held && changed, meter?.name ?? null, onClose);
+  const leaveForm = useLeaveForm(!write.held && changed, meter?.name ?? null);
+  const close = () => leaveForm(onClose);
   const [startId] = useState(newDeviceId);
   const [tried, setTried] = useState(false);
   const locked =

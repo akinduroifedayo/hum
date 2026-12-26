@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { describe, it, mock } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
 import { forms } from "./form-cases-1363.ts";
-import { closeOut, workForms } from "./form-cases-1363-work.ts";
+import { closeOut, press, workForms } from "./form-cases-1363-work.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
 import { h } from "./render-bar.ts";
@@ -210,4 +210,37 @@ it("Confirm for someone asks before a half-typed part goes, then opens", async (
   assert.equal(confirming, 0);
   answer("Discard");
   assert.equal(confirming, 1);
+});
+
+it("Close out keeps its answers when a notification is pressed", async () => {
+  const saved: unknown[] = [];
+  const { screen, exits, closed } = await openForm(
+    {
+      ...closeOut,
+      props: (onClose) => {
+        const props: Record<string, unknown> = closeOut.props(onClose);
+        return {
+          ...props,
+          closeOut: {
+            ...(props.closeOut as object),
+            save: (_: unknown, answers: unknown) => {
+              saved.push(answers);
+              return { ok: true };
+            },
+          },
+        };
+      },
+      change: async () => {},
+      body: "",
+    },
+    { platform: "ios" },
+  );
+  await press("Problem", "Other")(screen);
+  await screen.type("Problem, Other", "Belt slips");
+  await screen.tap("Done");
+  exits()["a pressed notification"]?.();
+  assert.deepEqual(asked, []);
+  assert.ok(closed());
+  assert.equal(saved.length, 1);
+  assert.match(JSON.stringify(saved), /Belt slips/);
 });

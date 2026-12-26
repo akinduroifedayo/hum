@@ -14,7 +14,7 @@ import { LevelBanner } from "../asset-types/TypeScreen";
 import { FormHint, FormSheet } from "../asset-types/ui";
 import { Note } from "../auth/ui";
 import { useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { commandProblemText, criticalityCopy as words } from "./copy.ts";
 import { draftOrigin, startLine } from "./criticality.ts";
 import type { AssetCommandResult, AssetNode } from "./store.ts";
@@ -47,7 +47,8 @@ export function ScoreSheet({
   const changed = criticalityQuestions.some(
     (q) => draft[q] !== original.criticality?.[q],
   );
-  const close = () => leaveForm(changed, original.name, onClose);
+  const leaveForm = useLeaveForm(changed, original.name);
+  const close = () => leaveForm(onClose);
   const notice = stale ? words.scoredFirst : problem;
   return (
     <FormSheet

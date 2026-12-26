@@ -15,7 +15,7 @@ import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import { type PhoneMedia, PhotoCamera } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
@@ -92,8 +92,9 @@ export function AddOtherCostSheet({
     amount !== "" ||
     category !== null ||
     receipt !== null;
+  const leaveForm = useLeaveForm(!busy && changed, null);
   const cancel = () =>
-    leaveForm(!busy && changed, null, () => {
+    leaveForm(() => {
       live.current = false;
       onClose();
     });

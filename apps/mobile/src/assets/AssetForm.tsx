@@ -46,7 +46,7 @@ import { locations } from "../locations/copy.ts";
 import type { LocationNode } from "../locations/store.ts";
 import { SEPARATOR } from "../locations/view.ts";
 import { useProblemFocus } from "../pms/problem-focus.ts";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import {
   assetEditProblem,
   assetCopy as copy,
@@ -216,7 +216,8 @@ export function AssetForm({
     state !== "in_service" ||
     placement.locationId !== placementAtOpen.locationId ||
     placement.parentId !== placementAtOpen.parentId;
-  const close = () => leaveForm(changed, assetAtOpen?.name ?? null, onClose);
+  const leaveForm = useLeaveForm(changed, assetAtOpen?.name ?? null);
+  const close = () => leaveForm(onClose);
   const canChoosePlace = !assetAtOpen && !parent;
   const chosenLocation = tree.locations.get(placement.locationId);
   const locationPath = chosenLocation

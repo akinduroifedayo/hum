@@ -37,7 +37,7 @@ import { SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { Panel, PanelRow } from "../work-orders/blocks";
 import {
@@ -257,16 +257,14 @@ export function LabourSettingsScreen({
   }, [loadOther, offline, admin]);
 
   const form = setting ?? draft;
-  const leave = (onLeave: () => void) =>
-    leaveForm(
-      !saving &&
-        !settingSaving &&
-        form !== null &&
-        JSON.stringify(form) !== formAtOpen &&
-        JSON.stringify(form) !== sent?.form,
-      draft?.name ?? sent?.about ?? null,
-      onLeave,
-    );
+  const leave = useLeaveForm(
+    !saving &&
+      !settingSaving &&
+      form !== null &&
+      JSON.stringify(form) !== formAtOpen &&
+      JSON.stringify(form) !== sent?.form,
+    draft?.name ?? sent?.about ?? null,
+  );
   useBack(
     setting
       ? () => leave(() => setSetting(null))
