@@ -179,6 +179,7 @@ export function refusalWhy<
     return "followUpMissing";
   if (refusal.detail === "work_order_priority_changed") return "priority";
   if (refusal.detail === "work_order_permit_not_met") return "permit";
+  if (refusal.detail === "work_order_waiting_approval") return "approval";
   if (
     refusal.detail === "work_order_readiness_not_applicable" ||
     refusal.detail === "work_order_readiness_choice_status"

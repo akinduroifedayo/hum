@@ -13,7 +13,11 @@ import { h } from "./render-bar.ts";
 type Props = Record<string, unknown>;
 
 /** Change status on a work order in progress, and what the page is told. */
-function statusOn(platform: (typeof platforms)[number], held = false) {
+function statusOn(
+  platform: (typeof platforms)[number],
+  held = false,
+  approvalStop?: string,
+) {
   const did: string[] = [];
   let window: Props = {};
   const show = stage("work-orders/WorkOrdersScreen.tsx", "MoveSheet", {
@@ -52,6 +56,7 @@ function statusOn(platform: (typeof platforms)[number], held = false) {
         { kind: "complete", to: "completed", label: "Complete", effect: "" },
       ],
       note: null,
+      approvalStop,
       timeZone: "UTC",
       onPick: ({ kind }: { kind: string }) => did.push(kind),
       onPutOnHold: () => did.push("hold"),
@@ -91,6 +96,19 @@ describe("a status picked on a work order", () => {
       draw();
       assert.deepEqual(did, ["start"], platform);
       assert.notEqual(window().visible, false, platform);
+    }
+  });
+
+  it("offers no start while its approval waits, and says who for (#1521)", () => {
+    const why =
+      "Can’t start yet. This is waiting for approval from Grace Mensah.";
+    for (const platform of platforms) {
+      const { did, draw } = statusOn(platform, false, why);
+      const row = heard(draw()).find((said) => said.includes("Start"));
+      assert.ok(row);
+      assert.ok(row.includes(why), row);
+      assert.match(row, /dimmed/);
+      assert.deepEqual(did, []);
     }
   });
 });

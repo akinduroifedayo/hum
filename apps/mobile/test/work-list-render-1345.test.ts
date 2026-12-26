@@ -16,6 +16,7 @@ import {
   screenMargin,
   wholeWordScale,
 } from "../src/shell/layout.ts";
+import * as approval from "../src/work-orders/approval.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
@@ -150,6 +151,7 @@ describe("a Later today row on Home (#1351)", () => {
       {
         ...session,
         ...model,
+        ...approval,
         laterTimeOf,
       },
     )
@@ -225,6 +227,19 @@ describe("a Later today row on Home (#1351)", () => {
     );
   });
 
+  it("says who its approval waits for, and shows that in place of its status (#1521)", () => {
+    const { drawn, label } = spoken({
+      approval: {
+        started_before: false,
+        emergency: false,
+        asked_at: "2026-12-22T15:00:00.000Z",
+        waits_for: { kind: "person", id: "p2", name: "Grace Mensah" },
+      },
+    });
+    textOf(drawn, "Waiting for approval");
+    assert.ok(label.includes(", Waiting for approval from Grace Mensah"));
+  });
+
   it("says none of them where it shows none", () => {
     const { label } = spoken({}, { week: { breakIn: new Set(["w2"]) } });
     assert.match(label, /^WO.1, 09:30, Replace the drive belt, /);
@@ -247,6 +262,7 @@ describe("the filled button on a technician's Home (#1351)", () => {
       "TodayScreen",
       {},
       {
+        approvalStopsStart: session.approvalStopsStart,
         plateFilledOf,
         siteClock: () => ({ day: "2026-12-24", minutes: 600 }),
         useShellStatus: () => ({ connection: "online", syncError: null }),
@@ -288,12 +304,17 @@ describe("the filled button on a technician's Home (#1351)", () => {
     return calls.at(-1);
   };
 
-  it("is the next job's Start work, unless a check still blocks it", () => {
+  it("is the next job's Start work, unless a check or its approval blocks it", () => {
     assert.deepEqual(told({}), [false, true]);
     assert.deepEqual(told({ readiness: { kind: "blocked", unmet: ["x"] } }), [
       false,
       false,
     ]);
+    const order = {
+      id: "w1",
+      approval: { started_before: false, emergency: false },
+    };
+    assert.deepEqual(told({ order }), [false, false]);
     assert.deepEqual(told(null), [false, false]);
   });
 });

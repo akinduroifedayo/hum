@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { approvalStopsStart, type WorkOrderApproval } from "@hum/session";
 import { phoneSizes, phoneType } from "@hum/tokens";
 import {
   plateActionsOf,
   plateFactsOf,
   plateStateOf,
 } from "../src/home/home.ts";
+import * as approvalWords from "../src/work-orders/approval.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import { metaLine } from "../src/work-orders/model.ts";
 import type { StartOffer } from "../src/work-orders/today.ts";
@@ -54,6 +56,7 @@ function draw(
     blocked = false,
     opened = [],
     started = [],
+    approval = null,
   }: {
     contractIdle?: boolean;
     running?: boolean;
@@ -63,6 +66,7 @@ function draw(
     blocked?: boolean;
     opened?: string[];
     started?: string[];
+    approval?: Partial<WorkOrderApproval> | null;
   } = {},
 ) {
   const world: World = {
@@ -81,6 +85,8 @@ function draw(
       motion: { pressScale: 0.97 },
     }),
     t: (key: string) => WORDS[key] ?? key,
+    ...approvalWords,
+    approvalStopsStart,
     openHold: () => null,
     checkList: (checks: string[]) => checks.join(", "),
     siteDayTime: () => "",
@@ -105,7 +111,11 @@ function draw(
   })
     .show(() => ({
       row: {
-        order: { ...order, status: inProgress ? "in_progress" : "scheduled" },
+        order: {
+          ...order,
+          status: inProgress ? "in_progress" : "scheduled",
+          approval,
+        },
         section: inProgress ? "active" : "up_next",
         readiness: unmet.length
           ? { kind: blocked ? "blocked" : "warn", unmet }
@@ -304,6 +314,35 @@ describe("the Now plate's buttons (#820)", () => {
       "Start work",
     );
     assert.equal(warned.props.state, undefined, "a warning doesn't lock it");
+  });
+
+  it("locks Start work while an approval waits, and says who for (#1521)", () => {
+    const wait: Partial<WorkOrderApproval> = {
+      started_before: false,
+      emergency: false,
+      asked_at: "2026-12-22T15:00:00.000Z",
+      waits_for: { kind: "person", id: "p-2", name: "Grace Mensah" },
+      backup: null,
+    };
+    const started: string[] = [];
+    const d = draw("ios", 1, false, { approval: wait, started });
+    const press = pressOf(d, "Start work");
+    assert.deepEqual(press.props.state, { disabled: true, busy: false });
+    (press.props.onPress as () => void)();
+    assert.deepEqual(started, ["wo-1"], "it still opens why");
+    const why = "Waiting for Grace Mensah since Tue 22 Dec.";
+    assert.ok(words(d).includes(why));
+    assert.ok(
+      parts(d).some((p) =>
+        String(p.props.label).includes(`Waiting for approval. ${why}`),
+      ),
+    );
+
+    const emergency = draw("ios", 1, false, {
+      approval: { ...wait, emergency: true },
+    });
+    assert.equal(pressOf(emergency, "Start work").props.state, undefined);
+    assert.ok(words(emergency).includes("Waiting for approval"));
   });
 
   for (const platform of ["ios", "android"] as const)

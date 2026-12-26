@@ -19,6 +19,7 @@ export type RefusalReasonText =
   | "media"
   | "priority"
   | "permit"
+  | "approval"
   | "readiness"
   | "readinessNotAssigned"
   | "shiftOff"
@@ -149,6 +150,7 @@ export const workOrderCopy = {
     media: t("mobile.work-orders.copy.workOrderCopy.why.media"),
     priority: t("mobile.work-orders.copy.workOrderCopy.why.priority"),
     permit: t("mobile.work-orders.copy.workOrderCopy.why.permit"),
+    approval: t("mobile.work-orders.copy.workOrderCopy.why.approval"),
     readiness: t("mobile.work-orders.copy.workOrderCopy.why.readiness"),
     readinessNotAssigned: t(
       "mobile.work-orders.copy.workOrderCopy.why.readinessNotAssigned",

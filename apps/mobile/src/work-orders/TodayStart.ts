@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import { siteClock } from "@hum/session";
 import { AccessibilityInfo, Alert } from "react-native";
 import type { Connection } from "../shell/sync.ts";
+import { approvalStopOf } from "./approval.ts";
 import { workOrderCopy as words } from "./copy.ts";
 import { codeOf } from "./model.ts";
 import { startAlertOf } from "./readiness.ts";
@@ -19,12 +20,27 @@ export function promptTodayStart(
   connection: Connection,
   onResult: (result: StartResult) => void,
 ): void {
-  const { sections } = source.read(new Date());
+  const now = new Date();
+  const { sections } = source.read(now);
   const row = Object.values(sections)
     .flat()
     .find(({ order }) => order.id === id);
   if (!row?.start) {
     onResult({ ok: false, problem: "not_startable" });
+    return;
+  }
+  const approvalStop =
+    row.start === "start_work"
+      ? approvalStopOf(row.order, {
+          timeZone,
+          now,
+          offline: connection === "offline",
+        })
+      : null;
+  if (approvalStop) {
+    Alert.alert(words.startHeldTitle(codeOf(row.order)), approvalStop, [
+      { text: words.ok, style: "cancel" },
+    ]);
     return;
   }
   const runningElsewhere = sections.active.find(

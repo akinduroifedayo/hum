@@ -14,6 +14,7 @@ import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import type { ApprovalCheck } from "./approval.ts";
 import { Panel, PanelRow } from "./blocks";
 import { workOrderCopy as words } from "./copy.ts";
 import { type CheckLine, steadyOrder } from "./readiness-lines.ts";
@@ -32,6 +33,7 @@ const buttonWidth = 108;
 export function ReadinessPanel({
   kind,
   heading,
+  approval,
   checks,
   added,
   target,
@@ -43,6 +45,8 @@ export function ReadinessPanel({
   kind: "panel" | "row" | "section";
   /** What the panel counts. */
   heading: string | null;
+  /** First in the panel while it stops the start. Nobody marks it by hand. */
+  approval: ApprovalCheck | null;
   checks: readonly CheckLine[];
   /** Who chose the checks, and when. */
   added: readonly string[];
@@ -62,7 +66,11 @@ export function ReadinessPanel({
   const shown = useRef<readonly CheckLine[] | null>(null);
   shown.current = steadyOrder(shown.current, checks);
   const rows = shown.current.map((check) => (
-    <CheckRow key={check.check} check={check} onAct={onAct}>
+    <CheckRow
+      key={check.check}
+      check={check}
+      onAct={(does) => onAct(check.check, does)}
+    >
       {extra(check)}
     </CheckRow>
   ));
@@ -124,6 +132,19 @@ export function ReadinessPanel({
               {heading}
             </HumText>
           </PanelRow>
+          {approval ? (
+            <CheckRow
+              key="approval"
+              check={{
+                ...approval,
+                icon: "approval",
+                met: false,
+                by: null,
+                note: null,
+                button: null,
+              }}
+            />
+          ) : null}
           {rows}
           {chooseRow}
           {addedRow}
@@ -225,11 +246,8 @@ function CheckRow({
   onAct,
   children,
 }: {
-  check: CheckLine;
-  onAct: (
-    check: CheckLine["check"],
-    does: NonNullable<CheckLine["button"]>["does"],
-  ) => void;
+  check: Omit<CheckLine, "check">;
+  onAct?: (does: NonNullable<CheckLine["button"]>["does"]) => void;
   children?: ReactNode;
 }) {
   const { colors, type, fontScale } = useShell();
@@ -289,7 +307,7 @@ function CheckRow({
           tone={button.filled ? "primary" : "secondary"}
           size="list"
           style={large ? styles.buttonTall : { width: buttonWidth * fontScale }}
-          onPress={() => onAct(check.check, button.does)}
+          onPress={() => onAct?.(button.does)}
         />
       ) : null}
     </View>

@@ -58,43 +58,43 @@ describe("the record's order", () => {
       "not started, checks unmet: they lead in place of Next step",
       "scheduled",
       3,
-      `title exceptions machine readiness route ${after} closeOut ${tail}`,
+      `title exceptions machine readiness approval route ${after} closeOut ${tail}`,
     ],
     [
       "not started, ready: Next step leads and Ready follows",
       "scheduled",
       0,
-      `title exceptions machine nextStep route ready ${after} closeOut ${tail}`,
+      `title exceptions machine nextStep approval route ready ${after} closeOut ${tail}`,
     ],
     [
       "requested reads as not started",
       "requested",
       1,
-      `title exceptions machine readiness route ${after} closeOut ${tail}`,
+      `title exceptions machine readiness approval route ${after} closeOut ${tail}`,
     ],
     [
       "on hold, checks unmet: the hold leads, the checks follow",
       "on_hold",
       2,
-      `title exceptions machine hold route readiness ${after} closeOut ${tail}`,
+      `title exceptions machine hold approval route readiness ${after} closeOut ${tail}`,
     ],
     [
       "on hold, ready",
       "on_hold",
       0,
-      `title exceptions machine hold route ready ${after} closeOut ${tail}`,
+      `title exceptions machine hold approval route ready ${after} closeOut ${tail}`,
     ],
     [
       "in progress, checks unmet: they follow the lead",
       "in_progress",
       1,
-      `title exceptions machine nextStep route readiness ${after} closeOut ${tail}`,
+      `title exceptions machine nextStep approval route readiness ${after} closeOut ${tail}`,
     ],
     [
       "in progress, ready",
       "in_progress",
       0,
-      `title exceptions machine nextStep route ready ${after} closeOut ${tail}`,
+      `title exceptions machine nextStep approval route ready ${after} closeOut ${tail}`,
     ],
   ];
   const over = `${after} barRest time checks parts history rest`;
@@ -126,8 +126,9 @@ describe("the record's order", () => {
 
   it("a hold keeps one order whether or not the work had started", () => {
     // The status is all it reads, so there is nothing for a start to change.
-    assert.deepEqual(pageOrder({ status: "on_hold", unmet: 1 }).slice(3, 6), [
+    assert.deepEqual(pageOrder({ status: "on_hold", unmet: 1 }).slice(3, 7), [
       "hold",
+      "approval",
       "route",
       "readiness",
     ]);

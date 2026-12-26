@@ -268,6 +268,10 @@ import {
 } from "./sync/lane.ts";
 import type { TokenLoss } from "./sync/person-store.ts";
 import {
+  approvalsApi,
+  approvalsReader,
+} from "./work-orders/approvals-saved.ts";
+import {
   checklistOf,
   recordResult,
   signOffChecklist,
@@ -350,7 +354,10 @@ import {
   weekRowsOf,
   withAnswer,
 } from "./work-orders/week-lock.ts";
-import { phoneWeekPms } from "./work-orders/week-pms-storage.ts";
+import {
+  phoneApprovals,
+  phoneWeekPms,
+} from "./work-orders/week-pms-storage.ts";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
@@ -1009,12 +1016,45 @@ export function SignedIn({
       mayHandleFlags,
     ],
   );
+  // A guest isn't told of an approval, and Hum refuses their start itself.
+  const approvals = useMemo(
+    () =>
+      siteId && mayReadRecords && !guest
+        ? approvalsReader({
+            read: approvalsApi(server, token, siteId),
+            cache: phoneApprovals.cache({ server, personId, siteId }),
+            now: () => new Date(),
+            onChange: () => setRevision((r) => r + 1),
+          })
+        : null,
+    [server, token, personId, siteId, mayReadRecords, guest],
+  );
+  useEffect(() => () => approvals?.close(), [approvals]);
+  // Approvals aren't in sync, so each finished sync reads them again.
+  useEffect(() => {
+    void profile.syncedAt;
+    if (connection === "online" && !networkDown) approvals?.load();
+  }, [approvals, profile.syncedAt, connection, networkDown]);
   const workOrderData = useMemo(() => {
     void revision;
     return ready && mayReadRecords && siteId && store.current
-      ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
+      ? workOrdersOf(
+          store.current,
+          siteId,
+          flagActor,
+          assetNodes,
+          approvals?.known(),
+        )
       : { orders: [], pending: [], setting: defaultPrioritySetting, holds: [] };
-  }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
+  }, [
+    ready,
+    mayReadRecords,
+    siteId,
+    revision,
+    flagActor,
+    assetNodes,
+    approvals,
+  ]);
   const reportPhotos = useMemo(() => {
     void revision;
     const device = store.current;
@@ -2015,6 +2055,7 @@ export function SignedIn({
     assets: assetNodes,
     timeZone: currentSite(shown).time_zone,
     now,
+    approvals: approvals?.known(),
   });
   const meterContext =
     siteId && opened && meterApi
@@ -2202,7 +2243,15 @@ export function SignedIn({
               createWorkOrder(opened, currentSite(session).id, input, override),
             ),
           edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
-          move: (id, move) => written(moveWorkOrder(opened, id, move)),
+          move: (id, move) =>
+            written(
+              moveWorkOrder(
+                opened,
+                id,
+                move,
+                workOrderData.orders.find((order) => order.id === id)?.approval,
+              ),
+            ),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
           readiness: (id, command) =>

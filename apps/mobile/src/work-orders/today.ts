@@ -1,4 +1,5 @@
 import {
+  approvalStopsStart,
   type Completion,
   checkWorkOrderStart,
   completionsOf,
@@ -29,6 +30,7 @@ import type { DeviceStore, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
 import {
   crewsOf,
+  type KnownApprovals,
   logTime,
   moveWorkOrder,
   shiftsOf,
@@ -118,6 +120,8 @@ export interface TodayInput {
   assets: readonly Pick<TreeAsset, "id" | "criticality">[];
   timeZone: string;
   now: Date;
+  /** The approvals this phone last read (#1521). */
+  approvals?: KnownApprovals;
 }
 
 export interface TodayList {
@@ -164,6 +168,7 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
     input.siteId,
     input.actor,
     input.assets,
+    input.approvals,
   );
   const timeSync = new Map<string, SyncState[]>();
   const worked = new Set<string>();
@@ -333,7 +338,7 @@ export type StartResult =
       /** Work orders where the person's running timer was stopped. */
       paused: string[];
     }
-  | { ok: false; problem: "not_startable" }
+  | { ok: false; problem: "not_startable" | "approval" }
   | {
       ok: false;
       problem: "readiness";
@@ -343,10 +348,9 @@ export type StartResult =
 /**
  * Start from today's list, with or without signal. The row is judged again
  * from the device store, so a stale screen can't queue a start it no longer
- * offers. An unmet permit blocks Start; any other unmet checks must have
- * been acknowledged. Scheduled work moves to In progress through the
- * queued move command; then the person's
- * timer starts. Their timer runs on one work order at a time (`145-41`), so
+ * offers. An approval that waits or an unmet permit blocks Start; any other
+ * unmet checks must have been acknowledged. Scheduled work moves to In
+ * progress through the queued move command; then the person's timer starts. Their timer runs on one work order at a time (`145-41`), so
  * one running elsewhere at the site stops at the same moment, as switched. Each step is
  * its own queued change: should the phone stop between them, the row still
  * offers Start my timer.
@@ -364,6 +368,8 @@ export function startFromToday(
   if (!row?.start) return { ok: false, problem: "not_startable" };
   const at = input.now.toISOString();
   if (row.start === "start_work") {
+    if (approvalStopsStart(row.order.approval))
+      return { ok: false, problem: "approval" };
     const { readiness } = row;
     if (
       readiness.kind === "blocked" ||
@@ -375,6 +381,7 @@ export function startFromToday(
       store,
       workOrderId,
       moveFrom("scheduled", "start"),
+      row.order.approval,
     );
     if (!moved.ok) return { ok: false, problem: "not_startable" };
   }

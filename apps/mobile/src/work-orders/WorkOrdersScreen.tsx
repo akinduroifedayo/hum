@@ -212,6 +212,16 @@ import {
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { AssignBinCount } from "./AssignBinCount";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import {
+  type ApprovalMoment,
+  approvalCheckOf,
+  approvalLeadNoteOf,
+  approvalNote,
+  approvalSpoken,
+  approvalStateOf,
+  approvalStopOf,
+} from "./approval.ts";
+import { StatusLine } from "./blocks";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
   CloseOutAiProposal,
@@ -1255,6 +1265,15 @@ function WorkOrderPage({
     nowIso,
   );
 
+  const approvalMoment: ApprovalMoment = {
+    timeZone: data.timeZone,
+    now: new Date(nowIso),
+    offline: status.connection === "offline",
+  };
+  const approvalStop = approvalStopOf(order, approvalMoment);
+  const approvalState = approvalStateOf(order);
+  const approvalLeadNote = approvalLeadNoteOf(order, approvalMoment.offline);
+
   const submitHold = (reasonKey: string, note: string | null) => {
     const stoppedBefore = timersWarning;
     const result = data.putOnHold(order, reasonKey, note);
@@ -1297,7 +1316,7 @@ function WorkOrderPage({
   };
 
   const handleResume = () => {
-    if (!holdPanel) return;
+    if (!holdPanel || approvalStop) return;
     data.resumeWork(order.id, holdPanel.holdId);
     setNowIso(new Date().toISOString());
     setUndoBanner(null);
@@ -1441,6 +1460,10 @@ function WorkOrderPage({
       setStep({ kind: "more" });
   };
   const pick = (row: MoveRow) => {
+    if (row.to === "in_progress" && approvalStop) {
+      setStep({ kind: "page" });
+      return;
+    }
     const alert = row.kind === "start" ? startAlertOf(order, code) : null;
     if (alert?.kind === "held") {
       setStep({ kind: "permit" });
@@ -1510,6 +1533,7 @@ function WorkOrderPage({
   const lead = leadStateOf({
     status: order.status,
     readiness: order.readiness,
+    approval: approvalStop,
     moveKinds: availableRows.map((row) => row.kind),
     mayClose:
       availableRows.some((row) => row.kind === "close") || closeNote !== null,
@@ -1539,6 +1563,7 @@ function WorkOrderPage({
     hasStatusMoves,
     reopenable,
     mayResume: holdPanel?.canResume === true,
+    approvalStops: approvalStop !== null,
     showActivity,
     route:
       routeAction === "continue"
@@ -1555,7 +1580,11 @@ function WorkOrderPage({
       ? words.startWorkNote(code)
       : null;
   const underBar =
-    recordBar.primary === "startBlocked" ? recordCopy.startBlocked : startNote;
+    recordBar.primary === "startBlocked"
+      ? (approvalStop ?? recordCopy.startBlocked)
+      : recordBar.primary === "resumeBlocked"
+        ? approvalStop
+        : startNote;
   const openActivity = (from?: RouteStep) => {
     setPageOffset(view.current.offset);
     setStep({ kind: "activity", from });
@@ -1583,36 +1612,43 @@ function WorkOrderPage({
           spoken: `${words.resumeWork}. ${holdPanel?.resumeConsequence ?? ""}`,
           onPress: handleResume,
         }
-      : kind === "startTimer"
+      : kind === "resumeBlocked"
         ? {
-            label: recordCopy.startTimer,
-            spoken: recordCopy.startTimer,
-            onPress: startGuarded ? undefined : handleStartTimer,
+            label: words.resumeWork,
+            spoken: `${words.resumeWork}. ${approvalStop ?? ""}`,
+            dimmed: true,
+            onPress: showReadiness,
           }
-        : kind === "continueRoute"
+        : kind === "startTimer"
           ? {
-              label: routeRunCopy.continueRoute,
-              spoken: routeRunCopy.continueRoute,
-              onPress: () => continueRoute(null),
+              label: recordCopy.startTimer,
+              spoken: recordCopy.startTimer,
+              onPress: startGuarded ? undefined : handleStartTimer,
             }
-          : kind === "completeRoute"
+          : kind === "continueRoute"
             ? {
-                label: closeOutCopy.confirmAct,
-                spoken: routeRunCopy.completeOrder,
-                onPress: () => setStep({ kind: "closeOut" }),
+                label: routeRunCopy.continueRoute,
+                spoken: routeRunCopy.continueRoute,
+                onPress: () => continueRoute(null),
               }
-            : kind === "startBlocked"
+            : kind === "completeRoute"
               ? {
-                  label: words.startWork,
-                  spoken: `${words.startWork}. ${recordCopy.startBlocked}`,
-                  dimmed: true,
-                  onPress: showStartHeld,
+                  label: closeOutCopy.confirmAct,
+                  spoken: routeRunCopy.completeOrder,
+                  onPress: () => setStep({ kind: "closeOut" }),
                 }
-              : {
-                  label: words.startWork,
-                  spoken: words.startWork,
-                  onPress: startWork,
-                };
+              : kind === "startBlocked"
+                ? {
+                    label: words.startWork,
+                    spoken: `${words.startWork}. ${approvalStop ?? recordCopy.startBlocked}`,
+                    dimmed: true,
+                    onPress: approvalStop ? showReadiness : showStartHeld,
+                  }
+                : {
+                    label: words.startWork,
+                    spoken: words.startWork,
+                    onPress: startWork,
+                  };
   const secondaryOf = (kind: BarSecondary) =>
     kind === "reopen"
       ? {
@@ -1656,7 +1692,9 @@ function WorkOrderPage({
     step.kind === "activity" ||
     pinnedLayout.kind === "none" ? null : pinnedOne ? (
       <PinnedActionBar style={styles.footerStacked}>
-        {pinnedOne === "startBlocked" ? barNote : null}
+        {pinnedOne === "startBlocked" || pinnedOne === "resumeBlocked"
+          ? barNote
+          : null}
         {pinnedOne === "changeStatus" || pinnedOne === "reopen" ? (
           <PinnedAction tone="secondary" {...secondaryOf(pinnedOne)} />
         ) : (
@@ -2242,7 +2280,12 @@ function WorkOrderPage({
   const readinessPart = (kind: "panel" | "row" | "section") => (
     <ReadinessPanel
       kind={kind}
-      heading={readinessHeading(order.readiness, started)}
+      heading={readinessHeading(
+        order.readiness,
+        started,
+        approvalStop !== null,
+      )}
+      approval={approvalCheckOf(order, approvalMoment)}
       checks={checks}
       added={addedLinesOf(order, checkRows)}
       target={stops.readiness}
@@ -2283,7 +2326,11 @@ function WorkOrderPage({
     />
   ) : null;
   // A held start says why in the bar, at every text size.
-  const restNote = recordBar.primary === "startBlocked" ? null : underBar;
+  const restNote =
+    recordBar.primary === "startBlocked" ||
+    recordBar.primary === "resumeBlocked"
+      ? null
+      : underBar;
   const due = order.pm?.due_on
     ? siteDayText(order.pm.due_on, data.timeZone, Date.parse(nowIso))
     : null;
@@ -2302,6 +2349,18 @@ function WorkOrderPage({
           titleRef={arrival.title}
           status={order.status}
           note={statusNoteOf(order, place?.name ?? null)}
+          approval={
+            approvalState && {
+              ...approvalState,
+              note: approvalNote(order, approvalMoment),
+              spoken: [
+                approvalSpoken(order),
+                approvalNote(order, approvalMoment),
+              ]
+                .filter(Boolean)
+                .join(", "),
+            }
+          }
         >
           <ProvenanceLines lines={agentSet.nameplate} />
         </RecordTitle>
@@ -2351,6 +2410,11 @@ function WorkOrderPage({
       nextStepPart
     ),
     nextStep: nextStepPart,
+    approval: approvalLeadNote ? (
+      <HumText type="body" color={colors.textSecondary}>
+        {approvalLeadNote}
+      </HumText>
+    ) : null,
     route,
     readiness: readinessPart("panel"),
     ready: readinessPart("row"),
@@ -2412,7 +2476,8 @@ function WorkOrderPage({
   };
   const pageParts = pageOrder({
     status: order.status,
-    unmet: unmetChecks(order.readiness).length,
+    unmet:
+      unmetChecks(order.readiness).length + (approvalStop === null ? 0 : 1),
   }).map((part) => (
     // The checks keep their place in the tree, so an open list stays open.
     <Fragment key={part === "ready" ? "readiness" : part}>
@@ -2670,6 +2735,7 @@ function WorkOrderPage({
       {step.kind === "sheet" || step.kind === "permit" ? (
         <MoveSheet
           order={order}
+          approvalStop={approvalStop}
           onReviewPermit={
             step.kind === "permit"
               ? () => {
@@ -3301,6 +3367,7 @@ function PermitReview({
 function MoveSheet({
   order,
   rows,
+  approvalStop,
   note,
   timeZone,
   onPick,
@@ -3310,6 +3377,8 @@ function MoveSheet({
 }: {
   order: WorkOrderNode;
   rows: readonly MoveRow[];
+  /** Why an approval stops the start (`approvalStopOf`), or null. */
+  approvalStop: string | null;
   /** Why Close isn't offered yet (WO rule 20). */
   note: string | null;
   timeZone: string;
@@ -3328,7 +3397,9 @@ function MoveSheet({
   const fit = sheetLayout(platform, fontScale);
   const tallest = height - topInset - spacing.sm;
   const code = codeOf(order);
-  const startNotice = startMoveNotice(order.readiness);
+  const startNotice = approvalStop
+    ? { kind: "waiting" as const, text: approvalStop }
+    : startMoveNotice(order.readiness);
   const titleScale = (title: string) =>
     wholeWordScale(
       title,
@@ -3408,19 +3479,25 @@ function MoveSheet({
                       key={row.kind}
                       label={`${row.label}. ${effect}`}
                       // A held start is reviewed in this same sheet.
-                      onPress={() =>
-                        notice?.kind === "blocked"
-                          ? onPick(row)
-                          : leave(() => onPick(row))
+                      onPress={
+                        notice?.kind === "waiting"
+                          ? undefined
+                          : () =>
+                              notice?.kind === "blocked"
+                                ? onPick(row)
+                                : leave(() => onPick(row))
                       }
+                      state={{ disabled: notice?.kind === "waiting" }}
                       style={styles.row}
                     >
                       <Icon
                         name={
                           notice
-                            ? notice.kind === "blocked"
-                              ? "lock"
-                              : "warning"
+                            ? notice.kind === "waiting"
+                              ? "approval"
+                              : notice.kind === "blocked"
+                                ? "lock"
+                                : "warning"
                             : workOrderStatusIcon[row.to]
                         }
                         size={20}
@@ -3629,11 +3706,13 @@ function ReasonScreen({
       setProblem(
         "plan" in result
           ? words.planProblems[result.plan]
-          : result.problem === "too_long"
-            ? words.reasonLong
-            : move === "cancel"
-              ? words.cancelReasonBlank(code)
-              : words.reasonBlank,
+          : "approval" in result
+            ? words.why.approval
+            : result.problem === "too_long"
+              ? words.reasonLong
+              : move === "cancel"
+                ? words.cancelReasonBlank(code)
+                : words.reasonBlank,
       );
   };
   return (
@@ -4668,6 +4747,7 @@ export function AssetWorkSection({
       const locked = isLocked(w.status);
       const plan = locked ? null : planMeta(w, data.schedule, large);
       const date = locked ? sitePhotoTime(w.status_since, data.timeZone) : null;
+      const approval = approvalStateOf(w);
       const waitingFor = hasUnmetChecks(w) ? startReadiness(w.readiness) : null;
       return (
         <Press
@@ -4676,6 +4756,7 @@ export function AssetWorkSection({
             codeOf(w),
             w.title,
             workOrderStatusLabels[w.status],
+            approvalSpoken(w),
             meta,
             locked ? null : words.priority(w.priority),
             date,
@@ -4701,6 +4782,18 @@ export function AssetWorkSection({
           ) : (
             <PlanMetaLine meta={plan} large={large} />
           )}
+          {approval ? (
+            <StatusLine
+              size="row"
+              icon={approval.icon}
+              label={approval.label}
+              color={
+                approval.tone === "amber"
+                  ? colors.amberText
+                  : colors.textSecondary
+              }
+            />
+          ) : null}
           {waitingFor ? <ReadinessPreview start={waitingFor} /> : null}
           {reason ? (
             <HumText type="body" color={colors.textMuted}>

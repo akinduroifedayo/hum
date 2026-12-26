@@ -164,6 +164,38 @@ export const mobile = {
     other: "{count} checks not met",
   },
   "mobile.work-orders.record.noChecks": "No checks apply",
+  "mobile.work-orders.approval.startedBefore": "Started before approval",
+  "mobile.work-orders.approval.spoken.person":
+    "Waiting for approval from {name}",
+  "mobile.work-orders.approval.spoken.role":
+    "Waiting for approval from any {role}",
+  "mobile.work-orders.approval.asOf": "as of {time}",
+  "mobile.work-orders.approval.stop.person":
+    "Can’t start yet. This is waiting for approval from {name}.",
+  "mobile.work-orders.approval.stop.role":
+    "Can’t start yet. This is waiting for approval from any {role}.",
+  "mobile.work-orders.approval.stopAsOf.person":
+    "Can’t start yet. Waiting for approval from {name}, as of {time}.",
+  "mobile.work-orders.approval.stopAsOf.role":
+    "Can’t start yet. Waiting for approval from any {role}, as of {time}.",
+  "mobile.work-orders.approval.alsoCheck": "1 more check stops it too.",
+  "mobile.work-orders.approval.check.label": "Approval",
+  "mobile.work-orders.approval.check.person":
+    "Waiting for {name} since {since}.",
+  "mobile.work-orders.approval.check.role":
+    "Waiting for any {role} since {since}.",
+  "mobile.work-orders.approval.check.since": "{day}, as of {time}",
+  "mobile.work-orders.approval.check.backup": "{name} is the backup.",
+  "mobile.work-orders.approval.stillWorks":
+    "You can still read this, comment and add photos. They go when you’re back.",
+  "mobile.work-orders.approval.emergency.person":
+    "Emergency work doesn’t wait. {name} is asked, and decides when they can.",
+  "mobile.work-orders.approval.emergency.role":
+    "Emergency work doesn’t wait. Any {role} is asked, and decides when they can.",
+  "mobile.work-orders.approval.emergencyStarted.person":
+    "Emergency work doesn’t wait. {name} still decides, and either answer goes on the record. Work carries on.",
+  "mobile.work-orders.approval.emergencyStarted.role":
+    "Emergency work doesn’t wait. Any {role} still decides, and either answer goes on the record. Work carries on.",
   "mobile.work-orders.record.why.permit": "Must be met before work can start",
   "mobile.work-orders.record.why.permitStarted": "Nobody has marked it met yet",
   "mobile.work-orders.record.why.parts":
@@ -3195,6 +3227,8 @@ export const mobile = {
     "Someone had already changed its priority.",
   "mobile.work-orders.copy.workOrderCopy.why.permit":
     "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
+  "mobile.work-orders.copy.workOrderCopy.why.approval":
+    "It was waiting for approval when it reached Hum. Someone must approve it before work starts.",
   "mobile.work-orders.copy.workOrderCopy.why.readiness":
     "The readiness checks had already changed, so the change no longer fits.",
   "mobile.work-orders.copy.workOrderCopy.why.readinessNotAssigned":
