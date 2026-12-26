@@ -695,7 +695,7 @@ function CodeList({
                     <span className="hum-tag-id">{code.code}</span>
                     <Badge
                       color={code.paused ? "neutral" : "outline"}
-                      icon={code.paused ? "pause" : undefined}
+                      icon={code.paused ? "pause" : "check-circle"}
                     >
                       {code.paused ? words.paused : words.active}
                     </Badge>

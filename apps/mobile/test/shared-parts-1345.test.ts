@@ -14,7 +14,7 @@ import {
   segmentedLook,
 } from "../src/primitives.ts";
 import { pinnedBarClearance } from "../src/shell/pinned-bar-surface.ts";
-import { statusColor } from "../src/work-orders/status-color.ts";
+import { listStatusLook, statusLook } from "../src/work-orders/status-color.ts";
 
 const schemes = ["light", "dark"] as const;
 const motion = motionFor(false);
@@ -110,25 +110,48 @@ describe("the pinned bar", () => {
 });
 
 describe("status colours", () => {
-  it("reads at 4.5:1 on a card and on the page", () => {
-    for (const scheme of schemes) {
-      const colors = humTheme[scheme];
-      assert.equal(statusColor(colors, "on_hold"), colors.amberText);
-      assert.equal(statusColor(colors, "in_progress"), colors.textPrimary);
-      assert.equal(statusColor(colors, "complete"), colors.clearText);
-      assert.equal(statusColor(colors, "scheduled"), colors.textSecondary);
+  const same = (c: string) => ({ color: c, iconColor: c });
+  for (const scheme of schemes) {
+    const colors = humTheme[scheme];
+    it(`gives each status its word and icon colour, ${scheme}`, () => {
       for (const status of [
-        "on_hold",
-        "in_progress",
-        "complete",
+        "requested",
+        "approved",
+        "planned",
         "scheduled",
+      ] as const) {
+        assert.deepEqual(statusLook(colors, status), {
+          color: colors.textPrimary,
+          iconColor: colors.link,
+        });
+        assert.deepEqual(
+          listStatusLook(colors, status),
+          same(colors.textSecondary),
+        );
+      }
+      for (const [status, color] of [
+        ["in_progress", colors.link],
+        ["on_hold", colors.amberText],
+        ["complete", colors.clearText],
+        ["closed", colors.textSecondary],
+        ["cancelled", colors.textSecondary],
       ] as const)
+        for (const look of [statusLook, listStatusLook])
+          assert.deepEqual(look(colors, status), same(color));
+    });
+    it(`reads at 4.5:1 on a card and on the page, ${scheme}`, () => {
+      for (const words of [
+        colors.textPrimary,
+        colors.link,
+        colors.amberText,
+        colors.clearText,
+        colors.textSecondary,
+      ])
         for (const ground of [colors.surface, colors.canvas])
           assert.ok(
-            contrastRatio(statusColor(colors, status), ground) >=
-              contrastThreshold.AA,
-            `${scheme} ${status} on ${ground}`,
+            contrastRatio(words, ground) >= contrastThreshold.AA,
+            `${words} on ${ground}`,
           );
-    }
-  });
+    });
+  }
 });

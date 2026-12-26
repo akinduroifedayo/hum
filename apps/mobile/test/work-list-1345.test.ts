@@ -294,7 +294,7 @@ describe("a row's one state", () => {
     string,
   ][] = [
     ["on_hold", [check("permit_or_lockout")], "On hold", "amber"],
-    ["in_progress", [check("parts_kitted")], "In progress", "strong"],
+    ["in_progress", [check("parts_kitted")], "In progress", "focus"],
     ["complete", [check("parts_kitted")], "Complete", "clear"],
     [
       "scheduled",

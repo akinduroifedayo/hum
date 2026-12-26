@@ -7,7 +7,7 @@ import {
   type WorkOrderStatus,
 } from "@hum/session";
 
-/** The one word at a row's right edge. Only `waiting` takes a colour. */
+/** The one state at a row's right edge. A status takes its own colour and icon. */
 export type RowState =
   | { tone: "waiting"; kind: "status"; status: WorkOrderStatus }
   | { tone: "waiting"; kind: "needsDay" }

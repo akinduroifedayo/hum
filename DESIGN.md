@@ -363,7 +363,7 @@ Sizes are `pt` on iPhone and `dp` on Android, at the standard text size.
 **Work list, row.** The first line holds the priority bars, the title and the finish day, red when late. The finish day is the weekday and date (`Wed 23`). It adds the month (`Wed 6 Jan`) only when that isn't the current month at the site; the spoken label always has it. The second holds the machine, or the place when there is none, then one state and the lead's initials. The ID is in search, in the spoken label and on the record. The state is an icon and words, and the first that applies wins:
 
 1. `On hold` with the hold icon, in amber. The reason and since when are in the spoken label and the Hold panel.
-2. `In progress` in `--text-primary`, or `Complete` in `--signal-clear-text`.
+2. `In progress` in `--link-fg`, or `Complete` in `--signal-clear-text`.
 3. From M6, `Waiting for approval` with the stamp or `Rejected` with the circle and cross, in amber, while it stops the start (*Work order approvals (#1460)*).
 4. The first unmet check in amber, permit or lockout before the rest, with `+N` for others.
 5. Any other status in quiet text. A cancelled title is quiet text too.
@@ -1811,7 +1811,7 @@ What each accent is now. Values are in *Colours*, *Web sizes* and *Phones*.
 | **Titles** | Geist, at the title sizes in *Web sizes* and *Phones* |
 | **Equipment pictures and icons** | The type's icon in a quiet tile in rows and other small spaces, and its picture in large ones (*Asset picture*). Never a brand illustration or a sample photo as an asset's picture |
 | **One primary action** | At most one filled blue button per view (`--btn-primary-bg` with `--btn-primary-fg`). Every other action is outlined or text |
-| **Blue** | The filled button, links, the selected item, switches and ticks that are on, the focus ring, the Hum mark tile and the current series in a chart. Never a status, and never a decoration |
+| **Blue** | The filled button, links, the selected item, switches and ticks that are on, the focus ring, the Hum mark tile and the current series in a chart. The only status it marks is work under way (`In progress`). Never a decoration |
 | **Voice** | Short verbs and plain time: `Resume work`, `Later today`, `Next · 14:00`. No internal codes in product copy |
 
 - **AI actions** (`Confirm`, `Create draft`, `Apply move`) always use the standard secondary button and keep the AI marker (the `Proposal` / `AI proposal from voice` label), so people can tell where the proposal came from (product lead's call, 2026-12-06). One exception: on web, `Confirm all` on a close-out is the view's filled button, because it is the one next step there. On phones it is outlined, because the bar below holds the filled button (*Technician's Day & Close-out (#145)*).
@@ -1857,7 +1857,7 @@ These hold on web, iPhone and Android. *Hum's look* sets their colours and sizes
 
 Colours and their roles are in *Colours* and *Hum accents*.
 
-- **Amber, red and green** are status only: status words, their icons and reading bars. Never buttons, never backgrounds. `In progress`, `Open` and `Scheduled` stay neutral.
+- **Amber, red and green** are status only: status words, their icons and reading bars. Never buttons, never backgrounds. `Open` and `Scheduled` stay neutral. `In progress` is blue (`--link-fg`), icon and word.
 - **Completing a work order** goes through `Change status` › `Complete`, which opens the Close-out sheet. The slide-to-complete track is only in that sheet's pinned bar, never on the record (#145; #824 G3).
 
 ### Reports and chart colour
@@ -2103,7 +2103,7 @@ Resulting bars for the built-in roles (derived, not a second rule; when these ta
 
 ## Colors
 
-Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`, `Emerald`, `Amber`, `Crimson`) fire with industrial urgency in bright glare and dim rooms. Hum's blue is a brand and action colour, never a state. Every chromatic state pairs colour with an icon from the Hum set and a word, never a text glyph (*Every status, reason and category has an icon*).
+Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`, `Emerald`, `Amber`, `Crimson`) fire with industrial urgency in bright glare and dim rooms. Hum's blue is a brand and action colour; the only state it marks is work under way. Every chromatic state pairs colour with an icon from the Hum set and a word, never a text glyph (*Every status, reason and category has an icon*).
 
 ### Approved work-order reference colours
 
@@ -2322,8 +2322,8 @@ export const humTheme = {
 
 New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandBlue` → `brand-blue`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton`, `inverseBg` → `bg-inverse`, `countBg` → `rail-count-bg` (the red count badge, white on red in both schemes) and `dataSeries1` → `data-series-1`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
-**The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. The blue of buttons, links and selected items never means state (*Hum accents*), and it is a different token from cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
-**The Blue Rule.** Blue marks what can be pressed, what is selected and the Hum mark (*Hum accents*). It never means a status.
+**The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. The blue of buttons, links and selected items never means state, apart from `In progress` (*Hum accents*), and it is a different token from cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
+**The Blue Rule.** Blue marks what can be pressed, what is selected and the Hum mark (*Hum accents*). The only status it marks is `In progress`, always with its icon.
 **The One Primary Rule.** The filled blue button is the one primary action in a view. Nothing else takes its fill.
 **The Deutan Rule (R9 carry-over).** Under deuteranopia Redline and Amber converge to olive in both themes. The icon and the word always carry status: never drop the icon, never show an icon-only or colour-only status, and keep the four status icon shapes distinct (check = clear, triangle = amber, circle-bang = redline, dot = sync and progress).
 **The Night Parity Rule.** Dark is role-mapped, never an invert. Its layers step up in tone, ground to panel to header (*Colours*), with a `1px` line instead of a shadow.
@@ -3006,7 +3006,7 @@ The technician’s `Home`. It shows the jobs in *Technician's list for today (#1
 
 **Plate anatomy,** top to bottom, in one card:
 
-1. **Meta row:** the ID in mono, then `·` and the start time when the job has one. At the trailing edge, `In progress` (neutral, icon and word) when the job is in progress, or `Not ready` in amber with its icon when a readiness check is unmet; otherwise nothing.
+1. **Meta row:** the ID in mono, then `·` and the start time when the job has one. At the trailing edge, `In progress` (icon and word in `--link-fg`; white on the dark plate while the timer runs) when the job is in progress, or `Not ready` in amber with its icon when a readiness check is unmet; otherwise nothing.
 2. **Title:** Wraps in full, never truncated.
 3. **Place:** asset and location in `--text-secondary`. Wraps.
 4. **Facts line:** steps as done over total when the job has a checklist, then priority and estimate, as words in one line that wraps. While the job is in progress, `my time` (the person’s time on this job; it ticks at `0ms`, never animated) shows with them, and stands above them while the timer runs. A fact with no data is left out; with none, the line goes. No bar.
@@ -3644,7 +3644,7 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
   4. **`Meters N`:** see *Meters and readings (#517)*. It has its own tab.
   5. **Tabs:** `Maintenance` (`Open work`, `Work history`, PMs and child assets), `Meters`, `Spare parts`, `Documents` and `Cost`. Use the fitting list and unique count below (#1104) for Spare parts. Keep Documents separate (#149).
 - **Side column `Details`:** `Asset state` (+ `Change`), `Condition` (`—` + `Shown while the asset is in service` when not In service), `Criticality` (+ `Score`; sub-line says where the answers came from), `Asset type`, `Location` (+ `Move`; parent path under it), `Parent asset`, `Added from a flag` (link, when it was), `Added`, QR label card. Inline text actions show only for roles that may use them. `Activity · N` holds the audit trail (*Audit Trail (#56)*).
-- **Asset state:** icon + word, no pill and no fill: `In service` (power), `Out of service` (pause circle), `In storage` (box), `Retired` (archive). Always neutral: state is lifecycle, colour stays reserved for condition and sync. Never `On hold`.
+- **Asset state:** icon + word, no pill and no fill: `In service` (power), `Out of service` (pause circle), `In storage` (box), `Retired` (archive). Icon and word in `--text-primary` on web and phones, `Retired` in `--text-secondary` (Ife, 2026-12-26). Never a signal colour: state is lifecycle, colour stays reserved for condition and sync. Never `On hold`.
 - **Criticality chip:** `Crit A` in words; unscored = `Not scored`, with a 14px outline triangle and question mark in the asset's facts (*Hum · #505 Pattern fixes*, board 01). In lists, registers and on the asset page both are quiet text with no chip and no amber (*Registers and lists*, *Asset and meters*). An unscored asset (no type with default answers, or added from a flag) gets a note on the page, with no fill: `Criticality not scored` / `Nothing is blocked. Until someone answers the four questions, Hum treats <name> as C when it sets priority.` + `Score criticality`. It never blocks saving, moving or work.
 - **Score criticality** (`560px` dialog web; iOS `formSheet` `Cancel · Criticality · Save`; Android full-screen dialog `× Score criticality Save`):
   - Level readout first: `44–48px` tile in the filled button's blue with the letter + `Criticality A` / `Set by the highest answer: Production 5. 5 is A, 4 is B, 3 is C, 1 or 2 is D.` It updates live. **Never a total, sum or average.**
@@ -4907,7 +4907,7 @@ One page per work order: where it is in its life, whether it is ready, who does 
 - **Header (web):** the title (wraps to two lines), then one line with the mono ID (`WO-1042`), the status icon and word, `Priority N` and `Finish by <Day D Mon>, HH:MM`. An Unplanned work order adds the quiet word `Unplanned`, and `Problem` says `Started on the spot by <name>`. Actions right: `Edit` for a person who may edit, `Change status ▾` as a secondary, and `⋯` (`More actions`), which holds `Follow-up work order`. `Work type` and `Sub-type` are in `Details`.
 - **Status history:** `Status history` in `Details` opens in place under Status and lists the steps `To plan → Planned → Scheduled → In progress → Complete → Closed` with the date of each step (`1 Dec 09:12`); a future step shows `–`. The time the status began shows on hover (`since <Day D Mon>, HH:MM`). `On hold`, `Cancelled` and a reopen never get a step; they show as the status and in Activity. An Unplanned work order’s dated history begins at In progress; it shows no earlier status dates. On phones the dated history is below `Checklist`.
 - **Narrow web (#320; Ife approved 2026-12-06, "Build it"):** the work order page follows the #144 phone layout. `Activity · N`, `Change status` (a secondary) and the lead's action when there is one sit in a hairline-topped bar pinned just above the nav bar; `Follow-up work order` is in `⋯`; `Change status` opens as a bottom sheet. Content gets bottom padding equal to the bar so nothing hides behind it. Board: `296-rollout/b3-work-orders/b3-320-wo-header-390`.
-- **Status (9 statuses, WO rule 1):** an icon and a word, with no pill and no fill. `Requested`, `To plan`, `Planned`, `Scheduled` in `--text-primary` with the icon in `--link-fg`; `In progress` in `--text-primary`; `On hold` amber (`--signal-amber-text`); `Complete` in `--signal-clear-text` with a check; `Closed` neutral + `locked`; `Cancelled` muted with a lock icon (see the State Matrix). Readiness: `Ready` in `--signal-clear-text` with its check icon, `Not ready` in `--signal-amber-text` with its triangle icon (icons per *Icons for every status and reason*, never the `✓` / `!` glyphs). Status and Readiness are never merged into one, and readiness is never a status.
+- **Status (9 statuses, WO rule 1):** an icon and a word, with no pill and no fill. `Requested`, `To plan`, `Planned`, `Scheduled` in `--text-primary` with the icon in `--link-fg`; `In progress` in `--link-fg`, icon and word (Ife, 2026-12-26); `On hold` amber (`--signal-amber-text`); `Complete` in `--signal-clear-text` with a check; `Closed` neutral + `locked`; `Cancelled` muted with a lock icon (see the State Matrix). Readiness: `Ready` in `--signal-clear-text` with its check icon, `Not ready` in `--signal-amber-text` with its triangle icon (icons per *Icons for every status and reason*, never the `✓` / `!` glyphs). Status and Readiness are never merged into one, and readiness is never a status.
 - **Readiness on Complete and Closed work (product lead's note on round 2):** readiness only matters before work starts, so a `Complete`, `Closed` or `Cancelled` work order shows no readiness in any list, on web or phones: no `Ready` and no `Not ready`. On the record its checks stay in their place, met or not (*Work order page* and *Phones*, under *Hum's look*). Lists show readiness only when a check is unmet (`144-24`). Readiness counts cover only work orders not yet Complete.
 - **Readiness checks (`SIG-01`):** one hairline row per check: icon slot `18px`, name in 600, the reason in plain words, state at the end. Met: check icon in `--signal-clear-text` + `Met` + who and when (`Met by Luis Ortega, Storekeeper · 2 Dec 15:20 · Bin C-14`). Not met: an untinted row with the amber warning icon + the reason (`Laser shaft aligner not booked.`; only the reason the person typed, never a booking Hum doesn’t hold) + secondary `Mark met` for roles that may mark it. Not required: dash, muted text, `Not required`. `Permit or lockout` is marked by a person only, never by AI.
 - **Plan block (WO rules 7, 8):** four columns: `Day and shift` (`Thu 3 Dec · Day shift` + `06:00–14:00 · start time not set` when there’s no optional start time), `Estimated duration` (`2.5 h`), `Lead` (avatar + name), `With` (others, comma list) + `Each person logs their own time`. Then label/value rows: `Follow-up work orders` (`None yet` or rows of mono ID + title + `Priority N` + status + readiness), `Downtime on <asset>` (condition signal + `Record downtime`).
@@ -6842,7 +6842,7 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 
 ### Don't:
 - **Don't** draw cards in cards, tinted panels, coloured record headers, status pills, shadows on anything at rest, timeline lanes, Now lines or coloured edges and side stripes.
-- **Don't** use blue to mean a state, or a status colour as decoration. Use the approved focus treatment and neutral routine status labels on work order surfaces.
+- **Don't** use blue to mean a state other than `In progress`, or a status colour as decoration. Use the approved focus treatment and neutral routine status labels on work order surfaces.
 - **Don't** animate status, counts, hours, totals, clocks or list order; don't loop anything for attention; don't animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches); never `ease-in`, `scale(0)`, `transition: all` or box-shadow pulses.
 - **Don't** drop the status icon (the deutan rule), show a nav item or tab without its label, use a letter tile for the Hum mark, or set web text below `11px` or phone text below `12pt`.
 - **Don't** show a brand illustration, sample photo or AI image as an asset's picture, or a placeholder graphic when an asset has no type and no photo. Main photo, else its type's picture or icon, else nothing (*Asset picture*).

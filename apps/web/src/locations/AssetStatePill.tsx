@@ -11,7 +11,11 @@ export const stateIcon: Record<AssetState, IconId> = {
 
 export function AssetStatePill({ state }: { state: AssetState }) {
   return (
-    <Badge icon={stateIcon[state]} className="pill-start">
+    <Badge
+      color={state === "retired" ? "neutral" : "ink"}
+      icon={stateIcon[state]}
+      className="pill-start"
+    >
       {assetStateLabels[state]}
     </Badge>
   );

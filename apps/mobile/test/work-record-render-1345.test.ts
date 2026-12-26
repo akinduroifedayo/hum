@@ -30,7 +30,7 @@ import {
   recordBarControls,
   recordBarFit,
 } from "../src/work-orders/record-view.ts";
-import { statusColor } from "../src/work-orders/status-color.ts";
+import { statusLook } from "../src/work-orders/status-color.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -74,7 +74,7 @@ function mounted(
       recordCopy: recordPageCopy,
       checklistCopy,
       workOrderStatusLabels,
-      statusColor,
+      statusLook,
       steadyOrder,
       recordBarControls,
       buttonLook,

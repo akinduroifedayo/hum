@@ -40,6 +40,7 @@ import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import Upload from "lucide-react-native/icons/upload";
 import UserRound from "lucide-react-native/icons/user-round";
+import UserRoundPlus from "lucide-react-native/icons/user-round-plus";
 import X from "lucide-react-native/icons/x";
 import type { ReactElement } from "react";
 import { View } from "react-native";
@@ -99,6 +100,7 @@ const actions = {
   contents: List,
   share: Share2,
   person: UserRound,
+  "person-plus": UserRoundPlus,
   upload: Upload,
   globe: Globe,
   mic: Mic,

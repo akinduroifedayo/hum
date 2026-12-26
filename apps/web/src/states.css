@@ -16,88 +16,9 @@
   background: var(--bg-skeleton);
 }
 
-/* A sheet's first-load box: the long-wait plate's host, as tall as it. */
+/* A sheet's first-load box. */
 .state-loading {
-  position: relative;
   min-height: calc(24px + 8px + 52px + 2 * var(--space-md));
-}
-/* Long wait (over 2s): fades in 200ms over the still skeleton, then one
-   Plate machine at a time, crossfading 200ms every 1.2s, under the still
-   Hum tag. Reduce Motion: one machine, still. The plate has its host's
-   ground, so no bar shows through it (#795); its host must be as tall. */
-.state-long-wait {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  place-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  min-height: calc(24px + 8px + 52px + 2 * var(--space-md));
-  padding-block: var(--space-md);
-  background: var(--bg-sheet);
-  pointer-events: none;
-  animation: state-long-wait-in 200ms var(--ease-out) both;
-}
-.state-long-wait .hum-mark {
-  grid-area: 1 / 1;
-  color: var(--tab-current-fg);
-}
-.state-machine {
-  grid-area: 2 / 1;
-  opacity: 0;
-  animation: state-machine 4800ms infinite both;
-}
-.state-machine:nth-child(2) {
-  animation-delay: 1200ms;
-}
-.state-machine:nth-child(3) {
-  animation-delay: 2400ms;
-}
-.state-machine:nth-child(4) {
-  animation-delay: 3600ms;
-}
-.state-machine img {
-  display: block;
-}
-/* Dark shows the still tag only until the -dark Plate art is re-exported for
-   the #14161C sheet: its seam is the old Enamel plate's (#795, DESIGN.md). */
-.state-machine .is-dark {
-  display: none;
-}
-[data-theme="dark"] .state-machine {
-  display: none;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .state-machine {
-    display: none;
-  }
-}
-@keyframes state-long-wait-in {
-  from {
-    opacity: 0;
-  }
-}
-/* Each machine holds for its 1.2s quarter of the cycle, fading 200ms each way. */
-@keyframes state-machine {
-  0%,
-  29.2%,
-  100% {
-    opacity: 0;
-  }
-  4.2%,
-  25% {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .state-machine {
-    animation: none;
-  }
-  /* The first machine, not the first child: the tag comes before it. */
-  .state-machine:not(.state-machine ~ .state-machine) {
-    opacity: 1;
-  }
 }
 
 /* Empty: the Plate scene shows in light only; dark is text only. */

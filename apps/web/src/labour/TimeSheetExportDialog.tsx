@@ -13,7 +13,6 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -31,7 +30,7 @@ import {
 } from "../labour-model.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LongWaitLoader, SkeletonLines } from "../shell/States.tsx";
+import { SkeletonLines } from "../shell/States.tsx";
 import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import {
   type AnswerState,
@@ -43,12 +42,10 @@ import {
   heldAnswer,
   type KnownPerson,
   knownNames,
-  longWaitLeft,
   type MenuState,
   matchesSpoken,
   menuSpoken,
   menuState,
-  newAsk,
   type PickerRow,
   type Picks,
   periodChanged,
@@ -58,8 +55,6 @@ import {
   RECOUNT_DELAY_MS,
   rowLabel,
   SEARCH_SETTLE_MS,
-  type Sent,
-  sentAt,
   toggleEveryone,
   togglePerson,
 } from "../time-sheet-people-model.ts";
@@ -79,21 +74,6 @@ function useSpoken(): [string, (words: string) => void] {
     [],
   );
   return [said, say];
-}
-
-/**
- * True once the count asked for at `askedAt` has waited past 2s; false with
- * none. The clock is the request's, so a picker opened late catches up at once.
- */
-function useLongWait(askedAt: number | null): boolean {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (askedAt === null) return;
-    const left = longWaitLeft(askedAt, Date.now());
-    const timer = setTimeout(() => setNow(Date.now()), left);
-    return () => clearTimeout(timer);
-  }, [askedAt]);
-  return askedAt !== null && longWaitLeft(askedAt, now) === 0;
 }
 
 /** The longest of `options` that fits the field on one line, never clipped. */
@@ -213,8 +193,6 @@ interface PickerProps {
   online: boolean;
   /** Admin now: only an Admin's search matches email. */
   admin: boolean;
-  /** When the count now loading was asked for; null with none asked. */
-  askedAt: number | null;
   site: string;
   labelId: string;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -232,7 +210,6 @@ function PeopleList({
   names,
   online,
   admin,
-  askedAt,
   site,
   labelId,
   searchRef,
@@ -251,7 +228,6 @@ function PeopleList({
   });
   const state = menuState({ online, answer, query, shown: rows.length });
   const footer = pickerFooter(picks);
-  const longWait = useLongWait(state === "loading" ? askedAt : null);
   const [said, say] = useSpoken();
   const lastState = useRef<MenuState | null>(null);
 
@@ -340,7 +316,6 @@ function PeopleList({
         {state === "loading" ? (
           <div className="tsp-loading">
             <SkeletonLines rows={5} label={t("web.labour.pickerLoading")} />
-            {longWait ? <LongWaitLoader /> : null}
           </div>
         ) : state === "failed" ? (
           <p className="tsp-state">
@@ -507,16 +482,10 @@ export function TimeSheetExportDialog({
   const adminNow = useRef(admin);
   adminNow.current = admin;
   const asking = online && periodValid && answer.kind === "pending";
-  // The live ask: a new one each time a count starts. The long wait runs from
-  // its own send and is worked out from it, so an ask that ended (answered,
-  // refused, offline, a date cleared, another Period) can't leave a stale time.
-  const ask = useMemo(() => (asking ? newAsk(key) : null), [asking, key]);
-  const [sent, setSent] = useState<Sent | null>(null);
   useEffect(() => {
-    if (!ask) return;
+    if (!asking) return;
     const controller = new AbortController();
     const wait = setTimeout(() => {
-      setSent({ ask, at: Date.now() });
       void api
         .timeSheetPeople(siteId, { from, to }, controller.signal)
         .then((result) => {
@@ -545,7 +514,7 @@ export function TimeSheetExportDialog({
       clearTimeout(wait);
       controller.abort();
     };
-  }, [ask, key, from, to, siteId, onRefused]);
+  }, [asking, key, from, to, siteId, onRefused]);
   // On reconnect a failed answer is asked for again once; a held one stands.
   const wasOnline = useRef(online);
   useEffect(() => {
@@ -725,7 +694,6 @@ export function TimeSheetExportDialog({
     names,
     online,
     admin,
-    askedAt: sentAt(ask, sent),
     site: siteName,
     labelId: peopleLabelId,
     searchRef,

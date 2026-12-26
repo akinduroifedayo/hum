@@ -42,7 +42,7 @@ import {
 import { unbroken } from "./model.ts";
 import { RecordCode } from "./RecordBar";
 import type { RecordFact } from "./record-view.ts";
-import { statusColor } from "./status-color.ts";
+import { statusLook } from "./status-color.ts";
 import { Lane, StepButton, StepNote } from "./step-blocks";
 import type { WorkAssetRef } from "./WorkOrdersScreen";
 
@@ -72,7 +72,7 @@ export function RecordTitle({
       <StatusLine
         icon={workOrderStatusIcon[status]}
         label={workOrderStatusLabels[status]}
-        color={statusColor(colors, status)}
+        {...statusLook(colors, status)}
         note={note}
       />
       {children}

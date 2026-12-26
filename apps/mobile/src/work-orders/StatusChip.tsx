@@ -11,7 +11,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import { StatusLine } from "./blocks";
 import { workOrderCopy } from "./copy.ts";
-import { statusColor } from "./status-color.ts";
+import { listStatusLook, statusLook } from "./status-color.ts";
 
 /**
  * The status chip's shape: a 14px icon before the word, 6pt radius. No pill
@@ -21,22 +21,39 @@ function Chip({
   icon,
   label,
   color,
+  iconColor,
 }: {
   icon: IconName;
   label: string;
   color: string;
+  iconColor?: string;
 }) {
-  return <StatusLine size="row" icon={icon} label={label} color={color} />;
+  return (
+    <StatusLine
+      size="row"
+      icon={icon}
+      label={label}
+      color={color}
+      iconColor={iconColor}
+    />
+  );
 }
 
-export function StatusChip({ status }: { status: WorkOrderStatus }) {
+export function StatusChip({
+  status,
+  list = false,
+}: {
+  status: WorkOrderStatus;
+  /** On a work list row. */
+  list?: boolean;
+}) {
   const { colors } = useShell();
-  const color = statusColor(colors, status);
+  const look = (list ? listStatusLook : statusLook)(colors, status);
   return (
     <Chip
       icon={workOrderStatusIcon[status]}
       label={workOrderStatusLabels[status]}
-      color={color}
+      {...look}
     />
   );
 }

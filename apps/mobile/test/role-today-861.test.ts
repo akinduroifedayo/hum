@@ -737,6 +737,16 @@ describe("Planner: the week", () => {
     assert.equal(week.quiet, "All work orders are ready");
   });
 
+  it("says each day row's status with its icon and colour, not in the facts", () => {
+    const row = weekOf([order("1", { status: "in_progress" })], TODAY)
+      .days.flatMap((d) => d.rows)
+      .at(0);
+    assert.deepEqual(row?.facts, []);
+    assert.equal(row?.status?.label, "In progress");
+    assert.equal(row?.status?.tone, "focus");
+    assert.match(row?.label ?? "", /In progress/);
+  });
+
   it("names a day's unready work and lists late and unready work first", () => {
     const week = weekOf(
       [

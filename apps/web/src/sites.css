@@ -916,8 +916,7 @@
 }
 
 .shell-sheet.sites-sheet,
-.sites-sheet .sheet-head,
-.sites-sheet .state-long-wait {
+.sites-sheet .sheet-head {
   background: var(--bg-ground);
 }
 .is-compact .sites-sheet ~ .shell-rail {

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createLabourApi, type PeriodAnswer } from "../src/labour-api.ts";
-import { LONG_WAIT_MS } from "../src/loading-phase-model.ts";
 import {
   type AnswerState,
   answerFor,
@@ -11,11 +10,8 @@ import {
   exportState,
   fieldSummary,
   knownNames,
-  longWaitLeft,
-  longWaitShown,
   matchesSpoken,
   menuState,
-  newAsk,
   type PickerRow,
   periodChanged,
   periodKey,
@@ -24,7 +20,6 @@ import {
   pickerRows,
   RECOUNT_DELAY_MS,
   rowLabel,
-  sentAt,
   toggleEveryone,
   togglePerson,
 } from "../src/time-sheet-people-model.ts";
@@ -380,41 +375,6 @@ test("an Admin's Period answer that lands after a downgrade to Manager brings no
   assert.match(stored, /knownNames\(was, result\.value\.people, asAdmin\)/);
   assert.match(stored, /answerToKeep\([\s\S]*?asAdmin,?\s*\)/);
   assert.match(tsx, /adminNow\.current = admin/);
-});
-
-test("the long-wait loader counts 2s from the count's start, so People opened 2.5s in shows it at once", () => {
-  assert.equal(LONG_WAIT_MS, 2000);
-  const asked = 1_000_000;
-  assert.equal(longWaitLeft(asked, asked), 2000);
-  assert.equal(longWaitLeft(asked, asked + 500), 1500);
-  // People opened 2.5s into an unanswered count: no more skeleton wait.
-  assert.equal(longWaitLeft(asked, asked + 2500), 0);
-  assert.equal(longWaitLeft(asked, asked + 2000), 0);
-});
-
-test("the long wait belongs to one ask: A→B→A, offline→online and clear→restore never reuse an earlier send", () => {
-  // Each time a count starts it is a new ask, even for the same Period, so a
-  // send recorded for an earlier ask can never stand for the live one.
-  const t0 = 1_000_000;
-  const a1 = newAsk("A");
-  const sentA1 = { ask: a1, at: t0 };
-  assert.equal(sentAt(a1, sentA1), t0);
-  // A→B→A: back on A it is a fresh ask; A's old send doesn't count.
-  const b = newAsk("B");
-  assert.equal(sentAt(b, sentA1), null);
-  const a2 = newAsk("A");
-  assert.equal(sentAt(a2, sentA1), null);
-  assert.equal(longWaitShown(a2, sentA1, t0 + 5000), false);
-  // Offline (or a date cleared): no live ask, so no loader at all.
-  assert.equal(sentAt(null, sentA1), null);
-  assert.equal(longWaitShown(null, sentA1, t0 + 5000), false);
-  // Back online / date restored: a new ask; until its own send, no loader.
-  const a3 = newAsk("A");
-  assert.equal(longWaitShown(a3, sentA1, t0 + 9000), false);
-  // Its own send starts the 2s: 1,999 ms no loader, 2,000 ms loader.
-  const sentA3 = { ask: a3, at: t0 + 9000 };
-  assert.equal(longWaitShown(a3, sentA3, t0 + 9000 + 1999), false);
-  assert.equal(longWaitShown(a3, sentA3, t0 + 9000 + 2000), true);
 });
 
 test("with no answer held, only the picked rows show, A–Z, with count unavailable, and search filters them", () => {

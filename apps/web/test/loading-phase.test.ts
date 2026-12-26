@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LONG_WAIT_MS, loadingPhase } from "../src/loading-phase-model.ts";
+import { loadingPhase } from "../src/loading-phase-model.ts";
 import { SKELETON_DELAY_MS } from "../src/notifications-model.ts";
 
 // DESIGN.md "Empty, Loading, Error and Offline › Loading" and Request Triage
-// (#147) › States › Loading: the frame at once, skeleton bars from 300ms, the
-// long-wait loader over the still skeleton from 2s (#813). The screens' wiring
+// (#147) › States › Loading: the frame at once, still skeleton bars from
+// 300ms for as long as the wait lasts (#813). The screens' wiring
 // is checked on their source, since tests can't import .tsx.
 
 const src = fileURLToPath(new URL("../src/", import.meta.url));
@@ -20,35 +20,25 @@ describe("loadingPhase", () => {
     assert.equal(loadingPhase(299), "frame");
   });
 
-  it("draws the skeleton from 300ms until the long wait", () => {
+  it("keeps the still skeleton from 300ms, however long the wait", () => {
     assert.equal(loadingPhase(300), "skeleton");
-    assert.equal(loadingPhase(1999), "skeleton");
-  });
-
-  it("hands over to the long-wait loader at 2s", () => {
-    assert.equal(loadingPhase(2000), "long-wait");
-    assert.equal(loadingPhase(60_000), "long-wait");
+    assert.equal(loadingPhase(60_000), "skeleton");
   });
 
   it("takes its times from the shared constants", () => {
     assert.equal(SKELETON_DELAY_MS, 300);
-    assert.equal(LONG_WAIT_MS, 2000);
   });
 });
 
 describe("useLoadingPhase", () => {
   const hook = read("shell/useLoadingPhase.ts");
 
-  it("schedules both steps from mount and clears them", () => {
+  it("schedules the skeleton from mount and clears it", () => {
     assert.match(
       hook,
       /setPhase\(loadingPhase\(SKELETON_DELAY_MS\)\),\s*SKELETON_DELAY_MS,/,
     );
-    assert.match(
-      hook,
-      /setPhase\(loadingPhase\(LONG_WAIT_MS\)\),\s*LONG_WAIT_MS,/,
-    );
-    assert.equal(hook.match(/clearTimeout/g)?.length, 2);
+    assert.equal(hook.match(/clearTimeout/g)?.length, 1);
   });
 });
 
@@ -105,15 +95,6 @@ describe("Request Triage loading (#813)", () => {
     assert.equal(bars?.length, 4);
   });
 
-  it("puts the long-wait loader over the still skeleton only in long-wait", () => {
-    assert.match(loading, /className="state-loading wo-page"/);
-    assert.match(
-      loading,
-      /\{phase === "long-wait" \? <LongWaitLoader \/> : null\}/,
-    );
-    assert.equal(page.match(/<LongWaitLoader/g)?.length, 1);
-  });
-
   it("shows a silent – for the tray count until the list loads", () => {
     assert.match(
       page,
@@ -145,16 +126,5 @@ describe("Read-only request view S1 loading (#813)", () => {
 
   it("takes its timing from useLoadingPhase alone", () => {
     assert.doesNotMatch(page, /useSkeletonDue|SKELETON_DELAY_MS/);
-  });
-
-  it("puts the long-wait loader over the still sheet skeleton only in long-wait", () => {
-    const sheet = fn(page, "function SheetSkeleton(");
-    assert.match(sheet, /const phase = useLoadingPhase\(\);/);
-    assert.match(sheet, /className="state-loading wo-page"/);
-    assert.match(
-      sheet,
-      /\{phase === "long-wait" \? <LongWaitLoader \/> : null\}/,
-    );
-    assert.equal(page.match(/<LongWaitLoader/g)?.length, 1);
   });
 });

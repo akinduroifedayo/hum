@@ -42,120 +42,13 @@ test("the closing People popover leaves the tab order as soon as it starts closi
   assert.match(menu, /inert=\{menu === "closing"\}/);
 });
 
-test("a People load past two seconds hands the still skeleton over to the long-wait loader", () => {
-  // DESIGN.md › Menu states › Loading people: a skeleton, then the long-wait
-  // loader after 2s (motion spec: fades in 200ms over the still skeleton,
-  // one Plate machine at a time, crossfading every 1.2s).
+test("a People load keeps the still skeleton however long it lasts", () => {
+  // DESIGN.md › Menu states › Loading people.
   const tsx = source("labour/TimeSheetExportDialog.tsx");
-  assert.match(tsx, /longWaitLeft/);
   const loading =
     /state === "loading" \? \([\s\S]*?\) : state === "failed"/.exec(tsx)?.[0] ??
     "";
-  assert.match(loading, /<SkeletonLines/);
-  assert.match(loading, /<LongWaitLoader/);
-  const states = source("shell/States.tsx");
-  assert.match(states, /export function LongWaitLoader/);
-  for (const machine of ["Pump", "Motor", "Conveyor", "Panel"])
-    assert.match(states, new RegExp(`plateScenes\\.machine${machine}`));
-  const css = source("states.css");
-  assert.match(css, /\.state-long-wait\s*\{[^}]*animation:[^}]*200ms/);
-  assert.match(css, /1200ms|4800ms/);
-});
-
-test("People's long wait is worked out from the live ask, never kept in step by hand", () => {
-  // The dialog holds one value per ask (new each time a count starts) and the
-  // time its request was sent for that ask; the picker reads sentAt(ask, sent).
-  // Nothing clears a stored start time, so no path can leave a stale one.
-  const tsx = source("labour/TimeSheetExportDialog.tsx");
-  assert.doesNotMatch(tsx, /setAskedAt/);
-  assert.match(tsx, /useMemo\(\s*\(\) => \(asking \? newAsk\(key\) : null\)/);
-  const request =
-    /if \(!ask\) return;[\s\S]*?RECOUNT_DELAY_MS\)/.exec(tsx)?.[0] ?? "";
-  const [beforeSend, afterSend] = request.split("setTimeout(");
-  assert.doesNotMatch(beforeSend ?? "", /Date\.now\(\)/);
-  assert.match(
-    afterSend ?? "",
-    /setSent\(\{ ask, at: Date\.now\(\) \}\);\s*void api\s*\.timeSheetPeople/,
-  );
-  assert.doesNotMatch(request, /setSent\(null\)/);
-  assert.match(tsx, /askedAt: sentAt\(ask, sent\)/);
-  assert.match(tsx, /useLongWait\(state === "loading" \? askedAt : null\)/);
-});
-
-test("the long-wait loader shows its machine under the still Hum tag; Reduce Motion keeps one machine, still", () => {
-  // BRAND.md › Signature moments › Long-wait loader, and Reduced motion.
-  const states = source("shell/States.tsx");
-  const loader =
-    /export function LongWaitLoader[\s\S]*?\n}\n/.exec(states)?.[0] ?? "";
-  assert.match(states, /import \{ HumMark \} from "\.\/HumMark\.tsx"/);
-  assert.ok(
-    loader.indexOf("<HumMark") >= 0 &&
-      loader.indexOf("<HumMark") < loader.indexOf("state-machine"),
-    "the tag sits above the machines",
-  );
-  const css = source("states.css");
-  const tag = /\.state-long-wait \.hum-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-  assert.ok(tag, "the tag has its own rule");
-  assert.doesNotMatch(tag, /animation|transition/, "the tag holds still");
-  assert.match(css, /\.state-machine\s*\{[^}]*grid-area:\s*2 \/ 1/);
-  const reduced =
-    /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(
-      css,
-    )?.[1] ?? "";
-  assert.match(reduced, /\.state-machine\s*\{\s*animation: none;/);
-  // The tag is the loader's first child, so the still machine is chosen as
-  // the first machine, not the first child.
-  assert.doesNotMatch(reduced, /\.state-machine:first-child/);
-  assert.match(
-    reduced,
-    /\.state-machine:not\(\.state-machine ~ \.state-machine\)\s*\{\s*opacity: 1;/,
-  );
-});
-
-test("the long-wait loader is a plate with its own ground, tall enough for tag and machine (#795)", () => {
-  // Motion spec L71/L170: the loader plate fades in *over* the still skeleton.
-  // A plate has its own ground, so no bar shows through or beside it, and the
-  // box holds tag + gap + machine (24 + 8 + 52) with --space-md above and below.
-  const css = source("states.css");
-  const plate = /\.state-long-wait\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-  assert.match(plate, /position:\s*absolute/);
-  assert.match(plate, /inset:\s*0/);
-  // Both hosts (the wide-web menu `.audit-menu` and the phone view
-  // `.tsp-view`) paint --bg-sheet; the plate must match its host.
-  assert.match(plate, /background:\s*var\(--bg-sheet\)/);
-  assert.match(
-    source("audit.css"),
-    /\.audit-menu\s*\{[^}]*background:\s*var\(--bg-sheet\)/,
-  );
-  const labour = source("labour/labour-settings.css");
-  assert.match(labour, /\.tsp-view\s*\{[^}]*background:\s*var\(--bg-sheet\)/);
-  const minHeight = String.raw`min-height:\s*calc\(24px \+ 8px \+ 52px \+ 2 \* var\(--space-md\)\)`;
-  assert.match(plate, new RegExp(minHeight));
-  assert.match(plate, /padding-block:\s*var\(--space-md\)/);
-  // The host grows to hold the plate, so it can't spill under the footer.
-  const host = /\.tsp-loading\s*\{([^}]*)\}/.exec(labour)?.[1] ?? "";
-  assert.match(host, /position:\s*relative/);
-  assert.match(host, new RegExp(minHeight));
-});
-
-test("in dark the long-wait loader shows the still tag only, until the dark Plate art is re-exported (#795)", () => {
-  // The -dark machines carry the old Enamel seam (#252044), not the #14161C
-  // sheet's; DESIGN.md says they must be re-exported before they ship. Same
-  // stopgap as the dark empty state: no machine in dark, either way of asking.
-  const css = source("states.css");
-  assert.match(
-    css,
-    /\[data-theme="dark"\] \.state-machine\s*\{\s*display: none;/,
-  );
-  const scheme =
-    /@media \(prefers-color-scheme: dark\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ??
-    "";
-  assert.match(
-    scheme,
-    /:root:not\(\[data-theme="light"\]\) \.state-machine\s*\{\s*display: none;/,
-  );
-  // No rule ever shows a dark machine image.
-  assert.doesNotMatch(css, /\.is-dark\s*\{\s*display: block/);
+  assert.match(loading, /<SkeletonLines rows=\{5\}/);
 });
 
 test("the export live region speaks the first Counting entries… when the dialog opens", () => {

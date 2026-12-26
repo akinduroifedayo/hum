@@ -1391,8 +1391,7 @@ button.pm-asset-head:hover .pm-asset-name {
 }
 
 .shell-sheet.pm-sheet,
-.pm-sheet .sheet-head,
-.pm-sheet .state-long-wait {
+.pm-sheet .sheet-head {
   background: var(--bg-ground);
 }
 .pm-sheet :is(.pm-section, .pm-side) {

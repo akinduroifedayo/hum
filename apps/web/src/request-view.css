@@ -501,7 +501,6 @@
 }
 
 .rv-page,
-.rv-page .sheet-head,
-.rv-page .state-long-wait {
+.rv-page .sheet-head {
   background: var(--bg-ground);
 }

@@ -8,6 +8,7 @@ import { codeOf } from "../work-orders-model.ts";
 import { finishMark, type OrderSet } from "./queue-groups.ts";
 import { rowState } from "./row-state.ts";
 import { finishWords, rowStateWord } from "./row-words.ts";
+import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
 export interface QueueRowsProps {
   label: string;
@@ -239,7 +240,9 @@ function QueueRow({
             {words.priority(order.priority)}
           </span>
         </span>
-        {state ? (
+        {state?.kind === "status" ? (
+          <StatusPill status={state.status} className="pill-end" />
+        ) : state ? (
           <span className={`nq-wait is-${state.tone}`}>
             {rowStateWord(state)}
           </span>

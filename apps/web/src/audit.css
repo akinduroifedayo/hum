@@ -1534,8 +1534,7 @@ button.audit-activity-more {
 }
 
 .shell-sheet.audit-sheet,
-.audit-sheet .sheet-head,
-.audit-sheet .state-long-wait {
+.audit-sheet .sheet-head {
   background: var(--bg-ground);
 }
 .audit-sheet .audit-ledger,

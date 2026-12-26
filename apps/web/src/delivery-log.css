@@ -393,8 +393,7 @@
   outline-offset: calc(-1 * var(--focus-width));
   box-shadow: none;
 }
-.dlog-page,
-.dlog-page .state-long-wait {
+.dlog-page {
   background: var(--bg-ground);
 }
 .dlog-page .audit-ledger {

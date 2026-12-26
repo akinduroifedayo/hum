@@ -36,6 +36,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
 import { formatDuration } from "../work-order-hold-model.ts";
 import type { WorkOrders } from "../work-orders/useWorkOrders.ts";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { codeOf } from "../work-orders-model.ts";
 import {
   type CardSpan,
@@ -499,7 +500,7 @@ function JobFacts({ order }: { order: WorkOrder }) {
   return (
     <>
       <p className="home-row-facts">
-        <span>{workOrderStatusLabels[order.status]}</span>
+        <StatusPill status={order.status} />
         {order.estimated_hours === null ? null : (
           <span>{hoursText(order.estimated_hours)}</span>
         )}
@@ -965,7 +966,7 @@ export function SiteWork({
             <p className="home-row-facts">
               <Tag>{codeOf(selected)}</Tag>
               <span>{backlogPriorityText(selected.priority)}</span>
-              <span>{workOrderStatusLabels[selected.status]}</span>
+              <StatusPill status={selected.status} />
               {selected.scheduled_day ? (
                 <span>{dayLabel(selected.scheduled_day)}</span>
               ) : null}

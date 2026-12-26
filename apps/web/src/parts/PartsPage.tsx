@@ -796,7 +796,7 @@ export function PartsPage({
             ) : perms.mayAddPart ? (
               <button
                 type="button"
-                className="hum-btn hum-btn--primary"
+                className="hum-btn hum-btn--secondary"
                 disabled={!online}
                 onClick={() => setAddPartOpen(true)}
               >

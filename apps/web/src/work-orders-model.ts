@@ -439,16 +439,19 @@ export function activityNote(
     : null;
 }
 
-export type StatusTone = "outline" | "active" | "amber" | "lock";
+export type StatusTone = "outline" | "focus" | "amber" | "clear" | "neutral";
 
 export function statusTone(status: WorkOrderStatus): StatusTone {
   switch (status) {
     case "in_progress":
-      return "active";
+      return "focus";
     case "on_hold":
       return "amber";
+    case "complete":
+      return "clear";
+    case "closed":
     case "cancelled":
-      return "lock";
+      return "neutral";
     default:
       return "outline";
   }

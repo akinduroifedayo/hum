@@ -17,9 +17,10 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  *   clear   → `--signal-clear-text`, check-circle by default
  *   amber   → `--signal-amber-text`, warning triangle by default
  *   redline → `--signal-redline-text`, alert circle by default
- *   focus   → `--signal-focus`, info by default
- *   neutral → `--text-secondary` (Locked, asset state)
+ *   focus   → `--signal-focus`, info by default (In progress, Sent)
+ *   neutral → `--text-secondary` (Locked, Retired)
  *   outline → `--text-primary`, its icon in `--link-fg` (Requested, Approved, Planned, Scheduled)
+ *   ink     → `--text-primary`, its icon too (asset state)
  *
  * The Deutan rule (DESIGN.md › The Deutan Rule): a status is never colour
  * only. A signal colour always carries its icon, so the four shapes stay
@@ -39,6 +40,7 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
 export type BadgeColor =
   | "neutral"
   | "outline"
+  | "ink"
   | "clear"
   | "amber"
   | "redline"
@@ -81,6 +83,7 @@ const styles = {
     neutral: "text-text-secondary",
     // i18n-ignore: Tailwind classes, not words
     outline: "text-text-primary [&_svg]:text-link",
+    ink: "text-text-primary",
     clear: "text-signal-clear-text",
     amber: "text-signal-amber-text",
     redline: "text-signal-redline-text",

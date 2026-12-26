@@ -386,21 +386,6 @@
 .wo-table thead th {
   white-space: nowrap;
 }
-.wo-table .wo-listed-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-.wo-listed-status:not([data-badge="outline"]) .shell-icon {
-  color: var(--text-secondary);
-}
 .wo-table .wo-set-heading {
   padding: 0 !important;
   text-align: start;
@@ -501,7 +486,7 @@
   cursor: pointer;
 }
 .wo-row-title {
-  font-weight: 600;
+  font-weight: 500;
 }
 .wo-row-open:hover .wo-row-title {
   text-decoration: underline;
@@ -857,9 +842,6 @@
   gap: var(--space-xl);
   padding: var(--space-2xl);
   overflow: auto;
-}
-.wo-record-sheet .state-long-wait {
-  background: var(--bg-sheet);
 }
 .wo-record-sheet > .wo-head {
   flex-wrap: nowrap;

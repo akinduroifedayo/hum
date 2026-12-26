@@ -444,7 +444,6 @@
   margin: 0;
 }
 .tsp-loading {
-  position: relative;
   min-height: calc(24px + 8px + 52px + 2 * var(--space-md));
 }
 .tsp-scroll .state-skeleton {
@@ -592,8 +591,7 @@
 }
 
 .shell-sheet.labour-sheet,
-.labour-sheet .sheet-head,
-.labour-sheet .state-long-wait {
+.labour-sheet .sheet-head {
   background: var(--bg-ground);
 }
 .labour-sheet .audit-strip {

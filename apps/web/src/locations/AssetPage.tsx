@@ -3,7 +3,6 @@ import {
   type AssetRow,
   type AssetType,
   assetFieldsOf,
-  assetStateLabels,
   type CriticalityAnswers,
   formatAssetValue,
   type LabelRef,
@@ -42,12 +41,7 @@ import { copyText } from "../people/CopyLink.tsx";
 import type { RecordLayout } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { QuickView } from "../shell/QuickView.tsx";
-import {
-  LongWaitLoader,
-  OfflineNote,
-  SectionLoadFailed,
-  TryAgain,
-} from "../shell/States.tsx";
+import { OfflineNote, SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -341,11 +335,7 @@ export function AssetRowView({
         {type?.name ?? (row.asset_type_id ? "—" : words.noType)}
       </td>
       <td className="asset-col-state">
-        {path ? (
-          <AssetStatePill state={row.state} />
-        ) : (
-          assetStateLabels[row.state]
-        )}
+        <AssetStatePill state={row.state} />
         {row.has_reading_to_check ? (
           <span className="register-alert">
             <Icon id="warning" size={13} />
@@ -895,7 +885,6 @@ function AssetDetailSkeleton() {
         : [85, 110, 76, 92].map((width) => (
             <span key={width} className="hum-skeleton" style={{ width }} />
           ))}
-      {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
 }

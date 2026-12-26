@@ -194,13 +194,10 @@ Hum moves like a machine that's running well: it starts cleanly, settles once, t
    - Figures fade in and rise 6 px, 60 ms apart, at most 3.
    - The Marigold accent fades in last (120 ms).
    - Then it holds still: figures never wave, and machines never spin or vibrate.
-3. **Long-wait loader.** Only for waits over 2 s, such as first sync or a big export.
-   - One kit machine at a time crossfades to the next every 1.2 s, under the still tag.
-   - Short waits use a plain progress bar.
 
 ### Reduced motion and app lists
 
-- **Reduced motion:** every moment collapses to a 200 ms fade. The loader shows one machine, still. A scene already seen this session appears with no motion.
+- **Reduced motion:** every moment collapses to a 200 ms fade. A scene already seen this session appears with no motion.
 - **App lists:** no stagger in app lists. Status never animates.
 
 ## 10. Voice
