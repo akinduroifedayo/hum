@@ -597,6 +597,10 @@
   font-size: 12px;
   text-align: start;
 }
+/* A row that opens keeps the look of the row names around it. */
+.rb-pivot th > .rb-text-btn {
+  font: inherit;
+}
 .rb-pivot td > span {
   display: block;
 }
