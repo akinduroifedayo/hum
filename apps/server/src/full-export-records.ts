@@ -483,11 +483,23 @@ export interface ExportColumn {
   type: string;
 }
 
+/** Counts and files share the same snapshot cutoff, even if pruning is overdue. */
+export function exportFrom(table: string, snapshotAt: Date): string {
+  const source = `FROM ${ident(table)} r`;
+  const cutoff = `${literal(snapshotAt.toISOString())}::timestamptz - interval '720 hours'`;
+  if (table === "webhook_delivery")
+    return `${source} WHERE r.created_at > ${cutoff}`;
+  if (table === "webhook_try")
+    return `${source} JOIN webhook_delivery d ON d.id = r.delivery_id WHERE d.created_at > ${cutoff}`;
+  return source;
+}
+
 /** One JSON object per row, every column exact, in primary key order. */
 export function exportQuery(
   table: string,
   columns: readonly ExportColumn[],
   key: readonly string[],
+  snapshotAt: Date,
 ): string {
   const rule: ExportRecord = EXPORT_RECORDS[table] ?? { group: null };
   const shown = columns.filter(
@@ -513,7 +525,7 @@ export function exportQuery(
   });
   // i18n-ignore: SQL syntax
   return `SELECT row_to_json(j)::text AS line
-    FROM (SELECT ${values.join(", ")} FROM ${ident(table)} r
+    FROM (SELECT ${values.join(", ")} ${exportFrom(table, snapshotAt)}
           ORDER BY ${key.map((k) => `r.${ident(k)}`).join(", ")}) j`;
 }
 

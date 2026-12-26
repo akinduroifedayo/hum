@@ -2474,6 +2474,18 @@ test("webhook history exports results without queue authority and cannot replay 
     "UPDATE webhook_delivery SET claim=$1,claimed_until=now()+interval '1 minute' WHERE webhook_id=$2 AND state='retry'",
     [claim, id],
   );
+  // Pruning hasn't run. Even a recent try belongs to its expired delivery.
+  const expired = randomUUID();
+  await pool.query(
+    `WITH old AS (
+       INSERT INTO webhook_delivery (id, webhook_id, created_at, test_epoch, attempts, state)
+       SELECT $1, $2, now() - interval '721 hours', id, 1, 'failed' FROM sync_epoch
+       RETURNING id
+     )
+     INSERT INTO webhook_try (delivery_id, attempt, tried_at, manual, outcome, status)
+     SELECT id, 1, now(), true, 'not_accepted', 503 FROM old`,
+    [expired, id],
+  );
   const epoch = (await pool.query("SELECT id FROM sync_epoch")).rows[0].id;
   const page = await make(h, token);
   assert.ok(page.latest?.state === "ready");
@@ -2498,7 +2510,28 @@ test("webhook history exports results without queue authority and cannot replay 
       assert.ok(!content.includes(value), path);
   }
   const deliveries = made.records("webhook_delivery");
-  assert.equal(deliveries.length, 2);
+  const tries = made.records("webhook_try");
+  assert.deepEqual(
+    [
+      deliveries.length,
+      tries.length,
+      made.about.records.webhook_delivery?.count,
+      made.about.records.webhook_try?.count,
+    ],
+    [2, 2, 2, 2],
+  );
+  assert.ok(deliveries.every((d) => d.id !== expired));
+  assert.ok(
+    tries.every((attempt) =>
+      deliveries.some((d) => d.id === attempt.delivery_id),
+    ),
+  );
+  const stored = await pool.query(
+    `SELECT FROM webhook_delivery d JOIN webhook_try t ON t.delivery_id=d.id
+     WHERE d.id=$1 AND d.created_at <= now()-interval '720 hours' AND t.tried_at > now()-interval '1 hour'`,
+    [expired],
+  );
+  assert.equal(stored.rowCount, 1);
   assert.deepEqual(deliveries.map((d) => d.state).sort(), ["failed", "retry"]);
   for (const d of deliveries) {
     assert.equal(d.webhook_id, id);
@@ -2513,8 +2546,7 @@ test("webhook history exports results without queue authority and cannot replay 
       "webhook_id",
     ]);
   }
-  const tries = made.records("webhook_try");
-  assert.equal(tries.length, 2);
+
   for (const attempt of tries) {
     assert.equal(attempt.outcome, "not_accepted");
     assert.equal(attempt.status, 503);
