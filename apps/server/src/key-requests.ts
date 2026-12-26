@@ -166,7 +166,7 @@ const RECORD_SITE: Readonly<Record<string, string>> = {
   assets:
     "SELECT site_id FROM asset WHERE id = $1 AND deleted_at IS NULL AND undone_at IS NULL",
   locations:
-    "SELECT site_id FROM location WHERE id = $1 AND deleted_at IS NULL",
+    "SELECT site_id FROM location WHERE id = $1 AND deleted_at IS NULL AND undone_at IS NULL",
   requests: "SELECT site_id FROM request WHERE id = $1",
   "work-orders": "SELECT site_id FROM work_order WHERE id = $1",
 };

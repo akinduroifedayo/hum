@@ -864,7 +864,7 @@ async function ownerScope(
     asset: `SELECT s.organisation_id, a.site_id, a.name FROM asset a JOIN site s ON s.id = a.site_id
             WHERE a.id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL AND s.deleted_at IS NULL`,
     location: `SELECT s.organisation_id, l.site_id, hum_location_name(l,$2) AS name FROM location l JOIN site s ON s.id = l.site_id
-               WHERE l.id = $1 AND l.deleted_at IS NULL AND s.deleted_at IS NULL`,
+               WHERE l.id = $1 AND l.deleted_at IS NULL AND l.undone_at IS NULL AND s.deleted_at IS NULL`,
     asset_type: `SELECT t.organisation_id, NULL::uuid AS site_id, t.name FROM asset_type t
                  WHERE t.id = $1 AND t.deleted_at IS NULL`,
     work_order: `SELECT s.organisation_id, w.site_id, w.title AS name FROM work_order w

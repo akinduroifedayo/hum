@@ -99,7 +99,7 @@ describe("undoing an import (#1478)", () => {
     };
   };
 
-  async function load(send: ReturnType<typeof file>): Promise<ImportReport> {
+  async function load(send: Values): Promise<ImportReport> {
     const seen = await call(ada, "POST", `${imports()}/preview`, send);
     assert.equal(seen.status, 200, JSON.stringify(seen.body));
     const made = await call(ada, "POST", imports(), {
@@ -217,6 +217,100 @@ describe("undoing an import (#1478)", () => {
   const HALLS = "ID,Name,Parent\nL1,Kiln Hall,\nL2,Coil Bay,Kiln Hall\n";
   const PUMPS =
     "ID,Name,Location,Parent\nA1,Coil press,Coil Bay,\nA2,Coil pump,Coil Bay,Coil press\nA3,Quench fan,Kiln Hall,\n";
+
+  const sourceFile = (
+    sent: ReturnType<typeof file>,
+    file_name = sent.file_name,
+  ) => ({
+    file_name,
+    file: sent.file,
+    sources: [{ sheet: null, header_row: 1, mappings: [sent.mapping] }],
+  });
+  const mixedFiles = () => ({
+    files: [
+      sourceFile(file("location", HALLS)),
+      sourceFile(file("asset", PUMPS)),
+    ],
+  });
+  const see = (body: Values) => call(ada, "POST", imports() + "/preview", body);
+  it("mixed undo removes both trees and a lost import reply still returns the undone report", async () => {
+    const set = mixedFiles();
+    const request = {
+      ...set,
+      id: randomUUID(),
+      digest: parseImportPreview((await see(set)).body).digest,
+    };
+    const first = parseImportReport(
+      (await call(ada, "POST", imports(), request)).body,
+    );
+    const plan = await look(first);
+    assert.ok(plan.state === "ready");
+    assert.equal(plan.removed, 5);
+    const done = await undo(first);
+    assert.deepEqual(
+      parseImportReport((await call(ada, "POST", imports(), request)).body),
+      done,
+    );
+    assert.deepEqual(await listed("asset"), []);
+    assert.deepEqual(await listed("location"), []);
+    assert.equal((await see(file("location", HALLS, "Name"))).status, 200);
+    assert.equal((await see(file("asset", PUMPS, null))).status, 200);
+  });
+  it("mixed undo retains a retired asset, parent, location and its ancestors only", async () => {
+    const set = mixedFiles();
+    const first = await load(set);
+    await retire(idOf(first, "A2"));
+    const done = await undo(first);
+    assert.deepEqual(done.kept.map((k) => k.name).sort(), [
+      "Coil Bay",
+      "Coil press",
+      "Coil pump",
+      "Kiln Hall",
+    ]);
+    for (const id of ["L1", "L2"])
+      assert.ok((await rowOf("location", idOf(first, id))).undone_at);
+    assert.deepEqual(await listed("location"), []);
+    const again = parseImportPreview((await see(set)).body);
+    assert.equal(
+      again.outcomes.filter((o) => o.reason?.code === "kept_undone").length,
+      4,
+    );
+    assert.equal((await see(file("location", HALLS, null))).status, 409);
+  });
+  it("mixed undo with only a kept asset frees location mappings and leaves its original site location untouched", async () => {
+    const yard = await make("location", { name: "Yard" });
+    const first = await load({
+      files: [
+        sourceFile(file("asset", "ID,Name,Location\nA1,Fan,Yard")),
+        sourceFile(file("location", HALLS)),
+      ],
+    });
+    await retire(idOf(first, "A1"));
+    await undo(first);
+    assert.equal((await rowOf("location", yard)).undone_at, null);
+    assert.equal((await see(file("location", HALLS, null))).status, 200);
+    assert.equal((await see(file("asset", PUMPS, null))).status, 409);
+  });
+  it("mixed sources require identifiers within a kind and ignore sources that made nothing", async () => {
+    const a = sourceFile(file("location", HALLS));
+    const b = sourceFile(
+      file("location", "ID,Name\nZ,Annex", null),
+      "annex.csv",
+    );
+    assert.deepEqual((await see({ files: [a, b] })).body, {
+      error: "needs_identifying_column",
+      kind: "location",
+      source: "annex.csv",
+    });
+    assert.equal((await see({ files: [b] })).status, 200);
+    await load({
+      files: [a, sourceFile(file("location", "ID,Name\nZ,"), "empty.csv")],
+    });
+    assert.equal(
+      (await see(file("location", "ID,Name\nZ,Annex", "Name"))).status,
+      200,
+    );
+  });
 
   it("removes everything the import created and leaves the rest as it was", async () => {
     const yard = await make("location", { name: "Yard" });

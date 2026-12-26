@@ -286,6 +286,7 @@ export type ImportUndo =
       /** Names exactly these records. The undo runs only if it still holds. */
       digest: string;
       removed: number;
+      by_kind?: { asset: number; location: number; kept_locations: number };
       kept: Record<ImportKeptReason, number>;
     }
   | { state: "blocked"; dependents: ImportDependents[] }
@@ -629,10 +630,19 @@ export function parseImportUndo(body: unknown): ImportUndo {
   switch (undo.state) {
     case "ready": {
       const kept = object(undo.kept, "kept");
+      const by =
+        undo.by_kind === undefined ? null : object(undo.by_kind, "by_kind");
       return {
         state: undo.state,
         digest: str(undo.digest, "digest"),
         removed: amount(undo.removed, "removed"),
+        ...(by && {
+          by_kind: {
+            asset: amount(by.asset, "asset"),
+            location: amount(by.location, "location"),
+            kept_locations: amount(by.kept_locations, "kept_locations"),
+          },
+        }),
         kept: {
           retired: amount(kept.retired, "kept.retired"),
           linked: amount(kept.linked, "kept.linked"),

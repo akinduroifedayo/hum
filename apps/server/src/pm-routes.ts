@@ -90,10 +90,10 @@ async function stopsProblem(
     in_tree: boolean;
   }>(
     `WITH RECURSIVE tree AS (
-       SELECT id FROM location WHERE id = $2 AND site_id = $1 AND deleted_at IS NULL
+       SELECT id FROM location WHERE id = $2 AND site_id = $1 AND deleted_at IS NULL AND undone_at IS NULL
        UNION
        SELECT l.id FROM location l JOIN tree ON l.parent_id = tree.id
-       WHERE l.deleted_at IS NULL)
+       WHERE l.deleted_at IS NULL AND l.undone_at IS NULL)
      SELECT a.id, a.state, a.location_id IN (SELECT id FROM tree) AS in_tree
      FROM asset a WHERE a.site_id = $1 AND a.id = ANY($3::uuid[]) AND a.deleted_at IS NULL
        AND a.undone_at IS NULL
@@ -196,7 +196,7 @@ export function createRoutesService(pool: Pool, now = Date.now) {
         const found = await tx.client.query<{ time_zone: string }>(
           `SELECT s.time_zone FROM location l
             JOIN site s ON s.id = l.site_id AND s.deleted_at IS NULL
-            WHERE l.id::text = lower($1) AND l.site_id = $2 AND l.deleted_at IS NULL
+            WHERE l.id::text = lower($1) AND l.site_id = $2 AND l.deleted_at IS NULL AND l.undone_at IS NULL
             FOR SHARE OF l`,
           [locationId, site],
         );

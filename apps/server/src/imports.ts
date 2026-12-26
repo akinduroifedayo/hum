@@ -92,7 +92,7 @@ async function siteRecords(
     SiteRecord & { name_message_key: string | null }
   >(
     `SELECT t.id, t.code, t.name, t.name_message_key, t.parent_id, ${SOURCES}
-     FROM location t WHERE t.site_id = $1 AND t.deleted_at IS NULL
+     FROM location t WHERE t.site_id = $1 AND t.deleted_at IS NULL AND t.undone_at IS NULL
      ORDER BY t.code, t.id`,
     [siteId, "location" satisfies ImportKind],
   );
@@ -108,16 +108,15 @@ async function siteRecords(
           [siteId, kind],
         )
       : { rows: [] };
-  const undone =
-    kind === "asset"
-      ? await db.query<NonNullable<SiteRecords["undone"]>[number]>(
-          `SELECT t.code, ${SOURCES} FROM asset t
-           WHERE t.site_id = $1 AND t.deleted_at IS NULL
-             AND t.undone_at IS NOT NULL
-           ORDER BY t.code, t.id`,
-          [siteId, kind],
-        )
-      : { rows: [] };
+  const undone = await db.query<NonNullable<SiteRecords["undone"]>[number]>(
+    `SELECT coalesce(r.kind,b.kind) AS kind,coalesce(a.code,l.code) AS code, array_agg(r.source_id) AS source_ids
+     FROM import_batch b JOIN import_batch_row r ON b.id=r.batch_id
+     LEFT JOIN asset a ON a.id=r.record_id AND a.undone_at IS NOT NULL AND a.deleted_at IS NULL
+     LEFT JOIN location l ON l.id=r.record_id AND l.undone_at IS NOT NULL AND l.deleted_at IS NULL
+     WHERE b.site_id=$1 AND r.result='new' AND r.source_id IS NOT NULL AND (a.id IS NOT NULL OR l.id IS NOT NULL)
+     GROUP BY 1,2`,
+    [siteId],
+  );
   return {
     locations: locations.rows.map(({ name_message_key, ...row }) => ({
       ...row,
@@ -356,9 +355,10 @@ async function readReport(
     [id],
   );
   const kept = await db.query<ImportKept>(
-    `SELECT a.id, a.code, a.name, k.reason FROM import_batch_kept k
-     JOIN asset a ON a.id = k.record_id WHERE k.batch_id = $1
-     ORDER BY k.reason DESC, length(a.code), a.code`,
+    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name) AS name, k.reason FROM import_batch_kept k
+     LEFT JOIN asset a ON a.id=k.record_id LEFT JOIN location l ON l.id=k.record_id
+     WHERE k.batch_id = $1
+     ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code`,
     [id],
   );
   const newest = batch.undone_at ? null : await newestBatch(db, siteId);
@@ -655,7 +655,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       const plan = UUID.test(id)
         ? await planUndo(pool, siteId, id.toLowerCase())
         : null;
-      return plan && plan.undo;
+      return plan?.undo ?? null;
     },
 
     async undo(personId, siteId, id, body) {

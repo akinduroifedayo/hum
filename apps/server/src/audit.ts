@@ -3078,6 +3078,8 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.partReservation.readinessChanged");
       break;
     case "location":
+      if (row.action === "update" && changed.has("undone_at"))
+        return t("server.audit.importUndo.kept");
       if (row.action === "remove" && row.source === "Import")
         return t("server.audit.importUndo.removed");
       if (
