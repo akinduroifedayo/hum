@@ -98,10 +98,11 @@ import {
   workSubTypeOf,
 } from "@hum/session";
 import type { Change, Json, RefusalReason } from "@hum/sync";
-import type { DeviceStore, SyncState } from "@hum/sync/device";
+import type { DeviceStore, RefusedChange, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
 import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
 import { checklistOf } from "./checklist.ts";
+import { approvalRefusal } from "./copy.ts";
 
 const TABLE = "work_order";
 
@@ -173,8 +174,11 @@ export function workOrdersOf(
       made.set(change.record_id, change);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
-  for (const { record, sync, refusal, media } of store.recordsWithSync(TABLE)) {
+  for (const { record, sync, refusal: latest, media } of store.recordsWithSync(
+    TABLE,
+  )) {
     if (record.site_id !== siteId) continue;
+    const refusal = latest && refusalShown(store, record.id, latest);
     const create = made.get(record.id);
     const at = create?.made_at ?? new Date(0).toISOString();
     const start = create?.on_the_spot;
@@ -319,8 +323,23 @@ export function workOrdersOf(
 }
 
 /**
+ * The refusal a work order's card shows: its latest, unless the oldest one
+ * left is a start its approval stopped. What was queued after that start was
+ * refused because of it, so its reason comes first (#1523).
+ */
+function refusalShown(
+  store: DeviceStore,
+  id: string,
+  latest: RefusedChange,
+): RefusedChange {
+  const [oldest] = store.refusedChanges(TABLE, id);
+  return oldest && approvalRefusal(oldest) ? oldest : latest;
+}
+
+/**
  * The approval this phone last read, beside the work order it shows. A start
  * the phone knows of, its own unsent one included, came before the decision.
+ * A guest's `held` says only that a start is stopped, so it ends with one.
  */
 function withApproval(
   order: WorkOrderNode,
@@ -330,6 +349,12 @@ function withApproval(
   const known = approvals.get(order.id);
   if (!known || order.status === "cancelled") return order;
   const { approval, read_at } = known;
+  const hasStarted =
+    started.has(order.id) ||
+    order.status === "in_progress" ||
+    order.status === "complete" ||
+    order.status === "closed";
+  if (approval.state === "held" && hasStarted) return order;
   return {
     ...order,
     approval:
@@ -337,12 +362,7 @@ function withApproval(
         ? approval
         : {
             ...approval,
-            started_before:
-              approval.started_before ||
-              started.has(order.id) ||
-              order.status === "in_progress" ||
-              order.status === "complete" ||
-              order.status === "closed",
+            started_before: approval.started_before || hasStarted,
           },
     ...(read_at === null ? {} : { approval_read_at: read_at }),
   };

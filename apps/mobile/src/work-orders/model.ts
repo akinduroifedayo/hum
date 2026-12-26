@@ -68,6 +68,7 @@ import {
 import { settleInInbox } from "../inbox/copy.ts";
 import { draftRefusal } from "./close-out-draft-model.ts";
 import {
+  approvalRefusal,
   closeOutCopy,
   type RefusalReasonText,
   workOrderCopy as words,
@@ -179,11 +180,8 @@ export function refusalWhy<
     return "followUpMissing";
   if (refusal.detail === "work_order_priority_changed") return "priority";
   if (refusal.detail === "work_order_permit_not_met") return "permit";
-  if (
-    refusal.detail === "work_order_waiting_approval" ||
-    refusal.detail === "work_order_approval_rejected"
-  )
-    return "approval";
+  const approval = approvalRefusal(refusal);
+  if (approval) return approval;
   if (
     refusal.detail === "work_order_readiness_not_applicable" ||
     refusal.detail === "work_order_readiness_choice_status"

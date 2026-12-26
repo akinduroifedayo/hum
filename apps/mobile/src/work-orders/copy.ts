@@ -7,6 +7,23 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 
+/**
+ * Which approval reason Hum refused a start or a resume with, or null for any
+ * other (Approval rules 5 to 7). The record's card and the Inbox both ask it.
+ */
+export function approvalRefusal(refusal: {
+  reason: string;
+  detail?: string | null;
+}): "approval" | "approvalRejected" | null {
+  if (refusal.reason !== "invalid") return null;
+  if (refusal.detail === "work_order_waiting_approval")
+    // i18n-ignore: a key into `workOrderCopy.why`
+    return "approval";
+  return refusal.detail === "work_order_approval_rejected"
+    ? "approvalRejected"
+    : null;
+}
+
 export type RefusalReasonText =
   | "cancelled"
   | "closed"
@@ -20,6 +37,7 @@ export type RefusalReasonText =
   | "priority"
   | "permit"
   | "approval"
+  | "approvalRejected"
   | "readiness"
   | "readinessNotAssigned"
   | "shiftOff"
@@ -151,6 +169,9 @@ export const workOrderCopy = {
     priority: t("mobile.work-orders.copy.workOrderCopy.why.priority"),
     permit: t("mobile.work-orders.copy.workOrderCopy.why.permit"),
     approval: t("mobile.work-orders.copy.workOrderCopy.why.approval"),
+    approvalRejected: t(
+      "mobile.work-orders.copy.workOrderCopy.why.approvalRejected",
+    ),
     readiness: t("mobile.work-orders.copy.workOrderCopy.why.readiness"),
     readinessNotAssigned: t(
       "mobile.work-orders.copy.workOrderCopy.why.readinessNotAssigned",

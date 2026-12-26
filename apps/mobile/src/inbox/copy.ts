@@ -11,7 +11,11 @@ import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
 import { locations, refusalText } from "../locations/copy.ts";
 import { draftRefusal } from "../work-orders/close-out-draft-model.ts";
-import { checklistCopy, workOrderCopy } from "../work-orders/copy.ts";
+import {
+  approvalRefusal,
+  checklistCopy,
+  workOrderCopy,
+} from "../work-orders/copy.ts";
 
 /** Every word the phone's Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
 export const inboxCopy = {
@@ -322,6 +326,8 @@ export function notAppliedReason(
 ): string {
   if (refusal.change.table === "request")
     return requestRefusal(refusal, decided);
+  const approval = approvalRefusal(refusal);
+  if (approval) return workOrderCopy.why[approval];
   const movement = partMovementRefusal(refusal.detail);
   if (movement) return movement;
   const draft = draftRefusal(refusal.detail);

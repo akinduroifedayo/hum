@@ -3383,6 +3383,8 @@ export const mobile = {
     "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
   "mobile.work-orders.copy.workOrderCopy.why.approval":
     "It was waiting for approval when it reached Hum. Someone must approve it before work starts.",
+  "mobile.work-orders.copy.workOrderCopy.why.approvalRejected":
+    "This work order was rejected. A planner has to submit it again before work can start.",
   "mobile.work-orders.copy.workOrderCopy.why.readiness":
     "The readiness checks had already changed, so the change no longer fits.",
   "mobile.work-orders.copy.workOrderCopy.why.readinessNotAssigned":
