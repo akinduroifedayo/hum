@@ -18,6 +18,9 @@ const AUTOMATION = [
   "0205_automation_reader.sql",
 ];
 
+/** A rule's planning actions (#1501), whose first file has a lower number than 0205. */
+const PLANNING = ["0203_rule_readiness.sql", "0216_rule_planning.sql"];
+
 /** Everything migrations make, by name and text. */
 async function shape(pool: pg.Pool) {
   const { rows } = await pool.query<{ what: string }>(
@@ -70,4 +73,8 @@ it("applies the automation migrations after 0195, and the engine's reader with t
   const pool = await landsLate(t, AUTOMATION);
   const { rows } = await pool.query("SELECT name FROM hum_event_reader");
   assert.deepEqual(rows, [{ name: "automation_rules" }]);
+});
+
+it("applies the planning migrations to an install that has 0205 already", async (t) => {
+  await landsLate(t, PLANNING);
 });

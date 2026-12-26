@@ -25,16 +25,19 @@ import {
   type ActivityReturn,
   anchorFor,
   findAnchor,
+  hasAnchor,
   linksTo,
   restoreStep,
   returnKind,
 } from "../activity-return.ts";
 import {
   activityLinks,
+  focusedEntry,
   placeHead,
   placeLink,
   placeNearest,
   placeOfLink,
+  ruleLink,
   scrollParent,
 } from "../activity-return-dom.ts";
 import { writeSignal } from "../api-call.ts";
@@ -69,6 +72,7 @@ import {
   type WayInLink,
   wayInNames,
 } from "../request-ways-in-model.ts";
+import type { ActivityOrigin } from "../shell/activity-history.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { ActivityEntry, ChangeEntry } from "./AuditEntry.tsx";
 
@@ -89,8 +93,11 @@ export interface AuditContextValue {
    * (#764), with where its link sat for Going back (#768).
    */
   onOpenRequest?: (way: RequestWayIn, place?: ActivityPlace) => void;
-  /** Opens an automation rule (#1494); only for who may build them. */
-  onOpenRule?: (ruleId: string) => void;
+  /**
+   * Opens an automation rule (#1494), with where its name sat for Going back
+   * (#768); only for who may build them.
+   */
+  onOpenRule?: (ruleId: string, from?: ActivityOrigin) => void;
   /** The Activity a browser Back or the crumb is putting back (#768). */
   returning?: ActivityReturn | null;
   onReturned?: (id: number) => void;
@@ -120,7 +127,7 @@ export interface RecordActivityState {
     source: string,
     place?: ActivityPlace,
   ) => void;
-  onOpenRule?: (ruleId: string) => void;
+  onOpenRule?: ((ruleId: string, place: ActivityPlace) => void) | undefined;
   /** Where to put this Activity back to, after Back from a request (#768). */
   returning: ActivityReturn | null;
   onReturned: (id: number) => void;
@@ -254,7 +261,7 @@ export function useRecordActivity(
       : kind === null && state.key === key && state.status === "loaded"
         ? state.total
         : null;
-  const { onOpenTrail, onOpenRequest, onReturned } = context;
+  const { onOpenTrail, onOpenRequest, onOpenRule, onReturned } = context;
   return {
     thread,
     table,
@@ -294,7 +301,15 @@ export function useRecordActivity(
               place,
             )
         : undefined,
-    onOpenRule: context.onOpenRule,
+    onOpenRule: onOpenRule
+      ? (ruleId, place) =>
+          onOpenRule(
+            ruleId,
+            table === "work_order" || table === "asset" || table === "location"
+              ? { source: { table, recordId }, place }
+              : undefined,
+          )
+      : undefined,
     returning,
     onReturned: (id) => onReturned?.(id),
   };
@@ -482,6 +497,7 @@ export function RecordActivity({
   trailChevron = false,
   helper,
   landing = null,
+  onUnfold,
   onDraftChange,
   requestSource,
   limit,
@@ -506,6 +522,8 @@ export function RecordActivity({
   /** The comment a mention opened the record on, and whether it is still tinted (#706). */
   landing?: { id: string; tinted: boolean } | null;
   onDraftChange?: (typed: boolean) => void;
+  /** A return (#768) landed on an entry past `limit`: folding it away would lose focus. */
+  onUnfold?: () => void;
 }) {
   const { state, kind, label } = activity;
   const now = new Date();
@@ -643,7 +661,7 @@ export function RecordActivity({
   const entriesFailed = entriesShown && state.status === "failed";
   const step = target
     ? restoreStep({
-        found: findAnchor(combined, target.anchor) >= 0,
+        found: hasAnchor(combined, target.anchor),
         loading:
           (threadShown && threadRows === null && !thread?.failed) ||
           (entriesShown && state.status === "loading"),
@@ -667,10 +685,13 @@ export function RecordActivity({
     if (step === "more") return activity.loadMore();
     const link =
       step === "place"
-        ? activityLinks(head)[findAnchor(combined, target.anchor)]
+        ? target.anchor.kind === "rule"
+          ? ruleLink(head, target.anchor.entryId)
+          : activityLinks(head)[findAnchor(combined, target.anchor)]
         : undefined;
     if (link) placeLink(link, target.offset);
     else placeNearest(head, target);
+    if (limit !== undefined && focusedEntry(head) >= limit) onUnfold?.();
     activity.onReturned(target.id);
   });
   const carriedLabel = (line: Extract<ActivityLine, { kind: "carried" }>) => (
@@ -845,7 +866,16 @@ export function RecordActivity({
                       ? { name, onOpen: openRequest(line) }
                       : null
                   }
-                  onOpenRule={activity.onOpenRule}
+                  onOpenRule={
+                    activity.onOpenRule
+                      ? (ruleId, link) =>
+                          activity.onOpenRule?.(ruleId, {
+                            kind,
+                            anchor: { kind: "rule", entryId: entry.id },
+                            ...placeOfLink(link),
+                          })
+                      : undefined
+                  }
                   brief={short}
                 />
               );

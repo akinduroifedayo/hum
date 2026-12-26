@@ -747,6 +747,27 @@ export function createSyncService({
     );
   }
 
+  /**
+   * Whether an automation rule made this version of the record. A rule only
+   * fills what nobody has set, so a person's late change to the same field
+   * has nobody to clash with and stands (Automation rules 4 and 10).
+   */
+  async function setByRule(
+    tx: ActorTx,
+    table: string,
+    recordId: string,
+    version: number,
+  ): Promise<boolean> {
+    const { rows } = await tx.client.query<{ rule: string | null }>(
+      `SELECT caused_by_rule AS rule FROM audit_entry
+       WHERE table_name = $1 AND record_id = $2
+         AND (after_value ->> 'version')::int = $3
+       ORDER BY id DESC LIMIT 1`,
+      [table, recordId, version],
+    );
+    return !!rows[0]?.rule;
+  }
+
   async function update(
     tx: ActorTx,
     who: Identity,
@@ -770,7 +791,8 @@ export function createSyncService({
       if (
         gone
           ? !isDeepStrictEqual(row[field], value)
-          : changedSinceSeenAndDiffers(base, server, row[field], value)
+          : changedSinceSeenAndDiffers(base, server, row[field], value) &&
+            !(await setByRule(tx, entry.table, change.record_id, server))
       )
         clashes.push({ field, base, server });
       else if (!gone) write[field] = value;

@@ -25,6 +25,7 @@ import {
   misfits,
   movedTo,
   parseAutomationRulesError,
+  previewAsk,
   previewMissing,
   previewTexts,
   quietText,
@@ -33,7 +34,6 @@ import {
   ruleInput,
   ruleProblems,
   ruleSentence,
-  ruleTrigger,
   runText,
   shownRuns,
   stateText,
@@ -73,6 +73,7 @@ const choice = (at: string, name: string): RuleChoice => ({
   code: null,
   name,
   work_type: null,
+  parent_id: null,
 });
 const CHOICES: AutomationRuleChoices = {
   sub_type: [],
@@ -83,6 +84,8 @@ const CHOICES: AutomationRuleChoices = {
   shift: [],
   raised_by: [choice(GRACE, "Grace Sample")],
   person: [choice(GRACE, "Grace Sample")],
+  lead: [choice(GRACE, "Grace Sample")],
+  checklist_template: [],
 };
 const draft = (over: Partial<RuleDraft> = {}): RuleDraft => ({
   ...draftOfRule(rule()),
@@ -321,7 +324,7 @@ describe("building a rule", () => {
       a: "Choose a condition.",
       b: "Choose a crew.",
       c: "Type the words to look for, in 200 characters or fewer.",
-      actions: "Choose who to tell.",
+      notify: "Choose who to tell.",
     });
   });
   it("keeps a condition that no longer fits, and holds the save for it", () => {
@@ -331,7 +334,7 @@ describe("building a rule", () => {
       misfits(moved).map((c) => c.kind),
       ["work_type"],
     );
-    assert.equal(ruleTrigger(moved), null);
+    assert.equal(previewAsk(moved), null);
     assert.deepEqual(misfits(draft({ event: "" })), []);
   });
   it("offers only conditions that fit the event and aren't used", () => {
@@ -363,18 +366,20 @@ describe("the preview", () => {
     code: "WO-1067",
     title: "Conveyor stopped",
     at: "2026-12-21T15:00:00Z",
+    planning: [],
   };
   it("asks only for a whole event and conditions, saved or not", () => {
-    assert.deepEqual(ruleTrigger(draft({ name: "", notify: null })), {
+    assert.deepEqual(previewAsk(draft({ name: "", notify: null })), {
       event: "work_order_created",
       conditions: rule().conditions,
+      actions: [],
     });
     assert.equal(previewMissing(draft()), null);
     assert.equal(previewMissing(draft({ event: "" })), "Choose an event.");
     const conditions = [
       { key: "b", kind: "crew", value: "", name: "" } as const,
     ];
-    assert.equal(ruleTrigger(draft({ conditions })), null);
+    assert.equal(previewAsk(draft({ conditions })), null);
     assert.equal(previewMissing(draft({ conditions })), "Choose a crew.");
     assert.equal(
       previewMissing(draft({ event: "asset_created" })),
@@ -583,9 +588,9 @@ describe("the calls", () => {
   const root = "/api/sites/plant/automation-rules";
   it("follows the shared contract", async () => {
     const input = ruleInput(draft());
-    const { event, conditions } = input;
+    const { event, conditions, actions } = input;
     assert.ok((await api.list("plant")).ok);
-    await api.preview("plant", { event, conditions });
+    await api.preview("plant", { event, conditions, actions });
     await api.add("plant", RULE, input);
     await api.edit("plant", rule(), input);
     await api.pause("plant", rule());
@@ -597,7 +602,7 @@ describe("the calls", () => {
     assert.ok((await api.runs("plant", RULE, id(30))).ok);
     assert.deepEqual(sent, [
       ["GET", root, null],
-      ["POST", `${root}/preview`, { event, conditions }],
+      ["POST", `${root}/preview`, { event, conditions, actions }],
       ["POST", root, { ...input, id: RULE }],
       ["PUT", `${root}/${RULE}`, { ...input, version: 3 }],
       ["POST", `${root}/${RULE}/pause`, { version: 3 }],

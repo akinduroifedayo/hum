@@ -5,6 +5,7 @@ import {
   AI_MODE_LABELS,
   approvalRoles,
   auditDisplayWords,
+  checkList,
   checklistStepKindLabels,
   commandFields,
   confirmReasonLabels,
@@ -359,6 +360,26 @@ function actionText(action: RuleAction, names: ShowContext["names"]): string {
         ].join(", "),
       });
     }
+    case "fill_lead":
+      return t("server.automationRules.fillLead", {
+        name: String(recordName(action.value, names)),
+      });
+    case "fill_crew":
+      return t("server.automationRules.fillCrew", {
+        name: String(recordName(action.value, names)),
+      });
+    case "fill_sub_type":
+      return t("server.automationRules.fillSubType", {
+        name: String(recordName(action.value, names)),
+      });
+    case "apply_readiness":
+      return t("server.automationRules.chooseReadiness", {
+        checks: checkList(action.checks),
+      });
+    case "apply_checklist":
+      return t("server.automationRules.useChecklist", {
+        name: String(recordName(action.value, names)),
+      });
   }
 }
 

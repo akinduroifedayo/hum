@@ -652,6 +652,17 @@ export function shownDetail(
     : null;
 }
 
+/** The list's row, when it is newer than the order as it was opened. */
+export const newerInList = (
+  state: DetailState | undefined,
+  row: WorkOrder | undefined,
+): WorkOrder | null =>
+  state?.kind === "loaded" &&
+  row &&
+  row.version > state.detail.work_order.version
+    ? row
+    : null;
+
 export function withOrder(
   view: WorkOrdersView,
   order: WorkOrder,

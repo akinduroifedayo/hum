@@ -9,17 +9,27 @@ import {
   type AutomationRulesError,
   type AutomationRulesView,
   intervalDay,
+  isPlanningAction,
+  isWorkOrderEvent,
   isWorkType,
   MOST_RUNS_AN_HOUR,
   mayHere,
   NOTIFICATION_EVENTS,
+  type PlanningAction,
+  type PlanningOverlap,
+  planningOverlaps,
+  type ReadinessCheckName,
   type Role,
+  type RuleChoice,
   type RuleCondition,
   type RuleEventKind,
   type RuleMatch,
   type RulePreview,
   type RuleRefKind,
   readAutomationRuleInput,
+  readinessCheckLabels,
+  readinessChecks,
+  readRuleActions,
   readRuleTrigger,
   roleName,
   ruleEventConditions,
@@ -35,9 +45,22 @@ import {
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
 
-export type RuleTrigger = Pick<AutomationRuleInput, "event" | "conditions">;
+/** What a preview is of. `id` is the rule whose place in the list it takes; without one it is last. */
+export type RulePreviewAsk = Pick<
+  AutomationRuleInput,
+  "event" | "conditions" | "actions"
+> & { id?: string };
 type ConditionKind = RuleCondition["kind"];
-type ThingKind = Exclude<RuleRefKind, "person">;
+type ThingKind = Exclude<RuleRefKind, "person" | "lead" | "checklist_template">;
+
+/** The blanks one `Then` row fills, each with the kind of thing it takes. */
+export const fillRefs = {
+  fill_lead: "lead",
+  fill_crew: "crew",
+  fill_sub_type: "sub_type",
+} as const;
+export type FillKind = keyof typeof fillRefs;
+const FILL_KINDS = Object.keys(fillRefs) as FillKind[];
 
 /** Kept with its name, so something that leaves the lists still reads. */
 export interface Named {
@@ -57,7 +80,37 @@ export interface RuleDraft {
   conditions: readonly ConditionDraft[];
   /** Null while the rule tells nobody. */
   notify: { people: Named[]; roles: Role[]; crews: Named[] } | null;
+  /** Each is null while the rule doesn't do it; an empty id isn't chosen yet. */
+  fill: Record<FillKind, Named> | null;
+  readiness: ReadinessCheckName[] | null;
+  checklist: Named | null;
 }
+export type ActionRow = "fill" | "readiness" | "checklist" | "notify";
+const ACTION_ROWS: readonly ActionRow[] = [
+  "fill",
+  "readiness",
+  "checklist",
+  "notify",
+];
+
+const NOTHING: Named = { id: "", name: "" };
+export const emptyActions = {
+  notify: { people: [], roles: [], crews: [] },
+  fill: {
+    fill_lead: NOTHING,
+    fill_crew: NOTHING,
+    fill_sub_type: NOTHING,
+  },
+  readiness: [],
+  checklist: NOTHING,
+} satisfies Pick<RuleDraft, ActionRow>;
+
+export const actionLabels: Record<ActionRow, string> = {
+  fill: t("web.automationRules.fill"),
+  readiness: t("web.automationRules.readiness"),
+  checklist: t("web.automationRules.checklist"),
+  notify: t("web.automationRules.tell"),
+};
 
 export function rulesAccess(session: Session): {
   builds: boolean;
@@ -121,12 +174,33 @@ export const thingKind = (kind: ConditionKind | ""): ThingKind | null =>
   ruleRefKinds.find((ref): ref is ThingKind => ref === kind) ?? null;
 
 export function draftOfRule(rule: AutomationRule | null): RuleDraft {
-  if (!rule) return { name: "", event: "", conditions: [], notify: null };
+  if (!rule)
+    return {
+      name: "",
+      event: "",
+      conditions: [],
+      notify: null,
+      fill: null,
+      readiness: null,
+      checklist: null,
+    };
   const nameOf = (kind: RuleRefKind, id: string) =>
     rule.refs.find((ref) => ref.kind === kind && ref.id === id)?.name ??
     t("web.automationRules.unnamed");
   const named = (kind: RuleRefKind, ids: string[]) =>
     [...new Set(ids)].map((id) => ({ id, name: nameOf(kind, id) }));
+  const told = rule.actions.flatMap((a) => (a.kind === "notify" ? [a] : []));
+  const values = new Map(
+    rule.actions.flatMap((a) => ("value" in a ? [[a.kind, a.value]] : [])),
+  );
+  const filled = (kind: FillKind): Named => {
+    const id = values.get(kind);
+    return id ? { id, name: nameOf(fillRefs[kind], id) } : NOTHING;
+  };
+  const template = values.get("apply_checklist");
+  const checks = rule.actions.flatMap((a) =>
+    a.kind === "apply_readiness" ? a.checks : [],
+  );
   return {
     name: rule.name,
     event: rule.event,
@@ -139,17 +213,30 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
         name: thing ? nameOf(thing, String(value)) : "",
       };
     }),
-    notify: {
-      people: named(
-        "person",
-        rule.actions.flatMap((a) => a.people),
-      ),
-      roles: [...new Set(rule.actions.flatMap((a) => a.roles))],
-      crews: named(
-        "crew",
-        rule.actions.flatMap((a) => a.crews),
-      ),
-    },
+    notify: told.length
+      ? {
+          people: named(
+            "person",
+            told.flatMap((a) => a.people),
+          ),
+          roles: [...new Set(told.flatMap((a) => a.roles))],
+          crews: named(
+            "crew",
+            told.flatMap((a) => a.crews),
+          ),
+        }
+      : null,
+    fill: FILL_KINDS.some((kind) => values.has(kind))
+      ? {
+          fill_lead: filled("fill_lead"),
+          fill_crew: filled("fill_crew"),
+          fill_sub_type: filled("fill_sub_type"),
+        }
+      : null,
+    readiness: checks.length ? checks : null,
+    checklist: template
+      ? { id: template, name: nameOf("checklist_template", template) }
+      : null,
   };
 }
 
@@ -158,30 +245,56 @@ const rawCondition = ({ kind, value }: ConditionDraft) => ({
   value: kind === "priority" ? Number(value) : value,
 });
 
+/** What each action row would send, whether or not Hum would take it. */
+const rawActions: {
+  [K in ActionRow]: (row: NonNullable<RuleDraft[K]>) => unknown[];
+} = {
+  fill: (fill) => {
+    const chosen = FILL_KINDS.filter((kind) => fill[kind].id);
+    return (chosen.length ? chosen : FILL_KINDS.slice(0, 1)).map((kind) => ({
+      kind,
+      value: fill[kind].id,
+    }));
+  },
+  readiness: (checks) => [{ kind: "apply_readiness", checks }],
+  checklist: ({ id }) => [{ kind: "apply_checklist", value: id }],
+  notify: ({ people, roles, crews }) => [
+    {
+      kind: "notify",
+      people: people.map((p) => p.id),
+      roles,
+      crews: crews.map((c) => c.id),
+    },
+  ],
+};
+const rawRow = <K extends ActionRow>(draft: RuleDraft, row: K): unknown[] => {
+  const chosen = draft[row];
+  return chosen === null
+    ? []
+    : rawActions[row](chosen as NonNullable<RuleDraft[K]>);
+};
+
 /** What the draft would send, whether or not Hum would take it. */
-const rawRule = ({ name, event, conditions, notify }: RuleDraft) => ({
-  name,
-  event,
-  conditions: conditions.map(rawCondition),
-  actions: notify
-    ? [
-        {
-          kind: "notify",
-          people: notify.people.map((p) => p.id),
-          roles: notify.roles,
-          crews: notify.crews.map((c) => c.id),
-        },
-      ]
-    : [],
+const rawRule = (draft: RuleDraft) => ({
+  name: draft.name,
+  event: draft.event,
+  conditions: draft.conditions.map(rawCondition),
+  actions: ACTION_ROWS.flatMap((row) => rawRow(draft, row)),
 });
 
 export const isDirty = (draft: RuleDraft, saved: RuleDraft): boolean =>
   JSON.stringify(rawRule(draft)) !== JSON.stringify(rawRule(saved));
 
-/** What decides a match, or null while part of it is missing or doesn't fit. */
-export function ruleTrigger(draft: RuleDraft): RuleTrigger | null {
+/** What the preview would be of, or null while the event or a condition is missing or something doesn't fit. */
+export function previewAsk(draft: RuleDraft): RulePreviewAsk | null {
   const read = readRuleTrigger(rawRule(draft));
-  return "trigger" in read ? read.trigger : null;
+  if ("field" in read || actionMisfits(draft).length) return null;
+  const { trigger } = read;
+  // An action that isn't finished yet isn't in the preview.
+  const actions = ACTION_ROWS.flatMap(
+    (row) => readRuleActions(rawRow(draft, row), trigger.event) ?? [],
+  );
+  return { ...trigger, actions };
 }
 
 /** The rule to send, once `ruleProblems` and `misfits` find nothing. */
@@ -197,6 +310,34 @@ const fits = (event: RuleEventKind, kind: ConditionKind) =>
 /** The conditions the chosen event can't have. They stay until taken away. */
 export const misfits = ({ event, conditions }: RuleDraft): ConditionDraft[] =>
   conditions.filter(({ kind }) => event && kind && !fits(event, kind));
+
+const fitsAction = (event: RuleDraft["event"], row: ActionRow) =>
+  row === "notify" || !event || isWorkOrderEvent(event);
+
+/** The actions the chosen event can't have. They stay until taken away. */
+export const actionMisfits = (draft: RuleDraft): ActionRow[] =>
+  ACTION_ROWS.filter((row) => draft[row] && !fitsAction(draft.event, row));
+
+/** The actions a rule can still get. */
+export const actionsOffered = (draft: RuleDraft): ActionRow[] =>
+  ACTION_ROWS.filter((row) => !draft[row] && fitsAction(draft.event, row));
+
+/** What the foot says while something doesn't fit, or null. */
+export const misfitNote = (draft: RuleDraft): string | null =>
+  misfits(draft).length
+    ? t("web.automationRules.misfitFoot")
+    : actionMisfits(draft).length
+      ? t("web.automationRules.misfitAction")
+      : null;
+
+/** The sub-types a rule may fill in: of its work type, when it has one. */
+export function subTypesOffered(
+  { conditions }: RuleDraft,
+  choices: AutomationRuleChoices,
+): RuleChoice[] {
+  const type = conditions.find((c) => c.kind === "work_type")?.value;
+  return choices.sub_type.filter((s) => !type || s.work_type === type);
+}
 
 /** What a new condition can be, or `row` itself: it fits, and no other row has it. */
 export function conditionKinds(
@@ -221,10 +362,13 @@ function conditionProblem(row: ConditionDraft): string | null {
   return "trigger" in readRuleTrigger(alone) ? null : chooseLabels[row.kind];
 }
 
-/** What is wrong, under `name`, `event`, `actions` or a condition's own key. */
-export function ruleProblems(draft: RuleDraft): Record<string, string> {
+/** What is wrong, under `name`, `event`, `actions`, an action's row or a condition's own key. */
+export function ruleProblems(
+  draft: RuleDraft,
+  choices?: AutomationRuleChoices,
+): Record<string, string> {
   const problems: Record<string, string> = {};
-  const { name, event, conditions, notify } = draft;
+  const { name, event, conditions, notify, fill, readiness, checklist } = draft;
   if (!name.trim()) problems.name = t("web.automationRules.noName");
   else {
     const read = readAutomationRuleInput(rawRule(draft));
@@ -236,13 +380,28 @@ export function ruleProblems(draft: RuleDraft): Record<string, string> {
     const problem = conditionProblem(row);
     if (problem) problems[row.key] = problem;
   }
-  if (!notify) problems.actions = t("web.automationRules.noAction");
-  else if (
+  if (!ACTION_ROWS.some((row) => draft[row]))
+    problems.actions = t("web.automationRules.noAction");
+  if (
+    notify &&
     !notify.people.length &&
     !notify.roles.length &&
     !notify.crews.length
   )
-    problems.actions = t("web.automationRules.noRecipient");
+    problems.notify = t("web.automationRules.noRecipient");
+  if (fill && FILL_KINDS.every((kind) => !fill[kind].id))
+    problems.fill = t("web.automationRules.noFill");
+  const subType = fill?.fill_sub_type.id;
+  if (
+    subType &&
+    choices?.sub_type.some((s) => s.id === subType) &&
+    !subTypesOffered(draft, choices).some((s) => s.id === subType)
+  )
+    problems.fill_sub_type = t("web.automationRules.otherWorkType");
+  if (readiness?.length === 0)
+    problems.readiness = t("web.automationRules.noChecks");
+  if (checklist && !checklist.id)
+    problems.checklist = t("web.automationRules.noChecklist");
   return problems;
 }
 
@@ -253,7 +412,7 @@ export function previewMissing(draft: RuleDraft): string | null {
     const problem = conditionProblem(row);
     if (problem) return problem;
   }
-  return misfits(draft).length ? t("web.automationRules.misfitFoot") : null;
+  return misfitNote(draft);
 }
 
 const andList = (items: readonly string[]) =>
@@ -301,10 +460,56 @@ function detailPhrase({ kind, value, name }: ConditionDraft): string {
   }
 }
 
-/** The whole rule in one sentence, or null until it starts and tells someone. */
+const checkNames = (checks: readonly ReadinessCheckName[]) =>
+  readinessChecks
+    .filter((check) => checks.includes(check))
+    .map((check) => readinessCheckLabels[check]);
+
+const toldNames = (
+  { people, roles, crews }: NonNullable<RuleDraft["notify"]>,
+  role: (role: Role) => string,
+) => [
+  ...crews.map((c) => c.name),
+  ...roles.map(role),
+  ...people.map((p) => p.name),
+];
+
+/** What the rule does, one phrase for each action. */
+function doesPhrases({ fill, readiness, checklist, notify }: RuleDraft) {
+  const lead = fill?.fill_lead.name;
+  const subType = fill?.fill_sub_type.name;
+  const blanks = [
+    lead && t("web.automationRules.does.lead", { name: lead }),
+    fill?.fill_crew.name,
+    subType && t("web.automationRules.with.subType", { name: subType }),
+  ].filter((blank) => !!blank) as string[];
+  return [
+    blanks.length &&
+      t("web.automationRules.does.fill", { names: andList(blanks) }),
+    readiness &&
+      t("web.automationRules.does.readiness", {
+        count: readiness.length,
+        checks: andList(checkNames(readiness)),
+      }),
+    checklist &&
+      t("web.automationRules.does.checklist", { name: checklist.name }),
+    notify &&
+      t("web.automationRules.does.tell", {
+        who: andList(
+          toldNames(notify, (role) =>
+            t("web.automationRules.every", { role: roleName(role) }),
+          ),
+        ),
+      }),
+  ].filter((phrase) => !!phrase) as string[];
+}
+
+/** The whole rule in one sentence, or null until it starts and does something. */
 export function ruleSentence(draft: RuleDraft): string | null {
-  const { event, notify } = draft;
-  if (!event || !notify || ruleProblems(draft).actions) return null;
+  const { event } = draft;
+  const problems = ruleProblems(draft);
+  if (!event || ["actions", ...ACTION_ROWS].some((row) => problems[row]))
+    return null;
   const rows = draft.conditions.filter((row) => !conditionProblem(row));
   const named = (...kinds: ConditionKind[]) =>
     rows.filter(({ kind }) => kind && kinds.includes(kind));
@@ -326,20 +531,14 @@ export function ruleSentence(draft: RuleDraft): string | null {
   ]
     .filter(Boolean)
     .join(" ");
-  const who = andList([
-    ...notify.crews.map((c) => c.name),
-    ...notify.roles.map((role) =>
-      t("web.automationRules.every", { role: roleName(role) }),
-    ),
-    ...notify.people.map((p) => p.name),
-  ]);
+  const does = andList(doesPhrases(draft));
   return raisers.length
-    ? t("web.automationRules.sentenceRaisedBy", {
+    ? t("web.automationRules.sentenceDoesRaisedBy", {
         start,
         name: andList(raisers.map((p) => p.name)),
-        who,
+        does,
       })
-    : t("web.automationRules.sentence", { start, who });
+    : t("web.automationRules.sentenceDoes", { start, does });
 }
 
 export function goneText(kind: RuleRefKind, name: string): string {
@@ -356,6 +555,10 @@ export function goneText(kind: RuleRefKind, name: string): string {
       return t("web.automationRules.gone.assetType", { name });
     case "location":
       return t("web.automationRules.gone.location", { name });
+    case "lead":
+      return t("web.automationRules.gone.lead", { name });
+    case "checklist_template":
+      return t("web.automationRules.gone.checklist", { name });
     default:
       return t("web.automationRules.gone.person", { name });
   }
@@ -568,22 +771,40 @@ export function previewTexts(
   };
 }
 
+/** What one planning action filled, in the draft's own names. */
+function filledText(
+  action: PlanningAction,
+  { fill, checklist }: RuleDraft,
+): string {
+  switch (action.kind) {
+    case "apply_readiness":
+      return checkNames(action.checks).join(", ");
+    case "apply_checklist":
+      return checklist?.id === action.value ? checklist.name : "";
+    default: {
+      const named = fill?.[action.kind];
+      return named?.id === action.value ? named.name : "";
+    }
+  }
+}
+
 export function exampleText(
-  { code, title, at }: RuleMatch,
-  { notify }: RuleDraft,
+  { code, title, at, planning }: RuleMatch,
+  draft: RuleDraft,
   timeZone: string,
 ): string {
-  const told = notify
-    ? [
-        ...notify.crews.map((c) => c.name),
-        ...notify.roles.map(roleName),
-        ...notify.people.map((p) => p.name),
-      ].join(", ")
-    : "";
+  const plans = draft.fill || draft.readiness || draft.checklist;
+  const filled = planning.map((a) => filledText(a, draft)).filter(Boolean);
+  const told = draft.notify ? toldNames(draft.notify, roleName).join(", ") : "";
   return [
     code ?? title ?? t("web.automationRules.unnamed"),
     siteDayTime(at, timeZone),
-    told,
+    ...(plans && !planning.length
+      ? [t("web.automationRules.preview.nothingToFill")]
+      : filled),
+    told && plans
+      ? t("web.automationRules.preview.tells", { who: told })
+      : told,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -605,6 +826,72 @@ export function shownRuns(
   if (!all && runs.length > EXAMPLES)
     return { runs: runs.slice(0, EXAMPLES), more: "rest" };
   return { runs, more: next ? "page" : null };
+}
+
+/** A higher rule that fills the same gap, and the words that say so. */
+export interface OverlapNote {
+  key: string;
+  above: string;
+  text: string;
+}
+
+const overlapText = (
+  target: PlanningOverlap["target"],
+  number: number,
+): string => {
+  switch (target) {
+    case "lead_id":
+      return t("web.automationRules.overlap.lead", { number });
+    case "crew_id":
+      return t("web.automationRules.overlap.crew", { number });
+    case "sub_type_id":
+      return t("web.automationRules.overlap.subType", { number });
+    case "checklist":
+      return t("web.automationRules.overlap.checklist", { number });
+    default:
+      return t("web.automationRules.overlap.readiness", { number });
+  }
+};
+
+/**
+ * What to warn about on each rule, by its id: the rules that are on above it
+ * and may fill the same gap on the same work. `draft` stands for a rule as it
+ * would be saved, on or not, in the place it would have.
+ */
+export function overlapNotes(
+  rules: readonly AutomationRule[],
+  choices: AutomationRuleChoices,
+  draft?: { id: string; rule: RulePreviewAsk; index: number },
+): Map<string, OverlapNote[]> {
+  const others = rules.filter((rule) => rule.id !== draft?.id);
+  const listed = others.map(
+    ({ id, name, event, conditions, actions, state }) => ({
+      id,
+      name,
+      event,
+      conditions,
+      actions: state.kind === "on" ? actions.filter(isPlanningAction) : [],
+    }),
+  );
+  if (draft)
+    listed.splice(draft.index, 0, {
+      ...draft.rule,
+      id: draft.id,
+      name: "",
+      actions: draft.rule.actions.filter(isPlanningAction),
+    });
+  const numbers = new Map(listed.map((rule, index) => [rule.id, index + 1]));
+  const parents = new Map(choices.location.map((l) => [l.id, l.parent_id]));
+  const notes = new Map<string, OverlapNote[]>();
+  for (const { target, first, second } of planningOverlaps(listed, parents)) {
+    const text = overlapText(target, numbers.get(first.id) ?? 0);
+    const mine = notes.get(second.id) ?? [];
+    // Several checks that both choose make one line.
+    if (!mine.some((note) => note.text === text))
+      mine.push({ key: `${first.id} ${text}`, above: first.id, text });
+    notes.set(second.id, mine);
+  }
+  return notes;
 }
 
 /** A change answers without the choices, so the ones last read stay. */

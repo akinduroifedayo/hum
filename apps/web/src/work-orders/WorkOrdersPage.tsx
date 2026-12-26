@@ -206,6 +206,7 @@ import {
   mayReopen,
   moveOpensPlan,
   moveOptions,
+  newerInList,
   noReadOf,
   type OrderDisplay,
   planBlock,
@@ -766,6 +767,17 @@ export function WorkOrdersPage({
     if (now && lateSettled(lateSeen.current, now)) readAgain(now.id);
     lateSeen.current = now;
   }, [orderId, lateOpen]);
+
+  // The list can hold a newer version than the open order: a rule fills gaps
+  // just after an order is raised (#1501). Asked once for each version.
+  const newer = newerInList(state, row);
+  const readNewer = useEffectEvent((id: string) => {
+    record?.retry();
+    void readOrder(id);
+  });
+  useEffect(() => {
+    if (newer && online) readNewer(newer.id);
+  }, [newer?.id, newer?.version, online]);
 
   // Where the list and the queue are scrolled (#768), followed as it changes.
   const scrolled = useRef({

@@ -16012,16 +16012,16 @@
                "title": {
                 "type": "string"
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "sub_type_id": {
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "estimated_hours": {
@@ -16129,8 +16129,8 @@
                "asset_code",
                "location_id",
                "title",
-               "lead_days",
                "sub_type_id",
+               "lead_days",
                "estimated_hours",
                "meter_id",
                "urgency",
@@ -16761,16 +16761,16 @@
               "title": {
                "type": "string"
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "sub_type_id": {
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "estimated_hours": {
@@ -16876,8 +16876,8 @@
               "asset_code",
               "location_id",
               "title",
-              "lead_days",
               "sub_type_id",
+              "lead_days",
               "estimated_hours",
               "meter_id",
               "urgency",
@@ -19488,16 +19488,16 @@
                "title": {
                 "type": "string"
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "sub_type_id": {
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "estimated_hours": {
@@ -19607,8 +19607,8 @@
                "asset_code",
                "location_id",
                "title",
-               "lead_days",
                "sub_type_id",
+               "lead_days",
                "estimated_hours",
                "meter_id",
                "urgency",
@@ -20239,16 +20239,16 @@
               "title": {
                "type": "string"
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "sub_type_id": {
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "estimated_hours": {
@@ -20354,8 +20354,8 @@
               "asset_code",
               "location_id",
               "title",
-              "lead_days",
               "sub_type_id",
+              "lead_days",
               "estimated_hours",
               "meter_id",
               "urgency",
@@ -46557,7 +46557,7 @@
      "actions": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/NotifyAction"
+       "$ref": "#/components/schemas/RuleAction"
       }
      }
     },
@@ -46603,6 +46603,12 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "lead": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "person": {
       "type": "array",
       "items": {
@@ -46621,6 +46627,12 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "checklist_template": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "sub_type": {
       "type": "array",
       "items": {
@@ -46633,9 +46645,11 @@
      "asset",
      "location",
      "crew",
+     "lead",
      "person",
      "asset_type",
      "raised_by",
+     "checklist_template",
      "sub_type"
     ]
    },
@@ -58562,14 +58576,14 @@
        {
         "type": "object",
         "properties": {
-         "day": {
-          "type": "string"
-         },
          "crew_id": {
           "type": [
            "null",
            "string"
           ]
+         },
+         "day": {
+          "type": "string"
          },
          "shift_id": {
           "type": "string"
@@ -58591,8 +58605,8 @@
          }
         },
         "required": [
-         "day",
          "crew_id",
+         "day",
          "shift_id",
          "kind",
          "shift_name",
@@ -62556,6 +62570,78 @@
      "required"
     ]
    },
+   "RuleAction": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "fill_crew",
+         "fill_lead",
+         "fill_sub_type"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "apply_readiness"
+        ]
+       },
+       "checks": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "enum": [
+          "machine_available",
+          "parts_kitted",
+          "permit_or_lockout",
+          "tools_or_contractor_booked"
+         ]
+        }
+       }
+      },
+      "required": [
+       "kind",
+       "checks"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "apply_checklist"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "$ref": "#/components/schemas/NotifyAction"
+     }
+    ]
+   },
    "RuleChoice": {
     "type": "object",
     "properties": {
@@ -62586,13 +62672,21 @@
        "safety",
        null
       ]
+     },
+     "parent_id": {
+      "description": "The location a location is in; null at the top, and for anything else.",
+      "type": [
+       "null",
+       "string"
+      ]
      }
     },
     "required": [
      "id",
      "code",
      "name",
-     "work_type"
+     "work_type",
+     "parent_id"
     ]
    },
    "RuleCondition": {
@@ -62749,7 +62843,9 @@
       "enum": [
        "asset",
        "asset_type",
+       "checklist_template",
        "crew",
+       "lead",
        "location",
        "person",
        "raised_by",

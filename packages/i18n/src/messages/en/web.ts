@@ -4623,6 +4623,7 @@ export const web = {
   "web.week-copy.weekCopy.changesDuring":
     "Changes during baseline {number} · {countText}",
   "web.week-copy.weekCopy.backlog": "Backlog",
+  "web.week-copy.weekCopy.byRule": "Automation rule · {name} · {at}",
   "web.week-copy.weekCopy.reasonLine": "Reason: {reason}",
   "web.week-copy.weekCopy.noChanges": "No changes since the lock.",
   "web.week-copy.weekCopy.changesFailed": "Couldn’t load schedule changes.",
@@ -10368,15 +10369,16 @@ export const web = {
     other: "{count} people. The first to decide settles it.",
   },
   "web.automationRules.title": "Automation rules",
-  "web.automationRules.intro":
-    "Hum follows these by itself at {site}. They tell people when something happens.",
+  "web.automationRules.introGaps":
+    "Hum follows these by itself at {site}. They fill gaps and tell people. They never overwrite what a person set.",
   "web.automationRules.list": "Rules, run from the top",
-  "web.automationRules.listHelp": "Every rule that matches runs.",
+  "web.automationRules.listOrder":
+    "Every rule that matches runs. If two fill the same field, the higher one does.",
   "web.automationRules.add": "Add rule",
   "web.automationRules.addFirst": "Add the first rule",
   "web.automationRules.none": "No automation rules yet",
-  "web.automationRules.noneHelp":
-    "A rule does a small job by itself. For example, tell Crew B about every breakdown on Line 3.",
+  "web.automationRules.noneExample":
+    "A rule does a small job by itself. For example, give every breakdown on Line 3 to Crew B.",
   "web.automationRules.loading": "Loading automation rules",
   "web.automationRules.loadFailed": "Couldn’t load the automation rules",
   "web.automationRules.loadOffline":
@@ -10462,12 +10464,38 @@ export const web = {
   "web.automationRules.misfit":
     "This doesn’t fit the event. Remove it, or choose another event.",
   "web.automationRules.misfitFoot": "A condition doesn’t fit the event.",
+  "web.automationRules.misfitAction": "An action doesn’t fit the event.",
   "web.automationRules.then": "Then",
   "web.automationRules.addAction": "Add action",
   "web.automationRules.tell": "Tell people",
   "web.automationRules.tellHelp":
     "They are told as they have chosen in Notifications.",
-  "web.automationRules.removeTell": "Remove action: Tell people",
+  "web.automationRules.removeAction": "Remove action: {action}",
+  "web.automationRules.fill": "Fill in the lead, crew or sub-type",
+  "web.automationRules.fillHelp":
+    "Only when it is blank, on work that is To plan or Planned. Never on on-the-spot work.",
+  "web.automationRules.fill.lead": "Lead",
+  "web.automationRules.fill.crew": "Crew",
+  "web.automationRules.fill.subType": "Sub-type",
+  "web.automationRules.fill.none": "Leave as it is",
+  "web.automationRules.readiness": "Choose readiness checks",
+  "web.automationRules.readinessHelp": "It never marks one as met.",
+  "web.automationRules.checks": "Readiness checks",
+  "web.automationRules.checklist": "Use a checklist",
+  "web.automationRules.checklistHelp":
+    "Only while no result has been recorded.",
+  "web.automationRules.checklist.template": "Checklist",
+  "web.automationRules.checklist.hint": "Choose a checklist",
+  "web.automationRules.overlap.lead":
+    "Fills Lead on the same work as rule {number}. Rule {number} is higher, so its lead is used.",
+  "web.automationRules.overlap.crew":
+    "Fills Crew on the same work as rule {number}. Rule {number} is higher, so its crew is used.",
+  "web.automationRules.overlap.subType":
+    "Fills Sub-type on the same work as rule {number}. Rule {number} is higher, so its sub-type is used.",
+  "web.automationRules.overlap.readiness":
+    "Chooses the same readiness check as rule {number} on the same work. Rule {number} is higher, so it does it.",
+  "web.automationRules.overlap.checklist":
+    "Uses a checklist on the same work as rule {number}. Rule {number} is higher, so its checklist is used.",
   "web.automationRules.roles": "Roles",
   "web.automationRules.crews": "Crews",
   "web.automationRules.people": "People",
@@ -10524,9 +10552,17 @@ export const web = {
   "web.automationRules.with.shift": "shift {name}",
   "web.automationRules.with.titleWords": "“{words}” in the title",
   "web.automationRules.every": "every {role}",
-  "web.automationRules.sentence": "When {start}, tell {who}.",
-  "web.automationRules.sentenceRaisedBy":
-    "When {start}, raised by {name}, tell {who}.",
+  "web.automationRules.does.lead": "{name} as lead",
+  "web.automationRules.does.fill": "fill in {names}",
+  "web.automationRules.does.readiness": {
+    one: "choose the readiness check {checks}",
+    other: "choose the readiness checks {checks}",
+  },
+  "web.automationRules.does.checklist": "use the checklist {name}",
+  "web.automationRules.does.tell": "tell {who}",
+  "web.automationRules.sentenceDoes": "When {start}, {does}.",
+  "web.automationRules.sentenceDoesRaisedBy":
+    "When {start}, raised by {name}, {does}.",
   "web.automationRules.unnamed": "something without a name",
   "web.automationRules.gone.crew": "{name} was archived. Choose another crew.",
   "web.automationRules.gone.shift":
@@ -10541,12 +10577,21 @@ export const web = {
     "{name} was removed. Choose another location.",
   "web.automationRules.gone.person":
     "{name} has no access here any more. Choose someone else.",
+  "web.automationRules.gone.lead":
+    "{name} can’t lead work here any more. Choose another lead.",
+  "web.automationRules.gone.checklist":
+    "{name} was removed. Choose another checklist.",
   "web.automationRules.noName": "Give the rule a name.",
   "web.automationRules.badName": "Use 100 characters or fewer.",
   "web.automationRules.noEvent": "Choose an event.",
   "web.automationRules.noKind": "Choose a condition.",
   "web.automationRules.noAction": "Add at least one action.",
   "web.automationRules.noRecipient": "Choose who to tell.",
+  "web.automationRules.noFill": "Choose a lead, a crew or a sub-type.",
+  "web.automationRules.otherWorkType":
+    "This isn’t a sub-type of the rule’s work type. Choose another.",
+  "web.automationRules.noChecks": "Choose at least one check.",
+  "web.automationRules.noChecklist": "Choose a checklist.",
   "web.automationRules.notHere":
     "Something chosen here can’t be used any more. Choose again.",
   "web.automationRules.preview": "The last 30 days",
@@ -10569,10 +10614,12 @@ export const web = {
     other:
       "{count} more events can’t be judged. Hum didn’t record enough about them.",
   },
-  "web.automationRules.preview.judged":
-    "Judged on the records as they were then. Nobody was told.",
   "web.automationRules.preview.showAll": "Show all {count}",
   "web.automationRules.preview.showFewer": "Show fewer",
+  "web.automationRules.preview.judgedOnly":
+    "Judged on the records as they were then. Nobody was told, and nothing was changed.",
+  "web.automationRules.preview.nothingToFill": "Nothing to fill in",
+  "web.automationRules.preview.tells": "tells {who}",
   "web.automationRules.preview.failed": "Couldn’t work this out",
   "web.automationRules.preview.offline":
     "Connect to Hum to see how often it would have matched.",

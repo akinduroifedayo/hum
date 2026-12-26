@@ -9,12 +9,15 @@ import type { RequestSource } from "./request-ways-in-model.ts";
 // A stamp holds ids only: a replayed open has nothing saved to show, so it
 // shows its loading state until its fresh read is in.
 
-/** The link that was opened: by event and carried run, never row or label. */
-export type ActivityAnchor =
+/** The request link that was opened: by event and carried run, never row or label. */
+export type RequestAnchor =
   | { kind: "carried"; requestId: string; commentIds: readonly string[] }
   | { kind: "entry"; requestId: string; entryId: string };
 
-/** Where in a record's Activity a request was opened. */
+/** What was opened: a request link, or the rule's name in an entry's title (#1501). */
+export type ActivityAnchor = RequestAnchor | { kind: "rule"; entryId: string };
+
+/** Where in a record's Activity a request, or the rules, were opened. */
 export interface ActivityPlace {
   /** The selected Kind; null is All. */
   kind: string | null;
@@ -28,12 +31,18 @@ export interface ActivityPlace {
 /** A pending return to a source record's Activity. */
 export interface ActivityReturn extends ActivityPlace {
   id: number;
-  table: RequestSource["table"];
+  table: SourceRef["table"];
   recordId: string;
 }
 
-/** A source record by id: a stamp never keeps its name. */
-export type SourceRef = Pick<RequestSource, "table" | "recordId">;
+/**
+ * A source record by id: a stamp never keeps its name. A place's Activity
+ * links to the rules only, never to a request.
+ */
+export interface SourceRef {
+  table: RequestSource["table"] | "location";
+  recordId: string;
+}
 
 export type HumEntry =
   | { at: "source"; source: SourceRef; place: ActivityPlace }
@@ -68,13 +77,17 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 function sourceOf(v: unknown): SourceRef | null {
   if (!isObject(v)) return null;
   const { table, recordId } = v;
-  if (table !== "work_order" && table !== "asset") return null;
+  if (table !== "work_order" && table !== "asset" && table !== "location")
+    return null;
   if (!isText(recordId)) return null;
   return { table, recordId };
 }
 
 function anchorOf(v: unknown): ActivityAnchor | null {
-  if (!isObject(v) || !isText(v.requestId)) return null;
+  if (!isObject(v)) return null;
+  if (v.kind === "rule" && isText(v.entryId))
+    return { kind: "rule", entryId: v.entryId };
+  if (!isText(v.requestId)) return null;
   if (
     v.kind === "carried" &&
     Array.isArray(v.commentIds) &&
@@ -131,6 +144,18 @@ export function readStamp(
   return null;
 }
 
+/** The stamp on the entry a record's Activity was opened from. */
+export function sourceStamp(
+  idx: number,
+  token: string,
+  siteId: string,
+  { table, recordId }: SourceRef,
+  place: ActivityPlace,
+): Stamp {
+  const source = { table, recordId };
+  return { token, siteId, idx, entry: { at: "source", source, place } };
+}
+
 /**
  * The two stamps an open from Activity writes: the source in place, then the
  * request. The source goes in by id; its name stays on the page.
@@ -146,7 +171,7 @@ export function openStamps(
   const idx = here ?? 0;
   const source = { table, recordId };
   return {
-    source: { token, siteId, idx, entry: { at: "source", source, place } },
+    source: sourceStamp(idx, token, siteId, source, place),
     request: {
       token,
       siteId,
@@ -173,7 +198,7 @@ export function linksTo(line: AnchorLine): boolean {
   );
 }
 
-export function anchorFor(line: AnchorLine): ActivityAnchor | null {
+export function anchorFor(line: AnchorLine): RequestAnchor | null {
   if (line.kind === "carried")
     return {
       kind: "carried",
@@ -196,7 +221,7 @@ export function anchorFor(line: AnchorLine): ActivityAnchor | null {
  */
 export function findAnchor(
   lines: readonly AnchorLine[],
-  anchor: ActivityAnchor,
+  anchor: RequestAnchor,
 ): number {
   const linked = lines.filter(linksTo);
   return linked.findIndex((line) =>
@@ -207,6 +232,15 @@ export function findAnchor(
       : line.kind === "entry" && line.entry.id === anchor.entryId,
   );
 }
+
+/** Whether the line that was opened from is in the list. */
+export const hasAnchor = (
+  lines: readonly AnchorLine[],
+  anchor: ActivityAnchor,
+): boolean =>
+  anchor.kind === "rule"
+    ? lines.some((l) => l.kind === "entry" && l.entry.id === anchor.entryId)
+    : findAnchor(lines, anchor) >= 0;
 
 /**
  * The next step of a return once Activity shows: put the link back, wait for
@@ -473,7 +507,7 @@ export function restoreWorkOrderScroll(
   }
 }
 
-/** What an entry shows, as Shell names what is on screen: `work_order:<id>`, `asset:<id>`, `request:<id>`. */
+/** What an entry shows, as Shell names what is on screen: `work_order:<id>`, `asset:<id>`, `request:<id>`, `automation_rule:<id>`. */
 export const entryShows = (stamp: Stamp): string =>
   stamp.entry.at === "screen"
     ? stamp.entry.shows
@@ -484,12 +518,18 @@ export const entryShows = (stamp: Stamp): string =>
 /** A screen as Shell names it: a record by id (empty for none), or a page. */
 export type Screen =
   | {
-      kind: "work_order" | "asset" | "location" | "request";
+      kind: (typeof RECORDS)[number];
       id: string;
     }
   | { kind: "page"; page: string };
 
-const RECORDS = ["work_order", "asset", "location", "request"] as const;
+const RECORDS = [
+  "work_order",
+  "asset",
+  "location",
+  "request",
+  "automation_rule",
+] as const;
 
 /** Reads Shell's name for a screen back; anything else is not one. */
 export function screenOf(shows: string): Screen | null {
