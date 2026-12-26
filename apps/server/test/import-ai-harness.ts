@@ -175,6 +175,7 @@ export async function startImportAi() {
     h,
     sam,
     ai,
+    gateway,
     imports: createImportsService({ pool: h.appPool }),
     /** Every request body the provider got since the last `newSite`. */
     requests,
