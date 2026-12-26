@@ -265,6 +265,35 @@ test("a PM enabled then disabled stays edited", async () => {
   await compare(model, change);
 });
 
+test("removing a part requires known movement history", async () => {
+  const model = new ImportModel();
+  const change = load(model, [
+    row("seal", "Seal", { kind: "part", quantity: 1, cost: 2 }),
+  ]);
+  const live = { epoch, records: snapshot(model) };
+  const created = async () => createdPlan(change.created);
+  assert.deepEqual(await planRefreshUndo(change, live, created), {
+    state: "unavailable",
+  });
+
+  const empty = await planRefreshUndo(
+    change,
+    { ...live, movements: [] },
+    created,
+  );
+  assert.equal(empty.state, "ready");
+  assert.deepEqual(empty.remove, ["1"]);
+
+  const movements = [{ id: "receipt", part: "1" }];
+  const attached = await planRefreshUndo(
+    change,
+    { ...live, movements },
+    created,
+  );
+  assert.equal(attached.state, "blocked");
+  assert.deepEqual(attached.movements, movements);
+});
+
 test("stock movements block removal but leave refreshed stock and cost alone", async () => {
   const model = new ImportModel();
   const part = { kind: "part", quantity: 1, cost: 2 } as const;

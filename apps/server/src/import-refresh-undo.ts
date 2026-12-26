@@ -52,6 +52,7 @@ interface Snapshot {
   epoch: string;
   /** Own edits since the last import, and current links only (never move history). */
   records: readonly LiveRecord[];
+  /** Required when removing parts. An empty list confirms no movements. */
   movements?: readonly { id: string; part: string }[];
 }
 
@@ -135,6 +136,11 @@ export async function planRefreshUndo(
   }
 
   const remove = created.remove.filter((id) => gone.has(id) && !keep.has(id));
+  if (
+    live.movements === undefined &&
+    remove.some((id) => records.get(id)?.kind === "part")
+  )
+    return { state: "unavailable" } as const;
   const removed = new Set(remove);
   const movements = (live.movements ?? []).filter((m) => removed.has(m.part));
   const linked: string[] = [];
