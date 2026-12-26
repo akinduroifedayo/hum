@@ -8,6 +8,7 @@ import {
 import { currentLocale } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
 import {
+  checkWorkOrderStart,
   defaultHoldReasons,
   type HoldCommand,
   type HoldReason,
@@ -355,6 +356,13 @@ export async function applyHoldCommand(
         : "work_order_hold_changed",
     };
 
+  const checkResume = () =>
+    checkWorkOrderStart({
+      from: order.status,
+      to: open.from_status,
+      hasStarted: open.from_status === "in_progress",
+      readiness: [],
+    });
   if (command.kind === "undo_hold") {
     if (open.created_by !== personId)
       return { error: "work_order_hold_not_yours" };
@@ -371,13 +379,15 @@ export async function applyHoldCommand(
     );
     if ((changed.rowCount ?? 0) > 0)
       return { error: "work_order_changed_since_hold" };
+    const start = checkResume();
+    if ("error" in start) return { error: start.error };
     const rule = holdRule(open.from_status);
     await actAs(tx, held, rule?.action ?? "startAndCompleteWork", {
       siteId: order.site_id,
       madeAt,
     });
     await updateRecord(tx, "work_order_hold", open.id, { end_kind: "undone" });
-    await updateRecord(tx, "work_order", id, { status: open.from_status });
+    await updateRecord(tx, "work_order", id, { status: start.status });
     return { done: true };
   }
 
@@ -385,13 +395,15 @@ export async function applyHoldCommand(
   if (!rule || !mayDo(held, rule.action)) return { error: "role_refused" };
   if (rule.assigned && !(await logsTime(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
+  const start = checkResume();
+  if ("error" in start) return { error: start.error };
   await actAs(tx, held, rule.action, { siteId: order.site_id, madeAt });
   const endedAt = notAfterNow(madeAt, now()).toISOString();
   await updateRecord(tx, "work_order_hold", open.id, {
     end_kind: "resumed",
     ended_at: endedAt,
   });
-  await updateRecord(tx, "work_order", id, { status: open.from_status });
+  await updateRecord(tx, "work_order", id, { status: start.status });
   return { done: true };
 }
 

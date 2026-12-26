@@ -14,6 +14,7 @@ import {
   acceptEffect,
   CHECKLIST_TABLES,
   type ConflictCommand,
+  checkWorkOrderStart,
   commentProblem,
   correctionFor,
   type FlagCommand,
@@ -873,12 +874,19 @@ export function createSyncService({
     );
     const given = await workOrderGiven(tx, change);
     if (!given) return refuse(change, "invalid", "urgency_invalid");
+    const startDecision = checkWorkOrderStart({
+      from: null,
+      to: "in_progress",
+      hasStarted: false,
+      readiness: [],
+    });
+    if ("error" in startDecision) return commandRefusal(change, startDecision);
     const order = await createRecord(tx, "work_order", {
       ...fields,
       ...given,
       id,
       site_id: site,
-      status: "in_progress",
+      status: startDecision.status,
       unplanned: true,
       lead_id: who.person_id,
     });
