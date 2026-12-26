@@ -354,6 +354,72 @@ describe("undoing an import (#1478)", () => {
     assert.equal((await see(file("location", HALLS, null))).status, 200);
     assert.equal((await see(file("asset", PUMPS, null))).status, 409);
   });
+  /** The kinds the list says are here, checked against what a file with no identifying column gets. */
+  async function kindsHere(): Promise<Kind[]> {
+    const { status, body } = await call(ada, "GET", imports());
+    assert.equal(status, 200);
+    const said = new Set(
+      parseImportBatches(body).flatMap((b) => b.kinds_in_hum ?? ["missing"]),
+    );
+    for (const [kind, csv] of [
+      ["location", HALLS],
+      ["asset", PUMPS],
+    ] as const)
+      assert.equal(
+        (await see(file(kind, csv, null))).status === 409,
+        said.has(kind),
+        `${kind}: the list and the refusal agree`,
+      );
+    return [...said].sort() as Kind[];
+  }
+
+  it("the list says which kinds an import left in Hum, before a file is refused for it", async () => {
+    assert.deepEqual(await kindsHere(), [], "never imported");
+    const halls = await run("location", HALLS);
+    assert.deepEqual(await kindsHere(), ["location"], "the other kind is free");
+    const here = site;
+    site = (await h.createSite(`Plant ${randomUUID().slice(0, 8)}`, [])).id;
+    assert.deepEqual(await kindsHere(), [], "another site's import");
+    site = here;
+    const pumps = await run("asset", PUMPS);
+    assert.deepEqual(await kindsHere(), ["asset", "location"]);
+    await undo(pumps);
+    assert.deepEqual(await kindsHere(), ["location"], "undone, nothing kept");
+    const again = await run("asset", PUMPS);
+    await retire(idOf(again, "A2"));
+    await undo(again);
+    assert.deepEqual(
+      await kindsHere(),
+      ["asset", "location"],
+      "undone, with a Retired asset kept",
+    );
+    assert.equal((await rowOf("import_batch", halls.id)).undone_at, null);
+  });
+  it("the list judges each kind of a mixed import by itself", async () => {
+    const first = await load(mixedFiles());
+    assert.deepEqual(await kindsHere(), ["asset", "location"]);
+    await undo(first);
+    assert.deepEqual(await kindsHere(), []);
+    await make("location", { name: "Yard" });
+    const kept = await load({
+      files: [
+        sourceFile(file("asset", "ID,Name,Location\nA1,Fan,Yard")),
+        sourceFile(file("location", HALLS)),
+      ],
+    });
+    await retire(idOf(kept, "A1"));
+    await undo(kept);
+    assert.deepEqual(await kindsHere(), ["asset"], "only the asset was kept");
+  });
+  it("a kind whose records all had errors is not in Hum", async () => {
+    await load({
+      files: [
+        sourceFile(file("asset", "ID,Name,Location\nA1,Fan,Nowhere")),
+        sourceFile(file("location", HALLS)),
+      ],
+    });
+    assert.deepEqual(await kindsHere(), ["location"]);
+  });
   it("mixed sources require identifiers within a kind and ignore sources that made nothing", async () => {
     const a = sourceFile(file("location", HALLS));
     const b = sourceFile(

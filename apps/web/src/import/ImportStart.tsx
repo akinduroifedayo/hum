@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import { type ImportBatch, importTotal } from "@hum/session";
 import { type RefObject, useRef, useState } from "react";
 import { importCopy as words } from "../import-copy.ts";
+import type { OpenFiles } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -15,7 +16,7 @@ export type Past =
 /** Where an import starts: the file, what is sent to anyone, and the imports before it. */
 export function ImportStart({
   siteName,
-  problem,
+  problems,
   reading,
   past,
   online,
@@ -26,7 +27,8 @@ export function ImportStart({
   onRetry,
 }: {
   siteName: string;
-  problem: { file: string; text: string } | null;
+  /** What each file Hum couldn't take said, in the order they were chosen. */
+  problems: OpenFiles["issues"];
   reading: string | null;
   past: Past;
   online: boolean;
@@ -51,13 +53,15 @@ export function ImportStart({
       <div className="settings-page is-wide import-start">
         <div className="import-start-file">
           {online ? null : <OfflineNote body={t("web.import.filesOffline")} />}
-          {problem ? (
+          {problems.map(({ file, text }, index) => (
+            // Two files can have one name, so the place in the list tells them apart.
             <ImportNote
-              title={t("web.import.refusedFile", { file: problem.file })}
+              key={index}
+              title={t("web.import.refusedFile", { file })}
             >
-              {problem.text}
+              {text}
             </ImportNote>
-          ) : null}
+          ))}
           <section
             className={`import-drop${over ? " is-over" : ""}`}
             aria-label={t("web.import.dropFiles")}

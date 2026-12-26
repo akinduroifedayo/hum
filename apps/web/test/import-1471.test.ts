@@ -747,10 +747,13 @@ describe("narrow whole import", () => {
       );
       const facts = nodes.filter((e) => e.type === "dl");
       assert.equal(facts.length, 4);
-      assert.equal(
-        nodes.filter((e) => e.type === "dt").length,
-        4 * (report ? 6 : 7),
-      );
+      // Every count is there: a line of its own, or a name under the zeros.
+      const inFacts = nodes.filter((e) => e.type === "dt").length;
+      const zeros = nodes
+        .filter((e) => e.type === "details")
+        .flatMap((e) => elements(e).filter((item) => item.type === "li"));
+      assert.equal(inFacts + zeros.length, 4 * (report ? 6 : 7));
+      assert.ok(zeros.length > 0);
       const total = facts.at(-1);
       const buttons = elements(total).filter((e) => e.type === "button");
       assert.equal(buttons.length, 1);

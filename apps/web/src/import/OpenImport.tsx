@@ -65,6 +65,7 @@ import {
   undoLast,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
 import {
@@ -75,6 +76,7 @@ import {
   ImportNote,
   KindQuestion,
   KindValuesQuestion,
+  LeftOutColumns,
   PlaceQuestion,
 } from "./ImportParts.tsx";
 import {
@@ -83,6 +85,14 @@ import {
   RecordList,
   SheetFoot,
 } from "./ImportSheet.tsx";
+import {
+  dialogLines,
+  importHeadline,
+  leftOutByFile,
+  noneRefused,
+  nothingComesIn,
+} from "./import-lines.ts";
+import { QuestionPlace } from "./QuestionPlace.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
 
 /** What Hum answered for one set of choices. */
@@ -137,6 +147,7 @@ export function OpenImport({
   online,
   compact,
   narrow,
+  inHum,
   heading,
   onDone,
   onAnother,
@@ -149,6 +160,8 @@ export function OpenImport({
   online: boolean;
   compact: boolean;
   narrow: boolean;
+  /** The kinds of record an earlier import left in Hum here. */
+  inHum: readonly ImportKind[];
   heading: RefObject<HTMLHeadingElement | null>;
   onDone: (report: ImportReport, singleKind?: ImportKind) => void;
   onAnother: () => void;
@@ -298,13 +311,13 @@ export function OpenImport({
     <OfflineNote body={t("web.import.offline")} />
   ) : null;
 
-  const notices = issues.map((issue) =>
+  const notices = issues.map((issue, index) =>
     issue.excluded ? (
-      <p className="import-by" key={issue.file}>
+      <p className="import-by" key={index}>
         <span className="import-file">{issue.file}</span> {issue.text}
       </p>
     ) : (
-      <ImportNote key={issue.file} title={issue.file}>
+      <ImportNote key={index} title={issue.file}>
         {issue.text}
       </ImportNote>
     ),
@@ -544,21 +557,15 @@ export function OpenImport({
       ? [q.target]
       : [],
   );
-  const leftOut = drafts.flatMap((d) =>
-    d.table
-      ? d.table.headers.flatMap((_, index) =>
-          d.matches.length > 0 &&
-          d.split?.column !== index &&
-          d.matches.every((m) => choiceOf(m, index) === "left_out")
-            ? [
-                drafts.length === 1
-                  ? words.columnName(d.table?.headers ?? [], index)
-                  : `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
-              ]
-            : [],
-        )
-      : [],
-  );
+  const leftOut = leftOutByFile(drafts);
+  /** Why this file needs a column that identifies its records of this kind. */
+  const mustIdentify = (d: Draft, k: ImportKind) =>
+    noneRefused({
+      kind: k,
+      site: siteName,
+      inHum,
+      shared: choices.some((c) => c.d !== d && c.m.kind === k),
+    });
   const counts = preview?.counts ?? null;
   const only = onlyToDecide && undecided.length > 0;
   const change = (said: string, next: Matching, column?: number) =>
@@ -637,7 +644,7 @@ export function OpenImport({
       : !mapping
         ? t("web.import.needsName")
         : counts?.new === 0
-          ? t("web.import.nothingNew")
+          ? nothingComesIn(counts, drafts.length)
           : null;
   const ready = counts !== null && counts.new > 0;
   const another = (primary: boolean) => (
@@ -871,6 +878,7 @@ export function OpenImport({
       <PlaceQuestion
         preview={toPlace}
         online={online}
+        narrow={narrow}
         onClose={closeQuestion}
         onConfirm={(answers) => {
           confirm(
@@ -892,6 +900,7 @@ export function OpenImport({
         column={splitting}
         previous={draft.split?.column === splitting ? draft.split : undefined}
         online={online}
+        narrow={narrow}
         onClose={closeQuestion}
         onConfirm={(split) => {
           const next = changeSplit(draft, split);
@@ -925,6 +934,8 @@ export function OpenImport({
         chosen={matching.identify}
         excluded={draft.split?.column}
         online={online}
+        file={name}
+        noneRefused={mustIdentify(draft, kind)}
         onClose={closeQuestion}
         onConfirm={(column) => {
           const next = chooseIdentifier(matching, column);
@@ -1032,25 +1043,15 @@ export function OpenImport({
     </>
   );
 
-  const state =
-    left > 0
-      ? singleKind
-        ? words.stateDecide(singleKind, left)
-        : words.decisions(left)
-      : !mapping
-        ? t("web.import.needsName")
-        : counts
-          ? counts.new > 0
-            ? singleKind
-              ? words.stateReady(singleKind, counts.new)
-              : t("web.import.setReady", {
-                  count: counts.new,
-                  n: words.number(counts.new),
-                })
-            : t("web.import.nothingNew")
-          : current
-            ? t("web.import.nothingSaved")
-            : t("web.import.checking");
+  const state = importHeadline({
+    left,
+    named: mapping !== null,
+    singleKind,
+    files: drafts.length,
+    counts,
+    answered: current !== null,
+    online,
+  });
   const askAgain = (d: Draft, what: Asked["what"], from: string) => {
     setPanel(null);
     setAsked({ file: d.source.name, what, from });
@@ -1064,8 +1065,9 @@ export function OpenImport({
     return (
       <div key={d.source.name} className="import-source">
         <button
-          className="ai-text-button"
+          className="ai-text-button import-source-name"
           type="button"
+          title={d.source.name}
           onClick={() => selectSource(d, k)}
         >
           {d.source.name}
@@ -1096,7 +1098,11 @@ export function OpenImport({
           {t("web.import.notThis")}
         </button>
         {drafts.length > 1 &&
-        (current?.state === "refused" || current?.state === "file") ? (
+        (current?.state === "refused" ||
+          current?.state === "file" ||
+          d.matches.some(
+            (m) => m.identify === undefined && mustIdentify(d, m.kind),
+          )) ? (
           <button
             className="ai-text-button"
             type="button"
@@ -1283,16 +1289,7 @@ export function OpenImport({
         </p>
       ) : null}
       {together > 0 ? <p style={unseen}>{words.sameRows(together)}</p> : null}
-      {leftOut.length > 0 ? (
-        <section className="form-panel">
-          <h2>{t("web.import.leftOut")}</h2>
-          <p>
-            {t("web.import.leftOutBody", {
-              columns: leftOut.join(", "),
-            })}
-          </p>
-        </section>
-      ) : null}
+      {leftOut.length > 0 ? <LeftOutColumns files={leftOut} /> : null}
       <div className="import-actions">
         {placeAction}
         {clearAction}
@@ -1307,7 +1304,7 @@ export function OpenImport({
 
   const dialog = asking && preview && mapping && (
     <Modal
-      width={520}
+      width={480}
       title={
         singleKind
           ? words.dialogTitle(singleKind, preview.counts.new, siteName)
@@ -1323,23 +1320,11 @@ export function OpenImport({
       onSubmit={run}
       body={
         <div className="import-dialog">
-          {leftOut.length > 0 ? (
-            <p>
-              {t("web.import.leftOutBody", {
-                columns: leftOut.join(", "),
-              })}
-            </p>
-          ) : null}
-          {preview.counts.error > 0 ? (
-            <p>{words.dialogErrors(preview.counts.error)}</p>
-          ) : null}
-          {preview.counts.no_change + preview.counts.skipped > 0 ? (
-            <p>
-              {words.dialogHere(
-                preview.counts.no_change + preview.counts.skipped,
-              )}
-            </p>
-          ) : null}
+          <ul className="import-lines">
+            {dialogLines(preview, leftOut, singleKind).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
           {drafts
             .filter((d) => d.matches.some((m) => m.identify === null))
             .map((d) => (
@@ -1470,7 +1455,7 @@ export function OpenImport({
                   ) : null}
                 </>
               )}
-              <div className="import-narrow-foot">
+              <div ref={liftToast} className="import-narrow-foot">
                 {didLine ? (
                   <div className="import-source">{didLine}</div>
                 ) : null}
@@ -1483,6 +1468,15 @@ export function OpenImport({
       </>
     );
 
+  // The grid's own column keys. The last is what the question is about.
+  const subjects =
+    panel === "place"
+      ? ["on-import", String(matching.columns.indexOf("name"))]
+      : [
+          panel === "split" && draft.split
+            ? String(draft.split.column)
+            : "source",
+        ];
   const lines = sheetLines(table, visible, filter);
   const sourceOf = (at: number) => {
     const line = lines[at];
@@ -1656,7 +1650,11 @@ export function OpenImport({
                     lines={lines.length}
                     empty={t(`web.import.none.${filter}`)}
                   />
-                  {question}
+                  {question ? (
+                    <QuestionPlace subjects={subjects}>
+                      {question}
+                    </QuestionPlace>
+                  ) : null}
                 </div>
                 <SheetFoot
                   counts={visible ? countImport(visible) : null}

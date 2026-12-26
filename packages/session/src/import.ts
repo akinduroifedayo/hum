@@ -207,6 +207,11 @@ export interface ImportBatch {
   created_by: string;
   counts: ImportCounts;
   undone: { at: string; by: string } | null;
+  /**
+   * In the list only: the kinds of record this import left in Hum, which its
+   * undo may have kept. A file of one of them needs an identifying column.
+   */
+  kinds_in_hum?: ImportKind[];
 }
 
 export interface ImportBatchOutcome extends ImportOutcome {
@@ -597,6 +602,11 @@ function parseBatch(value: unknown, path: string): ImportBatch {
     created_by: str(batch.created_by, `${path}.created_by`),
     counts: parseCounts(batch.counts, `${path}.counts`),
     undone: parseUndone(batch.undone, `${path}.undone`),
+    ...(batch.kinds_in_hum !== undefined && {
+      kinds_in_hum: list(batch.kinds_in_hum, `${path}.kinds_in_hum`).map((k) =>
+        oneOf(importKinds, k, `${path}.kinds_in_hum`),
+      ),
+    }),
   };
 }
 

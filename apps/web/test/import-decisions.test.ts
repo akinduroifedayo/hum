@@ -212,6 +212,7 @@ function open(
     }),
     online: true,
     compact: false,
+    inHum: [],
     narrow: false,
     heading: { current: null },
     ...more,

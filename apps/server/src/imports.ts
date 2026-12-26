@@ -128,6 +128,10 @@ async function siteRecords(
   };
 }
 
+/** A record its import brought in and that is still in Hum, or that the import's undo kept. */
+const STILL_HERE = `r.result='new' AND (b.undone_at IS NULL OR EXISTS (
+  SELECT 1 FROM import_batch_kept k WHERE k.batch_id=b.id AND k.record_id=r.record_id))`;
+
 /**
  * Why this file can't come in here at all, judged from the imports of its
  * kind before it. One undone with nothing kept left nothing to match, so the
@@ -151,10 +155,8 @@ async function refusalOf(
      WHERE b.site_id = $1 AND coalesce(s->'mapping'->>'kind',b.kind) = $2
        AND EXISTS (
          SELECT 1 FROM import_batch_row r
-         WHERE r.batch_id=b.id AND r.result='new' AND coalesce(r.kind,b.kind)=$2
-           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(jsonb_build_object('source',s->>'name')))
-           AND (b.undone_at IS NULL OR EXISTS (
-             SELECT 1 FROM import_batch_kept k WHERE k.batch_id=b.id AND k.record_id=r.record_id)))
+         WHERE r.batch_id=b.id AND coalesce(r.kind,b.kind)=$2 AND ${STILL_HERE}
+           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(jsonb_build_object('source',s->>'name'))))
      ORDER BY b.number DESC`,
     [siteId, mapping.kind, JSON.stringify(table.headers)],
   );
@@ -626,29 +628,34 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
     },
 
     async list(siteId) {
-      const res = await pool.query<DbBatch & ImportCounts>(
+      const res = await pool.query<
+        DbBatch & ImportCounts & { kinds_in_hum: ImportKind[] }
+      >(
         `SELECT ${BATCH_COLUMNS}, n.* FROM ${BATCHES}
          CROSS JOIN LATERAL (
            SELECT count(*) FILTER (WHERE r.result = 'new')::int AS new,
                   count(*) FILTER (WHERE r.result = 'no_change')::int AS no_change,
                   count(*) FILTER (WHERE r.result = 'skipped')::int AS skipped,
                   count(*) FILTER (WHERE r.result = 'left_out')::int AS left_out,
-                  count(*) FILTER (WHERE r.result = 'error')::int AS error
+                  count(*) FILTER (WHERE r.result = 'error')::int AS error,
+                  coalesce(array_agg(DISTINCT coalesce(r.kind,b.kind))
+                    FILTER (WHERE ${STILL_HERE}), '{}') AS kinds_in_hum
            FROM import_batch_row r WHERE r.batch_id = b.id
          ) n
          WHERE b.site_id = $1 ORDER BY b.number DESC`,
         [siteId],
       );
       return {
-        imports: res.rows.map((row) =>
-          toBatch(row, {
+        imports: res.rows.map((row) => ({
+          ...toBatch(row, {
             new: row.new,
             no_change: row.no_change,
             skipped: row.skipped,
             left_out: row.left_out,
             error: row.error,
           }),
-        ),
+          kinds_in_hum: row.kinds_in_hum,
+        })),
       };
     },
 

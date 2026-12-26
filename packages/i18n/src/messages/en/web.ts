@@ -9877,6 +9877,14 @@ export const web = {
   },
   "web.import.importNone": "Import",
   "web.import.nothingNew": "Nothing in this file is new.",
+  "web.import.nothingNewFiles": "Nothing in these files is new.",
+  "web.import.noneYet": "No records can come in yet.",
+  "web.import.noneNewLeft": "No new records come in.",
+  "web.import.allLeftOut": {
+    one: "The only record is left out.",
+    other: "Every record is left out.",
+  },
+  "web.import.noRecords": "No records: {n}",
   "web.import.nothingSaved": "Nothing is saved.",
   "web.import.checking": "Checking every record",
   "web.import.row": "Row",
@@ -9991,7 +9999,11 @@ export const web = {
     other: "{n} new assets come in.",
   },
   "web.import.leftOut": "Columns left out",
-  "web.import.leftOutBody": "These columns don’t come in: {columns}.",
+  "web.import.leftOutIntro": "These columns don’t come in.",
+  "web.import.columnsStayOut": {
+    one: "{n} column stays out.",
+    other: "{n} columns stay out.",
+  },
   "web.import.sameRows": {
     one: "{n} row repeats another with the same old number, so they are one record.",
     other:

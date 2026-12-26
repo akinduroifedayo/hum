@@ -49,7 +49,8 @@ const styles = {
     "font-sans text-[14px] leading-5 font-medium whitespace-nowrap text-text-secondary",
     "cursor-pointer select-none outline-none",
     "ui-hover:text-text-primary data-selected:font-semibold data-selected:text-text-primary",
-    "rounded-xs ui-focus:ui-focus-ring-inset ui-disabled",
+    // Important, because the page's own focus rule puts the ring outside, where the row cuts it.
+    "rounded-xs ui-focus:ui-focus-ring-inset! ui-disabled",
   ].join(" "),
 
   underline:
