@@ -47,6 +47,10 @@ export type RouteRule =
   | { kind: "endedGuest"; why: string };
 
 const health = { kind: "public", why: "health check, no data" } as const;
+const apiDocs = {
+  kind: "public",
+  why: "the API reference built from the code, no data",
+} as const;
 const firstRun = {
   kind: "public",
   why: "first run, refused once the organisation exists",
@@ -58,6 +62,7 @@ const link = {
 const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
+const imports = { kind: "action", action: "importRecords" } as const;
 const heldAmendment = {
   kind: "anyOf",
   actions: ["resolvePurchaseDelivery", "decidePurchases"],
@@ -246,6 +251,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance-views": read,
   "PUT /api/sites/:siteId/pm-compliance-views/:id": read,
   "DELETE /api/sites/:siteId/pm-compliance-views/:id": read,
+  "GET /api/sites/:siteId/imports": imports,
+  "GET /api/sites/:siteId/imports/:id": imports,
+  "POST /api/sites/:siteId/imports": imports,
+  "POST /api/sites/:siteId/imports/preview": imports,
   "GET /api/sites/:siteId/report-overview-views": read,
   "PUT /api/sites/:siteId/report-overview-views/:id": read,
   "DELETE /api/sites/:siteId/report-overview-views/:id": read,
@@ -388,6 +397,8 @@ export const ROUTE_RULES = {
   },
   "GET /health": health,
   "GET /api/health": health,
+  "GET /api/docs": apiDocs,
+  "GET /api/openapi.json": apiDocs,
   "GET /api/comments": { ...readAssigned, requestOwner: true },
   "POST /api/comments": {
     kind: "action",
