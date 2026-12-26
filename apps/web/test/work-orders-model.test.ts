@@ -45,6 +45,7 @@ import {
   mayReopen,
   moveOpensPlan,
   moveOptions,
+  newerInList,
   newPriority,
   nextOrderSort,
   noReadOf,
@@ -364,6 +365,17 @@ describe("a failed refresh keeps the saved copy (144-39, 144-40)", () => {
     closeout: null,
     late_closeout: [],
   };
+  it("is read again when the list holds a newer version", () => {
+    const at = (version: number) => ({ ...order(), version });
+    const opened = detailAfter(
+      undefined,
+      { ok: true, value: { ...detail, work_order: at(3) } },
+      "t",
+    );
+    assert.equal(newerInList(opened, at(4))?.version, 4);
+    assert.equal(newerInList(opened, at(3)), null);
+    assert.equal(newerInList(undefined, at(4)), null);
+  });
   it("keeps request photos across writes only for the same order until the next read", () => {
     const withPhoto = { ...detail, request_photo_ids: ["original"] };
     const loaded = detailAfter(undefined, { ok: true, value: withPhoto }, "t");

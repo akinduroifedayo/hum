@@ -181,6 +181,7 @@ export function RuleEditor({
   const adopt = (saved: AutomationRule) => {
     onRule(saved);
     setDraft(draftOfRule(saved));
+    setAbove(null);
     setTried(false);
   };
   const refuse = (failure: RulesRefused) => {

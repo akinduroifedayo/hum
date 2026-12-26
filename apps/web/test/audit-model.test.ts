@@ -851,9 +851,9 @@ describe("an automation rule's entry", () => {
     );
   it("splits its title around the rule's name", () => {
     assert.deepEqual(by(), {
-      before: "Crew B assigned by rule “",
-      rule: "Line 3 “hot” work",
-      after: "”",
+      before: "Crew B assigned by rule ",
+      rule: "“Line 3 “hot” work”",
+      after: "",
     });
   });
   it("leaves a title that doesn't quote the rule, and a person's entry", () => {

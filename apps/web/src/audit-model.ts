@@ -670,13 +670,13 @@ export function ruleInTitle(
 ): { before: string; rule: string; after: string } | null {
   if (entry.source !== "Automation rule") return null;
   const title = auditEntryTitle(entry);
-  const rule = entry.actorName;
-  const at = title.lastIndexOf(`“${rule}”`);
+  const quoted = `“${entry.actorName}”`;
+  const at = title.lastIndexOf(quoted);
   if (at < 0) return null;
   return {
-    before: title.slice(0, at + 1),
-    rule,
-    after: title.slice(at + 1 + rule.length),
+    before: title.slice(0, at),
+    rule: quoted,
+    after: title.slice(at + quoted.length),
   };
 }
 
