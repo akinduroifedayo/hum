@@ -457,7 +457,7 @@ export function AddPersonSheet({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={close}
     >
@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
   takenRoles: {
     gap: spacing.sm,
     paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
   },
   takenSite: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
 });

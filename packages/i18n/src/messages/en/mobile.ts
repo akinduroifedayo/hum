@@ -5931,7 +5931,6 @@ export const mobile = {
   "mobile.week-pm.loading": "Loading the week",
   "mobile.week-pm.place": "{day} · {shift}",
   "mobile.week-pm.placeCrew": "{day} · {shift} · {crew}",
-  "mobile.week-pm.memberDue": "{code} · {due}",
   "mobile.week-pm.notSaved": "Couldn’t save the move.",
   "mobile.week-pm.placedTogether": {
     one: "{asset} · {count} PM placed together",

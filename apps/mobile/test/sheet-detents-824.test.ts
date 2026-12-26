@@ -202,7 +202,7 @@ describe("detent sheet buttons and keyboard (#824 G1)", () => {
 
   it("on Android, has the planner's WeekOptionsSheet scrim and top corners", () => {
     // The scrim: the scheme's own, as WeekOptionsSheet's backdrop.
-    assert.match(week, /backgroundColor: shadows\[scheme\]\.scrim/);
+    assert.match(week, /<SheetScrim/);
     assert.match(
       sheet,
       /style=\{\[styles\.fill, \{ backgroundColor: shadows\[scheme\]\.scrim \}\]\}/,

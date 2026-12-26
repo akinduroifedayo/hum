@@ -402,7 +402,7 @@ export function WorkOrderDocumentsEntry({
       {route ? (
         <Modal
           visible
-          animationType={reduceMotion ? "none" : "slide"}
+          animationType={reduceMotion ? "fade" : "slide"}
           onRequestClose={back}
           presentationStyle="fullScreen"
         >

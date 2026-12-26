@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { auditKindName, auditSourceName, spokenText } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, ScrollView, StyleSheet, View } from "react-native";
 import { OptionSheet, SkeletonRows } from "../asset-types/ui";
@@ -9,9 +9,9 @@ import { SearchField } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
+import { TickBox } from "../shell/SiteSheet";
 import { HumText, useShell } from "../shell/ui";
 import { Banner, PageTitle, ScreenBar } from "../sites/ui";
 import { Notice, Panel } from "../work-orders/blocks";
@@ -606,20 +606,12 @@ function countText(n: number | undefined): string | undefined {
 
 /** The multi-pick box beside each Source row. */
 function Check({ on, label }: { on: boolean; label: string }) {
-  const { colors } = useShell();
   return (
     <View
       accessibilityLabel={spokenText(label)}
       accessibilityState={{ checked: on }}
-      style={[
-        styles.check,
-        {
-          borderColor: on ? colors.textPrimary : colors.controlLine,
-          backgroundColor: on ? colors.textPrimary : "transparent",
-        },
-      ]}
     >
-      {on ? <Icon name="check" size={14} color={colors.surface} /> : null}
+      <TickBox on={on} />
     </View>
   );
 }
@@ -891,14 +883,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 0,
   },
   joinsBelow: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-  check: {
-    width: 20,
-    height: 20,
-    borderRadius: radius.xs,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   empty: { padding: spacing.lg },
   stripButton: { marginTop: spacing.sm, alignSelf: "flex-start" },
 });
