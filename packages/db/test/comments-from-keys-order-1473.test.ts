@@ -80,7 +80,9 @@ describe("0173 after the later files, or before them (#1473)", () => {
         freshDatabase(dir),
       ]);
     } finally {
-      fs.rmSync(dir, { recursive: true });
+      for (const file of fs.readdirSync(dir))
+        fs.unlinkSync(path.join(dir, file));
+      fs.rmdirSync(dir);
     }
     const { pool } = existing;
     for (const check of CHECKS) allowed.set(check, await listed(pool, check));
