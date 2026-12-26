@@ -274,6 +274,7 @@ import {
 } from "./work-orders/checklist.ts";
 import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
 import { workOrderCopy } from "./work-orders/copy.ts";
+import { estimateSource } from "./work-orders/estimated-cost.ts";
 import {
   guestInviteOutcome,
   inviteGuestApi,
@@ -1094,6 +1095,12 @@ export function SignedIn({
     siteId,
     requestsData,
     connection === "online" && !networkDown,
+  );
+  const estimateSite =
+    session && !guest && mayHere(session, "editWorkOrders") ? siteId : null;
+  const estimates = useMemo(
+    () => (estimateSite ? estimateSource(server, token, estimateSite) : null),
+    [server, token, estimateSite],
   );
   // Locked weeks and Draft week (#175) are online only and never queue.
   const weekCalls = useMemo(
@@ -2236,6 +2243,10 @@ export function SignedIn({
           logTime: (order, entry) =>
             written(logTime(opened, order, personId, entry)),
           time: guest ? null : timeReader,
+          estimate: estimates && {
+            source: estimates,
+            syncedAt: profile.syncedAt,
+          },
           otherCost: {
             currency: currentSite(shown).currency,
             categories: otherCostChoices(opened, currentSite(shown).id),

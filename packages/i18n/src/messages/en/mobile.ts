@@ -4556,6 +4556,24 @@ export const mobile = {
   "mobile.home.m5.start.offline": "Connect to Hum to change how Home opens.",
   "mobile.pms.previewAfterOpenOrder":
     "Applies after the open work order, due {date}",
+  "mobile.estimate.none": "None",
+  "mobile.estimate.parts": "Reserved parts, {amount}",
+  "mobile.estimate.hours": "Labour hours {hours}, not in this amount",
+  "mobile.estimate.noParts": "No parts reserved yet",
+  "mobile.estimate.unpriced": {
+    one: "{count} reserved part has no price, so it isn’t counted.",
+    other: "{count} reserved parts have no price, so they aren’t counted.",
+  },
+  "mobile.estimate.use": "Use it",
+  "mobile.estimate.offline": "No signal since {time}",
+  "mobile.estimate.wait": "What you save here goes when you’re back.",
+  "mobile.estimate.asOf": "As of {time}, before the signal went.",
+  "mobile.estimate.save": "Save on this phone",
+  "mobile.estimate.invalid":
+    "Enter an amount from 0 to 9,999,999,999.99 with up to two decimal places.",
+  "mobile.estimate.changed":
+    "The estimated cost changed. Close and reopen to see it.",
+  "mobile.estimate.unavailable": "The reserved parts total is unavailable.",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
   "mobile.work-orders.otherCost.close": "Close",

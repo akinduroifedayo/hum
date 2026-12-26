@@ -16,6 +16,7 @@
       "!.impeccable",
       "!**/*.md",
       "!.agents/skills/verify-hum/features/m2-journey",
+      "!apps/server/data/api",
       "!packages/tokens/tokens.css",
       "!apps/mobile/src/documents/pdf-viewer.html"
     ]

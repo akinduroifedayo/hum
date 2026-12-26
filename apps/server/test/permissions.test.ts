@@ -4,7 +4,9 @@ import { createRecord, withActor } from "@hum/db";
 import { isRole, permissions, type Role } from "@hum/session";
 import { SYNC_REGISTRY } from "@hum/sync";
 import { Hono } from "hono";
+import { agentCall } from "../src/agent-policy.ts";
 import { createApp } from "../src/app.ts";
+import { MCP_READS } from "../src/mcp-reads.ts";
 import { ROUTE_RULES } from "../src/permissions.ts";
 import { createRouteGate } from "../src/route-gate.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -44,6 +46,7 @@ const everyService: Record<keyof Services, never> = {
   ai: unused,
   flags: unused,
   workOrders: unused,
+  similarFixSummaries: unused,
   media: unused,
   documents: unused,
   requests: unused,
@@ -72,6 +75,7 @@ const everyService: Record<keyof Services, never> = {
   sitePerformance: unused,
   reportHandovers: unused,
   reportExports: unused,
+  fullExports: unused,
   reportSchedules: unused,
   reportSharing: unused,
   reportSnapshots: unused,
@@ -92,6 +96,7 @@ const everyService: Record<keyof Services, never> = {
   mailSetup: unused,
   push: unused,
   agents: unused,
+  imports: unused,
   agentProposals: unused,
 };
 
@@ -110,6 +115,60 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   "DELETE /api/push/device",
 ]);
 
+const FILE = "a file, which a key downloads over the API";
+
+/** Protected reads with no MCP tool, each with the reason. Any other needs one. */
+const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
+  [
+    /^\/api\/(?:session|notifications|notification-settings|push\/wakes)(?:\/|$)/,
+    "a person's own sign-in, inbox and phone",
+  ],
+  [
+    /^\/api\/(?:guest|requester)\/|\/my-requests(?:\/|$)|\/refusals$/,
+    "a guest's or requester's own view",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/agent-proposals$/,
+    "the queue a person decides; an agent reads its own and each record's",
+  ],
+  [
+    /\/(?:backlog|pm-compliance|report-overview)-views$/,
+    "a person's own saved views",
+  ],
+  [
+    /\/home-(?:pins|report-pins|filters|widgets|layout-names|layouts|start)(?:\/|$)|\/monitor\//,
+    "a person's own Home and Monitor; the records behind them have their reads",
+  ],
+  [
+    /\/report-(?:drafts|templates|formulas|combinations|runs|handovers|library|folders|transfers|activity|trash|snapshots)(?:\/|$)/,
+    "a person's own report work; a key reads the published report and its numbers",
+  ],
+  [
+    /\/reports\/:id\/(?:views|grants|sharing|versions|dependents|schedules|snapshots)(?:\/|$)/,
+    "how a report's owner edits, shares and sends it",
+  ],
+  [
+    /\/pm-compliance\/explanation$/,
+    "chart Insights, with a person's dismissals",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/imports(?:\/|$)/,
+    "an Admin's own imports; a key reads the records they made",
+  ],
+  [
+    /^\/api\/full-exports(?:\/|$)/,
+    "every site and every person's history in one file, which only a company-level Admin makes and downloads; a key reads the records themselves",
+  ],
+  [
+    /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
+    "helps a person type an estimate; a key reads the stored estimated cost",
+  ],
+  [
+    /\/(?:content|main-photo\/:photoId)$|^\/api\/flag-photos\/|\/audit\/exports\/:id$|\/time-sheet(?:\/exports\/:pressId)?$/,
+    FILE,
+  ],
+];
+
 /** Every route the full app serves, as `METHOD /path`. Building it calls no service. */
 function servedRoutes(): string[] {
   const app = createApp({
@@ -126,6 +185,34 @@ function servedRoutes(): string[] {
 }
 
 describe("every server action has an explicit permission rule (#67)", () => {
+  it("offers a key every protected read, over MCP too, or says why not (#1467)", () => {
+    const reads = Object.entries(ROUTE_RULES).flatMap(([route, rule]) =>
+      route.startsWith("GET ") && rule.kind !== "public"
+        ? [route.slice(4)]
+        : [],
+    );
+    const why = (path: string) =>
+      NOT_FOR_KEYS.filter(([route]) => route.test(path)).map(([, why]) => why);
+    const offered = [...MCP_READS.map((tool) => tool.path), "/api/comments"];
+    assert.deepEqual(
+      reads.filter((path) => why(path).length === 0).sort(),
+      [...offered].sort(),
+      "Give a new record read an MCP tool in mcp-reads.ts and a case in key-reads.test.ts, or say in NOT_FOR_KEYS why no key gets it.",
+    );
+    for (const path of offered)
+      assert.equal(agentCall("GET", path), "read", path);
+    for (const [route, reason] of NOT_FOR_KEYS) {
+      const paths = reads.filter((path) => route.test(path));
+      assert.ok(paths.length > 0, `${route} is stale`);
+      for (const path of paths)
+        assert.equal(
+          agentCall("GET", path),
+          reason === FILE ? "read" : "person_only",
+          path,
+        );
+    }
+  });
+
   it("lists a rule for each route the app serves", () => {
     const unclassified = servedRoutes().filter((r) => !(r in ROUTE_RULES));
     assert.deepEqual(
@@ -301,5 +388,38 @@ describe("the route gate enforces ROUTE_RULES where a request enters", () => {
     assert.equal(await status("viewer"), 403);
     assert.equal(await status("none"), 404);
     assert.equal(await status("missing"), 404);
+  });
+
+  it("keeps every agent off a gate that forbids them, and only their writes off a record's (#1467)", async () => {
+    const statuses = async (agent: boolean, writesOnly: boolean) => {
+      const app = new Hono();
+      const { middleware, routes } = createRouteGate(app, {
+        pool: h.appPool,
+        identify: async () => ({
+          identity: { person_id: h.admin, device_id: h.admin, client: "web" },
+          agent,
+        }),
+        endedGuest: async (c) => c.json({ error: "signed_out" }, 401),
+      });
+      app.use("/api/*", middleware);
+      const gate = writesOnly
+        ? routes.forbidAgentWrites()
+        : routes.forbidAgents();
+      gate.get("/api/sites/:siteId/storerooms", (c) => c.json({}));
+      gate.put("/api/sites/:siteId/hold-reasons", (c) => c.json({}));
+      const seen = [];
+      for (const [method, path] of [
+        ["GET", "storerooms"],
+        ["HEAD", "storerooms"],
+        ["PUT", "hold-reasons"],
+      ]) {
+        const url = `http://hum.test/api/sites/${site}/${path}`;
+        seen.push((await app.request(url, { method })).status);
+      }
+      return seen;
+    };
+    assert.deepEqual(await statuses(false, false), [200, 200, 200]);
+    assert.deepEqual(await statuses(true, false), [403, 403, 403]);
+    assert.deepEqual(await statuses(true, true), [200, 200, 403]);
   });
 });

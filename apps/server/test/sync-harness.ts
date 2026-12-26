@@ -41,12 +41,14 @@ import { createConflictsService } from "../src/conflicts.ts";
 import { createDeliveryLogService } from "../src/delivery-log.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
+import { createFullExports } from "../src/full-exports.ts";
 import { createHomeDefaultsService } from "../src/home-defaults.ts";
 import { createHomeFiltersService } from "../src/home-filters.ts";
 import { createHomeLayoutsService } from "../src/home-layouts.ts";
 import { createHomePinsService } from "../src/home-pins.ts";
 import { createHomeReportPinsService } from "../src/home-report-pins.ts";
 import { createHomeWidgetsService } from "../src/home-widgets.ts";
+import { createImportsService } from "../src/imports.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
@@ -218,6 +220,7 @@ export function services(
       pool,
       ...(now && { now: () => new Date(now()) }),
     }),
+    imports: createImportsService({ pool }),
     parts: createPartsService({ pool }),
     partMovements: createPartMovementsService(pool),
     serialSpareInspection: createSerialSpareInspectionService(pool),
@@ -290,6 +293,7 @@ export function services(
       ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
     }),
     reportExports: createReportExports({ pool, fonts: nodeLabelFonts, now }),
+    fullExports: createFullExports({ pool }),
     reportSchedules: createReportSchedules({
       pool,
       live: reportRuns.live,
@@ -415,6 +419,7 @@ export async function startSyncHarness(
     sync,
     purchasing,
     closeOutDrafts: rest.closeOutDrafts,
+    fullExports: rest.fullExports,
     push: rest.push,
     /** What the self-hosted push handed the relay (#414). */
     relay,

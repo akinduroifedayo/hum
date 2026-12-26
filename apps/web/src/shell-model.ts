@@ -381,10 +381,13 @@ export type ShellPage =
   | "priority"
   | "hold-reasons"
   | "purchase-approval-settings"
+  | "approval-rules"
   | "close-out"
   | "request-links"
   | "crews"
   | "mail-service"
+  | "import"
+  | "full-export"
   | "conflicts"
   | "notifications"
   | "notification-settings"
@@ -434,9 +437,12 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   "hold-reasons": "manage",
   "close-out": "manage",
   "purchase-approval-settings": "manage",
+  "approval-rules": "manage",
   "request-links": "manage",
   crews: "manage",
   "mail-service": "manage",
+  import: "manage",
+  "full-export": "manage",
   "notification-defaults": "manage",
   "delivery-log": "manage",
 };

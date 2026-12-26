@@ -234,6 +234,8 @@ import {
   recordPageCopy as recordCopy,
   workOrderCopy as words,
 } from "./copy.ts";
+import { EstimatedCostSheet, type PhoneEstimate } from "./EstimatedCostSheet";
+import { sameEstimateEditor } from "./estimated-cost.ts";
 import { GuestBinCount } from "./GuestBinCount";
 import { type GuestInviteOutcome, guestFormProblem } from "./guest-invite.ts";
 import { TimeStrip } from "./HoldPanel";
@@ -474,6 +476,7 @@ export interface PhoneWorkOrders {
     order: { id: string; site_id: string },
     entry: PhoneTimeEntry,
   ) => TimeResult;
+  estimate: PhoneEstimate | null;
   otherCost: PhoneOtherCost;
   personName: string;
   downtime: DowntimeActions;
@@ -821,6 +824,7 @@ type Step =
   | { kind: "hold" }
   | { kind: "manualTime" }
   | { kind: "stopTimer"; startedAt: string }
+  | { kind: "estimate"; source: PhoneEstimate["source"]; id: string }
   | { kind: "otherCost" }
   /** `from`: the route screen it was opened on, where Back returns. */
   | { kind: "activity"; from?: RouteStep }
@@ -1136,6 +1140,23 @@ function WorkOrderPage({
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
   const actions = pageActions(order.status, data.may);
+  const estimate =
+    data.estimate?.source.siteId === order.site_id &&
+    actions.some((action) => action.id === "edit")
+      ? data.estimate
+      : null;
+  const prices = estimate?.source;
+  const costOpen =
+    step.kind === "estimate" && sameEstimateEditor(step, order.id, prices);
+  useEffect(() => {
+    if (step.kind === "estimate" && !costOpen) setStep({ kind: "page" });
+  }, [step.kind, costOpen]);
+  useEffect(() => {
+    if (!prices || costOpen || status.connection === "offline") return;
+    const controller = new AbortController();
+    void prices.load(order.id, controller.signal);
+    return () => controller.abort();
+  }, [prices, costOpen, order.id, status.connection]);
   const code = codeOf(order);
   const barFit = useRecordBarFit({
     code: order.code,
@@ -2366,6 +2387,7 @@ function WorkOrderPage({
     facts: (
       <RecordFacts
         facts={recordFactsOf({
+          currency: data.otherCost.currency,
           order,
           events,
           timeZone: data.timeZone,
@@ -2381,7 +2403,12 @@ function WorkOrderPage({
           actions: actions.map(({ id }) => id),
         })}
         onOpen={(opens) =>
-          opens === "planSection" ? showSection("plan") : pickAction(opens)
+          opens === "estimate"
+            ? prices &&
+              setStep({ kind: "estimate", source: prices, id: order.id })
+            : opens === "planSection"
+              ? showSection("plan")
+              : pickAction(opens)
         }
       >
         {data.similar && (
@@ -2515,6 +2542,7 @@ function WorkOrderPage({
   const covered =
     step.kind !== "page" &&
     step.kind !== "activity" &&
+    (step.kind !== "estimate" || costOpen) &&
     (step.kind !== "hold" || canHold) &&
     (step.kind !== "confirmFor" || !!closeOutData) &&
     (step.kind !== "closeOut" || !!closing) &&
@@ -2695,6 +2723,18 @@ function WorkOrderPage({
             return skipProblem(result);
           }}
           onClose={back}
+        />
+      ) : null}
+      {costOpen && estimate ? (
+        <EstimatedCostSheet
+          order={order}
+          estimate={estimate}
+          currency={data.otherCost.currency}
+          timeZone={data.timeZone}
+          onClose={back}
+          onSave={(amount) => {
+            if (data.edit(order.id, { estimated_cost: amount }).ok) back();
+          }}
         />
       ) : null}
       {step.kind === "otherCost" ? (

@@ -158,6 +158,9 @@ import type {
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import { mountApiDocs } from "./api-docs.ts";
+import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
+import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
 import {
   type AssetTypesService,
@@ -198,6 +201,8 @@ import {
   readUseVersion,
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
+import { mountFullExportRoutes } from "./full-export-routes.ts";
+import type { FullExportsService } from "./full-exports.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
 import type { HomeDefaultsService } from "./home-defaults.ts";
@@ -213,6 +218,8 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { mountImportRoutes } from "./import-routes.ts";
+import type { ImportsService } from "./imports.ts";
 import { keyAnswers } from "./key-errors.ts";
 import {
   API_PAGE_MAX,
@@ -344,6 +351,7 @@ import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-r
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import { mountShortageRoutes } from "./shortage-routes.ts";
 import { createShortagesService } from "./shortages.ts";
+import type { createSimilarFixSummaries } from "./similar-fixes-summary.ts";
 import type { SitePerformanceService } from "./site-performance.ts";
 import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
 import { mountSiteTargetRoutes } from "./site-target-routes.ts";
@@ -1146,6 +1154,8 @@ export function createApp({
     /** Without it, the equipment flag routes don't exist. */
     flags?: FlagsService;
     workOrders?: WorkOrdersService;
+    /** Without it, the AI lines over Similar past fixes don't exist (#1477). */
+    similarFixSummaries?: ReturnType<typeof createSimilarFixSummaries>;
     /** Without it, the media routes don't exist. */
     media?: MediaService;
     /** Without it, the document routes don't exist. */
@@ -1160,6 +1170,7 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
     homeFilters?: HomeFiltersService;
@@ -1180,6 +1191,7 @@ export function createApp({
     sitePerformance?: SitePerformanceService;
     reportHandovers?: ReportHandoversService;
     reportExports?: ReportExportsService;
+    fullExports?: FullExportsService;
     reportSchedules?: ReportSchedulesService;
     reportSharing?: ReportSharingService;
     reportSnapshots?: ReportSnapshotsService;
@@ -1223,6 +1235,7 @@ export function createApp({
       return c.json(body, body.ok ? 200 : 503);
     });
   }
+  mountApiDocs(app);
 
   if (!services) return app;
   const {
@@ -1250,6 +1263,7 @@ export function createApp({
     ai,
     flags,
     workOrders,
+    similarFixSummaries,
     media,
     documents,
     requests,
@@ -1260,6 +1274,7 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    imports,
     homeReportPins,
     homeFilters,
     homeWidgets,
@@ -1278,6 +1293,7 @@ export function createApp({
     sitePerformance,
     reportHandovers,
     reportExports,
+    fullExports,
     reportSchedules,
     reportSharing,
     reportSnapshots,
@@ -2055,14 +2071,22 @@ export function createApp({
   const locationError = (c: Context, error: LocationError) =>
     c.json(error, LOCATION_STATUS[error.error]);
 
-  app.get("/api/sites/:siteId/locations", async (c) => {
+  const readLocations = async (c: Context) => {
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
-    const siteId = c.req.param("siteId");
-    if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
-    const result = await locations.list(who.identity.person_id, siteId);
+    const siteId = c.req.param("siteId") ?? "";
+    const id = c.req.param("id");
+    if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+      return locationError(c, { error: "not_found" });
+    const result = await locations.list(who.identity.person_id, siteId, id);
+    if (id && !("error" in result))
+      return result.locations[0]
+        ? c.json({ location: result.locations[0] })
+        : locationError(c, { error: "not_found" });
     return "error" in result ? locationError(c, result) : c.json(result);
-  });
+  };
+  app.get("/api/sites/:siteId/locations", readLocations);
+  app.get("/api/sites/:siteId/locations/:id", readLocations);
 
   app.post("/api/sites/:siteId/locations", async (c) => {
     const who = await identify(c);
@@ -2846,6 +2870,24 @@ export function createApp({
       );
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
+
+    if (similarFixSummaries)
+      for (const [method, act] of [
+        ["GET", similarFixSummaries.read],
+        ["POST", similarFixSummaries.write],
+      ] as const)
+        app.on(
+          method,
+          "/api/work-orders/:id/similar-fixes/summary",
+          async (c) => {
+            const req = await workOrderRequest(c, "id");
+            if ("answer" in req) return req.answer;
+            const result = await act(req.personId, req.id);
+            return "error" in result
+              ? workOrderError(c, result)
+              : c.json(result);
+          },
+        );
 
     app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
       const req = await workOrderRequest(c, "id");
@@ -4078,6 +4120,7 @@ export function createApp({
     );
   }
 
+  if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
@@ -4087,6 +4130,10 @@ export function createApp({
     mountReportCombinationRoutes(gate.routes, reportRelationships);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
+  mountApprovalRuleRoutes(
+    gate.routes,
+    createApprovalRulesService({ pool: access }),
+  );
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);
     mountSiteTargetRoutes(
@@ -4096,6 +4143,13 @@ export function createApp({
   }
   if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
+  if (fullExports)
+    mountFullExportRoutes(
+      gate.routes.forbidAgents(),
+      access,
+      fullExports,
+      readBody,
+    );
   if (reportSchedules) mountReportScheduleRoutes(gate.routes, reportSchedules);
   if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
   if (reportSnapshots) mountReportSnapshotRoutes(gate.routes, reportSnapshots);
@@ -4611,19 +4665,28 @@ export function createApp({
       return c.body(new Uint8Array(bytes), 200);
     });
 
-    app.get("/api/sites/:siteId/requests", async (c) => {
+    const readRequests = async (c: Context) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
-      const siteId = c.req.param("siteId");
-      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const siteId = c.req.param("siteId") ?? "";
+      const id = c.req.param("id");
+      if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+        return requestsError(c, { error: "not_found" });
       const result = await requests.list(
         who.identity.person_id,
         siteId.toLowerCase(),
+        id,
       );
+      if (id && !("error" in result))
+        return result[0]
+          ? c.json({ request: result[0] })
+          : requestsError(c, { error: "not_found" });
       return "error" in result
         ? requestsError(c, result)
         : c.json({ requests: result });
-    });
+    };
+    app.get("/api/sites/:siteId/requests", readRequests);
+    app.get("/api/sites/:siteId/requests/:id", readRequests);
 
     app.get("/api/sites/:siteId/my-requests", async (c) => {
       const who = await identify(c);
@@ -5974,9 +6037,10 @@ export function createApp({
   }
 
   if (partTransfers)
-    mountPartTransferRoutes(gate.routes.forbidAgents(), partTransfers);
+    mountPartTransferRoutes(gate.routes.forbidAgentWrites(), partTransfers);
 
-  if (purchasing) mountPurchasingRoutes(gate.routes.forbidAgents(), purchasing);
+  if (purchasing)
+    mountPurchasingRoutes(gate.routes.forbidAgentWrites(), purchasing);
 
   if (vendors) {
     const VENDORS_STATUS = {
