@@ -162,6 +162,9 @@ import { readProposedRequest } from "./agent-requests.ts";
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import { mountApiDocs } from "./api-docs.ts";
+import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
+import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
 import {
   type AssetTypesService,
@@ -217,6 +220,8 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { mountImportRoutes } from "./import-routes.ts";
+import type { ImportsService } from "./imports.ts";
 import { keyAnswers } from "./key-errors.ts";
 import {
   API_PAGE_MAX,
@@ -1177,6 +1182,7 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
     homeFilters?: HomeFiltersService;
@@ -1240,6 +1246,7 @@ export function createApp({
       return c.json(body, body.ok ? 200 : 503);
     });
   }
+  mountApiDocs(app);
 
   if (!services) return app;
   const {
@@ -1277,6 +1284,7 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    imports,
     homeReportPins,
     homeFilters,
     homeWidgets,
@@ -2440,20 +2448,23 @@ export function createApp({
     );
     app.post(`${detail}/readings`, (c) => {
       const caller = agentCallers.get(c.req.raw);
-      if (!caller) return meterRoute(meters.record)(c);
-      const { siteId = "", id = "" } = c.req.param();
-      return propose(c, caller, (rest, why) => {
-        if (!UUID.test(siteId) || !UUID.test(id)) return { error: "not_found" };
-        const reading = parseProgramReading(id, rest);
-        return reading
-          ? {
-              kind: "meter_reading",
-              siteId: siteId.toLowerCase(),
-              reading,
-              ...why,
-            }
-          : { error: "meter_input_invalid" };
-      });
+      if (caller) {
+        const { siteId = "", id = "" } = c.req.param();
+        return propose(c, caller, (rest, why) => {
+          if (!UUID.test(siteId) || !UUID.test(id))
+            return { error: "not_found" };
+          const reading = parseProgramReading(id, rest);
+          return reading
+            ? {
+                kind: "meter_reading",
+                siteId: siteId.toLowerCase(),
+                reading,
+                ...why,
+              }
+            : { error: "meter_input_invalid" };
+        });
+      }
+      return meterRoute(meters.record)(c);
     });
     app.post(`${detail}/decisions`, meterRoute(meters.decide));
   }
@@ -2900,6 +2911,23 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    app.get("/api/work-orders/:id/similar-fixes", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.similarFixes(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.get("/api/work-orders/:id/estimated-cost-suggestion", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.estimatedCostSuggestion(
+        req.personId,
+        req.id,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -2951,7 +2979,10 @@ export function createApp({
           const changes = readWorkOrderChanges(rest);
           if ("error" in changes) return changes;
           if (changes.reason !== undefined) return { error: "bad_request" };
-          if (labourPlanFields.some((field) => field in changes))
+          if (
+            "estimated_cost" in changes ||
+            labourPlanFields.some((field) => field in changes)
+          )
             return {
               error: "not_yet_for_agents",
               reason: agentProposeReason("not_yet_for_agents"),
@@ -4128,6 +4159,7 @@ export function createApp({
     );
   }
 
+  if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
@@ -4137,6 +4169,10 @@ export function createApp({
     mountReportCombinationRoutes(gate.routes, reportRelationships);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
+  mountApprovalRuleRoutes(
+    gate.routes,
+    createApprovalRulesService({ pool: access }),
+  );
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);
     mountSiteTargetRoutes(

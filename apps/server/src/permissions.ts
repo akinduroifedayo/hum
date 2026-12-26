@@ -47,6 +47,10 @@ export type RouteRule =
   | { kind: "endedGuest"; why: string };
 
 const health = { kind: "public", why: "health check, no data" } as const;
+const apiDocs = {
+  kind: "public",
+  why: "the API reference built from the code, no data",
+} as const;
 const firstRun = {
   kind: "public",
   why: "first run, refused once the organisation exists",
@@ -58,6 +62,7 @@ const link = {
 const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
+const imports = { kind: "action", action: "importRecords" } as const;
 const heldAmendment = {
   kind: "anyOf",
   actions: ["resolvePurchaseDelivery", "decidePurchases"],
@@ -84,8 +89,9 @@ const proposals = {
     "overridePriority",
     "editAssetsAndLocations",
     "triageRequests",
+    "recordMeterReading",
   ],
-  why: "the same actions as the change by hand: planWorkOrders to create or plan, editWorkOrders for fields, overridePriority for priority (issue 572), editAssetsAndLocations for an asset or location, triageRequests for a request (issue 575)",
+  why: "the same actions as the change by hand: planWorkOrders to create or plan, editWorkOrders for fields, overridePriority for priority (issue 572), editAssetsAndLocations for an asset or location, triageRequests for a request (issue 575), recordMeterReading for a meter reading (issue 1472)",
 } as const;
 const proposalRead = {
   kind: "anyOf",
@@ -137,6 +143,7 @@ const reservationCommand = {
   why: "issue 1106: reserve and move each require their own action, including previews",
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
+const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
@@ -234,6 +241,13 @@ export const ROUTE_RULES = {
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.
   "GET /api/sites/:siteId/metric-targets": read,
   "PATCH /api/sites/:siteId/metric-targets": siteSettings,
+  "GET /api/sites/:siteId/approval-rules": read,
+  "PATCH /api/sites/:siteId/approval-rules": approvalRules,
+  "POST /api/sites/:siteId/approval-rules": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/order": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "PATCH /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,
@@ -246,6 +260,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance-views": read,
   "PUT /api/sites/:siteId/pm-compliance-views/:id": read,
   "DELETE /api/sites/:siteId/pm-compliance-views/:id": read,
+  "GET /api/sites/:siteId/imports": imports,
+  "GET /api/sites/:siteId/imports/:id": imports,
+  "POST /api/sites/:siteId/imports": imports,
+  "POST /api/sites/:siteId/imports/preview": imports,
   "GET /api/sites/:siteId/report-overview-views": read,
   "PUT /api/sites/:siteId/report-overview-views/:id": read,
   "DELETE /api/sites/:siteId/report-overview-views/:id": read,
@@ -388,6 +406,8 @@ export const ROUTE_RULES = {
   },
   "GET /health": health,
   "GET /api/health": health,
+  "GET /api/docs": apiDocs,
+  "GET /api/openapi.json": apiDocs,
   "GET /api/comments": { ...readAssigned, requestOwner: true },
   "POST /api/comments": {
     kind: "action",
@@ -562,6 +582,8 @@ export const ROUTE_RULES = {
     why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, issue 170)",
   },
   "GET /api/work-orders/:id": readAssigned,
+  "GET /api/work-orders/:id/similar-fixes": readAssigned,
+  "GET /api/work-orders/:id/estimated-cost-suggestion": read,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
     action: "assignGuestBinCount",

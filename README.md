@@ -261,7 +261,11 @@ test "$tables" = 0
 restore exec -T postgres sh -ec \
   'exec pg_restore --exit-on-error -U postgres -d "$HUM_DB_NAME"' < "$archive"
 
-# Give the restored copy a new sync identity before any client connects.
+# Bring an older archive up to this version first: the next step needs it.
+restore run --rm --pull never migrate
+
+# Give the restored copy a new sync identity before Hum starts. Phones then
+# download it once and don't download the same records again on every sync.
 restore exec -T postgres sh -ec \
   'exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME"' <<'SQL'
 DO $body$
@@ -273,7 +277,6 @@ BEGIN
 END;
 $body$;
 SQL
-restore run --rm --pull never migrate
 restore up -d --wait --no-build --pull never
 ```
 
@@ -417,7 +420,7 @@ The key works two ways, both answered within the agent's roles at each site:
 
 Its tools, each one API call that returns its JSON answer word for word:
 
-- Sites, work orders and requests: `get_label`, `list_sites`, `list_work_orders`, `get_work_order`, `list_comments`, `get_work_order_labour`, `list_assets`, `get_asset`, `list_locations`, `get_location`, `list_requests`, `get_request`, `list_my_proposals`.
+- Sites, work orders and requests: `get_label`, `list_sites`, `list_work_orders`, `get_work_order`, `list_comments`, `get_work_order_labour`, `get_similar_fixes`, `list_assets`, `get_asset`, `list_locations`, `get_location`, `list_requests`, `get_request`, `list_my_proposals`.
 - Asset types and meters: `list_asset_types`, `get_asset_type`, `list_meters`, `get_meter`.
 - PMs and routes: `list_pms`, `get_pm`, `list_pm_versions`, `get_pm_version`, `get_pm_interval_proposal`, `list_pm_drafts`, `get_pm_draft`, `list_routes`, `get_route`, `get_pm_tolerance`.
 - Reports and performance: `get_backlog`, `get_backlog_change`, `get_backlog_limits`, `get_metric_targets`, `get_performance`, `get_performance_measure`, `get_pm_compliance`, `list_pm_cycles`, `get_pm_recovery`, `list_reports`, `get_report`, `get_report_numbers`.
@@ -433,14 +436,14 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Purchasing: `get_purchase_approval_settings`, `list_purchase_requests`, `get_purchase_request`, `list_receivable_orders`, `get_purchase_order`, `get_allocated_order`, `get_held_amendment`, `get_allocated_held_amendment`.
 - Vendors and transfers: `list_vendors`, `get_vendor`, `list_part_vendors`, `list_part_transfers`, `get_part_transfer`, `list_opening_balances`.
 - Audit and exports: `list_audit_entries`, `list_audit_exports`, `list_time_sheet_exports`.
-- Site settings and delivery: `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
+- Site settings and delivery: `list_approval_rules`, `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
 - Writes: `propose_work_order`, `propose_work_order_changes`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes`, `propose_meter_reading`, `propose_request` and `propose_triage` (approve, merge or reject a Sent request).
 
-The purchase request list includes orders and combined orders. Meter details include readings. Report numbers come from the published version shared with the site or role. A report shared with one person or a crew isn't open to a key.
+The purchase request list includes orders and combined orders. Meter details include readings. Report numbers cover the charts and combined records of the published version shared with the site or role. A chart or combined record Hum can't work out has an `error` instead of `figures`, and the others still answer. A report shared with one person or a crew isn't open to a key.
 
 A key reads a work order that waits for a planner as status `to_plan`, and asks for them with `GET /api/sites/:siteId/work-orders?status=to_plan` or `list_work_orders` with `status`. Any status works there, and an unknown one is refused. `approved` stays the word for a request, a purchase and other approvals.
 
-A proposal changes nothing until a person confirms it in the Agent proposals tab, and every write needs a reason. A triage reject also carries the requester's reason, which is what the requester reads; nothing a requester reads names the agent. On the agent's page on the web, an Admin can grant it direct writes for one kind of change at one site: such a change is then saved at once and the answer is `written` instead of `proposal`. New work orders, a work order's title and description, and a request approved as a work order, always wait for a person, who picks the urgency. A new request goes straight to triage under its own grant, and is marked as the agent's. An asset's main photo is a person's to set. A meter reading is checked as a person's is: one that looks wrong is saved flagged, and only a person confirms or voids it, or records a rollover. An Admin can also make the agent read-only: it keeps reading, and every write answers `agent_read_only`. Other writes answer `not_yet_for_agents`. When an Admin ends the access of the person an agent acts for, every call with its keys gets 401 `person_access_ended`; restoring the person turns the same keys back on. The full API and webhooks come in build step 7.
+A proposal changes nothing until a person confirms it in the Agent proposals tab, and every write needs a reason. A triage reject also carries the requester's reason, which is what the requester reads; nothing a requester reads names the agent. On the agent's page on the web, an Admin can grant it direct writes for one kind of change at one site: such a change is then saved at once and the answer is `written` instead of `proposal`. New work orders, a work order's title and description, and a request approved as a work order, always wait for a person, who picks the urgency. A new request goes straight to triage under its own grant, and is marked as the agent's. An asset's main photo is a person's to set. A meter reading is checked as a person's is: one that looks wrong is saved flagged, and only a person confirms or voids it, or records a rollover. An Admin can also make the agent read-only: it keeps reading, and every write answers `agent_read_only`. Other writes answer `not_yet_for_agents`. When an Admin ends the access of the person an agent acts for, every call with its keys gets 401 `person_access_ended`; restoring the person turns the same keys back on. Webhooks come later in build step 7.
 
 Each key may make 120 calls a minute, shared between the API and the MCP server: one MCP request is one call, a tool call included. Set `HUM_AGENT_CALLS_PER_MINUTE` to a whole number to change that; Hum won't start with anything else in it. A call over the limit gets 429 with `Retry-After`, the seconds until the key's minute is up.
 
@@ -453,7 +456,7 @@ curl -X POST -H "Authorization: Bearer $HUM_AGENT_KEY" -H "Content-Type: applica
   https://<your hum>/api/sites/<site id>/locations
 ```
 
-Lists come 100 items at a time, or up to 500 with `limit`; send an answer's `next_cursor` back as `cursor` for the next page. Set `HUM_API_PAGE_SIZE` and `HUM_API_PAGE_MAX` to change the two numbers. Every error has an `error` code and a `message`. [API version 1](docs/api-version-1.md) has the details, every error code and the measured limits.
+Lists come 100 items at a time, or up to 500 with `limit`; send an answer's `next_cursor` back as `cursor` for the next page. Set `HUM_API_PAGE_SIZE` and `HUM_API_PAGE_MAX` to change the two numbers. Every error has an `error` code and a `message`. Every call, tool and event name is at `/api/docs` on your own Hum, with no sign-in, and as OpenAPI at `/api/openapi.json`. [API version 1](docs/api-version-1.md) has the measured limits.
 
 ## Run the phone app
 

@@ -1447,6 +1447,9 @@
     margin-inline-start: 8px;
     vertical-align: top;
   }
+  .asset-page .meter-log-by .meter-accepted {
+    display: block;
+  }
   .asset-page .asset-meter-table td {
     height: var(--record-row);
     padding-block: 7px;

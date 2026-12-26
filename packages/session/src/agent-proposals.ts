@@ -910,7 +910,7 @@ export function whatChanges(
   kind?: AgentProposalKind,
   meterName?: string,
 ): string {
-  if (kind === "meter_reading")
+  if (kind === "meter_reading" || fields.includes("value"))
     return meterName === undefined
       ? FIELD_LABELS.value
       : t("session.agentProposals.newReadingOf", { meter: meterName });

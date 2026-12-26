@@ -1316,13 +1316,18 @@ export type ProposeCall = {
   | { kind: "request_create"; siteId: string; request: ProposedRequest }
 );
 
+/** What a reading's own rules refuse. */
+export type ReadingError =
+  | { error: "meter_input_invalid" }
+  | { error: "asset_retired" };
+
 /** What the record's own rules refuse, for any kind of proposal. */
 export type TargetError =
   | WorkOrderError
   | AssetError
   | LocationError
   | TriageError
-  | { error: "meter_input_invalid" }
+  | Extract<ReadingError, { error: "meter_input_invalid" }>
   | RequestRaiseError;
 
 /** An agent's requester reason that breaks the rule: named apart from its own `reason`. */

@@ -79,7 +79,7 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
-import type { WorkOrdersResult } from "../work-orders-api.ts";
+import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   backIntroOf,
@@ -110,7 +110,9 @@ import {
   type WorkOrderForm,
   withLead,
 } from "../work-orders-model.ts";
+import { EstimateSheet, LabourFields } from "./EstimateSheet.tsx";
 import { GuestInvite, type InviteGuest } from "./GuestInvite.tsx";
+import { type Shared, useSend } from "./useSend.ts";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
 export interface WorkPlace {
@@ -143,16 +145,6 @@ export interface PlanContext {
   today?: string;
 }
 
-interface Shared {
-  works: WorkOrders;
-  online: boolean;
-  notify: (text: string, done?: boolean) => void;
-  onClose: () => void;
-  onRefused: () => void;
-  /** The viewer may add a checklist (`buildChecklists`), for Hum's no-checklist refusal (#400). */
-  mayBuildChecklists: boolean;
-}
-
 export function WorkOrderDialogs({
   dialog,
   detail,
@@ -162,6 +154,10 @@ export function WorkOrderDialogs({
   setting,
   mayOverride,
   mayPlanLabour,
+  viewerId,
+  mayEditEstimate,
+  currency,
+  readCostSuggestion,
   timeZone,
   plan,
   onCreated,
@@ -179,6 +175,10 @@ export function WorkOrderDialogs({
   setting: PrioritySetting | null;
   mayOverride: boolean;
   mayPlanLabour: boolean;
+  viewerId: string;
+  mayEditEstimate: boolean;
+  currency: string;
+  readCostSuggestion: WorkOrdersApi["estimatedCostSuggestion"];
   timeZone: string;
   onCreated: (id: string) => void;
 }) {
@@ -202,6 +202,17 @@ export function WorkOrderDialogs({
       />
     );
   if (!order || !detail || order.id !== dialog.id) return null;
+  if (dialog.kind === "estimate")
+    return (
+      <EstimateSheet
+        key={`${viewerId}:${order.id}`}
+        order={order}
+        mayEdit={mayEditEstimate}
+        currency={currency}
+        readSuggestion={readCostSuggestion}
+        {...shared}
+      />
+    );
   if (dialog.kind === "edit")
     return (
       <FormDialog
@@ -262,116 +273,6 @@ export function WorkOrderDialogs({
       to={dialog.to}
       shifts={plan.shifts}
     />
-  );
-}
-
-function useSend(shared: Shared, order: WorkOrder | null) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const sending = useRef(false);
-  const send = async (
-    call: () => Promise<WorkOrdersResult<{ work_order: WorkOrder }>>,
-    done: (order: WorkOrder) => string,
-  ): Promise<WorkOrder | null> => {
-    if (sending.current) return null;
-    sending.current = true;
-    setBusy(true);
-    setProblem(null);
-    const result = await call();
-    sending.current = false;
-    setBusy(false);
-    if (result.ok) {
-      shared.onClose();
-      shared.notify(done(result.value.work_order), true);
-      return result.value.work_order;
-    }
-    setProblem(
-      refusalText(
-        result.error,
-        order ? codeOf(order) : words.thisWorkOrder,
-        null,
-        order
-          ? {
-              workType: order.work_type,
-              mayAuthor: shared.mayBuildChecklists,
-            }
-          : undefined,
-      ),
-    );
-    if (refusalReloads(result.error)) shared.onRefused();
-    return null;
-  };
-  return { busy, problem, send };
-}
-
-function LabourFields({
-  form,
-  problems,
-  busy,
-  set,
-}: {
-  form: WorkOrderForm;
-  problems: FormProblems;
-  busy: boolean;
-  set: (patch: Partial<WorkOrderForm>) => void;
-}) {
-  const override = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <Row
-        label={labourCopy.crewSize}
-        help={labourCopy.crewSizeHelp}
-        error={problems.headcount}
-      >
-        {(control) => (
-          <div className="wo-hours">
-            <input
-              {...control}
-              className="hum-input"
-              inputMode="numeric"
-              value={form.headcount}
-              disabled={busy}
-              onChange={(e) => set({ headcount: e.target.value })}
-            />
-          </div>
-        )}
-      </Row>
-      <Row
-        label={labourCopy.overrideLabel}
-        help={labourCopy.overrideHelp(calculatedLabourText(form))}
-        error={problems.labour_override}
-      >
-        {(control) => (
-          <>
-            <div className="wo-hours">
-              <input
-                {...control}
-                ref={override}
-                className="hum-input"
-                inputMode="decimal"
-                value={form.labour_override}
-                disabled={busy}
-                onChange={(e) => set({ labour_override: e.target.value })}
-              />
-              <span>{words.hours}</span>
-            </div>
-            {form.labour_override.trim() === "" ? null : (
-              <button
-                type="button"
-                className="wo-link"
-                disabled={busy}
-                onClick={() => {
-                  set({ labour_override: "" });
-                  override.current?.focus();
-                }}
-              >
-                {labourCopy.useCalculated}
-              </button>
-            )}
-          </>
-        )}
-      </Row>
-    </>
   );
 }
 

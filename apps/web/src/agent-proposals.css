@@ -171,6 +171,28 @@
 .ap-tr.is-changed .ap-field {
   color: var(--signal-amber-text);
 }
+.ap-reading {
+  display: grid;
+  align-content: start;
+  gap: var(--space-unit);
+}
+.ap-reading .ap-changed-word {
+  vertical-align: top;
+}
+.ap-reading-rows {
+  min-width: 0;
+}
+.ap-reading-rows .inbox-note {
+  margin-block-start: var(--space-sm);
+}
+/* The headings above say it on a wide screen; a screen reader hears it here. */
+.ap-cell-label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
 .ap-people {
   gap: var(--space-unit) var(--space-md);
 }
@@ -264,14 +286,9 @@ button.ap-source:focus-visible {
   white-space: normal;
   text-align: center;
 }
-.ap-chips {
-  flex-wrap: wrap;
-  min-width: 0;
+.ap-from {
+  max-width: 280px;
 }
-.ap-chip {
-  max-width: 220px;
-}
-.ap-chip-name,
 .ap-who {
   overflow: hidden;
   min-width: 0;
@@ -380,6 +397,16 @@ button.ap-source:focus-visible {
   }
   .ap-tr-group > .ap-keep {
     margin-inline-start: 0;
+  }
+  .ap-table.is-reading .ap-tr {
+    gap: var(--space-sm);
+  }
+  .ap-cell-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--text-secondary);
   }
   .ap-foot {
     flex-direction: column;

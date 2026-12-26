@@ -20,13 +20,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { Select } from "@/select.tsx";
 import type {
   AgentProposalsApi,
   ProposalFailure,
 } from "../agent-proposals-api.ts";
 import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
 import {
-  agentChips,
   barredView,
   confirmBody,
   createTitle,
@@ -43,6 +43,7 @@ import {
   type ProposalAct,
   type ProposalPick,
   proposalKey,
+  proposers,
   refusalOf,
   roleText,
   rowTitle,
@@ -104,8 +105,8 @@ const RECORD_ICONS: Record<ProposalTarget, IconId> = {
 };
 
 /**
- * Conflict Inbox › `Agent proposals` (DESIGN.md #554, layout B): agent
- * chips and rows oldest first in the tray, one proposal in the sheet, and
+ * Conflict Inbox › `Agent proposals` (DESIGN.md #554, layout B): the
+ * `From` select and rows oldest first in the tray, one proposal in the sheet, and
  * the agent in the 260px rail. Compact web pushes the sheet over the list.
  * A decision leaves the list at once; Undo brings it back.
  */
@@ -140,7 +141,7 @@ export function AgentProposalsInbox({
   onCountsChanged: () => void;
 }) {
   const [queue, setQueue] = useState<Queue>({ kind: "loading" });
-  const [agent, setAgent] = useState<string | null>(null);
+  const [from, setFrom] = useState<string | null>(null);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -158,14 +159,16 @@ export function AgentProposalsInbox({
   counts.current = onCountsChanged;
 
   const all = queue.kind === "loaded" ? queue.rows : [];
-  const chips = useMemo(
-    () => agentChips(trayRows(all, null, gone)),
-    [all, gone],
+  const kept = queue.kind === "loaded" ? queue.kept : undefined;
+  const programs = useMemo(
+    () => proposers(trayRows(kept ? [...all, kept] : all, null, gone)),
+    [all, kept, gone],
   );
+  // A program with nothing left to decide leaves the select, so everyone's show.
+  const agent = programs.some((p) => p.id === from) ? from : null;
   const rows = useMemo(() => trayRows(all, agent, gone), [all, agent, gone]);
   const index = rows.findIndex((r) => r.id === selected);
   const compact = layout === "compact";
-  const kept = queue.kind === "loaded" ? queue.kept : undefined;
   const showingKept =
     kept &&
     !gone.has(kept.id) &&
@@ -312,6 +315,7 @@ export function AgentProposalsInbox({
   const undoing = useProposalUndo({
     api,
     online,
+    notify,
     onClosed: (id) => {
       closed.current.add(id);
       reloadQueue();
@@ -494,29 +498,24 @@ export function AgentProposalsInbox({
         </h1>
         <p className="inbox-intro">{copy.intro(siteName)}</p>
         {segments}
-        {queue.kind === "loaded" && chips[0] && chips[0].count > 0 ? (
-          <fieldset className="inbox-chips ap-chips">
-            <legend className="sr-only">{copy.segment}</legend>
-            {chips.map((c) => (
-              <button
-                key={c.id ?? "all"}
-                type="button"
-                aria-pressed={agent === c.id}
-                className={`inbox-chip ap-chip${agent === c.id ? " is-on" : ""}`}
-                title={c.name}
-                onClick={() => {
-                  dismissKept();
-                  setAgent(c.id);
-                  setSelected(null);
-                }}
-              >
-                <span className="ap-chip-name">{c.name}</span>
-                <span className="inbox-count">
-                  {c.count.toLocaleString("en-GB")}
-                </span>
-              </button>
+        {programs.length > 0 ? (
+          <Select
+            aria-label={copy.from}
+            className="ap-from"
+            value={agent ?? ""}
+            onChange={(e) => {
+              dismissKept();
+              setFrom(e.target.value || null);
+              setSelected(null);
+            }}
+          >
+            <option value="">{copy.fromEveryone}</option>
+            {programs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {copy.fromProgram(p.name)}
+              </option>
             ))}
-          </fieldset>
+          </Select>
         ) : null}
       </div>
       {queue.kind === "loading" ? (
@@ -555,10 +554,10 @@ export function AgentProposalsInbox({
                     <span className="inbox-name">{rowTitle(r)}</span>
                     <WordsBy by={r.record?.title_by} />
                     <RowSecond
-                      title={`${whatChanges(r.fields, r.kind)} · ${r.agent.name}`}
+                      title={`${whatChanges(r.fields, r.kind, r.meter_name)} · ${r.agent.name}`}
                     >
                       <span className="inbox-what">
-                        {whatChanges(r.fields, r.kind)}
+                        {whatChanges(r.fields, r.kind, r.meter_name)}
                       </span>
                       <span className="inbox-who ap-who" title={r.agent.name}>
                         <SourceGlyph

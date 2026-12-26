@@ -8,6 +8,7 @@ import {
   type CloseOutSetting,
   type CloseOutSettingError,
   type CloseOutSettingInput,
+  type EstimatedCostSuggestion,
   type HoldableStatus,
   type HoldReasonInput,
   type HoldReasons,
@@ -26,11 +27,13 @@ import {
   parseHoldReasons,
   parseLabourSetting,
   parsePrioritySetting,
+  parseSimilarFixes,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   peaksOf,
   type ReadinessCheckName,
   SessionViewError,
+  type SimilarFix,
   type TimeCategory,
   type TimeEntryInput,
   type Urgency,
@@ -126,6 +129,9 @@ export type SiteWorkOrdersView = WorkOrdersView & {
 export interface WorkOrdersApi {
   list(siteId: string): Promise<WorkOrdersResult<SiteWorkOrdersView>>;
   detail(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  estimatedCostSuggestion(
+    id: string,
+  ): Promise<WorkOrdersResult<EstimatedCostSuggestion>>;
   create(
     siteId: string,
     input: CreateWorkOrder,
@@ -178,6 +184,7 @@ export interface WorkOrdersApi {
     setting: PrioritySetting,
   ): Promise<WorkOrdersResult<PrioritySetting>>;
   forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
+  similarFixes(id: string): Promise<WorkOrdersResult<SimilarFix[]>>;
   /** #159: a Planner or Supervisor picks whether a readiness check applies. */
   setReadinessApplies(
     id: string,
@@ -350,6 +357,7 @@ const FIELDS = new Set<string>([
   "title",
   "description",
   "estimated_hours",
+  "estimated_cost",
   ...labourPlanFields,
   "reason",
   "note",
@@ -365,6 +373,7 @@ const PROBLEMS = new Set([
   "too_long",
   "not_hours",
   "not_headcount",
+  "not_estimated_cost",
   "out_of_range",
   "limits_reversed",
   "reading_only",
@@ -530,6 +539,29 @@ export function createWorkOrdersApi(
         parsed(parseSiteWorkOrdersView),
       ),
     detail: (id) => call(orderPath(id), { method: "GET" }, detail),
+    estimatedCostSuggestion: (id) =>
+      call(
+        `${orderPath(id)}/estimated-cost-suggestion`,
+        { method: "GET" },
+        parsed((body): EstimatedCostSuggestion | null => {
+          if (
+            !body ||
+            typeof body !== "object" ||
+            !("amount" in body) ||
+            !(body.amount === null || typeof body.amount === "number") ||
+            !("reserved_parts" in body) ||
+            typeof body.reserved_parts !== "number" ||
+            !("unpriced_parts" in body) ||
+            typeof body.unpriced_parts !== "number"
+          )
+            return null;
+          return {
+            amount: body.amount,
+            reserved_parts: body.reserved_parts,
+            unpriced_parts: body.unpriced_parts,
+          };
+        }),
+      ),
     create: (siteId, body) =>
       call(
         `/api/sites/${encodeURIComponent(siteId)}/work-orders`,
@@ -648,6 +680,12 @@ export function createWorkOrdersApi(
         `/api/assets/${encodeURIComponent(assetId)}/work-orders`,
         { method: "GET" },
         parsed(parseAssetWorkView),
+      ),
+    similarFixes: (id) =>
+      call(
+        `/api/work-orders/${encodeURIComponent(id)}/similar-fixes`,
+        { method: "GET" },
+        parsed(parseSimilarFixes),
       ),
     deleteRecording: (mediaId) =>
       callMedia(

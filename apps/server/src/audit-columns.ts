@@ -3,6 +3,7 @@ import { t } from "@hum/i18n/server";
 import { t as sessionText } from "@hum/i18n/session";
 import {
   AI_MODE_LABELS,
+  approvalRoles,
   auditDisplayWords,
   checklistStepKindLabels,
   commandFields,
@@ -204,6 +205,12 @@ const costTarget = (): Shown => ({
           value: costTargetText(value, entry.currency),
         })
       : UNSHOWN,
+});
+
+/** A work order's estimated cost, or a limit on it, without the currency. */
+const jobCost = (name: string): Shown => ({
+  name,
+  show: (v) => (typeof v === "number" ? v.toFixed(2) : UNSHOWN),
 });
 
 /** A calendar day (`2026-12-03`): `Thu 3 Dec 2026`. */
@@ -869,6 +876,7 @@ export const AUDIT_COLUMNS = perLanguage(
           (value) => t("server.targets.timeBetweenStopsValue", { value }),
         ),
         cost_target_monthly: costTarget(),
+        approval_rules_on: yesNo(t("server.approvalRules.on")),
         ...hidden("organisation_id"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.site.name")),
         time_zone: literal(
@@ -986,6 +994,24 @@ export const AUDIT_COLUMNS = perLanguage(
         lists: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.lists"),
         ),
+      },
+      approval_rule: {
+        ...RECORD,
+        ...hidden("site_id"),
+        name: literal(t("server.approvalRules.name")),
+        position: count(t("server.approvalRules.position")),
+        enabled: yesNo(t("server.approvalRules.enabled")),
+        work_type: oneOf(t("server.approvalRules.workType"), workTypeLabels),
+        cost_over: jobCost(t("server.approvalRules.costOver")),
+        location_id: reference(t("server.approvalRules.location")),
+        asset_id: reference(t("server.approvalRules.asset")),
+        approver_person_id: person(t("server.approvalRules.approver")),
+        approver_role: oneOf(
+          t("server.approvalRules.approverRole"),
+          Object.fromEntries(approvalRoles.map((r) => [r, roleName(r)])),
+        ),
+        backup_person_id: person(t("server.approvalRules.backup")),
+        forbid_own_request: yesNo(t("server.approvalRules.forbidOwn")),
       },
       site_guest: {
         ...RECORD,
@@ -2297,6 +2323,9 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.description"),
         ),
         estimated_hours: hours,
+        estimated_cost: jobCost(
+          t("server.audit-columns.work_order.estimatedCost"),
+        ),
         planned_headcount: count(sessionText("session.labour.crewSize")),
         labour_hours_override: {
           name: sessionText("session.labour.override"),

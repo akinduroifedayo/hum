@@ -3589,6 +3589,86 @@ li[data-met="true"] .nq-check-state {
 .nq-last-order > .nq-link:focus-visible {
   outline-offset: -2px;
 }
+.nq-similar .hum-skeleton {
+  height: 104px;
+}
+.nq-similar .state-failed,
+.nq-similar .state-section-offline {
+  margin: 0;
+  padding-block: 0;
+}
+.nq-similar > ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nq-similar li + li {
+  margin-inline: calc(-1 * var(--nq-pad));
+  padding: 12px var(--nq-pad) 0;
+  border-top: 1px solid var(--border-hairline);
+}
+.nq-similar p,
+.nq-similar dl,
+.nq-similar dd {
+  margin: 0;
+}
+.nq-similar :is(p, dl, time) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.nq-similar :is(h3, dd) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nq-similar-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.nq-similar-head > .nq-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.nq-similar-head > time {
+  flex: none;
+  margin-inline-start: auto;
+}
+.nq-similar dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding-block: 2px;
+}
+.nq-similar dt {
+  flex: 0 0 5em;
+}
+.nq-similar dd {
+  flex: 1 1 14em;
+  color: var(--text-primary);
+}
+.nq-similar .nq-similar-none > p:first-child {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+@media (width < 768px) {
+  .nq-similar-head {
+    flex-wrap: wrap;
+  }
+  .nq-similar-head > h3 {
+    flex: 1 0 100%;
+  }
+  .nq-similar-head > time {
+    margin-inline-start: 0;
+  }
+}
 /* Parts, and the storekeeper's pick list in the same rows */
 .wo-record-left .wo-plan-head:has(+ .nq-parts):first-child {
   margin-bottom: 0;
@@ -3769,14 +3849,16 @@ li[data-met="true"] .nq-check-state {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.nq-facts .nq-fact-status {
+.nq-facts .nq-fact-status,
+.nq-facts .nq-fact-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 0 12px;
 }
-.nq-fact-status > .nq-link {
+.nq-fact-status > .nq-link,
+.nq-fact-actions > .nq-link {
   min-height: 20px;
 }
 .nq-steps {
@@ -4062,7 +4144,8 @@ li[data-met="true"] .nq-check-state {
   }
   /* Over the words they reach past, or those would take the tap. */
   .wo-asset-plate-name,
-  .nq-fact-status > .nq-link {
+  .nq-fact-status > .nq-link,
+  .nq-fact-actions > .nq-link {
     position: relative;
     margin-block: -10px;
   }
@@ -4072,4 +4155,21 @@ li[data-met="true"] .nq-check-state {
   .nq-tabs > button {
     min-width: 44px;
   }
+}
+
+.wo-cost-estimate-form {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.wo-cost-suggestion {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  padding: var(--space-md);
+  background: var(--bg-ground);
+}
+
+.wo-cost-suggestion p {
+  margin: 0;
 }

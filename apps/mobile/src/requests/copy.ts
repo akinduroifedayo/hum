@@ -35,7 +35,7 @@ export const requestsCopy = {
   urgencyRequired: t("mobile.requests.copy.requestsCopy.urgencyRequired"),
   priorityLine: (p: Priority, level: string, urgency: string) =>
     t("mobile.requests.copy.requestsCopy.priorityLine", { p, level, urgency }),
-  startsApproved: t("mobile.requests.copy.requestsCopy.startsApproved"),
+  startsToPlan: t("mobile.requests.copy.requestsCopy.startsToPlan"),
   approveAndCreate: t("mobile.requests.copy.requestsCopy.approveAndCreate"),
   pickTarget: t("mobile.requests.copy.requestsCopy.pickTarget"),
   noOpenWork: t("mobile.requests.copy.requestsCopy.noOpenWork"),
