@@ -1,7 +1,8 @@
 /* New Asset from Nameplate Photo (#178, DESIGN.md #154, web variant A). */
 
 .plate-layout,
-.flag-nameplate-layout {
+.flag-nameplate-layout,
+.automation-form {
   --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
   --plate-ai-field-border: color-mix(
     in srgb,

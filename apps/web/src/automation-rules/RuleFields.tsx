@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import type { DraftMarks, DraftNotes } from "../automation-rule-draft-model.ts";
 import {
   type ConditionDraft,
   chooseLabels,
@@ -26,6 +27,7 @@ import {
   type RuleDraft,
   thingKind,
 } from "../automation-rules-model.ts";
+import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
 
@@ -39,6 +41,29 @@ export function Warning({ id, text }: { id?: string; text: string }) {
     </p>
   );
 }
+
+export const describedBy = (...ids: (string | null | undefined)[]) =>
+  ids.filter(Boolean).join(" ") || undefined;
+
+/** After the label of a field Hum filled in, until the person changes it. */
+export function DraftedMark() {
+  return (
+    <>
+      <AiMark hidden>{t("web.ruleDraft.ai")}</AiMark>
+      <span className="sr-only">{t("web.ruleDraft.byHum")}</span>
+    </>
+  );
+}
+
+const markedLabel = (label: string, drafted: boolean) =>
+  drafted ? (
+    <span className="plate-label">
+      <span>{label}</span>
+      <DraftedMark />
+    </span>
+  ) : (
+    label
+  );
 
 function RemoveButton({
   label,
@@ -69,6 +94,8 @@ export function ConditionRow({
   choices,
   problem,
   misfit,
+  drafted = false,
+  note,
   disabled,
   onChange,
   onTyping,
@@ -80,6 +107,10 @@ export function ConditionRow({
   choices: AutomationRuleChoices;
   problem: string | undefined;
   misfit: boolean;
+  /** Hum filled it in, and nobody has changed it. */
+  drafted?: boolean;
+  /** What a draft left open here. */
+  note?: string;
   disabled: boolean;
   onChange: (patch: Partial<ConditionDraft>) => void;
   onTyping: (typing: boolean) => void;
@@ -91,24 +122,26 @@ export function ConditionRow({
     ? t("web.automationRules.misfit")
     : thing && isGone(choices, thing, value)
       ? goneText(thing, row.name)
-      : null;
+      : (note ?? null);
+  const byHum = (label: string) =>
+    drafted ? t("web.ruleDraft.fieldByHum", { field: label }) : label;
   return (
-    <div className="automation-condition">
+    <div className={`automation-condition${drafted ? " is-ai" : ""}`}>
+      {drafted ? <AiMark hidden>{t("web.ruleDraft.ai")}</AiMark> : null}
       <div className="automation-condition-parts">
         <Row
           id={id}
-          label={t("web.automationRules.condition")}
+          label={byHum(t("web.automationRules.condition"))}
           hideLabel
           error={kind ? null : problem}
         >
           {(control) => (
             <Select
               {...control}
-              aria-describedby={
-                [control["aria-describedby"], warning && `${id}-warning`]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
+              aria-describedby={describedBy(
+                control["aria-describedby"],
+                warning && `${id}-warning`,
+              )}
               value={kind}
               disabled={disabled}
               onChange={(event) =>
@@ -133,8 +166,11 @@ export function ConditionRow({
         {kind ? (
           <ConditionValue
             row={{ ...row, kind }}
+            label={byHum(conditionLabels[kind])}
             choices={choices}
             problem={problem}
+            open={warning && warning === note ? `${id}-warning` : null}
+            note={note}
             disabled={disabled}
             onChange={onChange}
             onTyping={onTyping}
@@ -157,23 +193,39 @@ export function ConditionRow({
   );
 }
 
+const openHint = (notes: readonly string[]): ReactNode =>
+  notes.length
+    ? notes.map((text) => (
+        <span key={text} className="automation-warning">
+          <Icon id="alert" size={14} />
+          {text}
+        </span>
+      ))
+    : undefined;
+
 function ConditionValue({
   row,
+  label,
   choices,
   problem,
+  open,
+  note,
   disabled,
   onChange,
   onTyping,
 }: {
   row: ConditionDraft & { kind: RuleCondition["kind"] };
+  label: string;
   choices: AutomationRuleChoices;
   problem: string | undefined;
+  /** The id of what a draft left open here, shown under the row. */
+  open: string | null;
+  note: string | undefined;
   disabled: boolean;
   onChange: (patch: Partial<ConditionDraft>) => void;
   onTyping: (typing: boolean) => void;
 }) {
   const { kind, value, name } = row;
-  const label = conditionLabels[kind];
   const thing = thingKind(kind);
   // Something gone stays in the list while it is still chosen.
   const offered = thing
@@ -188,7 +240,10 @@ function ConditionValue({
         label={label}
         placeholder={chooseLabels[kind]}
         hint={
-          kind === "location" ? t("web.automationRules.placeHelp") : undefined
+          <>
+            {open ? <span className="sr-only">{note} </span> : null}
+            {kind === "location" ? t("web.automationRules.placeHelp") : null}
+          </>
         }
         error={problem}
         options={offered}
@@ -208,6 +263,7 @@ function ConditionValue({
         {(control) => (
           <input
             {...control}
+            aria-describedby={describedBy(control["aria-describedby"], open)}
             className="hum-input"
             value={value}
             disabled={disabled}
@@ -225,6 +281,7 @@ function ConditionValue({
       {(control) => (
         <Select
           {...control}
+          aria-describedby={describedBy(control["aria-describedby"], open)}
           value={value}
           disabled={disabled}
           onChange={({ target }) =>
@@ -287,6 +344,8 @@ export function TellPeople({
   notify,
   choices,
   problem,
+  drafted,
+  notes,
   disabled,
   onChange,
   onRemove,
@@ -295,6 +354,10 @@ export function TellPeople({
   notify: Notify;
   choices: AutomationRuleChoices;
   problem: string | undefined;
+  /** Which of these Hum filled in, and nobody has changed. */
+  drafted: Pick<DraftMarks, "people" | "roles" | "crews">;
+  /** What a draft left open in each. */
+  notes: Pick<DraftNotes, "people" | "roles" | "crews">;
   disabled: boolean;
   onChange: (notify: Notify) => void;
   onRemove: () => void;
@@ -317,7 +380,9 @@ export function TellPeople({
       </div>
       <div className="automation-tell">
         <CheckboxGroup
-          label={t("web.automationRules.roles")}
+          label={markedLabel(t("web.automationRules.roles"), drafted.roles)}
+          className={drafted.roles ? "is-ai" : undefined}
+          hint={openHint(notes.roles)}
           value={roles}
           isDisabled={disabled}
           isInvalid={problem !== undefined}
@@ -338,7 +403,9 @@ export function TellPeople({
         </CheckboxGroup>
         {crewsOffered.length ? (
           <CheckboxGroup
-            label={t("web.automationRules.crews")}
+            label={markedLabel(t("web.automationRules.crews"), drafted.crews)}
+            className={drafted.crews ? "is-ai" : undefined}
+            hint={openHint(notes.crews)}
             value={crews.map((c) => c.id)}
             isDisabled={disabled}
             onChange={(picked) =>
@@ -361,8 +428,12 @@ export function TellPeople({
       {goneCrews.map(({ id, name }) => (
         <Warning key={id} text={goneText("crew", name)} />
       ))}
+      {crewsOffered.length === 0
+        ? notes.crews.map((text) => <Warning key={text} text={text} />)
+        : null}
       <RecordPicker
-        label={t("web.automationRules.people")}
+        label={markedLabel(t("web.automationRules.people"), drafted.people)}
+        hint={openHint(notes.people)}
         placeholder={t("web.automationRules.addPerson")}
         options={choices.person.filter(
           (p) => !people.some((told) => told.id === p.id),
@@ -379,7 +450,7 @@ export function TellPeople({
         }}
       />
       {people.length ? (
-        <ul className="automation-people">
+        <ul className={`automation-people${drafted.people ? " is-ai" : ""}`}>
           {people.map((person) => (
             <li key={person.id}>
               {person.name}

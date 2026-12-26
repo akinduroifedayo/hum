@@ -193,6 +193,56 @@
   padding-block: var(--space-unit);
   overflow-wrap: anywhere;
 }
+/* What Hum drafted and nobody has changed: the AI field's look (nameplate.css)
+   on the parts a rule is built from. */
+.automation-form [role="combobox"].is-ai,
+.automation-condition.is-ai :is([role="combobox"]:not(input), .hum-input),
+.automation-condition.is-ai .record-picker [role="group"] {
+  border-color: var(--plate-ai-field-border);
+  background: var(--signal-focus-bg);
+}
+.automation-tell > .is-ai,
+.automation-people.is-ai {
+  box-sizing: border-box;
+  padding: var(--space-md);
+  border: 1px solid var(--plate-ai-field-border);
+  border-radius: var(--radius-md);
+}
+.automation-people.is-ai {
+  padding-block: var(--space-unit);
+  background: var(--signal-focus-bg);
+}
+.automation-describe {
+  padding-block-start: var(--space-lg);
+}
+.automation-describe textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+.automation-said {
+  display: grid;
+  gap: var(--space-sm);
+}
+.automation-said:empty {
+  position: absolute;
+}
+.automation-said > p:not(.automation-warning) {
+  display: flex;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.automation-said .shell-icon {
+  flex: none;
+  margin-block-start: 2px;
+}
+.automation-starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
 .automation-preview {
   display: grid;
   align-content: start;

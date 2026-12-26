@@ -11,6 +11,9 @@ import {
 } from "../automation-rules-model.ts";
 import { TryAgain } from "../shell/States.tsx";
 
+/** As long as Hum counts a preview as current when a draft is confirmed. */
+const PREVIEW_LIFE_MS = 60 * 60 * 1000;
+
 /**
  * What the rule on screen would have matched. `key` is null unless the answer
  * shown is for exactly this event and these conditions.
@@ -32,6 +35,7 @@ export function useRulePreview({
   const [shown, setShown] = useState<{
     wanted: string;
     view: RulePreviewView;
+    at: number;
   } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -46,7 +50,7 @@ export function useRulePreview({
       .preview(site, JSON.parse(wanted) as RuleTrigger, request.signal)
       .then((answer) => {
         if (request.signal.aborted) return;
-        if (answer.ok) setShown({ wanted, view: answer.value });
+        if (answer.ok) setShown({ wanted, view: answer.value, at: Date.now() });
         else setFailed(wanted);
       });
     return () => request.abort();
@@ -57,6 +61,17 @@ export function useRulePreview({
     view: shown?.view ?? null,
     key: answered && !waiting ? shown.view.key : null,
     failed: broke,
+    /** Whether the answer shown is older than Hum takes with a draft. */
+    old: () => shown !== null && Date.now() - shown.at > PREVIEW_LIFE_MS,
+    /** An answer that came with a draft, so it isn't asked for again. */
+    seed: (of: RuleTrigger | null, view: RulePreviewView | null) => {
+      setFailed(null);
+      setShown(
+        of && view
+          ? { wanted: JSON.stringify(of), view, at: Date.now() }
+          : null,
+      );
+    },
     working: wanted !== null && !waiting && !answered && !broke,
     again: () => {
       setShown(null);

@@ -34,7 +34,7 @@ To start everything, check it answers, and stop again: `pnpm dev --check`.
 
 The server runs as a separate login, `hum_app`, that `pnpm dev` creates and grants on each start, because the server refuses to run as a superuser.
 
-To try reading a nameplate photo with no AI provider, start with `HUM_DEV_FAKE_AI=1 pnpm dev`. The server then reads nameplates with an in-process fake (`apps/server/dev/fake-nameplate.ts`), with no key and no network: a photo under 400px wide is out of focus, 400 to 599px has no plate, and a wider one reads a sample motor plate after `HUM_DEV_FAKE_AI_DELAY_MS` (default 1500). The server loads it only when run from source and not with `NODE_ENV=production`; a build never has it.
+To try reading a nameplate photo with no AI provider, start with `HUM_DEV_FAKE_AI=1 pnpm dev`. The server then reads nameplates with an in-process fake (`apps/server/dev/fake-nameplate.ts`), with no key and no network: a photo under 400px wide is out of focus, 400 to 599px has no plate, and a wider one reads a sample motor plate after `HUM_DEV_FAKE_AI_DELAY_MS` (default 1500). It also drafts automation rules from words like "When a breakdown is created on Line 3, tell Crew B and every Planner." The server loads it only when run from source and not with `NODE_ENV=production`; a build never has it.
 
 ## Host Hum yourself
 
