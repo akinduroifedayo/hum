@@ -36,18 +36,20 @@ CREATE TRIGGER hum_add_only_no_truncate
 
 -- Nothing new may point at a removed or undone asset or location. The undo
 -- holds its records FOR UPDATE, so a write that raced it waits here, then
--- sees them gone. Arguments come in threes: the column, the table it names
--- and the refusal, which is the one each table already gives for a missing
--- record.
+-- sees them gone. Arguments come in threes: the column (or `column.key` in a
+-- JSON one), the table it names and the refusal, which is the one each table
+-- already gives for a missing record.
 CREATE FUNCTION hum_undone_link() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
+  path text[];
   link uuid;
   gone boolean;
 BEGIN
   FOR i IN 0 .. TG_NARGS - 1 BY 3 LOOP
-    link := (to_jsonb(NEW) ->> TG_ARGV[i])::uuid;
+    path := string_to_array(TG_ARGV[i], '.');
+    link := (to_jsonb(NEW) #>> path)::uuid;
     CONTINUE WHEN link IS NULL;
-    CONTINUE WHEN TG_OP = 'UPDATE' AND (to_jsonb(OLD) ->> TG_ARGV[i])::uuid = link;
+    CONTINUE WHEN TG_OP = 'UPDATE' AND (to_jsonb(OLD) #>> path)::uuid = link;
     IF TG_ARGV[i + 1] = 'asset' THEN
       SELECT a.deleted_at IS NOT NULL OR a.undone_at IS NOT NULL INTO gone
       FROM asset a WHERE a.id = link FOR KEY SHARE;
@@ -112,11 +114,17 @@ CREATE TRIGGER hum_undone_link
   BEFORE INSERT OR UPDATE OF asset_id ON pm_ai_draft
   FOR EACH ROW EXECUTE FUNCTION hum_undone_link(
     'asset_id', 'asset', 'pm_draft_invalid');
+-- What a proposal would make or change also names records, in `proposed`. Its
+-- parent is an asset or a location: a record has one id, so only one is found.
 CREATE TRIGGER hum_undone_link
-  BEFORE INSERT OR UPDATE OF asset_id, location_id ON agent_proposal
+  BEFORE INSERT OR UPDATE OF asset_id, location_id, proposed ON agent_proposal
   FOR EACH ROW EXECUTE FUNCTION hum_undone_link(
     'asset_id', 'asset', 'agent_proposal_wrong_site',
-    'location_id', 'location', 'agent_proposal_wrong_site');
+    'location_id', 'location', 'agent_proposal_wrong_site',
+    'proposed.asset_id', 'asset', 'agent_proposal_wrong_site',
+    'proposed.location_id', 'location', 'agent_proposal_wrong_site',
+    'proposed.parent_id', 'asset', 'agent_proposal_wrong_site',
+    'proposed.parent_id', 'location', 'agent_proposal_wrong_site');
 CREATE TRIGGER hum_undone_link BEFORE INSERT ON comment
   FOR EACH ROW EXECUTE FUNCTION hum_undone_link(
     'asset_id', 'asset', 'comment_record_missing');

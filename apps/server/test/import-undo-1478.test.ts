@@ -9,6 +9,7 @@ import {
   type ImportField,
   type ImportReport,
   type ImportUndo,
+  parseAgentWithKey,
   parseApprovalRules,
   parseAssetActivity,
   parseAssetsView,
@@ -1152,6 +1153,51 @@ describe("undoing an import (#1478)", () => {
       await removeRecord(tx, "location", id);
     });
     assert.deepEqual((await adding)?.body, refused);
+  });
+
+  it("an agent's proposal that races the undo never waits on a removed record", async () => {
+    const added = await call(ada, "POST", "/api/agents", {
+      name: "Bay Bot",
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Planner"] }],
+      company_role: null,
+    });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    const bot = h.bearer(parseAgentWithKey(added.body).key.key);
+    for (const { path, link, error } of [
+      { path: "assets", link: "location_id", error: "asset_location_missing" },
+      { path: "locations", link: "parent_id", error: "location_parent_missing" },
+    ]) {
+      const id = await make("location", { name: "Annex" });
+      const propose = () =>
+        call(
+          { ...bot, "x-hum-request-id": randomUUID() },
+          "POST",
+          `/api/sites/${site}/${path}`,
+          { name: "Dryer", [link]: id, reason: "Seen on the last round" },
+        );
+      assert.equal((await propose()).status, 202);
+
+      // Its dry run has let go of the location, and its row waits to be saved.
+      let asking: ReturnType<typeof propose> | undefined;
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query("LOCK TABLE agent_proposal IN SHARE MODE");
+        asking = propose();
+        await waiting();
+        await removeRecord(tx, "location", id);
+      });
+      const refused = await asking;
+      assert.equal(refused?.status, 409, JSON.stringify(refused?.body));
+      assert.equal((refused?.body as Values).error, error);
+      assert.equal(
+        await count(
+          h.pool,
+          "SELECT count(*) AS n FROM agent_proposal WHERE site_id = $1 AND proposed ->> $2 = $3",
+          [site, link, id],
+        ),
+        1,
+      );
+    }
   });
 
   it("a move that races the undo never lands in a removed location", async () => {

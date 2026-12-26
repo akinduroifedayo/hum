@@ -972,6 +972,8 @@ export const mobile = {
     "Not moved: an asset can’t go inside one of its own child assets.",
   "mobile.assets.copy.assetRefusal.13":
     "Hum couldn’t save this asset change as it was entered.",
+  "mobile.assets.copy.assetRefusal.gone":
+    "This asset is no longer available at this site.",
   "mobile.assets.copy.lifecycleCopy.actions": "Asset actions",
   "mobile.assets.copy.lifecycleCopy.edit": "Edit asset",
   "mobile.assets.copy.lifecycleCopy.changeState": "Change state",
