@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {
+  type ActorTx,
   createRecord,
   type RecordFields,
   removeRecord,
@@ -15,6 +16,7 @@ import {
   type AuditEntryView,
   agentWrites,
   auditDisplayFields,
+  auditUnderGrant,
   COMMENT_EDIT_MS,
   type CommentMention,
   commentRowOf,
@@ -33,8 +35,11 @@ import {
   type Role,
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { writeProgramComment } from "../src/agent-comments.ts";
+import { underGrant } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
+import { createAuditService } from "../src/audit.ts";
 import { notificationMessage } from "../src/notification-mail.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { wakeText } from "../src/push.ts";
@@ -1017,11 +1022,11 @@ describe("comments on work orders from a key (#1473)", () => {
         e.code === order.code,
     );
     assert.deepEqual(
-      new Set(byProgram.map((e) => [e.table, e.code, e.recordId].join())),
-      new Set([
-        ["comment", order.code, order.id].join(),
-        ["comment_version", order.code, order.id].join(),
-      ]),
+      byProgram.map((e) => [e.action, e.recordId]),
+      [
+        ["Comment edited", order.id],
+        ["Comment posted", order.id],
+      ],
     );
     const edited = byProgram.find((e) =>
       e.fields.some((f) => f.after === "Guard B rattles"),
@@ -1914,6 +1919,508 @@ describe("comments on work orders from a key (#1473)", () => {
         const second = await stamp();
         assert.ok(second && second > first, "a new confirm, a new stamp");
       });
+    });
+  });
+
+  /** A site's audit trail as Ada, or another, reads it: exact sources. */
+  const EXACT_SOURCES = {
+    "x-hum-audit-sources":
+      "Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum",
+  };
+  async function trail(query: string, name = "Ada") {
+    const res = await call(
+      { ...(name === "Ada" ? ada : as(name)), ...EXACT_SOURCES },
+      "GET",
+      `/api/sites/${north}/audit?${query}`,
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseAuditPage(res.body);
+  }
+  const about = (text: string) => `q=${encodeURIComponent(text)}`;
+  const shown = (entry: AuditEntryView, name: string) =>
+    auditDisplayFields(entry).find((f) => f.name === name)?.after;
+
+  /** Both halves of a comment's entries as PostgreSQL holds them. */
+  const stored = async (comment: string) =>
+    (
+      await h.pool.query<{
+        id: string;
+        table_name: string;
+        action: string;
+        sync_txid: string;
+        grant_actions: string[] | null;
+        whole: string;
+      }>(
+        `SELECT id::text, table_name, action, sync_txid::text, grant_actions, to_jsonb(e)::text AS whole
+         FROM audit_entry e
+         WHERE (table_name = 'comment' AND record_id = $1)
+            OR (table_name = 'comment_version' AND after_value ->> 'comment_id' = $1::text)
+         ORDER BY id`,
+        [comment],
+      )
+    ).rows;
+
+  /** A person's comment, from the app. */
+  async function says(name: string, order: string, body: string, more = {}) {
+    const id = randomUUID();
+    const res = await call(as(name), "POST", "/api/comments", {
+      id,
+      table: "work_order",
+      record: order,
+      body,
+      mentions: [],
+      ...more,
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return id;
+  }
+
+  /** The CSV's rows as cells, without the header. */
+  const csvRows = (csv: string) =>
+    csv
+      .trim()
+      .split("\r\n")
+      .slice(1)
+      .map((line) =>
+        [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((m) =>
+          (m[1] ?? m[2] ?? "").replaceAll('""', '"'),
+        ),
+      );
+  const exportNow = async (q: string) => {
+    const res = await call(ada, "POST", `/api/sites/${north}/audit/exports`, {
+      q,
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return String(res.body);
+  };
+
+  describe("one line in the audit trail for one comment (#1473)", () => {
+    const TITLE = "One line each";
+    let order: { id: string; code: string };
+    const posts = new Map<string, string>();
+    const kept = new Map<string, Awaited<ReturnType<typeof stored>>>();
+
+    before(async () => {
+      order = await makeOrder(TITLE);
+      posts.set("person", await says("Sam", order.id, "Said by a person"));
+      posts.set(
+        "granted",
+        await posted("Line Watch", order.id, "Said under grant"),
+      );
+      const id = proposed(
+        await send("Plant Copilot", order.id, "Said and confirmed"),
+      );
+      await confirm(id);
+      await pastUndo();
+      posts.set("confirmed", id);
+      for (const [name, comment] of posts)
+        kept.set(name, await stored(comment));
+    });
+
+    const entriesOf = async (text: string) =>
+      (await trail(`${about(TITLE)}&kind=Comments`)).entries.filter((e) =>
+        e.fields.some((f) => f.after === text),
+      );
+
+    it("shows a person's, a granted and a confirmed post once, with its words", async () => {
+      const page = await trail(`${about(TITLE)}&kind=Comments`);
+      assert.deepEqual(
+        page.entries.map((e) => [e.action, e.actorName, e.source]).sort(),
+        [
+          ["Comment posted", "Line Watch", "Integration"],
+          ["Comment posted", "Plant Copilot", "Agent"],
+          ["Comment posted", "Sam Sample", "Person"],
+        ],
+      );
+      for (const [text, by] of [
+        ["Said by a person", undefined],
+        ["Said under grant", undefined],
+        ["Said and confirmed", "Tess Sample"],
+      ] as const) {
+        const [entry, ...more] = await entriesOf(text);
+        assert.ok(entry && more.length === 0, text);
+        assert.equal(shown(entry, "Comment"), text, "as the apps show it");
+        assert.equal(shown(entry, "Confirmed by"), by);
+        assert.equal(entry.code, order.code);
+      }
+    });
+
+    it("keeps both entries of each post stored, as they were", async () => {
+      await trail(about(TITLE));
+      await exportNow(TITLE);
+      for (const [name, comment] of posts) {
+        const rows = await stored(comment);
+        assert.deepEqual(rows, kept.get(name), name);
+        assert.deepEqual(
+          rows.map((r) => [r.table_name, r.action]),
+          [
+            ["comment", "create"],
+            ["comment_version", "create"],
+          ],
+        );
+        assert.equal(rows[0]?.sync_txid, rows[1]?.sync_txid);
+      }
+    });
+
+    it("counts it once in the totals, the filters, the record's trail and both exports", async () => {
+      const page = await trail(about(TITLE));
+      assert.equal(page.total, page.entries.length);
+      assert.equal(page.activityCounts.Comments, 3);
+      for (const [source, name] of [
+        ["Integration", "Line Watch"],
+        ["Person", "Sam Sample"],
+      ] as const) {
+        const own = await trail(
+          `${about(TITLE)}&kind=Comments&source=${source}`,
+        );
+        assert.deepEqual(
+          [own.total, own.entries.length, own.entries[0]?.actorName],
+          [1, 1, name],
+        );
+        assert.equal(own.activityCounts[source], 1);
+      }
+      const record = await trail(`record=${order.id}`);
+      assert.equal(
+        record.entries.filter((e) => e.kind === "Comments").length,
+        3,
+      );
+      assert.equal(record.total, record.entries.length);
+
+      const direct = await exportNow(TITLE);
+      const words = csvRows(direct).filter((cells) =>
+        cells.some((c) => c.startsWith("Said ")),
+      );
+      const said = ["by a person", "under grant", "and confirmed"];
+      for (const text of said.slice(0, 2))
+        assert.equal(
+          words.filter((cells) => cells.includes(`Said ${text}`)).length,
+          1,
+        );
+      const entries = new Set(
+        csvRows(direct).map((c) => [c[1], c[9], c[13]].join()),
+      );
+      assert.equal(entries.size, page.total, "the button's count");
+
+      const background = createAuditService({
+        pool: h.appPool,
+        backgroundAbove: 0,
+      });
+      const started = await background.startExport(h.admin, north, {
+        q: TITLE,
+      });
+      assert.ok("job" in started, JSON.stringify(started));
+      assert.equal(started.job.count, page.total);
+      await background.idle();
+      const file = await background.download(h.admin, north, started.job.id);
+      assert.ok("csv" in file);
+      // Reading an answer as text drops the file's byte order mark.
+      assert.equal(file.csv.replace("\uFEFF", ""), direct);
+    });
+
+    it("neither skips nor repeats one at a page's edge", async () => {
+      const { audit } = services(h.appPool);
+      const all = (await trail(about(TITLE))).entries.map((e) => e.id);
+      for (const size of [1, 2, 3]) {
+        const seen: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await audit.page(
+            h.admin,
+            north,
+            { q: TITLE, ...(cursor ? { cursor } : {}) },
+            size,
+          );
+          assert.ok("entries" in page);
+          assert.equal(page.total, all.length);
+          seen.push(...page.entries.map((e) => e.id));
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor);
+        assert.deepEqual(seen, all, `pages of ${size}`);
+      }
+    });
+
+    it("titles a message to a requester as one, once", async () => {
+      const request = randomUUID();
+      await withActor(h.pool, "requester", (tx) =>
+        createRecord(tx, "request", {
+          id: request,
+          site_id: north,
+          location_id: bay,
+          description: "Door sticks at the bay",
+          token_hash: "a".repeat(64),
+          device_hash: "b".repeat(64),
+          ip_hash: "c".repeat(64),
+        }),
+      );
+      const on = { table: "request", record: request };
+      const id = await says("Priya", request, "We will look today", {
+        ...on,
+        to_requester: true,
+      });
+      await says("Priya", request, "Only for the team", on);
+      const { entries } = await trail(
+        `${about("Door sticks at the bay")}&kind=Comments`,
+      );
+      assert.deepEqual(
+        entries.map((e) => [e.action, shown(e, "Comment")]).sort(),
+        [
+          ["Comment posted", "Only for the team"],
+          ["Message to the requester posted", "We will look today"],
+        ],
+      );
+      assert.equal((await stored(id)).length, 2);
+    });
+
+    it("keeps an edit's and a withdrawal's own entries", async () => {
+      const title = "Edited then withdrawn";
+      const own = await makeOrder(title);
+      const id = await says("Sam", own.id, "First words");
+      for (const more of [
+        { kind: "edit", body: "Second words", mentions: [] },
+        { kind: "withdraw" },
+      ])
+        assert.equal(
+          (
+            await call(as("Sam"), "POST", `/api/comments/${id}/versions`, {
+              id: randomUUID(),
+              ...more,
+            })
+          ).status,
+          201,
+        );
+      const { entries } = await trail(`${about(title)}&kind=Comments`);
+      assert.deepEqual(
+        entries.map((e) => [e.action, shown(e, "Comment")]),
+        [
+          ["Comment withdrawn", undefined],
+          ["Comment edited", "Second words"],
+          ["Comment posted", "First words"],
+        ],
+      );
+    });
+
+    it("still shows either half when the other isn't there", async () => {
+      const title = "Half an entry";
+      const own = await makeOrder(title);
+      /** A comment one of whose entries was never written, as old data might hold. */
+      async function half(without: "comment" | "comment_version") {
+        const id = randomUUID();
+        const quiet = async (on: boolean) => {
+          await client.query("RESET ROLE");
+          await client.query(
+            `SET LOCAL session_replication_role = ${on ? "replica" : "origin"}`,
+          );
+        };
+        const client = await h.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("SELECT set_config('hum.actor', $1, true)", [
+            people.get("Sam"),
+          ]);
+          await quiet(without === "comment");
+          await client.query(
+            `INSERT INTO comment (id, site_id, work_order_id, made_at, author_name, created_by)
+             VALUES ($1, $2, $3, now(), 'Sam Sample', $4)`,
+            [id, north, own.id, people.get("Sam")],
+          );
+          await quiet(without === "comment_version");
+          await client.query(
+            `INSERT INTO comment_version (id, site_id, comment_id, number, kind, body, made_at, author_name, created_by)
+             VALUES ($1, $2, $1, 1, 'post', $3, now(), 'Sam Sample', $4)`,
+            [id, north, `No ${without}`, people.get("Sam")],
+          );
+          await client.query("COMMIT");
+        } finally {
+          client.release();
+        }
+        const rows = await stored(id);
+        assert.deepEqual(
+          rows.map((r) => r.table_name),
+          [without === "comment" ? "comment_version" : "comment"],
+        );
+        return rows[0]?.id;
+      }
+      const left = [await half("comment"), await half("comment_version")];
+      const { entries } = await trail(`${about(title)}&kind=Comments`);
+      assert.deepEqual(entries.map((e) => e.id).sort(), left.sort());
+      assert.ok(entries.every((e) => e.action === "Comment posted"));
+    });
+  });
+
+  describe("the grant or the person, on every entry of a program's (#1473)", () => {
+    const TITLE = "Grant or person";
+    const LABEL = "Comment on work orders";
+    let order: { id: string; code: string };
+    /** Each write's words, and what its entry must say. */
+    const says = new Map<string, "grant" | "person">();
+
+    before(async () => {
+      order = await makeOrder(TITLE);
+      const first = proposed(
+        await send("Line Watch", order.id, "Waited, then confirmed"),
+      );
+      // The grant comes while it waits: a person's confirm is still the reason.
+      await grant("Line Watch", GRANT);
+      await confirm(first);
+      await pastUndo();
+      says.set("Waited, then confirmed", "person");
+      const direct = commentIn(
+        await send("Line Watch", order.id, "Posted at once"),
+      );
+      written(await edit("Line Watch", order.id, direct, "Edited at once"));
+      says.set("Posted at once", "grant").set("Edited at once", "grant");
+      await grant("Line Watch", GRANT, false);
+      const change = proposed(
+        await edit("Line Watch", order.id, direct, "Edited, then confirmed"),
+      );
+      await grant("Line Watch", GRANT);
+      await confirm(change);
+      await pastUndo();
+      says.set("Edited, then confirmed", "person");
+      written(await withdraw("Line Watch", order.id, direct));
+      await grant("Line Watch", GRANT, false);
+    });
+
+    it("names one of them, never both and never neither", async () => {
+      const { entries } = await trail(
+        `${about(TITLE)}&kind=Comments&source=Integration`,
+      );
+      assert.equal(entries.length, says.size + 1);
+      for (const [text, by] of says) {
+        const entry = entries.find((e) => shown(e, "Comment") === text);
+        assert.ok(entry, text);
+        assert.deepEqual(
+          [auditUnderGrant(entry), shown(entry, "Confirmed by")],
+          by === "grant"
+            ? [`Under grant: ${LABEL}`, undefined]
+            : [null, "Tess Sample"],
+          text,
+        );
+      }
+      const gone = entries.find((e) => e.action === "Comment withdrawn");
+      assert.ok(gone, "a withdrawal used no grant and nobody confirmed it");
+      assert.deepEqual(
+        [auditUnderGrant(gone), shown(gone, "Confirmed by")],
+        [null, undefined],
+      );
+    });
+
+    it("says the same in the CSV, in the columns it has", async () => {
+      const header = (await exportNow(TITLE)).split("\r\n")[0] as string;
+      const names = header.replace(/^﻿/, "").split(",");
+      assert.deepEqual(names.map((n) => n.replaceAll('"', "")).slice(-7), [
+        "Record name",
+        "Change",
+        "Field",
+        "Was",
+        "Now",
+        "AI decision",
+        "Reason",
+      ]);
+      const rows = csvRows(await exportNow(TITLE)).filter((r) =>
+        r.includes("Line Watch"),
+      );
+      const [change, field, , now] = [
+        names.length - 6,
+        names.length - 5,
+        0,
+        names.length - 3,
+      ];
+      const of = (made: string) =>
+        rows
+          .filter((r) => r[1] === made)
+          .map((r) => [r[field], r[now]].join(": "));
+      for (const [text, by] of says) {
+        const made = rows.find((r) => r[now] === text)?.[1];
+        assert.ok(made, text);
+        const said = of(made);
+        assert.equal(
+          said.includes(`Under grant: ${LABEL}`),
+          by === "grant",
+          `${text}: ${said}`,
+        );
+        assert.equal(
+          said.includes("Confirmed by: Tess Sample"),
+          by === "person",
+          `${text}: ${said}`,
+        );
+      }
+      const gone = rows.find((r) => r[change] === "Comment withdrawn");
+      assert.ok(gone);
+      assert.ok(
+        !of(gone[1] as string).some((s) => /^(Under grant|Confirmed)/.test(s)),
+      );
+    });
+
+    it("names the grant in the CSV for every other direct write too", async () => {
+      const title = "Granted plan";
+      await addProgram("Estimate Bot", ["Planner"]);
+      const made = await makeOrder(title);
+      const given = await grant("Estimate Bot", "editWorkOrders");
+      assert.equal(given.status, 200, JSON.stringify(given.body));
+      const res = await call(
+        as("Estimate Bot"),
+        "PATCH",
+        `/api/work-orders/${made.id}`,
+        { estimated_hours: 3, ...why },
+      );
+      await grant("Estimate Bot", "editWorkOrders", false);
+      written(res);
+      const rows = csvRows(await exportNow(title)).filter((r) =>
+        r.includes("Estimate Bot"),
+      );
+      assert.ok(
+        rows.some((r) =>
+          r.join("|").includes("Under grant||Edit a work order’s title"),
+        ),
+        JSON.stringify(rows),
+      );
+    });
+
+    it("never carries a grant to a later write, or past a refused one", async () => {
+      const own = await makeOrder("Grant leak");
+      const ids = Array.from({ length: 5 }, () => randomUUID());
+      const bot = programs.get("Line Watch") as string;
+      const write = (tx: ActorTx, id: string, body: string) =>
+        writeProgramComment(tx, { id: own.id, site_id: north }, id, {
+          kind: "post",
+          commentId: null,
+          ...words(body),
+        });
+      const [granted, after, refused, next, thrown] = ids as [
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+      await withActor(h.appPool, bot, async (tx) => {
+        await underGrant(tx, [GRANT], () => write(tx, granted, "One"));
+        await write(tx, after, "Two");
+        const no = await underGrant(tx, [GRANT], () =>
+          write(tx, refused, "Ask @Olga Sample"),
+        );
+        assert.deepEqual(no, { error: "mention_refused" });
+        await write(tx, next, "Three");
+      });
+      await assert.rejects(
+        withActor(h.appPool, bot, (tx) =>
+          underGrant(tx, [GRANT], async (): Promise<{ ok: true }> => {
+            await write(tx, thrown, "Four");
+            throw new Error("the connection dropped");
+          }),
+        ),
+        /dropped/,
+      );
+      // The same pool, so perhaps the same connection.
+      const last = randomUUID();
+      await withActor(h.appPool, bot, (tx) => write(tx, last, "Five"));
+      const seen = async (id: string) =>
+        (await stored(id)).map((r) => r.grant_actions);
+      assert.deepEqual(await seen(granted), [[GRANT], [GRANT]]);
+      for (const id of [after, next, last])
+        assert.deepEqual(await seen(id), [null, null]);
+      for (const id of [refused, thrown]) assert.deepEqual(await seen(id), []);
     });
   });
 });

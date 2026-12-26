@@ -1529,7 +1529,7 @@ async function attempt<T extends object>(
  * (#553), in a savepoint: a refusal now (the record changed since the dry
  * run) writes nothing.
  */
-async function underGrant<T extends object>(
+export async function underGrant<T extends object>(
   tx: ActorTx,
   granted: readonly GrantAction[],
   fn: () => Promise<T>,

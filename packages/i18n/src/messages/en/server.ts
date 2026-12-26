@@ -538,6 +538,7 @@ export const server = {
   "server.audit.auditCsv.header.18": "AI decision",
   "server.audit.auditCsv.header.19": "Reason",
   "server.audit.auditCsv.role": " (company)",
+  "server.audit.auditCsv.underGrant": "Under grant",
   "server.audit.auditCsv": "Yes",
   "server.audit.auditCsv.2": "No",
   "server.audit-columns.NOT_AVAILABLE": "Not available",

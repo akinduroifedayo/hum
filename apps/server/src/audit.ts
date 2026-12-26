@@ -495,6 +495,8 @@ interface Row {
   proposed_by: { name: string; kind: AgentKind } | null;
   /** Who confirmed the program's proposal a reading came from (#1472). */
   confirmed_by: { name: string; edited: boolean } | null;
+  /** Whether the comment a version is of is a message to the requester; null for other entries. */
+  to_requester: boolean | null;
   /** What the outside program an entry is about is (#1464); null for other entries. */
   program_kind: AgentKind | null;
   /** The automation rule or import that made it, as kept then (#1464). */
@@ -721,7 +723,14 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             AND ${comments}::boolean
             AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.purchase_order_id IS NOT NULL
               AND c.id::text = CASE WHEN e.table_name = 'comment'
-                THEN e.record_id::text ELSE e.after_value ->> 'comment_id' END))
+                THEN e.record_id::text ELSE e.after_value ->> 'comment_id' END)
+            -- Posting writes the comment and its first version, with one id in one
+            -- transaction. The version shows for both: it holds the words, and who
+            -- confirmed them (issue 1473). Both stay stored.
+            AND NOT (e.table_name = 'comment' AND e.action = 'create' AND EXISTS (
+              SELECT 1 FROM audit_entry v WHERE v.table_name = 'comment_version' AND v.record_id = e.record_id
+                AND v.sync_txid = e.sync_txid AND v.organisation_id = e.organisation_id AND v.site_id = e.site_id
+                AND v.action = 'create' AND v.after_value ->> 'kind' = 'post')))
         -- A grant is that site's Admins' business only.
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
@@ -965,6 +974,9 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
       SELECT 1 FROM jsonb_each_text(p.decision -> 'outcomes') o WHERE o.value <> 'unchanged'))
     FROM agent_proposal p JOIN person d ON d.id = p.decided_by
     WHERE p.id = e.record_id AND p.status = 'confirmed') END AS confirmed_by,
+  CASE WHEN e.table_name = 'comment_version' THEN (
+    SELECT c.to_requester FROM comment c
+    WHERE c.id = (e.after_value ->> 'comment_id')::uuid) END AS to_requester,
   CASE WHEN e.table_name IN ('agent', 'agent_key', 'agent_proposal') THEN (
     SELECT ag.kind FROM agent ag
     WHERE ag.id::text = coalesce(e.after_value ->> 'agent_id', e.record_id::text)) END AS program_kind,
@@ -2656,14 +2668,13 @@ function actionOf(row: Row, viewer: Viewer): string {
   }
   switch (row.table_name) {
     case "comment":
-      return after.to_requester === true
-        ? t("server.audit.comments.messagePosted")
-        : t("server.audit.comments.posted");
     case "comment_version":
       if (after.kind === "withdraw")
         return t("server.audit.comments.withdrawn");
       if (after.kind === "edit") return t("server.audit.comments.edited");
-      return t("server.audit.comments.posted");
+      return (row.to_requester ?? after.to_requester) === true
+        ? t("server.audit.comments.messagePosted")
+        : t("server.audit.comments.posted");
     case "equipment_flag":
       if (row.action === "create") return t("server.audit.actionOf.6");
       if (changed.has("status")) {
@@ -3215,8 +3226,12 @@ function toView(
     row.action === "create" &&
     row.table_name === subjectTable &&
     row.table_name !== "agent_proposal" &&
-    // The apps show no fields for a new record, and this one says who confirmed it.
-    !row.confirmed_by;
+    // The apps show no fields for a new record; these say who confirmed it, or its words.
+    !row.confirmed_by &&
+    !(
+      row.table_name === "comment_version" &&
+      row.after_value.kind !== "withdraw"
+    );
   const place = row.after_value.location_id;
   const location = typeof place === "string" ? names.get(place)?.name : null;
   const context = contextOf(row, names, viewer);
@@ -3420,7 +3435,10 @@ const csvNameplateDecision = perLanguage(
     }) satisfies Record<NonNullable<AuditField["nameplate"]>, string>,
 );
 
-/** The export (DESIGN.md, Export CSV dialog): one row per field changed, never grouped. */
+/**
+ * The export (DESIGN.md, Export CSV dialog): one row per field changed, never
+ * grouped. A write under a grant names it as a field too, as `Confirmed by` is.
+ */
 export function auditCsv(
   entries: readonly AuditEntryView[],
   timeZone: string,
@@ -3468,7 +3486,19 @@ export function auditCsv(
     const who = e.sourceBy
       ? auditSourceBy({ ...e, sourceBy: { ...e.sourceBy, role: null } })
       : e.actorName;
-    const fields = e.fields.length > 0 ? e.fields : [null];
+    const said: AuditField[] = e.underGrant?.length
+      ? [
+          ...e.fields,
+          {
+            name: t("server.audit.auditCsv.underGrant"),
+            before: null,
+            after: e.underGrant.join(
+              sessionText("session.audit.auditUnderGrantJoin"),
+            ),
+          },
+        ]
+      : e.fields;
+    const fields = said.length > 0 ? said : [null];
     for (const field of fields)
       lines.push(
         [
