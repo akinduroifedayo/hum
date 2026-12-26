@@ -43,6 +43,7 @@ import {
   type ProposalPick,
   proposalKey,
   proposers,
+  queueChange,
   refusalOf,
   roleText,
   rowTitle,
@@ -557,12 +558,8 @@ export function AgentProposalsInbox({
                   </span>
                   <span className="inbox-row-text">
                     <span className="inbox-name">{rowTitle(r)}</span>
-                    <RowSecond
-                      title={`${whatChanges(r.fields, r.kind, r.meter_name)} · ${r.agent.name}`}
-                    >
-                      <span className="inbox-what">
-                        {whatChanges(r.fields, r.kind, r.meter_name)}
-                      </span>
+                    <RowSecond title={`${queueChange(r)} · ${r.agent.name}`}>
+                      <span className="inbox-what">{queueChange(r)}</span>
                       <span className="inbox-who ap-who" title={r.agent.name}>
                         <SourceGlyph
                           source={programSource(r.agent)}

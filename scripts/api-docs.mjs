@@ -32,10 +32,13 @@ import {
   agentTextFields,
   GRANT_ACTIONS,
   grantNeeds,
+  holdRule,
   NOTIFICATION_EVENTS,
   permissions,
   proposalActions,
   roles,
+  workOrderMoveAction,
+  workOrderMoveKinds,
 } from "../packages/session/src/index.ts";
 import { SYNC_REGISTRY } from "../packages/sync/src/index.ts";
 import { createAnalyzer, createProgram } from "./api-docs/analyze.mjs";
@@ -68,6 +71,18 @@ const GUIDE = [
  * its record's rules refuse, and the ones of those another field causes.
  */
 const PROPOSALS = {
+  ...Object.fromEntries(
+    [...workOrderMoveKinds, "hold", "resume"].map((move) => [
+      `POST /api/work-orders/:id/${move}`,
+      {
+        kind: "status_move",
+        move,
+        refusals: "WorkOrderError",
+        never:
+          /asset_missing|location_missing|sub_type|place_fixed|follow_up|priority_changed|schedule_incomplete|shift_|crew_|person_invalid|lead_twice|id_taken/,
+      },
+    ]),
+  ),
   "POST /api/sites/:siteId/work-orders": {
     kind: "create",
     refusals: "WorkOrderError",
@@ -123,6 +138,35 @@ const PROPOSALS = {
     refusals: "CommentRefusal",
   },
 };
+
+function moveCanRefuse(move, code) {
+  switch (code) {
+    case "work_order_permit_not_met":
+      return move === "start";
+    case "work_order_not_assigned":
+      return ["start", "complete", "hold", "resume"].includes(move);
+    case "work_order_asset_retired":
+    case "work_order_checkpoints_undecided":
+      return move === "complete";
+    case "work_order_closeout_no_checklist":
+    case "work_order_closeout_incomplete":
+    case "work_order_closeout_unconfirmed":
+    case "work_order_media_uploading":
+      return move === "complete" || move === "close";
+    case "work_order_hold_changed":
+      return move === "resume";
+    case "work_order_hold_reason_invalid":
+      return move === "hold";
+    case "work_order_needs_schedule":
+      return move === "schedule" || move === "back";
+    case "work_order_reason_required":
+      return ["back", "cancel", "reopen"].includes(move);
+    case "invalid":
+      return ["hold", "back", "cancel", "reopen"].includes(move);
+    default:
+      return true;
+  }
+}
 
 const BODIES = {
   "POST /api/sites/:siteId/audit/exports": {
@@ -197,39 +241,53 @@ async function mcpTools(calls) {
     const names = Object.keys(tool.inputSchema.properties);
     const mark = (name) =>
       `00000000-0000-4000-8000-${String(names.indexOf(name)).padStart(12, "0")}`;
+    const variants =
+      tool.name === "propose_work_order_status"
+        ? tool.inputSchema.properties.move.enum
+        : [undefined];
+    const routes = [];
     let sent;
-    await mcp(
-      "tools/call",
-      {
-        name: tool.name,
-        arguments: Object.fromEntries(names.map((n) => [n, mark(n)])),
-      },
-      async (call) => {
-        sent = call;
-        return Response.json({});
-      },
-    );
-    const parts = new URL(sent.path, "http://hum.invalid").pathname.split("/");
-    const route = calls.find((key) => {
-      const [verb, pattern] = key.split(" ");
-      const wanted = pattern.split("/");
-      return (
-        verb === sent.method &&
-        wanted.length === parts.length &&
-        wanted.every((w, i) =>
-          w.startsWith(":") ? parts[i].startsWith("00000000-") : w === parts[i],
-        )
+    for (const move of variants) {
+      await mcp(
+        "tools/call",
+        {
+          name: tool.name,
+          arguments: Object.fromEntries(
+            names.map((n) => [n, n === "move" && move ? move : mark(n)]),
+          ),
+        },
+        async (call) => {
+          sent = call;
+          return Response.json({});
+        },
       );
-    });
-    if (!route)
-      throw new Error(
-        `The MCP tool ${tool.name} makes a call the reference lacks: ${sent.method} ${sent.path}`,
+      const parts = new URL(sent.path, "http://hum.invalid").pathname.split(
+        "/",
       );
+      const route = calls.find((key) => {
+        const [verb, pattern] = key.split(" ");
+        const wanted = pattern.split("/");
+        return (
+          verb === sent.method &&
+          wanted.length === parts.length &&
+          wanted.every((w, i) =>
+            w.startsWith(":")
+              ? parts[i].startsWith("00000000-")
+              : w === parts[i],
+          )
+        );
+      });
+      if (!route)
+        throw new Error(
+          `The MCP tool ${tool.name} makes a call the reference lacks: ${sent.method} ${sent.path}`,
+        );
+      routes.push(route);
+    }
     read.push({
       name: tool.name,
       title: tool.title,
       description: tool.description,
-      call: route,
+      routes,
       input: tool.inputSchema,
       body: Object.keys(sent.body ?? {}),
     });
@@ -253,6 +311,22 @@ const rolesFor = (actions) =>
 /** What a key needs for a call: the role, and for a write, how a grant changes it. */
 function accessOf(call, rule, proposal, fields) {
   if (proposal) {
+    if (proposal.kind === "status_move") {
+      const action = workOrderMoveAction[proposal.move];
+      const actions = action
+        ? [action]
+        : [holdRule("planned").action, holdRule("scheduled").action];
+      const role = (a) => `“${labelOf(a)}”: ${list(rolesFor([a]))}.`;
+      return {
+        actions,
+        roles: rolesFor(actions),
+        words: action
+          ? role(action)
+          : `For To plan or Planned, ${role(actions[0])} For Scheduled or In progress, ${role(actions[1])} Resume uses the status before the hold.`,
+        grants: ["moveWorkOrderStatus"],
+        write: `A proposal (202 with \`proposal\`) unless an Admin granted “${agentRowLabel("moveWorkOrderStatus")}” at this site (200 with \`written\`). Planning or editing grants do not cover moves.`,
+      };
+    }
     const actions = proposalActions(proposal.kind, fields);
     const always = proposal.kind === "create";
     const grants = always
@@ -469,6 +543,9 @@ export async function buildReference({
             .errorsIn(analyzer.typeNamed(proposal.refusals))
             .codes.filter((c) => !proposal.never?.test(c)),
           ...analyzer.errorsIn(analyzer.typeNamed("AgentProposeError")).codes,
+          ...(["complete", "close"].includes(proposal.move)
+            ? ["checklist_not_signed"]
+            : []),
           "not_found",
         ]);
       for (const one of read.answers) {
@@ -495,6 +572,7 @@ export async function buildReference({
             code !== "cursor_refused"
           )
             continue;
+          if (proposal?.move && !moveCanRefuse(proposal.move, code)) continue;
           const fields = refusals
             .filter((t) => analyzer.errorsIn(t).codes.includes(code))
             .flatMap((t) =>
@@ -692,9 +770,9 @@ export async function buildReference({
         }),
       },
       "x-hum-access": access,
-      ...(tools.some((t) => t.call === key) && {
+      ...(tools.some((t) => t.routes.includes(key)) && {
         "x-hum-mcp-tools": tools
-          .filter((t) => t.call === key)
+          .filter((t) => t.routes.includes(key))
           .map((t) => t.name),
       }),
     };
@@ -712,10 +790,32 @@ export async function buildReference({
         },
       };
     if (PROPOSALS[key]) {
-      const tool = tools.find((t) => t.call === key);
+      const tool = tools.find((t) => t.routes.includes(key));
       if (!tool)
         throw new Error(`${key} has no MCP tool to read its body from`);
       const { properties, required } = tool.input;
+      const move = PROPOSALS[key].move;
+      if (move) {
+        const fields =
+          move === "resume"
+            ? ["hold_id"]
+            : move === "hold"
+              ? ["from", "reason_key", "note"]
+              : ["from"];
+        const names = [...fields, "reason", "sources"];
+        return {
+          required: true,
+          fields,
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties: Object.fromEntries(
+              names.map((n) => [n, properties[n]]),
+            ),
+            required: names.filter((n) => n !== "sources" && n !== "note"),
+          },
+        };
+      }
       const fields = tool.body.filter(
         (name) => !["reason", "sources"].includes(name),
       );
@@ -978,11 +1078,11 @@ export async function buildReference({
       message,
     })),
     "x-hum-mcp-tools": tools.map(
-      ({ name, title, description, call, input }) => ({
+      ({ name, title, description, routes, input }) => ({
         name,
         title,
         description,
-        call,
+        ...(routes.length === 1 ? { call: routes[0] } : { calls: routes }),
         input,
       }),
     ),

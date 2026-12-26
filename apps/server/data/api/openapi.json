@@ -1829,7 +1829,7 @@
       ]
      },
      "409": {
-      "description": "`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`id_taken`: That id already belongs to another record.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "description": "`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`id_taken`: That id already belongs to another record.\n\n`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
        "application/json": {
         "schema": {
@@ -1848,6 +1848,21 @@
        },
        {
         "code": "id_taken"
+       },
+       {
+        "code": "work_order_checkpoints_undecided"
+       },
+       {
+        "code": "work_order_media_uploading"
+       },
+       {
+        "code": "work_order_permit_not_met"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_reason_required"
        },
        {
         "code": "work_order_asset_retired"
@@ -1878,6 +1893,18 @@
        },
        {
         "code": "work_order_lead_twice"
+       },
+       {
+        "code": "work_order_hold_reason_invalid"
+       },
+       {
+        "code": "work_order_closeout_no_checklist"
+       },
+       {
+        "code": "work_order_closeout_incomplete"
+       },
+       {
+        "code": "work_order_closeout_unconfirmed"
        },
        {
         "code": "request_id_reused"
@@ -1924,6 +1951,3506 @@
     },
     "x-hum-mcp-tools": [
      "propose_work_order"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/plan": {
+   "post": {
+    "operationId": "post-api-work-orders-id-plan",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Plan a work order from `to_plan`.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "planWorkOrders"
+     ],
+     "roles": [
+      "Planner"
+     ],
+     "words": "“Create, assign and schedule work orders”: Planner.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/schedule": {
+   "post": {
+    "operationId": "post-api-work-orders-id-schedule",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Schedule a planned work order. Set the day and shift first.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_needs_schedule"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "planWorkOrders"
+     ],
+     "roles": [
+      "Planner"
+     ],
+     "words": "“Create, assign and schedule work orders”: Planner.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/start": {
+   "post": {
+    "operationId": "post-api-work-orders-id-start",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Start scheduled work. A person must meet any permit or lockout check first, even for emergency work.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_permit_not_met"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_not_assigned"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "startAndCompleteWork"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Supervisor"
+     ],
+     "words": "“Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors”: Technician, Team lead, Planner or Supervisor.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/complete": {
+   "post": {
+    "operationId": "post-api-work-orders-id-complete",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Complete work in progress. Fill in the required close-out fields first. Only a person can sign the checklist.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`checklist_not_signed`: The checklist isn’t signed off yet.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_checkpoints_undecided"
+       },
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_media_uploading"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_asset_retired"
+       },
+       {
+        "code": "work_order_not_assigned"
+       },
+       {
+        "code": "work_order_closeout_no_checklist"
+       },
+       {
+        "code": "work_order_closeout_incomplete"
+       },
+       {
+        "code": "work_order_closeout_unconfirmed"
+       },
+       {
+        "code": "checklist_not_signed"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "startAndCompleteWork"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Supervisor"
+     ],
+     "words": "“Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors”: Technician, Team lead, Planner or Supervisor.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/close": {
+   "post": {
+    "operationId": "post-api-work-orders-id-close",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Close completed work after the required close-out and checklist sign-off.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`checklist_not_signed`: The checklist isn’t signed off yet.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_media_uploading"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_closeout_no_checklist"
+       },
+       {
+        "code": "work_order_closeout_incomplete"
+       },
+       {
+        "code": "work_order_closeout_unconfirmed"
+       },
+       {
+        "code": "checklist_not_signed"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "closeWorkOrders"
+     ],
+     "roles": [
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Close a work order, and reopen a Closed one with a reason”: Supervisor, Manager or Admin.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/back": {
+   "post": {
+    "operationId": "post-api-work-orders-id-back",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Move one step back. The reason goes in the work order history.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`invalid`: The value of undefined isn’t allowed.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "invalid",
+        "fields": [
+         "field",
+         "problem",
+         "problems"
+        ]
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_reason_required"
+       },
+       {
+        "code": "work_order_needs_schedule"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "moveBackOrCancelWorkOrders"
+     ],
+     "roles": [
+      "Planner",
+      "Supervisor"
+     ],
+     "words": "“Move a work order back one status, or cancel it, with a reason”: Planner or Supervisor.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/cancel": {
+   "post": {
+    "operationId": "post-api-work-orders-id-cancel",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Cancel before completion. The reason goes in the work order history.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`invalid`: The value of undefined isn’t allowed.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "invalid",
+        "fields": [
+         "field",
+         "problem",
+         "problems"
+        ]
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_reason_required"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "moveBackOrCancelWorkOrders"
+     ],
+     "roles": [
+      "Planner",
+      "Supervisor"
+     ],
+     "words": "“Move a work order back one status, or cancel it, with a reason”: Planner or Supervisor.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/reopen": {
+   "post": {
+    "operationId": "post-api-work-orders-id-reopen",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Reopen closed work to In progress. The reason goes in the work order history.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`invalid`: The value of undefined isn’t allowed.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "invalid",
+        "fields": [
+         "field",
+         "problem",
+         "problems"
+        ]
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_reason_required"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "closeWorkOrders"
+     ],
+     "roles": [
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Close a work order, and reopen a Closed one with a reason”: Supervisor, Manager or Admin.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/hold": {
+   "post": {
+    "operationId": "post-api-work-orders-id-hold",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Put work on hold. Send a current reason_key from list_hold_reasons and an optional note. Running timers stop.",
+    "description": "Send the current status in `from`. Use `to_plan` for To plan.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "requested",
+           "to_plan",
+           "planned",
+           "scheduled",
+           "in_progress",
+           "on_hold",
+           "complete",
+           "closed",
+           "cancelled"
+          ]
+         },
+         "reason_key": {
+          "type": "string"
+         },
+         "note": {
+          "type": "string"
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "from",
+         "reason_key",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`invalid`: The value of undefined isn’t allowed.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "invalid",
+        "fields": [
+         "field",
+         "problem",
+         "problems"
+        ]
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_not_assigned"
+       },
+       {
+        "code": "work_order_hold_reason_invalid"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "planWorkOrders",
+      "startAndCompleteWork"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Supervisor"
+     ],
+     "words": "For To plan or Planned, “Create, assign and schedule work orders”: Planner. For Scheduled or In progress, “Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors”: Technician, Team lead, Planner or Supervisor. Resume uses the status before the hold.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
+    ]
+   }
+  },
+  "/api/work-orders/{id}/resume": {
+   "post": {
+    "operationId": "post-api-work-orders-id-resume",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Resume the open hold. Send hold_id from get_work_order instead of from. Timers stay stopped.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "hold_id": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "hold_id",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_not_assigned"
+       },
+       {
+        "code": "work_order_hold_changed"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "planWorkOrders",
+      "startAndCompleteWork"
+     ],
+     "roles": [
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Supervisor"
+     ],
+     "words": "For To plan or Planned, “Create, assign and schedule work orders”: Planner. For Scheduled or In progress, “Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors”: Technician, Team lead, Planner or Supervisor. Resume uses the status before the hold.",
+     "grants": [
+      "moveWorkOrderStatus"
+     ],
+     "write": "A proposal (202 with `proposal`) unless an Admin granted “Move a work order’s status” at this site (200 with `written`). Planning or editing grants do not cover moves."
+    },
+    "x-hum-mcp-tools": [
+     "propose_work_order_status"
     ]
    }
   },
@@ -2447,7 +5974,7 @@
       ]
      },
      "409": {
-      "description": "`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_priority_changed`: The work order’s priority changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_place_fixed`: A work order’s asset and location can’t change.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "description": "`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_priority_changed`: The work order’s priority changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_place_fixed`: A work order’s asset and location can’t change.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
        "application/json": {
         "schema": {
@@ -2465,6 +5992,9 @@
         "code": "work_order_asset_missing"
        },
        {
+        "code": "work_order_checkpoints_undecided"
+       },
+       {
         "code": "work_order_status_changed"
        },
        {
@@ -2472,6 +6002,18 @@
        },
        {
         "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_media_uploading"
+       },
+       {
+        "code": "work_order_permit_not_met"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_reason_required"
        },
        {
         "code": "work_order_asset_retired"
@@ -2505,6 +6047,21 @@
        },
        {
         "code": "work_order_lead_twice"
+       },
+       {
+        "code": "work_order_hold_reason_invalid"
+       },
+       {
+        "code": "work_order_hold_changed"
+       },
+       {
+        "code": "work_order_closeout_no_checklist"
+       },
+       {
+        "code": "work_order_closeout_incomplete"
+       },
+       {
+        "code": "work_order_closeout_unconfirmed"
        },
        {
         "code": "request_id_reused"
@@ -3223,7 +6780,7 @@
       ]
      },
      "409": {
-      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_priority_changed`: The work order’s priority changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "description": "`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_priority_changed`: The work order’s priority changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
        "application/json": {
         "schema": {
@@ -3238,6 +6795,9 @@
       },
       "x-hum-errors": [
        {
+        "code": "work_order_checkpoints_undecided"
+       },
+       {
         "code": "work_order_status_changed"
        },
        {
@@ -3245,6 +6805,33 @@
        },
        {
         "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_media_uploading"
+       },
+       {
+        "code": "work_order_permit_not_met"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_reason_required"
+       },
+       {
+        "code": "work_order_hold_reason_invalid"
+       },
+       {
+        "code": "work_order_hold_changed"
+       },
+       {
+        "code": "work_order_closeout_no_checklist"
+       },
+       {
+        "code": "work_order_closeout_incomplete"
+       },
+       {
+        "code": "work_order_closeout_unconfirmed"
        },
        {
         "code": "request_id_reused"
@@ -14352,7 +17939,7 @@
       }
      },
      "400": {
-      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`meter_input_invalid`: Send only a number in value, and the date, time and time zone it was read in recorded_at.\n\n`invalid`: The value of undefined isn’t allowed.\n\n`comment_input_invalid`: Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -14366,6 +17953,23 @@
        }
       },
       "x-hum-errors": [
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "meter_input_invalid"
+       },
+       {
+        "code": "invalid",
+        "fields": [
+         "field",
+         "problem",
+         "problems"
+        ]
+       },
+       {
+        "code": "comment_input_invalid"
+       },
        {
         "code": "page_limit_invalid",
         "fields": [
@@ -14384,7 +17988,7 @@
       "$ref": "#/components/responses/401"
      },
      "403": {
-      "description": "`role_refused`: This agent’s role can’t make this change at this site.",
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.\n\n`person_only`: A person always does this.\n\n`comment_not_author`: Only its author can edit or withdraw a comment.",
       "content": {
        "application/json": {
         "schema": {
@@ -14400,6 +18004,15 @@
       "x-hum-errors": [
        {
         "code": "role_refused"
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "comment_not_author"
        }
       ]
      },
@@ -14420,6 +18033,212 @@
       "x-hum-errors": [
        {
         "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`asset_retired`: This asset is retired, so it takes no changes.\n\n`id_taken`: That id already belongs to another record.\n\n`priority_setting_changed`: The site’s priority table changed. Read it again, then send the work order.\n\n`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_priority_changed`: The work order’s priority changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_place_fixed`: A work order’s asset and location can’t change.\n\n`work_order_follow_up_missing`: The work order this follows up doesn’t exist.\n\n`work_order_follow_up_fixed`: A work order’s follow-up link can’t change.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`asset_location_missing`: The asset’s location doesn’t exist.\n\n`asset_location_other_site`: The asset’s location is at another site.\n\n`asset_parent_missing`: The parent asset doesn’t exist.\n\n`asset_parent_other_site`: The parent asset is at another site.\n\n`asset_parent_other_location`: The parent asset is at another location.\n\n`asset_parent_retired`: The parent asset is retired.\n\n`asset_created_retired`: A new asset can’t start as retired.\n\n`asset_type_archived`: That asset type is archived.\n\n`asset_type_other_organisation`: That asset type doesn’t exist.\n\n`asset_value_unknown_field`: The asset type has no such field.\n\n`asset_value_field_removed`: That field was removed from the asset type.\n\n`asset_value_invalid`: A field value doesn’t fit its field.\n\n`code_taken`: Another record already has that code.\n\n`location_cycle`: A location can’t be inside itself.\n\n`location_parent_missing`: The parent location doesn’t exist.\n\n`location_parent_other_site`: The parent location is at another site.\n\n`request_decided`: This request was already decided.\n\n`request_reason_required`: A reject needs a reason for the requester.\n\n`request_work_order_missing`: The work order to merge into doesn’t exist at this site.\n\n`request_work_order_not_new`: That work order can’t take this request.\n\n`request_work_order_locked`: The work order to merge into is closed or cancelled.\n\n`related_request_unavailable`: A related request is no longer available.\n\n`checklist_not_signed`: The checklist isn’t signed off yet.\n\n`mention_refused`: Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.\n\n`comment_edit_window`: A comment can be edited for 15 minutes after it was posted. You can still withdraw it.\n\n`comment_withdrawn`: This comment was withdrawn, so it can’t change.\n\n`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "asset_retired",
+        "fields": [
+         "proposal"
+        ]
+       },
+       {
+        "code": "id_taken"
+       },
+       {
+        "code": "priority_setting_changed"
+       },
+       {
+        "code": "work_order_status_changed"
+       },
+       {
+        "code": "work_order_priority_changed"
+       },
+       {
+        "code": "work_order_locked",
+        "fields": [
+         "proposal"
+        ]
+       },
+       {
+        "code": "work_order_media_uploading"
+       },
+       {
+        "code": "work_order_permit_not_met"
+       },
+       {
+        "code": "work_order_move_invalid"
+       },
+       {
+        "code": "work_order_reason_required"
+       },
+       {
+        "code": "work_order_asset_missing"
+       },
+       {
+        "code": "work_order_asset_retired"
+       },
+       {
+        "code": "work_order_location_missing"
+       },
+       {
+        "code": "work_order_sub_type_invalid"
+       },
+       {
+        "code": "work_order_place_fixed"
+       },
+       {
+        "code": "work_order_follow_up_missing"
+       },
+       {
+        "code": "work_order_follow_up_fixed"
+       },
+       {
+        "code": "work_order_schedule_incomplete"
+       },
+       {
+        "code": "work_order_needs_schedule"
+       },
+       {
+        "code": "work_order_shift_off"
+       },
+       {
+        "code": "work_order_shift_invalid"
+       },
+       {
+        "code": "work_order_crew_invalid"
+       },
+       {
+        "code": "work_order_person_invalid"
+       },
+       {
+        "code": "work_order_lead_twice"
+       },
+       {
+        "code": "work_order_not_assigned"
+       },
+       {
+        "code": "work_order_hold_reason_invalid"
+       },
+       {
+        "code": "work_order_hold_changed"
+       },
+       {
+        "code": "work_order_closeout_no_checklist"
+       },
+       {
+        "code": "work_order_closeout_incomplete"
+       },
+       {
+        "code": "work_order_closeout_unconfirmed"
+       },
+       {
+        "code": "work_order_checkpoints_undecided"
+       },
+       {
+        "code": "asset_location_missing"
+       },
+       {
+        "code": "asset_location_other_site"
+       },
+       {
+        "code": "asset_parent_missing"
+       },
+       {
+        "code": "asset_parent_other_site"
+       },
+       {
+        "code": "asset_parent_other_location"
+       },
+       {
+        "code": "asset_parent_retired"
+       },
+       {
+        "code": "asset_created_retired"
+       },
+       {
+        "code": "asset_type_archived"
+       },
+       {
+        "code": "asset_type_other_organisation"
+       },
+       {
+        "code": "asset_value_unknown_field"
+       },
+       {
+        "code": "asset_value_field_removed"
+       },
+       {
+        "code": "asset_value_invalid"
+       },
+       {
+        "code": "code_taken"
+       },
+       {
+        "code": "location_cycle"
+       },
+       {
+        "code": "location_parent_missing"
+       },
+       {
+        "code": "location_parent_other_site"
+       },
+       {
+        "code": "request_decided",
+        "fields": [
+         "proposal"
+        ]
+       },
+       {
+        "code": "request_reason_required"
+       },
+       {
+        "code": "request_work_order_missing"
+       },
+       {
+        "code": "request_work_order_not_new"
+       },
+       {
+        "code": "request_work_order_locked"
+       },
+       {
+        "code": "related_request_unavailable"
+       },
+       {
+        "code": "checklist_not_signed"
+       },
+       {
+        "code": "mention_refused"
+       },
+       {
+        "code": "comment_edit_window",
+        "fields": [
+         "proposal"
+        ]
+       },
+       {
+        "code": "comment_withdrawn",
+        "fields": [
+         "proposal"
+        ]
+       },
+       {
+        "code": "conflict"
        }
       ]
      },
@@ -21071,19 +24890,19 @@
                 "paused": {
                  "type": "number"
                 },
-                "switched_off": {
+                "late": {
                  "type": "number"
                 },
                 "skipped": {
+                 "type": "number"
+                },
+                "switched_off": {
                  "type": "number"
                 },
                 "on_time": {
                  "type": "number"
                 },
                 "early": {
-                 "type": "number"
-                },
-                "late": {
                  "type": "number"
                 },
                 "overdue": {
@@ -21092,11 +24911,11 @@
                },
                "required": [
                 "paused",
-                "switched_off",
+                "late",
                 "skipped",
+                "switched_off",
                 "on_time",
                 "early",
-                "late",
                 "overdue"
                ]
               },
@@ -21104,6 +24923,12 @@
                "description": "Each counted outcome over due, rounded on its own.",
                "type": "object",
                "properties": {
+                "late": {
+                 "type": [
+                  "null",
+                  "number"
+                 ]
+                },
                 "skipped": {
                  "type": [
                   "null",
@@ -21122,12 +24947,6 @@
                   "number"
                  ]
                 },
-                "late": {
-                 "type": [
-                  "null",
-                  "number"
-                 ]
-                },
                 "overdue": {
                  "type": [
                   "null",
@@ -21136,10 +24955,10 @@
                 }
                },
                "required": [
+                "late",
                 "skipped",
                 "on_time",
                 "early",
-                "late",
                 "overdue"
                ]
               },
@@ -21202,19 +25021,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "switched_off": {
+                 "late": {
                   "type": "number"
                  },
                  "skipped": {
+                  "type": "number"
+                 },
+                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -21223,11 +25042,11 @@
                 },
                 "required": [
                  "paused",
-                 "switched_off",
+                 "late",
                  "skipped",
+                 "switched_off",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -21235,6 +25054,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -21253,12 +25078,6 @@
                    "number"
                   ]
                  },
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -21267,10 +25086,10 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -21320,19 +25139,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "switched_off": {
+                 "late": {
                   "type": "number"
                  },
                  "skipped": {
+                  "type": "number"
+                 },
+                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -21341,11 +25160,11 @@
                 },
                 "required": [
                  "paused",
-                 "switched_off",
+                 "late",
                  "skipped",
+                 "switched_off",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -21353,6 +25172,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -21371,12 +25196,6 @@
                    "number"
                   ]
                  },
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -21385,10 +25204,10 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -21430,19 +25249,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "switched_off": {
+                 "late": {
                   "type": "number"
                  },
                  "skipped": {
+                  "type": "number"
+                 },
+                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -21451,11 +25270,11 @@
                 },
                 "required": [
                  "paused",
-                 "switched_off",
+                 "late",
                  "skipped",
+                 "switched_off",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -21463,6 +25282,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -21481,12 +25306,6 @@
                    "number"
                   ]
                  },
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -21495,10 +25314,10 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -21547,19 +25366,19 @@
                  "paused": {
                   "type": "number"
                  },
-                 "switched_off": {
+                 "late": {
                   "type": "number"
                  },
                  "skipped": {
+                  "type": "number"
+                 },
+                 "switched_off": {
                   "type": "number"
                  },
                  "on_time": {
                   "type": "number"
                  },
                  "early": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "overdue": {
@@ -21568,11 +25387,11 @@
                 },
                 "required": [
                  "paused",
-                 "switched_off",
+                 "late",
                  "skipped",
+                 "switched_off",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -21580,6 +25399,12 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": [
+                   "null",
+                   "number"
+                  ]
+                 },
                  "skipped": {
                   "type": [
                    "null",
@@ -21598,12 +25423,6 @@
                    "number"
                   ]
                  },
-                 "late": {
-                  "type": [
-                   "null",
-                   "number"
-                  ]
-                 },
                  "overdue": {
                   "type": [
                    "null",
@@ -21612,10 +25431,10 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "on_time",
                  "early",
-                 "late",
                  "overdue"
                 ]
                },
@@ -41275,6 +45094,17 @@
      "error": {
       "type": "string",
       "enum": [
+       "checklist_not_signed",
+       "work_order_permit_not_met",
+       "work_order_closeout_no_checklist",
+       "work_order_closeout_incomplete",
+       "work_order_closeout_unconfirmed",
+       "work_order_media_uploading",
+       "work_order_move_invalid",
+       "work_order_hold_changed",
+       "work_order_hold_reason_invalid",
+       "work_order_checkpoints_undecided",
+       "work_order_reason_required",
        "key_refused",
        "person_access_ended",
        "too_many_requests",
@@ -41479,9 +45309,12 @@
         "merge_into",
         "meter_id",
         "model",
+        "move_reason",
         "name",
+        "note",
         "parent_id",
         "priority",
+        "reason_key",
         "recorded_at",
         "requester_reason",
         "scheduled_day",
@@ -41489,6 +45322,7 @@
         "scheduled_start_time",
         "serial_number",
         "state",
+        "status",
         "sub_type_id",
         "title",
         "value",
@@ -41793,6 +45627,7 @@
        "commentOnWorkOrders",
        "editAssetsAndLocations",
        "editWorkOrders",
+       "moveWorkOrderStatus",
        "overridePriority",
        "planWorkOrders",
        "recordMeterReading",
@@ -41897,6 +45732,7 @@
        "location_create",
        "meter_reading",
        "priority",
+       "status_move",
        "triage"
       ]
      },
@@ -42000,9 +45836,12 @@
           "merge_into",
           "meter_id",
           "model",
+          "move_reason",
           "name",
+          "note",
           "parent_id",
           "priority",
+          "reason_key",
           "recorded_at",
           "requester_reason",
           "scheduled_day",
@@ -42010,6 +45849,7 @@
           "scheduled_start_time",
           "serial_number",
           "state",
+          "status",
           "sub_type_id",
           "title",
           "value",
@@ -42368,9 +46208,12 @@
         "merge_into",
         "meter_id",
         "model",
+        "move_reason",
         "name",
+        "note",
         "parent_id",
         "priority",
+        "reason_key",
         "recorded_at",
         "requester_reason",
         "scheduled_day",
@@ -42378,6 +46221,7 @@
         "scheduled_start_time",
         "serial_number",
         "state",
+        "status",
         "sub_type_id",
         "title",
         "value",
@@ -42647,9 +46491,12 @@
        "merge_into",
        "meter_id",
        "model",
+       "move_reason",
        "name",
+       "note",
        "parent_id",
        "priority",
+       "reason_key",
        "recorded_at",
        "requester_reason",
        "scheduled_day",
@@ -42657,6 +46504,7 @@
        "scheduled_start_time",
        "serial_number",
        "state",
+       "status",
        "sub_type_id",
        "title",
        "value",
@@ -42886,6 +46734,71 @@
     "description": "One proposal as a person reads it: on the record, in the tab or the preview.",
     "type": "object",
     "properties": {
+     "move": {
+      "type": "object",
+      "properties": {
+       "targets": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "enum": [
+          "cancelled",
+          "closed",
+          "complete",
+          "in_progress",
+          "on_hold",
+          "planned",
+          "requested",
+          "scheduled",
+          "to_plan"
+         ]
+        }
+       },
+       "reasons": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "active": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "key",
+          "name",
+          "active"
+         ]
+        }
+       },
+       "blocked": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "blocked_code": {
+        "type": "string"
+       },
+       "returned": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "targets",
+       "reasons",
+       "blocked",
+       "returned"
+      ]
+     },
      "id": {
       "type": "string"
      },
@@ -42902,6 +46815,7 @@
        "location_create",
        "meter_reading",
        "priority",
+       "status_move",
        "triage"
       ]
      },
@@ -43335,9 +47249,12 @@
         "merge_into",
         "meter_id",
         "model",
+        "move_reason",
         "name",
+        "note",
         "parent_id",
         "priority",
+        "reason_key",
         "recorded_at",
         "requester_reason",
         "scheduled_day",
@@ -43345,6 +47262,7 @@
         "scheduled_start_time",
         "serial_number",
         "state",
+        "status",
         "sub_type_id",
         "title",
         "value",
@@ -43361,6 +47279,7 @@
         "commentOnWorkOrders",
         "editAssetsAndLocations",
         "editWorkOrders",
+        "moveWorkOrderStatus",
         "overridePriority",
         "planWorkOrders",
         "recordMeterReading",
@@ -66660,6 +70579,50 @@
  },
  "x-hum-errors": [
   {
+   "code": "checklist_not_signed",
+   "message": "The checklist isn’t signed off yet."
+  },
+  {
+   "code": "work_order_permit_not_met",
+   "message": "A person must meet the permit or lockout check before work starts."
+  },
+  {
+   "code": "work_order_closeout_no_checklist",
+   "message": "Attach a checklist before completing this work order."
+  },
+  {
+   "code": "work_order_closeout_incomplete",
+   "message": "Fill in the required close-out fields and checklist steps first."
+  },
+  {
+   "code": "work_order_closeout_unconfirmed",
+   "message": "Confirm the close-out before moving this work order."
+  },
+  {
+   "code": "work_order_media_uploading",
+   "message": "Wait for the files to finish uploading before closing this work order."
+  },
+  {
+   "code": "work_order_move_invalid",
+   "message": "This work order can’t move to that status from here."
+  },
+  {
+   "code": "work_order_hold_changed",
+   "message": "The hold changed. Check the current hold."
+  },
+  {
+   "code": "work_order_hold_reason_invalid",
+   "message": "Choose a current hold reason."
+  },
+  {
+   "code": "work_order_checkpoints_undecided",
+   "message": "Finish the route checkpoints first."
+  },
+  {
+   "code": "work_order_reason_required",
+   "message": "Give a reason for the move."
+  },
+  {
    "code": "key_refused",
    "message": "This key isn’t valid: it was revoked or never issued."
   },
@@ -72349,6 +76312,120 @@
      "call_id",
      "request_id",
      "kind",
+     "reason"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "propose_work_order_status",
+   "title": "Move a work order’s status",
+   "description": "Propose a move, or make it immediately with the status grant. Supply the current status as from (to_plan before planning). For hold supply reason_key and optionally note. For resume supply only the open hold_id instead of from. A person must satisfy permit and checklist gates.",
+   "calls": [
+    "POST /api/work-orders/:id/plan",
+    "POST /api/work-orders/:id/schedule",
+    "POST /api/work-orders/:id/start",
+    "POST /api/work-orders/:id/complete",
+    "POST /api/work-orders/:id/close",
+    "POST /api/work-orders/:id/back",
+    "POST /api/work-orders/:id/cancel",
+    "POST /api/work-orders/:id/reopen",
+    "POST /api/work-orders/:id/hold",
+    "POST /api/work-orders/:id/resume"
+   ],
+   "input": {
+    "type": "object",
+    "properties": {
+     "call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one."
+     },
+     "work_order_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The work order's id."
+     },
+     "move": {
+      "type": "string",
+      "enum": [
+       "plan",
+       "schedule",
+       "start",
+       "complete",
+       "close",
+       "back",
+       "cancel",
+       "reopen",
+       "hold",
+       "resume"
+      ]
+     },
+     "from": {
+      "type": "string",
+      "enum": [
+       "requested",
+       "to_plan",
+       "planned",
+       "scheduled",
+       "in_progress",
+       "on_hold",
+       "complete",
+       "closed",
+       "cancelled"
+      ]
+     },
+     "reason_key": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "hold_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Why you want this, for the people who read or decide it. Every write needs one."
+     },
+     "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Optional records you based this on.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "work_order",
+          "asset",
+          "location",
+          "document",
+          "request"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        }
+       },
+       "required": [
+        "kind",
+        "id"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "call_id",
+     "work_order_id",
+     "move",
      "reason"
     ],
     "additionalProperties": false

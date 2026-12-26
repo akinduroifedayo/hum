@@ -18,9 +18,16 @@ const LATE_IMPORT_SOURCES = [
   "0171_import_sources.sql",
   "0212_import_parts.sql",
 ];
+// 0195 was on main when 0173 landed. Newer grants (0209) depend on 0173.
+const AFTER_COMMENTS = fs
+  .readdirSync(migrationsDir)
+  .filter(
+    (file) => file.endsWith(".sql") && file > "0195_checks_survive_restore.sql",
+  )
+  .sort();
 const ORDERS = [
   {
-    late: ["0173_work_order_comments_from_keys.sql"],
+    late: ["0173_work_order_comments_from_keys.sql", ...AFTER_COMMENTS],
     /** The columns of a proposal it adds. */
     adds: ["comment_id", "confirm_reached_at"],
     /** Whether the checks take more values after it. */
@@ -132,6 +139,7 @@ for (const { late, adds, widens } of ORDERS)
             meter_reading: ["meter_id", "asset_id"],
             comment: ["work_order_id"],
             comment_edit: ["work_order_id", "comment_id"],
+            status_move: ["work_order_id"],
           };
           const row: Record<string, unknown> = {
             site_id: ID,
@@ -171,6 +179,7 @@ for (const { late, adds, widens } of ORDERS)
       }
       rowsBefore = await rows(pool);
       assert.deepEqual(await migrate(pool), late);
+      assert.deepEqual(await migrate(pool), []);
     });
     after(async () => {
       await fresh?.close();

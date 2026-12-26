@@ -24,6 +24,52 @@ import { buildFiles, buildReference, outOfDate } from "./api-docs.mjs";
  */
 
 describe("the API reference (#1468)", () => {
+  it("maps one status tool to the ten move calls and their own roles, grants and fields (#1474)", async () => {
+    const reference = await buildReference();
+    const status = reference["x-hum-mcp-tools"].find(
+      (t) => t.name === "propose_work_order_status",
+    );
+    const actions = {
+      plan: ["planWorkOrders"],
+      schedule: ["planWorkOrders"],
+      start: ["startAndCompleteWork"],
+      complete: ["startAndCompleteWork"],
+      close: ["closeWorkOrders"],
+      reopen: ["closeWorkOrders"],
+      back: ["moveBackOrCancelWorkOrders"],
+      cancel: ["moveBackOrCancelWorkOrders"],
+      hold: ["planWorkOrders", "startAndCompleteWork"],
+      resume: ["planWorkOrders", "startAndCompleteWork"],
+    };
+    assert.equal(status.calls.length, 10);
+    for (const [move, expected] of Object.entries(actions)) {
+      assert.ok(status.calls.includes(`POST /api/work-orders/:id/${move}`));
+      const op = reference.paths[`/api/work-orders/{id}/${move}`].post;
+      assert.deepEqual(op["x-hum-mcp-tools"], [status.name]);
+      assert.deepEqual(op["x-hum-access"].actions, expected);
+      assert.deepEqual(op["x-hum-access"].grants, ["moveWorkOrderStatus"]);
+      const body = op.requestBody.content["application/json"].schema;
+      assert.deepEqual(
+        body.required,
+        move === "hold"
+          ? ["from", "reason_key", "reason"]
+          : move === "resume"
+            ? ["hold_id", "reason"]
+            : ["from", "reason"],
+      );
+      assert.equal("note" in body.properties, move === "hold");
+      assert.ok(op.responses[202] && op.responses[200]);
+      const errors = op.responses[409]["x-hum-errors"].map((e) => e.code);
+      assert.equal(
+        errors.includes("work_order_permit_not_met"),
+        move === "start",
+      );
+      assert.equal(
+        errors.includes("checklist_not_signed"),
+        ["complete", "close"].includes(move),
+      );
+    }
+  });
   it("ties work order direct-write grants to the fields in the request", async () => {
     const { paths } = await buildReference();
     const access = paths["/api/work-orders/{id}"].patch["x-hum-access"];
