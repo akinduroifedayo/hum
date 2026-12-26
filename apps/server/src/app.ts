@@ -1420,8 +1420,9 @@ export function createApp({
   }
 
   // These always look without counting as activity: the phone's session check,
-  // a sender's look at their request's refusals, and Monitor's own refresh,
-  // which would otherwise keep an unattended screen signed in for good.
+  // a sender's look at their request's refusals, Monitor's own refresh and a
+  // page asking for the first week's suggestion, which would otherwise keep an
+  // unattended screen signed in for good.
   const passive: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
     // i18n-ignore: a route
     `GET ${SESSION_STATUS_PATH}`,
@@ -1433,6 +1434,8 @@ export function createApp({
     "GET /api/sites/:siteId/monitor/:widget",
     // i18n-ignore: a route
     "GET /api/sites/:siteId/monitor/pins/:id",
+    // i18n-ignore: a route
+    "POST /api/first-week/suggestion",
   ]);
   // People open these too, so they are activity unless a timer says it asked.
   const passiveWhenAutomatic: ReadonlySet<GatedRoute> = new Set<GatedRoute>([

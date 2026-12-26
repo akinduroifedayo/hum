@@ -65,6 +65,7 @@ function server(start: FirstWeek | null) {
         if (world.list) world.list = { ...world.list, completion_seen: true };
       }),
     reportOpened: (site, report) => write(`report ${site} ${report}`, () => {}),
+    suggest: async () => answer(null),
   };
   return { world, api };
 }

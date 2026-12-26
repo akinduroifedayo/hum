@@ -3,6 +3,7 @@ import {
   type FirstWeek,
   type FirstWeekStep,
   type FirstWeekStepState,
+  type FirstWeekSuggestion,
   firstWeekProgress,
   firstWeekSteps,
   siteClock,
@@ -12,11 +13,15 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import { createFirstWeekApi } from "../first-week-api.ts";
 import { pageHeading } from "../focus-return.ts";
+import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
 import {
@@ -37,14 +42,25 @@ import {
   type FirstWeekStore,
   firstWeekPanel,
 } from "./first-week-store.ts";
+import {
+  createFirstWeekWriting,
+  suggestionLines,
+  suggestionSubject,
+} from "./first-week-suggestion.ts";
 import type { HomeContext } from "./HomeParts.tsx";
-import type { HomeVisit } from "./useHome.ts";
+import { type HomeVisit, useStore } from "./useHome.ts";
 import "./first-week.css";
+
+type SuggestionSource = FirstWeekSuggestion["sources"][number];
 
 /** What the panel needs from the shell. */
 export interface FirstWeekHome {
   store: FirstWeekStore;
   onGo: (place: FirstWeekPlace) => void;
+  /** Opens a record the AI suggestion counted. */
+  onOpenSource: (source: SuggestionSource) => void;
+  /** Opens Ask Hum about the list. Left out where the person can't ask. */
+  onAsk?: (() => void) | undefined;
   onHidden: () => void;
   onNotSaved: () => void;
 }
@@ -68,22 +84,61 @@ function Mark({ state, next }: { state: StepState; next: boolean }) {
   );
 }
 
+/** The AI's pick in Hum's words, with links to what it counted. */
+function Suggestion({
+  suggestion,
+  context,
+  onOpen,
+}: {
+  suggestion: FirstWeekSuggestion;
+  context: HomeContext;
+  onOpen: (source: SuggestionSource) => void;
+}) {
+  const { text, more, written } = suggestionLines(suggestion, context);
+  return (
+    <div className="fw-suggestion">
+      <p>
+        <AiMark>{t("web.firstWeek.suggestion.chip")}</AiMark> {text}
+      </p>
+      <p className="fw-from">
+        <span>{t("web.firstWeek.suggestion.from")}</span>
+        {suggestion.sources.map((source) => (
+          <button
+            key={source.id}
+            type="button"
+            className="home-link"
+            onClick={() => onOpen(source)}
+          >
+            {source.code}
+          </button>
+        ))}
+        {more ? <span>{more}</span> : null}
+        <span>{written}</span>
+      </p>
+    </div>
+  );
+}
+
 function Step({
   step,
   next,
+  suggestion,
   filled,
   busy,
   context,
   onGo,
+  onOpenSource,
   onSkip,
   onRetry,
 }: {
   step: FirstWeekStepState;
   next: boolean;
+  suggestion: FirstWeekSuggestion | "waiting" | null;
   filled: boolean;
   busy: boolean;
   context: HomeContext;
   onGo: (place: FirstWeekPlace, step: FirstWeekStep) => void;
+  onOpenSource: (source: SuggestionSource, step: FirstWeekStep) => void;
   onSkip: (step: FirstWeekStep, skipped: boolean) => void;
   onRetry: () => void;
 }) {
@@ -144,6 +199,18 @@ function Step({
       <span className="fw-chevron">
         <Icon id="chevron-right" size={16} />
       </span>
+      {suggestion === "waiting" ? (
+        <div className="fw-suggestion" aria-hidden="true">
+          <span className="hum-skeleton" />
+          <span className="hum-skeleton" />
+        </div>
+      ) : suggestion ? (
+        <Suggestion
+          suggestion={suggestion}
+          context={context}
+          onOpen={(source) => onOpenSource(source, step.step)}
+        />
+      ) : null}
       {action ? (
         <div className="fw-actions">
           <div>
@@ -209,6 +276,24 @@ function useReturn(
   }, [panel, ready, visit]);
 }
 
+/** The next step's suggestion while the panel is open. */
+function useSuggestion(state: FirstWeekState, context: HomeContext) {
+  const { siteId, online } = context;
+  const [writing] = useState(() =>
+    createFirstWeekWriting(createFirstWeekApi()),
+  );
+  const subject = useMemo(
+    () => suggestionSubject(state, { siteId, online }),
+    [state, siteId, online],
+  );
+  useLayoutEffect(
+    () => writing.follow(subject, state),
+    [writing, subject, state],
+  );
+  useEffect(() => writing.stop, [writing]);
+  return useStore(writing, writing.current);
+}
+
 /** Tells Hum the six ticks were seen once they are really on the screen. */
 function useFinishedShown(
   end: RefObject<HTMLElement | null>,
@@ -239,14 +324,14 @@ function useFinishedShown(
 }
 
 function Panel({
-  menu,
+  controls,
   count,
   asOf,
   heading,
   panel,
   children,
 }: {
-  menu?: ReactNode;
+  controls?: ReactNode;
   count?: string | null;
   asOf?: string | null;
   heading?: RefObject<HTMLHeadingElement | null>;
@@ -268,7 +353,7 @@ function Panel({
             ) : null}
           </p>
         ) : null}
-        {menu}
+        {controls ? <div className="fw-controls">{controls}</div> : null}
       </header>
       {children}
     </section>
@@ -290,7 +375,7 @@ export function FirstWeekPanel({
   visit: HomeVisit;
   context: HomeContext;
 }) {
-  const { store, onGo, onHidden, onNotSaved } = home;
+  const { store, onGo, onOpenSource, onAsk, onHidden, onNotSaved } = home;
   const { list, counted, asked } = state;
   const { online, now, siteId, timeZone } = context;
   const shows = firstWeekPanel(state, siteId);
@@ -301,6 +386,7 @@ export function FirstWeekPanel({
   const progress = listed && list ? firstWeekProgress(list.steps) : null;
   const ending = progress && panelEnd(progress);
   const { said, say } = useSaid(listed ? list : null);
+  const suggestion = useSuggestion(state, context);
   useReturn(panel, visit, listed);
   useFinishedShown(end, ending === "finished", online, store.finishedShown);
 
@@ -385,26 +471,41 @@ export function FirstWeekPanel({
       heading={heading}
       count={counted && countText(counted)}
       asOf={old ? siteClock(old, timeZone) : null}
-      menu={
-        <MenuTrigger>
-          <button
-            type="button"
-            className="home-icon"
-            aria-label={t("web.firstWeek.options")}
-          >
-            <Icon id="more" size={16} />
-          </button>
-          <Menu placement="bottom end" aria-label={t("web.firstWeek.options")}>
-            <MenuItem
-              id="hide"
-              icon="eye-off"
-              isDisabled={!online}
-              onAction={() => void hide()}
+      controls={
+        <>
+          {onAsk ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!online}
+              onClick={onAsk}
             >
-              {t("web.firstWeek.hide")}
-            </MenuItem>
-          </Menu>
-        </MenuTrigger>
+              {t("web.ask.title")}
+            </button>
+          ) : null}
+          <MenuTrigger>
+            <button
+              type="button"
+              className="home-icon"
+              aria-label={t("web.firstWeek.options")}
+            >
+              <Icon id="more" size={16} />
+            </button>
+            <Menu
+              placement="bottom end"
+              aria-label={t("web.firstWeek.options")}
+            >
+              <MenuItem
+                id="hide"
+                icon="eye-off"
+                isDisabled={!online}
+                onAction={() => void hide()}
+              >
+                {t("web.firstWeek.hide")}
+              </MenuItem>
+            </Menu>
+          </MenuTrigger>
+        </>
       }
     >
       <p className="sr-only" role="status">
@@ -416,10 +517,15 @@ export function FirstWeekPanel({
             key={step.step}
             step={step}
             next={step.step === progress.next}
+            suggestion={step.step === progress.next ? suggestion : null}
             filled={filled}
             busy={state.reading}
             context={{ ...context, now }}
             onGo={go}
+            onOpenSource={(source, from) => {
+              visit.firstWeek = from;
+              onOpenSource(source);
+            }}
             onSkip={(each, skipped) => void skip(each, skipped)}
             onRetry={store.refresh}
           />

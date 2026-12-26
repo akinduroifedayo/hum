@@ -66,6 +66,7 @@ import {
   homeChangeScope,
   mayOpenAsked,
   standingReview,
+  wholeSiteScope,
 } from "../ask/ask-model.ts";
 import { useAskHum } from "../ask/useAskHum.ts";
 import { assetLeadOf } from "../asset-report-model.ts";
@@ -3379,6 +3380,11 @@ export function Shell({
               firstWeek={{
                 store: firstWeek,
                 onGo: openFirstWeekStep,
+                onOpenSource: ({ kind, id }) =>
+                  kind === "pm"
+                    ? openFromHome("pms", () => openPm(id))
+                    : openFromHome(`asset:${id}`, () => reopenAsset(id)),
+                onAsk: () => ask.open(wholeSiteScope("first_week")),
                 onHidden: () =>
                   notify(
                     t("web.firstWeek.hidden"),

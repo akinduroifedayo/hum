@@ -755,6 +755,7 @@ export const session = {
   "session.ask.source.home": "Home",
   "session.ask.source.reports": "Reports",
   "session.ask.source.backlog": "Backlog",
+  "session.ask.source.firstWeek": "Your first week",
   "session.ask.jobs": {
     one: "{count} matching work order in Backlog on {at}.",
     other: "{count} matching work orders in Backlog on {at}.",

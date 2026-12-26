@@ -224,6 +224,18 @@ describe("the first week suggestion's route (#1500)", () => {
     assert.equal(seen.length, 3);
   });
 
+  it("isn't activity: the page asks, not the person", async () => {
+    const { rows } = await withActor(h.pool, "test:clock", (tx) =>
+      tx.client.query(
+        `UPDATE auth_session SET last_seen_at = now() - interval '2 hours'
+         RETURNING last_seen_at`,
+      ),
+    );
+    assert.ok(parseFirstWeekSuggestion((await suggest())[1]));
+    const seenAt = await h.pool.query("SELECT last_seen_at FROM auth_session");
+    assert.deepEqual(seenAt.rows, rows);
+  });
+
   it("asks again after a failure", async () => {
     respond = json({ error: "busy" }, 503);
     assert.deepEqual(await suggest(), NOTHING);

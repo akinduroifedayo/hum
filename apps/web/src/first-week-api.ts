@@ -2,7 +2,9 @@ import {
   type FirstWeek,
   type FirstWeekRefusal,
   type FirstWeekStep,
+  type FirstWeekSuggestion,
   parseFirstWeek,
+  parseFirstWeekSuggestion,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
 
@@ -45,6 +47,15 @@ export function createFirstWeekApi(fetchImpl: Fetch = humFetch) {
     /** A null report is one of Hum's own. */
     reportOpened: (site_id: string, report_id: string | null) =>
       write("POST", "report-opened", { site_id, report_id }),
+    /** The next step's AI suggestion. Null when there is nothing to say, whatever the reason. */
+    suggest: (
+      signal?: AbortSignal,
+    ): Promise<Result<FirstWeekSuggestion | null, FirstWeekError>> =>
+      call(
+        `${at}/suggestion`,
+        { method: "POST", ...(signal && { signal }) },
+        parseFirstWeekSuggestion,
+      ),
   };
 }
 

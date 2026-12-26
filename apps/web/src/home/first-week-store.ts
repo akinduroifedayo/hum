@@ -16,6 +16,8 @@ export interface FirstWeekState {
   /** The last read didn't come back. */
   failed: boolean;
   reading: boolean;
+  /** Something pressed is on its way to Hum. */
+  saving: boolean;
   /** The site whose Home had the panel last time in this browser. */
   expected: string | null;
   /** A finished list stays on this visit to Home: just shown, or asked for. */
@@ -76,6 +78,7 @@ export function createFirstWeekStore({
     readAt: null,
     failed: false,
     reading: false,
+    saving: false,
     expected: justSetUp ?? remembered(),
     staying: false,
     asked: 0,
@@ -107,9 +110,10 @@ export function createFirstWeekStore({
     }
   }
 
-  function setList(list: FirstWeek) {
+  function setList(list: FirstWeek, read: Partial<FirstWeekState> = {}) {
     const { done, skipped } = firstWeekProgress(list.steps);
     set({
+      ...read,
       list,
       ...(done !== null && skipped !== null && { counted: { done, skipped } }),
     });
@@ -132,8 +136,11 @@ export function createFirstWeekStore({
     }
     if (answer.ok) {
       none = false;
-      set({ reading: false, failed: false, readAt: now() });
-      setList(answer.value);
+      setList(answer.value, {
+        reading: false,
+        failed: false,
+        readAt: now(),
+      });
       return;
     }
     const { error } = answer.error;
@@ -158,13 +165,18 @@ export function createFirstWeekStore({
     undo?: () => void,
   ): Promise<boolean> {
     saving += 1;
+    if (!state.saving) set({ saving: true });
     if (state.reading) readAgain = true;
     const turn = writes.then(write);
     writes = turn;
     const { ok } = await turn;
     saving -= 1;
     if (!ok) undo?.();
-    if (saving === 0 && readAgain) void read(api);
+    if (saving === 0) {
+      // The read starts first, so nobody sees a moment with neither.
+      if (readAgain) void read(api);
+      set({ saving: false });
+    }
     return ok;
   }
 
@@ -213,11 +225,12 @@ export function createFirstWeekStore({
         void read(api);
     },
     skip(step: FirstWeekStep, skipped: boolean): Promise<boolean> {
-      setSkipped(step, skipped);
-      return save(
+      const saved = save(
         () => api.skip(step, skipped),
         () => setSkipped(step, !skipped),
       );
+      setSkipped(step, skipped);
+      return saved;
     },
     setHidden,
     /** From the account menu, or `Undo` after hiding. */

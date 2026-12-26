@@ -10145,6 +10145,11 @@ export const web = {
   "web.firstWeek.close.doneToday": "{record}, by {name} today",
   "web.firstWeek.close.open": { one: "Open it", other: "Open the {shown}" },
   "web.firstWeek.close.openAll": "Open work orders",
+  "web.firstWeek.suggestion.chip": "AI suggestion",
+  "web.firstWeek.suggestion.from": "From",
+  "web.firstWeek.suggestion.more": "and {more} more",
+  "web.firstWeek.suggestion.today": "Today, {time}",
+  "web.firstWeek.suggestion.on": "{day}, {time}",
   "web.firstWeek.report.title": "Look at your first report",
   "web.firstWeek.report.none": "There’s something to read once work is closed",
   "web.firstWeek.report.closed": {

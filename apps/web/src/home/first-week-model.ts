@@ -43,7 +43,7 @@ export const stepPlace: Record<FirstWeekStep, FirstWeekPlace> = {
 };
 
 const total = firstWeekSteps.length;
-const number = (count: number) => count.toLocaleString("en-GB");
+export const number = (count: number) => count.toLocaleString("en-GB");
 const counted = (count: number) => ({ count, shown: number(count) });
 
 export function stepTitle(step: FirstWeekStep): string {
@@ -99,13 +99,13 @@ export function stepLabel(
     : t("web.firstWeek.step", words);
 }
 
-interface At {
+export interface At {
   timeZone: string;
   now: Date;
 }
 
 /** The site's day of `instant`: null when it was today. */
-function dayOf(instant: string, { timeZone, now }: At): string | null {
+export function dayOf(instant: string, { timeZone, now }: At): string | null {
   const day = siteToday(new Date(instant), timeZone);
   const today = siteToday(now, timeZone);
   if (day === today) return null;
