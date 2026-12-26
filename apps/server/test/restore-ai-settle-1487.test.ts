@@ -11,12 +11,17 @@ import {
   siteToggleRequest,
 } from "@hum/session";
 import type { Pool } from "pg";
-import { createAiService, parseAiConfig } from "../src/ai.ts";
+import { createAiGateway, createAiService, parseAiConfig } from "../src/ai.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { createReportDraftAsks } from "../src/report-draft-asks.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
-import { offAtSite, restoredList } from "../src/restored-list.ts";
-import { restoreDatabase } from "./restore-db.ts";
+import {
+  closeRestoredList,
+  offAtSite,
+  restoredList,
+} from "../src/restored-list.ts";
+import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import { exported, fixture, limits, server } from "./restore-fixture.ts";
 
 const OLD = "synthetic-old-secret-Zq7K";
@@ -69,6 +74,8 @@ const SITES = {
   otherToken: ["local", "local", null, true],
   thirdToken: ["local", "local", "on", true],
   open: ["local", "local", null, false],
+  offToken: ["off", "local", "local", true],
+  humToken: ["on", "local", "on", true],
 } as const;
 type Name = keyof typeof SITES;
 const names = Object.keys(SITES) as Name[];
@@ -81,6 +88,17 @@ const PENDING: Name[] = [
   "otherToken",
   "thirdToken",
 ];
+const ASK = {
+  request: "Pumps by downtime",
+  earlier: [],
+  chart: null,
+  picked: { measure: null, asset_type: null },
+};
+const LOST = {
+  kind: "unavailable",
+  reason: "unreachable",
+  provider: { id: "shed", label: "Sample shed" },
+};
 const kept = (name: Name) => {
   const mode = SITES[name][1];
   const id = PROFILE[mode];
@@ -140,14 +158,24 @@ async function restored(t: TestContext, install: Install, from = path) {
     admin: { personId: admin, passwordHash },
   });
   assert.ok(result.ok, JSON.stringify(result));
-  const pool: Pool = h.app;
+  return { ...h, client, ...using(h.app, install) };
+}
+
+/** The server's own AI service, gateway and report drafts on `pool`, with a provider that records each call. */
+function using(pool: Pool, install: Install) {
+  const config = configs[install];
   const provider = { answers: true };
-  const ai = createAiService({
-    pool,
-    config: configs[install],
-    fetch: async () =>
-      new Response(null, { status: provider.answers ? 200 : 500 }),
-  });
+  const calls: { url: string; authorization: string | null }[] = [];
+  const fake: typeof fetch = async (input, init) => {
+    calls.push({
+      url: String(input),
+      authorization: new Headers(init?.headers).get("authorization"),
+    });
+    return Response.json({}, { status: provider.answers ? 200 : 500 });
+  };
+  const ai = createAiService({ pool, config, fetch: fake });
+  const gateway = createAiGateway({ pool, config, fetch: fake });
+  const asks = createReportDraftAsks({ pool, gateway });
   /** Every answer given, to look for what none may hold. */
   const said: unknown[] = [];
   const say = <T>(value: T) => {
@@ -208,6 +236,37 @@ async function restored(t: TestContext, install: Install, from = path) {
     const set = say(await ai.setFeature(admin, ids[name], "ask_hum", on));
     assert.ok("mode" in set, JSON.stringify(set));
   };
+  /** Nothing in Hum calls the address of a server that lost its token. */
+  const silent = async (name: Name, why = "") => {
+    calls.length = 0;
+    const seen = await view(name);
+    assert.deepEqual(seen.status, LOST, why);
+    assert.equal(seen.saved, null, why);
+    assert.equal(await gateway.ready(ids[name], "report_drafts"), false, why);
+    assert.deepEqual(
+      await gateway.send(ids[name], "report_drafts", {}),
+      { sent: false, reason: "unavailable" },
+      why,
+    );
+    assert.deepEqual(
+      await asks.ask(admin, ids[name], ASK),
+      { kind: "none", reason: "ai_off" },
+      why,
+    );
+    assert.deepEqual(calls, [], why);
+  };
+  /** One report draft goes to the local server, with only this authorization. */
+  const sends = async (name: Name, secret: string | null) => {
+    calls.length = 0;
+    assert.equal(await gateway.ready(ids[name], "report_drafts"), true);
+    await asks.ask(admin, ids[name], ASK);
+    assert.deepEqual(calls, [
+      {
+        url: "http://127.0.0.1:9/ask",
+        authorization: secret && `Bearer ${secret}`,
+      },
+    ]);
+  };
   const audited = async (name: Name) =>
     (
       await pool.query(
@@ -228,10 +287,13 @@ async function restored(t: TestContext, install: Install, from = path) {
       assert.ok(!JSON.stringify(said).includes(secret), secret);
   };
   return {
-    ...h,
-    client,
     pool,
     provider,
+    calls,
+    gateway,
+    asks,
+    silent,
+    sends,
     view,
     row,
     pending,
@@ -305,18 +367,35 @@ for (const install of ["cloud", "self_host"] as const) {
         secret_last4: null,
         secret_replaced_at: name === "token" ? REPLACED : null,
       });
+      r.calls.length = 0;
       const view = await r.view(name);
       assert.equal(view.mode, "local");
-      assert.equal(
-        view.status.kind,
-        install === "cloud" ? "unavailable" : "ready",
+      assert.deepEqual(
+        view.status,
+        install === "cloud"
+          ? { ...LOST, reason: "profile_removed" }
+          : name === "token"
+            ? LOST
+            : { kind: "ready", provider: LOST.provider },
       );
-      assert.deepEqual(view.saved, {
-        mode: "local",
-        profile: { id: "shed", label: "Sample shed" },
-        secret: null,
-      });
+      assert.equal(
+        r.calls.length,
+        install === "self_host" && name === "open" ? 1 : 0,
+      );
+      assert.deepEqual(
+        view.saved,
+        name === "token"
+          ? null
+          : { mode: "local", profile: LOST.provider, secret: null },
+      );
     }
+    assert.equal(siteToggleRequest(await r.view("offToken"), true), null);
+    const hum = await r.view("humToken");
+    assert.equal(
+      hum.status.kind,
+      install === "cloud" ? "ready" : "unavailable",
+    );
+    assert.equal(hum.saved, null);
     await r.secretless();
   });
 
@@ -357,6 +436,14 @@ for (const install of ["cloud", "self_host"] as const) {
 
 test("cloud: a local site settles when someone chooses Hum's AI", async (t) => {
   const r = await restored(t, "cloud");
+  for (const name of ["token", "thirdToken"] as const) {
+    assert.equal(await r.gateway.ready(ids[name], "report_drafts"), false);
+    assert.deepEqual(await r.gateway.send(ids[name], "report_drafts", {}), {
+      sent: false,
+      reason: "unavailable",
+    });
+    await r.asks.ask(admin, ids[name], ASK);
+  }
   await r.feature("token", false);
   assert.deepEqual(await r.setup("token"), {
     error: "invalid",
@@ -367,17 +454,22 @@ test("cloud: a local site settles when someone chooses Hum's AI", async (t) => {
   assert.ok("mode" in (await r.save("token", { mode: "off" })));
   assert.equal(siteToggleRequest(await r.view("token"), true), null);
   await r.pending(PENDING);
+  assert.deepEqual(r.calls, []);
   assert.ok("mode" in (await r.save("token", { mode: "on" })));
   await r.pending(without("token"));
 });
 
 test("self_host: a local server that had a token settles only once it passes its check", async (t) => {
   const r = await restored(t, "self_host");
-  await t.test("not when a feature is switched", async () => {
-    await r.feature("token", false);
-    await r.pending(PENDING);
+  await t.test("not when a feature is switched off and on", async () => {
+    for (const on of [false, true]) {
+      await r.feature("token", on);
+      await r.silent("token");
+      await r.pending(PENDING);
+    }
   });
   await t.test("not when the check fails or the version is stale", async () => {
+    const row = await r.row("token");
     r.provider.answers = false;
     assert.deepEqual(await r.setup("token", NEW), {
       error: "check_failed",
@@ -388,22 +480,26 @@ test("self_host: a local server that had a token settles only once it passes its
       await r.save("token", { mode: "local", profile_id: "shed" }, 0),
       { error: "settings_changed" },
     );
+    assert.deepEqual(await r.row("token"), row);
+    await r.silent("token");
     await r.pending(PENDING);
   });
-  await t.test("not when it is switched off, then On does", async () => {
-    assert.ok("mode" in (await r.save("token", { mode: "off" })));
-    await r.pending(PENDING);
-    const view = await r.view("token");
-    const on = siteToggleRequest(view, true);
-    assert.deepEqual(on, {
-      version: view.version,
-      mode: "local",
-      profile_id: "shed",
-    });
-    assert.ok("mode" in (await r.save("token", on)));
-    await r.pending(without("token"));
-    assert.equal((await r.row("token")).secret_replaced_at, null);
-  });
+  await t.test(
+    "not when it is switched off, and On asks for setup",
+    async () => {
+      assert.ok("mode" in (await r.save("token", { mode: "off" })));
+      r.calls.length = 0;
+      const view = await r.view("token");
+      assert.equal(view.resume_mode, "local");
+      assert.equal(siteToggleRequest(view, true), null);
+      assert.equal(await r.gateway.ready(ids.token, "report_drafts"), false);
+      assert.deepEqual(r.calls, []);
+      await r.pending(PENDING);
+      assert.ok("mode" in (await r.setup("token")));
+      await r.pending(without("token"));
+      assert.equal((await r.row("token")).secret_replaced_at, null);
+    },
+  );
   await t.test("saved again without a token", async () => {
     const { version } = await r.view("otherToken");
     const saved = await r.setup("otherToken");
@@ -412,11 +508,13 @@ test("self_host: a local server that had a token settles only once it passes its
     const { secret, secret_replaced_at } = await r.row("otherToken");
     assert.deepEqual([secret, secret_replaced_at], [null, null]);
     assert.equal(await r.audited("otherToken"), 1);
+    await r.sends("otherToken", null);
   });
   await t.test("and with a new token", async () => {
     assert.ok("mode" in (await r.setup("thirdToken", NEW)));
     await r.pending(["key", "otherKey", "agent"]);
     assert.ok((await r.row("thirdToken")).secret_replaced_at > REPLACED);
+    await r.sends("thirdToken", NEW);
   });
   await t.test("one saved unchanged writes nothing", async () => {
     for (const name of ["otherToken", "open", "thirdToken"] as const) {
@@ -431,6 +529,36 @@ test("self_host: a local server that had a token settles only once it passes its
     assert.ok((await r.view("thirdToken")).saved?.secret);
   });
   await r.secretless();
+});
+
+test("a lost token keeps Hum from the server whatever became of its marker", async (t) => {
+  const r = await restored(t, "self_host");
+  const states = [
+    ["untouched", async () => {}],
+    [
+      "list closed",
+      async () => {
+        const { rows } = await r.pool.query(
+          "SELECT restore_id FROM restore_completion",
+        );
+        assert.equal(await closeRestoredList(r.pool, rows[0].restore_id), true);
+      },
+    ],
+    [
+      "settled",
+      () =>
+        r.owner.query(
+          "UPDATE restore_off SET settled_at=now() WHERE kind='ai'",
+        ),
+    ],
+    ["absent", () => r.owner.query("DELETE FROM restore_off WHERE kind='ai'")],
+  ] as const;
+  for (const [state, reach] of states) {
+    await reach();
+    await r.silent("token", state);
+    await r.silent("thirdToken", state);
+    await r.sends("open", null);
+  }
 });
 
 test("the setting and its marker change together or not at all", async (t) => {
@@ -462,6 +590,11 @@ test("a second restore lists what is still pending, and what has a key again", a
   assert.ok("mode" in (await first.setup("key", NEW)));
   assert.ok("mode" in (await first.setup("otherToken")));
   await first.pending(without("key", "otherToken"));
+  await first.silent("token");
+  await using(
+    await copyDatabase(t, first, join(dir, "copy.dump")),
+    "self_host",
+  ).silent("token");
   const again = join(dir, "again.zip");
   await exported(first.pool, admin, again);
   const second = await restored(t, "self_host", again);
@@ -475,5 +608,18 @@ test("a second restore lists what is still pending, and what has a key again", a
     resume_mode: "own_key",
     ...NO_SLOT,
   });
+  await second.silent("token");
+  await second.sends("open", null);
+  await second.sends("otherToken", null);
+
+  assert.ok("mode" in (await second.setup("token", NEW)));
+  await second.sends("token", NEW);
   await second.secretless();
+  const third = join(dir, "third.zip");
+  await exported(second.pool, admin, third);
+  const last = await restored(t, "self_host", third);
+  await last.silent("token");
+  await last.sends("open", null);
+  await last.sends("otherToken", null);
+  await last.pending(without("otherToken"));
 });
