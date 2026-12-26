@@ -621,6 +621,7 @@ describe("what lets the page ask", () => {
         null,
       );
     } finally {
+      unmountAll();
       Reflect.deleteProperty(globalThis, "window");
     }
   });
