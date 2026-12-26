@@ -89,6 +89,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "site_priority_setting",
     "sync_change",
     "sync_conflict",
+    "sync_era",
     "time_category_multiplier",
     "time_sheet_export",
     "work_sub_type",
@@ -256,7 +257,7 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
     secrets: ["token_hash"],
   },
   sync_epoch: {
-    why: "this install's identity, which also signs its requesters' links, and base_seq, the last change a phone downloads only once; a restored install makes its own",
+    why: "this install's identity, which also signs its requesters' links, and base_seq, the last change a phone downloads only once; a restored install makes its own, and sync_era has where each earlier restore happened",
   },
   push_device: {
     why: "the keys that reach people's phones",

@@ -265,11 +265,12 @@ function countsIn(made: ReturnType<typeof unpack>): FullExportContents {
   };
 }
 
-/** Compares a table with its records, column by column, and answers with them. */
+/** Compares a table with its records, column by column in key order, and answers with them. */
 async function sameAsStored(
   h: SyncHarness,
   made: ReturnType<typeof unpack>,
   table: string,
+  key = "id",
 ) {
   const { rows: columns } = await h.pool.query<{
     name: string;
@@ -286,7 +287,7 @@ async function sameAsStored(
           ? `to_char("${name}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "${name}"`
           : `"${name}"::text`,
       )
-      .join(", ")} FROM "${table}" ORDER BY id`,
+      .join(", ")} FROM "${table}" t ORDER BY t."${key}"`,
   );
   const written = made.records(table);
   assert.equal(written.length, stored.length, table);
@@ -311,6 +312,37 @@ async function sameAsStored(
     }
   }
   return written;
+}
+
+/** Where any of `secrets` turns up in a package: raw, in hex or in base64. */
+function foundIn(
+  made: ReturnType<typeof unpack>,
+  secrets: Record<string, string | Buffer>,
+): string[] {
+  const forms = Object.entries(secrets).map(([where, secret]) => {
+    const raw = Buffer.from(secret);
+    const digits = String(secret).replaceAll("-", "");
+    const bytes = /^([0-9a-f]{32}|[0-9a-f]{64})$/.test(digits)
+      ? Buffer.from(digits, "hex")
+      : null;
+    return {
+      where,
+      forms: [
+        raw,
+        Buffer.from(raw.toString("base64")),
+        Buffer.from(raw.toString("hex")),
+        ...(bytes
+          ? [bytes, Buffer.from(digits), Buffer.from(bytes.toString("base64"))]
+          : []),
+      ],
+    };
+  });
+  return made.paths.flatMap((file) => {
+    const bytes = made.read(file);
+    return forms
+      .filter((secret) => secret.forms.some((form) => bytes.includes(form)))
+      .map(({ where }) => `${where} in ${file}`);
+  });
 }
 
 /** Rows no service writes here, past their triggers and links. */
@@ -1463,29 +1495,7 @@ describe("a full export's package", () => {
 
   it("never holds a key, secret, password or sign-in session, in any file or copy", async () => {
     assert.ok(Object.keys(canaries).length > 35);
-    const found: string[] = [];
-    for (const file of made.paths) {
-      const bytes = made.read(file);
-      for (const [where, canary] of Object.entries(canaries)) {
-        const raw = Buffer.from(canary);
-        const forms = [
-          raw,
-          Buffer.from(raw.toString("base64")),
-          Buffer.from(raw.toString("hex")),
-          ...(/^[0-9a-f]{64}$/.test(String(canary))
-            ? [
-                Buffer.from(String(canary), "hex"),
-                Buffer.from(
-                  Buffer.from(String(canary), "hex").toString("base64"),
-                ),
-              ]
-            : []),
-        ];
-        if (forms.some((form) => bytes.includes(form)))
-          found.push(`${where} in ${file}`);
-      }
-    }
-    assert.deepEqual(found, []);
+    assert.deepEqual(foundIn(made, canaries), []);
     assert.ok(
       made.read("records/asset.jsonl").includes(Buffer.from('"name":"Oven"')),
     );
@@ -1716,6 +1726,133 @@ describe("a full export's package", () => {
       made?.fields.map((f: { name: string }) => f.name),
       ["Size"],
     );
+  });
+});
+
+describe("where each earlier restore happened (#1487)", () => {
+  /** One past the last whole number a double holds. */
+  const PAST_DOUBLE = "9007199254740993";
+  let h: SyncHarness;
+  let copy: SyncHarness;
+  let token = "";
+  /** Every identity either install has had. */
+  const identities: Record<string, string> = {};
+  const packages: Awaited<ReturnType<typeof exported>>[] = [];
+
+  async function exported(from: SyncHarness, as: string) {
+    const id = (await make(from, as)).latest?.id as string;
+    const { bytes } = await downloaded(from, as, id);
+    const made = unpack(bytes);
+    packages.push({ id, bytes, made });
+    return { id, bytes, made };
+  }
+
+  async function noteIdentity(of: SyncHarness): Promise<string> {
+    const { rows } = await of.pool.query<{ id: string; base_seq: string }>(
+      "SELECT id::text, base_seq FROM sync_epoch",
+    );
+    identities[`identity ${Object.keys(identities).length}`] = rows[0]
+      ?.id as string;
+    return rows[0]?.base_seq as string;
+  }
+
+  /** What a restore does last; answers with the boundary it leaves. */
+  async function newIdentity(of: SyncHarness, last?: string): Promise<string> {
+    if (last)
+      await of.pool.query("SELECT setval('hum_sync_seq', $1::bigint)", [last]);
+    await of.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    return noteIdentity(of);
+  }
+
+  const boundaries = async (
+    of: SyncHarness,
+    made: ReturnType<typeof unpack>,
+  ): Promise<string[]> =>
+    (await sameAsStored(of, made, "sync_era", "last_seq")).map(
+      (row) => row.last_seq,
+    );
+
+  before(async () => {
+    [h, copy] = await Promise.all([startSyncHarness(), startSyncHarness()]);
+    token = (await h.signIn(h.admin)).token;
+    await noteIdentity(h);
+    await noteIdentity(copy);
+  });
+  after(async () => {
+    for (const { made } of packages) made.remove();
+    await h?.close();
+    await copy?.close();
+  });
+
+  it("is an empty list on an install never restored", async () => {
+    const { made } = await exported(h, token);
+    assert.deepEqual(await boundaries(h, made), []);
+    assert.equal(made.read("records/sync_era.jsonl").length, 0);
+  });
+
+  it("is each one exactly, in number order, and a later export adds to it", async () => {
+    const early = ["9", "10", "100", PAST_DOUBLE];
+    for (const last of early) assert.equal(await newIdentity(h, last), last);
+    await h.createSite("Lakeside Plant 07", []);
+    const first = await exported(h, token);
+    assert.deepEqual(await boundaries(h, first.made), early);
+    assert.deepEqual(
+      first.made.lines("sync_era").at(-1),
+      `{"last_seq":"${PAST_DOUBLE}"}`,
+    );
+
+    const next = await newIdentity(h);
+    assert.ok(BigInt(next) > BigInt(PAST_DOUBLE));
+    const second = await exported(h, token);
+    assert.deepEqual(await boundaries(h, second.made), [...early, next]);
+    assert.deepEqual((await downloaded(h, token, first.id)).bytes, first.bytes);
+  });
+
+  it("goes on in a copy, which tells the package's rows apart the same way", async () => {
+    const { made } = packages[1] as (typeof packages)[number];
+    const older = made.records("sync_era").map((row) => row.last_seq);
+    const given = Object.keys(EXPORT_RECORDS)
+      .flatMap((type) => made.records(type))
+      .flatMap((row) => (row.sync_seq ? [row.sync_seq] : []));
+    await copy.pool.query(
+      `INSERT INTO sync_era SELECT (line::jsonb ->> 'last_seq')::bigint FROM unnest($1::text[]) line`,
+      [made.lines("sync_era")],
+    );
+    const highest = [...given, ...older]
+      .map(BigInt)
+      .sort((a, b) => Number(a - b))
+      .at(-1) as bigint;
+    const own = await newIdentity(copy, String(highest + 1n));
+    const next = await exported(copy, (await copy.signIn(copy.admin)).token);
+    assert.deepEqual(await boundaries(copy, next.made), [...older, own]);
+
+    const eras = async (of: SyncHarness) =>
+      (
+        await of.pool.query<{ seq: string; era: string }>(
+          `SELECT DISTINCT seq::text, hum_sync_era(seq)::text AS era
+           FROM unnest($1::bigint[]) seq ORDER BY 1`,
+          [given],
+        )
+      ).rows;
+    const there = await eras(copy);
+    assert.deepEqual(there, await eras(h));
+    assert.deepEqual([...new Set(there.map((row) => row.era))].sort(), [
+      "0",
+      "10",
+      "9",
+      PAST_DOUBLE,
+    ]);
+  });
+
+  it("comes without either install's identity, in any file", () => {
+    assert.equal(packages.length, 4);
+    assert.equal(new Set(Object.values(identities)).size, 8);
+    for (const { made } of packages) {
+      assert.deepEqual(foundIn(made, identities), []);
+      assert.ok(!made.paths.includes("records/sync_epoch.jsonl"));
+      assert.match(made.about.left_out.sync_epoch ?? "", /base_seq.*sync_era/);
+      assert.ok(made.about.hum.migrations.includes("0185_sync_era.sql"));
+    }
   });
 });
 
