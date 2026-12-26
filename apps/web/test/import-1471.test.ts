@@ -322,3 +322,55 @@ it("two kinds and two sheets share original bytes and send only the column decis
   );
   assert.ok(!JSON.stringify(request).includes("Press"));
 });
+
+it("one shared column question and one identifying question per kind survive adding a kind", async () => {
+  const { addKind, decisionsFor, assignColumn } = await import(
+    "../src/import-model.ts"
+  );
+  const draft = {
+    source: { name: "bay.csv", sheet: null, rows: FILE.rows },
+    upload: { file_name: "bay.csv", file: "" },
+    table: FILE,
+    matches: [chooseColumn(startMatching(FILE, "location"), 0, "name")],
+  };
+  draft.matches = addKind(draft, "asset");
+  assert.equal(
+    draft.matches.flatMap((m) => decisionsFor(draft, m)).length,
+    FILE.headers.length + 1,
+  );
+  draft.matches = assignColumn(draft.matches, 1, "asset", "name");
+  assert.equal(
+    draft.matches.flatMap((m) => decisionsFor(draft, m)).length,
+    FILE.headers.length,
+  );
+});
+
+it("an error download labels each source and each layout", () => {
+  const origins = [
+    { source: "a.csv", row: 2 },
+    { source: "b.xlsx › Bay", row: 4 },
+  ];
+  const csv = errorRows(
+    "asset",
+    [],
+    [
+      {
+        outcome: outcome([2, 4], "error", {
+          origins,
+          reason: { code: "rows_differ", rows: [2, 4], origins },
+        }),
+        cells: [
+          ["P", "Lathe"],
+          ["Saw", "P"],
+        ],
+      },
+    ],
+    [
+      { name: "a.csv", headers: ["ID", "Name"] },
+      { name: "b.xlsx › Bay", headers: ["Name", "ID"] },
+    ],
+  );
+  assert.match(csv, /"ID","Name"\r\n"a.csv"/);
+  assert.match(csv, /"Name","ID"\r\n"b.xlsx › Bay"/);
+  assert.match(csv, /a.csv · 2 and b.xlsx › Bay · 4/);
+});

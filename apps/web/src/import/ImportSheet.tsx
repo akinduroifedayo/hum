@@ -101,11 +101,13 @@ export function DownloadErrors({
   kind,
   file,
   headers,
+  sources,
   errors,
 }: {
   kind: ImportKind;
   file: string;
   headers: readonly string[];
+  sources?: Parameters<typeof errorRows>[3];
   errors: Parameters<typeof errorRows>[2];
 }) {
   if (errors.length === 0) return null;
@@ -117,7 +119,7 @@ export function DownloadErrors({
       onClick={() =>
         saveFile({
           name: importFileName(t("web.import.errorFile", { file: named })),
-          blob: new Blob([errorRows(kind, headers, errors)], {
+          blob: new Blob([errorRows(kind, headers, errors, sources)], {
             type: "text/csv;charset=utf-8",
           }),
         })

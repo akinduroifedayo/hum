@@ -130,6 +130,7 @@ export function ImportReportView({
       kind={kind}
       file={report.file_name}
       headers={headers}
+      sources={report.sources}
       errors={report.outcomes.flatMap((outcome) =>
         outcome.result === "error"
           ? [{ outcome, cells: outcome.cells ?? [] }]

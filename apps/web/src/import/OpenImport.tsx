@@ -26,17 +26,18 @@ import {
   importCopy as words,
 } from "../import-copy.ts";
 import {
+  addKind,
   assignColumn,
   type ColumnChoice,
   cellText,
   choiceOf,
   chooseIdentifier,
   type Draft,
+  decisionsFor,
   draftOf,
   type Filter,
   fieldChoices,
   leaveOutRest,
-  leftOutColumns,
   type Matching,
   type OpenFiles,
   requestOf,
@@ -132,10 +133,10 @@ export function OpenImport({
     setDrafts(drafts.map((v) => (v === d ? { ...v, ...changes } : v)));
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
-  const decisions = (d: Draft, m: Matching) =>
-    (m.identify === undefined ? 1 : 0) +
-    (d.matches[0] === m ? undecidedColumns(m).length : 0);
-  const left = choices.reduce((n, c) => n + decisions(c.d, c.m), 0);
+  const questions = choices.flatMap(({ d, m }) =>
+    decisionsFor(d, m).map((target) => ({ d, m, target })),
+  );
+  const left = questions.length;
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
   const [panel, setPanel] = useState<"identify" | "decide" | null>(null);
@@ -312,7 +313,7 @@ export function OpenImport({
   const leftOut = drafts.flatMap((d) =>
     d.table
       ? d.table.headers.flatMap((_, index) =>
-          d.matches.every((m) => leftOutColumns(m).includes(index))
+          d.matches.every((m) => choiceOf(m, index) === "left_out")
             ? [
                 `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
               ]
@@ -329,20 +330,13 @@ export function OpenImport({
     setFilter("all");
     if (undecidedColumns(next).length === 0) setOnlyToDecide(false);
   };
-  const decide = (target: number | "identify") => {
-    setTab("sheet");
-    setPanel(target === "identify" ? "identify" : null);
-    if (target !== "identify") focusNext.current = target;
+  const decide = ({ d, m, target }: (typeof questions)[number]) => {
+    selectSource(d, m.kind);
+    if (target === "identify") setPanel("identify");
+    else focusNext.current = target;
   };
   const decideFirst = () => {
-    const first = choices.find((c) => decisions(c.d, c.m) > 0);
-    if (!first) return;
-    selectSource(first.d, first.m.kind);
-    decide(
-      first.m.identify === undefined
-        ? "identify"
-        : (undecidedColumns(first.m)[0] ?? 0),
-    );
+    if (questions[0]) decide(questions[0]);
   };
   const closeQuestion = () => {
     setPanel(null);
@@ -458,6 +452,15 @@ export function OpenImport({
     const choice = owner
       ? `${owner.kind}.${choiceOf(owner, index)}`
       : choiceOf(matching, index);
+    const fieldLabel = (
+      m: Matching,
+      field: Parameters<typeof importFieldName>[0],
+    ) => {
+      const label = importFieldName(field, m.kind);
+      return draft.matches.length === 1
+        ? label
+        : `${t(`web.import.kind.${m.kind}`)} · ${label}`;
+    };
     return (
       <Select
         aria-label={t("web.import.columnLabel", { column: columnName(index) })}
@@ -485,15 +488,15 @@ export function OpenImport({
               value={`${m.kind}.source_id`}
               disabled={typeof m.identify === "number" && m.identify !== index}
             >
-              {importFieldName("source_id", m.kind)}
+              {fieldLabel(m, "source_id")}
             </option>
             {fieldChoices(m, index).map(({ field, taken }) => (
               <option key={field} value={`${m.kind}.${field}`} disabled={taken}>
                 {taken
                   ? t("web.import.taken", {
-                      field: importFieldName(field, m.kind),
+                      field: fieldLabel(m, field),
                     })
-                  : importFieldName(field, m.kind)}
+                  : fieldLabel(m, field)}
               </option>
             ))}
           </optgroup>
@@ -556,6 +559,10 @@ export function OpenImport({
       kind={kind}
       file={name}
       headers={table.headers}
+      sources={drafts.map((d) => ({
+        name: d.source.name,
+        headers: d.table?.headers ?? [],
+      }))}
       errors={errors.map((outcome) => ({
         outcome,
         cells:
@@ -570,6 +577,10 @@ export function OpenImport({
     0,
   );
 
+  const refusedSource =
+    current?.state === "refused"
+      ? drafts.find((d) => d.source.name === current.refusal.source)
+      : null;
   const notes = (
     <>
       {fileProblem}
@@ -593,7 +604,12 @@ export function OpenImport({
               : t("web.import.again", { file: current.refusal.source ?? name })
           }
         >
-          {words.refusal(current.refusal, kind, siteName, table.headers)}
+          {words.refusal(
+            current.refusal,
+            current.refusal.kind ?? kind,
+            siteName,
+            refusedSource?.table?.headers ?? table.headers,
+          )}
         </ImportNote>
       ) : null}
       {current?.state === "failed" ? (
@@ -664,6 +680,23 @@ export function OpenImport({
         >
           {t("web.import.notThis")}
         </button>
+        {drafts.length > 1 &&
+        (current?.state === "refused" || current?.state === "file") ? (
+          <button
+            className="ai-text-button"
+            type="button"
+            onClick={() => {
+              setIssues([
+                ...issues,
+                { file: d.source.name, text: t("web.import.excluded") },
+              ]);
+              setDrafts(drafts.filter((item) => item !== d));
+              setTab("whole");
+            }}
+          >
+            {t("web.import.omit")}
+          </button>
+        ) : null}
         {extra ? (
           <button
             type="button"
@@ -671,7 +704,7 @@ export function OpenImport({
             onClick={() => {
               if (!d.table) return;
               replace(d, {
-                matches: [...d.matches, startMatching(d.table, extra)],
+                matches: addKind(d, extra),
               });
               selectSource(d, extra);
             }}
@@ -714,7 +747,7 @@ export function OpenImport({
       counts: preview
         ? countImport(preview.outcomes.filter((o) => o.kind === k))
         : null,
-      left: items.reduce((sum, c) => sum + decisions(c.d, c.m), 0),
+      left: items.reduce((sum, c) => sum + decisionsFor(c.d, c.m).length, 0),
     };
   });
   const whole = (
@@ -1008,22 +1041,21 @@ export function OpenImport({
           <div className="import-bar-actions">{actions}</div>
           {panel === "decide" ? (
             <DecideList
-              names={[
-                ...(matching.identify === undefined
-                  ? [
-                      {
-                        target: "identify" as const,
-                        name: t(`web.import.identify.${kind}`),
-                      },
-                    ]
-                  : []),
-                ...undecided.map((index) => ({
-                  target: index,
-                  name: columnName(index),
-                })),
-              ]}
-              rest={undecided.length}
-              onDecide={decide}
+              names={questions.map(({ d, m, target }) => ({
+                key: JSON.stringify([d.source.name, m.kind, target]),
+                name: [
+                  d.source.name,
+                  t(`web.import.kind.${m.kind}`),
+                  target === "identify"
+                    ? t(`web.import.identify.${m.kind}`)
+                    : words.columnName(d.table?.headers ?? [], target),
+                ].join(" · "),
+              }))}
+              rest={tab === "sheet" ? undecided.length : 0}
+              onDecide={(i) => {
+                const q = questions[i];
+                if (q) decide(q);
+              }}
               onLeaveRest={() => {
                 replace(draft, { matches: draft.matches.map(leaveOutRest) });
                 setPanel(null);
@@ -1103,9 +1135,9 @@ function DecideList({
   onLeaveRest,
   onClose,
 }: {
-  names: readonly { target: number | "identify"; name: string }[];
+  names: readonly { key: string; name: string }[];
   rest: number;
-  onDecide: (target: number | "identify") => void;
+  onDecide: (target: number) => void;
   onLeaveRest: () => void;
   onClose: () => void;
 }) {
@@ -1118,8 +1150,8 @@ function DecideList({
       }}
     >
       <ul>
-        {names.map(({ target, name }) => (
-          <li key={target}>
+        {names.map(({ key, name }, target) => (
+          <li key={key}>
             <button type="button" onClick={() => onDecide(target)}>
               {name}
             </button>

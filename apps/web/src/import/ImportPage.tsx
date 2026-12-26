@@ -237,7 +237,9 @@ export function ImportPage({
   );
   const crumb =
     view.kind === "file"
-      ? view.open.items.map((i) => i.source.name).join(", ")
+      ? view.open.items.length > 1
+        ? t("web.import.wholeTab")
+        : (view.open.items[0]?.source.name ?? null)
       : view.kind === "report"
         ? words.batch(view.batch.number)
         : null;
@@ -312,7 +314,13 @@ export function ImportPage({
                       {t("web.import.title")}
                     </button>
                   </li>
-                  <li aria-current="page">{crumb}</li>
+                  <li
+                    aria-current="page"
+                    className="import-crumb"
+                    title={crumb}
+                  >
+                    {crumb}
+                  </li>
                 </>
               )}
             </ol>

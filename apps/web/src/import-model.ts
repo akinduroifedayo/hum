@@ -180,31 +180,39 @@ export function errorRows(
     outcome: ImportOutcome;
     cells: readonly (readonly string[])[];
   }[],
+  sources?: readonly { name: string; headers: string[] }[],
 ): string {
   const sourced = errors.some((e) => e.outcome.origins);
-  return overviewCsv([
-    [
-      ...(sourced ? [t("web.import.source"), t("web.import.whatItIs")] : []),
-      t("web.import.row"),
-      t("web.import.errorWhy"),
-      ...headers,
-    ],
-    ...errors.flatMap(({ outcome, cells }) =>
-      outcome.rows.map((row, at) => [
-        ...(sourced
-          ? [
-              outcome.origins?.[at]?.source ?? "",
-              t(`web.import.kind.${outcome.kind ?? kind}`),
-            ]
-          : []),
+  const bySource = new Map(sources?.map((s) => [s.name, s.headers]));
+  const rows: string[][] = [];
+  let previous: string | undefined;
+  for (const { outcome, cells } of errors) {
+    const recordKind = outcome.kind ?? kind;
+    const why = outcome.reason ? importReason(outcome.reason, recordKind) : "";
+    outcome.rows.forEach((row, i) => {
+      const source = outcome.origins?.[i]?.source ?? "";
+      const columns = bySource.get(source) ?? headers;
+      const layout = JSON.stringify(columns);
+      if (layout !== previous) {
+        rows.push([
+          ...(sourced
+            ? [t("web.import.source"), t("web.import.whatItIs")]
+            : []),
+          t("web.import.row"),
+          t("web.import.errorWhy"),
+          ...columns,
+        ]);
+        previous = layout;
+      }
+      rows.push([
+        ...(sourced ? [source, t(`web.import.kind.${recordKind}`)] : []),
         String(row),
-        outcome.reason
-          ? importReason(outcome.reason, outcome.kind ?? kind)
-          : "",
-        ...(cells[at] ?? []),
-      ]),
-    ),
-  ]);
+        why,
+        ...(cells[i] ?? []),
+      ]);
+    });
+  }
+  return overviewCsv(rows);
 }
 
 /** The columns worth asking about, with what each holds. */
@@ -335,4 +343,22 @@ export function rowsIn(
         .map((origin) => origin.row);
       return rows.length ? [{ ...o, rows }] : [];
     });
+}
+
+/** Columns are shared across a mixed sheet. Each kind has its own identifier. */
+export function decisionsFor(d: Draft, m: Matching) {
+  const pending: number[] = d.matches[0] === m ? undecidedColumns(m) : [];
+  return m.identify === undefined ? ["identify" as const, ...pending] : pending;
+}
+
+export function addKind(draft: Draft, kind: ImportKind): Matching[] {
+  const first = draft.matches[0];
+  if (!first || !draft.table) return draft.matches;
+  return [
+    ...draft.matches,
+    {
+      ...startMatching(draft.table, kind),
+      columns: first.columns.map((c) => (c === "" ? "" : "left_out")),
+    },
+  ];
 }
