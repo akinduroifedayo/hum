@@ -149,6 +149,17 @@
     "summary": "This page.",
     "description": "Needs no key.",
     "security": [],
+    "parameters": [
+     {
+      "name": "If-None-Match",
+      "in": "header",
+      "required": false,
+      "description": "The last response's `ETag`. If it still matches, Hum returns 304 with no body.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "Done.",
@@ -160,6 +171,9 @@
         }
        }
       }
+     },
+     "304": {
+      "description": "The file is unchanged."
      }
     },
     "x-hum-access": {
@@ -178,6 +192,17 @@
     "summary": "This reference as an OpenAPI 3.1 document.",
     "description": "Needs no key.",
     "security": [],
+    "parameters": [
+     {
+      "name": "If-None-Match",
+      "in": "header",
+      "required": false,
+      "description": "The last response's `ETag`. If it still matches, Hum returns 304 with no body.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "Done.",
@@ -188,6 +213,9 @@
         }
        }
       }
+     },
+     "304": {
+      "description": "The file is unchanged."
      }
     },
     "x-hum-access": {

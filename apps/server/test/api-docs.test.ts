@@ -91,6 +91,7 @@ describe("the API docs every Hum serves (#1468)", () => {
       "if-none-match": res.headers.get("etag"),
     });
     assert.equal(again.status, 304);
+    assert.ok(documented.get("GET /api/docs")?.responses[again.status]);
     const open = await get("/api/openapi.json");
     assert.deepEqual(await open.json(), reference);
   });

@@ -170,6 +170,7 @@ const REASONS = {
   200: "OK",
   202: "Accepted",
   206: "Partial Content",
+  304: "Not Modified",
   503: "Service Unavailable",
 };
 /** @param {any} reference @param {string} path @param {string} verb @param {any} call */

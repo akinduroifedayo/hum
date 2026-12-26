@@ -444,7 +444,8 @@ export async function buildReference({
       for (const one of read.answers) {
         if (!one.type) {
           for (const status of one.status(null)) {
-            if (status < 300) answer(status, { file: true });
+            if (status < 400 && one.body === "none") answer(status, {});
+            else if (status < 300) answer(status, { file: true });
             else if (status >= 400 && status !== 401)
               refuse(status, shapeKeyError(status, null).error);
           }
@@ -547,6 +548,15 @@ export async function buildReference({
         in: "header",
         required: false,
         description: "The bytes wanted, such as `bytes=0-65535`.",
+        schema: { type: "string" },
+      });
+    if (inputs.headers.has("if-none-match"))
+      parameters.push({
+        name: "If-None-Match",
+        in: "header",
+        required: false,
+        description:
+          "The last response's `ETag`. If it still matches, Hum returns 304 with no body.",
         schema: { type: "string" },
       });
     if (pages) {
@@ -759,6 +769,7 @@ export async function buildReference({
       200: "Done.",
       202: "Accepted: it isn't finished yet.",
       206: "The part of the file asked for.",
+      304: "The file is unchanged.",
     };
     return {
       description:

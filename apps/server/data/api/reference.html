@@ -118,10 +118,11 @@ table,tbody,tr,td,tbody th{display:block}thead{display:none}tr{padding:.5rem 0;b
 <h3><a href="#get-api-docs"><span class="verb">GET</span> <code>/<wbr>api/<wbr>docs</code></a></h3>
 <p>This page. Needs no key.</p>
 <dl><dt>Role</dt><dd>No key and no role.</dd></dl>
-
+<h4>Takes</h4><div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">What it is</th></tr></thead><tbody><tr><th scope="row"><code>If-None-Match</code> <small>optional</small></th><td>string</td><td>Header. The last response's <code>ETag</code>. If it still matches, Hum returns 304 with no body. </td></tr></tbody></table></div>
 
 <h4>Returns</h4>
 <p><strong>200 OK</strong> Done. A file: <code>text/html</code>.</p>
+<p><strong>304 Not Modified</strong> The file is unchanged.</p>
 <h4>Errors</h4>
 <p>None of its own.</p>
 </section>
@@ -129,10 +130,11 @@ table,tbody,tr,td,tbody th{display:block}thead{display:none}tr{padding:.5rem 0;b
 <h3><a href="#get-api-openapi-json"><span class="verb">GET</span> <code>/<wbr>api/<wbr>openapi.json</code></a></h3>
 <p>This reference as an OpenAPI 3.1 document. Needs no key.</p>
 <dl><dt>Role</dt><dd>No key and no role.</dd></dl>
-
+<h4>Takes</h4><div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">What it is</th></tr></thead><tbody><tr><th scope="row"><code>If-None-Match</code> <small>optional</small></th><td>string</td><td>Header. The last response's <code>ETag</code>. If it still matches, Hum returns 304 with no body. </td></tr></tbody></table></div>
 
 <h4>Returns</h4>
 <p><strong>200 OK</strong> Done.</p><p>object.</p>
+<p><strong>304 Not Modified</strong> The file is unchanged.</p>
 <h4>Errors</h4>
 <p>None of its own.</p>
 </section>
