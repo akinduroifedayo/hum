@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import type { WaitingApproval, WorkOrderApproval } from "@hum/session";
-import { moveFrom } from "@hum/session";
+import { approvalStopsStart, moveFrom } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -522,6 +522,11 @@ describe("a start the approval holds (#1521)", () => {
     };
     assert.equal(strip(known()).canStart, false);
     assert.equal(strip(known()).canLog, true);
+    for (const approval of states) {
+      const mine = strip(new Map([[JOB, { approval, read_at: READ_AT }]]));
+      assert.equal(mine.canLog, true);
+      assert.equal(mine.canStart, !approvalStopsStart(approval));
+    }
     assert.equal(strip(known({ emergency: true })).canStart, true);
     assert.equal(strip().canStart, true);
   });
@@ -613,21 +618,26 @@ describe("a tap on a screen drawn before the hold (#1521)", () => {
       },
     );
   }
-  it("blocks a rejected order on resume and manual time", async () => {
-    const store = phone(jobRow(JOB));
-    const { commands, order, hear } = await drawn(store);
-    await hear(decision("rejected"));
-    assert.equal(
-      commands.logTime(order, {
-        kind: "manual",
-        started_at: READ_AT,
-        ended_at: at,
-      }).ok,
-      false,
-    );
-    assert.equal(commands.resume(JOB, "hold"), null);
-    assert.deepEqual(queued(store), []);
-  });
+  for (const approval of states)
+    it(`keeps manual time on ${approval.state} work, where a stopped start stays stopped ${"started_before" in approval && approval.started_before}`, async () => {
+      const store = phone(jobRow(JOB));
+      const { commands, order, hear } = await drawn(store);
+      await hear(approval);
+      if (approvalStopsStart(approval)) {
+        assert.equal(commands.logTime(order, { kind: "start", at }).ok, false);
+        assert.equal(commands.resume(JOB, "hold"), null);
+      }
+      assert.deepEqual(queued(store), []);
+      assert.equal(
+        commands.logTime(order, {
+          kind: "manual",
+          started_at: READ_AT,
+          ended_at: at,
+        }).ok,
+        true,
+      );
+      assert.equal(queued(store).length, 1);
+    });
   it("queues no start and no timer", async () => {
     const store = phone(jobRow(JOB));
     const { commands, order, hear } = await drawn(store);

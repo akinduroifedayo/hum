@@ -68,12 +68,14 @@ function asked(row: Summary) {
       return t("mobile.approvals.hum");
   }
 }
-function waiting(row: Summary) {
+function waiting(row: Summary, barred = false) {
   const who = row.waits_for;
   if (!who || who.kind === "nobody") return t("mobile.approvals.nobody");
   const name =
     who.kind === "role"
-      ? t("mobile.approvals.role", { role: roleName(who.role) })
+      ? barred
+        ? t("mobile.approvals.another", { role: roleName(who.role) })
+        : t("mobile.approvals.role", { role: roleName(who.role) })
       : who.name;
   return row.backup && (who.kind !== "person" || row.backup.id !== who.id)
     ? t("mobile.approvals.or", { name, backup: row.backup.name })
@@ -291,8 +293,7 @@ function Facts({
   admin: boolean;
 }) {
   const match = matchedText(item);
-  const who = item.waits_for;
-  const { facts } = item;
+  const { facts, asked: named } = item;
   return (
     <>
       <Panel style={styles.card}>
@@ -356,25 +357,24 @@ function Facts({
         <Line>
           {asked(item)} · {timeText(item.asked_at, new Date(), zone)}
         </Line>
-        {who?.kind === "nobody" ? (
+        <InfoRow
+          plain
+          label={t("mobile.approvals.decider")}
+          detail={
+            named.approver.kind === "person"
+              ? named.approver.name
+              : t("mobile.approvals.role", {
+                  role: roleName(named.approver.role),
+                })
+          }
+        />
+        <InfoRow
+          plain
+          label={t("mobile.approvals.alternate")}
+          detail={named.backup.name}
+        />
+        {item.waits_for?.kind === "nobody" ? (
           <Line amber>{t("mobile.approvals.nobody")}</Line>
-        ) : who ? (
-          <InfoRow
-            plain
-            label={t("mobile.approvals.decider")}
-            detail={
-              who.kind === "person"
-                ? who.name
-                : t("mobile.approvals.role", { role: roleName(who.role) })
-            }
-          />
-        ) : null}
-        {item.backup ? (
-          <InfoRow
-            plain
-            label={t("mobile.approvals.alternate")}
-            detail={item.backup.name}
-          />
         ) : null}
       </Panel>
       <Panel style={styles.card}>
@@ -707,7 +707,9 @@ function Detail({
                     {item.waits_for?.kind === "nobody"
                       ? t("mobile.approvals.nobody")
                       : item.you.barred_own_request
-                        ? t("mobile.approvals.barred", { name: waiting(item) })
+                        ? t("mobile.approvals.barred", {
+                            name: waiting(item, true),
+                          })
                         : t("mobile.approvals.decides", {
                             name: waiting(item),
                           })}
@@ -868,19 +870,19 @@ function Confirm({
           {!people.length ? (
             <Line>{t("mobile.approvals.noPeople")}</Line>
           ) : null}
-          {item.backup ? (
+          {item.asked.backup.can_decide ? (
             <Line>
-              {t("mobile.approvals.excluded", { name: item.backup.name })}
+              {t("mobile.approvals.excluded", { name: item.asked.backup.name })}
             </Line>
           ) : null}
-          <Line>{reassign.next}</Line>
+          {reassign.next ? <Line>{reassign.next}</Line> : null}
         </>
       )}
       <Pair>
         <View style={styles.grow}>
           <ItemButton
             label={
-              reject || !reassign.keep
+              reject
                 ? t("mobile.approvals.back")
                 : t("mobile.approvals.keep", { name: reassign.keep })
             }

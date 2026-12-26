@@ -14,8 +14,15 @@ export const mobile = {
   "mobile.approvals.any": "any {role}",
   "mobile.approvals.decidePair": "You or {other} decide this one.",
   "mobile.approvals.decideAlone": "You decide this one.",
-  "mobile.approvals.rejectNeutral":
-    "It goes back to the planners with your reason.",
+  "mobile.approvals.another": "another {role}",
+  "mobile.approvals.heldPair":
+    "Nobody can start this until you or {other} approve it.",
+  "mobile.approvals.heldAlone": "Nobody can start this until you approve it.",
+  "mobile.approvals.emergencyWaits": "Emergency work doesn’t wait.",
+  "mobile.approvals.rejectPair":
+    "It goes back to the planners with your reason. It can’t start until someone changes it and you or {other} approve it.",
+  "mobile.approvals.rejectAlone":
+    "It goes back to the planners with your reason. It can’t start until someone changes it and you approve it.",
   "mobile.approvals.whyAsked": "Why you’re asked",
   "mobile.approvals.about": "About this approval",
   "mobile.approvals.before": "Before it can start",
@@ -58,13 +65,10 @@ export const mobile = {
     "{name} is no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
   "mobile.approvals.replaceRole":
     "{group} at {site} are no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
-  "mobile.approvals.replaceUnknown":
-    "The new approver is told now, and so are the planners. It goes on the work order’s record.",
   "mobile.approvals.excluded": "{name} can already decide, as the backup.",
   "mobile.approvals.nextRule":
     "The rule “{rule}” doesn’t change, so the next one still goes to {who}.",
-  "mobile.approvals.nextBackup":
-    "{backup} stays the backup. The rule “{rule}” doesn’t change, so the next one still goes to {who}.",
+  "mobile.approvals.staysBackup": "{backup} stays the backup.",
   "mobile.approvals.roleGroup": "{role}s",
   "mobile.approvals.approvedResult": "Approved",
   "mobile.approvals.rejectedResult": "Rejected",
@@ -149,7 +153,6 @@ export const mobile = {
   "mobile.approvals.blank": "Write a reason to reject.",
   "mobile.approvals.new": "New approver",
   "mobile.approvals.noPeople": "Nobody else can be named approver.",
-  "mobile.approvals.unchanged": "The rule “{name}” doesn’t change.",
   "mobile.approvals.back": "Go back",
   "mobile.approvals.keep": "Keep {name}",
   "mobile.approvals.confirmReject": "Reject",

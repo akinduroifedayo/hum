@@ -128,11 +128,7 @@ export function waitingRows(input: {
       sub: queue.count
         ? line(
             queue.count,
-            queue.items
-              .filter(
-                (row) => row.waits_for_me || row.waits_for.kind === "nobody",
-              )
-              .map((row) => row.asked_at),
+            queue.oldest_asked_at ? [queue.oldest_asked_at] : [],
             now,
           )
         : t("mobile.approvals.empty"),

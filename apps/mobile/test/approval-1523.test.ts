@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ApprovalItem, approvalPaths } from "@hum/session";
+import { approvalPaths } from "@hum/session";
 import * as approvalWords from "../src/approvals/copy.ts";
 import {
   backFromReview,
@@ -9,11 +9,13 @@ import {
 } from "../src/approvals/review.ts";
 import { inboxBadge, waitingRows } from "../src/inbox/notifications.ts";
 import {
+  asks,
   at,
   backup,
   decided,
   item,
   queue,
+  role,
   rule,
   screen,
   setup,
@@ -28,7 +30,9 @@ import {
   inside,
   isTarget,
   pressable,
+  said,
   tap,
+  texts,
   words,
   write,
 } from "./inbox-screen.ts";
@@ -42,6 +46,12 @@ test("only my approvals add to the neutral Inbox total", () => {
   });
 });
 
+/** Every word and button a page shows. */
+const spoken = (page: Parameters<typeof texts>[0]) => [
+  ...texts(page).map(said),
+  ...pressable(page).map((p) => p.props.label),
+];
+
 test("Approvals comes first, remains empty without a count and disappears without access", () => {
   const input = {
     held: ["Supervisor" as const],
@@ -54,8 +64,15 @@ test("Approvals comes first, remains empty without a count and disappears withou
   assert.equal(rows[0]?.tone, "neutral");
   assert.match(rows[0]?.sub ?? "", /2 waiting.*1 h/);
   assert.equal(
-    waitingRows({ ...input, approvals: { ...queue, count: 0, items: [] } })[0]
-      ?.sub,
+    waitingRows({
+      ...input,
+      approvals: {
+        ...queue,
+        count: 0,
+        oldest_asked_at: null,
+        items: [],
+      },
+    })[0]?.sub,
     "Nothing is waiting for your approval",
   );
   assert.ok(
@@ -221,7 +238,7 @@ for (const platform of ["ios", "android"] as const)
       await tick();
       const page = show();
       words(page, "The seal drips.");
-      words(page, "You or Sky Reed decide this one.");
+      words(page, "Nobody can start this until you or Sky Reed approve it.");
       inside(page);
       for (const label of ["Approve", "Reject…", "Open work order"])
         isTarget(button(page, label), platform);
@@ -239,7 +256,10 @@ for (const platform of ["ios", "android"] as const)
       assert.ok(!pressable(show()).some((p) => p.props.label === "Approve"));
       await store.load();
       tap(button(show(), "Reject…"));
-      words(show(), "It goes back to the planners with your reason.");
+      words(
+        show(),
+        "It goes back to the planners with your reason. It can’t start until someone changes it and you or Sky Reed approve it.",
+      );
       tap(button(show(), "Reject"));
       words(show(), "Write a reason to reject.");
       const draft = `  ${"🧰".repeat(501)}\n`;
@@ -301,7 +321,7 @@ test("an Admin's full site list counts only their own and stranded approvals", a
     available: true,
     may_see_everyone: true,
     count: 2,
-    oldest_asked_at: null,
+    oldest_asked_at: at,
     items: rows,
   });
   await store.queue("everyone");
@@ -510,60 +530,6 @@ test("429 is a retryable read or an uncertain decision, never a revocation", asy
   assert.ok(store.state().queue);
 });
 
-test("the other approver and the next rule target depend on who is known", () => {
-  const row = item();
-  const { decisionText, reassignmentText } = approvalWords;
-  assert.equal(
-    decisionText({ ...row, you: { ...row.you, as: "backup" } }, "b").foot,
-    "You or any Supervisor decide this one.",
-  );
-  assert.equal(
-    decisionText({ ...row, backup: null }, "me").foot,
-    "You decide this one.",
-  );
-  const group = reassignmentText(row, "Maple Works");
-  assert.equal(group.keep, "Supervisors");
-  assert.match(
-    group.notice,
-    /^Supervisors at Maple Works are no longer asked\./,
-  );
-  assert.equal(
-    group.next,
-    "Sky Reed stays the backup. The rule “Large repairs” doesn’t change, so the next one still goes to any Supervisor.",
-  );
-  const named: ApprovalItem = {
-    ...row,
-    waits_for: { kind: "person", id: "r", name: "Rio Bell" },
-  };
-  assert.match(
-    reassignmentText(named, "Maple Works").notice,
-    /^Rio Bell is no longer asked\./,
-  );
-  assert.doesNotMatch(
-    reassignmentText(
-      {
-        ...named,
-        backup: null,
-        you: {
-          ...row.you,
-          may_decide: false,
-          own_request: true,
-          barred_own_request: true,
-        },
-      },
-      "Maple Works",
-    ).next,
-    /next one/,
-  );
-  assert.doesNotMatch(
-    reassignmentText(
-      { ...named, backup: null, you: { ...row.you, as: null } },
-      "Maple Works",
-    ).next,
-    /next one/,
-  );
-});
-
 test("changes show the refreshed amount and endings use site dates with or without an actor", () => {
   const row = item();
   row.facts.estimated_cost = 5200;
@@ -642,7 +608,7 @@ test("a saved match describes only the rule and work at the time, even for emerg
   row.facts.urgency = "emergency";
   assert.equal(
     approvalWords.decisionText(row, "me").foot,
-    "You or Sky Reed decide this one.",
+    "Nobody can start this until you or Sky Reed approve it.",
   );
   assert.equal(approvalWords.matchedText(row), null);
   row.matched = {
@@ -746,4 +712,457 @@ test("decisions, refusals and a changed item reread work order approvals", async
   server.get = () => ({ ...item(), version: 8 });
   await store.load();
   assert.equal(reads, 1);
+});
+
+const rio = { kind: "person" as const, id: "r", name: "Rio Bell" };
+const bossRule = { ...rule, approver: { ...rio, can_decide: true } };
+const as = (who: "approver" | "backup" | null, over = {}) => ({
+  waits_for_me: who !== null,
+  you: {
+    may_decide: who !== null,
+    as: who,
+    own_request: false,
+    barred_own_request: false,
+    ...over,
+  },
+});
+const rejectedLate =
+  "The work carries on. Your reason goes on its record, and the planners are told.";
+const rejectedHeld =
+  "It goes back to the planners with your reason. It can’t start until someone changes it and you or Sky Reed approve it.";
+
+test("only Hum's own emergency mark frees a start, and only while it waits", () => {
+  const say = (over: Record<string, unknown>) =>
+    approvalWords.decisionText(item("a", over), "me");
+  assert.deepEqual(say({ emergency: false }), {
+    foot: "Nobody can start this until you or Sky Reed approve it.",
+    reject: rejectedHeld,
+  });
+  assert.deepEqual(say({ emergency: true }), {
+    foot: "Emergency work doesn’t wait. You or Sky Reed decide this one.",
+    reject: rejectedHeld,
+  });
+  assert.doesNotMatch(
+    say({ emergency: true, state: "rejected" }).foot,
+    /doesn’t wait/,
+  );
+  for (const [emergency, started] of [
+    [false, "started"],
+    [true, "emergency"],
+  ])
+    assert.deepEqual(say({ emergency, started }), {
+      foot: "Work has started and carries on. Your answer goes on the record.",
+      reject: rejectedLate,
+    });
+});
+
+test("a rejection shows what it stops, for emergency and ordinary work", async () => {
+  for (const emergency of [false, true])
+    for (const started_before of [false, true]) {
+      const { store, server } = setup();
+      server.get = () =>
+        item("a", {
+          emergency,
+          started: started_before
+            ? emergency
+              ? "emergency"
+              : "started"
+            : null,
+          state: "rejected",
+          ...as(null),
+          waits_for: null,
+          backup: null,
+          decided: { ...decided, started_before },
+        });
+      store.open("a");
+      await tick();
+      const page = screen(store)();
+      words(
+        page,
+        started_before
+          ? "Work had already started, so it carries on."
+          : "A planner changes it and submits it again on the web.",
+      );
+      assert.ok(!pressable(page).some((p) => p.props.label === "Approve"));
+      assert.doesNotMatch(JSON.stringify(spoken(page)), /doesn’t wait/);
+    }
+});
+
+test("only someone who can decide now is named as able to", () => {
+  const { decisionText } = approvalWords;
+  const pair = (other: string) =>
+    `Nobody can start this until you or ${other} approve it.`;
+  const alone = "Nobody can start this until you approve it.";
+  for (const [approver, name] of [
+    [rio, "Rio Bell"],
+    [role, "any Supervisor"],
+  ] as const) {
+    const foot = (
+      who: "approver" | "backup",
+      able: boolean,
+      backupAble: boolean,
+    ) =>
+      decisionText(
+        item("a", { ...asks(approver, able, backupAble), ...as(who) }),
+        who === "backup" ? "b" : "r",
+      );
+    assert.equal(foot("approver", true, true).foot, pair("Sky Reed"));
+    assert.equal(foot("approver", true, false).foot, alone);
+    assert.doesNotMatch(foot("approver", true, false).reject, /Sky Reed/);
+    assert.equal(foot("backup", true, true).foot, pair(name));
+    assert.equal(foot("backup", false, true).foot, alone);
+  }
+});
+
+test("Why you’re asked keeps both names whoever can decide, and never says why not", async () => {
+  for (const [approver, name] of [
+    [rio, "Rio Bell"],
+    [role, "Any Supervisor"],
+  ] as const)
+    for (const [able, backupAble] of [
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false],
+    ] as const) {
+      const { store, server } = setup(true);
+      server.get = () =>
+        item("a", {
+          ...asks(approver, able, backupAble),
+          ...as(null),
+          reassign: { people: [], rule: null },
+        });
+      store.open("a");
+      await tick();
+      const show = screen(store);
+      const page = show();
+      const rows = all(page, "InfoRow");
+      const detail = (label: string) =>
+        rows.find((r) => r.props.label === label)?.props.detail;
+      assert.equal(detail("Approver"), name);
+      assert.equal(detail("Backup"), "Sky Reed");
+      words(
+        page,
+        able
+          ? `${name}${backupAble ? " or Sky Reed" : ""} decides this one.`
+          : backupAble
+            ? "Sky Reed decides this one."
+            : "Nobody can decide this one. An Admin has to reassign it.",
+      );
+      tap(button(page, "Reassign…"));
+      const sheet = JSON.stringify(spoken(show()));
+      assert.equal(sheet.includes("Sky Reed stays the backup."), backupAble);
+      assert.equal(sheet.includes("Sky Reed can already decide"), backupAble);
+    }
+});
+
+test("someone barred by their own request reads who else decides", async () => {
+  for (const [approver, able, who, line] of [
+    [rio, false, "approver", "Sky Reed decides."],
+    [rio, true, "backup", "Rio Bell decides."],
+    [role, true, "approver", "another Supervisor or Sky Reed decides."],
+  ] as const) {
+    const { store, server } = setup();
+    server.get = () =>
+      item("a", {
+        ...asks(approver, able, who === "approver"),
+        ...as(null, { as: who, own_request: true, barred_own_request: true }),
+      });
+    store.open("a");
+    await tick();
+    const page = screen(store)();
+    words(page, `You asked for this, so ${line}`);
+    assert.ok(!pressable(page).some((p) => p.props.label === "Approve"));
+  }
+});
+
+test("reassigning names who this one asks, and the rule as it is now", () => {
+  const say = (over: Record<string, unknown>) =>
+    approvalWords.reassignmentText(
+      item("a", { ...as(null), ...over }),
+      "Maple Works",
+    );
+  const people = [{ id: "new", name: "Mel Brook" }];
+  const same = say({
+    ...asks(rio, true, true),
+    reassign: { people, rule: bossRule },
+  });
+  assert.equal(same.keep, "Rio Bell");
+  assert.match(same.notice, /^Rio Bell is no longer asked\./);
+  assert.equal(
+    same.next,
+    "Sky Reed stays the backup. The rule “Large repairs” doesn’t change, so the next one still goes to Rio Bell.",
+  );
+  // Nobody able, and the rule edited since it asked.
+  const edited = say({
+    ...asks(rio, false, false),
+    reassign: {
+      people,
+      rule: {
+        id: "rule",
+        name: "Costly repairs",
+        approver: { ...role, holders: 2 },
+      },
+    },
+  });
+  assert.equal(edited.keep, "Rio Bell");
+  assert.equal(
+    edited.next,
+    "The rule “Costly repairs” doesn’t change, so the next one still goes to any Supervisor.",
+  );
+  const group = say({
+    ...asks(role, true, true),
+    reassign: { people, rule: null },
+  });
+  assert.equal(group.keep, "Supervisors");
+  assert.match(
+    group.notice,
+    /^Supervisors at Maple Works are no longer asked\./,
+  );
+  assert.equal(group.next, "Sky Reed stays the backup.");
+  assert.equal(
+    say({ ...asks(rio, true, false), reassign: { people, rule: null } }).next,
+    "",
+  );
+});
+
+test("the facts keep the rule's name from when it asked", async () => {
+  const { store, server } = setup(true);
+  server.get = () =>
+    item("a", {
+      ...as(null),
+      reassign: { people: [], rule: { ...bossRule, name: "Costly repairs" } },
+    });
+  store.open("a");
+  await tick();
+  const show = screen(store);
+  const rows = all(show(), "InfoRow");
+  assert.equal(
+    rows.find((r) => r.props.label === "Rule")?.props.detail,
+    "Large repairs",
+  );
+  tap(button(show(), "Reassign…"));
+  words(
+    show(),
+    "Sky Reed stays the backup. The rule “Costly repairs” doesn’t change, so the next one still goes to Rio Bell.",
+  );
+});
+
+const ago = (days: number) => new Date(NOW - days * 86400000).toISOString();
+test("the Inbox row reads the age and count Hum sent, whatever the list shows", async () => {
+  for (const scope of ["me", "everyone"] as const) {
+    const { store, server } = setup(true);
+    const others = { ...item("z"), asked_at: ago(9), waits_for_me: false };
+    server.list = () => ({
+      ...queue,
+      scope,
+      may_see_everyone: true,
+      oldest_asked_at: ago(3),
+      items: scope === "me" ? queue.items : [others, ...queue.items],
+    });
+    await store.queue(scope);
+    const row = () =>
+      waitingRows({
+        held: ["Admin"],
+        inbox: emptyInbox,
+        requests: null,
+        approvals: store.state().queue,
+        now: NOW,
+      })[0];
+    assert.equal(row()?.sub, "2 waiting · oldest 3 d");
+    const badge = () =>
+      inboxBadge({
+        unread: 1,
+        requestsWaiting: 0,
+        needsReview: 0,
+        approvals: store.state().queue?.count ?? 0,
+      });
+    assert.deepEqual(badge(), { count: 3, tone: "neutral" });
+    server.list = () => ({
+      ...queue,
+      scope,
+      may_see_everyone: true,
+      count: 0,
+      oldest_asked_at: null,
+      items: scope === "me" ? [] : [others],
+    });
+    await store.queue(scope);
+    assert.equal(row()?.sub, "Nothing is waiting for your approval");
+    assert.equal(row()?.count, 0);
+    assert.deepEqual(badge(), { count: 1, tone: "neutral" });
+  }
+});
+
+test("after a decision the oldest age is of what still waits, before Hum is read again", async () => {
+  const { store, server } = setup();
+  server.list = () => ({
+    ...queue,
+    oldest_asked_at: ago(3),
+    items: [{ ...item("a"), asked_at: ago(3) }, item("b")],
+  });
+  await store.queue();
+  store.open("a");
+  await tick();
+  const row = store.state().item;
+  assert.ok(row);
+  server.list = () => {
+    throw new Error("signal lost");
+  };
+  await store.send(row, { kind: "reject", reason: "Check seal size" });
+  await tick();
+  assert.equal(store.state().queue?.count, 1);
+  assert.equal(store.state().queue?.oldest_asked_at, at);
+});
+
+test("access that ends leaves nothing of the approval on screen or in memory", async () => {
+  const gone = [
+    // Refused on the item, refused on the list, and the list no longer theirs.
+    (s: ReturnType<typeof setup>) => {
+      s.server.get = () =>
+        Response.json({ error: "role_refused" }, { status: 403 });
+      return s.store.load();
+    },
+    (s: ReturnType<typeof setup>) => {
+      s.server.refuse = true;
+      return s.store.queue();
+    },
+    (s: ReturnType<typeof setup>) => {
+      s.server.get = () =>
+        Response.json({ error: "role_refused" }, { status: 403 });
+      s.server.list = () => ({
+        ...queue,
+        available: false,
+        count: 0,
+        oldest_asked_at: null,
+        items: [],
+      });
+      return s.store.queue();
+    },
+    async (s: ReturnType<typeof setup>) => s.store.setRoles(["Technician"]),
+  ];
+  for (const end of gone) {
+    const s = setup();
+    const { store, server } = s;
+    const secret = () =>
+      item("a", {
+        estimated_cost: 98765,
+        history: [{ ...decided, reason: "Too dear for Sky" }],
+      });
+    server.get = secret;
+    await store.queue();
+    store.open("a");
+    await tick();
+    const row = store.state().item;
+    assert.ok(row);
+    // Leaves a change with its author's name in the state too.
+    server.post = async () =>
+      Response.json(
+        {
+          error: "approval_work_changed",
+          changes: [{ field: "title", by: backup, at }],
+        },
+        { status: 409 },
+      );
+    store.draft("a", "My own words");
+    await store.send(row, { kind: "reject", reason: "My own words" });
+    await tick();
+    assert.match(JSON.stringify(store.state()), /Sky Reed/);
+    const show = screen(store);
+    words(show(), "Repair pump a");
+    const ending = end(s);
+    // The very state the list's answer leaves, before any later read.
+    const seen: string[] = [];
+    store.subscribe(() => seen.push(JSON.stringify(store.state())));
+    await ending;
+    if (seen.length)
+      assert.doesNotMatch(seen[0] ?? "", /Repair|Sky|Rio|Cooling|98765|dear/);
+    await tick();
+    const held = JSON.stringify(store.state());
+    assert.doesNotMatch(held, /Repair|Sky|Rio|Cooling|98765|dear/);
+    assert.equal(store.state().reason, "My own words");
+    const page = JSON.stringify(spoken(show()));
+    assert.match(page, /This approval is no longer available\./);
+    assert.doesNotMatch(page, /Repair|Sky|Rio|Cooling|98,765|dear/);
+    store.connect(false);
+    store.open("a");
+    assert.equal(store.state().item, null, "nothing kept to read offline");
+  }
+});
+
+test("signal lost before or during an answer sends nothing more, then or after reconnecting", async () => {
+  for (const during of [false, true]) {
+    const { store, server, calls } = setup();
+    await store.queue();
+    store.open("a");
+    await tick();
+    const row = store.state().item;
+    assert.ok(row);
+    store.draft("a", "Wrong seal");
+    const reply = Promise.withResolvers<Response>();
+    server.post = () => reply.promise;
+    const action = { kind: "reject", reason: "Wrong seal" } as const;
+    if (!during) store.connect(false);
+    const sent = store.send(row, action);
+    if (during) store.connect(false);
+    if (during) reply.reject(new Error("no signal"));
+    assert.equal(await sent, false);
+    const posts = () => calls.filter((c) => c.body).length;
+    assert.equal(posts(), during ? 1 : 0);
+    store.connect(true);
+    // What the phone runs by itself when signal returns.
+    await Promise.all([store.queue(), store.load()]);
+    await tick();
+    assert.equal(posts(), during ? 1 : 0);
+    assert.equal(store.state().uncertain, during);
+    assert.equal(store.state().reason, "Wrong seal");
+    const page = screen(store)();
+    if (during) {
+      words(page, "Not sent. Hum doesn’t know if this was recorded.");
+      assert.ok(!pressable(page).some((p) => p.props.label === "Approve"));
+      tap(button(page, "Check again"));
+      await tick();
+      assert.equal(posts(), 1);
+      assert.equal(store.state().reason, "Wrong seal");
+    } else button(page, "Approve");
+  }
+});
+
+test("the first decision stands, and my own repeated answer is no clash", async () => {
+  for (const mine of [false, true]) {
+    const { store, server, calls } = setup();
+    await store.queue();
+    store.open("a");
+    await tick();
+    const row = store.state().item;
+    assert.ok(row);
+    const reason = mine ? "Check seal size" : "Order the other seal";
+    store.draft("a", reason);
+    server.post = async () =>
+      Response.json(
+        {
+          error: "approval_decided",
+          decided: mine
+            ? {
+                ...decided,
+                by: { id: "me", name: "Ari West" },
+                decided_as: "approver",
+              }
+            : decided,
+        },
+        { status: 409 },
+      );
+    await store.send(row, { kind: "reject", reason });
+    await tick();
+    const copied: string[] = [];
+    const page = screen(store, "ios", copied)();
+    const text = JSON.stringify(spoken(page));
+    assert.equal(text.includes("Sky Reed decided first"), !mine);
+    assert.equal(text.includes("decided first"), !mine);
+    assert.equal(text.includes("wasn’t sent"), !mine);
+    if (!mine) {
+      tap(button(page, "Copy what I typed"));
+      assert.deepEqual(copied, [reason]);
+    }
+    assert.equal(calls.filter((c) => c.body).length, 1);
+  }
 });

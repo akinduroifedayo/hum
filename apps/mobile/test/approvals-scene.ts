@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import type {
-  ApprovalBrief,
-  ApprovalDecision,
-  ApprovalEvidence,
-  ApprovalItem,
-  ApprovalQueue,
-  EvidenceCost,
-  SimilarWork,
+import {
+  type ApprovalBrief,
+  type ApprovalDecision,
+  type ApprovalEvidence,
+  type ApprovalItem,
+  type ApprovalQueue,
+  type EvidenceCost,
+  parseApprovalItem,
+  parseApprovalQueue,
+  type SimilarWork,
 } from "@hum/session";
 import { approvalApi } from "../src/approvals/api.ts";
 import * as approvalWords from "../src/approvals/copy.ts";
@@ -22,8 +24,12 @@ import { files, stands } from "./proposals-1352.ts";
 export const at = new Date(NOW - 3600000).toISOString();
 export const backup = { id: "b", name: "Sky Reed" };
 export const rule = { id: "rule", name: "Large repairs" };
-export function item(id = "a"): ApprovalItem {
-  return {
+export const role = { kind: "role" as const, role: "Supervisor" as const };
+export function item(
+  id = "a",
+  over: Record<string, unknown> = {},
+): ApprovalItem {
+  return parseApprovalItem({
     approval_id: id,
     work_order: { id: `job-${id}`, title: `Repair pump ${id}`, code: "WO-30" },
     asset: { id: "pump", code: "P-1", name: "Cooling pump" },
@@ -33,19 +39,14 @@ export function item(id = "a"): ApprovalItem {
     estimated_cost: 0,
     currency: "USD",
     started: null,
-    backup,
-    asked: {
-      approver: { kind: "role", role: "Supervisor", can_decide: true },
-      backup: { ...backup, can_decide: true },
-    },
     emergency: false,
+    ...asks(role, true, true),
     waits_for_me: true,
     version: 7,
     facts_version: `facts-${id}`,
     matched: null,
     readiness: [],
     state: "waiting",
-    waits_for: { kind: "role", role: "Supervisor" },
     facts: {
       description: "The seal drips.",
       work_type: "corrective",
@@ -71,6 +72,23 @@ export function item(id = "a"): ApprovalItem {
     decided: null,
     ended: null,
     history: [],
+    ...over,
+  });
+}
+type Approver = typeof role | { kind: "person"; id: string; name: string };
+/** `asked`, and the `waits_for` and `backup` the server sends with it. */
+export function asks(approver: Approver, able: boolean, backupAble: boolean) {
+  return {
+    asked: {
+      approver: { ...approver, can_decide: able },
+      backup: { ...backup, can_decide: backupAble },
+    },
+    waits_for: able
+      ? approver
+      : backupAble
+        ? { kind: "person", ...backup }
+        : { kind: "nobody" },
+    backup: able && backupAble ? backup : null,
   };
 }
 export const decided: ApprovalDecision = {
@@ -86,17 +104,14 @@ export const decided: ApprovalDecision = {
   own_request: false,
   started_before: false,
 };
-export const queue: ApprovalQueue = {
+export const queue: ApprovalQueue = parseApprovalQueue({
   scope: "me",
   available: true,
   may_see_everyone: false,
   count: 2,
   oldest_asked_at: at,
-  items: ["a", "b"].map((id) => ({
-    ...item(id),
-    waits_for: { kind: "role", role: "Supervisor" },
-  })),
-};
+  items: ["a", "b"].map((id) => item(id)),
+});
 /** An earlier work order, priced as someone who may see labour cost reads it. */
 export const work = (
   n: number,
@@ -191,7 +206,8 @@ export function setup(admin = false, refresh?: () => void) {
   const server = {
     get: (id: string): unknown => item(id),
     post: async () => Response.json({ decided }),
-    list: () => ({ ...queue, may_see_everyone: admin }),
+    list: (): unknown => ({ ...queue, may_see_everyone: admin }),
+    refuse: false,
     /** Beside the item as it is now, with its AI off. */
     evidence: (id: string): unknown => {
       const now = server.get(id);
@@ -227,7 +243,10 @@ export function setup(admin = false, refresh?: () => void) {
         body: init.body ? JSON.parse(String(init.body)) : null,
       });
       if (init.method === "POST") return server.post();
-      if (path.includes("?")) return Response.json(server.list());
+      if (path.includes("?"))
+        return server.refuse
+          ? Response.json({ error: "role_refused" }, { status: 403 })
+          : Response.json(server.list());
       const result = server.get(path.split("/").at(-1) ?? "");
       return result instanceof Response ? result : Response.json(result);
     },
