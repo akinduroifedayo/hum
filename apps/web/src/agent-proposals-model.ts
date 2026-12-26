@@ -6,6 +6,7 @@ import {
   type AgentProposalField,
   type AgentProposalKind,
   type AgentProposalQueueRow,
+  type AgentProposalRow,
   type AgentProposalState,
   type AgentProposalView,
   assetStateLabels,
@@ -231,6 +232,14 @@ export function tableKind(
 ): "create" | "stale" | "plain" {
   if (isCreateProposal(view.kind) || view.kind === "triage") return "create";
   return view.rows.some((r) => r.changed_since) ? "stale" : "plain";
+}
+
+export function settledNote(
+  row: Pick<AgentProposalRow, "base" | "now">,
+): string {
+  return sameProposalValue(row.base?.value ?? null, row.now?.value ?? null)
+    ? copy.notChanged
+    : copy.alreadyMatches;
 }
 
 export function staleNote(view: AgentProposalView, timeZone: string): string {

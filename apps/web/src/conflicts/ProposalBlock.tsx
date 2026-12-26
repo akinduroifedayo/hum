@@ -54,6 +54,7 @@ import {
   type ProposalPick,
   priorityChange,
   priorityFor,
+  settledNote,
   staleNote,
   type Typed,
   tableKind,
@@ -373,7 +374,7 @@ export function ProposalBlock({
                           {copy.changed}
                         </span>
                       ) : (
-                        <span className="ap-small">{copy.notChanged}</span>
+                        <span className="ap-small">{settledNote(row)}</span>
                       )}
                     </>
                   ) : (
