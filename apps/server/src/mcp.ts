@@ -20,6 +20,7 @@ import {
   type jsonSchemaValidator,
   McpServer,
 } from "@modelcontextprotocol/server";
+import { keyWorkOrderStatuses } from "./key-status.ts";
 
 /**
  * Hum's MCP server (#574). Each tool is one existing `/api` call, made by
@@ -178,11 +179,23 @@ const TOOLS: readonly Tool[] = [
     title: "List work orders",
     description:
       "A site's work orders. Also returns the site's shifts, crews, people and sub-types, for planning proposals.",
-    input: object({ site_id: siteId }, ["site_id"]),
+    input: object(
+      {
+        site_id: siteId,
+        status: {
+          type: "string",
+          enum: [...keyWorkOrderStatuses],
+          description: "Optional. Only the work orders in this status.",
+        },
+      },
+      ["site_id"],
+    ),
     read: true,
     call: (a) => ({
       method: "GET",
-      path: `/api/sites/${pathId(a.site_id)}/work-orders`,
+      path: withQuery(`/api/sites/${pathId(a.site_id)}/work-orders`, {
+        status: a.status,
+      }),
     }),
   },
   {

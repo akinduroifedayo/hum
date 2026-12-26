@@ -417,7 +417,9 @@ export function pmComplianceStatusText(
       });
     case "act":
       return [
-        outcomeText(status.outcome),
+        status.imported
+          ? t("web.pm-compliance.off.imported")
+          : outcomeText(status.outcome),
         status.by ? pmCompliancePersonText(status.by) : null,
         status.at ? pmComplianceAtText(status.at, timeZone) : null,
       ]

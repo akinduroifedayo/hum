@@ -120,7 +120,7 @@ describe("the Backlog report", () => {
     assert.match(html, /Definition words\./);
     assert.match(html, /Last refreshed 21 Dec 2026, 09:00/);
     assert.match(html, /Inspect belt[\s\S]*Fix guard/);
-    assert.match(html, /P2 · Approved · 3 h · AST-0001 Filler F-1 · Line 3/);
+    assert.match(html, /P2 · To plan · 3 h · AST-0001 Filler F-1 · Line 3/);
   });
 
   it("puts the chosen measure first and keeps the other with the missing count", () => {
