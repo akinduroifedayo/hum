@@ -584,7 +584,21 @@ describe("an invented plant, exported and restored", () => {
     const before = await plans(h.appPool);
     const restored = await plans(target.app);
     await disconnect(target.app);
-    assert.deepEqual(before, ["later", "undone", "later", "ready"]);
-    assert.deepEqual(restored, ["restored", "undone", "restored", "restored"]);
+    // Only the newest one still in Hum can be undone. In order: two single
+    // files, one of them undone, a file and its refresh, then a set that was
+    // undone, a set and its refresh.
+    assert.deepEqual(before, [
+      "later",
+      "undone",
+      "later",
+      "later",
+      "undone",
+      "later",
+      "ready",
+    ]);
+    assert.deepEqual(
+      restored,
+      before.map((state) => (state === "undone" ? state : "restored")),
+    );
   });
 });
