@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { type FileEntry, Reader, ZipReader } from "@zip.js/zip.js";
 import { csvCell } from "./csv.ts";
 import type { PackageFile } from "./full-export-build.ts";
-import { CSV_COPIES, EXPORT_RECORDS } from "./full-export-records.ts";
+import { CSV_COPIES } from "./full-export-records.ts";
 import { storedFiles } from "./restore-files.ts";
 import {
   count,
+  type DamagedFile,
+  damage,
   type HumBuild,
+  JOINED_TABLES,
   parseObject,
   Refusal,
   type RestoreFailure,
@@ -44,6 +47,7 @@ type Result<T> = ({ ok: true } & T) | { ok: false; failure: RestoreFailure };
 export type RestoreCheck = Result<{
   manifest: RestoreManifest;
   older: boolean;
+  missingTables: string[];
   preview: Preview;
   /** Only commit on success. The last chunk can still fail verification. */
   replay(consumer: Consumer): Promise<Result<unknown>>;
@@ -53,14 +57,68 @@ function within(ok: boolean) {
   requireValid(ok, { kind: "limit" });
 }
 
+/** Exact positional reads. Identity must change on any replacement or mutation. */
+export interface RestoreSource {
+  size: number;
+  read(offset: number, length: number): Promise<Uint8Array>;
+  identity(): Promise<string>;
+}
+
+async function privateFile(
+  path: string,
+  run: (source: RestoreSource) => Promise<Pass>,
+) {
+  const handle = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const stat = await handle.stat();
+    requireValid(stat.isFile());
+    return await run({
+      size: stat.size,
+      async identity() {
+        const s = await handle.stat({ bigint: true });
+        return [s.dev, s.ino, s.size, s.ctimeNs].join("/");
+      },
+      async read(offset, length) {
+        const bytes = new Uint8Array(length);
+        for (let at = 0; at < length; ) {
+          const { bytesRead } = await handle.read(
+            bytes,
+            at,
+            length - at,
+            offset + at,
+          );
+          if (!bytesRead) throw new Error("EOF");
+          at += bytesRead;
+        }
+        return bytes;
+      },
+    });
+  } finally {
+    await handle.close();
+  }
+}
+
+// Preserve external failures across the ZIP decoder's package-error boundary.
+class External extends Error {}
+async function external<T>(run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (cause) {
+    throw new External("", { cause });
+  }
+}
+
 // zip.js reads the central directory in one request. Bound it before allocation.
-class Source extends Reader<FileHandle> {
-  handle: FileHandle;
+class Source extends Reader<RestoreSource> {
+  source: RestoreSource;
   max: number;
-  constructor(handle: FileHandle, size: number, max: number) {
-    super(handle);
-    this.handle = handle;
-    this.size = size;
+  constructor(source: RestoreSource, max: number) {
+    super(source);
+    this.source = source;
+    this.size = source.size;
     this.max = max;
   }
   override async readUint8Array(offset: number, length: number) {
@@ -68,21 +126,13 @@ class Source extends Reader<FileHandle> {
       count(offset) && count(length) && offset + length <= this.size,
     );
     within(length <= this.max);
-    const bytes = new Uint8Array(length);
-    for (let at = 0; at < length; ) {
-      const { bytesRead } = await this.handle.read(
-        bytes,
-        at,
-        length - at,
-        offset + at,
-      );
-      requireValid(bytesRead > 0);
-      at += bytesRead;
-    }
-    return bytes;
+    return external(async () => {
+      const bytes = await this.source.read(offset, length);
+      if (bytes.length !== length) throw new Error("EOF");
+      return bytes;
+    });
   }
 }
-
 async function read(
   entry: FileEntry,
   write: (bytes: Uint8Array) => void | Promise<void>,
@@ -108,17 +158,22 @@ async function read(
     );
     return digest;
   } catch (error) {
-    if (error instanceof Refusal && error.failure.kind !== "invalid")
+    if (
+      error instanceof External ||
+      (error instanceof Refusal && error.failure.kind !== "invalid")
+    )
       throw error;
-    throw new Refusal({ kind: "changed", path });
+    throw new Refusal(damage(path, "changed"));
   }
 }
 
-function csv(path: string, expected: number) {
+function csv(path: string, expected: number, older: boolean) {
   const copy = CSV_COPIES.find((c) => path === `csv/${c.name}.csv`);
-  requireValid(copy);
-  const columns = Object.keys(copy.columns);
-  const header = `\uFEFF${columns.map(csvCell).join(",")}\r\n`;
+  const columns = copy && !older ? Object.keys(copy.columns) : undefined;
+  const header = columns
+    ? `\uFEFF${columns.map(csvCell).join(",")}\r\n`
+    : "\uFEFF";
+  let width = columns?.length;
   const decoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });
   let pos = 0,
     rows = 0,
@@ -141,9 +196,13 @@ function csv(path: string, expected: number) {
             state = c === "," ? "start" : "cr";
           }
         } else {
-          requireValid(c === "\n" && cells === columns.length);
+          requireValid(c === "\n");
+          if (width === undefined) width = cells;
+          else {
+            requireValid(cells === width);
+            rows++;
+          }
           cells = 0;
-          rows++;
           state = "start";
         }
       }
@@ -152,6 +211,7 @@ function csv(path: string, expected: number) {
       requireValid(
         !decoder.decode() &&
           pos === header.length &&
+          width !== undefined &&
           rows === expected &&
           cells === 0 &&
           state === "start",
@@ -195,28 +255,15 @@ function lines(
 async function verify(
   entries: Map<string, FileEntry>,
   m: RestoreManifest,
+  older: boolean,
   limits: RestoreLimits,
   bytes: number,
   progress: (done: number, total: number) => void,
   consumer?: Consumer,
 ) {
-  async function deliver(send: () => Promise<void>) {
-    try {
-      await send();
-    } catch {
-      throw new Refusal({ kind: "consumer" });
-    }
-  }
   const inventory = new Map(m.files.map((f) => [f.path, f]));
-  for (const f of m.files) {
-    const entry = entries.get(f.path);
-    requireValid(entry, { kind: "missing", path: f.path });
-    requireValid(entry.uncompressedSize === f.bytes, {
-      kind: "changed",
-      path: f.path,
-    });
-  }
-  requireValid(entries.size === inventory.size + 1);
+  for (const path of entries.keys())
+    requireValid(path === "about.json" || inventory.has(path));
   const preview: Preview = {
     sites: [],
     admins: [],
@@ -234,23 +281,35 @@ async function verify(
   const stored = storedFiles(m.files);
   let done = 0,
     indexed = 0;
-  progress(done, m.files.length);
+  await external(async () => progress(done, m.files.length));
+  const damaged = new Map<string, DamagedFile["problem"]>();
+  function collect(error: unknown) {
+    if (!(error instanceof Refusal) || error.failure.kind !== "damaged")
+      throw error;
+    for (const file of error.failure.files)
+      damaged.set(file.path, file.problem);
+  }
   async function visit(
     path: string,
-    sink: {
-      write(bytes: Uint8Array): void | Promise<void>;
-      finish?(): void;
-    },
+    sink: { write(bytes: Uint8Array): void | Promise<void>; finish?(): void },
   ) {
-    const entry = entries.get(path);
-    const f = inventory.get(path);
-    requireValid(entry && f);
-    await read(entry, sink.write, f);
-    sink.finish?.();
-    progress(++done, m.files.length);
+    const entry = entries.get(path),
+      f = inventory.get(path);
+    requireValid(f);
+    if (!entry) damaged.set(path, "missing");
+    else if (entry.uncompressedSize !== f.bytes) damaged.set(path, "changed");
+    else {
+      try {
+        await read(entry, damaged.size ? () => {} : sink.write, f);
+        if (!damaged.size) sink.finish?.();
+      } catch (error) {
+        collect(error);
+      }
+    }
+    await external(async () => progress(++done, m.files.length));
   }
   // Parents before pieces, people before logins, independent of manifest order.
-  const tables = Object.keys(EXPORT_RECORDS).sort((a, b) => rank(a) - rank(b));
+  const tables = Object.keys(m.records).sort((a, b) => rank(a) - rank(b));
   function rank(table: string) {
     return ["media_part", "document_part", "login"].includes(table) ? 1 : 0;
   }
@@ -262,16 +321,7 @@ async function verify(
       ...Object.keys(info.withheld ?? {}),
       ...Object.keys(info.in_files ?? {}),
     ];
-    const index = [
-      "media",
-      "media_part",
-      "document_version",
-      "document_part",
-      "equipment_flag_photo",
-      "site",
-      "person",
-      "login",
-    ].includes(table);
+    const index = JOINED_TABLES.has(table);
     if (index) indexed += info.count;
     within(indexed <= limits.indexedRows);
     await visit(
@@ -310,13 +360,18 @@ async function verify(
               });
           }
         }
-        if (consumer) await deliver(() => consumer.record(table, line));
+        if (consumer) await external(() => consumer.record(table, line));
       }),
     );
   }
-  stored.finish();
+  if (!damaged.size)
+    try {
+      stored.finish();
+    } catch (error) {
+      collect(error);
+    }
   for (const copy of m.copies)
-    await visit(copy.path, csv(copy.path, copy.rows));
+    await visit(copy.path, csv(copy.path, copy.rows, older));
   for (const file of m.files) {
     if (!file.record) continue;
     preview.files++;
@@ -324,37 +379,45 @@ async function verify(
     await visit(file.path, {
       async write(chunk) {
         check(chunk);
-        if (consumer) await deliver(() => consumer.file(file, chunk));
+        if (consumer) await external(() => consumer.file(file, chunk));
       },
     });
+  }
+  if (damaged.size) {
+    const files: DamagedFile[] = [];
+    for (const { path } of m.files) {
+      const problem = damaged.get(path);
+      if (problem) {
+        files.push({ path, problem });
+        damaged.delete(path);
+      }
+    }
+    for (const [path, problem] of damaged) files.push({ path, problem });
+    throw new Refusal({ kind: "damaged", files });
   }
   return preview;
 }
 
-/** A server-owned private regular file. A checksum detects damage, never authorship. */
+type Pass = ReturnType<typeof readManifest> & {
+  preview: Preview;
+  stamp: string;
+};
+
+/** A private regular file or a server-owned random-access source. */
 export async function checkRestore(
-  path: string,
+  input: string | RestoreSource,
   build: HumBuild,
   budget: RestoreLimits,
   progress: (done: number, total: number) => void = () => {},
 ): Promise<RestoreCheck> {
   const limits = { ...budget },
-    server = { ...build };
+    server = { ...build, migrations: [...build.migrations] };
   async function pass(previous?: string, consumer?: Consumer) {
-    for (const n of Object.values(limits)) requireValid(count(n) && n > 0);
-    const handle = await open(
-      path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-    try {
-      const stat = await handle.stat({ bigint: true });
-      requireValid(stat.isFile() && count(Number(stat.size)));
-      const identity = [stat.dev, stat.ino, stat.size, stat.ctimeNs].join("/");
-      const source = new Source(
-        handle,
-        Number(stat.size),
-        limits.metadataBytes,
-      );
+    async function run(input: RestoreSource): Promise<Pass> {
+      for (const n of Object.values(limits)) requireValid(count(n) && n > 0);
+      requireValid(count(input.size));
+      const identity = await input.identity();
+      const source = new Source(input, limits.metadataBytes);
       const zip = new ZipReader(source, {
         useWebWorkers: false,
         strictness: "strict",
@@ -381,7 +444,7 @@ export async function checkRestore(
           entries.set(e.filename, e);
         }
         const about = entries.get("about.json");
-        requireValid(about, { kind: "missing", path: "about.json" });
+        requireValid(about, damage("about.json", "missing"));
         within(about.uncompressedSize <= limits.metadataBytes);
         const decoder = new TextDecoder("utf8", { fatal: true });
         let text = "";
@@ -389,35 +452,35 @@ export async function checkRestore(
           text += decoder.decode(b, { stream: true });
         });
         const stamp = `${identity}/${digest}`;
-        requireValid(!previous || previous === stamp, {
-          kind: "changed",
-          path: "about.json",
-        });
+        requireValid(
+          !previous || previous === stamp,
+          damage("about.json", "changed"),
+        );
         const parsed = readManifest(text + decoder.decode(), server);
         const preview = await verify(
           entries,
           parsed.manifest,
+          parsed.older,
           limits,
           source.size,
           consumer ? () => {} : progress,
           consumer,
         );
-        requireValid(
-          (await handle.stat({ bigint: true })).ctimeNs === stat.ctimeNs,
-        );
+        requireValid((await external(() => input.identity())) === identity);
         return { ...parsed, preview, stamp };
+      } catch (error) {
+        if (error instanceof Refusal || error instanceof External) throw error;
+        throw new Refusal({ kind: "invalid" });
       } finally {
         await zip.close();
       }
-    } finally {
-      await handle.close();
     }
+    return typeof input === "string" ? privateFile(input, run) : run(input);
   }
   function refused(e: unknown): { ok: false; failure: RestoreFailure } {
-    return {
-      ok: false,
-      failure: e instanceof Refusal ? e.failure : { kind: "invalid" },
-    };
+    if (e instanceof External) throw e.cause;
+    if (!(e instanceof Refusal)) throw e;
+    return { ok: false, failure: e.failure };
   }
   try {
     const { stamp, ...result } = await pass();

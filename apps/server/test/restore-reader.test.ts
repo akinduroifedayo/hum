@@ -16,7 +16,7 @@ import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
-const server = { version: "v1.10.0", schema: "0163_full_export.sql" };
+const server = { version: "v1.10.0", migrations: ["0163_full_export.sql"] };
 const limits = {
   metadataBytes: 8 * 1024 ** 2,
   entries: 10000,
@@ -25,6 +25,11 @@ const limits = {
   lineBytes: 2 * 1024 ** 2,
 };
 const part = 65536;
+const manual = randomBytes(part * 3 + 13);
+const flagPhoto = Buffer.concat([
+  Buffer.from([255, 216, 255]),
+  randomBytes(61),
+]);
 const photo = randomBytes(part * 10 + 13);
 const partial = randomBytes(part);
 
@@ -41,6 +46,14 @@ describe("restore preflight", () => {
       const ended = await h.person("Ena Past", "Admin");
       const local = await h.person("Ivo West");
       const site_id = (await h.createSite("Tinmill", [local], ["Admin"])).id;
+      const { organisation_id } =
+        (
+          await h.pool.query<{ organisation_id: string }>(
+            "SELECT organisation_id FROM site WHERE id=$1",
+            [site_id],
+          )
+        ).rows[0] ?? {};
+      assert.ok(organisation_id);
       await withActor(h.pool, h.admin, async (tx) => {
         await updateRecord(tx, "person", ended, {
           access_ended_at: new Date(),
@@ -50,6 +63,49 @@ describe("restore preflight", () => {
           site_id,
           name: 'Room "B"\nwest',
           code: "B",
+        });
+        const doc = await createRecord(tx, "document", {
+          id: randomUUID(),
+          organisation_id,
+          site_id,
+          location_id: location.id,
+          title: "Room manual",
+        });
+        const chunks = Array.from(
+          { length: Math.ceil(manual.length / part) },
+          (_, i) => manual.subarray(i * part, (i + 1) * part),
+        );
+        const version = await createRecord(tx, "document_version", {
+          id: randomUUID(),
+          organisation_id,
+          site_id,
+          document_id: doc.id,
+          file_name: "Room.PDF",
+          mime_type: "application/pdf",
+          byte_size: manual.length,
+          part_size: part,
+          part_count: chunks.length,
+          digest: sha256(
+            Buffer.concat(chunks.map((b) => Buffer.from(sha256(b), "hex"))),
+          ),
+        });
+        for (const [part_index, data] of chunks.entries())
+          await createRecord(tx, "document_part", {
+            organisation_id,
+            site_id,
+            version_id: version.id,
+            part_index,
+            byte_size: data.length,
+            sha256: sha256(data),
+            data,
+          });
+        await updateRecord(tx, "document_version", version.id, {
+          verified_at: new Date(),
+          number: 1,
+        });
+        await createRecord(tx, "equipment_flag_photo", {
+          site_id,
+          data: flagPhoto.toString("base64"),
         });
         const order = await createRecord(tx, "work_order", {
           site_id,
@@ -174,6 +230,273 @@ describe("restore preflight", () => {
     return other;
   }
 
+  const noop = { async record() {}, async file() {} };
+  function replace(
+    m: About,
+    files: Map<string, Uint8Array>,
+    path: string,
+    text: string,
+  ) {
+    const data = Buffer.from(text);
+    files.set(path, data);
+    const f = m.files.find((f) => f.path === path);
+    assert.ok(f);
+    f.bytes = data.length;
+    f.sha256 = sha256(data);
+  }
+
+  const history: Record<string, Parameters<typeof variant>[0]> = {
+    "missing table": (m, files) => {
+      const path = "records/home_pin.jsonl";
+      delete m.records.home_pin;
+      files.delete(path);
+      m.files = m.files.filter((f) => f.path !== path);
+    },
+    "retired table": (m, files) => {
+      const path = "records/old_pin.jsonl",
+        data = Buffer.from('{"id":"42"}\n');
+      m.records.old_pin = { path, count: 1 };
+      files.set(path, data);
+      m.files.push({ path, bytes: data.length, sha256: sha256(data) });
+    },
+    "earlier withheld list": (m) => {
+      delete m.records.login?.withheld?.link_hash;
+    },
+    "earlier omission list": (m) => {
+      delete m.left_out.api_page;
+    },
+    "narrower CSV": (m, files) => {
+      const path = "csv/people.csv";
+      const csv = Buffer.from(files.get(path) ?? [])
+        .toString()
+        .replace(/,"[^"]*"\r\n/g, "\r\n");
+      replace(m, files, path, csv);
+    },
+  };
+  for (const [name, edit] of Object.entries(history)) {
+    it(`reads older inventories only on older builds: ${name}`, async () => {
+      const other = await variant(edit);
+      const current = await checkRestore(
+        other,
+        { ...server, version: "1.9" },
+        limits,
+      );
+      assert.ok(!current.ok);
+      const result = await checkRestore(other, server, limits);
+      assert.ok(result.ok && result.older);
+      assert.deepEqual(
+        result.missingTables,
+        name === "missing table" ? ["home_pin"] : [],
+      );
+      const retired: string[] = [];
+      assert.deepEqual(
+        await result.replay({
+          ...noop,
+          async record(table, line) {
+            if (table === "old_pin") retired.push(line);
+          },
+        }),
+        { ok: true },
+      );
+      assert.deepEqual(
+        retired,
+        name === "retired table" ? ['{"id":"42"}'] : [],
+      );
+    });
+  }
+
+  it("uses only schema when either release is untagged", async () => {
+    const source = await checkRestore(
+      path,
+      { ...server, version: "0.0.0" },
+      limits,
+    );
+    assert.ok(source.ok && !source.older);
+    const untagged = await variant((m) => {
+      m.hum.version = "0.0.0";
+    });
+    const release = await checkRestore(untagged, server, limits);
+    assert.ok(release.ok && !release.older);
+  });
+
+  it("reports two missing and two changed files together in manifest order", async () => {
+    const damaged: { path: string; problem: string }[] = [];
+    const other = await variant((m, files) => {
+      for (const f of m.files) {
+        if (["records/login.jsonl", "csv/assets.csv"].includes(f.path)) {
+          files.delete(f.path);
+          damaged.push({ path: f.path, problem: "missing" });
+        } else if (
+          ["records/person.jsonl", "csv/people.csv"].includes(f.path)
+        ) {
+          f.sha256 = "0".repeat(64);
+          damaged.push({ path: f.path, problem: "changed" });
+        }
+      }
+    });
+    assert.equal(damaged.length, 4);
+    assert.deepEqual(await checkRestore(other, server, limits), {
+      ok: false,
+      failure: { kind: "damaged", files: damaged },
+    });
+  });
+
+  it("reads across fixed-size parts and refuses a replacement before replay", async () => {
+    const data = await readFile(path),
+      size = 4096;
+    const parts = Array.from(
+      { length: Math.ceil(data.length / size) },
+      (_, i) => data.subarray(i * size, (i + 1) * size),
+    );
+    let id = "first";
+    const source = {
+      size: data.length,
+      async identity() {
+        return id;
+      },
+      async read(offset: number, length: number) {
+        const first = Math.floor(offset / size);
+        return Buffer.concat(
+          parts.slice(first, Math.ceil((offset + length) / size)),
+        ).subarray(offset % size, (offset % size) + length);
+      },
+    };
+    const result = await checkRestore(source, server, limits);
+    assert.ok(result.ok);
+    assert.deepEqual(await result.replay(noop), { ok: true });
+    id = "replacement";
+    let seen = false;
+    assert.ok(
+      !(
+        await result.replay({
+          ...noop,
+          async record() {
+            seen = true;
+          },
+        })
+      ).ok,
+    );
+    assert.ok(!seen);
+  });
+
+  it("preserves source errors", async () => {
+    const failure = new Error("unavailable");
+    await assert.rejects(
+      checkRestore(path, server, limits, () => {
+        throw failure;
+      }),
+      (e) => e === failure,
+    );
+    const data = await readFile(path);
+    let interrupted = false;
+    const checked = await checkRestore(
+      {
+        size: data.length,
+        async identity() {
+          return "stable";
+        },
+        async read(offset, length) {
+          if (interrupted) throw failure;
+          return data.subarray(offset, offset + length);
+        },
+      },
+      server,
+      limits,
+    );
+    assert.ok(checked.ok);
+    await assert.rejects(
+      checked.replay({
+        ...noop,
+        async record() {
+          interrupted = true;
+        },
+      }),
+      (e) => e === failure,
+    );
+    await assert.rejects(
+      checkRestore(
+        {
+          size: 1000,
+          async identity() {
+            return "id";
+          },
+          async read() {
+            throw failure;
+          },
+        },
+        server,
+        limits,
+      ),
+      (e) => e === failure,
+    );
+    await assert.rejects(checkRestore(join(dir, "absent"), server, limits), {
+      code: "ENOENT",
+    });
+  });
+
+  it("preserves the consumer error for rollback", async () => {
+    const checked = await checkRestore(path, server, limits);
+    assert.ok(checked.ok);
+    const failure = new Error("no space");
+    await assert.rejects(
+      checked.replay({
+        ...noop,
+        async record() {
+          throw failure;
+        },
+      }),
+      (e) => e === failure,
+    );
+    await assert.rejects(
+      checked.replay({
+        ...noop,
+        async file() {
+          throw failure;
+        },
+      }),
+      (e) => e === failure,
+    );
+  });
+
+  it("requires an applied name even below or beside the highest migration", async () => {
+    for (const schema of ["0162_change_sources.sql", "0163_other.sql"]) {
+      const other = await variant((m) => {
+        m.hum.schema = schema;
+      });
+      assert.deepEqual(await checkRestore(other, server, limits), {
+        ok: false,
+        failure: { kind: "unknown_build", schema },
+      });
+      const known = await checkRestore(
+        other,
+        { ...server, migrations: [schema, ...server.migrations] },
+        limits,
+      );
+      assert.ok(known.ok && known.older);
+    }
+  });
+
+  it("replays a multipart document and a flag photo from the exporter", async () => {
+    const result = await checkRestore(path, server, limits);
+    assert.ok(result.ok);
+    const doc: Uint8Array[] = [],
+      flag: Uint8Array[] = [];
+    assert.deepEqual(
+      await result.replay({
+        ...noop,
+        async file(file, chunk) {
+          if (file.record?.type === "document_version") {
+            assert.match(file.path, /\.pdf$/);
+            doc.push(chunk);
+          }
+          if (file.record?.type === "equipment_flag_photo") flag.push(chunk);
+        },
+      }),
+      { ok: true },
+    );
+    assert.ok(Buffer.concat(doc).equals(manual));
+    assert.ok(Buffer.concat(flag).equals(flagPhoto));
+  });
   it("checks the exporter, then streams exact lines and whole and partial bytes", async () => {
     let last = -1;
     const result = await checkRestore(path, server, limits, (done, total) => {
@@ -188,22 +511,13 @@ describe("restore preflight", () => {
       result.preview.admins.map((a) => a.id),
       [admin],
     );
-    assert.equal(result.preview.files, 2);
+    assert.equal(result.preview.files, 4);
     assert.equal(
       result.preview.records,
       Object.values(result.manifest.records).reduce(
         (n, record) => n + record.count,
         0,
       ),
-    );
-    assert.deepEqual(
-      await result.replay({
-        async record() {
-          throw new Error("stop");
-        },
-        async file() {},
-      }),
-      { ok: false, failure: { kind: "consumer" } },
     );
     const whole: Uint8Array[] = [],
       pieces: Uint8Array[] = [];
@@ -213,6 +527,7 @@ describe("restore preflight", () => {
         if (table === "media") media.push(line);
       },
       async file(file, chunk) {
+        if (file.record?.type !== "media") return;
         (file.record?.part_index === 1 ? pieces : whole).push(chunk);
       },
     });
@@ -249,7 +564,7 @@ describe("restore preflight", () => {
     }
     const older = await checkRestore(
       path,
-      { ...server, schema: "0164_later.sql" },
+      { ...server, migrations: ["0164_later.sql", ...server.migrations] },
       limits,
     );
     assert.ok(older.ok && older.older);
@@ -271,7 +586,10 @@ describe("restore preflight", () => {
       });
       assert.deepEqual(await checkRestore(missing, server, limits), {
         ok: false,
-        failure: { kind: "missing", path: name },
+        failure: {
+          kind: "damaged",
+          files: [{ problem: "missing", path: name }],
+        },
       });
       const changed = await variant((m) => {
         const file = m.files.find((f) => f.path === name);
@@ -280,7 +598,10 @@ describe("restore preflight", () => {
       });
       assert.deepEqual(await checkRestore(changed, server, limits), {
         ok: false,
-        failure: { kind: "changed", path: name },
+        failure: {
+          kind: "damaged",
+          files: [{ problem: "changed", path: name }],
+        },
       });
     }
   });

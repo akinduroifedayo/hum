@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { PackageFile } from "./full-export-build.ts";
-import { count, requireValid, uuid } from "./restore-manifest.ts";
+import { count, damage, requireValid, uuid } from "./restore-manifest.ts";
 
 interface Piece {
   bytes: number;
@@ -28,12 +28,12 @@ export function storedFiles(files: PackageFile[]) {
 
   function claim(path: string, parts: Piece[]) {
     const file = remaining.get(path);
-    requireValid(file, { kind: "missing", path });
+    requireValid(file, damage(path, "missing"));
     if (parts.length)
-      requireValid(file.bytes === parts.reduce((n, p) => n + p.bytes, 0), {
-        kind: "changed",
-        path,
-      });
+      requireValid(
+        file.bytes === parts.reduce((n, p) => n + p.bytes, 0),
+        damage(path, "changed"),
+      );
     remaining.delete(path);
     pieces.set(path, parts);
   }
@@ -122,17 +122,17 @@ export function storedFiles(files: PackageFile[]) {
     for (const owner of owners.values()) {
       if (owner.purged || !owner.whole) continue;
       const { path } = owner;
-      requireValid(owner.parts.size === owner.count, { kind: "missing", path });
+      requireValid(owner.parts.size === owner.count, damage(path, "missing"));
       const parts = Array.from(
         { length: owner.count },
         (_, i) => owner.parts.get(i) as Piece,
       );
       const digest = createHash("sha256");
       for (const part of parts) digest.update(part.sha256, "hex");
-      requireValid(digest.digest("hex") === owner.digest, {
-        kind: "changed",
-        path,
-      });
+      requireValid(
+        digest.digest("hex") === owner.digest,
+        damage(path, "changed"),
+      );
       claim(path, parts);
     }
     requireValid(remaining.size === 0);
@@ -153,10 +153,10 @@ export function storedFiles(files: PackageFile[]) {
         at += n;
         used += n;
         if (used === part.bytes) {
-          requireValid(hash.digest("hex") === part.sha256, {
-            kind: "changed",
-            path,
-          });
+          requireValid(
+            hash.digest("hex") === part.sha256,
+            damage(path, "changed"),
+          );
           index++;
           used = 0;
           hash = createHash("sha256");

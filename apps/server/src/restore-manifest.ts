@@ -3,7 +3,7 @@ import { CSV_COPIES, EXPORT_RECORDS, LEFT_OUT } from "./full-export-records.ts";
 
 export interface HumBuild {
   version: string;
-  schema: string;
+  migrations: readonly string[];
 }
 
 interface Named {
@@ -14,7 +14,7 @@ interface Named {
 export interface RestoreManifest {
   format: "hum-full-export";
   format_version: typeof PACKAGE_FORMAT;
-  hum: HumBuild;
+  hum: { version: string; schema: string };
   made_at: string;
   made_by: Named;
   organisation: Named;
@@ -32,9 +32,20 @@ export interface RestoreManifest {
   files: PackageFile[];
 }
 
+export interface DamagedFile {
+  path: string;
+  problem: "missing" | "changed";
+}
+export function damage(
+  path: string,
+  problem: DamagedFile["problem"],
+): RestoreFailure {
+  return { kind: "damaged", files: [{ path, problem }] };
+}
 export type RestoreFailure =
-  | { kind: "invalid" | "limit" | "consumer" }
-  | { kind: "missing" | "changed"; path: string }
+  | { kind: "invalid" | "limit" }
+  | { kind: "damaged"; files: DamagedFile[] }
+  | { kind: "unknown_build"; schema: string }
   | {
       kind: "newer";
       field: "version" | "schema" | "format_version";
@@ -81,14 +92,33 @@ function named(value: unknown): value is Named {
   );
 }
 
-function columns(value: unknown, expected?: Readonly<Record<string, unknown>>) {
-  if (!expected) return value === undefined;
+export const JOINED_TABLES = new Set([
+  "organisation",
+  "site",
+  "person",
+  "login",
+  "media",
+  "media_part",
+  "document_version",
+  "document_part",
+  "equipment_flag_photo",
+]);
+const identifier = /^[a-z][a-z0-9_]*$/;
+function columns(
+  value: unknown,
+  expected: Readonly<Record<string, unknown>> | undefined,
+  older: boolean,
+) {
+  if (value === undefined) return older || !expected;
   return (
     object(value) &&
-    Object.keys(value).length === Object.keys(expected).length &&
-    Object.keys(expected).every(
-      (key) => typeof value[key] === "string" && value[key] !== "",
-    )
+    Object.entries(value).every(
+      ([k, v]) => identifier.test(k) && typeof v === "string" && v.length > 0,
+    ) &&
+    (older ||
+      (expected !== undefined &&
+        Object.keys(value).length === Object.keys(expected).length &&
+        Object.keys(expected).every((k) => Object.hasOwn(value, k))))
   );
 }
 
@@ -112,6 +142,7 @@ function release(version: string) {
 function compareVersion(a: string, b: string) {
   const left = release(a),
     right = release(b);
+  if (a === "0.0.0" || b === "0.0.0") return 0;
   for (const [i, n] of left.numbers.entries()) {
     const other = right.numbers[i];
     if (other !== undefined && n !== other) return n > other ? 1 : -1;
@@ -167,59 +198,84 @@ export function readManifest(text: string, server: HumBuild) {
   const { version, schema } = m.hum;
   requireValid(typeof version === "string" && typeof schema === "string");
   const order = compareVersion(version, server.version);
-  const delta = migration(schema) - migration(server.schema);
+  const highest = server.migrations.reduce((a, b) =>
+    migration(b) > migration(a) || (migration(b) === migration(a) && b > a)
+      ? b
+      : a,
+  );
+  requireValid(migration(schema) <= migration(highest), {
+    kind: "newer",
+    field: "schema",
+    found: schema,
+    supported: highest,
+  });
+  requireValid(server.migrations.includes(schema), {
+    kind: "unknown_build",
+    schema,
+  });
   requireValid(order <= 0, {
     kind: "newer",
     field: "version",
     found: version,
     supported: server.version,
   });
-  requireValid(delta <= 0, {
-    kind: "newer",
-    field: "schema",
-    found: schema,
-    supported: server.schema,
-  });
-  requireValid(delta !== 0 || schema === server.schema);
+  const older = order < 0 || schema !== highest;
   requireValid(
     named(m.made_by) &&
       named(m.organisation) &&
       typeof m.made_at === "string" &&
       new Date(m.made_at).toISOString() === m.made_at,
   );
-  requireValid(columns(m.left_out, LEFT_OUT));
   const { records, files, copies } = m;
   requireValid(
     object(records) && Array.isArray(files) && Array.isArray(copies),
   );
+  requireValid(object(m.left_out) && columns(m.left_out, LEFT_OUT, older));
   const expected = new Set<string>();
-  for (const [name, rule] of Object.entries(EXPORT_RECORDS)) {
-    const r = records[name],
-      path = `records/${name}.jsonl`;
-    requireValid(r !== undefined, { kind: "missing", path });
+  const missingTables = Object.keys(EXPORT_RECORDS).filter(
+    (name) => !Object.hasOwn(records, name),
+  );
+  requireValid(older || !missingTables.length);
+  for (const name of JOINED_TABLES) requireValid(Object.hasOwn(records, name));
+  for (const [name, r] of Object.entries(records)) {
+    const path = `records/${name}.jsonl`;
     requireValid(
-      object(r) &&
+      identifier.test(name) &&
+        !Object.hasOwn(m.left_out, name) &&
+        object(r) &&
         r.path === path &&
-        count(r.count) &&
-        columns(r.withheld, rule.withheld) &&
-        columns(r.in_files, rule.inFiles),
+        count(r.count),
     );
-    expected.add(path);
-  }
-  requireValid(Object.keys(records).length === expected.size);
-  for (const copy of CSV_COPIES) {
-    const path = `csv/${copy.name}.csv`;
-    const c: unknown = copies.find(
-      (v: unknown) => object(v) && v.path === path,
-    );
-    const r = records[copy.table];
-    requireValid(c !== undefined, { kind: "missing", path });
+    requireValid(older || Object.hasOwn(EXPORT_RECORDS, name));
+    const rule = EXPORT_RECORDS[name];
     requireValid(
-      object(c) && c.record === copy.table && object(r) && c.rows === r.count,
+      columns(r.withheld, rule?.withheld, older) &&
+        columns(r.in_files, rule?.inFiles, older),
     );
     expected.add(path);
   }
-  requireValid(copies.length === CSV_COPIES.length);
+  requireValid(older || copies.length === CSV_COPIES.length);
+  for (const c of copies as unknown[]) {
+    requireValid(
+      object(c) &&
+        typeof c.path === "string" &&
+        /^csv\/[a-z][a-z0-9_-]*\.csv$/.test(c.path) &&
+        !expected.has(c.path),
+    );
+    requireValid(
+      typeof c.record === "string" && Object.hasOwn(records, c.record),
+    );
+    const r = records[c.record];
+    requireValid(object(r) && c.rows === r.count);
+    requireValid(
+      older ||
+        CSV_COPIES.some(
+          (copy) =>
+            c.path === `csv/${copy.name}.csv` && c.record === copy.table,
+        ),
+    );
+    expected.add(c.path);
+  }
   const paths = new Set<string>();
   for (const f of files as unknown[]) {
     requireValid(
@@ -255,9 +311,13 @@ export function readManifest(text: string, server: HumBuild) {
       requireValid(r.type === type);
     }
   }
-  for (const path of expected) throw new Refusal({ kind: "missing", path });
+  requireValid(!expected.size, {
+    kind: "damaged",
+    files: Array.from(expected, (path) => ({ path, problem: "missing" })),
+  });
   return {
     manifest: m as unknown as RestoreManifest,
-    older: order < 0 || delta < 0,
+    older,
+    missingTables,
   };
 }
