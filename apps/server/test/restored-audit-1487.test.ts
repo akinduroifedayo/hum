@@ -285,6 +285,7 @@ describe("a restore in the audit trail (#1487)", () => {
           reason: e.reason,
           companyWide: e.companyWide,
           created: e.created,
+          restored: e.restored,
           fields: e.fields,
         })),
         [
@@ -300,6 +301,7 @@ describe("a restore in the audit trail (#1487)", () => {
           reason: null,
           companyWide: true,
           created: false,
+          restored: true,
           fields: [
             {
               name: "Went back to",
@@ -315,6 +317,10 @@ describe("a restore in the audit trail (#1487)", () => {
       );
       assertWordsOnly(entryValues(shown));
       assertNothingLeaks(JSON.stringify(shown));
+      const others = (await trail(hum, ivo, id)).filter(
+        (e) => e.action !== RESTORED,
+      );
+      assert.ok(others.length && others.every((e) => !("restored" in e)));
     }
   });
 

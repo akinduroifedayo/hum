@@ -3,6 +3,7 @@ import {
   auditDisplayFields,
   auditEntryTitle,
   auditMonoValue,
+  auditNamedValue,
   auditProposedBy,
   auditSourceName,
   auditUnderGrant,
@@ -138,8 +139,8 @@ function Value({
 }
 
 /**
- * Dismissal facts sit under their own labels. Edits use Was / Now, and
- * clashes show `Already in Hum` / `Entered` at equal weight.
+ * Dismissal facts and a restore's date sit under their own labels. Edits use
+ * Was / Now, and clashes show `Already in Hum` / `Entered` at equal weight.
  */
 export function AuditFields({
   entry,
@@ -150,7 +151,7 @@ export function AuditFields({
 }) {
   const fields = auditDisplayFields(entry);
   if (fields.length === 0) return null;
-  if (entry.intervalDismissed)
+  if (entry.intervalDismissed || auditNamedValue(entry))
     return (
       <div className="audit-wasnow">
         <dl className="audit-dismissal">
@@ -259,11 +260,16 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   if (!field) return <span>{words.noChangeValues}</span>;
   const before = valueText(field.before);
   const after = valueText(field.after);
+  const named = auditNamedValue(entry);
   if (!entry.clash && before.empty && !after.empty)
     return (
       <span className="audit-inline">
         <span className="audit-inline-line">
-          <span className="sr-only">{words.now} </span>
+          {named ? (
+            <span className="audit-inline-was">{field.name} </span>
+          ) : (
+            <span className="sr-only">{words.now} </span>
+          )}
           <span
             className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
           >
@@ -323,6 +329,7 @@ export function StackedChange({ entry }: { entry: AuditEntryView }) {
   });
   const row = field ? auditFieldRows([field], entry.clash)[0] : undefined;
   if (!row) return null;
+  const named = auditNamedValue(entry);
   const value = (text: string | null, strong: boolean) => {
     const shown = valueText(text);
     return shown.empty ? (
@@ -340,7 +347,7 @@ export function StackedChange({ entry }: { entry: AuditEntryView }) {
       {entry.clash || row.field.nameplate !== undefined ? (
         <p className="audit-field-label">{row.label}</p>
       ) : null}
-      <dl>
+      <dl className={named ? "audit-dismissal" : undefined}>
         {row.beforeLabel !== null ? (
           <div>
             <dt>{row.beforeLabel}</dt>
@@ -348,7 +355,7 @@ export function StackedChange({ entry }: { entry: AuditEntryView }) {
           </div>
         ) : null}
         <div>
-          <dt>{row.afterLabel}</dt>
+          <dt>{named ? row.field.name : row.afterLabel}</dt>
           <dd>{value(row.field.after, true)}</dd>
         </div>
       </dl>

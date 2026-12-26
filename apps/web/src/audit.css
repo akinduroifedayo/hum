@@ -572,7 +572,8 @@
 dl.audit-dismissal {
   gap: var(--space-sm);
 }
-dl.audit-dismissal > div {
+dl.audit-dismissal > div,
+.audit-stacked dl.audit-dismissal > div {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }

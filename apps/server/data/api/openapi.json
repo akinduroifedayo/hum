@@ -44138,6 +44138,13 @@
        true
       ]
      },
+     "restored": {
+      "description": "A restore from a full export. Its one field is the point Hum went back to, not a value it has now.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
      "clash": {
       "description": "Two values clashed: the one field holds both side by side, `before` already in Hum and `after` entered. Neither replaced the other.",
       "type": "boolean",

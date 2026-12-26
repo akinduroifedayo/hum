@@ -3253,6 +3253,9 @@ function toView(
     row.after_value.state === "dismissed"
       ? { intervalDismissed: true as const }
       : {}),
+    ...(row.table_name === "restore_completion"
+      ? { restored: true as const }
+      : {}),
     fields: clash
       ? [clashField(row, context)]
       : LABOUR_TABLES.includes(row.table_name)
