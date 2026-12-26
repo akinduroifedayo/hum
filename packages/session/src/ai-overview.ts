@@ -118,6 +118,11 @@ export function siteToggleRequest(
   return { version, mode, profile_id: saved.profile.id };
 }
 
+/** Whether a local model's token is gone: Hum sends it nothing until it is set up (#1487). */
+export function awaitsSetup(view: AiSettingsView): boolean {
+  return view.mode === "local" && view.saved === null;
+}
+
 export interface AiFeatureRow {
   feature: AiFeature;
   label: string;

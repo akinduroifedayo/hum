@@ -8,6 +8,7 @@ import {
   type AiSetupMode,
   aiChoices,
   aiModes,
+  awaitsSetup,
   isAiSetupMode,
   type RecordingDraft,
   recordingChanges,
@@ -123,11 +124,6 @@ export type AiSetupAction =
 function draftFor(view: AiSettingsView, mode: AiSetupMode): AiDraft {
   const saved = view.saved?.mode === mode ? view.saved.profile.id : "";
   return { profileId: saved, secret: "", replacing: false };
-}
-
-/** Whether a local model's token is gone: Hum sends it nothing until it is set up (#1487). */
-export function awaitsSetup(view: AiSettingsView): boolean {
-  return view.mode === "local" && view.saved === null;
 }
 
 /**

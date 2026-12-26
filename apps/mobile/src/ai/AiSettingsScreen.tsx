@@ -6,6 +6,7 @@ import {
   aiFeatureRows,
   aiOverviewCopy,
   aiSummary,
+  awaitsSetup,
   languageLabel,
   languageOptions,
   MAX_RECORDING_KEEP_DAYS,
@@ -55,6 +56,7 @@ import { aiAcceptanceApi, aiApi } from "./api.ts";
 import { aiCopy } from "./copy.ts";
 import {
   type AiLoad,
+  aiBanner,
   aiScreenStatus,
   answerEffect,
   lostOf,
@@ -282,7 +284,10 @@ export function AiSettingsScreen({
     if (!live.current) return;
     setPending(null);
     if (answer.kind !== "ok") return failed(answer, "top");
-    accept((was) => afterFeatureSave(was, answer.value));
+    // Hum never asked a server that waits for setup, so there is no reach to keep.
+    accept((was) =>
+      afterFeatureSave(was && awaitsSetup(was) ? null : was, answer.value),
+    );
     say(aiCopy.featureSaved(row.label, on), "top");
   };
   const toggleSite = async (on: boolean) => {
@@ -346,12 +351,7 @@ export function AiSettingsScreen({
   const retryOffline = view
     ? undefined
     : { label: aiCopy.tryAgain, onPress: retry };
-  const bannerTitle =
-    view?.status.kind === "unavailable"
-      ? aiCopy.unavailableTitle
-      : view?.status.kind === "off"
-        ? aiCopy.offTitle
-        : aiCopy.onTitle;
+  const banner = view ? aiBanner(view) : null;
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
@@ -424,15 +424,15 @@ export function AiSettingsScreen({
               {load.kind === "loading" && connected ? (
                 <SkeletonBars shape="settings" label={aiCopy.loading} />
               ) : null}
-              {view && summary ? (
+              {view && summary && banner ? (
                 <>
                   <Banner
-                    icon={view.status.kind === "unavailable" ? "alert" : "info"}
-                    lead={bannerTitle}
+                    icon={banner.icon}
+                    lead={banner.title}
                     body={summary.note ?? aiOverviewCopy.manualWork}
                     inset={ios}
                     action={
-                      view.status.kind === "unavailable" && status.editable
+                      banner.retry && status.editable
                         ? { label: aiCopy.tryAgain, onPress: fetchView }
                         : undefined
                     }

@@ -3,12 +3,12 @@ import { describe, it } from "node:test";
 import {
   type AiSettingsView,
   aiFeatures,
+  awaitsSetup,
   siteToggleRequest,
 } from "@hum/session";
 import {
   aiSetupDirty,
   aiSetupReducer,
-  awaitsSetup,
   initialAiSetup,
   savedSecretLine,
   setupBlocked,

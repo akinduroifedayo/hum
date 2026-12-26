@@ -5,6 +5,7 @@ import {
   aiFeatureRows,
   aiOverviewCopy,
   aiSummary,
+  awaitsSetup,
   languageLabel,
   languageOptions,
   recordingChanges,
@@ -66,6 +67,63 @@ describe("AI settings overview (#164)", () => {
       { version: 3, mode: "own_key", profile_id: "sample-ai" },
     );
     assert.equal(siteToggleRequest(view({ mode: "off" }), true), null);
+  });
+
+  it("waits for setup only while a local model's token is gone (#1487)", () => {
+    const provider = { id: "plant-model", label: "Plant model server" };
+    const saved = { mode: "local", profile: provider, secret: null } as const;
+    const unreachable = {
+      kind: "unavailable",
+      reason: "unreachable",
+      provider,
+    } as const;
+    const lost = view({ mode: "local", status: unreachable, saved: null });
+    assert.equal(awaitsSetup(lost), true);
+    const others: Record<string, Partial<AiSettingsView>> = {
+      "local, saved, not reached": {
+        mode: "local",
+        status: unreachable,
+        saved,
+      },
+      "local, saved, ready": {
+        mode: "local",
+        status: { kind: "ready", provider },
+        saved,
+      },
+      "local, saved, no longer offered": {
+        mode: "local",
+        status: { kind: "unavailable", reason: "profile_removed", provider },
+        saved,
+      },
+      "own key, not reached": { status: unreachable },
+      "own key, no longer offered": {
+        status: { kind: "unavailable", reason: "profile_removed", provider },
+      },
+      "Hum's own, not configured": {
+        install: "cloud",
+        mode: "on",
+        status: {
+          kind: "unavailable",
+          reason: "not_configured",
+          provider: null,
+        },
+        saved: null,
+      },
+      "Hum's own, ready": {
+        install: "cloud",
+        mode: "on",
+        status: { kind: "ready", provider },
+        saved: null,
+      },
+      off: {
+        mode: "off",
+        resume_mode: "local",
+        status: { kind: "off" },
+        saved: null,
+      },
+    };
+    for (const [name, other] of Object.entries(others))
+      assert.equal(awaitsSetup(view(other)), false, name);
   });
 
   it("never asks a phone to send a setup mode (#407)", () => {

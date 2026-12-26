@@ -31,6 +31,7 @@ Preconditions: Ada signed in on the phone at the fixture's site, online.
 5. Turn on airplane mode: the no-connection banner says `Connect to change AI settings. You can still read them here.` and every switch, choice and Save is disabled. Back online, the screen reads Hum again within about 5 seconds.
 6. `Provider in use` stacks the provider's full name and training disclosure under the label at every text size. At large text sizes, the switch sits below the full-width feature label and description, and nothing is clipped.
 7. Delay the initial online reply. The banner, the two provider rows, and each feature row show static loading placeholders. Accessibility announces `Loading AI settings`. With no connection, the offline note appears in place of the placeholders.
+8. On a restored server ([full-export.md](full-export.md)), open the screen at a site whose local model lost its access token. The banner says `AI provider must be set up again` and `Close-out and other work are still available by hand.`, with an alert icon and no `Try again`. The Provider group's foot is the only word about setup, and there is no setup button. Switch a feature: the banner stays. Turn AI off, then on: the switch stays off and the screen says provider setup is on the web. Set the provider up on the web, then leave the phone's screen and come back: it says `AI is on`. A provider with a saved setup that Hum can't reach still says `AI provider couldn’t be reached`, with `Try again`. A Manager's read-only screen shows none of this.
 
 ## Gotchas
 
