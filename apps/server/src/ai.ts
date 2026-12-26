@@ -295,7 +295,7 @@ type Policy =
   | { kind: "off" }
   | {
       kind: "unavailable";
-      reason: "not_configured" | "profile_removed";
+      reason: "not_configured" | "profile_removed" | "unreachable";
       provider: AiProfileView | null;
     }
   | {
@@ -308,6 +308,14 @@ type Policy =
 function modeOf(config: AiConfig, row: AiRow | null): AiMode {
   return row?.mode ?? (config.install === "cloud" ? "on" : "off");
 }
+
+/**
+ * A local server's token is optional, and its date is saved only with one. A
+ * restore brings back the date alone: Hum may not call that server without the
+ * token until an Admin sets it up again (#1487).
+ */
+const lostToken = (row: AiRow) =>
+  row.slot_mode === "local" && !row.secret && row.secret_replaced_at !== null;
 
 function policyFor(
   config: AiConfig,
@@ -343,6 +351,12 @@ function policyFor(
           ? { id: row.profile_id, label: row.profile_label }
           : null,
     };
+  if (lostToken(row))
+    return {
+      kind: "unavailable",
+      reason: "unreachable",
+      provider: view(profile),
+    };
   const { secret } = row;
   const key = config.secretKey;
   return {
@@ -372,8 +386,9 @@ function settingsView(
   siteId: string,
   row: AiRow | null,
 ): AiSettingsView {
+  // Without its token the slot is no setup to switch back on.
   const saved =
-    row?.slot_mode && row.profile_id && row.profile_label
+    row?.slot_mode && row.profile_id && row.profile_label && !lostToken(row)
       ? {
           mode: row.slot_mode,
           profile: view(

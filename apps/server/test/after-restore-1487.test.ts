@@ -717,7 +717,8 @@ describe("after a restore (#1487)", () => {
     const r = await restored(t);
     const before = ok(await r.ai.view(from.admin, from.shed));
     assert.equal(before.mode, "local");
-    assert.equal(before.saved?.secret, null);
+    assert.equal(before.status.kind, "unavailable");
+    assert.equal(before.saved, null);
     assert.deepEqual((await r.off(from.shed)).ai, {
       mode: "local",
       provider: { id: "shed", label: "Sample shed" },
