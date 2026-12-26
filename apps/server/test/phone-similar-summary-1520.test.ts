@@ -32,7 +32,9 @@ const SERVER = "https://hum.example.test";
 const SAME_CAUSE_3 = "The same cause was recorded on 3 of 3 work orders.";
 const SAME_CAUSE_2 = "The same cause was recorded on 2 of 3 work orders.";
 const SAME_PART_3 = "The same part was used on 3 of 3 work orders.";
+const SAME_PART_2 = "The same part was used on 2 of 3 work orders.";
 const TOOK_40_MIN = "Work usually took about 40 min.";
+const TOOK_1_H = "Work usually took about 1 h.";
 
 /** Someone signed in on their own phone. */
 interface Reader {
@@ -455,6 +457,75 @@ it("hides kept lines once a source changes, and takes the new ones", async () =>
   await online();
   assert.equal(offline(), `${SAME_CAUSE_2} ${TOOK_40_MIN}`);
 });
+
+/** Stock issued to a work order, or returned from an issue; the close-out names no part. */
+const move = (order: Job, part: string, issue: string | null = null) =>
+  act(async (tx) => {
+    const id = randomUUID();
+    await tx.client.query(
+      `INSERT INTO part_movement (id, site_id, part_id, part_bin_id, issue_id, work_order_id,
+         quantity, unit_cost, amount, receipt_unit_cost, currency, no_cost, made_at)
+       VALUES ($1, $2, $3, $3, $4, $5, 1, 1, 1, $6, 'EUR', false, now())`,
+      [id, site, part, issue, order.id, issue && 1],
+    );
+    await stamp(tx, "part_movement", id);
+    return id;
+  });
+const seal = randomUUID();
+let sealIssued = "";
+
+for (const [what, of, pick, was, change, is] of [
+  [
+    "time worked",
+    {},
+    "usual_minutes",
+    TOOK_40_MIN,
+    async (done: Job[]) => {
+      for (const { id } of done) await addTime(id, tech.id, 20);
+    },
+    TOOK_1_H,
+  ],
+  [
+    "a part the close-out names",
+    {},
+    "same_part",
+    SAME_PART_3,
+    ([job]: Job[]) => correct(job as Job, "parts_used", parts("Roller")),
+    SAME_PART_2,
+  ],
+  [
+    "a part from stock, which it can't name",
+    { used: "[]" },
+    "same_part",
+    SAME_PART_3,
+    ([job]: Job[]) => move(job as Job, seal, sealIssued),
+    SAME_PART_2,
+  ],
+] as const)
+  it(`keeps no lines over its own list until it has synced ${what}`, async () => {
+    const { id, done } = await history(of);
+    if ("used" in of) {
+      await act((tx) =>
+        tx.client.query(
+          `INSERT INTO part (id, organisation_id, name, stock_unit)
+           SELECT $1, organisation_id, 'Shaft seal', 'each' FROM site WHERE id = $2`,
+          [seal, site],
+        ),
+      );
+      for (const job of done.toReversed()) sealIssued = await move(job, seal);
+    }
+    show = [pick];
+    await pull();
+    assert.equal((await online(id)).text, was);
+    assert.equal(offline(id), was, "an unchanged, synced list is kept");
+    await change(done);
+    assert.equal((await online(id)).text, is);
+    assert.equal(offline(id), was, "the lines still match the list");
+    await pull();
+    assert.equal(offline(id), null);
+    await online(id);
+    assert.equal(offline(id), is);
+  });
 
 it("keeps a guest's lines over only their work and time, until it is no longer theirs", async () => {
   const kai = await guest();

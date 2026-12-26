@@ -168,6 +168,19 @@ export function heldCopy(
     : null;
 }
 
+/** Whether two lists of parts agree. A phone can't name parts from stock, only count them. */
+function sameParts(held: SimilarFix["parts"], parts: SimilarFix["parts"]) {
+  const total = (of: SimilarFix["parts"]) =>
+    Math.round(of.reduce((sum, { quantity }) => sum + quantity, 0) * 1000);
+  return held.some(({ name }) => name === t("mobile.similar.unnamed"))
+    ? total(held) === total(parts)
+    : held.length === parts.length &&
+        held.every(
+          ({ name, quantity }, i) =>
+            name === parts[i]?.name && quantity === parts[i]?.quantity,
+        );
+}
+
 /** Whether the phone's own list is the work Hum listed, saying the same. */
 export const holdsSame = (
   held: readonly SimilarFix[],
@@ -180,7 +193,9 @@ export const holdsSame = (
       own?.id === fix.id &&
       own.problem === fix.problem &&
       own.cause === fix.cause &&
-      own.remedy === fix.remedy
+      own.remedy === fix.remedy &&
+      own.worked_ms === fix.worked_ms &&
+      sameParts(own.parts, fix.parts)
     );
   });
 
