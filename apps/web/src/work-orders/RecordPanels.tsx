@@ -2,10 +2,10 @@ import { t } from "@hum/i18n/web";
 import {
   type Action,
   directPurchaseCopy,
+  estimatedCostText,
   hoursText,
   labourCopy,
-  labourEstimate,
-  movementMoney,
+  labourEstimateText,
   type Priority,
   purchaseCopy,
   type ReadinessCheckName,
@@ -484,7 +484,6 @@ export function RecordDetails({
   const commentLink = useRef<HTMLButtonElement>(null);
   useUnsavedDraft("record", typed);
   const stepsId = useId();
-  const labour = labourEstimate(order);
   const sub = subTypes.find((s) => s.id === order.sub_type_id);
   const mark = (field: string) => (
     <FieldMark
@@ -615,9 +614,7 @@ export function RecordDetails({
         </RailValue>
         <RailValue label={words.lead}>{schedule.lead}</RailValue>
         <RailValue label={labourCopy.hours}>
-          {labour.kind === "missing"
-            ? words.none
-            : hoursText(labour.hundredths / 100)}
+          {labourEstimateText(order)}
         </RailValue>
         <RailValue
           label={t("web.estimatedCost.label")}
@@ -635,8 +632,8 @@ export function RecordDetails({
           }
         >
           {order.estimated_cost == null
-            ? t("web.estimatedCost.none")
-            : movementMoney(currency, order.estimated_cost)}
+            ? words.none
+            : estimatedCostText(currency, order.estimated_cost)}
         </RailValue>
         {everything
           ? more.map((fact) => (

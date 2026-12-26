@@ -2,12 +2,13 @@ import { t } from "@hum/i18n/web";
 import {
   draftChanges,
   draftOf,
+  type EstimatedCostSuggestion,
+  estimatedCostText,
   estimateProblem,
   estimateValue,
   headcountTypedProblem,
   headcountValue,
   hoursText,
-  labourCopy,
   labourEstimate,
   movementMoney,
   validEstimatedCost,
@@ -17,37 +18,37 @@ import {
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { WeekSheet } from "../planner/WeekSheet.tsx";
-import type { WorkOrdersApi, WorkOrdersFailure } from "../work-orders-api.ts";
+import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
-import { codeOf, refusalText } from "../work-orders-model.ts";
-import type { WorkOrders } from "./useWorkOrders.ts";
+import { codeOf, formProblems } from "../work-orders-model.ts";
+import { LabourFields, type Shared, useSend } from "./dialog-parts.tsx";
+
+/** The typed amount: null when blank, undefined when it isn't an amount. */
+function typedCost(text: string): number | null | undefined {
+  const typed = text.trim();
+  if (typed === "") return null;
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(typed)) return undefined;
+  const amount = Number(typed);
+  return validEstimatedCost(amount) ? amount : undefined;
+}
 
 export function EstimateSheet({
   order,
   currency,
-  online,
-  works,
   readSuggestion,
-  onClose,
-}: {
+  ...shared
+}: Shared & {
   order: WorkOrder;
   currency: string;
-  online: boolean;
-  works: WorkOrders;
   readSuggestion: WorkOrdersApi["estimatedCostSuggestion"];
-  onClose: () => void;
 }) {
-  const [initial] = useState(() => order);
+  const [initial] = useState(order);
   const [form, setForm] = useState(() => draftOf(initial));
-  const [amount, setAmount] = useState(() =>
-    String(initial.estimated_cost ?? ""),
-  );
-  const [suggestion, setSuggestion] = useState<Awaited<
-    ReturnType<typeof readSuggestion>
-  > | null>(null);
+  const [amount, setAmount] = useState(String(initial.estimated_cost ?? ""));
+  const [suggestion, setSuggestion] =
+    useState<WorkOrdersResult<EstimatedCostSuggestion> | null>(null);
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<WorkOrdersFailure | null>(null);
+  const { busy, problem, send } = useSend(shared, order);
   const titleId = useId();
   const formId = useId();
   useEffect(() => {
@@ -61,44 +62,34 @@ export function EstimateSheet({
   }, [order.id, readSuggestion]);
   const set = (patch: Partial<WorkOrderDraft>) =>
     setForm((previous) => ({ ...previous, ...patch }));
-  const amountText = amount.trim();
-  const cost = amountText === "" ? null : Number(amountText);
-  const badCost =
-    cost !== null &&
-    (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(amountText) ||
-      !validEstimatedCost(cost));
-  const badCrew = headcountTypedProblem(form.headcount);
-  const badHours = estimateProblem(form.hours);
-  const badLabour = estimateProblem(form.labour_override);
-  const labour = labourEstimate({
-    estimated_hours: badHours ? null : estimateValue(form.hours),
-    planned_headcount: badCrew ? null : headcountValue(form.headcount),
-    labour_hours_override: badLabour
-      ? null
-      : estimateValue(form.labour_override),
-  });
-  const offered = suggestion?.ok ? suggestion.value : null;
-  const suggestedCost = offered?.amount ?? null;
-  const suggestedMoney =
-    suggestedCost === null ? null : movementMoney(currency, suggestedCost);
+  const cost = typedCost(amount);
+  const { hours, headcount, labour_override } = formProblems(form, true);
+  const problems = tried ? { hours, headcount, labour_override } : {};
 
-  async function save(event: FormEvent) {
+  function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (busy || !online || badCost || badCrew || badHours || badLabour) return;
+    if (!shared.online) return;
+    if (cost === undefined || hours || headcount || labour_override) {
+      const fields = event.currentTarget;
+      requestAnimationFrame(() =>
+        fields
+          .querySelector<HTMLElement>('input[aria-invalid="true"]')
+          ?.focus(),
+      );
+      return;
+    }
     const changes = draftChanges(form, initial);
     if (cost !== (initial.estimated_cost ?? null))
       changes.estimated_cost = cost;
     if (Object.keys(changes).length === 0) {
-      onClose();
+      shared.onClose();
       return;
     }
-    setBusy(true);
-    setFailure(null);
-    const result = await works.update(order.id, changes);
-    setBusy(false);
-    if (result.ok) onClose();
-    else setFailure(result.error);
+    void send(
+      () => shared.works.update(order.id, changes),
+      (saved) => words.saved(codeOf(saved)),
+    );
   }
 
   return (
@@ -108,16 +99,20 @@ export function EstimateSheet({
       subtitle={codeOf(order)}
       busy={busy}
       onClose={() => {
-        if (!busy) onClose();
+        if (!busy) shared.onClose();
       }}
       footer={
         <div className="wk-row-actions">
-          <Secondary busy={busy} onClick={onClose} label={words.cancel} />
+          <Secondary
+            busy={busy}
+            onClick={shared.onClose}
+            label={words.cancel}
+          />
           <button
             type="submit"
             form={formId}
             className="hum-btn hum-btn--primary"
-            disabled={busy || !online}
+            disabled={busy || !shared.online}
             aria-busy={busy || undefined}
           >
             {busy ? words.saving : words.saveChanges}
@@ -128,100 +123,52 @@ export function EstimateSheet({
       <form
         id={formId}
         className="wo-cost-estimate-form"
-        onSubmit={(event) => void save(event)}
+        noValidate
+        onSubmit={save}
       >
-        <Row
-          label={labourCopy.crewSize}
-          help={labourCopy.crewSizeHelp}
-          error={tried && badCrew ? labourCopy.crewSizeProblem : undefined}
-        >
-          {(control) => (
-            <input
-              {...control}
-              className="hum-input"
-              inputMode="numeric"
-              value={form.headcount}
-              readOnly={busy}
-              onChange={(event) => set({ headcount: event.target.value })}
-            />
-          )}
-        </Row>
-        <Row
-          label={words.estimatedDuration}
-          help={words.hoursHelp}
-          error={tried && badHours ? words.hoursProblem : undefined}
-        >
-          {(control) => (
-            <input
-              {...control}
-              className="hum-input"
-              inputMode="decimal"
-              value={form.hours}
-              readOnly={busy}
-              onChange={(event) => set({ hours: event.target.value })}
-            />
-          )}
-        </Row>
-        <Row
-          label={labourCopy.overrideLabel}
-          error={tried && badLabour ? labourCopy.overrideProblem : undefined}
-        >
-          {(control) => (
-            <input
-              {...control}
-              className="hum-input"
-              inputMode="decimal"
-              value={form.labour_override}
-              readOnly={busy}
-              onChange={(event) => set({ labour_override: event.target.value })}
-            />
-          )}
-        </Row>
+        <LabourFields form={form} problems={problems} busy={busy} set={set}>
+          <Row
+            label={words.estimatedDuration}
+            help={words.hoursHelp}
+            error={problems.hours}
+          >
+            {(control) => (
+              <div className="wo-hours">
+                <input
+                  {...control}
+                  className="hum-input"
+                  inputMode="decimal"
+                  value={form.hours}
+                  disabled={busy}
+                  onChange={(event) => set({ hours: event.target.value })}
+                />
+                <span>{words.hours}</span>
+              </div>
+            )}
+          </Row>
+        </LabourFields>
         <div className="wo-cost-suggestion" aria-live="polite">
-          {!suggestion ? <p>{t("web.estimatedCost.loading")}</p> : null}
-          {suggestion && !suggestion.ok ? (
-            <p>{t("web.estimatedCost.unavailable")}</p>
-          ) : null}
-          {offered?.reserved_parts === 0 ? (
-            <p>{t("web.estimatedCost.noParts")}</p>
-          ) : null}
-          {suggestedMoney !== null ? (
-            <p>{t("web.estimatedCost.reserved", { amount: suggestedMoney })}</p>
-          ) : null}
-          {offered && offered.unpriced_parts > 0 ? (
-            <p>
-              {t("web.estimatedCost.unpriced", {
-                count: offered.unpriced_parts,
-              })}
-            </p>
-          ) : null}
-          {offered && offered.reserved_parts > 0 ? (
-            <p>
-              {t("web.estimatedCost.labour", {
-                hours:
-                  labour.kind === "missing"
-                    ? words.none
-                    : hoursText(labour.hundredths / 100),
-              })}
-            </p>
-          ) : null}
-          {suggestedMoney !== null &&
-          suggestedCost !== null &&
-          validEstimatedCost(suggestedCost) ? (
-            <Secondary
+          {!suggestion ? (
+            <p>{t("web.estimatedCost.loading")}</p>
+          ) : suggestion.ok ? (
+            <Suggestion
+              {...suggestion.value}
+              currency={currency}
+              form={form}
               busy={busy}
-              onClick={() => setAmount(String(suggestedCost))}
-              label={t("web.estimatedCost.use", { amount: suggestedMoney })}
+              onUse={setAmount}
             />
-          ) : null}
+          ) : (
+            <p>{t("web.estimatedCost.unavailable")}</p>
+          )}
         </div>
         <Row
           label={t("web.estimatedCost.optionalLabel")}
           help={t("web.estimatedCost.visibility")}
           error={
-            tried && badCost
+            tried && cost === undefined
               ? t("web.estimatedCost.invalid", {
-                  limit: movementMoney(currency, 10_000_000_000),
+                  limit: estimatedCostText(currency, 10_000_000_000),
                 })
               : undefined
           }
@@ -232,17 +179,71 @@ export function EstimateSheet({
               className="hum-input"
               inputMode="decimal"
               value={amount}
-              readOnly={busy}
+              disabled={busy}
               onChange={(event) => setAmount(event.target.value)}
             />
           )}
         </Row>
-        {failure ? (
-          <p role="alert">
-            {refusalText(failure, codeOf(order), order.status)}
-          </p>
-        ) : null}
+        {problem ? <p role="alert">{problem}</p> : null}
       </form>
     </WeekSheet>
+  );
+}
+
+function Suggestion({
+  amount,
+  reserved_parts,
+  unpriced_parts,
+  currency,
+  form,
+  busy,
+  onUse,
+}: EstimatedCostSuggestion & {
+  currency: string;
+  form: WorkOrderDraft;
+  busy: boolean;
+  onUse: (amount: string) => void;
+}) {
+  if (reserved_parts === 0) return <p>{t("web.estimatedCost.noParts")}</p>;
+  const labour = labourEstimate({
+    estimated_hours: estimateProblem(form.hours)
+      ? null
+      : estimateValue(form.hours),
+    planned_headcount: headcountTypedProblem(form.headcount)
+      ? null
+      : headcountValue(form.headcount),
+    labour_hours_override: estimateProblem(form.labour_override)
+      ? null
+      : estimateValue(form.labour_override),
+  });
+  return (
+    <>
+      {amount === null ? null : (
+        <p>
+          {t("web.estimatedCost.reserved", {
+            amount: movementMoney(currency, amount),
+          })}
+        </p>
+      )}
+      {unpriced_parts > 0 ? (
+        <p>{t("web.estimatedCost.unpriced", { count: unpriced_parts })}</p>
+      ) : null}
+      {amount === null || labour.kind === "missing" ? null : (
+        <p>
+          {t("web.estimatedCost.labour", {
+            hours: hoursText(labour.hundredths / 100),
+          })}
+        </p>
+      )}
+      {amount !== null && validEstimatedCost(amount) ? (
+        <Secondary
+          busy={busy}
+          onClick={() => onUse(String(amount))}
+          label={t("web.estimatedCost.use", {
+            amount: estimatedCostText(currency, amount),
+          })}
+        />
+      ) : null}
+    </>
   );
 }

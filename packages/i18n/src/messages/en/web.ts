@@ -4,7 +4,6 @@ import type { Catalog } from "../../index.ts";
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
   "web.estimatedCost.label": "Estimated cost",
-  "web.estimatedCost.none": "None",
   "web.estimatedCost.edit": "Edit estimate",
   "web.estimatedCost.optionalLabel": "Estimated cost (optional)",
   "web.estimatedCost.visibility":

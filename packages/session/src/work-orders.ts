@@ -486,6 +486,15 @@ export function validEstimatedCost(amount: number): boolean {
   );
 }
 
+/** `$4,850`, or `$438.27` when the figure has cents. */
+export function estimatedCostText(currency: string, amount: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    trailingZeroDisplay: "stripIfInteger",
+  }).format(amount);
+}
+
 export interface EstimatedCostSuggestion {
   amount: number | null;
   reserved_parts: number;
