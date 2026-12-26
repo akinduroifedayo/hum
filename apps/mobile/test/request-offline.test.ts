@@ -70,15 +70,13 @@ test("a restored report keeps Discard until its remaining photo verifies (#1487)
   const photo = originalPhoto(64, 64);
   store.saveRequest(site, id, [photo], fields);
   store.applyReceipts(
-    store
-      .outbox()
-      .map(({ change }) => ({
-        change_id: change.change_id,
-        outcome: "applied",
-        record_version: 1,
-        field_versions: {},
-        conflicts: [],
-      })),
+    store.outbox().map(({ change }) => ({
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    })),
   );
   store.beginSession("restored");
   assert.deepEqual(store.requestCopies()[0]?.paths, [photo.path]);

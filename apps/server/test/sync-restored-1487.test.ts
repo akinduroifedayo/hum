@@ -526,20 +526,18 @@ describe("a phone returning to an export (#1487)", () => {
         made_at: new Date().toISOString(),
         before_restore: true,
       };
-      const result = await h
-        .httpTransport(token)
-        .push({
-          changes: [
-            decision,
-            {
-              ...decision,
-              op: "create",
-              change_id: randomUUID(),
-              resends: source.change_id,
-              fields: { name: "Hijacked" },
-            },
-          ],
-        });
+      const result = await h.httpTransport(token).push({
+        changes: [
+          decision,
+          {
+            ...decision,
+            op: "create",
+            change_id: randomUUID(),
+            resends: source.change_id,
+            fields: { name: "Hijacked" },
+          },
+        ],
+      });
       assert.deepEqual(
         result.receipts.map((r) => r.outcome),
         ["refused", "refused"],
