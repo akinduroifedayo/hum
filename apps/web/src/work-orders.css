@@ -3769,14 +3769,16 @@ li[data-met="true"] .nq-check-state {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.nq-facts .nq-fact-status {
+.nq-facts .nq-fact-status,
+.nq-facts .nq-fact-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 0 12px;
 }
-.nq-fact-status > .nq-link {
+.nq-fact-status > .nq-link,
+.nq-fact-actions > .nq-link {
   min-height: 20px;
 }
 .nq-steps {
@@ -4057,7 +4059,8 @@ li[data-met="true"] .nq-check-state {
   }
   /* Over the words they reach past, or those would take the tap. */
   .wo-asset-plate-name,
-  .nq-fact-status > .nq-link {
+  .nq-fact-status > .nq-link,
+  .nq-fact-actions > .nq-link {
     position: relative;
     margin-block: -10px;
   }
@@ -4067,4 +4070,21 @@ li[data-met="true"] .nq-check-state {
   .nq-tabs > button {
     min-width: 44px;
   }
+}
+
+.wo-cost-estimate-form {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.wo-cost-suggestion {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  padding: var(--space-md);
+  background: var(--bg-ground);
+}
+
+.wo-cost-suggestion p {
+  margin: 0;
 }

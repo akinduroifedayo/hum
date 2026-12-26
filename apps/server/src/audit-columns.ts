@@ -2320,6 +2320,10 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.description"),
         ),
         estimated_hours: hours,
+        estimated_cost: {
+          name: t("server.audit-columns.work_order.estimatedCost"),
+          show: (v) => (typeof v === "number" ? v.toFixed(2) : UNSHOWN),
+        },
         planned_headcount: count(sessionText("session.labour.crewSize")),
         labour_hours_override: {
           name: sessionText("session.labour.override"),

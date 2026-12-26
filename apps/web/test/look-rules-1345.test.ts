@@ -341,6 +341,7 @@ describe("field outlines", () => {
       ".co-section",
       ".comment-compose",
       ".part-issue-form",
+      ".wo-cost-estimate-form",
       ".wo-guest-invite",
       ".role-editor",
     ];
