@@ -77,7 +77,6 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_agent: ["keys.*.last_used_at"],
   list_people: ["people.*.you"],
   get_mail_service: ["recipient"],
-  // Only a person decides a proposal.
   get_proposal: ["proposal.may_decide"],
   list_work_order_proposals: ["proposals.*.may_decide"],
 };
@@ -189,8 +188,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     return res.body;
   }
 
-  /** Sends a file that fits in one part. */
-  async function upload(who: Headers, file: string, bytes: Buffer) {
+  async function uploadOnePart(who: Headers, file: string, bytes: Buffer) {
     const res = await app.request(`http://hum.test${file}/parts/0`, {
       method: "PUT",
       headers: {
@@ -452,7 +450,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
         digest: mediaDigest([sha256(bytes)]),
       },
     });
-    await upload(
+    await uploadOnePart(
       person,
       `/api/document-versions/${document.version_id}`,
       bytes,
@@ -530,7 +528,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
         recording,
       },
     );
-    await upload(author, `/api/media/${drafted.media_id}`, recording);
+    await uploadOnePart(author, `/api/media/${drafted.media_id}`, recording);
     const proposed = await tool(key, "propose_work_order_changes", {
       call_id: randomUUID(),
       work_order_id: literal.id,

@@ -9,13 +9,9 @@ import { sweepStockAlerts } from "../src/stock-replenishment.ts";
 import type { purchasePhoneData } from "./purchase-phone-data.ts";
 
 type Data = Awaited<ReturnType<typeof purchasePhoneData>>;
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
 
-/** Sends one change as a signed-in caller and answers its body. */
-type Make = (path: string, body: unknown, method?: string) => Promise<Answer>;
+type Make = (path: string, body: unknown, method?: string) => Promise<unknown>;
 
-/** A purchase order and a combined order, each with units held on a delivery. */
 export async function heldPurchases({
   h,
   site,
@@ -135,7 +131,6 @@ export async function heldPurchases({
   };
 }
 
-/** Two parts at the site: one issued, removed for repair and low, one in transit. */
 export async function movedStock(
   { h, site, other }: Data,
   make: Make,
@@ -188,7 +183,7 @@ export async function movedStock(
     };
   });
   const { room, bin } = stock.here;
-  const opened = await make(`${root}/parts/opening-balances`, {
+  await make(`${root}/parts/opening-balances`, {
     source: "person",
     rows: [
       {
@@ -201,13 +196,20 @@ export async function movedStock(
       { part_id: stock.coupling, bin_id: bin, quantity: 2, unit_cost: 100 },
     ],
   });
-  assert.deepEqual(
-    opened.rows.map((row: Answer) => row.status),
-    ["posted", "posted"],
-  );
-  const placed = await h.pool.query<{ id: string; part_id: string }>(
-    "SELECT id, part_id FROM part_bin WHERE bin_id = $1",
+  const placed = await h.pool.query<{
+    id: string;
+    part_id: string;
+    on_hand: number;
+  }>(
+    "SELECT id, part_id, on_hand::float8 FROM part_bin WHERE bin_id = $1 ORDER BY on_hand",
     [bin],
+  );
+  assert.deepEqual(
+    placed.rows.map((row) => [row.part_id, row.on_hand]),
+    [
+      [stock.seal, 1],
+      [stock.coupling, 2],
+    ],
   );
   const placement = (part: string) =>
     placed.rows.find((row) => row.part_id === part)?.id;
@@ -232,11 +234,12 @@ export async function movedStock(
     "PUT",
   );
   await sweepStockAlerts(h.appPool);
-  const alert = await h.pool.query<{ id: string }>(
+  const alerts = await h.pool.query<{ id: string }>(
     "SELECT id FROM part_stock_alert WHERE site_id = $1",
     [site.id],
   );
-  assert.equal(alert.rows.length, 1);
+  const [alert, ...more] = alerts.rows;
+  assert.ok(alert && more.length === 0);
 
   const transfer = randomUUID();
   await make(`${root}/part-transfers`, {
@@ -252,12 +255,11 @@ export async function movedStock(
     spare_part_id: stock.seal,
     issue_id: issue,
     cycle_id: cycle,
-    alert_id: alert.rows[0]?.id as string,
+    alert_id: alert.id,
     transfer_id: transfer,
   };
 }
 
-/** A recording on a work order, a Home default, and a PM Hum's AI drafted. */
 export async function draftedRecords(
   { h, site }: Data,
   person: string,
