@@ -1,4 +1,5 @@
 import { type WorkOrderApproval, workOrderApprovalOf } from "@hum/session";
+import type { DeviceStore } from "@hum/sync/device";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { automaticReads, humFetch } from "../auth/server.ts";
 import { storeFileName } from "../sync/person-store.ts";
@@ -74,8 +75,19 @@ export function withRead(
 ): KnownApprovals {
   const next = new Map(known);
   for (const [id, approval] of read)
-    if (approval) next.set(id, { approval, read_at });
-    else next.delete(id);
+    if (approval) {
+      const prior = known.get(id);
+      const same =
+        approval.state === "rejected" &&
+        !approval.started_before &&
+        prior?.approval.state === "rejected" &&
+        approval.id === prior.approval.id;
+      next.set(id, {
+        approval,
+        read_at,
+        ...(same && prior.seen && { seen: prior.seen }),
+      });
+    } else next.delete(id);
   return next;
 }
 
@@ -126,6 +138,13 @@ export function approvalsShelf(open: (fileName: string) => WeekPmsFile | null) {
             if (approval)
               known.set(row.id, {
                 approval,
+                ...(approval.state === "rejected" &&
+                  !approval.started_before &&
+                  (row.seen === "done" ||
+                    (Array.isArray(row.seen) &&
+                      row.seen.every((id) => typeof id === "string"))) && {
+                    seen: row.seen,
+                  }),
                 read_at: isTime(row.read_at) ? row.read_at : null,
               });
           }
@@ -151,6 +170,8 @@ export function approvalsShelf(open: (fileName: string) => WeekPmsFile | null) {
 
 export interface ApprovalsReader {
   known(): KnownApprovals;
+  seen(order: string, approval: string): void;
+  connect(online: boolean): Promise<void>;
   /** Reads them again. A call during a read asks once more after it. */
   load(): void;
   /** On another site, person or session: a late answer changes nothing. */
@@ -159,11 +180,16 @@ export interface ApprovalsReader {
 
 export function approvalsReader({
   read,
+  reports,
   cache,
   now,
   onChange,
 }: {
   read: () => Promise<Answer<ApprovalRead, unknown>>;
+  reports?: {
+    store: () => DeviceStore | null;
+    send: ReturnType<typeof seenApi>;
+  };
   cache: ApprovalsCache;
   now: () => Date;
   onChange: () => void;
@@ -172,6 +198,52 @@ export function approvalsReader({
   let reading = false;
   let again = false;
   let closed = false;
+  let online = false;
+  const sending = new Set<string>();
+  const session = new AbortController();
+  function mark(
+    order: string,
+    row: KnownApproval,
+    seen: NonNullable<KnownApproval["seen"]>,
+  ) {
+    known = new Map(known).set(order, { ...row, seen });
+    cache.save(known);
+  }
+  async function flush() {
+    if (closed || !online || !reports) return;
+    const store = reports.store();
+    if (!store) return;
+    const pending = [...known].filter(([, row]) => Array.isArray(row.seen));
+    if (!pending.length) return;
+    const ahead = new Set(
+      store
+        .outbox()
+        .filter((e) => !e.receipt)
+        .map((e) => e.change.change_id),
+    );
+    await Promise.all(
+      pending.map(async ([order, { approval, seen }]) => {
+        if (
+          approval.state !== "rejected" ||
+          !Array.isArray(seen) ||
+          seen.some((id) => ahead.has(id)) ||
+          sending.has(approval.id)
+        )
+          return;
+        sending.add(approval.id);
+        const done = await reports.send(approval.id, session.signal);
+        sending.delete(approval.id);
+        const row = known.get(order);
+        if (
+          !closed &&
+          done &&
+          row?.approval.state === "rejected" &&
+          row.approval.id === approval.id
+        )
+          mark(order, row, "done");
+      }),
+    );
+  }
   const load = async () => {
     if (closed) return;
     if (reading) {
@@ -196,9 +268,45 @@ export function approvalsReader({
   };
   return {
     known: () => known,
+    seen(order, id) {
+      const row = known.get(order);
+      if (
+        closed ||
+        row?.seen ||
+        row?.approval.state !== "rejected" ||
+        row.approval.id !== id ||
+        row.approval.started_before
+      )
+        return;
+      const store = reports?.store();
+      if (!store) return;
+      // Freeze the queue boundary now. Later edits mustn't delay this report.
+      const before = store
+        .outbox()
+        .filter(
+          ({ change, receipt }) =>
+            !receipt &&
+            (change.table === "work_order"
+              ? change.record_id === order
+              : (change.fields.work_order_id ??
+                  store.record(change.table, change.record_id)?.data
+                    .work_order_id) === order),
+        );
+      mark(
+        order,
+        row,
+        before.map((e) => e.change.change_id),
+      );
+      void flush();
+    },
+    connect(value) {
+      online = value;
+      return flush();
+    },
     load: () => void load(),
     close() {
       closed = true;
+      session.abort();
     },
   };
 }
@@ -221,4 +329,30 @@ export function approvalsApi(
       { method: "GET", secret: true, token },
       approvalsRead,
     );
+}
+
+/** Only a definitive answer retires a look. An expired session may recover. */
+export function seenApi(
+  { server, personId, siteId }: WeekPmsScope,
+  token: string,
+  options: ApiOptions = {},
+) {
+  const call = apiCaller(server, parseWeekError, options);
+  return async (approval: string, signal: AbortSignal) => {
+    const answer = await call(
+      `/api/work-order-approvals/${encodeURIComponent(approval)}/seen`,
+      {
+        method: "POST",
+        secret: true,
+        token,
+        signal,
+        body: { person_id: personId, site_id: siteId },
+      },
+      (body) => isObject(body) && body.ok === true,
+    );
+    return answer.kind === "ok"
+      ? answer.value
+      : answer.kind === "refused" &&
+          ["not_found", "role_refused"].includes(answer.error.error);
+  };
 }

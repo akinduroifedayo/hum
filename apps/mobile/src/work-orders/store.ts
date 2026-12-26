@@ -127,6 +127,8 @@ export interface WorkOrderNode extends WorkOrder {
 
 /** An approval as the phone last knew it. */
 export interface KnownApproval {
+  /** IDs still ahead of the look, or a terminal answer for this rejection. */
+  seen?: readonly string[] | "done";
   approval: WorkOrderApproval;
   /** When Hum said so (ISO time), or null when the saved time can't be read. */
   read_at: string | null;

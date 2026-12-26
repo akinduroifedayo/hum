@@ -259,6 +259,7 @@ export const ROUTE_RULES = {
   "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/work-order-approvals": read,
   "GET /api/work-order-approvals/:id": decideApproval,
+  "POST /api/work-order-approvals/:id/seen": read,
   "POST /api/work-order-approvals/:id/decision": decideApproval,
   "POST /api/work-order-approvals/:id/reassign": approvalRules,
   "POST /api/work-orders/:id/submit-approval": {

@@ -109,8 +109,27 @@ export function mountWorkOrderApprovalRoutes(
         held: auth.heldRoles,
       });
       if (!("error" in item) && item.state === "rejected" && !isAutomatic(c))
-        await toldOf(pool, auth.actor, [item.work_order.id]);
+        await toldOf(pool, auth.actor, [id(c)], "id");
       return answer(c, item);
+    },
+    ofApproval,
+  );
+  gate.post(
+    "/api/work-order-approvals/:id/seen",
+    async (c, auth) => {
+      // Reject a stale phone scope even if both people can read this site.
+      const body = await sent(c);
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("site_id" in body) ||
+        body.site_id !== auth.siteId ||
+        !("person_id" in body) ||
+        body.person_id !== auth.actor
+      )
+        return answer(c, { error: "not_found" });
+      await toldOf(pool, auth.actor, [id(c)], "id");
+      return answer(c, { ok: true });
     },
     ofApproval,
   );

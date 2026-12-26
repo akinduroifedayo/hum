@@ -23,6 +23,7 @@ import {
   reject,
   someone,
   startByPhone,
+  submit,
 } from "./approval-calls.ts";
 import {
   as,
@@ -462,3 +463,229 @@ it("tells nobody by the list read after each sync or an open approval read again
   assert.ok(await told());
   await setRoles(person);
 });
+
+// Use the shipped cache codec. Reopening gets only the bytes the old reader wrote.
+const { approvalsReader, approvalsShelf, seenApi } = await import(
+  `${WORK}/approvals-saved.ts`
+);
+async function cardReader(person: string, by: Caller, store: DeviceStore) {
+  const scope = { server: "https://hum.test", personId: person, siteId: site };
+  const data = new Map<string, string>();
+  const shelf = approvalsShelf(() => ({
+    get: (key: string) => data.get(key) ?? null,
+    set: (key: string, value: string) => data.set(key, value),
+    clear: () => data.clear(),
+  }));
+  const read = approvalsApi(scope.server, tokenOf(by), site, net);
+  const attempts: string[] = [];
+  const responses: number[] = [];
+  const send = seenApi(scope, tokenOf(by), {
+    fetch: async (url: string, init: RequestInit) => {
+      attempts.push(url);
+      const status = responses.shift();
+      if (status === 0) throw Error("offline");
+      if (status)
+        return Response.json(
+          { error: status === 401 ? "session_ended" : "not_found" },
+          { status },
+        );
+      return net.fetch(url, init);
+    },
+  });
+  const open = () =>
+    approvalsReader({
+      cache: shelf.cache(scope),
+      read,
+      now: () => new Date(),
+      onChange: () => {},
+      reports: { store: () => store, send },
+    });
+  return {
+    open,
+    attempts,
+    responses,
+    scope,
+    shelf,
+    async refresh() {
+      const ready = pause();
+      const loader = approvalsReader({
+        cache: shelf.cache(scope),
+        read,
+        now: () => new Date(),
+        onChange: ready.resolve,
+      });
+      loader.load();
+      await ready.promise;
+      loader.close();
+    },
+  };
+}
+
+for (const held of [false, true])
+  it(`a look offline survives restart once and stops a second phone's ${held ? "resume" : "start"}`, async () => {
+    const { person, by, order } = await rejectedFor();
+    const second = await workPhone(person);
+    if (held) {
+      assert.ok(putOnHold(second.store, second.shown(order), "parts", null).ok);
+      await second.sync();
+    }
+    const first = await h.device(person, `card-${person}`);
+    await first.engine.syncUntilDrained();
+    await no(order);
+    const approval = (await latest(order)).id;
+    const card = await cardReader(person, by, first.store);
+    await card.refresh();
+    const reader = card.open();
+    await reader.connect(true);
+    assert.equal(card.attempts.length, 0);
+    await reader.connect(false);
+    reader.seen(order, approval);
+    reader.close();
+    await reader.connect(true);
+    await card.refresh();
+    assert.ok(!(await peopleTold(approval)).includes(person));
+    assert.deepEqual(card.attempts, []);
+    const restart = card.open();
+    card.responses.push(0, 401, 503);
+    for (let n = 1; n <= 3; n++) {
+      await restart.connect(true);
+      assert.equal(card.attempts.length, n);
+      assert.ok(!(await peopleTold(approval)).includes(person));
+    }
+    await Promise.all([restart.connect(true), restart.connect(true)]);
+    restart.seen(order, approval);
+    restart.close();
+    await card.open().connect(true);
+    assert.equal(card.attempts.length, 4);
+    assert.equal(
+      (await peopleTold(approval)).filter((p) => p === person).length,
+      1,
+    );
+    await second.noSignal(() => {
+      if (held) {
+        const hold = second.store
+          .records("work_order_hold")
+          .find((row) => row.data.work_order_id === order);
+        assert.ok(hold);
+        resumeWork(second.store, order, hold.id);
+      } else assert.ok(moveWorkOrder(second.store, order, start).ok);
+    });
+    assert.deepEqual(
+      await second.refusals(order),
+      refusedFor("work_order_approval_rejected"),
+    );
+    assert.ok(second.card(order).includes(REJECTED_WORDS));
+    assert.deepEqual(second.inbox(), [REJECTED_WORDS]);
+  });
+
+for (const lose of [false, true])
+  it(`a queued start goes before a look, including while uploading (lost reply: ${lose})`, async () => {
+    const { person, by, order } = await rejectedFor();
+    let offline = false;
+    let loseNext = lose;
+    const pushing = pause();
+    const release = pause();
+    const phone = await h.device(
+      person,
+      `start-${person}`,
+      (t) => ({
+        pull: (body, signal) => t.pull(body, signal),
+        async push(body, signal) {
+          pushing.resolve();
+          await release.promise;
+          const reply = await t.push(body, signal);
+          if (loseNext) {
+            loseNext = false;
+            throw Error("lost answer");
+          }
+          return reply;
+        },
+      }),
+      undefined,
+      () => offline,
+    );
+    await phone.engine.syncUntilDrained();
+    offline = true;
+    assert.ok(moveWorkOrder(phone.store, order, start).ok);
+    offline = false;
+    await no(order);
+    const approval = (await latest(order)).id;
+    const card = await cardReader(person, by, phone.store);
+    await card.refresh();
+    const reader = card.open();
+    // Even a stale rendered panel callback which has not yet seen the local start.
+    reader.seen(order, approval);
+    await reader.connect(true);
+    assert.deepEqual(card.attempts, []);
+    phone.store.queueSaved();
+    const sent = phone.engine.push();
+    await pushing.promise;
+    await reader.connect(true);
+    assert.deepEqual(card.attempts, []);
+    assert.ok(!(await peopleTold(approval)).includes(person));
+    release.resolve();
+    assert.equal(await sent, !lose);
+    if (lose) {
+      await reader.connect(true);
+      assert.deepEqual(card.attempts, []);
+    }
+    await phone.engine.syncUntilDrained();
+    await reader.connect(true);
+    assert.equal(card.attempts.length, 1);
+    assert.equal(await statusOf(order), "in_progress");
+    assert.ok(!(await peopleTold(approval)).includes(person));
+    const shown = workOrdersOf(
+      phone.store,
+      site,
+      { id: person, name: "Remy Raiser", role: "Technician" },
+      [],
+    ).orders.find((o) => o.id === order);
+    assert.ok(shown && putOnHold(phone.store, shown, "parts", null).ok);
+    await phone.engine.syncUntilDrained();
+    const hold = phone.store
+      .records("work_order_hold")
+      .find((row) => row.data.work_order_id === order);
+    assert.ok(hold);
+    resumeWork(phone.store, order, hold.id);
+    await phone.engine.syncUntilDrained();
+    assert.equal(await statusOf(order), "in_progress");
+  });
+
+it("forgets a look on replacement, permanent refusal and sign-out", async () => {
+  const { person, by, order } = await rejectedFor();
+  await no(order);
+  const phone = await workPhone(person);
+  const card = await cardReader(person, by, phone.store);
+  await card.refresh();
+  const old = (await latest(order)).id;
+  const first = card.open();
+  first.seen(order, old);
+  first.close();
+  await edit(order, { title: "Use a smaller bearing" });
+  await good(submit(order, old));
+  await no(order);
+  await card.refresh();
+  const next = (await latest(order)).id;
+  const reader = card.open();
+  reader.seen(order, old);
+  await reader.connect(true);
+  assert.deepEqual(card.attempts, []);
+  await reader.connect(false);
+  reader.seen(order, next);
+  card.responses.push(404);
+  await reader.connect(true);
+  await reader.connect(true);
+  assert.equal(card.attempts.length, 1);
+  assert.ok(!(await peopleTold(next)).includes(person));
+  reader.close();
+  card.shelf.clear(card.scope.server, person);
+  assert.equal(card.open().known().size, 0);
+});
+
+function pause() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}

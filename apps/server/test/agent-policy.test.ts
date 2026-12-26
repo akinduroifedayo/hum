@@ -253,6 +253,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sync/ended-guest",
         "POST /api/work-order-approvals/:id/decision",
         "POST /api/work-order-approvals/:id/reassign",
+        "POST /api/work-order-approvals/:id/seen",
         "POST /api/work-orders/:id/readiness/:check/mark",
         "POST /api/work-orders/:id/submit-approval",
         "PUT /api/agents/:id/grants",

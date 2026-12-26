@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { rejectionVisible } from "../src/work-orders/rejection-visible.ts";
+import { mount } from "./render-bar.ts";
+
+const page = {
+  active: true,
+  focused: true,
+  topPage: true,
+  shown: true,
+  covered: false,
+  started: false,
+  viewportTop: 90,
+  height: 600,
+  clearance: 110,
+  headingTop: 90,
+  reasonTop: 550,
+  firstLine: 30,
+};
+
+it("counts the heading and first reason line exactly between the two bars", () => {
+  assert.ok(rejectionVisible(page));
+  for (const hidden of [
+    { active: false },
+    { focused: false },
+    { shown: false },
+    { topPage: false },
+    { covered: true },
+    { started: true },
+    { headingTop: 89 },
+    { reasonTop: 551 },
+    { firstLine: 0 },
+    { clearance: null },
+    { height: 0 },
+  ]) {
+    assert.equal(
+      rejectionVisible({ ...page, ...hidden }),
+      false,
+      JSON.stringify(hidden),
+    );
+  }
+});
+it("scrolling, closing a sheet or returning to the foreground can expose a mounted rejection", () => {
+  const views = [
+    { reasonTop: 799 },
+    { covered: true },
+    { active: false },
+    { focused: false },
+    {},
+    { topPage: false },
+    {},
+  ];
+  assert.deepEqual(
+    views.map((change) => rejectionVisible({ ...page, ...change })),
+    [false, false, false, false, true, false, true],
+  );
+});
+
+it("a stale measurement, a blur and a covered record cannot report a look", () => {
+  const events = new Map<string, () => void>();
+  const frames: (() => void)[] = [];
+  const listen = (name: string, fn: () => void) => {
+    events.set(name, fn);
+    return {
+      remove() {
+        events.delete(name);
+      },
+    };
+  };
+  const app = { currentState: "active", addEventListener: listen };
+  const record = mount(
+    {
+      platform: "android",
+      fontScale: 1,
+      width: 390,
+      sync: { kind: "synced", ago: "just-now" },
+    },
+    "../test/rejection-probe.tsx",
+    "RejectionProbe",
+    {
+      rejectionVisible,
+      AppState: app,
+      windowChanges: new Set(),
+      Keyboard: { isVisible: () => false, addListener: listen },
+      requestAnimationFrame: (next: () => void) => frames.push(next),
+    },
+    ["work-orders/useRejectionSight.ts"],
+  );
+  const draw = () => {
+    for (const frame of frames.splice(0)) frame();
+  };
+  let calls = 0;
+  type Box = {
+    measureInWindow: (
+      done: (x: number, y: number, w: number, h: number) => void,
+    ) => void;
+  };
+  const at = (y: number, h = 30): Box => ({
+    measureInWindow: (done) => done(0, y, 300, h),
+  });
+  let sight!: {
+    view: { current: { clearance: number; firstLine: number } };
+    heading: { current: Box };
+    reason: { current: Box };
+    show: () => void;
+    check: () => void;
+    cover: (up: boolean) => void;
+  };
+  const scroll = { current: at(90, 600) };
+  const seen = () => {
+    calls++;
+  };
+  function show(top: boolean) {
+    const drawn = record.show(() => ({
+      scroll,
+      top,
+      seen,
+      capture: (value: typeof sight) => {
+        sight = value;
+      },
+    }));
+    for (const frame of drawn) frame.root.freeRecursive();
+  }
+  show(true);
+  sight.view.current.clearance = 110;
+  sight.view.current.firstLine = 30;
+  sight.heading.current = at(100);
+  sight.reason.current = at(551);
+  draw();
+  sight.show();
+  draw();
+  sight.reason.current = at(550);
+  sight.check();
+  events.get("blur")?.();
+  draw();
+  sight.cover(true);
+  events.get("focus")?.();
+  draw();
+  app.currentState = "inactive";
+  sight.cover(false);
+  draw();
+  app.currentState = "active";
+  events.get("change")?.();
+  show(false);
+  draw();
+  assert.equal(calls, 0);
+  show(true);
+  draw();
+  sight.check();
+  draw();
+  assert.equal(calls, 1);
+  record.unmount();
+});

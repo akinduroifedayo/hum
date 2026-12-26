@@ -276,6 +276,7 @@ import type { TokenLoss } from "./sync/person-store.ts";
 import {
   approvalsApi,
   approvalsReader,
+  seenApi,
 } from "./work-orders/approvals-saved.ts";
 import {
   checklistOf,
@@ -399,6 +400,21 @@ export function SignedIn({
   });
   const network = useNetworkState();
   const networkDown = network.isConnected === false;
+  // A pushed record can mount while Android's notification shade is already up.
+  const [windowFocused, setWindowFocused] = useState(true);
+  useLayoutEffect(() => {
+    if (platform !== "android") return;
+    const blur = AppState.addEventListener("blur", () =>
+      setWindowFocused(false),
+    );
+    const focus = AppState.addEventListener("focus", () =>
+      setWindowFocused(true),
+    );
+    return () => {
+      blur.remove();
+      focus.remove();
+    };
+  }, [platform]);
   const [syncStatus, setSyncStatus] = useState<LaneStatus>({
     pending: 0,
     saved: 0,
@@ -666,6 +682,7 @@ export function SignedIn({
 
   const confirmSignOut = () => {
     const leave = () => {
+      approvals?.close();
       lane.current?.retire();
       onSignOut();
     };
@@ -1057,6 +1074,10 @@ export function SignedIn({
       siteId && mayReadRecords && !guest
         ? approvalsReader({
             read: approvalsApi(server, token, siteId),
+            reports: {
+              store: () => store.current,
+              send: seenApi({ server, personId, siteId }, token),
+            },
             cache: phoneApprovals.cache({ server, personId, siteId }),
             now: () => new Date(),
             onChange: () => setRevision((r) => r + 1),
@@ -1082,12 +1103,14 @@ export function SignedIn({
   useLayoutEffect(() => {
     resetApprovals.current = workApprovals?.store.refusedCursors;
   }, [workApprovals?.store]);
-  useEffect(() => () => approvals?.close(), [approvals]);
+  useLayoutEffect(() => () => approvals?.close(), [approvals]);
   // Approvals aren't in sync, so each finished sync reads them again.
   useEffect(() => {
     void profile.syncedAt;
-    if (connection === "online" && !networkDown) approvals?.load();
-  }, [approvals, profile.syncedAt, connection, networkDown]);
+    const online = ready && connection === "online" && !networkDown;
+    void approvals?.connect(online);
+    if (online) approvals?.load();
+  }, [approvals, profile.syncedAt, connection, networkDown, ready]);
   const workOrderData = useMemo(() => {
     void revision;
     return ready && mayReadRecords && siteId && store.current
@@ -2215,6 +2238,7 @@ export function SignedIn({
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
+          seenRejection: windowFocused && !role ? approvals?.seen : undefined,
           today: hasPersonalList({ guest, shown })
             ? {
                 ...(workRoles.includes("Technician") && {

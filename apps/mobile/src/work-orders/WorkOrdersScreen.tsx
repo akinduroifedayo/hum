@@ -186,6 +186,7 @@ import {
   wholeWordScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { ChosenMark } from "../shell/SiteSheet";
 import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import {
@@ -196,7 +197,7 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { Modal } from "../shell/window";
+import { Modal, WindowCoverage } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
 import {
   useFormChanged,
@@ -389,6 +390,7 @@ import type {
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, StopResult, TimerStop, TodayList } from "./today.ts";
+import { useRejectionSight } from "./useRejectionSight";
 import {
   useWorkIndex,
   WorkIndexSheet,
@@ -413,6 +415,7 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  seenRejection?: ((order: string, approval: string) => void) | undefined;
   similar?: {
     reader: ReturnType<typeof similarReader>;
     sync?: (signal: AbortSignal) => Promise<boolean>;
@@ -875,12 +878,20 @@ export function useRecordArrival(orderId: string, step: { kind: string }) {
 /** The page's own window, or a layer in the one that is open. */
 function RecordWindow({
   layered,
+  onCovered,
+  children,
   ...window
-}: ComponentProps<typeof Modal> & { layered: boolean }) {
+}: ComponentProps<typeof Modal> & {
+  layered: boolean;
+  onCovered: (up: boolean) => void;
+}) {
+  const content = (
+    <WindowCoverage onCovered={onCovered}>{children}</WindowCoverage>
+  );
   return layered ? (
-    <Layer covered={false}>{window.children}</Layer>
+    <Layer covered={false}>{content}</Layer>
   ) : (
-    <Modal {...window} />
+    <Modal {...window}>{content}</Modal>
   );
 }
 
@@ -2446,9 +2457,23 @@ function WorkOrderPage({
   const routeLine = (day: string | undefined) =>
     routeRunCopy.line(place?.path ?? routeCopy.locationUnknown, day ?? null);
   const rejected = order.approval?.state === "rejected" ? order.approval : null;
+  // Android AppState tracks the activity. A Dialog takes focus from it and
+  // hides subsequent blur events, so keep this page in the activity's window.
+  const inLayer = layered || !ios;
+  const sight = useRejectionSight(
+    scroll,
+    step.kind === "page" && !similar.open && !over,
+    order.id,
+    rejected?.id,
+    rejected?.started_before ?? false,
+    data.seenRejection,
+    inLayer,
+  );
   const rejection = rejected ? (
-    <Panel style={{ padding: spacing.lg, gap: spacing.sm }}>
+    <Panel key={rejected.id} style={{ padding: spacing.lg, gap: spacing.sm }}>
       <HumText
+        ref={sight.heading}
+        onLayout={sight.check}
         type="title-section"
         accessibilityRole="header"
         color={rejected.started_before ? colors.textPrimary : colors.amberText}
@@ -2460,7 +2485,16 @@ function WorkOrderPage({
       <HumText type="body" color={colors.textSecondary}>
         {siteDayTime(rejected.decided.at, data.timeZone)}
       </HumText>
-      <HumText type="body" color={colors.textPrimary}>
+      <HumText
+        ref={sight.reason}
+        onTextLayout={(e) => {
+          const line = e.nativeEvent.lines[0];
+          sight.view.current.firstLine = line ? line.y + line.height : 0;
+          sight.check();
+        }}
+        type="body"
+        color={colors.textPrimary}
+      >
         {t("mobile.work-orders.approval.quoted", {
           reason: rejected.decided.reason ?? "",
         })}
@@ -2697,7 +2731,9 @@ function WorkOrderPage({
 
   return (
     <RecordWindow
-      layered={layered}
+      onShow={sight.show}
+      onCovered={sight.cover}
+      layered={inLayer}
       animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
@@ -2743,6 +2779,11 @@ function WorkOrderPage({
         <PinnedBarScope bar={bar}>
           {(clearance) => {
             view.current.clear = clearance ?? 0;
+            sight.view.current.clearance = !bar
+              ? 0
+              : clearance === null
+                ? null
+                : clearance - pinnedBar.gap;
             return (
               <SheetScrollView
                 // Activity starts at its top, not where the record was.
@@ -2772,11 +2813,16 @@ function WorkOrderPage({
                   !showingActivity ? { minIndexForVisible: 0 } : undefined
                 }
                 onTouchStart={pickList.stop}
-                onContentSizeChange={pickList.follow}
+                onContentSizeChange={() => {
+                  pickList.follow();
+                  sight.check();
+                }}
                 onLayout={(e) => {
+                  sight.check();
                   view.current.height = e.nativeEvent.layout.height;
                 }}
                 onScroll={(e) => {
+                  sight.check();
                   view.current.offset = e.nativeEvent.contentOffset.y;
                   return;
                 }}
