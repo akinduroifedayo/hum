@@ -802,6 +802,11 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
       needed_bytes: 140 * MB,
       free_bytes: 64 * MB,
     });
+    // No room would do for more than Hum restores.
+    assert.equal(
+      error(await mine.post("start", { size: limits.expandedBytes + 1 }))[1],
+      "limit",
+    );
 
     await mine.post("start", { size: PART + 9 });
     for (const at of ["-1", "1e3", "", "0&offset=0", String(PART + 9), "7"])

@@ -319,6 +319,7 @@ export function createRestoreSetup({
     ): Promise<Outcome<{ upload: UploadStatus }>> {
       const hash = hashOf(token);
       if (!token || !hash) return refuse("unknown");
+      if (size > limits.expandedBytes) return refuse("limit");
       return turn(hash, async () => {
         if (await restoring()) return refuse("restoring");
         if (!issued.has(hash)) {
