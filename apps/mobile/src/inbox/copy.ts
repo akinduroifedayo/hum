@@ -431,6 +431,8 @@ export function lateReasonWords(reason: LateReason): string {
 
 /** Every word the Inbox's notification part shows (DESIGN.md "Notifications (#409)"). */
 export const notificationCopy = {
+  orderCount: (count: number) => partText("session.backlog.count", { count }),
+  moreOrders: t("mobile.cost.rollup.showMore"),
   waitingHeading: t("mobile.inbox.notifications.waitingHeading"),
   feedHeading: t("mobile.inbox.notifications.feedHeading"),
   requests: t("mobile.inbox.notifications.requests"),

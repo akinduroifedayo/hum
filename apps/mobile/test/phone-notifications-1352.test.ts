@@ -3,6 +3,7 @@ import { describe, it, mock } from "node:test";
 import { humTheme } from "@hum/tokens";
 import * as notifications from "../src/inbox/notifications.ts";
 import * as swipe from "../src/inbox/swipe-read.ts";
+import { upgradeList } from "../src/inbox/upgrade-orders.ts";
 import * as gestures from "../src/shell/gestures.ts";
 import * as states from "../src/shell/states-model.ts";
 import {
@@ -28,7 +29,7 @@ import {
   texts,
   words,
 } from "./inbox-screen.ts";
-import { h } from "./render-bar.ts";
+import { h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // The Inbox tab's first screen of #1352, drawn from its shipped source:
@@ -436,4 +437,222 @@ describe("the Inbox tab on a phone", () => {
         readable(part.props.color, [colors.surface, colors.canvas]);
     }
   });
+});
+
+// Native keyboard activation reaches the focused Press through onPress.
+function activate(part: Part, platform: "android" | "ios") {
+  const control = mount(
+    {
+      platform,
+      fontScale: 3.1,
+      width: 320,
+      sync: { kind: "synced", ago: "just-now" },
+    },
+    "shell/ui.tsx",
+    "Press",
+    {
+      InertContext: { current: false },
+      AnimatedPressable: ({ style, ...props }: Record<string, unknown>) =>
+        h("Pressable", { ...props, paint: style }),
+      Animated: {
+        Value: class {
+          stopAnimation() {}
+          setValue() {}
+        },
+      },
+      useShell: () => ({ reduceMotion: true, colors: humTheme.dark }),
+    },
+  );
+  const draw = () =>
+    control
+      .show(() => ({ ...part.props, children: null }))
+      .at(-1)
+      ?.parts.find((p) => p.type === "Pressable") ?? assert.fail();
+  const native = draw();
+  assert.equal(native.props.accessibilityRole, "button");
+  assert.notEqual(native.props.focusable, false);
+  assert.equal(native.props.accessibilityLabel, part.props.label);
+  assert.deepEqual(native.props.accessibilityState, part.props.state);
+  (native.props.onFocus as () => void)();
+  const focused = draw();
+  assert.equal(
+    Object.assign({}, ...(focused.props.paint as object[])).outlineWidth,
+    2,
+  );
+  return tap(focused);
+}
+
+for (const platform of platforms)
+  for (const scheme of ["light", "dark"] as const)
+    it(`${platform} ${scheme}: a short narrow Inbox opens and folds the upgrade list with one read target`, async () => {
+      const title = "Replace the cover on the long transfer conveyor";
+      const order = { id: crypto.randomUUID(), code: "WO-99", title };
+      const summary = row({
+        kind: "approval_upgrade_summary",
+        record_table: "site",
+        record_id: "s1",
+        title: "Approvals",
+        code: null,
+        actor: null,
+        what: {
+          kind: "approval_upgrade_summary",
+          key: "approvalUpgradeSummary",
+          params: { count: 2 },
+        },
+      });
+      const store = upgradeList(
+        async () => ({ orders: [order], next: null, count: 1 }),
+        assert.fail,
+        assert.fail,
+      );
+      store.connect(true);
+      const upgrades = {
+        store,
+        get list() {
+          return store.snapshot();
+        },
+      };
+      const { show, calls } = open(
+        {
+          upgrades,
+          state: {
+            saved: { rows: [summary], savedAt: NOW },
+            loading: false,
+            failed: false,
+          },
+        },
+        {},
+        { platform, scheme, fontScale: 3.1, width: 320, height: 480 },
+      );
+      const folded = show();
+      const control = button(folded, "2 work orders");
+      assert.deepEqual(control.props.state, { expanded: false });
+      words(
+        folded,
+        "2 work orders from before the upgrade wait for your approval.",
+      );
+      assert.ok(!screen(folded).join("").includes("Show updates"));
+      isTarget(control, platform);
+      await activate(control, platform);
+      const list = show();
+      const count = button(list, "1 work order");
+      assert.equal(count.path, control.path);
+      assert.deepEqual(count.props.state, { expanded: true });
+      words(
+        list,
+        "1 work order from before the upgrade waits for your approval.",
+      );
+      const name = `WO-99, ${title}`;
+      const link = button(list, name);
+      isTarget(link, platform);
+      const text = words(list, name);
+      const box = frame(text.node);
+      assert.ok(box.width <= 320 && box.height > 40);
+      assert.equal(text.props.lines, undefined);
+      assert.deepEqual(calls, []);
+      tap(link);
+      assert.deepEqual(calls, [
+        ["read", ["n1"]],
+        [
+          "target",
+          {
+            kind: "open",
+            table: "work_order",
+            id: order.id,
+            name: title,
+            code: "WO-99",
+            siteId: "s1",
+          },
+        ],
+      ]);
+      await tap(count);
+      const closed = show();
+      assert.equal(button(closed, "1 work order").path, control.path);
+      assert.ok(!screen(closed).join("").includes(title));
+      tap(link);
+      assert.equal(calls.length, 2);
+      const main =
+        pressable(closed).find((p) =>
+          String(p.props.label).startsWith("Approvals,"),
+        ) ?? assert.fail();
+      await activate(main, platform);
+      assert.deepEqual(calls.slice(2), [
+        ["read", ["n1"]],
+        ["list", "approvals"],
+      ]);
+    });
+it("keeps links through Show more, failure and Try again; a missing route leaves Approvals", async () => {
+  const first = { id: crypto.randomUUID(), code: null, title: "Inspect hose" };
+  const second = {
+    id: crypto.randomUUID(),
+    code: "WO-54",
+    title: "Check seal",
+  };
+  const summary = row({
+    kind: "approval_upgrade_summary",
+    record_table: "site",
+    record_id: "s1",
+    title: "Approvals",
+    code: null,
+    actor: null,
+    what: {
+      kind: "approval_upgrade_summary",
+      key: "approvalUpgradeSummary",
+      params: { count: 2 },
+    },
+  });
+  let request = 0;
+  const store = upgradeList(
+    async () => {
+      switch (++request) {
+        case 1:
+          return { count: 2, orders: [first], next: first.id };
+        case 2:
+          return "failed";
+        case 3:
+          return { count: 2, orders: [second], next: null };
+        default:
+          return "unsupported";
+      }
+    },
+    () => {},
+    () => {},
+  );
+  const { show, calls } = open({
+    upgrades: {
+      store,
+      get list() {
+        return store.snapshot();
+      },
+    },
+    state: {
+      saved: { rows: [summary], savedAt: NOW },
+      loading: false,
+      failed: false,
+    },
+  });
+  await tap(button(show(), "2 work orders"));
+  const offline = show();
+  words(offline, phone.notificationCopy.errorTitle);
+  store.connect(true);
+  await tap(button(offline, "Try again"));
+  await tap(button(show(), "Show more"));
+  const failed = show();
+  button(failed, "No code yet, Inspect hose");
+  await tap(button(failed, "Try again"));
+  button(show(), "WO-54, Check seal");
+  await tap(button(show(), "2 work orders"));
+  await tap(button(show(), "2 work orders"));
+  const old = show();
+  assert.ok(!screen(old).join("").includes("Inspect hose"));
+  assert.deepEqual(calls, []);
+  tap(
+    pressable(old).find((p) =>
+      String(p.props.label).startsWith("Approvals,"),
+    ) ?? assert.fail(),
+  );
+  assert.deepEqual(calls, [
+    ["read", ["n1"]],
+    ["list", "approvals"],
+  ]);
 });

@@ -2107,15 +2107,34 @@ function Frame({
       });
     },
   };
+  const feedOffset = useRef({ siteId: site.id, y: 0 });
+  const switchingOrder = useRef<RowTarget | null>(null);
   const openTarget = (target: RowTarget, leave = leaveInbox) => {
     if (target.kind === "none") return;
-    const { kind: _kind, ...record } = target;
+    const { kind: _kind, siteId, ...record } = target;
+    if (siteId && siteId !== site.id) {
+      const next = session.sites.find((s) => s.id === siteId);
+      if (next && onSiteChange(next.code)) switchingOrder.current = target;
+      return;
+    }
     if (target.kind === "open") openInboxRecord(record, leave);
     else {
       setFetching(record);
       feed?.fetchRecord();
     }
   };
+  useEffect(() => {
+    const target = switchingOrder.current;
+    switchingOrder.current = null;
+    if (
+      target &&
+      target.kind !== "none" &&
+      target.siteId === site.id &&
+      tab === "inbox" &&
+      feed?.upgrades
+    )
+      openInboxOrder(target.id, target.code ?? target.name);
+  }, [site.id]);
   // A tapped push (#414) carries out `tapPlan`: the record's site opens
   // first, then the record as its feed row would, the rule 9 fetching state
   // included; a placeholder, or a record the phone opens no page for, opens
@@ -3571,11 +3590,20 @@ function Frame({
                 tab === "reports" || inboxDetail
               }
               contentOffset={
-                tab === "home" ? homeOffset(homeLeft, site.id) : undefined
+                tab === "home"
+                  ? homeOffset(homeLeft, site.id)
+                  : tab === "inbox" &&
+                      !inboxPushed &&
+                      feedOffset.current.siteId === site.id &&
+                      feed?.upgrades?.list?.orders.length
+                    ? { x: 0, y: feedOffset.current.y }
+                    : undefined
               }
               onScroll={(e) => {
                 const { y } = e.nativeEvent.contentOffset;
                 if (tab === "home") homeScroll.current = y;
+                if (tab === "inbox" && !inboxPushed)
+                  feedOffset.current = { siteId: site.id, y };
                 setListScrolled(y > 0);
               }}
               scrollEventThrottle={16}

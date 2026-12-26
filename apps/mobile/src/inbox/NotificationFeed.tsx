@@ -4,6 +4,7 @@ import {
   type NotificationFilter,
   notificationSettingsCopy,
   type Role,
+  type UpgradeOrder,
   type WaitingRow as WaitingCount,
   withNotificationsRead,
 } from "@hum/session";
@@ -57,6 +58,7 @@ import {
   rowText,
   showEmpty,
   showSkeleton,
+  summaryRows,
   updatesHeading,
   type WaitingRowView,
   waitingRows,
@@ -70,9 +72,11 @@ import {
   swipeOffsetOf,
   swipeReleaseOf,
 } from "./swipe-read.ts";
+import type { UpgradeList } from "./upgrade-orders.ts";
 
 /** What the Inbox tab needs from the person's feed (`useNotifications`, SignedIn). */
 export interface PhoneNotifications {
+  upgrades?: { store: UpgradeList; list: ReturnType<UpgradeList["snapshot"]> };
   state: FeedState;
   waitedPastDelay: boolean;
   online: boolean;
@@ -140,6 +144,7 @@ export function InboxHome({
       {feed ? (
         <Feed
           feed={feed}
+          onApprovals={() => onList("approvals")}
           swipeRead={swipeRead}
           timeZone={timeZone}
           onTarget={onTarget}
@@ -197,11 +202,13 @@ const noneHeld: ReadonlySet<string> = new Set();
 
 function Feed({
   feed,
+  onApprovals,
   swipeRead,
   timeZone,
   onTarget,
 }: {
   feed: PhoneNotifications;
+  onApprovals: () => void;
   swipeRead: SwipeRead | undefined;
   timeZone: string;
   onTarget: (target: RowTarget) => void;
@@ -217,10 +224,11 @@ function Feed({
     state.saved?.rows ?? [],
     swipeRead?.held ?? noneHeld,
   );
-  const shown = filterNotifications(here, filter);
+  const visible = summaryRows(here, feed.upgrades);
+  const shown = filterNotifications(visible, filter);
   const now = new Date();
   const sections = feedSections(shown, now, timeZone);
-  const unread = here.filter((r) => r.unread).map((r) => r.id);
+  const unread = visible.filter((r) => r.unread).map((r) => r.id);
   const hasSaved = state.saved !== null;
   const notice = feedNotice({
     online: feed.online,
@@ -243,7 +251,8 @@ function Feed({
   });
   const open = (row: NotificationView) => {
     feed.markRead([row.id]);
-    onTarget(rowTarget(row, feed.recordOnPhone));
+    if (row.kind === "approval_upgrade_summary") onApprovals();
+    else onTarget(rowTarget(row, feed.recordOnPhone));
   };
 
   return (
@@ -257,7 +266,7 @@ function Feed({
         >
           {copy.feedHeading}
         </HumText>
-        {countUnread(here) > 0 ? (
+        {countUnread(visible) > 0 ? (
           <TextButton
             align={large ? "start" : "row"}
             label={copy.markAllRead}
@@ -332,6 +341,20 @@ function Feed({
                 now={now}
                 timeZone={timeZone}
                 onOpen={() => open(row)}
+                upgrades={
+                  row.kind === "approval_upgrade_summary"
+                    ? feed.upgrades
+                    : undefined
+                }
+                onOrder={(order) => {
+                  const target = feed.upgrades?.store.target(
+                    order,
+                    feed.recordOnPhone,
+                  );
+                  if (!target) return;
+                  feed.markRead([row.id]);
+                  onTarget(target);
+                }}
                 onRead={swipeRead ? () => swipeRead.mark(row.id) : undefined}
               />
             ))}
@@ -344,12 +367,16 @@ function Feed({
 
 function FeedRow({
   row,
+  upgrades,
+  onOrder,
   now,
   timeZone,
   onOpen,
   onRead,
 }: {
   row: NotificationView;
+  upgrades: PhoneNotifications["upgrades"];
+  onOrder: (order: UpgradeOrder) => void;
   now: Date;
   timeZone: string;
   onOpen: () => void;
@@ -358,7 +385,15 @@ function FeedRow({
 }) {
   const { colors, platform, type } = useShell();
   const target = { minHeight: touchTarget[platform].size };
-  const [expanded, setExpanded] = useState(false);
+  const [updatesOpen, setExpanded] = useState(false);
+  const list =
+    upgrades?.list && upgrades.list.id === row.id ? upgrades.list : null;
+  const expanded = upgrades ? !!list && list.state !== "folded" : updatesOpen;
+  const label = upgrades
+    ? copy.orderCount(row.what.params.count ?? 0)
+    : expanded
+      ? copy.hideUpdates
+      : copy.showUpdates;
   const [menu, setMenu] = useState(false);
   const text = rowText(row, now, timeZone);
   const byline = [text.who, text.when].filter(Boolean).join(" · ");
@@ -420,7 +455,7 @@ function FeedRow({
               text={type.rowMeta}
               color={colors.textSecondary}
               // Up to two lines; at large sizes the row reflows and the words wrap.
-              lines={{ normal: 2, large: "wrap" }}
+              lines={upgrades ? undefined : { normal: 2, large: "wrap" }}
             >
               {text.what}
             </HumText>
@@ -473,12 +508,16 @@ function FeedRow({
           onClose={() => setMenu(false)}
         />
       ) : null}
-      {grouped ? (
+      {upgrades || grouped ? (
         <>
           <Press
-            label={expanded ? copy.hideUpdates : copy.showUpdates}
+            label={label}
             state={{ expanded }}
-            onPress={() => setExpanded((open) => !open)}
+            onPress={
+              upgrades
+                ? () => upgrades.store.toggle(row)
+                : () => setExpanded((open) => !open)
+            }
             style={[styles.toggle, target]}
           >
             <View style={styles.lane} />
@@ -488,7 +527,7 @@ function FeedRow({
               color={colors.textPrimary}
               style={styles.fill}
             >
-              {expanded ? updatesHeading(row) : copy.showUpdates}
+              {!upgrades && expanded ? updatesHeading(row) : label}
             </HumText>
             <View style={expanded ? styles.flipped : undefined}>
               <Icon
@@ -498,38 +537,82 @@ function FeedRow({
               />
             </View>
           </Press>
-          {expanded
-            ? row.items.map((entry, i) => {
-                const e = entryText(entry, now, timeZone);
+          {upgrades && expanded && list ? (
+            <>
+              {list.orders.map((order) => {
+                const name = [order.code || inboxCopy.noCode, order.title].join(
+                  ", ",
+                );
                 return (
-                  <View key={i} style={styles.entry}>
-                    <View style={styles.lane}>
-                      <Icon
-                        name={e.icon}
-                        size={iconSize.compact}
-                        color={colors.textSecondary}
-                      />
-                    </View>
+                  <Press
+                    key={order.id}
+                    label={name}
+                    onPress={() => onOrder(order)}
+                    style={[styles.toggle, target, styles.order]}
+                    pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+                  >
+                    <View style={styles.lane} />
                     <HumText
                       type="body"
-                      text={type.rowMeta}
-                      color={colors.textSecondary}
+                      color={colors.textPrimary}
                       style={styles.fill}
                     >
-                      {e.what}
+                      {name}
                     </HumText>
-                    <HumText
-                      type="body"
-                      text={type.rowMeta}
-                      tabular
-                      color={colors.textSecondary}
-                    >
-                      {e.when}
-                    </HumText>
-                  </View>
+                  </Press>
                 );
-              })
-            : null}
+              })}
+              {list.state === "loading" || list.state === "failed" ? (
+                <HumText
+                  type="body"
+                  color={colors.textSecondary}
+                  style={styles.entry}
+                >
+                  {list.state === "loading" ? copy.loading : copy.errorTitle}
+                </HumText>
+              ) : null}
+              {list.state === "failed" ||
+              (list.state === "ready" && list.next) ? (
+                <TextButton
+                  label={
+                    list.state === "failed" ? copy.tryAgain : copy.moreOrders
+                  }
+                  onPress={upgrades.store.more}
+                />
+              ) : null}
+            </>
+          ) : !upgrades && expanded ? (
+            row.items.map((entry, i) => {
+              const e = entryText(entry, now, timeZone);
+              return (
+                <View key={i} style={styles.entry}>
+                  <View style={styles.lane}>
+                    <Icon
+                      name={e.icon}
+                      size={iconSize.compact}
+                      color={colors.textSecondary}
+                    />
+                  </View>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                    style={styles.fill}
+                  >
+                    {e.what}
+                  </HumText>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    tabular
+                    color={colors.textSecondary}
+                  >
+                    {e.when}
+                  </HumText>
+                </View>
+              );
+            })
+          ) : null}
         </>
       ) : null}
     </View>
@@ -767,6 +850,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: spacing.lg,
   },
+  order: { paddingVertical: spacing.sm },
   toggle: {
     flexDirection: "row",
     alignItems: "center",

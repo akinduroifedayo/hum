@@ -488,6 +488,26 @@ export function visibleNotifications(
 // ---------------------------------------------------------------------------
 // Opening a row
 
+/** Refreshing a summary changes only the two counts in this rendering.
+ * The shelf, read marks and Inbox badge still belong to the original row. */
+export function summaryRows(
+  rows: readonly NotificationView[],
+  upgrades?: {
+    list: { id: string; state: string; count: number } | null;
+  },
+): NotificationView[] {
+  return rows.flatMap((row) => {
+    if (row.kind !== "approval_upgrade_summary") return [row];
+    if (!upgrades || !row.site_id || !row.what.params.count) return [];
+    const list = upgrades.list?.id === row.id ? upgrades.list : null;
+    if (list?.state === "gone") return [];
+    const count = list?.count ?? row.what.params.count;
+    return [
+      { ...row, update_count: 1, what: { ...row.what, params: { count } } },
+    ];
+  });
+}
+
 export type RowTarget =
   /** The record is on this phone: open it. */
   | {
@@ -497,9 +517,17 @@ export type RowTarget =
       code: string | null;
       name: string;
       commentId?: string;
+      siteId?: string;
     }
   /** Not on this phone yet: the rule 9 fetching state. */
-  | { kind: "fetch"; table: string; id: string; code: string; name: string }
+  | {
+      kind: "fetch";
+      table: string;
+      id: string;
+      code: string;
+      name: string;
+      siteId?: string;
+    }
   /** The phone has no page for it by itself (a document). */
   | { kind: "none" };
 

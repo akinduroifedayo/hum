@@ -6,11 +6,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AppState } from "react-native";
+import { upgradeList, upgradeReader } from "../inbox/upgrade-orders.ts";
+import type { Notifications } from "../inbox/useNotifications.ts";
 import { approvalApi } from "./api.ts";
 import { approvalStore } from "./store.ts";
 
 export type PhoneApprovals = NonNullable<ReturnType<typeof useApprovals>>;
 export function useApprovals(options: {
+  notifications: Notifications;
   server: string;
   token: string;
   personId: string;
@@ -71,5 +74,31 @@ export function useApprovals(options: {
       subscription.remove();
     };
   }, [store, connected, syncedAt, roles]);
-  return siteId ? { store, queue } : null;
+  const { refresh, state } = options.notifications;
+  const upgrades = useMemo(
+    () =>
+      upgradeList(
+        upgradeReader(server, token),
+        refresh,
+        () => void store.queue(),
+      ),
+    [server, token, refresh, store],
+  );
+  const list = useSyncExternalStore(upgrades.subscribe, upgrades.snapshot);
+  useLayoutEffect(() => {
+    void roles;
+    return upgrades.close;
+  }, [upgrades, roles]);
+  useLayoutEffect(() => upgrades.connect(connected), [upgrades, connected]);
+  useLayoutEffect(
+    () => upgrades.reconcile(state.saved?.rows ?? []),
+    [upgrades, state.saved],
+  );
+  return siteId
+    ? {
+        store,
+        queue,
+        upgrades: enabled ? { store: upgrades, list } : undefined,
+      }
+    : null;
 }

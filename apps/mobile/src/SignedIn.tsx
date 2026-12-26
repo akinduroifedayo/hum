@@ -1076,6 +1076,7 @@ export function SignedIn({
     recountApprovals.current();
   }, [approvals]);
   const workApprovals = useApprovals({
+    notifications,
     refreshOrders,
     server,
     token,
@@ -3017,6 +3018,7 @@ export function SignedIn({
                 !guest && hasInbox(held)
                   ? {
                       ...notifications,
+                      upgrades: workApprovals?.upgrades,
                       online: connection === "online" && !networkDown,
                       recordOnPhone: (table, id) => {
                         const found = store.current?.record(table, id);
