@@ -50,7 +50,7 @@ type Refusal = PmRecoveryRefusal & { review: PmRecoveryReview };
 const PROBLEM = perLanguage(() => ({
   missing: t("server.week-draft.createWeekDrafts.confirm.rows.reason"),
   notOpen: t("server.pm-recovery-plan.PROBLEM.notOpen"),
-  pastApproved: t("server.pm-recovery-plan.PROBLEM.pastApproved"),
+  pastToPlan: t("server.pm-recovery-plan.PROBLEM.pastToPlan"),
   started: t("server.pm-recovery-plan.PROBLEM.started"),
   onHold: t("server.pm-recovery-plan.PROBLEM.onHold"),
 }));
@@ -167,7 +167,7 @@ function problemOf(
 ): string | null {
   if (!facts.open.has(order.id)) return PROBLEM.notOpen;
   if (change.kind === "plan")
-    return order.status === "approved" ? null : PROBLEM.pastApproved;
+    return order.status === "approved" ? null : PROBLEM.pastToPlan;
   const after = planAfter(order, change);
   const placed = change.place
     ? placeProblem(order, after.crew_id, change.place, facts)

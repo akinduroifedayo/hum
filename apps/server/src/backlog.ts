@@ -360,7 +360,7 @@ async function answersAt(
     dated?.length === 0
       ? []
       : await ordersAt(client, site, dated, history, until);
-  const definition = t("server.backlog.definitionWithHours");
+  const definition = t("server.backlog.definitionToPlan");
   let next = 0;
   return (instants ?? [null]).map((at): BacklogAnswer => {
     const asOf = at?.getTime() ?? clock;

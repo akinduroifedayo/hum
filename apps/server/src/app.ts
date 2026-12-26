@@ -208,6 +208,7 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { keyAnswer } from "./key-status.ts";
 import type { LabelsService } from "./labels.ts";
 import {
   type LabourError,
@@ -1315,6 +1316,7 @@ export function createApp({
       );
     agentCallers.set(c.req.raw, caller);
     await next();
+    c.res = await keyAnswer(route?.path, c.res);
   });
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {

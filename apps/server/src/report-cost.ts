@@ -352,6 +352,27 @@ function costResultNow(
   };
 }
 
+// i18n-ignore: matched in a kept result, never shown on its own
+const OLD_BACKLOG_WORDS = "Backlog counts Approved and Planned";
+// i18n-ignore: the same words of the kept text, as `server.backlog.definitionToPlan` has them now
+const BACKLOG_WORDS = "Backlog counts To plan and Planned";
+
+/** A Backlog chart kept before its status `Approved` was named `To plan` (#1453) explains itself with today's name. */
+function backlogWordsNow<R extends ReportResult>(result: R): R {
+  if (result.source !== "backlog") return result;
+  const { backlog, period } = result;
+  return {
+    ...result,
+    backlog: {
+      ...backlog,
+      definition: backlog.definition.replace(OLD_BACKLOG_WORDS, BACKLOG_WORDS),
+    },
+    ...(period?.previous && {
+      period: { ...period, previous: backlogWordsNow(period.previous) },
+    }),
+  };
+}
+
 /**
  * Kept report results as the person may see them now, with the labour view used
  * (null without a cost chart); null once they can't read the site.
@@ -363,14 +384,14 @@ export async function reportResultsNow(
   results: ReportResult[],
 ): Promise<{ results: ReportResult[]; labour: LabourView | null } | null> {
   if (!results.some(({ chart }) => isReportCostChart(chart)))
-    return { results, labour: null };
+    return { results: results.map(backlogWordsNow), labour: null };
   const may = await accessNow(db, person, siteId);
   return (
     may && {
       results: results.map((result) =>
         result.source === "maintenance_cost"
           ? costResultNow(may.access, result)
-          : result,
+          : backlogWordsNow(result),
       ),
       labour: labourViewOf(may.access),
     }

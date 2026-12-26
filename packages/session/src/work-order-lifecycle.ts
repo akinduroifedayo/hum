@@ -21,7 +21,10 @@ export const workOrderStatusLabels: Record<WorkOrderStatus, string> =
     requested: t(
       "session.work-order-lifecycle.workOrderStatusLabels.requested",
     ),
-    approved: t("session.work-order-lifecycle.workOrderStatusLabels.approved"),
+    // Read each time, because phones choose their word after this table is built.
+    get approved() {
+      return t("session.work-order-lifecycle.workOrderStatusLabels.to_plan");
+    },
     planned: t("session.work-order-lifecycle.workOrderStatusLabels.planned"),
     scheduled: t(
       "session.work-order-lifecycle.workOrderStatusLabels.scheduled",
