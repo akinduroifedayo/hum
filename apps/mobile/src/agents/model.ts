@@ -21,7 +21,9 @@ import {
 } from "@hum/session";
 import type { Outcome } from "../people/model.ts";
 import type { AgentsAnswer } from "./api.ts";
-import { agentRow, agentScreen, onlyAdmin, revokeKey } from "./copy.ts";
+import { agentRow, agentScreen, onlyAdmin } from "./copy.ts";
+
+export { revokeConfirm } from "@hum/session";
 
 export type Kind = "people" | "agents";
 
@@ -283,21 +285,6 @@ export function mayRevoke(
   live: boolean,
 ): boolean {
   return live && detail.may_act && detail.keys.some((k) => k.id === keyId);
-}
-
-/** The revoke confirm, the same on iOS's action sheet and Android's dialog. */
-export function revokeConfirm(name: string): {
-  title: string;
-  body: string;
-  keep: string;
-  revoke: string;
-} {
-  return {
-    title: revokeKey.title(name),
-    body: revokeKey.body,
-    keep: revokeKey.keep,
-    revoke: revokeKey.revoke,
-  };
 }
 
 /**
