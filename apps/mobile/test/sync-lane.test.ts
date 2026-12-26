@@ -1293,23 +1293,64 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
     ]);
   });
 
-  it("downloads before registering queued media or checking its parts (#1487)", async () => {
+  it("waits for the other site's last page after restart before registering or resuming files (#1487)", async () => {
     const store = openStore();
     store.beginSession("first");
-    await photo(store, 32);
-    store.beginSession("second");
+    const registered = await photo(store, 32);
     const server = humWithFiles();
-    const { lane } = startWithFiles(store, server);
-    lane.sync();
+    server.partsMode = "hang";
+    const initial = startWithFiles(store, server, true, "first");
+    initial.lane.sync();
     await settle();
+    assert.ok(server.media.has(registered));
+    initial.lane.retire();
+    server.partsMode = "up";
+    server.log.length = 0;
+    const waiting = await photo(store, 32);
+    const send = server.fetch;
+    const other = "other";
+    const cursors: unknown[] = [];
+    server.fetch = async (url, init) => {
+      if (!url.endsWith("/pull")) return send(url, init);
+      cursors.push(JSON.parse(String(init.body)).cursors);
+      if (cursors.length === 2) throw new TypeError("lost connection");
+      const answer = await (await send(url, init)).json();
+      answer.sites.push(other);
+      answer.pages.push({
+        site_id: other,
+        cursor: "other-page",
+        more: cursors.length === 1,
+        rows: [],
+      });
+      return Response.json(answer);
+    };
+    const interrupted = startWithFiles(store, server, true, "second");
+    interrupted.lane.sync();
+    await settle();
+    assert.deepEqual(server.log, ["POST /api/sync/pull"]);
+    assert.equal(store.restorePending(), true);
+    assert.equal(server.media.has(waiting), false);
+    assert.equal(server.media.get(registered)?.parts.size, 0);
+    interrupted.lane.retire();
+    store.close();
+    const again = openStore();
+    const resumed = startWithFiles(again, server, true, "second");
+    resumed.lane.sync();
+    await settle();
+    assert.deepEqual(cursors[2], { [SITE]: "c", [other]: "other-page" });
     assert.deepEqual(server.log, [
+      "POST /api/sync/pull",
       "POST /api/sync/pull",
       "POST /api/sync/push",
       "GET /api/media/:id/parts",
       "PUT /api/media/:id/parts/0",
+      "GET /api/media/:id/parts",
+      "PUT /api/media/:id/parts/0",
       "POST /api/sync/pull",
     ]);
-    assert.equal(store.mediaInFlight(), 0);
+    assert.equal(again.mediaInFlight(), 0);
+    assert.ok(server.media.get(registered)?.verified);
+    assert.ok(server.media.get(waiting)?.verified);
   });
 
   it("sends the files after push and before pull, and shows Uploading while a part is on its way", async () => {
