@@ -344,7 +344,7 @@ export function FlagsScreen({
   if (!page) return formSheet;
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={leave}
     >
@@ -1203,7 +1203,7 @@ function FlagForm({
   );
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={cancel}
     >
@@ -1270,7 +1270,7 @@ function FlagLocationPicker({
   const picked = places.find((place) => place.id === selected);
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={onCancel}
     >

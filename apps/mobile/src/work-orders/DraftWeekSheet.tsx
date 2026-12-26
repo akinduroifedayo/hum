@@ -681,7 +681,6 @@ function EditPlacement({
                 autoCapitalize="none"
                 help={draftCopy.startTimeHelp}
                 error={validStart ? undefined : draftCopy.invalidStartTime}
-                mono
               />
             </FieldGroup>
             <Panel kind="lead">

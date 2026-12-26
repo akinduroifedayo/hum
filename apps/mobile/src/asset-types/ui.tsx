@@ -28,7 +28,6 @@ import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   type StyleProp,
@@ -63,6 +62,12 @@ import {
 } from "../shell/layout.ts";
 import { useKeyboardShown } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
+import {
+  SheetCard,
+  type SheetMotion,
+  SheetScrim,
+  useSheetMotion,
+} from "../shell/sheet-motion";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { Modal } from "../shell/window";
@@ -405,6 +410,7 @@ export function InfoRow({
   onLongPress,
   actions,
   labelLines,
+  chosen,
   plain = false,
   mono = false,
 }: {
@@ -423,6 +429,8 @@ export function InfoRow({
   onLongPress?: () => void;
   actions?: ComponentProps<typeof Press>["actions"];
   labelLines?: Lines;
+  /** One of a set to choose from; undefined for any other row. */
+  chosen?: boolean;
   /**
    * Text only (#304): no press state and no button for VoiceOver or
    * TalkBack, read as its label and value. For a row nothing can act on.
@@ -513,6 +521,8 @@ export function InfoRow({
     <View style={[styles.rowWrap, acts && { opacity: form.opacity }]}>
       <Press
         label={label_}
+        role={chosen === undefined ? undefined : "radio"}
+        state={chosen === undefined ? undefined : { checked: chosen }}
         onPress={form.pressable ? onPress : undefined}
         onLongPress={form.pressable ? onLongPress : undefined}
         actions={actions}
@@ -644,8 +654,8 @@ function SegmentTray<T extends string>({
   label,
   stack,
 }: Choices<T> & { stack: boolean }) {
-  const { colors, platform, scheme } = useShell();
-  const seg = segmentedLook(colors, scheme, platform);
+  const { colors, platform } = useShell();
+  const seg = segmentedLook(colors, platform);
   const fit = useSegmentStack({
     labels: choices.map((choice) => choiceWords(choice).join(" ")),
     type: "body",
@@ -672,6 +682,8 @@ function SegmentTray<T extends string>({
         {
           minHeight: seg.minHeight,
           padding: seg.padding,
+          borderWidth: seg.borderWidth,
+          borderColor: seg.trackLine,
           borderRadius: seg.borderRadius,
           backgroundColor: seg.trackColor,
         },
@@ -691,6 +703,8 @@ function SegmentTray<T extends string>({
               styles.segment,
               stacked && [styles.segmentStacked, { minHeight: seg.minHeight }],
               {
+                borderWidth: seg.borderWidth,
+                borderColor: chosen ? seg.chosenLine : "transparent",
                 borderRadius: seg.segmentRadius,
                 backgroundColor: chosen ? seg.chosenColor : undefined,
               },
@@ -920,6 +934,8 @@ export function OptionSheet({
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
   const { height, width } = useWindowDimensions();
+  const motion = useSheetMotion();
+  const close = () => motion.leave(onClose);
   const searchable = options.length > 7;
   const visible = filterOptions(options, searchable ? query : "", (o) =>
     [o.label, o.detail].join(" "),
@@ -1026,24 +1042,13 @@ export function OptionSheet({
   );
   if (ios && options.length <= 5)
     return (
-      <Modal
-        visible
-        transparent
-        animationType={reduceMotion ? "none" : "fade"}
-        onRequestClose={onClose}
-      >
+      <Modal visible transparent {...motion.modal} onRequestClose={close}>
         <View style={styles.shortSheet}>
-          <Pressable
-            accessible={false}
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: shadows.scrim },
-            ]}
-            onPress={onClose}
-          />
-          <View
-            accessibilityViewIsModal
-            onAccessibilityEscape={onClose}
+          <SheetScrim motion={motion} onPress={close} />
+          <SheetCard
+            motion={motion}
+            below={bottomInset + spacing.sm}
+            onAccessibilityEscape={close}
             style={[
               styles.shortOptions,
               {
@@ -1071,9 +1076,9 @@ export function OptionSheet({
             <ActionButton
               label={typePage.cancel}
               tone="secondary"
-              onPress={onClose}
+              onPress={close}
             />
-          </View>
+          </SheetCard>
         </View>
       </Modal>
     );
@@ -1081,7 +1086,7 @@ export function OptionSheet({
     return (
       <Modal
         visible
-        animationType={reduceMotion ? "none" : "slide"}
+        animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={onClose}
       >
@@ -1115,23 +1120,19 @@ export function OptionSheet({
     <Modal
       visible
       transparent
-      animationType={reduceMotion ? "none" : "fade"}
+      {...motion.modal}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <KeyboardAvoidingView
         style={styles.fill}
         behavior="height"
         enabled={searchable}
       >
-        <Pressable
-          accessible={false}
-          style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
-          onPress={onClose}
-        />
-        <View
-          accessibilityViewIsModal
+        <SheetScrim motion={motion} onPress={close} />
+        <SheetCard
+          motion={motion}
           style={[
             styles.bottomSheet,
             {
@@ -1153,7 +1154,7 @@ export function OptionSheet({
             {title}
           </HumText>
           {list}
-        </View>
+        </SheetCard>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -1271,7 +1272,7 @@ export function FormSheet({
   confirmLook = "filled",
   dismiss,
   onClose,
-  bottom = false,
+  bottom,
   fullScreenOnIOS = false,
   androidSystemInsets = false,
   scrollBody = true,
@@ -1293,7 +1294,7 @@ export function FormSheet({
   confirmLook?: "filled" | "text";
   dismiss?: SheetDismissal;
   onClose: () => void;
-  bottom?: boolean;
+  bottom?: SheetMotion;
   fullScreenOnIOS?: boolean;
   androidSystemInsets?: boolean;
   /** A full-screen Android list relies on the modal's native keyboard resize. */
@@ -1316,7 +1317,7 @@ export function FormSheet({
   const ios = platform === "ios";
   // Beside a long confirm, a large title has no room for a whole word.
   const confirmBelow = fontScale >= largeTextScale;
-  const androidBottom = !ios && bottom;
+  const androidBottom = !ios && bottom !== undefined;
   // The keyboard covers what the body and its bar keep clear of.
   const bodyInset =
     keyboard || androidBottom || (!ios && androidSystemInsets)
@@ -1378,7 +1379,7 @@ export function FormSheet({
     return (
       <Modal
         {...modal}
-        animationType={reduceMotion ? "none" : "slide"}
+        animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle={fullScreenOnIOS ? "fullScreen" : "formSheet"}
         onRequestClose={onClose}
       >
@@ -1403,34 +1404,26 @@ export function FormSheet({
         </View>
       </Modal>
     );
-  if (androidBottom)
+  if (bottom)
     return (
       <Modal
         visible
         transparent
-        animationType={reduceMotion ? "none" : "fade"}
+        {...bottom.modal}
         statusBarTranslucent
         navigationBarTranslucent
         onRequestClose={onClose}
       >
         <SafeAreaProvider>
-          <Pressable
-            accessible={false}
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: shadows.scrim },
-            ]}
-            onPress={onClose}
-          />
+          <SheetScrim motion={bottom} onPress={onClose} />
           {/* The whole sheet rises, so the keyboard never covers its field. */}
           <KeyboardAvoidingView
             behavior="padding"
             pointerEvents="box-none"
             style={styles.bottomFormRoom}
           >
-            <SafeAreaView
-              accessibilityViewIsModal
-              edges={["bottom", "left", "right"]}
+            <SheetCard
+              motion={bottom}
               style={[
                 styles.bottomSheet,
                 styles.bottomFormSheet,
@@ -1440,14 +1433,19 @@ export function FormSheet({
                 },
               ]}
             >
-              <View
-                style={[
-                  styles.handle,
-                  { backgroundColor: colors.hairlineStrong },
-                ]}
-              />
-              {body}
-            </SafeAreaView>
+              <SafeAreaView
+                edges={["bottom", "left", "right"]}
+                style={styles.bottomFormBody}
+              >
+                <View
+                  style={[
+                    styles.handle,
+                    { backgroundColor: colors.hairlineStrong },
+                  ]}
+                />
+                {body}
+              </SafeAreaView>
+            </SheetCard>
           </KeyboardAvoidingView>
         </SafeAreaProvider>
       </Modal>
@@ -1516,7 +1514,7 @@ export function FormSheet({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       statusBarTranslucent={androidSystemInsets || !scrollBody}
       navigationBarTranslucent={androidSystemInsets}
       onRequestClose={onClose}
@@ -1635,7 +1633,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
     gap: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   barSide: { minWidth: 64, minHeight: 44, justifyContent: "center" },
   optionSearch: { margin: spacing.md, gap: spacing.sm },

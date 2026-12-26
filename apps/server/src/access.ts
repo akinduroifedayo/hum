@@ -217,6 +217,15 @@ export function mayEditAssetTypes(held: HeldRoles): boolean {
   return held.company !== null && can(held.company, "editAssetTypes");
 }
 
+/**
+ * Starts, sees and downloads full exports (Import, export and restore rule
+ * 30): a company-level Admin, since the file holds every site. The only place
+ * that decides it, asked again while one is built, sent and emailed.
+ */
+export function mayMakeFullExport(held: HeldRoles): boolean {
+  return held.company !== null && can(held.company, "makeFullExport");
+}
+
 /** Add people at the site and see its people list. */
 export function mayManagePeople(held: HeldRoles): boolean {
   return heldList(held).some((role) => can(role, "managePeople"));

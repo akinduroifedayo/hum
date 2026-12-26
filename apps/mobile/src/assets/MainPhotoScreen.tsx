@@ -142,7 +142,7 @@ export function MainPhotoScreen({
 
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="formSheet"
       onRequestClose={close}
     >

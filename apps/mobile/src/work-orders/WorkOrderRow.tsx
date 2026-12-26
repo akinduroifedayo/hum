@@ -8,10 +8,9 @@ import {
   screenMargin,
   wholeWordScale,
 } from "../shell/layout.ts";
-import { toneColors } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
-import { StatusLine } from "./blocks";
+import { StatusLine, toneLook } from "./blocks";
 import type { ThirdItem, WorkRow } from "./list.ts";
 import { ReadinessPreview } from "./StatusChip";
 
@@ -28,7 +27,7 @@ function useToneColor() {
       ? colors.textPrimary
       : tone === "quiet"
         ? colors.textSecondary
-        : toneColors(colors, tone).text;
+        : toneLook(colors, tone).color;
 }
 
 function PriorityBars({ priority }: { priority: WorkRow["priority"] }) {

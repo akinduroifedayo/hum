@@ -46,6 +46,7 @@ const everyService: Record<keyof Services, never> = {
   ai: unused,
   flags: unused,
   workOrders: unused,
+  similarFixSummaries: unused,
   media: unused,
   documents: unused,
   requests: unused,
@@ -74,6 +75,7 @@ const everyService: Record<keyof Services, never> = {
   sitePerformance: unused,
   reportHandovers: unused,
   reportExports: unused,
+  fullExports: unused,
   reportSchedules: unused,
   reportSharing: unused,
   reportSnapshots: unused,
@@ -152,6 +154,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /^\/api\/sites\/:siteId\/imports(?:\/|$)/,
     "an Admin's own imports; a key reads the records they made",
+  ],
+  [
+    /^\/api\/full-exports(?:\/|$)/,
+    "every site and every person's history in one file, which only a company-level Admin makes and downloads; a key reads the records themselves",
   ],
   [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,

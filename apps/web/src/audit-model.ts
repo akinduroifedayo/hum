@@ -438,6 +438,11 @@ export function dayLabel(iso: string, timeZone: string): string {
   }).replace(",", "");
 }
 
+/** `24 Dec`. */
+export function dateText(iso: string, timeZone: string): string {
+  return format(iso, timeZone, { day: "numeric", month: "short" });
+}
+
 export function auditZoneLabel(timeZone: string): string {
   return timeZoneOptions([timeZone], "en-US")[0]?.label ?? timeZone;
 }
@@ -456,10 +461,7 @@ export function momentText(iso: string, timeZone: string): string {
 export function shortWhen(iso: string, timeZone: string, now: Date): string {
   const day = siteDate(new Date(iso), timeZone);
   const today = siteDate(now, timeZone);
-  const date =
-    day === today
-      ? words.today
-      : format(iso, timeZone, { day: "numeric", month: "short" });
+  const date = day === today ? words.today : dateText(iso, timeZone);
   return `${date} ${clockText(iso, timeZone)}`;
 }
 
