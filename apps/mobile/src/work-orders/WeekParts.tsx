@@ -605,7 +605,7 @@ export function WeekOptionsSheet({
   const close = () => motion.leave(onClose);
   const bottomInset = useBottomInset();
   return (
-    <Modal visible transparent {...motion.modal} onRequestClose={onClose}>
+    <Modal visible transparent {...motion.modal} onRequestClose={close}>
       <View style={styles.backdrop}>
         <SheetScrim
           motion={motion}

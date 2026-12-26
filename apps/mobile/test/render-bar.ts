@@ -302,8 +302,11 @@ const stillSheet = {
     modal: { animationType: "fade" },
     leave: (then: () => void) => {
       sheetLeaving.now = true;
-      then();
-      sheetLeaving.now = false;
+      try {
+        then();
+      } finally {
+        sheetLeaving.now = false;
+      }
     },
   }),
   SheetScrim: ({ label, onPress }: { label?: string; onPress?: unknown }) =>
