@@ -667,6 +667,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
+      -- An account made for a webhook isn't an outside agent (issue 1490).
+      AND (e.table_name <> 'agent' OR e.after_value ->> 'kind' IS DISTINCT FROM 'webhook')
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',

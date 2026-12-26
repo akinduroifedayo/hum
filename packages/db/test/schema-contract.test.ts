@@ -30,7 +30,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, and outside agents, their grants, keys and proposals, and a key's request IDs and pages", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, and outside agents, their grants, keys and proposals, a key's request IDs and pages, and webhooks with their secrets and private address setting", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -183,6 +183,7 @@ describe("schema contract", () => {
         "site_other_cost_setting",
         "site_priority_setting",
         "site_shift",
+        "site_webhook_setting",
         "storeroom",
         "storeroom_bin",
         "sync_change",
@@ -191,6 +192,8 @@ describe("schema contract", () => {
         "time_category_multiplier",
         "time_sheet_export",
         "vendor",
+        "webhook",
+        "webhook_secret",
         "work_order",
         "work_order_bin_count_assignment",
         "work_order_checkpoint",
@@ -242,6 +245,8 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("chart_insight_dismissal"), [
       "observation",
     ]);
+    assert.deepEqual(await redacted("webhook"), ["address"]);
+    assert.deepEqual(await redacted("webhook_secret"), ["secret_ciphertext"]);
   });
 
   describe("a new table", () => {
