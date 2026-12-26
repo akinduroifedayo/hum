@@ -1490,7 +1490,8 @@ It opens to the right of its column, or to the left if there is no room, or else
 - If two sets fit, the line asks which one, with nothing chosen, before any other question about the file.
 - After changes, the import dialog offers `Update "Work orders from the old system"` or `Save as a new set`.
 - A name that is taken says `That name is used. Choose another, or update the saved set.`
-- If someone else changed, renamed or deleted the set while the file was open, nothing is imported and nothing of theirs is replaced. The dialog stays open, says so with their version's name, and picks `Save as a new set`. Updating theirs is a second, deliberate choice.
+- If someone else changed, renamed or deleted the set while the file was open, nothing is imported and nothing of theirs is replaced. The dialog stays open, says so with their version's name, and picks `Save as a new set`. Updating theirs is a second, deliberate choice. If they saved the same matches, there is nothing left to save, and `Import` goes on (Ife, 2026-12-26).
+- Hum remembers what the Admin answered by hand for each set, and for `None`, while the file is open. Going back to one brings its answers back. They never carry over to another set, or to a newer version of the same one (Ife, 2026-12-26).
 - *Start* lists them under past imports as `Saved matches, 3`, each with its kind, its date, `Rename` and `Delete`. Deleting one asks first, and says that nothing already imported changes.
 
 **Second import.** Saved matches are reused, and the page says how many. Only what is new is asked. Skipped records show Hum's value and the file's value side by side. Records missing from the newer file are under `Not in this file`, and nothing happens to them.
