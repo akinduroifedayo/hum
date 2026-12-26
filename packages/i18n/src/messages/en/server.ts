@@ -346,6 +346,7 @@ export const server = {
   "server.audit.actionOf.12": "Request approved into this work order",
   "server.audit.actionOf.13": "Request merged into this work order",
   "server.audit.actionOf.14": "Request rejected",
+  "server.audit.actionOf.requestRaised": "Request raised",
   "server.audit.actionOf.requestApprovedInto": "Request approved into {code}",
   "server.audit.actionOf.requestMergedInto": "Request merged into {code}",
   "server.audit.actionOf.requestApprovedIt": "{name} approved it into {code}",
@@ -1640,6 +1641,12 @@ export const server = {
     "A comment can be edited for 15 minutes after it was posted. You can still withdraw it.",
   "server.key-errors.commentWithdrawn":
     "This comment was withdrawn, so it can’t change.",
+  "server.key-errors.requestPaused":
+    "Requests are paused for this asset or location.",
+  "server.key-errors.requestPlaceMissing":
+    "The asset or location isn’t at this site, or it was removed or retired.",
+  "server.key-errors.requestLimitReached":
+    "This place or this sender has reached the site’s limit of requests in an hour. Try again later.",
   "server.key-errors.requestDecided": "This request was already decided.",
   "server.key-errors.requestReasonRequired":
     "A reject needs a reason for the requester.",

@@ -146,6 +146,7 @@ function crewOrderOf(
     id: order.id,
     code: order.code,
     title: order.title,
+    ...(order.title_by && { title_by: order.title_by }),
     status: order.status,
     priority: order.priority,
     finish_by: order.finish_by,

@@ -2508,6 +2508,11 @@ export const mobile = {
   "mobile.requests.copy.requestsCopy.openWork": "Open work {code}",
   "mobile.requests.copy.requestsCopy.sent": "Sent {at}",
   "mobile.requests.copy.requestsCopy.fromLabel": "From the QR label",
+  "mobile.requests.copy.requestsCopy.raisedBy": "Raised by",
+  "mobile.requests.copy.requestsCopy.raisedByName": "Raised by {badge} {name}",
+  "mobile.requests.copy.requestsCopy.raisedConfirmed": "confirmed by {name}",
+  "mobile.requests.copy.requestsCopy.raisedEdited":
+    "edited and confirmed by {name}",
   "mobile.requests.evidence.title": "Request photo",
   "mobile.requests.evidence.waiting": "Waiting for upload",
   "mobile.requests.evidence.open": "View full screen",
