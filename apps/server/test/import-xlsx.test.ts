@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { crc32 } from "node:zlib";
+import { readXlsx } from "../src/import-xlsx.ts";
+
+const workbook = readFileSync(
+  new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
+);
+const limits = {
+  inputBytes: workbook.length,
+  heapMb: 64,
+  ms: 5000,
+  outputBytes: 8192,
+};
+
+test("reads both sheets in order without interpreting the headers or mixed records", async () => {
+  assert.deepEqual(await readXlsx(workbook, limits), {
+    sheets: [
+      {
+        name: "People",
+        rows: [
+          ["Full name", "Email", "Phone", "Hourly rate"],
+          [
+            "Vexa Quillbeam",
+            "vexa@example.invalid",
+            "+1 202-555-0104",
+            "37.25",
+          ],
+          ["Vexah Quillbeam", null, null, "32.50"],
+        ],
+      },
+      {
+        name: "Mixed",
+        rows: [
+          ["Record kind", "Name", "Asset", "Unit", "Steps"],
+          ["Location", "Resin Annex", null, null, null],
+          ["Asset", "Resin tumbler", null, null, null],
+          ["Meter", "Tumbler cycles", "Resin tumbler", "cycles", null],
+          [
+            "PM",
+            "Tumbler review",
+            "Resin tumbler",
+            null,
+            "1. Stop tumbler.\n2. Check guard & log result.",
+          ],
+        ],
+      },
+    ],
+  });
+});
+
+// The fixture stores its XML uncompressed. Replace each sheet in place,
+// keeping its length and updating both copies of its checksum.
+function withRows(...sheets: string[]) {
+  const bytes = Buffer.from(workbook);
+  let offset = 0;
+  for (const rows of sheets) {
+    const start = bytes.lastIndexOf(
+      "<?xml",
+      bytes.indexOf("<worksheet ", offset),
+    );
+    const end = bytes.indexOf("</worksheet>", start) + "</worksheet>".length;
+    const xml = bytes.subarray(start, end);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32LE(crc32(xml));
+    const changed = xml
+      .toString()
+      .replace(/<sheetData>.*<\/sheetData>/s, `<sheetData>${rows}</sheetData>`);
+    assert.ok(changed.length <= xml.length);
+    xml.write(changed.padEnd(xml.length));
+    const sum = crc32(xml);
+    bytes.writeUInt32LE(sum, bytes.indexOf(checksum));
+    bytes.writeUInt32LE(sum, bytes.lastIndexOf(checksum));
+    offset = end;
+  }
+  return bytes;
+}
+
+test("keeps blank sheets and A1 coordinates, literal numbers, dates and only cached formula results", async () => {
+  const bytes = withRows(
+    "",
+    `
+    <row r="3"><c r="C3" t="inlineStr"><is><t>  Mill's log  </t></is></c></row>
+    <row r="5">
+      <c r="A5"><v>9007199254740993</v></c>
+      <c r="C5" t="inlineStr"><is><t>000123</t></is></c>
+      <c r="D5"><v>32.50</v></c>
+    </row>
+    <row r="6">
+      <c r="A6" t="d"><v>2026-10-01T00:00:00Z</v></c>
+      <c r="B6"><f>1+1</f><v>7</v></c>
+      <c r="C6"><f>HYPERLINK("https://mill.invalid")</f></c>
+      <c r="D6" t="b"><v>1</v></c>
+    </row>`,
+  );
+  const blank = [null, null, null, null];
+  assert.deepEqual(await readXlsx(new Uint8Array(bytes), limits), {
+    sheets: [
+      { name: "People", rows: [] },
+      {
+        name: "Mixed",
+        rows: [
+          blank,
+          blank,
+          [null, null, "  Mill's log  ", null],
+          blank,
+          ["9007199254740993", null, "000123", "32.50"],
+          [new Date("2026-10-01"), "7", null, true],
+        ],
+      },
+    ],
+  });
+});
+
+test("reports legacy and unreadable input without exposing parser details", async () => {
+  assert.deepEqual(
+    await readXlsx(Buffer.from("d0cf11e0a1b11ae1", "hex"), limits),
+    { problem: "xls" },
+  );
+  for (const bytes of [
+    Buffer.alloc(0),
+    Buffer.from("file:///private"),
+    workbook.subarray(0, 300),
+  ]) {
+    assert.deepEqual(await readXlsx(bytes, limits), { problem: "invalid" });
+  }
+});
+
+test("refuses over-budget input and output without returning partial sheets", async () => {
+  for (const budget of [
+    { inputBytes: 1 },
+    { outputBytes: 1 },
+    { ms: 1 },
+    { heapMb: 0 },
+  ]) {
+    assert.deepEqual(await readXlsx(workbook, { ...limits, ...budget }), {
+      problem: "limit",
+    });
+  }
+});
