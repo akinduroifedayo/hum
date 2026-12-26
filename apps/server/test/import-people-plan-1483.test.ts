@@ -7,6 +7,7 @@ import {
   readImportCsv,
 } from "@hum/session";
 import {
+  BadMerge,
   type PeopleRead,
   type PeopleSite,
   plannedPerson,
@@ -194,7 +195,7 @@ describe("people in an import plan (#1483)", () => {
     for (const other of [at(3), at(9), at(2, "other.csv")])
       assert.throws(
         () => plan(files, NOBODY, [{ keep: at(2), other }]),
-        /bad merge/,
+        BadMerge,
       );
   });
 
