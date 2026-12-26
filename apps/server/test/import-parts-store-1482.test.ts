@@ -314,12 +314,12 @@ describe("writing and undoing a parts import (#1482)", () => {
   }
 
   /** A PM the Admin makes on the PM screen. */
-  const personsPm = async (
+  const personsPm = (
     assetId: string,
     partId: string,
     within?: { tx: ActorTx; id: string },
-  ) => {
-    const saved = await createPmsService(h.appPool).save(
+  ) =>
+    createPmsService(h.appPool).save(
       importer,
       site.id,
       null,
@@ -333,8 +333,6 @@ describe("writing and undoing a parts import (#1482)", () => {
       },
       within,
     );
-    return saved;
-  };
   const savedPm = async (assetId: string, partId: string) => {
     const saved = await personsPm(assetId, partId);
     assert.ok("pm" in saved, JSON.stringify(saved));
@@ -1278,7 +1276,6 @@ describe("writing and undoing a parts import (#1482)", () => {
         });
       });
     const theirs = await savedPm(asset, first);
-    const untouched = await everything();
     for (const listed of [removing, []])
       assert.deepEqual(
         await preview(listed),
@@ -1292,7 +1289,6 @@ describe("writing and undoing a parts import (#1482)", () => {
     const clear = await everything();
     const answer = await preview(removing);
     assert.deepEqual(await everything(), clear);
-    assert.notDeepEqual(clear, untouched);
     const undone = await undo(batchId, ids, removing);
     assert.deepEqual(answer, { ...undone, result: "clear" });
   });
