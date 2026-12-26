@@ -1,91 +1,85 @@
 /**
- * Money in text people typed, in the languages a site can use. It errs towards
- * finding money: a lost clause is harmless, a cost let through isn't.
+ * Typed text for an AI, with no figure and no money, in the languages a site
+ * can use. A bare 420 can't be told from a model number, so no digit stays.
  */
 
 const CODES = Intl.supportedValuesOf("currency").join("|");
-const COMMON_CODES =
-  /usd|eur|gbp|aud|cad|chf|jpy|cny|inr|brl|mxn|pln|sek|nok|dkk|czk|huf|zar|ngn|kes|ghs|nzd|sgd|hkd|aed/u
-    .source;
-const CURRENCY_WORDS = [
-  /dollars?|bucks|quid|euros?|pounds|sterling|cents?|pence|francs?|rupees?|yen|yuan|naira|shillings?|cedis?/u,
-  /dólar(?:es)?|dolar(?:es|ów|y)?|libras|pesos?|reais|franken|centavos?|centimes?|céntimos?|kronor|kroner|korun|zł|złot(?:y|ych|e)/u,
-]
-  .map((words) => words.source)
-  .join("|");
-const COST_WORDS = [
-  /cost(?:s|ed|ing)?|pric(?:e|ed|es|ing)|paid|pay(?:s|ing|ment|ments)?|spen[dt]|worth|invoiced?|invoices|billed|quoted?|fees?|expenses?|refund(?:ed)?|budget|wages?|salary/u,
-  /costes?|costó|costaron|cuestan?|precios?|pagad[oa]s?|pagó|pagar|pagamos|factura(?:do|da|s)?|importe|gastos?/u,
-  /coûts?|coûtée?|coute?|prix|payée?|payer|factures?|montant|dépenses?/u,
-  /kosten|kostete?n?|gekostet|preise?|bezahlt|rechnung|betrag/u,
-  /custos?|custou|custa|custaram|preços?|pagou|pagos?|fatura/u,
-  /costo|costi|costat[oi]|costa|prezz[oi]|pagat[oi]|fattura|importo|spesa/u,
-  /kostte?n?|prijs|prijzen|betaald|factuur|bedrag/u,
-  /koszt(?:y|ów|ował[ao]?|uje)?|cen[aęy]|zapłac(?:ono|ił[ao]?)|faktur[aęy]|kwota/u,
-]
-  .map((words) => words.source)
-  .join("|");
-
-const NUMBER = String.raw`\p{Nd}[\p{Nd}.,]*`;
-/** A number and, right after it, the unit that makes it a measurement. */
-const MEASURED = String.raw`(?![\p{Nd}.,])(?!\s*(?:%|°|(?:[cmkµ]?m|in|ft|g|kg|lb|oz|ml|l|bar|psi|k?pa|mpa|nm|rpm|hz|k?w|m?a|m?v|c|f|h|min|s|times|hours|minutes)(?!\p{L})))`;
-
-const MARKS = [
-  String.raw`\p{Sc}`,
-  String.raw`(?<!\p{L})(?:${COMMON_CODES}|${CURRENCY_WORDS}|${COST_WORDS})(?!\p{L})`,
-  String.raw`(?<!\p{L})(?:kr|rs|rand)\.?\s*${NUMBER}|${NUMBER}\s*(?:kr|rs|rand)(?!\p{L})`,
-  String.raw`\p{Nd}[.,/][-–—]`,
-  String.raw`(?<!\p{L})charged\s+${NUMBER}${MEASURED}`,
-];
-const MARK = new RegExp(MARKS.join("|"), "iu");
-/** In capitals only, and beside a number: `ALL`, `TOP` and `CUP` are codes too. */
-const CODED = new RegExp(
-  String.raw`(?<!\p{L})(?:${CODES})\s*${NUMBER}|${NUMBER}\s*(?:${CODES})(?!\p{L})`,
-  "u",
-);
-/** A number alone between commas, or written as an amount is: `1,420`, `420.00`. */
-const BARE_AMOUNT = new RegExp(
-  [
-    String.raw`(?:^|[,;:(\n]|\s[-–—])\s*${NUMBER}\s*(?:[,;)\n.]|$)`,
-    String.raw`(?<![\p{L}\p{Nd}.,])(?:\p{Nd}{1,3}(?:[.,]\p{Nd}{3})+|\p{Nd}+[.,]\p{Nd}{2})${MEASURED}(?!\p{L})`,
-  ].join("|"),
+const MONEY = new RegExp(
+  String.raw`\p{Sc}|(?<!\p{L})(?:${[
+    /usd|eur|gbp|aud|cad|chf|jpy|cny|inr|brl|mxn|pln|sek|nok|dkk|czk|huf|zar|ngn|kes|ghs|nzd|sgd|hkd|aed/u,
+    /dollars?|bucks|quid|euros?|pounds|sterling|cents?|pence|francs?|rupees?|yen|yuan|naira|shillings?|cedis?/u,
+    /dólar(?:es)?|dolar(?:es|ów|y)?|libras|pesos?|reais|franken|centavos?|centimes?|céntimos?|kronor|kroner|korun|zł|złot(?:y|ych|e)/u,
+    /vat|iva|tva|mwst|ust|btw/u,
+    /cost(?:s|ed|ing)?|pric(?:e|ed|es|ing)|paid|pay(?:s|ing|ment|ments)?|spen[dt]|worth|invoiced?|invoices|billed|quoted?|fees?|expenses?|refund(?:ed)?|budget|wages?|salary/u,
+    /costes?|costó|costaron|cuestan?|precios?|pagad[oa]s?|pagó|pagar|pagamos|factura(?:do|da|s)?|importe|gastos?/u,
+    /coûts?|coûtée?|coute?|prix|payée?|payer|factures?|montant|dépenses?/u,
+    /kosten|kostete?n?|gekostet|preise?|bezahlt|rechnung|betrag/u,
+    /custos?|custou|custa|custaram|preços?|pagou|pagos?|fatura/u,
+    /costo|costi|costat[oi]|costa|prezz[oi]|pagat[oi]|fattura|importo|spesa/u,
+    /kostte?n?|prijs|prijzen|betaald|factuur|bedrag/u,
+    /koszt(?:y|ów|ował[ao]?|uje)?|cen[aęy]|zapłac(?:ono|ił[ao]?)|faktur[aęy]|kwota/u,
+    /hundreds?|thousands?|\p{L}*(?:hundert|tausend|honderd|duizend)\p{L}*/u,
+    /cien|cientos?|\p{L}+cient[oa]s|quinient[oa]s|mil|cem|\p{L}*cent[oa]s?|quinhent[oa]s|mille|\p{L}+(?:cento|mila)/u,
+    /sto|dwieście|(?:trzy|cztery)sta|(?:pięć|sześć|siedem|osiem|dziewięć)set|tysiąc[ea]?|tysięcy/u,
+  ]
+    .map((words) => words.source)
+    .join("|")})(?!\p{L})`,
   "iu",
 );
-const PER_UNIT =
-  /(?<!\p{L})(?:each|apiece|ea|total|in all|per|cada|chacun|je|cad|ciascun[oa]|elk|każd[yae])(?!\p{L})/iu;
+/** Only beside a number: `ALL`, `TOP` and `CUP` are codes too. */
+const CODED = new RegExp(
+  String.raw`(?<!\p{L})(?:${CODES}|[Kk]r|[Rr]s|[Rr]and)\.?\s*\p{N}|\p{N}\s*(?:${CODES}|[Kk]r|[Rr]s|[Rr]and)(?!\p{L})`,
+  "u",
+);
+/** In typed text only: an answer may well say `each time`. */
+const PRICE_HINT =
+  /(?<!\p{L})(?:each|apiece|total|totaal|razem|cada|chacune?|ciascun[oa]|elk|jeweils|insgesamt|każd[yae])(?!\p{L})/iu;
 
-const BESIDE_NUMBER = String.raw`(?:\p{L}{0,3}\p{Sc}|(?:${CODES}|${COMMON_CODES}|${CURRENCY_WORDS}|kr|rs|rand)(?!\p{L})\.?)`;
-/** An amount with its currency and the word that leads to it: `for $420`. */
-const AMOUNT = new RegExp(
-  String.raw`(?:(?<!\p{L})(?:for|at|por|pour|für|per|voor|za|a|à)\s+)?(?:(?<!\p{L})${BESIDE_NUMBER}\s*)?\S*\p{Nd}\S*(?:\s*${BESIDE_NUMBER})?`,
+const LINK =
+  /(?:@|for|at|about|around|to|of|by|with|from|and|plus|was|were|is|are|por|a|de|con|com|y|e|pour|à|avec|et|für|zu|auf|mit|und|per|da|di|voor|op|met|van|en|za|na|do|z|i)(?![\p{L}\p{M}])/u
+    .source;
+const UNIT =
+  /(?:[%"×]|°\s*[cf]?|(?:x|[cmkµμ]?m|ft|k?g|lbs?|oz|m?l|bar|psi|[km]?pa|nm|rpm|hz|k?w|ma|m?v|c|f|h|s|min|hours?|minutes?|in(?!\s+\p{L}))(?!\p{L}))/u
+    .source;
+const FIGURE = String.raw`(?<!\S)\S*\p{N}\S*(?:\s*${UNIT}(?!\S*\p{N}))?`;
+const FIGURES = new RegExp(
+  String.raw`${FIGURE}(?:\s+(?:${LINK}\s+)?${FIGURE})*`,
   "giu",
 );
-const CLAUSES = /[;:\n()!?]+|[,.](?!\p{Nd})|\s[-–—]+\s/u;
+/** What a dropped figure leaves hanging at either end: `for about`, `@`. */
+const LOOSE = new RegExp(
+  String.raw`^(?:[^\p{L}@]*${LINK}(?!\S))+|^[^\p{L}]+|(?:\s+${LINK}[^\p{L}@]*)+$|[^\p{L}\p{M}]+$`,
+  "giu",
+);
+const CLAUSES = /[;:\n()!?–—]+|(?<!\p{N})[,.]|[,.](?!\p{N})|\s-+\s/u;
 
-/** Whether the text names money, by a sign, a currency or a word for a cost. */
+/** Whether the text names money, by a sign, a currency or a word for it. */
 export const namesMoney = (text: string): boolean => {
   const plain = text.normalize("NFKC");
-  return MARK.test(plain) || CODED.test(plain);
+  return MONEY.test(plain) || CODED.test(plain);
 };
 
 /**
- * The text as typed when it holds no money. Otherwise only what it says
- * besides: no clause that names money, and no number at all, since `2 at 45,
- * $90` has more than one. Null when nothing is left.
+ * The text without its figures, in any script, and without the clauses that
+ * name money. Null when nothing is left.
  */
 export function withoutMoney(text: string): string | null {
-  const plain = text.normalize("NFKC");
-  if (!namesMoney(plain) && !BARE_AMOUNT.test(plain))
-    return text.trim() || null;
+  // JSON would write a control character as an escape, which can hold a digit.
+  const plain = text
+    .normalize("NFKC")
+    .replace(/(?!\n)[\p{Cc}\p{Cs}]/gu, " ")
+    .replace(/(?<!\p{L})n[or]\.?\s*(?=\p{N})/giu, "");
+  const priced = (part: string) => namesMoney(part) || PRICE_HINT.test(part);
+  if (!/\p{N}/u.test(plain) && !priced(plain)) return plain.trim() || null;
   const kept = plain
     .split(CLAUSES)
-    .map((clause) => clause.replace(AMOUNT, " ").replace(/\s+/g, " ").trim())
-    .filter(
-      (clause) =>
-        /\p{L}/u.test(clause) &&
-        !/\p{Nd}/u.test(clause) &&
-        !namesMoney(clause) &&
-        !PER_UNIT.test(clause),
-    );
+    .filter((clause) => /\p{L}/u.test(clause) && !priced(clause))
+    .map((clause) =>
+      /\p{N}/u.test(clause)
+        ? clause.replace(FIGURES, " ").replace(LOOSE, "")
+        : clause,
+    )
+    .map((clause) => clause.replace(/\s+/g, " ").trim())
+    .filter((clause) => clause && !/\p{N}/u.test(clause));
   return kept.join(", ") || null;
 }

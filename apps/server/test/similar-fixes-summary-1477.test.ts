@@ -341,7 +341,7 @@ describe("what leaves Hum", () => {
             problem: "Drive noisy",
             cause: "Worn bearing",
             remedy: null,
-            parts: [{ name: "Bearing 6208", quantity: 2 }],
+            parts: [{ name: "Bearing", quantity: 2 }],
             time: "3 h 20 min",
             same_asset: false,
           },
@@ -388,6 +388,60 @@ describe("what leaves Hum", () => {
         },
       ]);
     });
+
+  for (const typed of [
+    "Belt replaced 420",
+    "belt was 420",
+    "Belt set us back 420",
+    "Belt replaced @ 45",
+    "Belt replaced @45 each",
+    "belt 1.2k",
+    "Belt 420 plus VAT",
+    "Belt total 420",
+    "four hundred and twenty for the belt",
+    "Bearing 6208",
+    "Belt replaced ٤٢٠",
+  ])
+    it(`sends no figure of ${JSON.stringify(typed)}, whichever field holds it`, async () => {
+      const open = await job({ status: "in_progress", day: 20 });
+      await job({
+        day: 9,
+        title: typed,
+        cause: typed,
+        remedy: typed,
+        parts: [
+          { name: typed, quantity: 2 },
+          { name: "Drive belt", quantity: 1 },
+        ],
+        minutes: 38,
+      });
+      await job({ day: 2, minutes: 41 });
+      await write(open);
+      assert.equal(requests.length, 1);
+      const { data } = sent()[0];
+      assert.equal(data.usual_time, "40 min");
+      const fixes = data.fixes.map((fix: string) => JSON.parse(fix));
+      assert.deepEqual(
+        fixes.map(({ time }: { time: string }) => time),
+        ["38 min", "41 min"],
+      );
+      const ours = /"(?:time|usual_time)":"[^"]*"|"quantity":\d+/g;
+      const typedOnly = (requests[0]?.body ?? "")
+        .replaceAll("\\", "")
+        .replace(ours, "");
+      assert.doesNotMatch(typedOnly, /\p{N}|hundred/u);
+      assert.match(typedOnly, /Drive belt/);
+    });
+
+  it("refuses an answer with a figure that was only typed", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    await job({ remedy: "Belt replaced 420", minutes: 38 });
+    answer = says("Worn belt, replaced 420.");
+    assert.deepEqual(await write(open), UNWRITTEN);
+    assert.equal((await listed(open))[0]?.remedy, "Belt replaced 420");
+    answer = says("Worn belt, replaced in 38 min.");
+    assert.ok((await write(open)).summary);
+  });
 
   it("leaves out words that read as a safety step", async () => {
     const open = await job({ status: "in_progress", day: 20 });
