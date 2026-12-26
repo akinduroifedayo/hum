@@ -81,6 +81,33 @@ describe("screen-reader text for ·-joined lines (#547)", () => {
     assert.deepEqual(show("None due"), plain);
   });
 
+  it("reads a file's own words exactly as written", () => {
+    const words = "1. Stop → lock · tag\n2. Try – 06:00–14:00";
+    const drawn = mount(
+      {
+        platform: "ios",
+        fontScale: 1,
+        width: 375,
+        sync: { kind: "synced", ago: "just-now" },
+      },
+      "shell/ui.tsx",
+      "VerbatimText",
+      {
+        useContext: () => null,
+        TextScaleOverride: null,
+        Text: (props: Record<string, unknown>) => h("View", { text: props }),
+      },
+    )
+      .show(() => ({ color: "ink", zoom: 1, onLayout() {}, children: words }))
+      .at(-1)
+      ?.parts.find((part) => part.props.text)?.props.text as Record<
+      string,
+      unknown
+    >;
+    assert.equal(drawn.children, words);
+    assert.equal(drawn.accessibilityLabel, undefined);
+  });
+
   it("puts every text through HumText, which applies the helper", () => {
     const ui = app.find(({ rel }) => rel === "shell/ui.tsx")?.text ?? "";
     assert.match(

@@ -200,6 +200,42 @@ export function HumText({
   );
 }
 
+/**
+ * A file's own words, shown and read out exactly as written. HumText would
+ * reword its arrows, dashes and line breaks for a screen reader (#1484).
+ */
+export function VerbatimText({
+  color,
+  zoom,
+  style,
+  onLayout,
+  children,
+}: {
+  color: string;
+  zoom: number;
+  style?: StyleProp<TextStyle>;
+  onLayout: () => void;
+  children: string;
+}) {
+  const { platform } = useShell();
+  const override = useContext(TextScaleOverride);
+  const base = nativeTextStyle(platform, "body");
+  return (
+    <Text
+      selectable
+      onLayout={onLayout}
+      allowFontScaling={override === null}
+      style={[
+        base,
+        { color, fontSize: base.fontSize * (override ?? 1) * zoom },
+        style,
+      ]}
+    >
+      {children}
+    </Text>
+  );
+}
+
 function TitleWord({
   word,
   type,

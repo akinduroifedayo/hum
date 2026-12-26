@@ -288,7 +288,7 @@ describe("a document's file", () => {
         {
           extra: {
             fileDigest,
-            Text: function Text() {
+            VerbatimText: function VerbatimText() {
               return h("View", {});
             },
           },
@@ -302,21 +302,20 @@ describe("a document's file", () => {
       const at = await read(new TextEncoder().encode(cell));
       assert.equal(at.copies[0], null, "nothing is on the screen yet");
       const drawn = at.show();
-      const text = named(drawn, "Text");
+      const text = named(drawn, "VerbatimText");
       assert.equal(text.props.children, cell.replace(/\r\n?/g, "\n"));
-      assert.equal(text.props.accessibilityLabel, undefined);
       assert.ok(!drawn.parts.some((p) => typeName(p) === "WebView"));
       assert.deepEqual(at.copies.at(-1), {
         versionId: "v1",
         uri: "file:///copy/source.plain",
         digest: mediaDigest([sha256(new TextEncoder().encode(cell))]),
       });
-      const size = () => styleOf(named(at.show(), "Text")).fontSize as number;
-      const normal = size();
+      const zoomed = () => named(at.show(), "VerbatimText").props.zoom;
+      assert.equal(zoomed(), 1);
       tap(button(at.show(), "Zoom in"));
-      assert.equal(size(), normal * 1.5);
+      assert.equal(zoomed(), 1.5);
       tap(button(at.show(), "Fit"));
-      assert.equal(size(), normal);
+      assert.equal(zoomed(), 1);
     });
 
     it("isn't shown or offered when another file, a cut one or no text arrives", async () => {
