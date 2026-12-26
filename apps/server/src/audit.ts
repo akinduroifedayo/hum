@@ -85,7 +85,7 @@ import {
   roles,
   seesCommentHistory,
   sortProposalFields,
-  type statusProposalFields,
+  statusProposalFields,
   targetText,
   urgencies,
   urgencyLabels,
@@ -1478,9 +1478,19 @@ function kindOf(after: Record<string, unknown>): AgentProposalKind {
 }
 
 /** A proposal's fields in order; a create's blank ones were never proposed. */
-function proposedFields(after: Record<string, unknown>): AgentProposalField[] {
+function proposalFieldNames(
+  after: Record<string, unknown>,
+): AgentProposalField[] {
   const proposed = objectOf(after.proposed);
   const kind = kindOf(after);
+  // Editing the move can add fields (Plan to Hold) or clear them (Hold to Plan).
+  // Only proposed fields have outcomes, but the trail shows both sides.
+  if (kind === "status_move" && after.status === "confirmed") {
+    const saved = objectOf(objectOf(after.decision).values);
+    return statusProposalFields.filter(
+      (field) => Object.hasOwn(proposed, field) || saved[field] != null,
+    );
+  }
   return sortProposalFields(
     Object.keys(proposed)
       .filter((f): f is AgentProposalField => isProposalFieldOf(kind, f))
@@ -1552,7 +1562,7 @@ function proposalColumn(
 function proposalFields(row: Row, context: ShowContext): AuditField[] {
   const after = row.after_value;
   const proposed = objectOf(after.proposed);
-  const fields = proposedFields(after);
+  const fields = proposalFieldNames(after);
   const kind = kindOf(after);
   const value = (field: AgentProposalField, from: Record<string, unknown>) => {
     const shown = proposalColumn(kind, field, from[field]);
@@ -2668,7 +2678,7 @@ const PROPOSAL_WORDS = {
 /** `Agent proposal made · 3 fields`, `Agent proposal edited · Scheduled` (#572). */
 function proposalAction(row: Row): string {
   const after = row.after_value;
-  const fields = proposedFields(after);
+  const fields = proposalFieldNames(after);
   const words = PROPOSAL_WORDS[row.program_kind ?? "agent"];
   if (row.action === "create") return t(words.made, { count: fields.length });
   if (row.before_value?.status === after.status) return t(words.backToWaiting);
