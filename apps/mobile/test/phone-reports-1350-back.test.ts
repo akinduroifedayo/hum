@@ -377,7 +377,7 @@ describe("back from a record", () => {
       const note: Step = ({ drawn }) => void lines.push(heard(drawn));
       const page = await openCustom(
         { combined: true },
-        ["Approved", scrolledTo(260), note, cover, uncover, note],
+        ["To plan", scrolledTo(260), note, cover, uncover, note],
         look,
       );
       assert.deepEqual(lines[1], lines[0]);
@@ -388,7 +388,7 @@ describe("back from a record", () => {
       assert.deepEqual(start, [{ x: 0, y: 260 }]);
       const other = await openCustom(
         { combined: true },
-        ["Approved", scrolledTo(260), "Close", "In progress"],
+        ["To plan", scrolledTo(260), "Close", "In progress"],
         look,
       );
       assert.ok(other.drawn.parts.every((p) => !p.props.contentOffset));
