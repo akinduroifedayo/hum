@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {
   type ActorTx,
@@ -345,9 +346,70 @@ describe("imported work orders as history (#1489)", () => {
       [
         [2, "2024-01-31T23:00:00.000Z"],
         [1, "2023-01-31T23:00:00.000Z"],
-        [0, null],
       ],
     );
+    // Work with no closing day is out of similar fixes only.
+    assert.equal((await detail(ids[0])).work_order.imported?.source_id, "A");
+    assert.ok(
+      (await onAsset()).work_orders.some((order) => order.id === ids[0]),
+    );
+  });
+
+  it("leaves work with no closing day out of similar fixes before the three are picked", async () => {
+    const dated = (closed_on: string): Row => ({
+      order: { work_type: "corrective", closed_on },
+    });
+    // The undated ones share the open order's type, so they would rank first.
+    const { ids } = await bring(
+      { order: { status: "approved" } },
+      {},
+      {},
+      {},
+      dated("2024-02-01"),
+      dated("2024-02-02"),
+      dated("2024-02-03"),
+      dated("2024-02-04"),
+    );
+    const similarTo = async (at: number) => {
+      const body = await read<{
+        fixes: { id: string; completed_at: unknown }[];
+      }>(viewer, `/api/work-orders/${ids[at]}/similar-fixes`);
+      for (const fix of body.fixes)
+        assert.equal(typeof fix.completed_at, "string");
+      return parseSimilarFixes(body).map((fix) => ids.indexOf(fix.id));
+    };
+    assert.deepEqual(await similarTo(0), [7, 6, 5]);
+    // Nothing says what came before a Closed one with no day of its own.
+    assert.deepEqual(await similarTo(1), []);
+    // A dated Closed one still has the ones before it.
+    assert.deepEqual(await similarTo(6), [5, 4]);
+  });
+
+  it("keeps completed_at a required date in the published API", () => {
+    const { paths, components } = JSON.parse(
+      readFileSync(
+        new URL("../data/api/openapi.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const found: unknown[] = [];
+    const walk = (node: unknown) => {
+      if (typeof node !== "object" || node === null) return;
+      const { properties, required } = node as {
+        properties?: Record<string, unknown>;
+        required?: string[];
+      };
+      if (properties?.completed_at && properties.worked_ms)
+        found.push([
+          (properties.completed_at as { type: unknown }).type,
+          required?.includes("completed_at"),
+        ]);
+      Object.values(node).forEach(walk);
+    };
+    walk(paths);
+    walk(components);
+    assert.ok(found.length > 0);
+    for (const shape of found) assert.deepEqual(shape, ["string", true]);
   });
 
   it("offers an old fix in the words of its own lines", async () => {

@@ -61348,11 +61348,7 @@
       "type": "number"
      },
      "completed_at": {
-      "description": "Null for imported work whose file gave no closing day.",
-      "type": [
-       "null",
-       "string"
-      ]
+      "type": "string"
      },
      "other_asset": {
       "description": "Set when the work was on another asset of the same type.",
@@ -71970,10 +71966,6 @@
   }
  ],
  "x-hum-changelog": [
-  {
-   "title": "Coming",
-   "text": "- **Similar past fixes** (`/api/work-orders/{id}/similar-fixes` and its summary): `completed_at` can be null, for a work order an import brought in whose file gave no closing day. It starts with work order import, no sooner than 26 March 2027. (#1489)"
-  },
   {
    "title": "Version 1",
    "text": "The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests and meter readings, audit trail exports, QR labels, and the MCP server."

@@ -38,8 +38,7 @@ export interface SimilarFix {
   remedy: string | null;
   parts: { name: string; quantity: number }[];
   worked_ms: number;
-  /** Null for imported work whose file gave no closing day. */
-  completed_at: string | null;
+  completed_at: string;
   /** Set when the work was on another asset of the same type. */
   other_asset: { code: string | null; name: string } | null;
 }
@@ -62,7 +61,7 @@ export function parseSimilarFixes(body: unknown): SimilarFix[] {
         };
       }),
       worked_ms: amount(fix.worked_ms, "similar.worked_ms"),
-      completed_at: strOrNull(fix.completed_at, "similar.completed_at"),
+      completed_at: str(fix.completed_at, "similar.completed_at"),
       other_asset: isObject(other)
         ? {
             code: strOrNull(other.code, "similar.other_asset.code"),

@@ -192,11 +192,9 @@ export function SimilarFixes({
                 <div className="nq-similar-head">
                   <h3>{fix.problem}</h3>
                   {fixLink(fix, siteId, onOpen)}
-                  {fix.completed_at ? (
-                    <time dateTime={fix.completed_at}>
-                      {completedDay(fix, timeZone)}
-                    </time>
-                  ) : null}
+                  <time dateTime={fix.completed_at}>
+                    {completedDay(fix, timeZone)}
+                  </time>
                 </div>
                 {closedWithoutNotes(fix) ? (
                   <p>{t("web.similarFixes.noNotes")}</p>

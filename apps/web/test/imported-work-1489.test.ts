@@ -14,7 +14,6 @@ import {
   raisedText,
 } from "../src/imported-work-model.ts";
 import { lastOrderOn } from "../src/record-page-model.ts";
-import { completedDay } from "../src/similar-fixes-model.ts";
 import { historyOn } from "../src/triage-model.ts";
 
 const ZONE = "America/Chicago";
@@ -58,7 +57,6 @@ describe("imported work on the web (#1489)", () => {
     assert.equal(finishText(due, ZONE, siteDayTime), "Wed 1 May 2024");
     assert.equal(finishText(bare, ZONE, siteDayTime), "Not in the file");
     assert.ok(hasFinish({ ...due, status: "approved" }));
-    assert.equal(completedDay({ completed_at: null } as never, ZONE), null);
   });
 
   it("counts it as recent, or as the machine's last work, only on a day it has", () => {

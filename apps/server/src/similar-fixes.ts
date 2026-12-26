@@ -8,7 +8,8 @@ const MAX_FIXES = 3;
 
 /**
  * SQL: when work order `w` was completed. Work imported as Closed has the old
- * system's day, or `-infinity` when its file gave none, which sorts it last.
+ * system's day, or `-infinity` when its file gave none: nothing says what it
+ * came before or after.
  */
 const completedAt = (w: string) => `coalesce(
   (SELECT least(coalesce(e.made_at, e.created_at), e.created_at)
@@ -39,7 +40,7 @@ interface Row {
   cause: string | null;
   remedy: string | null;
   parts_used: PartUsed[] | null;
-  completed_at: Date | null;
+  completed_at: Date;
   asset_code: string | null;
   asset_name: string | null;
   other: boolean;
@@ -73,6 +74,7 @@ async function stockUsed(
  * Up to three earlier finished work orders most like this one (AI rule 14):
  * its own asset first, then others of the type at its site; in each, the same
  * work type first, then the newest. Work on a location matches that location.
+ * Imported work with no closing day is left out, and has no earlier work itself.
  * The caller has checked that the person may read the work order. A guest gets
  * only work assigned to them, and only their own time on it.
  */
@@ -86,7 +88,7 @@ export async function readSimilarFixes(
     `SELECT w.id, w.code, coalesce(c.problem ->> 'text', ${importedText("w", "problem")}, w.title) AS problem,
             coalesce(c.cause ->> 'text', ${importedText("w", "cause")}) AS cause,
             coalesce(c.remedy ->> 'text', ${importedText("w", "remedy")}) AS remedy, c.parts_used,
-            nullif(done.at, '-infinity') AS completed_at, a.code AS asset_code, a.name AS asset_name,
+            done.at AS completed_at, a.code AS asset_code, a.name AS asset_name,
             w.asset_id IS DISTINCT FROM o.asset_id AS other
      FROM work_order o
      JOIN site s ON s.id = o.site_id
@@ -106,6 +108,7 @@ export async function readSimilarFixes(
      LEFT JOIN work_order_closeout c ON c.id = w.id AND c.deleted_at IS NULL
      WHERE o.id = $2::uuid AND w.status IN ('complete', 'closed') AND w.deleted_at IS NULL
        AND ${workOrderVisibleTo("$1")}
+       AND done.at > '-infinity'
        AND (o.status NOT IN ('complete', 'closed') OR (done.at, w.id) < (own.at, o.id))
      ORDER BY other, (w.work_type = o.work_type) DESC, done.at DESC, w.id DESC
      LIMIT ${MAX_FIXES}`,
@@ -133,7 +136,7 @@ export async function readSimilarFixes(
       holds.filter((hold) => hold.work_order_id === row.id),
       at,
     ).worked_ms,
-    completed_at: row.completed_at?.toISOString() ?? null,
+    completed_at: row.completed_at.toISOString(),
     other_asset:
       row.other && row.asset_name !== null
         ? { code: row.asset_code, name: row.asset_name }
