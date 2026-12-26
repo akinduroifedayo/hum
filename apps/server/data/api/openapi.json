@@ -19746,13 +19746,13 @@
               "counts": {
                "type": "object",
                "properties": {
+                "skipped": {
+                 "type": "number"
+                },
                 "paused": {
                  "type": "number"
                 },
                 "late": {
-                 "type": "number"
-                },
-                "skipped": {
                  "type": "number"
                 },
                 "switched_off": {
@@ -19769,9 +19769,9 @@
                 }
                },
                "required": [
+                "skipped",
                 "paused",
                 "late",
-                "skipped",
                 "switched_off",
                 "on_time",
                 "early",
@@ -19782,13 +19782,13 @@
                "description": "Each counted outcome over due, rounded on its own.",
                "type": "object",
                "properties": {
-                "late": {
+                "skipped": {
                  "type": [
                   "null",
                   "number"
                  ]
                 },
-                "skipped": {
+                "late": {
                  "type": [
                   "null",
                   "number"
@@ -19814,8 +19814,8 @@
                 }
                },
                "required": [
-                "late",
                 "skipped",
+                "late",
                 "on_time",
                 "early",
                 "overdue"
@@ -19877,13 +19877,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "skipped": {
+                  "type": "number"
+                 },
                  "paused": {
                   "type": "number"
                  },
                  "late": {
-                  "type": "number"
-                 },
-                 "skipped": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -19900,9 +19900,9 @@
                  }
                 },
                 "required": [
+                 "skipped",
                  "paused",
                  "late",
-                 "skipped",
                  "switched_off",
                  "on_time",
                  "early",
@@ -19913,13 +19913,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
@@ -19945,8 +19945,8 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
+                 "late",
                  "on_time",
                  "early",
                  "overdue"
@@ -19995,13 +19995,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "skipped": {
+                  "type": "number"
+                 },
                  "paused": {
                   "type": "number"
                  },
                  "late": {
-                  "type": "number"
-                 },
-                 "skipped": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -20018,9 +20018,9 @@
                  }
                 },
                 "required": [
+                 "skipped",
                  "paused",
                  "late",
-                 "skipped",
                  "switched_off",
                  "on_time",
                  "early",
@@ -20031,13 +20031,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
@@ -20063,8 +20063,8 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
+                 "late",
                  "on_time",
                  "early",
                  "overdue"
@@ -20105,13 +20105,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "skipped": {
+                  "type": "number"
+                 },
                  "paused": {
                   "type": "number"
                  },
                  "late": {
-                  "type": "number"
-                 },
-                 "skipped": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -20128,9 +20128,9 @@
                  }
                 },
                 "required": [
+                 "skipped",
                  "paused",
                  "late",
-                 "skipped",
                  "switched_off",
                  "on_time",
                  "early",
@@ -20141,13 +20141,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
@@ -20173,8 +20173,8 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
+                 "late",
                  "on_time",
                  "early",
                  "overdue"
@@ -20222,13 +20222,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "skipped": {
+                  "type": "number"
+                 },
                  "paused": {
                   "type": "number"
                  },
                  "late": {
-                  "type": "number"
-                 },
-                 "skipped": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -20245,9 +20245,9 @@
                  }
                 },
                 "required": [
+                 "skipped",
                  "paused",
                  "late",
-                 "skipped",
                  "switched_off",
                  "on_time",
                  "early",
@@ -20258,13 +20258,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
@@ -20290,8 +20290,8 @@
                  }
                 },
                 "required": [
-                 "late",
                  "skipped",
+                 "late",
                  "on_time",
                  "early",
                  "overdue"
