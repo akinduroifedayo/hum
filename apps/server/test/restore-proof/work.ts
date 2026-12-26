@@ -8,6 +8,7 @@ import {
   type Role,
   siteToday,
   weekStartOf,
+  workTypes,
 } from "@hum/session";
 import { createTimeSheetExports } from "../../src/time-sheet-exports.ts";
 import { noonZone, PASSWORD, type SyncHarness } from "../sync-harness.ts";
@@ -85,6 +86,18 @@ export async function seedWork(h: SyncHarness): Promise<void> {
       const asset = (name: string, location_id: string) =>
         make("asset", { name, location_id });
       const pump = await asset("Glycol pump", plantRoom);
+      const subTypes = new Map<string, string>();
+      for (const work_type of workTypes)
+        subTypes.set(
+          work_type,
+          (
+            await createRecord(tx, "work_sub_type", {
+              organisation_id: site.organisation_id,
+              work_type,
+              name: `WP Special ${work_type}`,
+            })
+          ).id,
+        );
       return {
         hall,
         plantRoom,
@@ -98,13 +111,13 @@ export async function seedWork(h: SyncHarness): Promise<void> {
           kind: "counter",
           unit: "h",
         }),
-        subType: (
-          await createRecord(tx, "work_sub_type", {
-            organisation_id: site.organisation_id,
-            work_type: "inspection",
-            name: "WP Thermal survey",
-          })
-        ).id,
+        fanHours: await make("meter", {
+          asset_id: pump,
+          name: "Pump hours",
+          kind: "hours",
+          unit: "hr",
+        }),
+        subType: subTypes.get("inspection"),
       };
     });
   const invited = await api("planner", "POST", at("guests"), {
@@ -398,28 +411,35 @@ export async function seedWork(h: SyncHarness): Promise<void> {
   await move("fitter", seal, "complete", "in_progress");
   await move("supervisor", seal, "close", "complete");
 
-  // Complete, waiting for its close: the Supervisor confirmed for the fitter.
-  const coupling = await create({
-    asset_id: pump,
-    title: "Reset the pump coupling",
-    work_type: "corrective",
-  });
-  await started(coupling);
-  await time("fitter", coupling, { kind: "start" });
-  const reset = await fillIn(coupling, {
-    problem: { key: "noise", text: "Noise" },
-    cause: { key: "misalignment", text: "Misaligned" },
-    remedy: { key: "adjusted", text: "Adjusted" },
-    parts_used: [],
-    note: null,
-  });
-  await api("supervisor", "POST", on(coupling, "close-out/confirm-for"), {
-    seen: reset,
-    for: people.fitter.id,
-    reason: "other",
-    note: "On leave until Monday",
-  });
-  await move("fitter", coupling, "complete", "in_progress");
+  // Complete, waiting for its close: the Supervisor confirmed for the fitter,
+  // for each reason Hum offers.
+  for (const [reason, title, note] of [
+    ["other", "Reset the pump coupling", "On leave until Monday"],
+    ["has_left", "Clean the pump strainer", null],
+    ["access_ended", "Tighten the pump base", null],
+  ] as const) {
+    const coupling = await create({
+      asset_id: pump,
+      title,
+      work_type: "corrective",
+    });
+    await started(coupling);
+    await time("fitter", coupling, { kind: "start" });
+    const reset = await fillIn(coupling, {
+      problem: { key: "noise", text: "Noise" },
+      cause: { key: "misalignment", text: "Misaligned" },
+      remedy: { key: "adjusted", text: "Adjusted" },
+      parts_used: [],
+      note: null,
+    });
+    await api("supervisor", "POST", on(coupling, "close-out/confirm-for"), {
+      seen: reset,
+      for: people.fitter.id,
+      reason,
+      note,
+    });
+    await move("fitter", coupling, "complete", "in_progress");
+  }
 
   // Closed by itself: its work type needs no close-out.
   const steps = await create({
@@ -454,6 +474,13 @@ export async function seedWork(h: SyncHarness): Promise<void> {
   });
   await hold("planner", screen, "approved", "approval");
   await move("supervisor", screen, "cancel", "on_hold", "Line layout changed");
+  const drain = await create({
+    location_id: hall,
+    title: "Clear the floor drain",
+    work_type: "improvement",
+  });
+  await move("planner", drain, "plan", "approved");
+  await hold("planner", drain, "planned", "parts");
 
   // Scheduled for the crew, following up the seal; put on hold by mistake,
   // then moved a day after its week was locked.
@@ -493,39 +520,44 @@ export async function seedWork(h: SyncHarness): Promise<void> {
     urgency: "low",
   });
 
-  // Unplanned work a phone started offline, and its timer still running.
-  const pushed = await api("electrician", "POST", "/api/sync/push", {
-    changes: [
-      {
-        change_id: randomUUID(),
-        record_id: randomUUID(),
-        site_id: site.id,
-        table: "work_order",
-        op: "create",
-        base: {},
-        made_at: ago(5),
-        made_offline: true,
-        fields: {
-          asset_id: pump,
-          location_id: plantRoom,
-          title: "Pump tripped on overload",
-          work_type: "breakdown",
-          urgency: "emergency",
+  // Unplanned work two phones started offline, and their timers still running.
+  for (const [who, work_type, title] of [
+    ["electrician", "breakdown", "Pump tripped on overload"],
+    ["fitter", "safety", "Glycol on the walkway"],
+  ] as const) {
+    const pushed = await api(who, "POST", "/api/sync/push", {
+      changes: [
+        {
+          change_id: randomUUID(),
+          record_id: randomUUID(),
+          site_id: site.id,
+          table: "work_order",
+          op: "create",
+          base: {},
+          made_at: ago(5),
+          made_offline: true,
+          fields: {
+            asset_id: pump,
+            location_id: plantRoom,
+            title,
+            work_type,
+            urgency: "emergency",
+          },
+          on_the_spot: {
+            person_id: people[who].id,
+            machine_stopped: false,
+            timer_snapshot: [],
+          },
         },
-        on_the_spot: {
-          person_id: people.electrician.id,
-          machine_stopped: false,
-          timer_snapshot: [],
-        },
-      },
-    ],
-  });
-  const receipts = pushed.get("receipts");
-  assert.equal(
-    receipts.get(0).get("outcome").text(),
-    "applied",
-    JSON.stringify(receipts.value),
-  );
+      ],
+    });
+    const receipts = pushed.get("receipts");
+    assert.equal(
+      receipts.get(0).get("outcome").text(),
+      "applied",
+      JSON.stringify(receipts.value),
+    );
+  }
 
   await walkRoute();
   await exportTimeSheets();
@@ -691,6 +723,12 @@ async function assertStates(h: SyncHarness, site: string) {
       "priority_changed",
       "reopened",
       "resumed",
+    ],
+    "work_order_hold.from_status": [
+      "approved",
+      "in_progress",
+      "planned",
+      "scheduled",
     ],
     "work_order_hold.end_kind": ["cancelled", "resumed", "undone", null],
     "work_order_time.kind": ["manual", "start", "stop"],
