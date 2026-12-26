@@ -610,6 +610,7 @@ export const web = {
     "Use AI for purchase suggestions",
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
+  "web.ai-copy.aiCopy.useFeature.import_matching": "Use AI for import matching",
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
   "web.ai-copy.aiCopy.useFeature.similar_fixes":
     "Use AI to sum up similar past fixes",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type AiSettingsView, aiFeatures } from "../src/ai.ts";
+import { type AiSettingsView, aiFeatureOn, aiFeatures } from "../src/ai.ts";
 import {
   aiFeatureRows,
   aiOverviewCopy,
@@ -198,6 +198,31 @@ describe("AI settings overview (#164)", () => {
       onAgain.find((r) => r.feature === "triage_suggestions")?.on,
       true,
     );
+  });
+});
+
+describe("import matching in the overview (#1486)", () => {
+  it("reads as off, with an open switch, until an Admin turns it on", () => {
+    const features = Object.fromEntries(
+      aiFeatures.map((f) => [f, aiFeatureOn(f, undefined)]),
+    ) as AiSettingsView["features"];
+    const matching = (over: Partial<AiSettingsView>) =>
+      aiFeatureRows(view(over)).find((r) => r.feature === "import_matching");
+    assert.deepEqual(matching({ features }), {
+      feature: "import_matching",
+      label: "Import matching",
+      on: false,
+      editable: true,
+      detail: aiOverviewCopy.sendsNothingOff,
+    });
+    assert.deepEqual(
+      aiFeatureRows(view({ features }))
+        .filter(({ on }) => !on)
+        .map(({ feature }) => feature),
+      ["import_matching"],
+    );
+    const chosen = { ...features, import_matching: true };
+    assert.equal(matching({ features: chosen })?.on, true);
   });
 });
 

@@ -17,6 +17,7 @@ export const aiFeatures = [
   "week_drafts",
   "purchase_suggestions",
   "nameplate_reading",
+  "import_matching",
   "report_drafts",
   "similar_fixes",
 ] as const;
@@ -212,6 +213,14 @@ export const AI_FEATURES: Record<
       },
     ],
   },
+  import_matching: {
+    label: t("session.ai.importMatching.label"),
+    sends: [
+      { field: "columns", label: t("session.ai.importMatching.columns") },
+      { field: "kinds", label: t("session.ai.importMatching.kinds") },
+      { field: "fields", label: t("session.ai.importMatching.fields") },
+    ],
+  },
   report_drafts: {
     label: t("session.ai.reportDrafts.label"),
     sends: [
@@ -242,6 +251,17 @@ export const AI_FEATURES: Record<
     ],
   },
 }));
+
+/** Features that send nothing at a site until its Admin turns them on. */
+const OPT_IN: ReadonlySet<AiFeature> = new Set(["import_matching"]);
+
+/**
+ * What a site's stored switch for `feature` means. An opt-in feature is on
+ * only when it is exactly `true`. Any other is on unless it is `false`.
+ */
+export function aiFeatureOn(feature: AiFeature, stored: unknown): boolean {
+  return OPT_IN.has(feature) ? stored === true : stored !== false;
+}
 
 export function isAiFeature(value: unknown): value is AiFeature {
   return (aiFeatures as readonly unknown[]).includes(value);
