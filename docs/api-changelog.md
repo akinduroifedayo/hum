@@ -4,4 +4,4 @@ What changed in Hum's API, newest first. Every Hum shows this list at `/api/docs
 
 ## Version 1
 
-The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests and meter readings, audit trail exports, QR labels, and the MCP server.
+The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, audit trail exports, QR labels, and the MCP server.

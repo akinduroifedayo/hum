@@ -1413,6 +1413,14 @@ export type ProposeResult =
   | TargetError
   | RequesterReasonError;
 
+/** What a program withdrawing its own comment gets: never a proposal. */
+export type WithdrawResult =
+  | { written: AgentWritten }
+  | { error: "not_found" }
+  | { error: "role_refused" }
+  | { error: "comment_not_author" | "comment_withdrawn" }
+  | { error: "agent_read_only"; reason: string };
+
 export type UndoHold = { left_ms: number; held: boolean };
 
 export interface AgentProposalsService {
@@ -1426,7 +1434,7 @@ export interface AgentProposalsService {
     caller: AgentCaller,
     workOrderId: string,
     commentId: string,
-  ): Promise<ProposeResult>;
+  ): Promise<WithdrawResult>;
   mine(
     agentId: string,
     before: string | null,
@@ -3480,7 +3488,7 @@ export function createAgentProposalsService({
     caller: AgentCaller,
     workOrderId: string,
     commentId: string,
-  ): Promise<ProposeResult> {
+  ): Promise<WithdrawResult> {
     const result = await writeOnce(caller, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
       // The proposals before the comment, as a confirm's save locks them.
@@ -3525,7 +3533,7 @@ export function createAgentProposalsService({
         },
       };
     });
-    return result as ProposeResult;
+    return result as WithdrawResult;
   }
 
   /**

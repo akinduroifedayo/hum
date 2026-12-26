@@ -327,4 +327,60 @@ describe("the API reference (#1468)", () => {
       ),
     );
   });
+
+  it("documents a key's comments: a proposal or written, its own grant, and every refusal (#1473)", async () => {
+    const { paths } = await buildReference();
+    const comments = "/api/work-orders/{id}/comments";
+    const post = paths[comments].post;
+    const edit = paths[`${comments}/{commentId}`].patch;
+    const withdraw = paths[`${comments}/{commentId}/withdraw`].post;
+    const refs = (/** @type {any} */ call, /** @type {number} */ status) =>
+      [
+        ...JSON.stringify(call.responses[status]?.content ?? "").matchAll(
+          /"(written|proposal)":\{"\$ref":"#\/components\/schemas\/(\w+)"/g,
+        ),
+      ].map(([, name, type]) => `${name}: ${type}`);
+    const codes = (/** @type {any} */ call) =>
+      Object.values(call.responses)
+        .flatMap((r) => r["x-hum-errors"] ?? [])
+        .map((e) => e.code)
+        .filter((c) => /comment|mention|grant|read_only/.test(c))
+        .sort();
+    for (const call of [post, edit]) {
+      assert.deepEqual(refs(call, 202), ["proposal: AgentOwnProposal"]);
+      assert.ok(refs(call, 200).includes("written: AgentWritten"));
+      assert.deepEqual(call["x-hum-access"].grants, ["commentOnWorkOrders"]);
+      assert.match(
+        call["x-hum-access"].write,
+        /needs the “Comment on work orders” grant/,
+      );
+      // A person's own answer never shows in a key's reference.
+      assert.ok(!JSON.stringify(call.responses).includes("AgentProposalView"));
+    }
+    const posts = [
+      "agent_read_only",
+      "comment_input_invalid",
+      "grant_ended",
+      "mention_refused",
+    ];
+    assert.deepEqual(codes(post), posts);
+    assert.deepEqual(
+      codes(edit),
+      [
+        ...posts,
+        "comment_edit_window",
+        "comment_not_author",
+        "comment_withdrawn",
+      ].sort(),
+    );
+    assert.deepEqual(refs(withdraw, 200), ["written: AgentWritten"]);
+    assert.equal(withdraw.responses[202], undefined);
+    assert.deepEqual(codes(withdraw), [
+      "agent_read_only",
+      "comment_not_author",
+      "comment_withdrawn",
+    ]);
+    const reading = paths["/api/sites/{siteId}/meters/{id}/readings"].post;
+    assert.deepEqual(reading["x-hum-access"].grants, ["recordMeterReading"]);
+  });
 });

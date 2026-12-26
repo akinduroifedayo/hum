@@ -397,7 +397,12 @@ describe("what a running Hum answers a key, against the docs", () => {
         Object.keys(
           reference.components.schemas[`${table}_row`]?.properties ?? {},
         ).sort(),
-        found.rows.map((r) => r.name).sort(),
+        [
+          ...found.rows.map((r) => r.name),
+          // What Hum adds to a program's own comment (#1473).
+          ...(table === "comment" ? ["program"] : []),
+          ...(table === "comment_version" ? ["confirmed"] : []),
+        ].sort(),
       );
     }
   });
