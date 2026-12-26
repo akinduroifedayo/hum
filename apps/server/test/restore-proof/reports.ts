@@ -40,7 +40,6 @@ const DAY = 86_400_000;
 /** A worker that never takes the job, so its record stays unfinished. */
 const neverRuns = () => {};
 
-/** What a service answered, once it didn't refuse. */
 function ok<T extends object>(answer: T): Exclude<T, { error: unknown }> {
   assert.ok(!("error" in answer), JSON.stringify(answer));
   return answer as Exclude<T, { error: unknown }>;

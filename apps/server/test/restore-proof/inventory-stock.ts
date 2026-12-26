@@ -7,7 +7,6 @@ import { done, type InventoryPlant } from "./inventory-plant.ts";
 
 const MINUTE = 60_000;
 
-/** Opening stock, issues and returns, kits, counts, transfers and serial spares. */
 export async function seedStock(plant: InventoryPlant) {
   await openStock(plant);
   await seedKits(plant);

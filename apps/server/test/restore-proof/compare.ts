@@ -104,18 +104,18 @@ const SETTLED: Record<string, Record<string, string>> = {
     revoked_at: "x.at",
     revoked_by: "x.admin::text",
   }),
+  // A site on its own key or agent goes off; any other keeps its mode, even
+  // where a key it doesn't use shares the row.
   site_ai_setting: {
     ...nulls("secret", "secret_last4"),
-    ...when("r.slot_mode IN ('own_key', 'own_agent')", {
+    ...when("r.mode IN ('own_key', 'own_agent')", {
       mode: "'off'",
-      ...nulls(
-        "slot_mode",
-        "profile_id",
-        "profile_label",
-        "resume_mode",
-        "secret_replaced_at",
-      ),
+      resume_mode: "r.mode",
     }),
+    ...when(
+      "r.slot_mode IN ('own_key', 'own_agent')",
+      nulls("slot_mode", "profile_id", "profile_label", "secret_replaced_at"),
+    ),
   },
   site_mail_setting: {
     ...nulls(
@@ -268,7 +268,6 @@ interface Restore {
   syncSeq: string;
   auditId: string;
   packageAt: string;
-  /** What its audit entry says. */
   said: string;
 }
 
@@ -463,10 +462,12 @@ async function ownProblems(
      WHERE NOT ($1::timestamptz <= restored_at AND restored_at <= undo_cutoff)`,
     [restore.at],
   );
+  // Undo needs a batch made after the restore by both its clock and its number:
+  // the original's clock may have run ahead.
   await check(
     "Undo is still offered",
     `SELECT 'import_batch id=' || b.id AS id FROM import_batch b, restore_completion c
-     WHERE b.created_at >= c.undo_cutoff`,
+     WHERE b.created_at > c.undo_cutoff AND b.sync_seq > c.restored_sync_seq`,
   );
   await check(
     "login: the Admin who restored it cannot sign in",
@@ -490,22 +491,49 @@ async function ownProblems(
     problems.push("sync_epoch: the original identity came along");
   if (JSON.stringify(was.migrations) !== JSON.stringify(now.migrations))
     problems.push("schema_migration: the two installs differ");
+  // Including the search_path a CHECK's function needs in a backup (0195).
+  const functions = `SELECT p.oid::regprocedure::text AS name,
+      CASE WHEN p.prokind <> 'a' THEN pg_get_functiondef(p.oid) END AS definition
+    FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace ORDER BY 1`;
+  const definitions = async (db: pg.PoolClient) =>
+    new Map(
+      (
+        await db.query<{ name: string; definition: string | null }>(functions)
+      ).rows.map((f) => [f.name, f.definition]),
+    );
+  const [made, remade] = [
+    await definitions(source),
+    await definitions(restored),
+  ];
+  for (const name of new Set([...made.keys(), ...remade.keys()]))
+    if (!made.has(name) || made.get(name) !== remade.get(name))
+      problems.push(`${name}: the two installs differ`);
 
-  for (const [kind, part, owner] of [
-    ["media", "media_part", "media_id"],
-    ["document_version", "document_part", "version_id"],
-  ] as const) {
-    const purged = kind === "media" ? "f.purged_at IS NOT NULL" : "false";
+  // A copied document version has its source's bytes: no parts of its own, and
+  // a verified source that is no copy itself.
+  for (const [kind, part, owner, held, purged, broken] of [
+    ["media", "media_part", "media_id", "f.id", "f.purged_at IS NOT NULL", ""],
+    [
+      "document_version",
+      "document_part",
+      "version_id",
+      "coalesce(f.copied_from_id, f.id)",
+      "false",
+      `WHEN f.copied_from_id IS NOT NULL AND (f.verified_at IS NULL
+           OR EXISTS (SELECT FROM document_part own WHERE own.version_id = f.id)
+           OR NOT EXISTS (SELECT FROM document_version s WHERE s.id = f.copied_from_id
+             AND s.verified_at IS NOT NULL AND s.copied_from_id IS NULL)) THEN true`,
+    ],
+  ] as const)
     await check(
       "its file does not match its checksum",
-      `SELECT '${kind} id=' || f.id AS id FROM ${kind} f LEFT JOIN ${part} p ON p.${owner} = f.id
-       GROUP BY f.id HAVING CASE WHEN ${purged} THEN count(p.data) > 0
+      `SELECT '${kind} id=' || f.id AS id FROM ${kind} f LEFT JOIN ${part} p ON p.${owner} = ${held}
+       GROUP BY f.id HAVING CASE ${broken} WHEN ${purged} THEN count(p.data) > 0
          WHEN f.verified_at IS NULL THEN count(p.id) <> count(p.data)
          ELSE count(p.data) <> f.part_count OR sum(octet_length(p.data)) <> f.byte_size
            OR encode(sha256(string_agg(sha256(p.data), ''::bytea ORDER BY p.part_index)), 'hex')
              <> f.digest END`,
     );
-  }
 
   const { rows: sequences } = await restored.query<{ name: string }>(
     `SELECT relname AS name FROM pg_class
@@ -631,8 +659,7 @@ async function differences(
         actor_name: restore.adminName,
         actor_role: "Admin",
         actor_company_role: "true",
-        // The replayed migrations leave `hum` set as the source of what an Admin did.
-        source: after.get(`id=${id}`)?.source === "person" ? "person" : "hum",
+        source: "person",
       });
     }
     for (const [key, was] of before) {

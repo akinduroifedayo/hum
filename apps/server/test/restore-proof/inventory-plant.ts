@@ -3,7 +3,6 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
 import { type SyncHarness, services } from "../sync-harness.ts";
 
-/** A service's answer once it is known not to be a refusal. */
 export function done<T>(result: T): Exclude<T, { error: unknown }> {
   assert.ok(
     !(typeof result === "object" && result !== null && "error" in result),

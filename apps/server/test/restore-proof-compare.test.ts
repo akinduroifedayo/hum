@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { migrationFiles, updateRecord, withActor } from "@hum/db";
-import pg from "pg";
+import type pg from "pg";
 import { EXPORT_RECORDS } from "../src/full-export-records.ts";
 import { createFullExports } from "../src/full-exports.ts";
 import { hashPassword } from "../src/passwords.ts";
@@ -14,6 +14,12 @@ import { checkRestore } from "../src/restore-reader.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { fixture, limits } from "./restore-fixture.ts";
 import { assertPlantCoverage, comparePlant } from "./restore-proof/compare.ts";
+import {
+  disconnect,
+  fill,
+  problemsAfter,
+  problemsOf,
+} from "./restore-proof/faults.ts";
 import { seedQuiet } from "./restore-quiet.ts";
 
 // The comparison behind the self-host proof (#1507), on a real export and
@@ -105,11 +111,6 @@ async function seedExact(pool: pg.Pool, admin: string, site: string) {
   }
 }
 
-/** Drops a pool's idle connection: PostgreSQL copies only a database nobody is in. */
-async function disconnect(pool: pg.Pool) {
-  (await pool.connect()).release(true);
-}
-
 describe("comparing a restored plant", () => {
   let dir = "";
   let source: pg.Pool;
@@ -117,7 +118,6 @@ describe("comparing a restored plant", () => {
   let admin = "";
   let release = () => {};
   let held: Promise<unknown> = Promise.resolve();
-  let copies = 0;
 
   /** Makes, checks and restores a package the way the app does. */
   async function roundTrip(pool: pg.Pool) {
@@ -185,43 +185,10 @@ describe("comparing a restored plant", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  /** What the comparison says of a copy of the restored install after `sql`. */
-  async function problemsAfter(sql: string) {
-    const url = new URL(target.admin.options.connectionString ?? "");
-    const name = `copy_${++copies}`;
-    url.pathname = "/postgres";
-    const maker = new pg.Client({ connectionString: url.href });
-    await maker.connect();
-    await maker.query(`CREATE DATABASE ${name} TEMPLATE target`);
-    await maker.end();
-    url.pathname = `/${name}`;
-    const editor = new pg.Client({ connectionString: url.href });
-    await editor.connect();
-    let named: Record<string, string> = {};
-    try {
-      await editor.query("SET session_replication_role = replica");
-      const { rows = [] } = [await editor.query(sql)].flat().at(-1) ?? {};
-      assert.equal(rows.length, 1, "the fault changes one record");
-      named = rows[0] ?? {};
-    } finally {
-      await editor.end();
-    }
-    const copy = new pg.Pool({ connectionString: url.href });
-    try {
-      return { ...named, problems: await problemsOf(source, copy) };
-    } finally {
-      await copy.end();
-    }
-  }
-  async function problemsOf(from: pg.Pool, to: pg.Pool) {
-    try {
-      await comparePlant(from, to);
-    } catch (error) {
-      assert.ok(error instanceof assert.AssertionError);
-      assert.ok(!error.message.includes(PRIVATE));
-      return error.message.split("\n").slice(1);
-    }
-    return [];
+  /** The comparison's lines, none of which may show a value. */
+  function shown(problems: string[]) {
+    assert.ok(!problems.join("\n").includes(PRIVATE));
+    return problems;
   }
 
   it("matches a real restore", async () => {
@@ -334,6 +301,16 @@ describe("comparing a restored plant", () => {
       ["equipment_flag_photo id=$id: data"],
     ],
     [
+      "a document's bytes",
+      `UPDATE document_part SET data = set_byte(data, 5, get_byte(data, 5) # 1),
+         sha256 = encode(sha256(set_byte(data, 5, get_byte(data, 5) # 1)), 'hex')
+       WHERE part_index = 1 RETURNING id, version_id AS owner`,
+      [
+        "document_version id=$owner: its file does not match its checksum",
+        "document_part id=$id: data, sha256",
+      ],
+    ],
+    [
       "a document part that didn't arrive",
       "DELETE FROM document_part WHERE part_index = 1 RETURNING id, version_id AS owner",
       [
@@ -366,6 +343,11 @@ describe("comparing a restored plant", () => {
       "an audit entry for the wrong person",
       `UPDATE audit_entry SET actor_name = 'Other' WHERE action = 'restore' RETURNING id`,
       ["audit_entry id=$id: actor_name"],
+    ],
+    [
+      "a restore that Hum, not its Admin, is said to have made",
+      "UPDATE audit_entry SET source = 'hum' WHERE action = 'restore' RETURNING id",
+      ["audit_entry id=$id: source"],
     ],
     [
       "a left-out session's words in the audit trail",
@@ -413,6 +395,17 @@ describe("comparing a restored plant", () => {
       ["auth_session: a restored install starts with none"],
     ],
     [
+      "a reader of events that came along",
+      "INSERT INTO hum_event_reader (name) VALUES ('sample') RETURNING name",
+      ["hum_event_reader: a restored install starts with none"],
+    ],
+    [
+      "an event waiting for a reader",
+      `INSERT INTO hum_event_read (event_id, reader)
+       SELECT id, 'sample' FROM hum_event LIMIT 1 RETURNING event_id`,
+      ["hum_event_read: a restored install starts with none"],
+    ],
+    [
       "a locked-out Admin",
       `UPDATE login SET failures_cleared_at = NULL, failures_cleared_reason = NULL
        WHERE failures_cleared_reason = 'new_password' RETURNING id`,
@@ -420,11 +413,13 @@ describe("comparing a restored plant", () => {
     ],
     [
       "import Undo still offered",
-      `UPDATE restore_completion SET undo_cutoff = (SELECT created_at FROM import_batch)
-       RETURNING (SELECT id FROM import_batch)`,
+      `UPDATE restore_completion SET undo_cutoff = b.created_at - interval '1 second',
+         restored_sync_seq = b.sync_seq - 1
+       FROM import_batch b RETURNING b.id`,
       [
         "restore_completion: its times are out of order",
         "import_batch id=$id: Undo is still offered",
+        "restore_completion: not the package's last numbers",
       ],
     ],
     [
@@ -441,6 +436,11 @@ describe("comparing a restored plant", () => {
       ],
     ],
     [
+      "a CHECK's function that lost its search_path",
+      "ALTER FUNCTION hum_time_categories_ok(jsonb) RESET search_path; SELECT 1",
+      ["hum_time_categories_ok(jsonb): the two installs differ"],
+    ],
+    [
       "a column one install lacks",
       "ALTER TABLE part DROP COLUMN description CASCADE; SELECT 1",
       [
@@ -450,15 +450,71 @@ describe("comparing a restored plant", () => {
   ];
   for (const [name, sql, expected] of faults)
     it(`finds ${name}`, async () => {
-      const { problems, ...named } = await problemsAfter(sql);
-      const ids: Record<string, string> = named;
-      assert.deepEqual(
-        problems,
-        expected.map((line) =>
-          line.replace(/\$(\w+)/g, (_, key) => String(ids[key])),
-        ),
-      );
+      const { ids, problems } = await problemsAfter(target, source, sql);
+      assert.deepEqual(shown(problems), fill(expected, ids));
     });
+
+  // The original gains the same records as each copy, so only the fault differs.
+  it("reads a copied document's bytes from its source", async () => {
+    const whole = randomUUID();
+    const other = randomUUID();
+    const copied = randomUUID();
+    const own = randomUUID();
+    const version = (id: string, number: number, from: string) => `
+      INSERT INTO document_version (id, organisation_id, site_id, document_id, number,
+        file_name, mime_type, byte_size, part_size, part_count, digest, verified_at,
+        copied_from_id, sync_seq, sync_txid, created_at, updated_at)
+      SELECT '${id}', organisation_id, site_id, document_id, ${number}, 'copy.pdf', mime_type,
+        1, part_size, 1, encode(sha256(sha256('${number === 3 ? "b" : "a"}')), 'hex'), '2026-01-02',
+        ${from}, 1, '1', '2026-01-02', '2026-01-02'
+      FROM document_version WHERE number = 1;`;
+    const bytes = (id: string, to: string, data: string) => `
+      INSERT INTO document_part (id, organisation_id, site_id, version_id, part_index,
+        byte_size, sha256, data, sync_seq, sync_txid, created_at, updated_at)
+      SELECT '${id}', organisation_id, site_id, '${to}', 0, 1,
+        encode(sha256('${data}'), 'hex'), '${data}', 1, '1', '2026-01-02', '2026-01-02'
+      FROM document_version WHERE number = 1;`;
+    const both =
+      version(whole, 2, "NULL") +
+      bytes(randomUUID(), whole, "a") +
+      version(other, 3, "NULL") +
+      bytes(randomUUID(), other, "b") +
+      version(copied, 4, `'${whole}'`);
+    await source.query(
+      `BEGIN; SET LOCAL session_replication_role = replica; ${both} COMMIT`,
+    );
+    const checksum = `document_version id=${copied}: its file does not match its checksum`;
+    const link = (to: string) =>
+      `UPDATE document_version SET copied_from_id = '${to}' WHERE id = '${copied}'`;
+    const relinked = `document_version id=${copied}: copied_from_id`;
+    for (const [fault, expected] of [
+      ["SELECT 1", []],
+      [link(other), [checksum, relinked]],
+      [link(randomUUID()), [checksum, relinked]],
+      [link(copied), [checksum, relinked]],
+      [
+        bytes(own, copied, "a"),
+        [checksum, `document_part id=${own}: not in the original`],
+      ],
+      [
+        `DELETE FROM document_part WHERE version_id = '${whole}'`,
+        [
+          checksum,
+          `document_version id=${whole}: its file does not match its checksum`,
+        ],
+      ],
+    ] as const) {
+      const { problems } = await problemsAfter(
+        target,
+        source,
+        `${both} ${fault}; SELECT 1`,
+      );
+      const lines = shown(problems).filter(
+        (line) => !line.startsWith("document_part ") || line.includes(own),
+      );
+      assert.deepEqual(lines.sort(), [...expected].sort(), fault);
+    }
+  });
 
   // Last, since it changes the plant the others compare with.
   it("names a record changed after the export", async () => {
@@ -472,7 +528,7 @@ describe("comparing a restored plant", () => {
       "SELECT id FROM audit_entry WHERE id > $1",
       [rows[0].id],
     );
-    const problems = await problemsOf(source, target.app);
+    const problems = shown(await problemsOf(source, target.app));
     const fields = problems.find((p) => p.startsWith(`asset id=${PUMP}: `));
     assert.match(fields ?? "", /\bname\b/);
     for (const { id } of added)
