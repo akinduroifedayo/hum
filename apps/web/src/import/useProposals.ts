@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { AiApi } from "../ai-api.ts";
 import type { ImportApi } from "../import-api.ts";
 import type { Draft } from "../import-model.ts";
+import { askedId, askedStore } from "../import-proposals-id.ts";
 import {
   type Asked,
   askOf,
@@ -41,6 +42,8 @@ interface Attempt {
   asked: Asked;
   turn: number;
   state: AskState;
+  /** Asks again on purpose, so not with the id this tab remembers. */
+  fresh?: boolean;
 }
 
 export interface Proposals {
@@ -138,8 +141,9 @@ export function useProposals({
 
   const asked = attempt?.asked ?? null;
   const turn = attempt?.turn ?? 0;
+  const fresh = attempt?.fresh;
   const settle = useEffectEvent((state: AskState) =>
-    setAttempt(asked && { asked, turn, state }),
+    setAttempt(asked && { asked, turn, state, fresh }),
   );
   const lose = useEffectEvent(onLost);
   useEffect(() => {
@@ -158,8 +162,18 @@ export function useProposals({
         return settle({ is: "down", fresh: false });
       if (!sameDisclosure(gate.disclosed, words))
         return settle({ is: words ? "changed" : "off" });
-      const { id, files } = asked;
-      const result = await api.propose(siteId, { id, files }, stop.signal);
+      const { files } = asked;
+      const { provider, sends } = gate.disclosed;
+      const store = askedStore();
+      let id = await askedId(store, siteId, provider + sends, asked, fresh);
+      if (stop.signal.aborted) return;
+      let result = await api.propose(siteId, { id, files }, stop.signal);
+      // Someone else asked with the id this tab remembers.
+      if (!result.ok && result.error.error === "id_taken" && id !== asked.id) {
+        id = await askedId(store, siteId, provider + sends, asked, true);
+        if (stop.signal.aborted) return;
+        result = await api.propose(siteId, { id, files }, stop.signal);
+      }
       if (stop.signal.aborted) return;
       const state = settled(result);
       if (state === "lost") {
@@ -167,7 +181,7 @@ export function useProposals({
         return settle({ is: "unprepared" });
       }
       if (result.ok && state.is === "answered")
-        setSet({ asked, read: result.value });
+        setSet({ asked: { ...asked, id }, read: result.value });
       settle(state);
     };
     // React's StrictMode mounts twice, and only the second may ask.
@@ -176,7 +190,7 @@ export function useProposals({
       clearTimeout(soon);
       stop.abort();
     };
-  }, [gate, asked, turn, waiting, online, siteId, api]);
+  }, [gate, asked, turn, fresh, waiting, online, siteId, api]);
 
   const state: AskState | null = misfit
     ? { is: "misfit" }
@@ -193,6 +207,7 @@ export function useProposals({
             asked: { ...wanted, id: crypto.randomUUID() },
             turn: 0,
             state: { is: "waiting" },
+            fresh: true,
           },
     );
   };

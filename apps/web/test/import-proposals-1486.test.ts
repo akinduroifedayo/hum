@@ -16,6 +16,7 @@ import {
   requestOf,
   sourceQuestions,
 } from "../src/import-model.ts";
+import { askedId } from "../src/import-proposals-id.ts";
 import * as model from "../src/import-proposals-model.ts";
 import {
   button,
@@ -517,6 +518,54 @@ describe("reading the answer", () => {
   });
 });
 
+describe("the id this tab asks with", () => {
+  const files = (cell: string) => [
+    {
+      file_name: "tern.csv",
+      file: Buffer.from(cell).toString("base64"),
+      sources: [{ sheet: null, header_row: 1 }],
+    },
+  ];
+  const tab = () => {
+    const kept = new Map<string, string>();
+    return {
+      kept,
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    };
+  };
+
+  it("is the same for the same files after a reload, and keeps nothing they hold", async () => {
+    const store = tab();
+    const ask = (id: string, cell: string, site = "s1", sends = "words") =>
+      askedId(store, site, sends, { id, files: files(cell) });
+    assert.equal(await ask("one", "zebraquartz"), "one");
+    assert.equal(await ask("two", "zebraquartz"), "one");
+    const kept = JSON.stringify([...store.kept]);
+    assert.doesNotMatch(kept, /tern|zebraquartz|words/);
+    assert.equal(await ask("three", "another file"), "three");
+    assert.equal(await ask("four", "another file", "s2"), "four");
+    assert.equal(await ask("five", "another file", "s2", "others"), "five");
+  });
+
+  it("is new when the person asks again on purpose, or nothing can be kept", async () => {
+    const store = tab();
+    const asked = { id: "one", files: files("a") };
+    await askedId(store, "s1", "words", asked);
+    const again = { ...asked, id: "two" };
+    assert.equal(await askedId(store, "s1", "words", again, true), "two");
+    assert.equal(await askedId(store, "s1", "words", asked), "two");
+    assert.equal(await askedId(undefined, "s1", "words", asked), "one");
+    const full = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("full");
+      },
+    };
+    assert.equal(await askedId(full, "s1", "words", asked), "one");
+  });
+});
+
 describe("the open import with the AI", () => {
   afterEach(unmountAll);
   const settle = () => new Promise((done) => setTimeout(done, 5));
@@ -731,6 +780,24 @@ describe("the open import with the AI", () => {
     await at.importNow();
     assert.equal(at.sent.length, 1);
     assert.equal(at.runs[0]?.proposals, at.sent[0]?.body.id);
+  });
+
+  it("tells the server only the field used, so a rejected column given the same field reads as accepted", async () => {
+    const run = async (rejectFirst: boolean) => {
+      const at = openWith();
+      await settle();
+      at.get("HoldsQuestion").onRead(["asset"]);
+      at.identify();
+      const { fields } = at.get("ColumnQuestion").ask;
+      if (rejectFirst) at.get("ColumnQuestion").onReject();
+      at.get("ColumnQuestion").onConfirm(fields);
+      at.answerAll((p) => p.onConfirm([]));
+      await at.importNow();
+      const { id: _, proposals, ...rest } = at.runs[0] ?? {};
+      assert.ok(proposals);
+      return rest;
+    };
+    assert.deepEqual(await run(true), await run(false));
   });
 
   it("takes back the last answer, and only until the next one", async () => {
