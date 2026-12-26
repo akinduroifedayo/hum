@@ -1278,7 +1278,7 @@ export function EntryScreen({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={onBack}
     >

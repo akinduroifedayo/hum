@@ -61,7 +61,7 @@ export function LocationForm({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={!ios}
       onRequestClose={cancel}
@@ -168,7 +168,7 @@ export function RenameDialog({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { colors, platform, scheme } = useShell();
   const background = useBackground();
   const ios = platform === "ios";
   const [nameAtOpen] = useState(location.name);
@@ -202,7 +202,7 @@ export function RenameDialog({
     <Modal
       visible
       transparent
-      animationType={reduceMotion ? "none" : "fade"}
+      animationType="fade"
       statusBarTranslucent
       onRequestClose={cancel}
     >

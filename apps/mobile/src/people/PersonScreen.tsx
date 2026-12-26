@@ -11,10 +11,9 @@ import {
   siteClock,
   siteToday,
 } from "@hum/session";
-import { iconSize, nativeSheet, shadows, spacing } from "@hum/tokens";
+import { iconSize, nativeSheet, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -33,6 +32,12 @@ import { Icon } from "../shell/icons";
 import { LocalList } from "../shell/LocalList";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
+import {
+  SheetCard,
+  type SheetMotion,
+  SheetScrim,
+  useSheetMotion,
+} from "../shell/sheet-motion";
 import {
   HumText,
   LargeTitle,
@@ -844,17 +849,24 @@ function EndAccessSheet({
   onEnd: () => void;
   onKeep: () => void;
 }) {
-  const { platform, reduceMotion } = useShell();
+  const { platform } = useShell();
+  const motion = useSheetMotion();
+  const keep = () => motion.leave(onKeep);
   return (
     <Modal
       transparent
-      animationType={reduceMotion ? "none" : "fade"}
+      {...motion.modal}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onKeep}
+      onRequestClose={keep}
     >
       <ShellProvider platform={platform}>
-        <EndAccessBody detail={detail} onEnd={onEnd} onKeep={onKeep} />
+        <EndAccessBody
+          detail={detail}
+          motion={motion}
+          onEnd={onEnd}
+          onKeep={keep}
+        />
       </ShellProvider>
     </Modal>
   );
@@ -862,30 +874,25 @@ function EndAccessSheet({
 
 function EndAccessBody({
   detail,
+  motion,
   onEnd,
   onKeep,
 }: {
   detail: PersonDetail;
+  motion: SheetMotion;
   onEnd: () => void;
   onKeep: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
   const lines = endingRoles(detail);
   return (
     <View style={styles.scrim}>
-      <Pressable
-        accessible={false}
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: shadows[scheme].scrim },
-        ]}
-        onPress={onKeep}
-      />
-      <View
-        accessibilityViewIsModal
+      <SheetScrim motion={motion} onPress={onKeep} />
+      <SheetCard
+        motion={motion}
         style={[
           styles.sheet,
           {
@@ -940,7 +947,7 @@ function EndAccessBody({
           label={endAccess.keep}
           onPress={onKeep}
         />
-      </View>
+      </SheetCard>
     </View>
   );
 }

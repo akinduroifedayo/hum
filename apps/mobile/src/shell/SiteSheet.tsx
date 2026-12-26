@@ -1,7 +1,7 @@
 import { currentSite, roleName, type Session, spokenText } from "@hum/session";
-import { iconSize, peopleStyle, radius, shadows, spacing } from "@hum/tokens";
+import { iconSize, peopleStyle, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Panel } from "../work-orders/blocks";
 import { comingLater, sheet } from "./copy.ts";
 import { useBottomInset, useTopInset } from "./frame";
@@ -15,6 +15,7 @@ import {
   sheetGroups,
   siteDetail,
 } from "./sheet.ts";
+import { SheetCard, SheetScrim, useSheetMotion } from "./sheet-motion";
 import { HumText, Press, RecordTag, useShell } from "./ui";
 import { Modal } from "./window";
 
@@ -426,6 +427,8 @@ export function SiteSheet({
     returnOffset.current = { x: 0, y: 0 };
     onClose();
   };
+  const motion = useSheetMotion();
+  const leave = () => motion.leave(close);
 
   const content = (
     <ScrollView
@@ -462,7 +465,7 @@ export function SiteSheet({
     return (
       <Modal
         visible={visible}
-        animationType={shell.reduceMotion ? "none" : "slide"}
+        animationType={shell.reduceMotion ? "fade" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={close}
       >
@@ -519,22 +522,15 @@ export function SiteSheet({
     <Modal
       visible={visible}
       transparent
-      animationType={shell.reduceMotion ? "none" : "fade"}
+      {...motion.modal}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={close}
+      onRequestClose={leave}
     >
       <View style={styles.fill}>
-        <Pressable
-          accessible={false}
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: shadows[scheme].scrim },
-          ]}
-          onPress={close}
-        />
-        <View
-          accessibilityViewIsModal
+        <SheetScrim motion={motion} onPress={leave} />
+        <SheetCard
+          motion={motion}
           style={[
             styles.androidSheet,
             {
@@ -559,14 +555,14 @@ export function SiteSheet({
             </HumText>
             <Press
               label={sheet.close}
-              onPress={close}
+              onPress={leave}
               style={styles.iconButton}
             >
               <Icon name="close" color={colors.textPrimary} />
             </Press>
           </View>
           {content}
-        </View>
+        </SheetCard>
       </View>
     </Modal>
   );

@@ -88,7 +88,6 @@ import {
   phoneSizes,
   phoneType,
   radius,
-  shadows,
   spacing,
   workOrderStatusIcon,
 } from "@hum/tokens";
@@ -185,6 +184,7 @@ import {
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { ChosenMark } from "../shell/SiteSheet";
+import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import {
   HumText,
   LargeTitle,
@@ -2472,7 +2472,7 @@ function WorkOrderPage({
 
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
       onRequestClose={back}
@@ -3302,12 +3302,14 @@ function MoveSheet({
   onPutOnHold?: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion, scheme } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height, width } = useWindowDimensions();
   // Close out opens in a window of its own, so this one goes first.
   const { modal, leave } = useWindowLeave(onClose);
+  const motion = useSheetMotion();
+  const close = () => motion.leave(onClose);
   const ios = platform === "ios";
   const fit = sheetLayout(platform, fontScale);
   const tallest = height - topInset - spacing.sm;
@@ -3324,184 +3326,181 @@ function MoveSheet({
   const reviewPermit =
     startNotice?.kind === "blocked" ? onReviewPermit : undefined;
   return (
-    <Modal
-      {...modal}
-      transparent
-      animationType={reduceMotion ? "fade" : "slide"}
-      onRequestClose={onClose}
-    >
-      <Press
-        label={words.cancel}
-        onPress={onClose}
-        style={[styles.scrim, { backgroundColor: shadows[scheme].scrim }]}
-      >
-        <View />
-      </Press>
-      <View
-        style={[
-          styles.sheet,
-          {
-            backgroundColor: ios ? colors.canvas : colors.surface,
-            paddingBottom: bottomInset + spacing.md,
-            maxHeight: tallest,
-          },
-          fit.detent === "large" && { height: tallest },
-        ]}
-      >
-        {ios ? null : (
-          <View
-            style={[styles.handle, { backgroundColor: colors.hairlineStrong }]}
-          />
-        )}
-        {fit.cancel === "top" ? (
-          <View style={styles.sheetBar}>
-            <BarButton label={words.cancel} onPress={onClose} />
-          </View>
-        ) : null}
-        <HumText
-          type={ios && fit.detent === "large" ? "title-page" : "body-large"}
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={styles.strong}
+    <Modal {...modal} transparent {...motion.modal} onRequestClose={close}>
+      <SheetScrim motion={motion} label={words.cancel} onPress={close} />
+      <View style={styles.sheetRoom} pointerEvents="box-none">
+        <SheetCard
+          motion={motion}
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: ios ? colors.canvas : colors.surface,
+              paddingBottom: bottomInset + spacing.md,
+              maxHeight: tallest,
+            },
+            fit.detent === "large" && { height: tallest },
+          ]}
         >
-          {reviewPermit
-            ? words.startHeldTitle(code)
-            : ios
-              ? words.moveHeader(code, order.status)
-              : words.moveTitle}
-        </HumText>
-        <ScrollView
-          style={styles.sheetRows}
-          contentContainerStyle={styles.stack}
-        >
-          {reviewPermit ? (
-            <PermitReview order={order} onReview={reviewPermit} />
-          ) : (
-            <>
-              {ios ? null : (
-                <HumText type="meta" tabular color={colors.textSecondary}>
-                  {words.moveMeta(
-                    code,
-                    order.status,
-                    siteClock(order.status_since, timeZone),
-                  )}
-                </HumText>
-              )}
-              <Group>
-                {rows.map((row) => {
-                  const notice = row.kind === "start" ? startNotice : null;
-                  const effect = notice?.text ?? row.effect;
-                  return (
+          {ios ? null : (
+            <View
+              style={[
+                styles.handle,
+                { backgroundColor: colors.hairlineStrong },
+              ]}
+            />
+          )}
+          {fit.cancel === "top" ? (
+            <View style={styles.sheetBar}>
+              <BarButton label={words.cancel} onPress={close} />
+            </View>
+          ) : null}
+          <HumText
+            type={ios && fit.detent === "large" ? "title-page" : "body-large"}
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={styles.strong}
+          >
+            {reviewPermit
+              ? words.startHeldTitle(code)
+              : ios
+                ? words.moveHeader(code, order.status)
+                : words.moveTitle}
+          </HumText>
+          <ScrollView
+            style={styles.sheetRows}
+            contentContainerStyle={styles.stack}
+          >
+            {reviewPermit ? (
+              <PermitReview order={order} onReview={reviewPermit} />
+            ) : (
+              <>
+                {ios ? null : (
+                  <HumText type="meta" tabular color={colors.textSecondary}>
+                    {words.moveMeta(
+                      code,
+                      order.status,
+                      siteClock(order.status_since, timeZone),
+                    )}
+                  </HumText>
+                )}
+                <Group>
+                  {rows.map((row) => {
+                    const notice = row.kind === "start" ? startNotice : null;
+                    const effect = notice?.text ?? row.effect;
+                    return (
+                      <Press
+                        key={row.kind}
+                        label={`${row.label}. ${effect}`}
+                        // A held start is reviewed in this same sheet.
+                        onPress={() =>
+                          notice?.kind === "blocked"
+                            ? onPick(row)
+                            : leave(() => onPick(row))
+                        }
+                        pressedStyle={{
+                          backgroundColor: colors.surfaceElevated,
+                        }}
+                        style={styles.row}
+                      >
+                        <Icon
+                          name={
+                            notice
+                              ? notice.kind === "blocked"
+                                ? "lock"
+                                : "warning"
+                              : workOrderStatusIcon[row.to]
+                          }
+                          size={20}
+                          color={
+                            notice
+                              ? colors.amberText
+                              : row.kind === "cancel"
+                                ? colors.redlineText
+                                : colors.textSecondary
+                          }
+                        />
+                        <View style={styles.fill}>
+                          <HumText
+                            type="body-large"
+                            maxScale={titleScale(row.label)}
+                            color={
+                              row.kind === "cancel"
+                                ? colors.redlineText
+                                : colors.textPrimary
+                            }
+                            style={styles.strong}
+                          >
+                            {row.label}
+                          </HumText>
+                          <HumText
+                            type="body"
+                            color={
+                              notice ? colors.amberText : colors.textSecondary
+                            }
+                          >
+                            {effect}
+                          </HumText>
+                        </View>
+                        {row.kind === "cancel" ? null : (
+                          <Icon
+                            name="chevron-right"
+                            size={16}
+                            color={colors.textMuted}
+                          />
+                        )}
+                      </Press>
+                    );
+                  })}
+                  {onPutOnHold ? (
                     <Press
-                      key={row.kind}
-                      label={`${row.label}. ${effect}`}
-                      // A held start is reviewed in this same sheet.
-                      onPress={() =>
-                        notice?.kind === "blocked"
-                          ? onPick(row)
-                          : leave(() => onPick(row))
-                      }
+                      label={t(
+                        "mobile.work-orders.WorkOrdersScreen.MoveSheet.label",
+                      )}
+                      onPress={() => leave(onPutOnHold)}
                       pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                       style={styles.row}
                     >
-                      <Icon
-                        name={
-                          notice
-                            ? notice.kind === "blocked"
-                              ? "lock"
-                              : "warning"
-                            : workOrderStatusIcon[row.to]
-                        }
-                        size={20}
-                        color={
-                          notice
-                            ? colors.amberText
-                            : row.kind === "cancel"
-                              ? colors.redlineText
-                              : colors.textSecondary
-                        }
-                      />
+                      <Icon name="hold" size={20} color={colors.amberText} />
                       <View style={styles.fill}>
                         <HumText
                           type="body-large"
-                          maxScale={titleScale(row.label)}
-                          color={
-                            row.kind === "cancel"
-                              ? colors.redlineText
-                              : colors.textPrimary
-                          }
+                          maxScale={titleScale(
+                            t("mobile.work-orders.WorkOrdersScreen.MoveSheet"),
+                          )}
+                          color={colors.textPrimary}
                           style={styles.strong}
                         >
-                          {row.label}
+                          {t("mobile.work-orders.WorkOrdersScreen.MoveSheet")}
                         </HumText>
-                        <HumText
-                          type="body"
-                          color={
-                            notice ? colors.amberText : colors.textSecondary
-                          }
-                        >
-                          {effect}
+                        <HumText type="body" color={colors.textSecondary}>
+                          {t("mobile.work-orders.WorkOrdersScreen.MoveSheet.2")}
                         </HumText>
                       </View>
-                      {row.kind === "cancel" ? null : (
-                        <Icon
-                          name="chevron-right"
-                          size={16}
-                          color={colors.textMuted}
-                        />
-                      )}
+                      <Icon
+                        name="chevron-right"
+                        size={16}
+                        color={colors.textMuted}
+                      />
                     </Press>
-                  );
-                })}
-                {onPutOnHold ? (
-                  <Press
-                    label={t(
-                      "mobile.work-orders.WorkOrdersScreen.MoveSheet.label",
-                    )}
-                    onPress={() => leave(onPutOnHold)}
-                    pressedStyle={{ backgroundColor: colors.surfaceElevated }}
-                    style={styles.row}
-                  >
-                    <Icon name="hold" size={20} color={colors.amberText} />
-                    <View style={styles.fill}>
-                      <HumText
-                        type="body-large"
-                        maxScale={titleScale(
-                          t("mobile.work-orders.WorkOrdersScreen.MoveSheet"),
-                        )}
-                        color={colors.textPrimary}
-                        style={styles.strong}
-                      >
-                        {t("mobile.work-orders.WorkOrdersScreen.MoveSheet")}
-                      </HumText>
-                      <HumText type="body" color={colors.textSecondary}>
-                        {t("mobile.work-orders.WorkOrdersScreen.MoveSheet.2")}
-                      </HumText>
-                    </View>
-                    <Icon
-                      name="chevron-right"
-                      size={16}
-                      color={colors.textMuted}
-                    />
-                  </Press>
+                  ) : null}
+                </Group>
+                {note ? (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {note}
+                  </HumText>
                 ) : null}
-              </Group>
-              {note ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {note}
-                </HumText>
-              ) : null}
-              {ios ? null : (
-                <HumText type="body" color={colors.textSecondary}>
-                  {words.sheetFooter}
-                </HumText>
-              )}
-            </>
-          )}
-        </ScrollView>
-        {fit.cancel === "bottom" ? (
-          <TextButton label={words.cancel} onPress={onClose} />
-        ) : null}
+                {ios ? null : (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.sheetFooter}
+                  </HumText>
+                )}
+              </>
+            )}
+          </ScrollView>
+          {fit.cancel === "bottom" ? (
+            <TextButton label={words.cancel} onPress={close} />
+          ) : null}
+        </SheetCard>
       </View>
     </Modal>
   );
@@ -3580,7 +3579,7 @@ function ReasonFrame({
   if (!ios) return <View style={StyleSheet.absoluteFill}>{dialog}</View>;
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="formSheet"
       onRequestClose={onCancel}
     >
@@ -4284,7 +4283,7 @@ function WorkOrderForm({
       : words.create;
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={close}
     >
@@ -5295,10 +5294,7 @@ const styles = StyleSheet.create({
   clipDetail: { overflow: "hidden" },
   footer: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   footerStacked: { flexDirection: "column", alignItems: "stretch" },
-  scrim: {
-    flex: 1,
-    marginBottom: -sheetRadius,
-  },
+  sheetRoom: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     gap: spacing.md,
     paddingHorizontal: screenMargin,

@@ -457,7 +457,7 @@ export function AddPersonSheet({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={close}
     >

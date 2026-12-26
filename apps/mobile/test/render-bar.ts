@@ -290,6 +290,23 @@ const Children = {
     Array.isArray(c) ? c.flatMap(Children.toArray) : c ? [c] : [],
 };
 
+/**
+ * A sheet is up as soon as it is drawn, and gone as soon as it is closed:
+ * `sheet-motion.test.ts` has the slide itself.
+ */
+const stillSheet = {
+  useSheetMotion: () => ({
+    modal: { animationType: "fade" },
+    leave: (then: () => void) => then(),
+  }),
+  SheetScrim: ({ label, onPress }: { label?: string; onPress?: unknown }) =>
+    label
+      ? h("Press", { label, onPress })
+      : h("Pressable", { accessible: false, onPress }),
+  SheetCard: ({ motion: _, below: __, ...card }: Record<string, unknown>) =>
+    h("View", { accessibilityViewIsModal: true, ...card }),
+};
+
 function compiler(
   world: World,
   hooks: Tree,
@@ -381,6 +398,7 @@ function compiler(
     }),
     useDisclosure: (open: boolean) => (open ? 1 : 0),
     useShellStatus: () => ({ sync: world.sync }),
+    ...stillSheet,
     AppState: { currentState: "active" },
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),

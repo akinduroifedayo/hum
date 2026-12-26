@@ -33,7 +33,7 @@ export function Picker(props: PickerProps) {
   return (
     <Modal
       visible={props.visible}
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={props.onClose}
     >

@@ -1563,7 +1563,7 @@ function Layer({
   if (platform === "ios" || over === "proposal")
     return (
       <Modal
-        animationType={reduceMotion ? "none" : "slide"}
+        animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle="formSheet"
         onRequestClose={onClose}
       >

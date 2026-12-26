@@ -159,7 +159,7 @@ export function OnTheSpotSheet({
   );
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
       onRequestClose={close}
     >

@@ -40,6 +40,7 @@ import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
+import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Panel } from "../work-orders/blocks";
@@ -99,6 +100,7 @@ export function IntervalProposal({
   } | null>(null);
   const [reading, setReading] = useState<IntervalProposalView | null>(null);
   const scrollY = useRef(0);
+  const readingsMotion = useSheetMotion();
   const evidenceOrder = useRef<string | null>(null);
   const card = intervalCardView(view, data.online);
 
@@ -189,12 +191,14 @@ export function IntervalProposal({
                 )?.label ?? readings.title)
               : readings.title
           }
-          bottom
+          bottom={readingsMotion}
           scrollY={scrollY}
-          onClose={() => {
-            resetEvidence();
-            setReading(null);
-          }}
+          onClose={() =>
+            readingsMotion.leave(() => {
+              resetEvidence();
+              setReading(null);
+            })
+          }
         >
           <ReadingRows
             readings={readings}
@@ -399,7 +403,8 @@ function DecisionSheet({
   }, [online]);
 
   const leaveForm = useLeaveForm(changed, sent && pmCopy.reason);
-  const close = () => leaveForm(onClose);
+  const motion = useSheetMotion();
+  const close = () => leaveForm(() => motion.leave(onClose));
   const confirm = () => {
     if (sending.current || !online) return;
     let decision: IntervalMove = { kind: "approve" };
@@ -431,7 +436,7 @@ function DecisionSheet({
   return (
     <FormSheet
       title={intervalDecisionButtons()[move]}
-      bottom
+      bottom={motion}
       scrollY={scrollY}
       footer={
         <>
