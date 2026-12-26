@@ -395,6 +395,46 @@ test("a record every site shares goes to each site's webhooks, and never to anot
   assert.equal(rowCount, 0);
 });
 
+test("the first event may be one that names no site, and an off webhook only logs it", async () => {
+  const f = live();
+  const site = await f.site();
+  const hook = await f.hook(site, "Admin", ["agent_added"]);
+  const { version } = await hook.view();
+  const paused = await f.setup.changeState(
+    h.admin,
+    site,
+    hook.id,
+    { intent: randomUUID(), version },
+    "pause",
+  );
+  assert.ok("webhook" in paused);
+  // As a restore leaves it: no reader, and no marks of one.
+  await h.pool.query("DELETE FROM hum_event_read WHERE reader='webhooks'");
+  await h.pool.query("DELETE FROM hum_event_reader WHERE name='webhooks'");
+  const reads = async () =>
+    (
+      await h.pool.query(
+        `SELECT e.kind, r.read_at IS NOT NULL AS read FROM hum_event_read r
+         JOIN hum_event e ON e.id=r.event_id WHERE r.reader='webhooks'
+         ORDER BY e.kind`,
+      )
+    ).rows;
+  await f.setup.drain();
+  assert.deepEqual(await reads(), []);
+  await addAgent("Example first agent", [site]);
+  // Its first key comes after it, for a reader that is there by then.
+  const marks = (read: boolean) => [
+    { kind: "agent_added", read },
+    { kind: "agent_key_issued", read },
+  ];
+  assert.deepEqual(await reads(), marks(false));
+  await f.setup.drain();
+  assert.deepEqual(await reads(), marks(true));
+  assert.deepEqual(hook.got(), []);
+  const [row] = await hook.rows();
+  assert.deepEqual([row?.result, row?.skipped], ["skipped", "paused"]);
+});
+
 test("each try uses the role held now and builds the body again", async () => {
   const f = live();
   const site = await f.site();

@@ -291,6 +291,11 @@ describe("the entry", () => {
       /\(\(page === "webhooks" \|\| page === "webhook-log"\) &&\s*!mayWebhooks\) \|\|/,
     );
     assert.match(shell, /<WebhooksPage\s+key=\{site\.id\}/);
+    // The log is opened from the page alone, and hears of a lost role.
+    assert.match(
+      shell,
+      /settings === "webhook-log" \? \(\s*<WebhookDeliveryLogPage\s+siteId=\{site\.id\}[^>]*onRefused=\{sites\.onSitesChanged\}/,
+    );
   });
 });
 
