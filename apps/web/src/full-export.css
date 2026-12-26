@@ -40,6 +40,9 @@
   font: 14px / 20px var(--font-sans);
   overflow-wrap: anywhere;
 }
+.fx-panel a.hum-btn {
+  text-decoration: none;
+}
 .fx-progress {
   display: grid;
   gap: var(--space-sm);
