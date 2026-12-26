@@ -100,7 +100,8 @@ describe("carrying out a restore as the owner", {
             sql,
           )?.[0];
         if (!step && !isLoad(sql)) return run();
-        if (isLoad(sql) && !steps.length) return run();
+        // The runner's own COMMIT, before it takes an order.
+        if (!steps.length && !step?.startsWith("ALTER")) return run();
         // As the app, which gives up after 2 seconds instead of waiting.
         const [own, all, stranger] = await Promise.all([
           i.progress(token),
@@ -336,7 +337,7 @@ describe("carrying out a restore as the owner", {
     let lost = false;
     around = async (sql, run, { pid }) => {
       const result = await run();
-      if (sql !== "COMMIT") return result;
+      if (sql !== "COMMIT" || lost) return result;
       lost = true;
       await i.h.admin.query("SELECT pg_terminate_backend($1)", [pid]);
       throw new Error("Connection terminated unexpectedly");
@@ -398,6 +399,69 @@ describe("carrying out a restore as the owner", {
     await ordered(i, token);
     await runner.done;
     assert.deepEqual(await i.progress(token), { state: "complete" });
+  });
+
+  it("never starts an order whose runner went away, and takes none until the old ones are over", async (t) => {
+    const i = await install(t);
+    const mine = i.browser();
+    const other = i.browser();
+    await mine.upload(zip);
+    const token = mine.jar.get("hum_restore") ?? "";
+    const confirm = () =>
+      mine.post("confirm", { person_id: personId, password: PASSWORD });
+    const both = async () => [
+      (await mine.get("progress")).body,
+      (await other.get("progress")).body,
+    ];
+    const stopped = [
+      { state: "stopped", reason: "interrupted", can_retry: true },
+      idle,
+    ];
+    const gone = await i.idleRunner();
+    assert.equal((await confirm()).status, 200);
+    assert.deepEqual(await both(), [
+      {
+        state: "restoring",
+        completed: 0,
+        total: 0,
+        details: { organisation: "", groups: [] },
+      },
+      { state: "restoring", completed: 0, total: 0 },
+    ]);
+    await gone.leave();
+    assert.deepEqual(await both(), stopped);
+    assert.equal((await confirm()).status, 503);
+
+    // The next runner has the place, and the old order isn't over yet.
+    const seen: unknown[] = [];
+    let settling = false;
+    const runner = i.runner({
+      async around(sql, run) {
+        if (/state = 'stopped'/.test(sql) && !settling) {
+          settling = true;
+          seen.push(await both(), (await confirm()).status);
+          const result = await run();
+          seen.push(await both(), (await confirm()).status);
+          return result;
+        }
+        return run();
+      },
+    });
+    await until(i.runnerAlive, "the next runner is there");
+    for (let looks = 0; looks < 10; looks++) {
+      assert.deepEqual(await both(), stopped);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(seen, [stopped, 503, stopped, 503]);
+    assert.ok(!runner.over());
+    await takenOut(i, token);
+
+    assert.equal((await confirm()).status, 200);
+    await runner.done;
+    assert.deepEqual(await both(), [
+      { state: "complete" },
+      { state: "complete" },
+    ]);
   });
 
   it("never writes progress once the restore holds the job, however slow or broken that is", async (t) => {

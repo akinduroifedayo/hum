@@ -1,13 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { MIGRATE_LOCK } from "@hum/db";
 import { FULL_EXPORT_GROUPS, type FullExportGroup } from "@hum/session";
 import pg from "pg";
+import { SETUP_LOCK } from "./auth.ts";
 import { EXPORT_RECORDS } from "./full-export-records.ts";
 import type { RestoreJobProgress } from "./restore-jobs.ts";
 import {
   loadRestore,
   RestoreCommitUnknown,
   type RestoreInput,
-  restoreCompleted,
 } from "./restore-load.ts";
 import type { HumBuild } from "./restore-manifest.ts";
 import {
@@ -22,8 +23,10 @@ import {
   UploadUnavailable,
 } from "./restore-upload.ts";
 
-/** `restore_staging.runner_alive()` in 0199 looks for this lock. */
-const RESTORE_JOB_LOCK = 6_400_199;
+/** Held by the one runner that may restore. Others wait for it. */
+const RUNNER_LOCK = 6_400_199;
+/** `restore_staging.runner_alive()` in 0199 looks for this one. */
+const TAKES_ORDERS = 6_400_200;
 /** One each for the restore, the parts of the file and the progress. */
 export const RUNNER_CONNECTIONS = 3;
 const PROGRESS_EVERY_MS = 500;
@@ -143,31 +146,43 @@ function meter(owner: pg.Pool, restoreId: string, check: Checked) {
   };
 }
 
-/** The client must be new: a restore whose COMMIT got no answer may still be ending. */
+/**
+ * Ends every order an earlier runner left, waiting or half done: its browser
+ * may have read that it stopped, so only a new order starts it again. The two
+ * locks wait for a restore whose COMMIT got no answer, and for an order that is
+ * being made. What is under way after them isn't in, and won't be.
+ */
 async function settle(client: pg.PoolClient) {
+  await client.query("BEGIN");
+  for (const key of [MIGRATE_LOCK, SETUP_LOCK])
+    await client.query("SELECT pg_advisory_xact_lock($1)", [key]);
   const { rows } = await client.query<Job>(
-    "SELECT restore_id, claim_id FROM restore_staging.job WHERE state = 'running'",
+    "SELECT restore_id, claim_id FROM restore_staging.job WHERE state IN ('queued', 'running')",
   );
-  for (const job of rows)
-    if (!(await restoreCompleted(client, job.restore_id)))
-      await stop(client, job, { reason: "interrupted" });
+  for (const job of rows) await end(client, job, { reason: "interrupted" });
+  await client.query("COMMIT");
 }
 
 /** Gives the file back and says why, together. On an error the client must go. */
-async function stop(
+async function stop(client: pg.PoolClient, job: Job, stopped: Stopped) {
+  await client.query("BEGIN");
+  await end(client, job, stopped);
+  await client.query("COMMIT");
+}
+
+async function end(
   client: pg.PoolClient,
   job: Pick<Job, "restore_id" | "claim_id">,
   { reason, neededBytes }: Stopped,
 ) {
-  await client.query("BEGIN");
   await releaseClaimedUpload(client, job.claim_id);
   await client.query(
     `UPDATE restore_staging.job
-     SET state = 'stopped', reason = $2, needed_bytes = $3, organisation = NULL, progress = NULL
-     WHERE restore_id = $1 AND state = 'running'`,
+     SET state = 'stopped', reason = $2, needed_bytes = $3,
+       password_hash = NULL, organisation = NULL, progress = NULL
+     WHERE restore_id = $1 AND state IN ('queued', 'running')`,
     [job.restore_id, reason, neededBytes ?? null],
   );
-  await client.query("COMMIT");
 }
 
 async function complete(client: pg.PoolClient, job: Job) {
@@ -285,7 +300,8 @@ export function createRestoreRunner({
   return {
     /**
      * Until first run is over, by a restore or without one, or the signal
-     * aborts. A restore under way then stops, and its file stays.
+     * aborts. A restore under way then stops, and its file stays. An order
+     * that nobody took stops when a runner starts again.
      */
     async run(signal?: AbortSignal): Promise<void> {
       const pause = () =>
@@ -298,19 +314,20 @@ export function createRestoreRunner({
           client.on("error", () => {});
           const { rows } = await client.query<{ alone: boolean }>(
             "SELECT pg_try_advisory_lock($1) AS alone",
-            [RESTORE_JOB_LOCK],
+            [RUNNER_LOCK],
           );
-          const alone = rows[0]?.alone;
-          if (alone) await settle(client);
-          while (!signal?.aborted) {
-            const job = alone && (await take(client));
-            if (job) {
-              const stopped = await restore(client, job, signal);
-              if (stopped) await stop(client, job, stopped);
-            } else {
-              if (!alone) break;
-              if (await setUp(client)) return;
-              await pause();
+          if (rows[0]?.alone) {
+            await settle(client);
+            await client.query("SELECT pg_advisory_lock($1)", [TAKES_ORDERS]);
+            while (!signal?.aborted) {
+              const job = await take(client);
+              if (job) {
+                const stopped = await restore(client, job, signal);
+                if (stopped) await stop(client, job, stopped);
+              } else {
+                if (await setUp(client)) return;
+                await pause();
+              }
             }
           }
         } catch (err) {

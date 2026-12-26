@@ -1,8 +1,8 @@
 -- The order to restore an uploaded export, and how far it is (#1487, Import,
 -- export and restore rules 8 and 31).
 --
--- The app's login gives the order and reads the progress through the three
--- hum_* functions below, each for the hash of the browser's token. The
+-- The app's login gives the order and reads the progress through the hum_*
+-- functions below, for the hash of the browser's token. The
 -- owner's own process carries it out (apps/server/src/restore-runner.ts). The
 -- order sits in restore_staging, which the app can't open and a full export,
 -- sync and the audit trail never read.
@@ -40,15 +40,17 @@ CREATE TABLE restore_staging.job (
 CREATE UNIQUE INDEX job_one_active ON restore_staging.job ((true))
   WHERE state IN ('queued', 'running');
 
--- Whether the owner's process is there. It holds this lock (RESTORE_JOB_LOCK)
+-- Whether the owner's process takes orders. It holds this lock (TAKES_ORDERS)
 -- on the connection that restores, so PostgreSQL gives it up only once that
--- connection's last transaction is over. A lock the app takes doesn't count.
+-- connection's last transaction is over. It takes the lock after it ended the
+-- orders that an earlier process left, so an order that is under way while
+-- this is true is its own. A lock the app takes doesn't count.
 CREATE FUNCTION restore_staging.runner_alive() RETURNS boolean
 LANGUAGE sql VOLATILE AS $$
   SELECT EXISTS (
     SELECT FROM pg_locks l JOIN pg_stat_activity a USING (pid)
     WHERE l.locktype = 'advisory' AND l.granted
-      AND l.classid = 0 AND l.objid = 6400199 AND l.objsubid = 1
+      AND l.classid = 0 AND l.objid = 6400200 AND l.objsubid = 1
       AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
       AND a.usename = current_user)
 $$;
@@ -59,7 +61,10 @@ END;
 $jobs$;
 
 -- Claims the file and records the order, or says why not. Null is yes, also
--- for the same browser and file again while that order is under way.
+-- for the same browser and file again while that order is under way. It looks
+-- for the owner's process under the lock that enter() takes and holds to the
+-- end. A new process ends old orders under that lock as well, so it finds
+-- every order that was made for the one before.
 CREATE FUNCTION hum_enqueue_restore_job(
   hash text, file uuid, person uuid, password text
 ) RETURNS text
@@ -100,8 +105,8 @@ $$;
 CREATE FUNCTION hum_restore_job_progress(hash text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-  -- Asked before the order is read: with nobody there, what the order says
-  -- then is how its last restore ended.
+  -- Asked before the order is read. With nobody there, what the order says
+  -- then is how its last restore ended, and one that hasn't ended never starts.
   alive boolean := restore_staging.runner_alive();
   j record;
   mine boolean;

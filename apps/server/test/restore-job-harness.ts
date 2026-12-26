@@ -16,7 +16,8 @@ import { restoreDatabase } from "./restore-db.ts";
 import { limits, server } from "./restore-fixture.ts";
 
 export const PASSWORD = "Glintmill red pin 2026!";
-export const JOB_LOCK = 6_400_199;
+/** TAKES_ORDERS in restore-runner.ts. */
+export const JOB_LOCK = 6_400_200;
 const PART = 65536;
 const MB = 1024 ** 2;
 export const build = () => ({ ...server, version: "1.9" });
