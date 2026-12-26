@@ -9,12 +9,14 @@ services:
       HUM_DB_NAME: ${HUM_DB_NAME:-hum}
       HUM_OWNER_PASSWORD: ${HUM_OWNER_PASSWORD:?Set HUM_OWNER_PASSWORD in .env}
       HUM_APP_PASSWORD: ${HUM_APP_PASSWORD:?Set HUM_APP_PASSWORD in .env}
+      HUM_RESTORE_DISK: /restore-disk
     configs:
       - source: postgres_init_roles
         target: /docker-entrypoint-initdb.d/01-hum-roles.sh
         mode: 0555
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - restore_disk:/restore-disk:ro
     healthcheck:
       test:
         [
@@ -61,6 +63,8 @@ services:
       HUM_API_PAGE_SIZE: ${HUM_API_PAGE_SIZE:-}
       HUM_API_PAGE_MAX: ${HUM_API_PAGE_MAX:-}
       HUM_ORGANISATION_LOGO_DIR: ${HUM_ORGANISATION_LOGO_DIR:+/organisation-logos}
+      HUM_RESTORE_DISK: /restore-disk
+      HUM_RESTORE_DATABASE_LIMIT: ${HUM_RESTORE_DATABASE_LIMIT:-}
     volumes:
       - type: bind
         source: ${HUM_ORGANISATION_LOGO_DIR:-/dev/null}
@@ -68,6 +72,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - restore_disk:/restore-disk:ro
     healthcheck:
       test:
         [
@@ -79,6 +84,24 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+
+  # Restores an export at first run, and does nothing once Hum is set up.
+  restore:
+    image: ${HUM_IMAGE:-hum:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://hum_owner:${HUM_OWNER_PASSWORD:?Set HUM_OWNER_PASSWORD in .env}@postgres:5432/${HUM_DB_NAME:-hum}
+      HUM_RESTORE_DISK: /restore-disk
+      HUM_RESTORE_DATABASE_LIMIT: ${HUM_RESTORE_DATABASE_LIMIT:-}
+    volumes:
+      - restore_disk:/restore-disk:ro
+    command: ["node", "apps/server/dist/restore-owner.js"]
 
   caddy:
     image: caddy:2-alpine
@@ -126,7 +149,23 @@ configs:
         GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
       ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
         GRANT USAGE, SELECT ON SEQUENCES TO hum_app;
+      GRANT EXECUTE ON FUNCTION pg_ls_waldir() TO hum_owner, hum_app;
       EOSQL
+
+      # An empty volume beside the database's. Hum can ask it how much room is
+      # left only if it is on the device that has the database's files and log.
+      data=$$(stat -L -c %d "$$PGDATA")
+      wal=$$(stat -L -c %d "$$PGDATA/pg_wal")
+      beside=$$(stat -L -c %d "$${HUM_RESTORE_DISK:-/restore-disk}" || true)
+      if [ "$$data" = "$$beside" ] && [ "$$wal" = "$$beside" ]; then
+        psql -v ON_ERROR_STOP=1 \
+          --username "$$POSTGRES_USER" \
+          --dbname "$$POSTGRES_DB" \
+          -v hum_db="$$HUM_DB_NAME" \
+          -v device="$$data" <<'EOSQL'
+      ALTER DATABASE :"hum_db" SET hum.restore_disk = :'device';
+      EOSQL
+      fi
   caddyfile:
     content: |
       {$$HUM_SITE_ADDRESS::80} {
@@ -136,5 +175,6 @@ configs:
 
 volumes:
   postgres_data:
+  restore_disk:
   caddy_data:
   caddy_config:

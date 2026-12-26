@@ -159,13 +159,45 @@ The repository root `docker-compose.yml` is the development database entry point
    docker compose -f deploy/self-host/compose.yml run --rm migrate
    ```
 
-4. Start PostgreSQL, Hum and Caddy without rebuilding:
+4. Start PostgreSQL, Hum, its restore process and Caddy without rebuilding:
 
    ```sh
    docker compose -f deploy/self-host/compose.yml up -d --wait --no-build
    ```
 
 In the default stack, PostgreSQL (`5432`) and Hum (`4000`) stay on the internal Compose network with no published host ports. Only Caddy publishes ports (`127.0.0.1:8080` and `127.0.0.1:8443` by default), serving the web app at `http://127.0.0.1:8080` and the database-backed health check at `http://127.0.0.1:8080/health`. On a public host with automatic HTTPS, set `HUM_SITE_ADDRESS=hum.example.com`, `HUM_BIND_ADDRESS=0.0.0.0`, `HUM_HTTP_PORT=80`, `HUM_HTTPS_PORT=443`, and `HUM_PUBLIC_URL=https://hum.example.com` in `deploy/self-host/.env`. Database data persists in the `postgres_data` volume across restarts (`docker compose -f deploy/self-host/compose.yml down` keeps volumes; `down -v` removes them).
+
+### Restore from an export at first run
+
+A new Hum can take back a full export (`Settings › Full export`) before anyone sets it up. A second process does the restore: the `restore` service in Compose, or `node apps/server/dist/restore-owner.js` elsewhere. It alone has the database owner's login, and listens on no port. Hum leaves it an order and shows its progress. Once Hum is set up, by a restore or without one, the process stays and does nothing.
+
+Both processes must know how much room the database's disk has. Give both the same settings:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `HUM_RESTORE_DISK` | Set by Compose to its `restore_disk` volume. Unset elsewhere | A folder on the database's disk. Hum only asks it how much is free. It counts only if it is on the device that Compose recorded when it made the database, for the database's files and its write-ahead log. |
+| `HUM_RESTORE_DATABASE_LIMIT` | Unset | The most disk that Hum's database and its write-ahead log may take, as a whole number of `MB`, `GB` or `TB`, such as `80GB`. What the database uses already comes off it. |
+
+With both, Hum goes by the smaller. With neither, or with a folder on another disk, restore is off: both processes say so once in their logs, first run offers a fresh start alone, and Hum runs as before. A setting that isn't valid stops both with a line that says why. The default Compose stack needs nothing set. Set the limit when the database runs on another machine or outside Compose, or when its volume came from an older Compose file.
+
+**Room.** A restore needs the uploaded file, a copy of what is in it, and the write-ahead log, all at once. Before the upload Hum knows only the file's size, so it refuses what surely can't fit: a file of 4.2 GB needs at least 9.7 GB. After the upload it reads what the file holds and works out more, from measurements with a margin. Records shrink to a twentieth in a ZIP, so an export with few photos can need many times its size. Then the restore stops, names what it needs, and keeps the file for 24 hours. A replication slot, `wal_keep_size` or archiving that falls behind can keep more log than Hum counts. If the disk that holds the log fills up, PostgreSQL itself stops: make room and start it again, and Hum is new, as before.
+
+**Memory.** Hum keeps an export's list of files in memory while it reads it, and takes about 60,000 photos and documents for each GB that Node may use (`--max-old-space-size`). It refuses an export with more. Give both processes the same memory.
+
+**Without Compose**, start the second process after the migrations, beside Hum, with the database owner's login and the same limit:
+
+```sh
+DATABASE_URL=postgres://hum_owner:owner-password@db-host/hum HUM_RESTORE_DATABASE_LIMIT=80GB \
+  node apps/server/dist/restore-owner.js
+```
+
+This login must own the database and must not be a superuser. It must reach PostgreSQL directly: the process holds a lock for as long as its connection lives, and a pooler that shares connections between transactions, such as PgBouncer in transaction mode, breaks that. `pnpm dev` starts it too, for the database it makes in `.hum`. A `.hum` made by an older checkout keeps its database and has no restore.
+
+**An older image.** An image from before this has no `restore-owner.js`. Hum itself works, but the `restore` service exits and starts again without end, and `up --wait` may never return. When you go back to an older image, leave the service out:
+
+```sh
+docker compose -f deploy/self-host/compose.yml up -d --wait --no-build --scale restore=0
+```
 
 ### Company logo on report PDFs
 
@@ -232,7 +264,7 @@ live run --rm --pull never migrate
 live up -d --wait --no-build --pull never
 ```
 
-Confirm the expected image before migrating. Start only after migrations succeed. Check `/health`, sign in, and read a known record and attachment through Caddy. The in-place upgrade preserves the database sync identity. On failure, keep the backup and stop before serving traffic. Check schema compatibility before trying an older image.
+Confirm the expected image before migrating. Start only after migrations succeed. Check `/health`, sign in, and read a known record and attachment through Caddy. The in-place upgrade preserves the database sync identity. On failure, keep the backup and stop before serving traffic. Check schema compatibility before trying an older image, and add `--scale restore=0` to `up` for one from before the `restore` service ("Restore from an export at first run").
 
 #### Restore into a new instance
 

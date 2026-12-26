@@ -14,6 +14,7 @@ const repoRoot = path.resolve(
 const devDataDir = path.join(repoRoot, ".hum", "pgdata");
 const devLogFile = path.join(repoRoot, ".hum", "postgres.log");
 const devDatabase = "hum_dev";
+const devOwner = "hum_owner";
 const pgEnv = { ...process.env, LC_ALL: "C", LANG: "C" };
 
 /** @typedef {{ binDir: string, dataDir: string }} Cluster */
@@ -23,6 +24,8 @@ const pgEnv = { ...process.env, LC_ALL: "C", LANG: "C" };
  * @property {string} databaseUrl
  * @property {"env" | "local" | "docker" | "ephemeral"} source
  * @property {() => void} stop Stops Postgres only if this process started it.
+ * @property {string} [ownerUrl] The database's owner, in a cluster this checkout made for restores.
+ * @property {string} [diskDir] A folder on the disk of that cluster.
  */
 
 /** @returns {string | null} */
@@ -173,20 +176,79 @@ async function startLocalDevCluster(binDir, requestedPort, onStart) {
     onStart({ binDir, dataDir: devDataDir }, stop);
     startCluster(binDir, devDataDir, port, devLogFile);
   }
+  const databaseUrl = `postgres://hum@127.0.0.1:${port}/${devDatabase}`;
+  let owned;
   try {
-    await ensureDatabase(
-      `postgres://hum@127.0.0.1:${port}/postgres`,
-      devDatabase,
-    );
+    owned = await ensureDevDatabase(databaseUrl, devDataDir);
   } catch (err) {
     stop();
     throw err;
   }
   return {
-    databaseUrl: `postgres://hum@127.0.0.1:${port}/${devDatabase}`,
+    databaseUrl,
     source: "local",
     stop,
+    ...(owned && {
+      ownerUrl: `postgres://${devOwner}@127.0.0.1:${port}/${devDatabase}`,
+      diskDir: path.dirname(devDataDir),
+    }),
   };
+}
+
+/**
+ * Makes the database and its two logins as `deploy/self-host/compose.yml` does,
+ * since a restore (`apps/server/src/restore-stage.ts`) runs in no other kind.
+ * One that an older checkout made keeps its owner, and has no restore.
+ * @param {string} databaseUrl
+ * @param {string} dataDir
+ * @returns {Promise<boolean>} Whether the database can take a restore.
+ */
+async function ensureDevDatabase(databaseUrl, dataDir) {
+  const adminUrl = new URL(databaseUrl);
+  adminUrl.pathname = "/postgres";
+  const admin = new pg.Client({ connectionString: adminUrl.toString() });
+  await admin.connect();
+  try {
+    const { rows } = await admin.query(
+      "SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = $1",
+      [devDatabase],
+    );
+    if (rows[0] && rows[0].owner !== devOwner) return false;
+    for (const role of [devOwner, "hum_app"])
+      if (
+        !(await admin.query("SELECT FROM pg_roles WHERE rolname = $1", [role]))
+          .rowCount
+      )
+        await admin.query(
+          `CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`,
+        );
+    if (!rows[0])
+      await admin.query(`CREATE DATABASE ${devDatabase} OWNER ${devOwner}`);
+  } finally {
+    await admin.end();
+  }
+  const devices = [dataDir, path.join(dataDir, "pg_wal")].map(
+    (dir) => fs.statSync(dir, { bigint: true }).dev,
+  );
+  const db = new pg.Client({ connectionString: databaseUrl });
+  await db.connect();
+  try {
+    await db.query(`
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+      GRANT USAGE, CREATE ON SCHEMA public TO ${devOwner};
+      GRANT USAGE ON SCHEMA public TO hum_app;
+      ALTER DEFAULT PRIVILEGES FOR ROLE ${devOwner} IN SCHEMA public
+        GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
+      ALTER DEFAULT PRIVILEGES FOR ROLE ${devOwner} IN SCHEMA public
+        GRANT USAGE, SELECT ON SEQUENCES TO hum_app;
+      GRANT EXECUTE ON FUNCTION pg_ls_waldir() TO ${devOwner}, hum_app;
+      ALTER DATABASE ${devDatabase}
+        SET hum.restore_disk = '${devices[0] === devices[1] ? devices[0] : ""}';
+    `);
+  } finally {
+    await db.end();
+  }
+  return true;
 }
 
 /**

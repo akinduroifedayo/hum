@@ -1,4 +1,5 @@
-// One command for local development: Postgres, @hum/server and @hum/web.
+// One command for local development: Postgres, @hum/server and @hum/web, with
+// the process that restores an export when the database here can take one.
 // `--check` (or HUM_DEV_EXIT_AFTER_READY=1) verifies everything answers, then exits.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -71,26 +72,39 @@ try {
   // A fresh database lands on first run in the web app.
   const migrate = spawnSync("pnpm", ["db:migrate"], {
     cwd: repoRoot,
-    env: { ...process.env, DATABASE_URL: postgres.databaseUrl },
+    env: {
+      ...process.env,
+      DATABASE_URL: postgres.ownerUrl ?? postgres.databaseUrl,
+    },
     stdio: "inherit",
   });
   if (migrate.status !== 0) throw new Error("database migration failed");
 
-  await ensureAppLogin(postgres.databaseUrl, appLogin, devAppPassword).catch(
-    (err) => {
-      throw new Error(
-        `could not set up the ${appLogin} login the server runs as (${err.message}). DATABASE_URL must be a login that can create roles and grant on the tables.`,
-      );
-    },
-  );
+  // One with an owner of its own came with this login and its grants.
+  if (!postgres.ownerUrl)
+    await ensureAppLogin(postgres.databaseUrl, appLogin, devAppPassword).catch(
+      (err) => {
+        throw new Error(
+          `could not set up the ${appLogin} login the server runs as (${err.message}). DATABASE_URL must be a login that can create roles and grant on the tables.`,
+        );
+      },
+    );
   const appUrl = new URL(postgres.databaseUrl);
   appUrl.username = appLogin;
   appUrl.password = devAppPassword;
 
+  const disk = postgres.diskDir && { HUM_RESTORE_DISK: postgres.diskDir };
   start("server", ["--filter", "@hum/server", "dev"], {
     DATABASE_URL: appUrl.toString(),
     PORT: serverPort,
+    ...disk,
   });
+  if (postgres.ownerUrl)
+    start(
+      "restore",
+      "--filter @hum/server exec node --watch src/restore-owner.ts".split(" "),
+      { DATABASE_URL: postgres.ownerUrl, ...disk },
+    );
   start("web", ["--filter", "@hum/web", "dev"], {
     HUM_SERVER_PORT: serverPort,
     HUM_WEB_PORT: webPort,
