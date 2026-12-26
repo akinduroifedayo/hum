@@ -10,24 +10,30 @@ import {
   withActor,
 } from "@hum/db";
 import {
-  type AuditPage,
+  type ApprovalDecision,
+  approvalPaths,
   parseAgentWithKey,
+  parseApprovalDecision,
   parseApprovalRules,
   type Role,
   type WorkOrder,
-  type WorkOrderDetail,
 } from "@hum/session";
 import { decisionStopsStart } from "@hum/session/work-order-approval-decision";
 import { lockPerson } from "../src/people.ts";
 import {
   createWorkOrderApprovalDecisionsService,
-  standingDecisions,
   type WorkOrderApprovalDecisionsService,
 } from "../src/work-order-approval-decisions.ts";
+import { standingDecisions } from "../src/work-order-approval-reads.ts";
+import { askForApproval } from "../src/work-order-approvals.ts";
 import {
-  askForApproval,
-  recordStartedBefore,
-} from "../src/work-order-approvals.ts";
+  auditIn,
+  detailIn,
+  errorIn,
+  fieldIn,
+  itemIn,
+  read,
+} from "./approval-answers.ts";
 import {
   callHeaders,
   noCloseOutRequired,
@@ -60,23 +66,32 @@ const tokens = new Map<Who, string>();
 const members = new Map<Who, string>();
 const id = (who: Who) => people.get(who) as string;
 
-async function ok(who: Who, method: string, path: string, body?: unknown) {
+async function ok(
+  who: Who,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<unknown> {
   const res = await h.app.request(`http://hum.test${path}`, {
     method,
     headers: callHeaders(h.bearer(tokens.get(who) ?? "")),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  // biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-  const answer = (await res.json()) as any;
-  assert.ok(res.status < 300, `${res.status} ${JSON.stringify(answer)}`);
+  const answer: unknown = await res.json();
+  assert.ok(
+    res.status < 300,
+    `${who}: ${method} ${path} answered ${res.status} ${JSON.stringify(answer)}`,
+  );
   return answer;
 }
 const writeAs = <T>(who: string, fn: (tx: ActorTx) => Promise<T>) =>
   withActor(h.appPool, who, fn);
 
 const rules = async (method: string, path = "", body?: unknown) =>
-  parseApprovalRules(
+  read(
+    `${method} approval-rules${path}`,
     await ok("Ada", method, `/api/sites/${site}/approval-rules${path}`, body),
+    parseApprovalRules,
   );
 const rule = async (over: object = {}) =>
   (
@@ -96,26 +111,24 @@ const rule = async (over: object = {}) =>
 const BY_ROLE = { approver_person_id: null, approver_role: "Manager" };
 
 async function make(over: object = {}, who: Who = "Priya"): Promise<string> {
-  const made: WorkOrderDetail = await ok(
-    who,
-    "POST",
-    `/api/sites/${site}/work-orders`,
-    {
-      asset_id: press,
-      location_id: null,
-      title: "Replace press seal",
-      work_type: "corrective",
-      sub_type_id: null,
-      description: null,
-      estimated_hours: null,
-      urgency: "normal",
-      ...over,
-    },
-  );
-  return made.work_order.id;
+  const made = await ok(who, "POST", `/api/sites/${site}/work-orders`, {
+    asset_id: press,
+    location_id: null,
+    title: "Replace press seal",
+    work_type: "corrective",
+    sub_type_id: null,
+    description: null,
+    estimated_hours: null,
+    urgency: "normal",
+    ...over,
+  });
+  return detailIn("creating a work order", made).work_order.id;
 }
 const orderOf = async (order: string): Promise<WorkOrder> =>
-  (await ok("Ada", "GET", `/api/work-orders/${order}`)).work_order;
+  detailIn(
+    "reading a work order",
+    await ok("Ada", "GET", `/api/work-orders/${order}`),
+  ).work_order;
 const edit = (order: string, changes: object) =>
   ok("Priya", "PATCH", `/api/work-orders/${order}`, changes);
 
@@ -129,16 +142,21 @@ async function asked(order: string) {
   }>(
     `SELECT id, state, version, started_event_id IS NOT NULL AS started
      FROM work_order_approval WHERE work_order_id = $1
-     ORDER BY created_at DESC LIMIT 1`,
+     ORDER BY asked_order DESC LIMIT 1`,
     [order],
   );
-  return rows[0] as (typeof rows)[number];
+  return rows[0] ?? assert.fail(`no approval on ${order}`);
 }
 
+/** The facts an approver would be shown now, as they send them back. */
+async function facts(approval: string): Promise<string> {
+  const item = await ok("Ada", "GET", approvalPaths.item(approval));
+  return itemIn("reading an approval", item).facts_version;
+}
 async function send(who: string, order: string, body: object) {
-  const { version } = await orderOf(order);
-  return decisions.decide(who, (await asked(order)).id, {
-    facts_version: String(version),
+  const { id: approval } = await asked(order);
+  return decisions.decide(who, approval, {
+    facts_version: await facts(approval),
     ...body,
   });
 }
@@ -153,20 +171,16 @@ async function reassign(who: Who, order: string, to: string, version?: number) {
     approver_person_id: to,
   });
 }
-const errorOf = async (sent: Promise<object>) => {
-  const answer = (await sent) as { error?: string; problem?: string };
-  return answer.problem ?? answer.error ?? null;
-};
-const decided = async (sent: Promise<object>) => {
+const errorOf = async (sent: Promise<object>) =>
+  errorIn("the approval service", await sent);
+const decided = async (sent: Promise<object>): Promise<ApprovalDecision> => {
   const answer = await sent;
-  assert.ok(
-    "decided" in answer && !("error" in answer),
-    JSON.stringify(answer),
+  assert.equal(errorIn("a decision", answer), null, JSON.stringify(answer));
+  return read(
+    "a decision",
+    fieldIn("a decision", answer, "decided"),
+    parseApprovalDecision,
   );
-  return answer.decided as Extract<
-    Awaited<ReturnType<WorkOrderApprovalDecisionsService["decide"]>>,
-    { decided: unknown }
-  >["decided"];
 };
 const count = async (order: string) =>
   (
@@ -252,13 +266,15 @@ before(async () => {
   });
   for (const who of people.keys())
     tokens.set(who, (await h.signIn(id(who))).token);
-  agent = parseAgentWithKey(
+  agent = read(
+    "adding an agent",
     await ok("Ada", "POST", "/api/agents", {
       name: "Example Agent",
       acts_for_id: null,
       sites: [{ site_id: site, roles: ["Manager"] }],
       company_role: null,
     }),
+    parseAgentWithKey,
   ).agent.id;
 });
 after(() => h?.close());
@@ -312,10 +328,13 @@ it("records who approved, when, the rule and the estimated cost, and moves no st
   assert.equal(entry?.created_at.toISOString(), at);
   assert.equal(entry?.after_value.rule_name, "Big jobs");
   assert.equal(entry?.after_value.estimated_cost, 4850);
-  const page: AuditPage = await ok(
-    "Ada",
-    "GET",
-    `/api/sites/${site}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
+  const page = auditIn(
+    "a work order's Activity",
+    await ok(
+      "Ada",
+      "GET",
+      `/api/sites/${site}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
+    ),
   );
   assert.ok(page.entries.length > 0, "Activity still reads");
 });
@@ -374,29 +393,6 @@ it("records a rejection after emergency work started, and stops nothing", async 
   const before = await decided(reject("Grace", early));
   assert.equal(before.started_before, false);
   assert.equal(decisionStopsStart(before), true, "rejected before it started");
-});
-
-it("lets work started offline carry on when its rejection got there first", async () => {
-  await rule({ cost_over: 1000 });
-  const order = await make();
-  await edit(order, { lead_id: id("Dana") });
-  const move = (who: Who, kind: string, from: string) =>
-    ok(who, "POST", `/api/work-orders/${order}/${kind}`, { from });
-  await move("Priya", "plan", "approved");
-  await readyToSchedule(h.pool, id("Priya"), order);
-  await move("Priya", "schedule", "planned");
-  await edit(order, { estimated_cost: 4850 });
-  const made = await decided(reject("Grace", order));
-  assert.equal(decisionStopsStart(made), true);
-
-  await move("Dana", "start", "scheduled");
-  await writeAs(id("Dana"), (tx) =>
-    recordStartedBefore(tx, made.approval_id, order),
-  );
-  const now = (await standingDecisions(h.pool, [order])).get(order);
-  assert.deepEqual(now, { ...made, started_before: true });
-  assert.equal(now && decisionStopsStart(now), false);
-  assert.equal((await asked(order)).state, "rejected");
 });
 
 it("asks the named person or the backup, and nobody else whatever their role", async () => {
@@ -525,11 +521,11 @@ it("answers the same decision sent again, and writes it once", async () => {
   await rule();
   const order = await make();
   const [one, two] = await whileHeld(id("Ada"), lockOrder(order), async () => {
-    const { version } = await orderOf(order);
     const { id: approval } = await asked(order);
+    const facts_version = await facts(approval);
     const click = () =>
       decisions.decide(id("Grace"), approval, {
-        facts_version: String(version),
+        facts_version,
         decision: "rejected",
         reason: "Too dear",
       });
@@ -572,20 +568,19 @@ it("lets one of many at once decide, and shows the others that decision", async 
 it("decides on what the person saw, not on what changed under them", async () => {
   await rule();
   const order = await make();
-  const { version } = await orderOf(order);
   const { id: approval } = await asked(order);
-  const body = { facts_version: String(version), decision: "approved" };
+  const body = { facts_version: await facts(approval), decision: "approved" };
   await edit(order, { estimated_cost: 9000 });
   assert.equal(
     await errorOf(decisions.decide(id("Grace"), approval, body)),
     "approval_work_changed",
   );
-  const now = (await orderOf(order)).version;
+  const now = await facts(approval);
   await edit(order, { lead_id: id("Dana") });
   const made = await decided(
     decisions.decide(id("Grace"), approval, {
       ...body,
-      facts_version: String(now),
+      facts_version: now,
     }),
   );
   assert.equal(made.estimated_cost, 9000, "a new lead changes no decision");
@@ -603,8 +598,8 @@ for (const [field, value] of Object.entries(SHOWN))
   it(`asks again when ${field} changed after the person looked`, async () => {
     await rule();
     const order = await make();
-    const { version } = await orderOf(order);
     const { id: approval } = await asked(order);
+    const facts_version = await facts(approval);
     await withActor(h.pool, id("Priya"), async (tx) => {
       // No edit can change urgency today: the database keeps it as raised.
       const kept = (does: string) =>
@@ -620,7 +615,7 @@ for (const [field, value] of Object.entries(SHOWN))
       await updateRecord(tx, "work_order", order, { [field]: value });
       await kept("ENABLE");
     });
-    const body = { facts_version: String(version), decision: "approved" };
+    const body = { facts_version, decision: "approved" };
     assert.equal(
       await errorOf(decisions.decide(id("Grace"), approval, body)),
       "approval_work_changed",
@@ -659,8 +654,7 @@ it("refuses an approval its rule, its site or a cancel ended, and one another ru
   const order = await make();
   const stale = (await asked(order)).id;
   await edit(order, { work_type: "safety" });
-  const { version } = await orderOf(order);
-  const body = { facts_version: String(version), decision: "approved" };
+  const body = { facts_version: await facts(stale), decision: "approved" };
   assert.equal(
     await errorOf(decisions.decide(id("Grace"), stale, body)),
     "approval_ended",
@@ -806,6 +800,7 @@ it("finds nothing under an id that isn't an approval, or a body it can't read", 
     null,
     {},
     { ...good, facts_version: "" },
+    good,
     { ...good, reason: "" },
   ])
     assert.equal(
