@@ -650,11 +650,99 @@ it("says in Activity who was asked, that work started first, and why it ended", 
       ["Rule", "Big jobs"],
     ],
   );
-  assert.ok(
-    listAt(shown[0], "fields").some(
-      (f) => f.name === "Why" && f.after === "The rule was switched off",
+  assert.deepEqual(await whyEnded(order), [
+    "The rule “Big jobs” was switched off",
+  ]);
+});
+
+/** Why each approval of the work order ended, as Activity says it, oldest first. */
+async function whyEnded(order: string) {
+  const page = await ok(
+    call(
+      "Admin",
+      "GET",
+      `/api/sites/${site}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
     ),
   );
+  return listAt(page, "entries")
+    .filter((e) => e.action === "Approval ended")
+    .map((e) => {
+      const fields = listAt(e, "fields");
+      assert.deepEqual(
+        fields.map((f) => [f.name, f.before]),
+        [["Why", null]],
+      );
+      return textAt(fields, 0, "after");
+    })
+    .reverse();
+}
+
+it("names the rule in Activity by the name it asked under, however the approval ended", async () => {
+  const cancel = (order: string) =>
+    ok(
+      move("Planner", order, "cancel", {
+        from: "approved",
+        reason: "Not needed",
+      }),
+    );
+  const ends: [string, (order: string, by: string) => Promise<unknown>][] = [
+    ["The work order was cancelled", cancel],
+    [
+      "The rule “Safety work” was switched off",
+      (_, by) => rules("PATCH", `/${by}`, { enabled: false }),
+    ],
+    [
+      "The rule “Safety work” was removed",
+      (_, by) => rules("DELETE", `/${by}`),
+    ],
+    [
+      "Approvals were switched off at the site",
+      () => rules("PATCH", "", { on: false }),
+    ],
+    [
+      "The work order changed, and another rule asks now in place of “Safety work”",
+      (order) => cost(order, 3000),
+    ],
+  ];
+  for (const [why, end] of ends) {
+    const higher = await rule("Big jobs", { cost_over: 2500 });
+    const by = await rule("Safety work", { work_type: "safety" });
+    const order = await make({ work_type: "safety" });
+    assert.equal(await ruleOf(order), "Safety work");
+    await end(order, by);
+    assert.deepEqual(await whyEnded(order), [why]);
+    await rules("PATCH", "", { on: true });
+    for (const { id: old } of (await rules("GET")).rules)
+      if (old !== higher) await rules("DELETE", `/${old}`);
+    assert.deepEqual(await whyEnded(order), [why], "once the rule is gone");
+    await rules("DELETE", `/${higher}`);
+  }
+});
+
+it("keeps a rule's old name in Activity when it is renamed before or after the end", async () => {
+  const by = await rule("Safety work", { work_type: "safety" });
+  const order = await make({ work_type: "safety" });
+  const rename = async (name: string) => {
+    const now = (await rules("GET")).rules.find((r) => r.id === by);
+    await rules("PUT", `/${by}`, {
+      version: now?.version,
+      name,
+      work_type: "safety",
+      cost_over: null,
+      location_id: null,
+      asset_id: null,
+      approver_person_id: id("Manager"),
+      approver_role: null,
+      backup_person_id: id("Supervisor"),
+      forbid_own_request: false,
+    });
+  };
+  await rename("Guarding");
+  await rules("PATCH", `/${by}`, { enabled: false });
+  const why = ["The rule “Safety work” was switched off"];
+  assert.deepEqual(await whyEnded(order), why);
+  await rename("Guards and interlocks");
+  assert.deepEqual(await whyEnded(order), why);
 });
 
 it("keeps one approval through cost changes, under the first rule that matches", async () => {
