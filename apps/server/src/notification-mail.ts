@@ -13,6 +13,7 @@ import {
 } from "@hum/session";
 import type { PoolClient } from "pg";
 import { accountLinkLive } from "./account-mail.ts";
+import { isApprovalKind, stillTold } from "./approval-notices.ts";
 import { latestCommentVersion } from "./comments.ts";
 import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
@@ -224,7 +225,8 @@ export function notificationMessage(
   const wake = wakeText(view);
   // Due work (#748 ruling): the one email at a shift start says what its
   // push says, the push title as the subject and the push body as the line.
-  if (view.kind === "work_due")
+  // So does an approval's: its words already say who, in whole sentences.
+  if (view.kind === "work_due" || isApprovalKind(view.kind))
     return notificationEmail({
       organisationName: place.organisation_name,
       siteName: place.site_name,
@@ -340,7 +342,8 @@ function webUrl(publicUrl: string, query: Record<string, string>): string {
  * (access ended or a role taken away means no, rule 7) and open it on web, still has email on
  * for the event and still signs in with the address it was queued for. A
  * due-work reminder also needs its row still in the inbox (not done, not
- * superseded by a later shift's) and its shift not yet over (#748).
+ * superseded by a later shift's) and its shift not yet over (#748), and an
+ * approval's a person it is still for (#1488).
  * Invites and password resets have no record: they send while the link
  * they carry still works (`accountLinkLive`).
  */
@@ -368,7 +371,8 @@ export async function mayEmail(
       : await canRead(db, person, mail.record_table, mail.record_id);
   if (
     !reads ||
-    !(await opensOnWeb(db, person, mail.record_table, mail.site_id))
+    !(await opensOnWeb(db, person, mail.record_table, mail.site_id)) ||
+    !(await stillTold(db, person, mail.id))
   )
     return false;
   if (mail.event === "work_due") {

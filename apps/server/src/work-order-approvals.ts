@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import type { HeldRoles } from "./access.ts";
+import { emitApprovalWaiting } from "./approval-notices.ts";
 import {
   firstApprovalRule,
   lockApprovals,
@@ -223,6 +224,7 @@ async function ask(
   });
   if (await firstStart(tx, order))
     await recordStartedBefore(tx, asked.id, order);
+  await emitApprovalWaiting(tx, { id: asked.id, site, order });
 }
 
 /**

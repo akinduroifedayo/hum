@@ -102,6 +102,7 @@ import {
   workOrderVisibleTo,
 } from "./access.ts";
 import { agentFieldsOf, agentGrantFieldsOf } from "./agent-fields.ts";
+import { emitStartedFirst } from "./approval-notices.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
   type ChecklistsService,
@@ -936,8 +937,14 @@ export async function applyWorkOrderCommand(
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
-  if (asked && start.start === "first")
+  if (asked && start.start === "first") {
     await recordStartedBefore(tx, asked.id, id);
+    await emitStartedFirst(tx, {
+      id: asked.id,
+      site: current.site_id,
+      order: id,
+    });
+  }
   if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
   // Notifications rule 3: the people on the work hear of these moves.
