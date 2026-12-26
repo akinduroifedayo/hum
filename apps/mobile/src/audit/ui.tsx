@@ -7,7 +7,9 @@ import {
   auditSourceName,
   auditUnderGrant,
   commentActivity,
+  creditedWords,
   humMarkTiles,
+  type WordsBy as Program,
   spokenText,
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
@@ -26,6 +28,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { OptionSheet, SearchEmpty } from "../asset-types/ui";
 import { TypeIconSvg } from "../assets/picture";
 import { TextButton } from "../auth/ui";
@@ -168,11 +171,13 @@ export function Marks({ entry }: { entry: AuditEntryView }) {
 function Value({
   code,
   value,
+  by,
   strong,
   full,
 }: {
   code: boolean;
   value: string | null;
+  by: Program | undefined;
   strong: boolean;
   full: boolean;
 }) {
@@ -212,6 +217,7 @@ function Value({
       >
         {value}
       </HumText>
+      <WordsBy by={by} />
       {full && long && !open && fontScale < largeTextScale ? (
         <TextButton
           label={entryCopy.showFull}
@@ -286,8 +292,10 @@ export function WasNow({
       accessibilityLabel={spokenText(
         [
           label || clash || mark ? fieldLabel : null,
-          showBefore ? `${was} ${field.before ?? entryCopy.empty}` : null,
-          `${now} ${field.after ?? entryCopy.empty}`,
+          showBefore
+            ? `${was} ${creditedWords(field.before ?? entryCopy.empty, field.before_by)}`
+            : null,
+          `${now} ${creditedWords(field.after ?? entryCopy.empty, field.after_by)}`,
         ]
           .filter(Boolean)
           .join(", "),
@@ -314,7 +322,13 @@ export function WasNow({
           >
             {was}
           </HumText>
-          <Value code={code} value={field.before} strong={clash} full={full} />
+          <Value
+            code={code}
+            value={field.before}
+            by={field.before_by}
+            strong={clash}
+            full={full}
+          />
         </View>
       ) : null}
       <View style={rowStyle}>
@@ -326,7 +340,13 @@ export function WasNow({
         >
           {now}
         </HumText>
-        <Value code={code} value={field.after} strong full={full} />
+        <Value
+          code={code}
+          value={field.after}
+          by={field.after_by}
+          strong
+          full={full}
+        />
       </View>
     </View>
   );
@@ -438,17 +458,17 @@ export function EntryRow({
     auditEntryTitle(entry, showRecord),
     entry.offline ? entryCopy.madeOffline : null,
     entry.companyWide ? entryCopy.companyWide : null,
-    showRecord ? record : null,
+    showRecord ? creditedWords(record, entry.name_by) : null,
     meta,
     entry.ai?.line,
     proposedBy,
     underGrant,
     ...fields.map((field) => {
       const before = auditFieldHasBefore(field, entry.clash === true)
-        ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${field.before ?? entryCopy.empty}, `
+        ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${creditedWords(field.before ?? entryCopy.empty, field.before_by)}, `
         : "";
       const after = entry.clash ? entryCopy.entered : entryCopy.now;
-      return `${field.name}: ${before}${after} ${field.after ?? entryCopy.empty}`;
+      return `${field.name}: ${before}${after} ${creditedWords(field.after ?? entryCopy.empty, field.after_by)}`;
     }),
     entry.reason ? quoted : null,
     note,
@@ -551,6 +571,7 @@ export function EntryRow({
             {entry.name}
           </HumText>
         ) : null}
+        {showRecord ? <WordsBy by={entry.name_by} /> : null}
         <View style={styles.titleRow}>
           <HumText
             type="body-large"
@@ -1273,7 +1294,7 @@ export function EntryScreen({
         onOpen();
       }
     : null;
-  const openLabel = entryCopy.open(entry.name);
+  const openLabel = entryCopy.open(creditedWords(entry.name, entry.name_by));
   const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
   const sourceBy = auditSourceBy(entry);
@@ -1316,6 +1337,7 @@ export function EntryScreen({
               ) : null}
               {entry.name}
             </HumText>
+            <WordsBy by={entry.name_by} />
           </View>
           <Panel>
             {entry.source === "Person" ? (

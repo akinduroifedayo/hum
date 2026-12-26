@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/session";
 import {
+  creditedWords,
   pendingReservations,
   type ReservationClient,
   ReservationEditor,
@@ -40,7 +41,8 @@ export function PartsRequired(
     setPurchase({
       ...part,
       workOrderId: host.order.id,
-      job: host.order.code ?? host.order.title,
+      job:
+        host.order.code ?? creditedWords(host.order.title, host.order.title_by),
     });
   const { colors } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);

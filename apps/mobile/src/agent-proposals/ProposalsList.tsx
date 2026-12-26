@@ -81,6 +81,7 @@ function QueueRow({ row, onOpen }: { row: QueueRowView; onOpen: () => void }) {
     <ListRow
       leading={<AgentMark kind={row.kind} />}
       title={row.title}
+      by={row.title_by}
       titleLines={2}
       under={
         row.code ? (
