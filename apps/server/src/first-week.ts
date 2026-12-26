@@ -1,88 +1,71 @@
-import { siteToday, weekStartOf } from "@hum/session";
-import type { Pool } from "pg";
-import { heldList, rolesAt } from "./access.ts";
+import { type ActorTx, updateRecord, withActor } from "@hum/db";
+import {
+  type FirstWeek,
+  type FirstWeekCounts,
+  type FirstWeekDone,
+  type FirstWeekRefusal,
+  type FirstWeekStep,
+  type FirstWeekStepState,
+  firstWeekProgress,
+  firstWeekSteps,
+  siteToday,
+  weekStartOf,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import { actAs, type HeldRoles, heldList, rolesAt } from "./access.ts";
+import { openReport } from "./report-access.ts";
 
 /**
  * "Your first week" (#1493, AI rule 15): the first Admin's six setup steps at
- * the organisation's first site. A step is done at its first real one, read
- * from records nothing removes: the audit trail, and the first Admin's report
- * library, whose openings the trail leaves out. So it stays done whatever is
- * later removed. The counts are what is there now.
+ * the organisation's first site. First run writes the one `first_week_list`
+ * row; without it there is no list, and nobody else is ever its owner.
+ *
+ * A step is done at its first real one. Hum finds that in the audit trail and
+ * keeps it on the row, where it can only be added, so the step stays done
+ * whatever is later removed. An opened report isn't in the trail, so it is
+ * kept as it happens. The counts are what is there now.
  *
  * An import's end isn't recorded yet (#1471), so only an asset added by hand
- * does the first step. Hum records opening a saved report from the library,
- * and no other report.
+ * does the first step.
  */
 
-export const firstWeekSteps = [
-  "data",
-  "labels",
-  "people",
-  "pms",
-  "close",
-  "report",
-] as const;
-export type FirstWeekStep = (typeof firstWeekSteps)[number];
+/** Finds and keeps steps on the row. The skipping and hiding are the person's own. */
+const FIRST_WEEK_ACTOR = "system:first-week";
 
-export interface FirstWeekDone {
-  /** For the report, when it was last opened: Hum keeps no earlier time. */
+/** A step's first real one, as the row keeps it. */
+interface Occurrence {
   at: string;
   by_name: string | null;
-  /**
-   * The work order's code or the report's name, for those two steps. Null for
-   * a report the first Admin may no longer open, one in the trash included.
-   */
-  record: string | null;
+  /** Null only for a report Hum doesn't store. */
+  record_id: string | null;
 }
 
-interface Step<Count extends string> {
-  done: FirstWeekDone | null;
-  counts: Record<Count, number>;
-}
-
-export interface FirstWeek {
+interface ListRow {
+  id: string;
+  organisation_id: string;
   site_id: string;
-  steps: {
-    data: Step<"assets" | "parts">;
-    labels: Step<"assets" | "labelled">;
-    /** `others` is everyone with access at the site but the first Admin. */
-    people: Step<"others" | "invited" | "joined">;
-    pms: Step<"pms" | "on" | "imported_off">;
-    close: Step<"work_orders" | "complete" | "closed">;
-    report: Step<"closed_this_week">;
-  };
+  person_id: string;
+  skipped: FirstWeekStep[];
+  hidden: boolean;
+  completion_seen: boolean;
+  done: Partial<Record<FirstWeekStep, Occurrence>>;
 }
 
-/**
- * Each step as the list shows it. A skipped step isn't done, and turns done
- * by itself when the real thing happens.
- */
-export function firstWeekList(
-  steps: Record<FirstWeekStep, { done: unknown }>,
-  skipped: ReadonlySet<FirstWeekStep>,
-) {
-  const states = firstWeekSteps.map((step) => ({
-    step,
-    state: steps[step].done
-      ? ("done" as const)
-      : skipped.has(step)
-        ? ("skipped" as const)
-        : ("to_do" as const),
-  }));
-  const count = (state: "done" | "skipped") =>
-    states.filter((s) => s.state === state).length;
-  return {
-    steps: states,
-    next: states.find((s) => s.state === "to_do")?.step ?? null,
-    done: count("done"),
-    skipped: count("skipped"),
-  };
-}
+type Db = Pool | PoolClient;
+type Owned = { list: ListRow; time_zone: string; held: HeldRoles };
+type Saved = { saved: true } | FirstWeekRefusal;
 
-/** SQL: a person made the change of audit entry `e`; not Hum, an import, an agent or an integration. */
+const SAVED: Saved = { saved: true };
+const NOT_FOUND: FirstWeekRefusal = { error: "not_found" };
+const NOT_FINISHED: FirstWeekRefusal = { error: "not_finished" };
+
+/** SQL: a person or an agent made audit entry `e`, whatever it came through. */
 // i18n-ignore: SQL syntax
-const BY_A_PERSON = `coalesce(e.source, 'person') = 'person'
-  AND EXISTS (SELECT 1 FROM person actor WHERE actor.id::text = e.created_by)`;
+const BY_SOMEONE = `EXISTS (SELECT 1 FROM person actor WHERE actor.id::text = e.created_by)`;
+
+/** SQL: a person made it by hand; not Hum, an import, an agent or an integration. */
+// i18n-ignore: SQL syntax
+const BY_A_PERSON = `coalesce(e.source, 'person') = 'person' AND ${BY_SOMEONE}`;
 
 /**
  * SQL: audit entry `e` came from a phone. Its device is the session's, so the
@@ -96,213 +79,428 @@ const FROM_A_PHONE = `e.device_id IS NOT NULL AND (SELECT s.after_value ->> 'cli
     AND s.after_value ->> 'person_id' = e.created_by
   ORDER BY s.id DESC LIMIT 1) = 'phone'`;
 
+/** SQL: what `holds` said of the newest matching entry `c` when entry `e`'s transaction ended. */
+const then = (table: string, match: string, holds: string) =>
+  // i18n-ignore: SQL syntax
+  `coalesce((SELECT ${holds} FROM audit_entry c
+    WHERE c.table_name = '${table}' AND ${match}
+      AND (c.id < e.id OR c.sync_txid = e.sync_txid)
+    ORDER BY c.id DESC LIMIT 1), false)`;
+
+/**
+ * SQL: entry `e` made an invitation for someone who had access to site $1 by
+ * it. Every new link has its own end, so another edit of a login isn't one.
+ */
+// i18n-ignore: SQL syntax
+const INVITED_HERE = `e.table_name = 'login' AND e.after_value ->> 'link_kind' = 'invite'
+  AND e.after_value ->> 'link_expires_at' IS DISTINCT FROM e.before_value ->> 'link_expires_at'
+  AND (${then(
+    "person",
+    "c.record_id = (e.after_value ->> 'person_id')::uuid",
+    "c.after_value ->> 'company_role' IS NOT NULL",
+  )} OR ${then(
+    "site_member",
+    "c.site_id = $1 AND c.after_value ->> 'person_id' = e.after_value ->> 'person_id'",
+    "c.after_value ->> 'deleted_at' IS NULL AND jsonb_array_length(c.after_value -> 'roles') > 0",
+  )} OR ${then(
+    "site_guest",
+    "c.site_id = $1 AND c.after_value ->> 'person_id' = e.after_value ->> 'person_id'",
+    "c.after_value ->> 'deleted_at' IS NULL",
+  )})`;
+
+/** What does each step, as a condition on audit entry `e`, and its record. */
+const FIRSTS: Record<
+  Exclude<FirstWeekStep, "report">,
+  { where: string; values: (list: ListRow) => string[]; record?: string }
+> = {
+  data: {
+    where: `e.site_id = $1 AND e.table_name = 'asset' AND e.action = 'create' AND ${BY_A_PERSON}`,
+    values: ({ site_id }) => [site_id],
+  },
+  labels: {
+    where: `e.site_id = $1 AND e.table_name = 'label_print' AND e.action = 'create'
+      AND e.after_value -> 'entries' @> '[{"kind": "asset"}]'`,
+    values: ({ site_id }) => [site_id],
+  },
+  people: {
+    where: `e.organisation_id = $2 AND e.after_value ->> 'person_id' <> $3 AND ${INVITED_HERE}`,
+    values: (list) => [list.site_id, list.organisation_id, list.person_id],
+    record: "(e.after_value ->> 'person_id')::uuid",
+  },
+  // A PM made by hand is on from the start; one that is imported or copied
+  // from an asset type waits to be switched on.
+  pms: {
+    where: `e.site_id = $1 AND e.table_name = 'pm'
+      AND e.after_value ->> 'switched_off' = 'false'
+      AND coalesce(e.before_value ->> 'switched_off', 'true') = 'true'
+      AND (${BY_SOMEONE} OR e.source = 'automation_rule')`,
+    values: ({ site_id }) => [site_id],
+  },
+  close: {
+    where: `e.site_id = $1 AND e.table_name = 'work_order' AND e.action = 'update'
+      AND e.after_value ->> 'status' = 'closed' AND e.before_value ->> 'status' <> 'closed'
+      AND ${BY_A_PERSON} AND ${FROM_A_PHONE}`,
+    values: ({ site_id }) => [site_id],
+  },
+};
+
+async function findFirst(
+  db: Db,
+  list: ListRow,
+  step: keyof typeof FIRSTS,
+): Promise<Occurrence | null> {
+  const { where, values, record = "e.record_id" } = FIRSTS[step];
+  const { rows } = await db.query<Omit<Occurrence, "at"> & { at: Date }>(
+    `SELECT coalesce(e.made_at, e.created_at) AS at,
+            coalesce(e.actor_name, e.source_name) AS by_name, ${record} AS record_id
+     FROM audit_entry e WHERE ${where} ORDER BY e.id LIMIT 1`,
+    values(list),
+  );
+  return rows[0] ? { ...rows[0], at: rows[0].at.toISOString() } : null;
+}
+
+/** Adds a step's first one unless the row has one already, and answers with the one it keeps. */
+async function keepFirst(
+  { client }: ActorTx,
+  list: string,
+  step: FirstWeekStep,
+  found: Occurrence,
+): Promise<Occurrence> {
+  await client.query(
+    `UPDATE first_week_list SET done = done || jsonb_build_object($2::text, $3::jsonb)
+     WHERE id = $1 AND NOT done ? $2::text`,
+    [list, step, JSON.stringify(found)],
+  );
+  const { rows } = await client.query<{ kept: Occurrence }>(
+    "SELECT done -> $2::text AS kept FROM first_week_list WHERE id = $1",
+    [list, step],
+  );
+  if (!rows[0]) throw new Error("first week list is gone");
+  return rows[0].kept;
+}
+
+/** The person's list while they are an Admin at its site; null for anyone else, a program included. */
+async function ownList(db: Db, person: string): Promise<Owned | null> {
+  const { rows } = await db.query<ListRow & { time_zone: string }>(
+    `SELECT l.id, l.organisation_id, l.site_id, l.person_id, l.skipped, l.hidden,
+            l.completion_seen, l.done, s.time_zone
+     FROM first_week_list l JOIN site s ON s.id = l.site_id AND s.deleted_at IS NULL
+     WHERE l.person_id::text = $1 AND NOT hum_is_agent($1)`,
+    [person],
+  );
+  if (!rows[0]) return null;
+  const { time_zone, ...list } = rows[0];
+  const held = await rolesAt(db, person, list.site_id);
+  return heldList(held).includes("Admin") ? { list, time_zone, held } : null;
+}
+
+/**
+ * `ownList`, holding the row and what the person's access rests on until the
+ * transaction ends: a role change and ended access both lock the person. The
+ * site comes first, as people's own writes lock them.
+ */
+async function holdList(
+  { client }: ActorTx,
+  person: string,
+): Promise<Owned | null> {
+  await client.query(
+    `SELECT 1 FROM site WHERE id =
+       (SELECT site_id FROM first_week_list WHERE person_id::text = $1) FOR SHARE`,
+    [person],
+  );
+  await client.query("SELECT 1 FROM person WHERE id::text = $1 FOR SHARE", [
+    person,
+  ]);
+  await client.query(
+    "SELECT 1 FROM first_week_list WHERE person_id::text = $1 FOR UPDATE",
+    [person],
+  );
+  return ownList(client, person);
+}
+
+/**
+ * Keeps the first Admin's first opened report, in the transaction that opens
+ * it. Call it only for a person's own view of a report, never for a fetch, a
+ * run, a schedule or an export. False when it isn't their list or site.
+ */
+export async function noteReportOpened(
+  tx: ActorTx,
+  person: string,
+  site: string,
+  report: string | null,
+  at = new Date(),
+): Promise<boolean> {
+  // Everyone else's opens, and every later one, stop here and lock nothing.
+  const seen = await ownList(tx.client, person);
+  if (seen?.list.site_id !== site) return false;
+  if (seen.list.done.report) return true;
+  const own = await holdList(tx, person);
+  if (!own) return false;
+  const { rows } = await tx.client.query<{ name: string }>(
+    "SELECT name FROM person WHERE id = $1",
+    [person],
+  );
+  await keepFirst(tx, own.list.id, "report", {
+    at: at.toISOString(),
+    by_name: rows[0]?.name ?? null,
+    record_id: report,
+  });
+  return true;
+}
+
+/** SQL: the name of record $1 while the first Admin can read it; no row once they can't. A report's reader is $2. */
+const RECORDS: Record<FirstWeekStep, string> = {
+  data: "SELECT NULL AS name FROM asset WHERE id = $1 AND deleted_at IS NULL",
+  labels:
+    "SELECT NULL AS name FROM label_print WHERE id = $1 AND deleted_at IS NULL",
+  people:
+    "SELECT NULL AS name FROM person WHERE id = $1 AND deleted_at IS NULL",
+  pms: "SELECT NULL AS name FROM pm WHERE id = $1 AND deleted_at IS NULL",
+  close:
+    "SELECT code AS name FROM work_order WHERE id = $1 AND deleted_at IS NULL",
+  report:
+    "SELECT name FROM report WHERE id = $1 AND hum_report_access(id, $2) IS NOT NULL",
+};
+
 export function createFirstWeekService({
   pool,
   now = Date.now,
+  onStepError = (step, err) =>
+    console.error(`could not read first week step ${step}:`, err),
 }: {
   pool: Pool;
   now?: () => number;
+  onStepError?: (step: FirstWeekStep, err: unknown) => void;
 }) {
-  /** The first site, when `person` set Hum up: first run writes them all in one transaction. */
-  async function firstSiteOf(person: string) {
-    const { rows } = await pool.query<{ id: string; time_zone: string }>(
-      `SELECT s.id, s.time_zone
-       FROM person p
-       JOIN audit_entry o ON o.table_name = 'organisation' AND o.action = 'create'
-         AND o.record_id = p.organisation_id AND o.created_by = p.id::text
-       JOIN audit_entry a ON a.table_name = 'person' AND a.action = 'create'
-         AND a.record_id = p.id AND a.sync_txid = o.sync_txid
-         AND a.after_value ->> 'company_role' = 'Admin'
-       JOIN audit_entry f ON f.table_name = 'site' AND f.action = 'create'
-         AND f.organisation_id = o.record_id AND f.sync_txid = o.sync_txid
-       JOIN site s ON s.id = f.record_id AND s.deleted_at IS NULL
-       WHERE p.id = $1`,
-      [person],
+  /** The step's first one from the row, or found now and kept there. */
+  async function firstOf(
+    list: ListRow,
+    step: FirstWeekStep,
+  ): Promise<Occurrence | null> {
+    const kept = list.done[step];
+    if (kept || step === "report") return kept ?? null;
+    const found = await findFirst(pool, list, step);
+    return (
+      found &&
+      withActor(pool, FIRST_WEEK_ACTOR, (tx) =>
+        keepFirst(tx, list.id, step, found),
+      )
     );
-    return rows[0] ?? null;
   }
 
-  /** The first audit entry `e` a person made that `where` holds for. */
-  async function first(
-    where: string,
-    values: unknown[],
-    record = "NULL",
-  ): Promise<FirstWeekDone | null> {
-    const { rows } = await pool.query<{
-      at: Date;
-      by_name: string | null;
-      record: string | null;
-    }>(
-      `SELECT coalesce(e.made_at, e.created_at) AS at, e.actor_name AS by_name,
-              ${record} AS record
-       FROM audit_entry e WHERE ${where} AND ${BY_A_PERSON}
-       ORDER BY e.id LIMIT 1`,
-      values,
-    );
-    return rows[0] ? { ...rows[0], at: rows[0].at.toISOString() } : null;
-  }
-
-  /** The library row's own rules let only its person write it, never an agent. */
-  async function openedReport(
+  async function shownTo(
     person: string,
-    site: string,
-  ): Promise<FirstWeekDone | null> {
-    const { rows } = await pool.query<{
-      at: Date;
-      by_name: string;
-      record: string | null;
-    }>(
-      `SELECT l.opened_at AS at, p.name AS by_name,
-              CASE WHEN hum_report_access(r.id, p.id) IS NOT NULL THEN r.name END AS record
-       FROM report_library_entry l
-       JOIN report r ON r.id = l.report_id JOIN person p ON p.id = l.person_id
-       WHERE l.site_id = $1 AND l.person_id = $2 AND l.opened_at IS NOT NULL
-       ORDER BY l.opened_at LIMIT 1`,
-      [site, person],
+    step: FirstWeekStep,
+    { at, by_name, record_id }: Occurrence,
+  ): Promise<FirstWeekDone> {
+    if (record_id === null) return { at, by_name, record: null };
+    const { rows } = await pool.query<{ name: string | null }>(
+      RECORDS[step],
+      step === "report" ? [record_id, person] : [record_id],
     );
-    return rows[0] ? { ...rows[0], at: rows[0].at.toISOString() } : null;
+    return rows[0]
+      ? { at, by_name, record: rows[0].name }
+      : { at: null, by_name: null, record: null };
   }
 
-  async function counted<Count extends string>(
+  /**
+   * One step on its own connection, so its failure leaves the others as they
+   * are. A step that fails is not known, never not done.
+   */
+  async function stateOf<S extends FirstWeekStep>(
+    list: ListRow,
+    step: S,
     sql: string,
-    values: unknown[],
-  ): Promise<Record<Count, number>> {
-    const { rows } = await pool.query<Record<Count, number>>(sql, values);
-    if (!rows[0]) throw new Error("first week count returned no row");
-    return rows[0];
+    values: unknown[] = [list.site_id],
+  ): Promise<FirstWeekStepState<S>> {
+    try {
+      const first = await firstOf(list, step);
+      const done = first && (await shownTo(list.person_id, step, first));
+      const { rows } = await pool.query<FirstWeekCounts[S]>(sql, values);
+      return {
+        step,
+        known: true,
+        done,
+        skipped: !done && list.skipped.includes(step),
+        counts: rows[0],
+      } as FirstWeekStepState<S>;
+    } catch (err) {
+      onStepError(step, err);
+      return { step, known: false } as FirstWeekStepState<S>;
+    }
   }
+
+  /** The list as it stands, or null for anyone but the first Admin while they are an Admin there. */
+  async function read(person: string): Promise<FirstWeek | null> {
+    const own = await ownList(pool, person);
+    if (!own) return null;
+    const { list, time_zone } = own;
+    const week = weekStartOf(siteToday(new Date(now()), time_zone));
+    return {
+      site_id: list.site_id,
+      hidden: list.hidden,
+      completion_seen: list.completion_seen,
+      steps: [
+        await stateOf(
+          list,
+          "data",
+          `SELECT
+             (SELECT count(*)::int FROM asset WHERE site_id = $1
+                AND deleted_at IS NULL AND state <> 'retired') AS assets,
+             (SELECT count(*)::int FROM part WHERE deleted_at IS NULL
+                AND organisation_id = (SELECT organisation_id FROM site WHERE id = $1)
+                AND (site_id IS NULL OR site_id = $1)) AS parts`,
+        ),
+        await stateOf(
+          list,
+          "labels",
+          `SELECT count(*)::int AS assets,
+             (count(*) FILTER (WHERE a.id::text IN (
+                SELECT entry ->> 'id' FROM label_print l,
+                  jsonb_array_elements(l.entries) entry
+                WHERE l.site_id = $1 AND entry ->> 'kind' = 'asset')))::int AS labelled
+           FROM asset a
+           WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.state <> 'retired'`,
+        ),
+        await stateOf(
+          list,
+          "people",
+          `SELECT count(*)::int AS others,
+             (count(*) FILTER (WHERE invited))::int AS invited,
+             (count(*) FILTER (WHERE invited AND joined))::int AS joined
+           FROM (
+             SELECT EXISTS (SELECT 1 FROM audit_entry e
+                      WHERE e.record_id = l.id AND ${INVITED_HERE}) AS invited,
+               -- Using a link clears it as the person; ending access does as an Admin.
+               EXISTS (SELECT 1 FROM audit_entry u
+                      WHERE u.record_id = l.id AND u.table_name = 'login'
+                        AND u.created_by = p.id::text
+                        AND u.before_value ->> 'link_kind' IS NOT NULL
+                        AND u.after_value ->> 'link_kind' IS NULL) AS joined
+             FROM person p LEFT JOIN login l ON l.person_id = p.id
+             WHERE p.organisation_id = $2
+               AND p.id <> $3 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+               AND NOT hum_is_agent(p.id::text)
+               AND (p.company_role IS NOT NULL
+                 OR EXISTS (SELECT 1 FROM site_member m WHERE m.site_id = $1
+                            AND m.person_id = p.id::text AND m.deleted_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM site_guest g WHERE g.site_id = $1
+                            AND g.person_id = p.id))) others`,
+          [list.site_id, list.organisation_id, list.person_id],
+        ),
+        await stateOf(
+          list,
+          "pms",
+          `SELECT count(*)::int AS pms,
+             (count(*) FILTER (WHERE NOT p.switched_off))::int AS on,
+             (count(*) FILTER (WHERE p.switched_off_by_import))::int AS imported_off
+           FROM pm p LEFT JOIN asset a ON a.id = p.asset_id
+           WHERE p.site_id = $1 AND p.deleted_at IS NULL
+             AND NOT coalesce((p.schedule ->> 'ended')::boolean, false)
+             AND a.state IS DISTINCT FROM 'retired'`,
+        ),
+        await stateOf(
+          list,
+          "close",
+          `SELECT count(*)::int AS work_orders,
+             (count(*) FILTER (WHERE status = 'complete'))::int AS complete,
+             (count(*) FILTER (WHERE status = 'closed'))::int AS closed
+           FROM work_order WHERE site_id = $1 AND deleted_at IS NULL`,
+        ),
+        await stateOf(
+          list,
+          "report",
+          `SELECT count(DISTINCT w.id)::int AS closed_this_week
+           FROM work_order w JOIN work_order_event e ON e.work_order_id = w.id
+           WHERE w.site_id = $1 AND w.deleted_at IS NULL AND w.status = 'closed'
+             AND e.kind = 'closed'
+             AND (coalesce(e.made_at, e.created_at) AT TIME ZONE $2)::date >= $3::date`,
+          [list.site_id, time_zone, week],
+        ),
+      ],
+    };
+  }
+
+  /** Writes what `change` makes of the person's own list, and nothing when it is so already. */
+  const choose = (
+    person: string,
+    change: (
+      list: ListRow,
+    ) => Partial<Pick<ListRow, "skipped" | "hidden" | "completion_seen">>,
+  ): Promise<Saved> =>
+    withActor(pool, person, async (tx) => {
+      const own = await holdList(tx, person);
+      if (!own) return NOT_FOUND;
+      const { list, held } = own;
+      const next = change(list);
+      if (JSON.stringify({ ...list, ...next }) !== JSON.stringify(list)) {
+        await actAs(tx, held, "readSiteRecords");
+        await updateRecord(tx, "first_week_list", list.id, next);
+      }
+      return SAVED;
+    });
 
   return {
-    /** The steps, or null for anyone but the first Admin while they are an Admin there. */
-    async read(person: string): Promise<FirstWeek | null> {
-      const site = await firstSiteOf(person);
-      if (!site) return null;
-      if (!heldList(await rolesAt(pool, person, site.id)).includes("Admin"))
-        return null;
-      const week = weekStartOf(siteToday(new Date(now()), site.time_zone));
-      return {
-        site_id: site.id,
-        steps: {
-          data: {
-            done: await first(
-              "e.site_id = $1 AND e.table_name = 'asset' AND e.action = 'create'",
-              [site.id],
-            ),
-            counts: await counted(
-              `SELECT
-                 (SELECT count(*)::int FROM asset WHERE site_id = $1
-                    AND deleted_at IS NULL AND state <> 'retired') AS assets,
-                 (SELECT count(*)::int FROM part WHERE deleted_at IS NULL
-                    AND organisation_id = (SELECT organisation_id FROM site WHERE id = $1)
-                    AND (site_id IS NULL OR site_id = $1)) AS parts`,
-              [site.id],
-            ),
-          },
-          labels: {
-            done: await first(
-              `e.site_id = $1 AND e.table_name = 'label_print' AND e.action = 'create'
-               AND e.after_value -> 'entries' @> '[{"kind": "asset"}]'`,
-              [site.id],
-            ),
-            counts: await counted(
-              `SELECT count(*)::int AS assets,
-                 (count(*) FILTER (WHERE a.id::text IN (
-                    SELECT entry ->> 'id' FROM label_print l,
-                      jsonb_array_elements(l.entries) entry
-                    WHERE l.site_id = $1 AND entry ->> 'kind' = 'asset')))::int AS labelled
-               FROM asset a
-               WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.state <> 'retired'`,
-              [site.id],
-            ),
-          },
-          people: {
-            done: await first(
-              `e.table_name = 'login' AND e.after_value ->> 'link_kind' = 'invite'
-               AND e.after_value ->> 'person_id' <> $2::text
-               AND (EXISTS (SELECT 1 FROM site_member m WHERE m.site_id = $1
-                            AND m.person_id = e.after_value ->> 'person_id')
-                 OR EXISTS (SELECT 1 FROM site_guest g WHERE g.site_id = $1
-                            AND g.person_id::text = e.after_value ->> 'person_id')
-                 OR EXISTS (SELECT 1 FROM audit_entry c WHERE c.table_name = 'person'
-                            AND c.record_id = (e.after_value ->> 'person_id')::uuid
-                            AND c.after_value ->> 'company_role' IS NOT NULL))`,
-              [site.id, person],
-            ),
-            counts: await counted(
-              `SELECT count(*)::int AS others,
-                 (count(*) FILTER (WHERE invited))::int AS invited,
-                 (count(*) FILTER (WHERE invited AND joined))::int AS joined
-               FROM (
-                 SELECT EXISTS (SELECT 1 FROM audit_entry i
-                          WHERE i.record_id = l.id AND i.table_name = 'login'
-                            AND i.after_value ->> 'link_kind' = 'invite') AS invited,
-                   -- Using a link clears it as the person; ending access does as an Admin.
-                   EXISTS (SELECT 1 FROM audit_entry u
-                          WHERE u.record_id = l.id AND u.table_name = 'login'
-                            AND u.created_by = p.id::text
-                            AND u.before_value ->> 'link_kind' IS NOT NULL
-                            AND u.after_value ->> 'link_kind' IS NULL) AS joined
-                 FROM person p LEFT JOIN login l ON l.person_id = p.id
-                 WHERE p.organisation_id = (SELECT organisation_id FROM site WHERE id = $1)
-                   AND p.id <> $2 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
-                   AND NOT hum_is_agent(p.id::text)
-                   AND (p.company_role IS NOT NULL
-                     OR EXISTS (SELECT 1 FROM site_member m WHERE m.site_id = $1
-                                AND m.person_id = p.id::text AND m.deleted_at IS NULL)
-                     OR EXISTS (SELECT 1 FROM site_guest g WHERE g.site_id = $1
-                                AND g.person_id = p.id))) others`,
-              [site.id, person],
-            ),
-          },
-          pms: {
-            // A PM made by hand is on from the start; one that is imported or
-            // copied from an asset type waits for a person to switch it on.
-            done: await first(
-              `e.site_id = $1 AND e.table_name = 'pm'
-               AND e.after_value ->> 'switched_off' = 'false'
-               AND coalesce(e.before_value ->> 'switched_off', 'true') = 'true'`,
-              [site.id],
-            ),
-            counts: await counted(
-              `SELECT count(*)::int AS pms,
-                 (count(*) FILTER (WHERE NOT p.switched_off))::int AS on,
-                 (count(*) FILTER (WHERE p.switched_off_by_import))::int AS imported_off
-               FROM pm p LEFT JOIN asset a ON a.id = p.asset_id
-               WHERE p.site_id = $1 AND p.deleted_at IS NULL
-                 AND NOT coalesce((p.schedule ->> 'ended')::boolean, false)
-                 AND a.state IS DISTINCT FROM 'retired'`,
-              [site.id],
-            ),
-          },
-          close: {
-            done: await first(
-              `e.site_id = $1 AND e.table_name = 'work_order' AND e.action = 'update'
-               AND e.after_value ->> 'status' = 'closed'
-               AND e.before_value ->> 'status' <> 'closed' AND ${FROM_A_PHONE}`,
-              [site.id],
-              "e.after_value ->> 'code'",
-            ),
-            counts: await counted(
-              `SELECT count(*)::int AS work_orders,
-                 (count(*) FILTER (WHERE status = 'complete'))::int AS complete,
-                 (count(*) FILTER (WHERE status = 'closed'))::int AS closed
-               FROM work_order WHERE site_id = $1 AND deleted_at IS NULL`,
-              [site.id],
-            ),
-          },
-          report: {
-            done: await openedReport(person, site.id),
-            counts: await counted(
-              `SELECT count(DISTINCT w.id)::int AS closed_this_week
-               FROM work_order w JOIN work_order_event e ON e.work_order_id = w.id
-               WHERE w.site_id = $1 AND w.deleted_at IS NULL AND w.status = 'closed'
-                 AND e.kind = 'closed'
-                 AND (coalesce(e.made_at, e.created_at) AT TIME ZONE $2)::date >= $3::date`,
-              [site.id, site.time_zone, week],
-            ),
-          },
-        },
-      };
+    read,
+    /** Skipping a done step changes nothing a reader sees. */
+    skip: (person: string, step: FirstWeekStep) =>
+      choose(person, ({ skipped }) => ({
+        skipped: firstWeekSteps.filter(
+          (each) => each === step || skipped.includes(each),
+        ),
+      })),
+    putBack: (person: string, step: FirstWeekStep) =>
+      choose(person, ({ skipped }) => ({
+        skipped: skipped.filter((each) => each !== step),
+      })),
+    hide: (person: string) => choose(person, () => ({ hidden: true })),
+    show: (person: string) => choose(person, () => ({ hidden: false })),
+
+    /** The Admin saw the finished list. Only when all six steps read as done now. */
+    async markCompletionSeen(person: string): Promise<Saved> {
+      const list = await read(person);
+      if (!list) return NOT_FOUND;
+      if (!list.completion_seen && !firstWeekProgress(list.steps).finished)
+        return NOT_FINISHED;
+      return choose(person, () => ({ completion_seen: true }));
+    },
+
+    /**
+     * The first Admin chose to look at a report outside the library: the
+     * screen says so, because the server can't tell that from a fetch.
+     * `report` names a saved one; Hum's own reports have none.
+     */
+    recordReportOpened: (
+      person: string,
+      site: string,
+      report: string | null = null,
+    ): Promise<Saved> =>
+      withActor(pool, person, async (tx) => {
+        if (report && !(await openReport(tx.client, person, site, report)))
+          return NOT_FOUND;
+        const noted = await noteReportOpened(
+          tx,
+          person,
+          site,
+          report,
+          new Date(now()),
+        );
+        return noted ? SAVED : NOT_FOUND;
+      }),
+
+    /**
+     * Keeps every step that is done but that nobody has read yet, and throws
+     * if it can't. For an export, before it takes its snapshot: a package
+     * leaves out what a sign-in session was, so a restored Hum couldn't tell
+     * a phone's close any more.
+     */
+    async settle(): Promise<void> {
+      const { rows } = await pool.query<ListRow>(
+        `SELECT id, organisation_id, site_id, person_id, skipped, hidden,
+                completion_seen, done FROM first_week_list`,
+      );
+      for (const list of rows)
+        for (const step of firstWeekSteps) await firstOf(list, step);
     },
   };
 }

@@ -72,6 +72,7 @@ describe("schema contract", () => {
         "document_version",
         "equipment_flag",
         "equipment_flag_photo",
+        "first_week_list",
         "home_default",
         "home_filter",
         "home_layout",

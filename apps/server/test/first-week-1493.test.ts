@@ -8,15 +8,19 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import { newReportChart } from "@hum/session";
-import type { Receipt } from "@hum/sync";
+import { freshDatabase } from "@hum/db/testing";
 import {
-  createFirstWeekService,
   type FirstWeek,
   type FirstWeekStep,
-  firstWeekList,
+  type FirstWeekStepState,
+  firstWeekProgress,
   firstWeekSteps,
-} from "../src/first-week.ts";
+  newReportChart,
+  parseFirstWeek,
+} from "@hum/session";
+import type { Receipt } from "@hum/sync";
+import { createAuthService } from "../src/auth.ts";
+import { createFirstWeekService } from "../src/first-week.ts";
 import {
   callHeaders,
   closeOutRuleAt,
@@ -72,6 +76,28 @@ async function signInTo(
   return h.bearer(signed.token);
 }
 
+type Service = ReturnType<typeof createFirstWeekService>;
+
+/** The list as a client reads it: through JSON and its parser. */
+async function listOf(service: Service, person: string): Promise<FirstWeek> {
+  const list = await service.read(person);
+  assert.ok(list);
+  return parseFirstWeek(JSON.parse(JSON.stringify(list)));
+}
+
+function stepOf<S extends FirstWeekStep>(list: FirstWeek, name: S) {
+  const state = list.steps.find(({ step }) => step === name);
+  assert.ok(state?.known, `${name} is known`);
+  const { done, counts } = state as Extract<
+    FirstWeekStepState<S>,
+    { known: true }
+  >;
+  return { done, counts };
+}
+
+/** What a done step says once its record can't be read. */
+const NOTHING = { at: null, by_name: null, record: null };
+
 describe("Your first week, from what happened in Hum (#1493)", () => {
   let h: SyncHarness;
   let home: string;
@@ -80,21 +106,18 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
   let sam: Headers;
   let samId: string;
   let agent: Headers;
+  let agentId: string;
   let location: string;
   let pump: string;
-  let service: ReturnType<typeof createFirstWeekService>;
+  let service: Service;
 
   const call: Call = (...asked) => callOn(h, ...asked);
   const signIn = (email: string, client: "web" | "phone") =>
     signInTo(h, email, client);
 
-  const read = async (): Promise<FirstWeek> => {
-    const list = await service.read(h.admin);
-    assert.ok(list);
-    return list;
-  };
+  const read = () => listOf(service, h.admin);
   const step = async <S extends FirstWeekStep>(name: S) =>
-    (await read()).steps[name];
+    stepOf(await read(), name);
 
   const invite = (name: string, site: string, role = "Technician") =>
     call(
@@ -222,14 +245,31 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
 
   it("finds nothing done on a fresh install", async () => {
     const list = await read();
-    assert.equal(list.site_id, home);
-    assert.deepEqual(list.steps, {
-      data: { done: null, counts: { assets: 0, parts: 0 } },
-      labels: { done: null, counts: { assets: 0, labelled: 0 } },
-      people: { done: null, counts: { others: 1, invited: 0, joined: 0 } },
-      pms: { done: null, counts: { pms: 0, on: 0, imported_off: 0 } },
-      close: { done: null, counts: { work_orders: 0, complete: 0, closed: 0 } },
-      report: { done: null, counts: { closed_this_week: 0 } },
+    const nothing = { known: true, done: null, skipped: false };
+    assert.deepEqual(list, {
+      site_id: home,
+      hidden: false,
+      completion_seen: false,
+      steps: [
+        { step: "data", ...nothing, counts: { assets: 0, parts: 0 } },
+        { step: "labels", ...nothing, counts: { assets: 0, labelled: 0 } },
+        {
+          step: "people",
+          ...nothing,
+          counts: { others: 1, invited: 0, joined: 0 },
+        },
+        {
+          step: "pms",
+          ...nothing,
+          counts: { pms: 0, on: 0, imported_off: 0 },
+        },
+        {
+          step: "close",
+          ...nothing,
+          counts: { work_orders: 0, complete: 0, closed: 0 },
+        },
+        { step: "report", ...nothing, counts: { closed_this_week: 0 } },
+      ],
     });
   });
 
@@ -237,12 +277,6 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     const second = await h.person("Second Admin", "Admin");
     assert.equal(await service.read(second), null);
     assert.equal(await service.read(randomUUID()), null);
-
-    // Someone else's organisation, not made by first run, names no first Admin.
-    await withActor(h.pool, second, (tx) =>
-      createRecord(tx, "organisation", { name: "Example Materials" }),
-    );
-    assert.equal(await service.read(second), null);
 
     const member = await h.pool.query(
       "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
@@ -295,6 +329,7 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
       201,
     );
     agent = { authorization: `Bearer ${added.key.key}` };
+    agentId = added.agent.id;
     await call(ada, "PUT", `/api/agents/${added.agent.id}/grants`, {
       site_id: home,
       action: "editAssetsAndLocations",
@@ -333,13 +368,13 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
 
     await withActor(h.pool, h.admin, (tx) => removeRecord(tx, "asset", pump));
     assert.deepEqual(await step("data"), {
-      done: data.done,
+      done: NOTHING,
       counts: { assets: 3, parts: 0 },
     });
     pump = (await asset(ada, home, location)).asset.id;
   });
 
-  it("takes labels as printed with a person's first file that has an asset in it", async () => {
+  it("takes labels as printed with the first file that has an asset in it, an agent's too", async () => {
     const elsewhere = await h.pool.query(
       "SELECT id FROM asset WHERE site_id = $1",
       [depot],
@@ -351,15 +386,11 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
       counts: { assets: 4, labelled: 0 },
     });
     await print(agent, home, "asset", pump);
-    assert.deepEqual(await step("labels"), {
-      done: null,
-      counts: { assets: 4, labelled: 1 },
-    });
-
-    await print(ada, home, "asset", pump);
     const labels = await step("labels");
-    assert.ok(labels.done);
-    assert.equal(labels.counts.labelled, 1);
+    assert.equal(labels.done?.by_name, "Example Agent");
+    assert.deepEqual(labels.counts, { assets: 4, labelled: 1 });
+    await print(ada, home, "asset", pump);
+    assert.deepEqual(await step("labels"), labels);
 
     await call(ada, "POST", `/api/assets/${pump}/retire`, {
       reason: "Replaced",
@@ -372,7 +403,7 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     });
   });
 
-  it("takes people as invited with an invitation to the first site, not a person or an agent there", async () => {
+  it("takes people as invited only by an invitation that itself gave access to the first site", async () => {
     await withActor(h.pool, h.admin, async (tx) => {
       const person = await createRecord(tx, "person", {
         organisation_id: (
@@ -386,17 +417,42 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
         roles: ["Technician"],
       });
     });
-    await invite("Depot Person", depot);
+    const elsewhere = await invite("Depot Person", depot);
     // Sam and the second Admin have logins no invitation made; the third has none.
     assert.deepEqual(await step("people"), {
       done: null,
       counts: { others: 3, invited: 0, joined: 0 },
     });
 
-    const lee = await invite("Lee Sample", home);
+    // Given a role here later, their invitation was still to the depot.
+    const { id } = elsewhere.person;
+    await call(ada, "PATCH", `/api/people/${id}/roles`, {
+      scope: "site",
+      site_id: home,
+      from: [],
+      roles: ["Technician"],
+    });
+    await withActor(h.pool, h.admin, async (tx) => {
+      const login = await tx.client.query(
+        "SELECT id FROM login WHERE person_id = $1",
+        [id],
+      );
+      await updateRecord(tx, "login", login.rows[0].id, {
+        email: "depot.renamed@example.test",
+      });
+    });
+    assert.deepEqual(await step("people"), {
+      done: null,
+      counts: { others: 4, invited: 0, joined: 0 },
+    });
+    await call(ada, "POST", `/api/people/${id}/link`, {});
     const people = await step("people");
     assert.equal(people.done?.by_name, "Ada Admin");
     assert.deepEqual(people.counts, { others: 4, invited: 1, joined: 0 });
+    await call(ada, "POST", `/api/people/${id}/end-access`, {});
+
+    const lee = await invite("Lee Sample", home);
+    assert.deepEqual(await step("people"), people);
 
     await call({}, "POST", `/api/links/${lee.link.token}`, {
       password: PASSWORD,
@@ -412,7 +468,7 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     });
   });
 
-  it("takes PMs as on when a person switches one on, not when one comes in off", async () => {
+  it("takes PMs as on when a person or an agent switches one on, not when one comes in off", async () => {
     const asset = (
       await call(
         ada,
@@ -448,9 +504,19 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
       counts: { pms: 1, on: 0, imported_off: 1 },
     });
 
-    await call(ada, "POST", `${path}/switch-on`, {});
+    const turn = (who: string, off: boolean) =>
+      withActor(h.pool, who, (tx) =>
+        updateRecord(tx, "pm", imported.id, {
+          switched_off: off,
+          switched_off_reason: off ? "Not yet" : null,
+        }),
+      );
+    await turn("system:test", false);
+    assert.equal((await step("pms")).done, null);
+    await turn("system:test", true);
+    await turn(agentId, false);
     const pms = await step("pms");
-    assert.equal(pms.done?.by_name, "Ada Admin");
+    assert.equal(pms.done?.by_name, "Example Agent");
     assert.deepEqual(pms.counts, { pms: 1, on: 1, imported_off: 0 });
 
     await call(ada, "POST", `${path}/switch-off`, { reason: "Not yet" });
@@ -494,9 +560,35 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
       ...rule,
       close_automatically: false,
     });
+    // Completed on a phone, then closed on the web.
+    const both = await startedOrder(home, asset);
+    await push(phone, home, both, "complete");
+    await call(sam, "POST", `/api/work-orders/${both}/close`, {
+      from: "complete",
+    });
+    // Closed with a key, naming a phone's device.
+    const device = await h.pool.query(
+      `SELECT device_id FROM auth_session
+       WHERE client = 'phone' AND person_id = $1`,
+      [samId],
+    );
+    for (const as of [agentId, samId]) {
+      const keyed = await completeOrder(home, asset);
+      await withActor(h.pool, as, async (tx) => {
+        await setAuditContext(tx, {
+          source: "agent",
+          device: {
+            id: device.rows[0].device_id,
+            changeId: randomUUID(),
+            madeAt: new Date(),
+          },
+        });
+        await updateRecord(tx, "work_order", keyed, { status: "closed" });
+      });
+    }
     assert.deepEqual(await step("close"), {
       done: null,
-      counts: { work_orders: 3, complete: 0, closed: 3 },
+      counts: { work_orders: 6, complete: 0, closed: 6 },
     });
 
     const id = await completeOrder(home, asset);
@@ -507,21 +599,21 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     const close = await step("close");
     assert.equal(close.done?.by_name, "Sam Sample");
     assert.equal(close.done?.record, code);
-    assert.equal((await step("report")).counts.closed_this_week, 4);
+    assert.equal((await step("report")).counts.closed_this_week, 7);
 
     await call(sam, "POST", `/api/work-orders/${id}/reopen`, {
       from: "closed",
       reason: "Still leaking",
     });
     const reopened = await read();
-    assert.deepEqual(reopened.steps.close, {
+    assert.deepEqual(stepOf(reopened, "close"), {
       done: close.done,
-      counts: { work_orders: 4, complete: 0, closed: 3 },
+      counts: { work_orders: 7, complete: 0, closed: 6 },
     });
-    assert.equal(reopened.steps.report.counts.closed_this_week, 3);
+    assert.equal(stepOf(reopened, "report").counts.closed_this_week, 6);
   });
 
-  it("takes a report as looked at when the first Admin opens it, not when one is prepared", async () => {
+  it("takes a report as looked at when the first Admin opens it, not when Hum reads or prepares one", async () => {
     const definition = {
       charts: [newReportChart(randomUUID(), "backlog_count")],
     };
@@ -547,39 +639,92 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     await call(ada, "PATCH", `/api/sites/${home}/report-library/${mine}`, {
       favorite: true,
     });
+    const sent = await report(ada, home);
+    const runs = `/api/sites/${home}/report-runs`;
+    const run = randomUUID();
+    const source = { kind: "report", report_id: mine, view_id: null };
+    await call(ada, "POST", runs, { id: run, source }, 202);
+    while ((await call(ada, "GET", `${runs}/${run}`)).state === "running")
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    // Ask Hum calls this too.
+    await call(ada, "GET", `${runs}/${run}/opened`);
+    const charts = definition.charts.map(({ id }) => id);
     await call(
       ada,
       "POST",
-      `/api/sites/${home}/report-runs`,
+      `${runs}/${run}/exports`,
       {
         id: randomUUID(),
-        source: { kind: "report", report_id: mine, view_id: null },
+        format: "summary_csv",
+        handoff: "download",
+        charts,
       },
       202,
+    );
+    await call(
+      ada,
+      "PUT",
+      `/api/sites/${home}/reports/${sent}/schedules/${randomUUID()}`,
+      {
+        cadence: { kind: "daily" },
+        time: "07:30",
+        recipient_ids: [h.admin],
+        ai_summary: false,
+        revision: 0,
+      },
+    );
+    await call(
+      ada,
+      "PUT",
+      `/api/sites/${home}/home-report-pins/${randomUUID()}`,
+      { report_id: sent, chart_id: charts[0] },
+    );
+    await call(ada, "GET", `/api/sites/${home}/home-report-pins`);
+    await call(ada, "GET", `/api/sites/${home}/report-library`);
+    await call(
+      agent,
+      "PATCH",
+      `/api/sites/${home}/report-library/${mine}`,
+      { opened: true },
+      403,
     );
     assert.equal((await step("report")).done, null);
 
     await open(ada, home, mine);
     const { done } = await step("report");
+    assert.equal(done?.by_name, "Ada Admin");
     assert.equal(done?.record, `Work closed by week ${mine}`);
+    await open(ada, home, mine);
+    await open(ada, home, await report(ada, home));
+    assert.deepEqual(
+      await service.recordReportOpened(h.admin, home),
+      { saved: true },
+      "a later open is fine",
+    );
+    assert.deepEqual((await step("report")).done, done);
+
     await call(ada, "POST", `/api/sites/${home}/reports/${mine}/trash`, {
       revision: 1,
       choices: [],
     });
-    // Nobody may read a trashed report, its owner included, so its name goes.
+    // Nobody may read a trashed report, its owner included.
     const access = await h.pool.query(
       "SELECT hum_report_access($1, $2) AS access",
       [mine, h.admin],
     );
     assert.equal(access.rows[0].access, null);
-    assert.deepEqual((await step("report")).done, { ...done, record: null });
+    assert.deepEqual((await step("report")).done, NOTHING);
   });
 
   it("keeps every step done while the first site stands, and goes with it", async () => {
-    const { steps } = await read();
-    for (const name of firstWeekSteps) assert.ok(steps[name].done, name);
+    const list = await read();
+    assert.equal(firstWeekProgress(list.steps).finished, true);
     await withActor(h.pool, h.admin, (tx) => removeRecord(tx, "site", home));
     assert.equal(await service.read(h.admin), null);
+    assert.deepEqual(await service.hide(h.admin), { error: "not_found" });
+    assert.deepEqual(await service.markCompletionSeen(h.admin), {
+      error: "not_found",
+    });
   });
 });
 
@@ -588,16 +733,14 @@ describe("first week steps one thing alone does, each on a fresh install (#1493)
   let home: string;
   let ada: Headers;
   const call: Call = (...asked) => callOn(h, ...asked);
-  const step = async <S extends FirstWeekStep>(name: S) => {
-    const list = await createFirstWeekService({ pool: h.appPool }).read(
-      h.admin,
-    );
-    assert.ok(list);
-    return list.steps[name];
-  };
+  let service: Service;
+  const read = () => listOf(service, h.admin);
+  const step = async <S extends FirstWeekStep>(name: S) =>
+    stepOf(await read(), name);
 
   beforeEach(async () => {
     h = await startSyncHarness();
+    service = createFirstWeekService({ pool: h.appPool });
     home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
     ada = await signInTo(h, "ada@example.test", "web");
   });
@@ -675,45 +818,440 @@ describe("first week steps one thing alone does, each on a fresh install (#1493)
 
     await call(second, "DELETE", grant, {});
     await save("Private backlog", 1);
-    assert.deepEqual((await step("report")).done, { ...done, record: null });
+    assert.deepEqual((await step("report")).done, NOTHING);
+  });
+
+  it("records a report opened elsewhere only as the first Admin's own at the first site", async () => {
+    const depot = (await h.createSite("Example Depot", [])).id;
+    const second = await h.person("Second Admin", "Admin");
+    const refused = { error: "not_found" };
+    const opened = service.recordReportOpened;
+    assert.deepEqual(await opened(second, home), refused);
+    assert.deepEqual(await opened(h.admin, depot), refused);
+    assert.deepEqual(await opened(h.admin, home, randomUUID()), refused);
+    assert.equal((await step("report")).done, null);
+
+    assert.deepEqual(await opened(h.admin, home), { saved: true });
+    const { done } = await step("report");
+    assert.ok(done?.at);
+    assert.deepEqual([done.by_name, done.record], ["Ada Admin", null]);
   });
 });
 
-describe("the first week list's order (#1493)", () => {
-  const facts = (...done: FirstWeekStep[]) =>
+describe("the first week list Hum keeps (#1493)", () => {
+  let h: SyncHarness;
+  let home: string;
+  let service: Service;
+  const refused = { error: "not_found" };
+  const saved = { saved: true };
+  const read = () => listOf(service, h.admin);
+  const row = async () =>
+    (await h.pool.query("SELECT * FROM first_week_list")).rows[0];
+  const audited = async () =>
+    (
+      await h.pool.query(
+        "SELECT count(*)::int AS n FROM audit_entry WHERE table_name = 'first_week_list'",
+      )
+    ).rows[0].n;
+  /** Every step done, as a restored package brings it: no record behind it here. */
+  const allDone = (...left: FirstWeekStep[]) =>
     Object.fromEntries(
-      firstWeekSteps.map((name) => [
-        name,
-        { done: done.includes(name) || null },
-      ]),
-    ) as Record<FirstWeekStep, { done: true | null }>;
+      firstWeekSteps
+        .filter((name) => !left.includes(name))
+        .map((name) => [
+          name,
+          {
+            at: "2026-12-21T09:00:00.000Z",
+            by_name: "Sam Sample",
+            record_id: name === "report" ? null : randomUUID(),
+          },
+        ]),
+    );
+  const write = (fields: Record<string, unknown>, actor = "system:test") =>
+    withActor(h.pool, actor, async (tx) =>
+      updateRecord(tx, "first_week_list", (await row()).id, fields),
+    );
+  const addAsset = async () => {
+    await withActor(h.pool, h.admin, async (tx) => {
+      const { id } = await createRecord(tx, "location", {
+        site_id: home,
+        name: "Pump room",
+      });
+      await createRecord(tx, "asset", {
+        site_id: home,
+        location_id: id,
+        name: "Transfer pump",
+      });
+    });
+  };
 
-  it("moves on past a skipped step without counting it as done", () => {
-    const list = firstWeekList(facts("people"), new Set(["data"]));
+  beforeEach(async () => {
+    h = await startSyncHarness();
+    service = createFirstWeekService({ pool: h.appPool });
+    home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
+  });
+  afterEach(() => h?.close());
+
+  it("keeps skipping and hiding, and writes nothing for a repeat", async () => {
+    for (const time of ["first", "again"]) {
+      assert.deepEqual(await service.skip(h.admin, "labels"), saved, time);
+      assert.deepEqual(await service.skip(h.admin, "data"), saved, time);
+      assert.deepEqual(await service.hide(h.admin), saved, time);
+      assert.equal(await audited(), 4, time);
+    }
+    await addAsset();
+    const list = await read();
+    assert.equal(list.hidden, true);
+    // Skipped, then done by itself.
+    const progress = firstWeekProgress(list.steps);
     assert.deepEqual(
-      list.steps.map(({ step, state }) => [step, state]),
+      [progress.next, progress.done, progress.skipped],
+      ["people", 1, 1],
+    );
+
+    for (const time of ["first", "again"]) {
+      assert.deepEqual(await service.putBack(h.admin, "labels"), saved, time);
+      assert.deepEqual(await service.show(h.admin), saved, time);
+    }
+    assert.equal(await audited(), 7);
+    const back = await read();
+    assert.equal(back.hidden, false);
+    assert.equal(firstWeekProgress(back.steps).next, "labels");
+    for (const table of ["hum_event", "notification", "mail_queue"])
+      assert.equal(
+        (
+          await h.pool.query(
+            `SELECT count(*)::int AS n FROM ${table}
+             WHERE to_jsonb(${table})::text LIKE '%first_week%'`,
+          )
+        ).rows[0].n,
+        0,
+        table,
+      );
+  });
+
+  it("refuses everyone else every change, an agent acting for the first Admin included", async () => {
+    const second = await h.person("Second Admin", "Admin");
+    const ada = await signInTo(h, "ada@example.test", "web");
+    const added = await callOn(
+      h,
+      ada,
+      "POST",
+      "/api/agents",
+      {
+        name: "Example Agent",
+        acts_for_id: h.admin,
+        sites: [{ site_id: home, roles: ["Planner"] }],
+        company_role: null,
+      },
+      201,
+    );
+    await write({ done: allDone() });
+    const before = await row();
+    for (const who of [second, added.agent.id, randomUUID(), "system:test"]) {
+      assert.equal(await service.read(who), null);
+      for (const answer of [
+        await service.skip(who, "data"),
+        await service.putBack(who, "data"),
+        await service.hide(who),
+        await service.show(who),
+        await service.markCompletionSeen(who),
+        await service.recordReportOpened(who, home),
+      ])
+        assert.deepEqual(answer, refused);
+    }
+    assert.deepEqual(await row(), before);
+    // The row itself refuses them too.
+    await assert.rejects(write({ hidden: true }, second), /not_owner/);
+  });
+
+  it("goes with the first Admin's access and comes back as they left it, passing to nobody", async () => {
+    const second = await h.person("Second Admin", "Admin");
+    const other = await signInTo(h, "second.admin@example.test", "web");
+    await service.skip(h.admin, "labels");
+    await callOn(h, other, "POST", `/api/people/${h.admin}/end-access`, {});
+    assert.equal(await service.read(h.admin), null);
+    assert.equal(await service.read(second), null);
+    for (const answer of [
+      await service.hide(h.admin),
+      await service.skip(h.admin, "data"),
+      await service.markCompletionSeen(h.admin),
+      await service.recordReportOpened(h.admin, home),
+    ])
+      assert.deepEqual(answer, refused);
+    await callOn(h, other, "POST", `/api/people/${h.admin}/restore`, {});
+    const list = await read();
+    assert.equal(list.hidden, false);
+    assert.equal(firstWeekProgress(list.steps).skipped, 1);
+  });
+
+  it("refuses a change that waited while the first Admin's access ended", async () => {
+    const client = await h.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('hum.actor', $1, true)", [
+        "system:test",
+      ]);
+      await client.query(
+        "UPDATE person SET access_ended_at = now(), access_ended_by = id::text WHERE id = $1",
+        [h.admin],
+      );
+      const hiding = service.hide(h.admin);
+      const until = Date.now() + 5000;
+      for (;;) {
+        assert.ok(Date.now() < until, "the change waits for the person");
+        const waiting = await h.pool.query(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (waiting.rowCount) break;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      await client.query("COMMIT");
+      assert.deepEqual(await hiding, refused);
+    } finally {
+      client.release();
+    }
+    assert.equal((await row()).hidden, false);
+  });
+
+  it("keeps one first real one when several readers find it at once", async () => {
+    await addAsset();
+    const lists = await Promise.all(Array.from({ length: 6 }, () => read()));
+    const [first] = lists;
+    assert.ok(first && stepOf(first, "data").done?.at);
+    for (const list of lists) assert.deepEqual(list, first);
+    assert.equal(await audited(), 2);
+    await addAsset();
+    assert.deepEqual(
+      stepOf(await read(), "data").done,
+      stepOf(first, "data").done,
+    );
+    const { done } = await row();
+    await assert.rejects(write({ done: {} }), /done_kept/);
+    await assert.rejects(
+      write({ done: { data: { ...done.data, by_name: "Someone Else" } } }),
+      /done_kept/,
+    );
+  });
+
+  it("reads five steps when one fails, says which, and never finishes on it", async () => {
+    await write({ done: allDone() });
+    const failed: string[] = [];
+    service = createFirstWeekService({
+      pool: h.appPool,
+      onStepError: (step, err) => failed.push(`${step}: ${err}`),
+    });
+    const role = (await h.appPool.query("SELECT current_user AS name")).rows[0]
+      .name;
+    await h.pool.query(`REVOKE SELECT ON label_print FROM ${role}`);
+    try {
+      const list = await read();
+      assert.deepEqual(
+        list.steps.map(({ step, known }) => [step, known]),
+        firstWeekSteps.map((step) => [step, step !== "labels"]),
+      );
+      assert.equal(failed.length, 1);
+      assert.match(failed[0] ?? "", /^labels: .*permission denied/);
+      const progress = firstWeekProgress(list.steps);
+      assert.deepEqual([progress.done, progress.finished], [null, false]);
+      assert.deepEqual(await service.markCompletionSeen(h.admin), {
+        error: "not_finished",
+      });
+    } finally {
+      await h.pool.query(`GRANT SELECT ON label_print TO ${role}`);
+    }
+    assert.deepEqual(await service.markCompletionSeen(h.admin), saved);
+  });
+
+  it("marks the finished list as seen once, and only when all six are done", async () => {
+    const unfinished = { error: "not_finished" };
+    assert.deepEqual(await service.markCompletionSeen(h.admin), unfinished);
+    for (const step of firstWeekSteps) await service.skip(h.admin, step);
+    assert.deepEqual(await service.markCompletionSeen(h.admin), unfinished);
+    await write({ done: allDone("close") });
+    assert.deepEqual(await service.markCompletionSeen(h.admin), unfinished);
+    await write({
+      done: {
+        ...(await row()).done,
+        ...allDone("data", "labels", "people", "pms", "report"),
+      },
+    });
+    for (const time of ["first", "again"])
+      assert.deepEqual(await service.markCompletionSeen(h.admin), saved, time);
+    assert.equal((await read()).completion_seen, true);
+    await assert.rejects(
+      write({ completion_seen: false }, h.admin),
+      /done_kept/,
+    );
+  });
+
+  it("shows a restored list as it stood, with no record or sign-in behind it", async () => {
+    await write({ done: allDone("people", "report") });
+    await write({ skipped: ["people"], hidden: true }, h.admin);
+    const list = await read();
+    assert.equal(list.hidden, true);
+    const progress = firstWeekProgress(list.steps);
+    assert.deepEqual(
+      [progress.done, progress.skipped, progress.next],
+      [4, 1, "report"],
+    );
+    assert.deepEqual(stepOf(list, "close").done, NOTHING);
+  });
+
+  it("settles what nobody has read, even while the first Admin has no access", async () => {
+    await addAsset();
+    await withActor(h.pool, "system:test", (tx) =>
+      updateRecord(tx, "person", h.admin, {
+        access_ended_at: new Date(),
+        access_ended_by: h.admin,
+      }),
+    );
+    assert.deepEqual((await row()).done, {});
+    await service.settle();
+    const { done } = await row();
+    assert.deepEqual(Object.keys(done), ["data"]);
+    await service.settle();
+    assert.deepEqual((await row()).done, done);
+    assert.equal(await audited(), 2);
+  });
+
+  it("can't hold an unknown step, a half first one, or another organisation's site or person", async () => {
+    const first = allDone().data;
+    for (const [fields, why] of [
+      [{ skipped: ["tour"] }, /first_week_list_skipped/],
+      [{ skipped: ["data", "data"] }, /first_week_list_skipped/],
+      [{ done: { tour: first } }, /first_week_list_done/],
+      [{ done: { data: { at: first?.at } } }, /first_week_list_done/],
+      [{ done: { data: { ...first, at: "today" } } }, /first_week_list_done/],
       [
-        ["data", "skipped"],
-        ["labels", "to_do"],
-        ["people", "done"],
-        ["pms", "to_do"],
-        ["close", "to_do"],
-        ["report", "to_do"],
+        { done: { data: { ...first, record_id: null } } },
+        /first_week_list_done/,
       ],
-    );
-    assert.deepEqual([list.next, list.done, list.skipped], ["labels", 1, 1]);
+      [{ completion_seen: true }, /first_week_list_seen_when_done/],
+      [{ person_id: randomUUID() }, /first_week_list_scope_kept/],
+    ] as const)
+      await assert.rejects(write(fields, h.admin), why);
+    const { organisation_id } = await row();
+    await withActor(h.pool, h.admin, async (tx) => {
+      const other = await createRecord(tx, "organisation", {
+        name: "Example Materials",
+      });
+      for (const [organisation, why] of [
+        [other.id, /not_in_organisation/],
+        [organisation_id, /first_week_list_once/],
+      ] as const) {
+        await tx.client.query("SAVEPOINT made");
+        await assert.rejects(
+          createRecord(tx, "first_week_list", {
+            organisation_id: organisation,
+            site_id: home,
+            person_id: h.admin,
+          }),
+          why,
+        );
+        await tx.client.query("ROLLBACK TO made");
+      }
+    });
+  });
+});
+
+describe("first run and the first week list (#1493)", () => {
+  let db: Awaited<ReturnType<typeof freshDatabase>>;
+  const setup = (client: "web" | "phone", name = "Ada Admin") =>
+    createAuthService({ pool: db.appPool }).setup({
+      organisation: { name: "Example Foods Ltd", units: "metric" },
+      admin: { name, email: "ada@example.test", password: PASSWORD },
+      site: {
+        name: "Home Plant",
+        code: "HOME",
+        time_zone: "Europe/Berlin",
+        currency: "EUR",
+      },
+      client,
+      device_id: randomUUID(),
+    });
+  const lists = async () =>
+    (
+      await db.pool.query(
+        `SELECT l.person_id, l.site_id, l.skipped, l.hidden, l.completion_seen, l.done
+         FROM first_week_list l`,
+      )
+    ).rows;
+
+  beforeEach(async () => {
+    db = await freshDatabase();
+  });
+  afterEach(() => db?.close());
+
+  for (const client of ["web", "phone"] as const)
+    it(`writes one new list from the ${client}, for its site and Admin`, async () => {
+      const made = await setup(client);
+      assert.ok(made.ok);
+      assert.deepEqual(await lists(), [
+        {
+          person_id: made.view.person.id,
+          site_id: made.view.sites[0]?.id,
+          skipped: [],
+          hidden: false,
+          completion_seen: false,
+          done: {},
+        },
+      ]);
+    });
+
+  it("leaves no list when first run fails, and one when it is run again", async () => {
+    await assert.rejects(setup("tablet" as "phone"), /client/);
+    assert.deepEqual(await lists(), []);
+    assert.ok((await setup("phone")).ok);
+    assert.equal((await lists()).length, 1);
   });
 
-  it("turns a skipped step done when the real thing happens", () => {
-    const list = firstWeekList(facts("data"), new Set(["data"]));
-    assert.deepEqual([list.next, list.done, list.skipped], ["labels", 1, 0]);
+  it("writes one list for the winner of two first runs", async () => {
+    const made = await Promise.all([
+      setup("web", "Ada Admin"),
+      setup("phone", "Bo Example"),
+    ]);
+    const [winner, ...others] = made.filter((each) => each.ok);
+    assert.ok(winner?.ok);
+    assert.equal(others.length, 0);
+    assert.deepEqual(
+      (await lists()).map(({ person_id }) => person_id),
+      [winner.view.person.id],
+    );
   });
 
-  it("has no next step when the rest are skipped", () => {
-    const list = firstWeekList(
-      facts("data"),
-      new Set(firstWeekSteps.filter((name) => name !== "data")),
-    );
-    assert.deepEqual([list.next, list.done, list.skipped], [null, 1, 5]);
+  it("shows an organisation set up before this no list, whatever happens in it", async () => {
+    const admin = randomUUID();
+    const site = await withActor(db.pool, admin, async (tx) => {
+      const { id: organisation_id } = await createRecord(tx, "organisation", {
+        name: "Example Foods Ltd",
+      });
+      await createRecord(tx, "person", {
+        id: admin,
+        organisation_id,
+        name: "Ada Admin",
+        company_role: "Admin",
+      });
+      const { id } = await createRecord(tx, "site", {
+        organisation_id,
+        name: "Home Plant",
+        code: "HOME",
+        time_zone: "Europe/Berlin",
+        currency: "EUR",
+      });
+      return id;
+    });
+    const service = createFirstWeekService({ pool: db.appPool });
+    assert.equal(await service.read(admin), null);
+    for (const answer of [
+      await service.skip(admin, "data"),
+      await service.markCompletionSeen(admin),
+      await service.recordReportOpened(admin, site),
+    ])
+      assert.deepEqual(answer, { error: "not_found" });
+    await service.settle();
+    assert.equal((await setup("web")).ok, false);
+    assert.deepEqual(await lists(), []);
   });
 });

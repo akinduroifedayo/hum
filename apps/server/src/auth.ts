@@ -513,6 +513,11 @@ export function createAuthService({
           person_id: personId,
           roles: ["Admin"],
         });
+        await createRecord(tx, "first_week_list", {
+          organisation_id: organisation.id,
+          site_id: site.id,
+          person_id: personId,
+        });
         // The 34 starter asset types, in the units just picked (Foundation rule 12).
         await tx.client.query("SELECT hum_provision_starter_asset_types($1)", [
           organisation.id,
