@@ -77,6 +77,7 @@ interface OutcomeRow {
   outcome: PmCycleOutcome;
   reason: string | null;
   switched_off_at: Date | null;
+  imported: boolean | null;
   work_order_id: string | null;
   work_order_code: string | null;
   window_days: number | null;
@@ -130,11 +131,21 @@ async function loadFacts(
     [ids],
   );
 
+  // Before 0078, only an import could switch off a PM.
   const outcomesThatMayCount = await db.query<OutcomeRow>(
     `SELECT o.pm_id, o.cycle_index, o.due_on::text, o.ended_on::text, o.outcome,
        o.reason, o.switched_off_at, o.work_order_id, w.code AS work_order_code,
        w.pm_tolerance_days AS window_days, o.due_reading::float8, o.governing,
-       o.checkpoints, o.created_at, a.actor_name, a.actor_role
+       o.checkpoints, o.created_at, a.actor_name, a.actor_role,
+       CASE WHEN o.outcome = 'switched_off' THEN (
+         SELECT CASE WHEN (previous.after_value->>'switched_off')::boolean
+           THEN coalesce((previous.after_value->>'switched_off_by_import')::boolean, true)
+           END
+         FROM audit_entry previous
+         WHERE previous.table_name = 'pm' AND previous.record_id = o.pm_id
+           AND previous.id < a.id
+         ORDER BY previous.id DESC LIMIT 1
+       ) END AS imported
      FROM pm_cycle_outcome o
      JOIN pm p ON p.id = o.pm_id
      LEFT JOIN work_order w ON w.id = o.work_order_id
@@ -298,6 +309,7 @@ async function loadFacts(
               stops: routes.has(p.id) ? stopsOf(e.work_order_id) : [],
               switched_off_at:
                 e.switched_off_at === null ? null : asIso(e.switched_off_at),
+              imported: e.imported,
               reason: e.reason,
               by: e.actor_name
                 ? { name: e.actor_name, role: e.actor_role }
