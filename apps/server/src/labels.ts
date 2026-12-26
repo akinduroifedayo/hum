@@ -131,7 +131,7 @@ export function createLabelsService({
       }>(
         `SELECT r.site_id::text, r.code, r.name, ${ref.kind === "location" ? "r.name_message_key" : "NULL::text"} AS name_message_key FROM ${TABLE[ref.kind]} r
          JOIN site s ON s.id = r.site_id
-         WHERE r.id = $2::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL
+         WHERE r.id = $2::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL ${ref.kind === "asset" ? "AND r.undone_at IS NULL" : ""}
            AND s.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`,
         [personId, ref.id],
       );
@@ -190,7 +190,7 @@ export function createLabelsService({
                    AND (site_id IS NULL OR site_id = $1::uuid)
                    AND id = ANY ($2::uuid[]) AND deleted_at IS NULL`
               : `SELECT id::text, code, ${kind === "location" ? "hum_location_name(location,$3)" : "name"} AS name FROM ${TABLE[kind]}
-                 WHERE site_id = $1::uuid AND id = ANY ($2::uuid[]) AND deleted_at IS NULL`,
+                 WHERE site_id = $1::uuid AND id = ANY ($2::uuid[]) AND deleted_at IS NULL ${kind === "asset" ? "AND undone_at IS NULL" : ""}`,
             kind === "location"
               ? [siteId, ids, sessionText("session.records.unplacedAssets")]
               : [siteId, ids],

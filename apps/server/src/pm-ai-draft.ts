@@ -512,7 +512,8 @@ export function createPmDraftsService({
             concat_ws(' · ', t.name, a.make, a.model) AS about
           FROM asset a JOIN site s ON s.id = a.site_id
           LEFT JOIN asset_type t ON t.id = a.asset_type_id
-          WHERE a.id = $1 AND a.site_id = $2 AND a.deleted_at IS NULL`,
+          WHERE a.id = $1 AND a.site_id = $2 AND a.deleted_at IS NULL
+            AND a.undone_at IS NULL`,
         [input.asset_id, site],
       );
       const asset = found.rows[0];
