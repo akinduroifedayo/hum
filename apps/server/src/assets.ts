@@ -467,7 +467,8 @@ export async function applyAssetUpdate(
     `SELECT ${DETAIL_COLUMNS}, s.organisation_id FROM asset a
      JOIN site s ON s.id = a.site_id
      LEFT JOIN person p ON p.id::text = a.created_by
-     WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}
+     WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
+       AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF a`,
     [personId, id],
   );
@@ -625,7 +626,7 @@ export function createAssetsService({
             AND status NOT IN ('closed', 'cancelled')
           GROUP BY asset_id
          ) jobs ON jobs.asset_id = a.id
-         WHERE a.site_id = $1 AND a.deleted_at IS NULL
+         WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
          ORDER BY length(a.code), a.code, a.id`,
         [siteId],
       );
@@ -633,7 +634,7 @@ export function createAssetsService({
         `SELECT ${EVENT_COLUMNS} FROM asset_event e
          WHERE e.site_id = $1
            AND e.kind IN ('move', 'moved_up', 'moved_with_parent')
-           AND e.created_at > $2
+           AND e.created_at > $2 AND ${SHOWN_ASSET}
          ORDER BY e.created_at DESC, e.id`,
         [siteId, new Date(now().getTime() - MOVED_OUT_MS)],
       );
@@ -656,7 +657,8 @@ export function createAssetsService({
         `SELECT ${DETAIL_COLUMNS} FROM asset a
          JOIN site s ON s.id = a.site_id
          LEFT JOIN person p ON p.id::text = a.created_by
-         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
+           AND ${siteVisibleTo("$1")}`,
         [personId, id],
       );
       const row = res.rows[0];
@@ -751,7 +753,8 @@ export function createAssetsService({
       }>(
         `SELECT a.site_id, a.state, a.main_photo FROM asset a
          JOIN site s ON s.id = a.site_id
-         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
+           AND ${siteVisibleTo("$1")}`,
         [personId, id],
       );
       const asset = found.rows[0];
@@ -797,7 +800,8 @@ export function createAssetsService({
     async mainPhoto(personId, id, photoId) {
       const found = await pool.query<{ site_id: string }>(
         `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
+           AND ${siteVisibleTo("$1")}`,
         [personId, id],
       );
       const asset = found.rows[0];
@@ -813,7 +817,9 @@ export function createAssetsService({
       const table = place.kind === "asset" ? "asset" : "location";
       const found = await pool.query<{ site_id: string }>(
         `SELECT x.site_id FROM ${table} x JOIN site s ON s.id = x.site_id
-         WHERE x.id = $2::uuid AND x.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+         WHERE x.id = $2::uuid AND x.deleted_at IS NULL
+           ${place.kind === "asset" ? "AND x.undone_at IS NULL" : ""}
+           AND ${siteVisibleTo("$1")}`,
         [personId, place.id],
       );
       const siteId = found.rows[0]?.site_id;
@@ -821,20 +827,22 @@ export function createAssetsService({
       if (!mayDo(await rolesAt(pool, personId, siteId), "readSiteRecords"))
         return { error: "not_found" };
       // An asset's own events, and moves in and out of it as a place; a
-      // location's moves in and out.
+      // location's moves in and out. What an undone import kept isn't in them.
       const res = await pool.query<DbEvent>(
         place.kind === "asset"
           ? `SELECT ${EVENT_COLUMNS} FROM asset_event e
              WHERE e.asset_id = $1
                 OR ((e.from_parent_id = $1 OR e.to_parent_id = $1)
                     AND e.kind IN ('move', 'moved_up')
-                    AND e.from_parent_id IS DISTINCT FROM e.to_parent_id)
+                    AND e.from_parent_id IS DISTINCT FROM e.to_parent_id
+                    AND ${SHOWN_ASSET})
              ORDER BY e.created_at DESC, e.id`
           : `SELECT ${EVENT_COLUMNS} FROM asset_event e
              WHERE (e.from_location_id = $1 OR e.to_location_id = $1)
                AND e.kind IN ('move', 'moved_up')
                AND (e.from_location_id <> e.to_location_id
                     OR (e.from_parent_id IS NULL) <> (e.to_parent_id IS NULL))
+               AND ${SHOWN_ASSET}
              ORDER BY e.created_at DESC, e.id`,
         [place.id],
       );
@@ -874,6 +882,10 @@ const EVENT_COLUMNS = `e.id, e.site_id, e.asset_id, e.kind, e.cause_asset_id,
   e.to_location_id, e.to_parent_id, e.reason, e.children, e.child_count,
   e.role, e.company_role, e.actor_name, e.created_at`;
 
+/** SQL: event `e` isn't about an asset an undone import kept, which nobody is shown. */
+const SHOWN_ASSET = `NOT EXISTS (
+  SELECT 1 FROM asset x WHERE x.id = e.asset_id AND x.undone_at IS NOT NULL)`;
+
 type DbEvent = Omit<AssetEvent, "created_at"> & { created_at: Date };
 
 function toEvent(row: DbEvent): AssetEvent {
@@ -887,17 +899,23 @@ interface TreeRow {
   state: AssetState;
 }
 
+/** `undone` is one an undone import kept, which nobody is shown. */
+type ChildRow = TreeRow & { undone: boolean };
+
 /** Every live asset below `id`, parents before their children. */
-async function liveBelow(db: Db, id: string): Promise<TreeRow[]> {
-  const res = await db.query<TreeRow>(
+async function liveBelow(db: Db, id: string): Promise<ChildRow[]> {
+  const res = await db.query<ChildRow>(
     `WITH RECURSIVE below AS (
-       SELECT a.id, a.parent_id, a.location_id, a.state, 1 AS depth
+       SELECT a.id, a.parent_id, a.location_id, a.state,
+              a.undone_at IS NOT NULL AS undone, 1 AS depth
        FROM asset a WHERE a.parent_id = $1 AND a.deleted_at IS NULL
        UNION ALL
-       SELECT a.id, a.parent_id, a.location_id, a.state, below.depth + 1
+       SELECT a.id, a.parent_id, a.location_id, a.state,
+              a.undone_at IS NOT NULL, below.depth + 1
        FROM asset a JOIN below ON a.parent_id = below.id
        WHERE a.deleted_at IS NULL)
-     SELECT id, parent_id, location_id, state FROM below ORDER BY depth, id`,
+     SELECT id, parent_id, location_id, state, undone FROM below
+     ORDER BY depth, id`,
     [id],
   );
   return res.rows;
@@ -934,7 +952,8 @@ export async function applyAssetCommand(
   const found = await tx.client.query<{ site_id: string; actor: string }>(
     `SELECT a.site_id, (SELECT name FROM person WHERE id = $1::uuid) AS actor
      FROM asset a JOIN site s ON s.id = a.site_id
-     WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+     WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
+       AND ${siteVisibleTo("$1")}`,
     [personId, id],
   );
   const site = found.rows[0]?.site_id;
@@ -975,7 +994,8 @@ export async function applyAssetCommand(
   const read = await tx.client.query<DbDetail>(
     `SELECT ${DETAIL_COLUMNS} FROM asset a
      LEFT JOIN person p ON p.id::text = a.created_by
-     WHERE a.id = $1 FOR NO KEY UPDATE OF a`,
+     WHERE a.id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
+     FOR NO KEY UPDATE OF a`,
     [id],
   );
   const current = read.rows[0];
@@ -1052,7 +1072,8 @@ export async function applyAssetCommand(
       if (to.parent_id !== null) {
         const parent = await tx.client.query<TreeRow>(
           `SELECT id, parent_id, location_id, state FROM asset
-           WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL`,
+           WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL
+             AND undone_at IS NULL`,
           [to.parent_id, site],
         );
         const into = parent.rows[0];
@@ -1084,17 +1105,16 @@ export async function applyAssetCommand(
     }
     case "retire": {
       if (current.state === "retired") return { error: "asset_retired" };
-      const direct = await tx.client.query<TreeRow>(
-        `SELECT id, parent_id, location_id, state FROM asset
-         WHERE parent_id = $1 AND deleted_at IS NULL AND state <> 'retired'
+      const direct = await tx.client.query<ChildRow>(
+        `SELECT id, parent_id, location_id, state, undone_at IS NOT NULL AS undone
+         FROM asset WHERE parent_id = $1 AND deleted_at IS NULL AND state <> 'retired'
          ORDER BY id`,
         [id],
       );
+      // What an undone import kept goes along, though nobody was shown it.
+      const shown = direct.rows.filter((a) => !a.undone);
       const seen = new Set(command.child_ids);
-      if (
-        direct.rows.length !== seen.size ||
-        direct.rows.some((a) => !seen.has(a.id))
-      )
+      if (shown.length !== seen.size || shown.some((a) => !seen.has(a.id)))
         return { error: "asset_children_changed" };
       const changed =
         command.children === "move_up"
@@ -1122,15 +1142,16 @@ export async function applyAssetCommand(
           );
         }
       await updateRecord(tx, "asset", id, { state: "retired" });
+      const counted = changed.filter((a) => !a.undone).length;
       await event(
         current,
         "retire",
         { state: "retired" },
-        changed.length > 0
+        counted > 0
           ? {
               reason,
               children: command.children === "move_up" ? "moved_up" : "retired",
-              child_count: changed.length,
+              child_count: counted,
             }
           : { reason },
       );

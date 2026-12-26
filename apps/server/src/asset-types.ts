@@ -171,7 +171,7 @@ async function readUsage(
   }>(
     `SELECT a.asset_type_id, v.key, count(*)::int AS used,
             (array_agg(jsonb_build_object('code', a.code, 'value', v.value) ORDER BY a.code)
-               FILTER (WHERE a.deleted_at IS NULL AND ${siteVisibleTo("$1")}))[1:${SAMPLES}] AS samples
+               FILTER (WHERE a.deleted_at IS NULL AND a.undone_at IS NULL AND ${siteVisibleTo("$1")}))[1:${SAMPLES}] AS samples
      FROM asset a
      JOIN site s ON s.id = a.site_id
      CROSS JOIN LATERAL jsonb_each(a.field_values) AS v
@@ -222,9 +222,9 @@ async function readTypes(
   const res = await db.query<TypeRow>(
     `SELECT t.*,
             (SELECT count(*)::int FROM asset a WHERE a.asset_type_id = t.id
-               AND a.deleted_at IS NULL AND a.site_id = $2) AS site_count,
+               AND a.deleted_at IS NULL AND a.undone_at IS NULL AND a.site_id = $2) AS site_count,
             (SELECT count(*)::int FROM asset a WHERE a.asset_type_id = t.id
-               AND a.deleted_at IS NULL) AS total_count
+               AND a.deleted_at IS NULL AND a.undone_at IS NULL) AS total_count
      FROM asset_type t
      WHERE t.organisation_id = $1
        AND ($3::uuid IS NULL OR t.id = $3::uuid)

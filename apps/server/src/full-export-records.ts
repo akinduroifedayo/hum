@@ -50,6 +50,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "home_starting_layout",
     "hum_event",
     "import_batch",
+    "import_batch_kept",
     "import_batch_row",
     "label_print",
     "labour_rate",
@@ -544,6 +545,7 @@ export const CSV_COPIES: readonly CsvCopy[] = [
       installed_on: "r.installed_on",
       details: hidden("r.field_values"),
       removed_at: "r.deleted_at",
+      undone_at: "r.undone_at",
     },
   },
   {
