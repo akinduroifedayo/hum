@@ -117,7 +117,8 @@ export interface AuditContext {
    * An outside program needs none: the database tells an agent from an
    * integration by its actor. An automation rule always comes named; an
    * import is a bare "import" only when it has no batch. A rule stays the
-   * cause of the rest of the transaction, or until another rule is named.
+   * cause of the rest of the transaction, or until another rule or an import
+   * is named.
    */
   source?: "person" | "import" | "sensor_feed" | "agent" | NamedSource;
   /**
@@ -209,8 +210,11 @@ export async function setAuditContext(
       ],
     );
     quiet ||= kind === "import";
-    if (named?.kind === "automation_rule")
-      settings.push(["hum.caused_by_rule", named.id]);
+    if (named?.kind === "automation_rule" || kind === "import")
+      settings.push([
+        "hum.caused_by_rule",
+        named?.kind === "automation_rule" ? named.id : "",
+      ]);
   }
   if (quiet) {
     // The writes so far raise their events now, before a quiet write to the

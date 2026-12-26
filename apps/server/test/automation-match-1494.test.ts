@@ -21,6 +21,7 @@ import {
   wallInstant,
 } from "@hum/session";
 import {
+  FACTS_SINCE,
   matchesRule,
   previewRule,
   type RuleFacts,
@@ -140,7 +141,6 @@ test("every condition must match, one false settles it, and an unknown detail ne
     record: { work_type: "breakdown", crew_id: null, title: "Pump P-3 leaks" },
     asset: null,
     places: ["line"],
-    placesKnown: false,
   };
   const breakdown: RuleCondition = { kind: "work_type", value: "breakdown" };
   const safety: RuleCondition = { kind: "work_type", value: "safety" };
@@ -160,7 +160,7 @@ test("every condition must match, one false settles it, and an unknown detail ne
     [[{ kind: "asset", value: "pump" }], null],
     [[{ kind: "criticality", value: "A" }], null],
     [[{ kind: "location", value: "line" }], true],
-    [[{ kind: "location", value: "hall" }], null],
+    [[{ kind: "location", value: "hall" }], false],
     [[words("LEAKS p-3")], true],
     [[words("leak")], false],
     [[words("P-30")], false],
@@ -326,6 +326,52 @@ test("an asset re-scored and a line moved between two work orders split them, in
   assert.deepEqual(await on("D", hall), []);
 });
 
+test("work on an asset is where its asset was at the event, not where the work was raised", async () => {
+  const { site, hall, line, pump } = await plant("Example Plant 22");
+  const other = await make("location", { site_id: site, name: "New hall" });
+  const order = await raise({ site, line, pump });
+  await edit("asset", pump, { location_id: other });
+  await edit("work_order", order, { status: "planned" }, planner);
+  const at = (kind: RuleEventKind, value: string) =>
+    matched(site, kind, [{ kind: "location", value }]);
+  assert.deepEqual(await at("work_order_created", hall), [order]);
+  assert.deepEqual(await at("work_order_created", other), []);
+  assert.deepEqual(await at("work_order_status_moved", other), [order]);
+  assert.deepEqual(await at("work_order_status_moved", hall), []);
+});
+
+test("a change is judged as its writer left it, whatever a rule changed after it in one transaction", async () => {
+  const { site, hall, line, pump } = await plant("Example Plant 23");
+  const annex = await make("location", { site_id: site, name: "Annex" });
+  await as(planner, async (tx) => {
+    await updateRecord(tx, "asset", pump, { criticality: LOW });
+    await updateRecord(tx, "location", line, { parent_id: annex });
+    await setAuditContext(tx, {
+      source: {
+        kind: "automation_rule",
+        id: randomUUID(),
+        name: "Sample rule",
+        by: { personId: planner, role: { role: "Planner", company: false } },
+      },
+    });
+    await updateRecord(tx, "asset", pump, { criticality: HIGH });
+    await updateRecord(tx, "location", line, { parent_id: hall });
+  });
+  const under = (value: string) =>
+    matched(site, "location_changed", [{ kind: "location", value }]);
+  // The asset was first scored when the plant was set up.
+  const scored = await matched(site, "asset_changed", [
+    { kind: "criticality", value: "A" },
+  ]);
+  assert.deepEqual(scored, [pump]);
+  assert.deepEqual(
+    await matched(site, "asset_changed", [{ kind: "criticality", value: "D" }]),
+    [pump],
+  );
+  assert.deepEqual(await under(annex), [line]);
+  assert.deepEqual(await under(hall), []);
+});
+
 test("work made a breakdown after it was raised matches its next move, not its creation", async () => {
   const { site, line, pump } = await plant("Example Plant 12");
   const breakdown: RuleCondition[] = [
@@ -468,6 +514,7 @@ test("people, agents, integrations and Hum start a rule; a rule, the steps insid
     byPerson,
     pmOrder,
   ]);
+  assert.equal((await preview(site, "work_order_created")).unknown, 0);
   for (const [who, raised] of [
     [planner, byPerson],
     [agent, byAgent],
@@ -602,7 +649,7 @@ test("the preview covers 30 days on the site's calendar, not UTC's", async () =>
   );
 });
 
-test("with less history it says which days it covers, from the site's start or the event list's", async () => {
+test("with less history it says which days it covers, from the site's start or the day events began to keep their facts", async () => {
   const { site, line, pump } = await plant("Example Plant 18");
   const order = await raise({ site, line, pump });
   const { created_at } = (
@@ -627,9 +674,9 @@ test("with less history it says which days it covers, from the site's start or t
     h.pool.query(
       `UPDATE schema_migration was SET applied_at = $1
        FROM schema_migration old
-       WHERE was.name = '0164_record_events.sql' AND old.name = was.name
+       WHERE was.name = $2 AND old.name = was.name
        RETURNING old.applied_at`,
-      [at],
+      [at, FACTS_SINCE],
     );
   const { applied_at } = (await set(upgraded)).rows[0];
   try {
@@ -647,6 +694,12 @@ test("with less history it says which days it covers, from the site's start or t
     await set(applied_at);
   }
   assert.deepEqual(await matched(site, "work_order_created"), [order]);
+
+  await h.pool.query("UPDATE hum_event SET facts = NULL WHERE record_id = $1", [
+    order,
+  ]);
+  const bare = await preview(site, "work_order_created");
+  assert.deepEqual([bare.matches, bare.unknown], [[], 1]);
 });
 
 test("an offline change counts when it reached Hum", async () => {

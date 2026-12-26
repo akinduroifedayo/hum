@@ -130,6 +130,108 @@ test("an event keeps the rule that caused it from the moment of the write", asyn
   assert.deepEqual(await causes(site), [two]);
 });
 
+test("writes to one record in one transaction make an event for each unbroken run of one cause", async () => {
+  const { id: site } = await h.createSite("Example Plant 32", [planner]);
+  const line = await make("location", { site_id: site, name: "Line 0" });
+  const pump = await make("asset", {
+    site_id: site,
+    name: "Line 0",
+    location_id: line,
+  });
+  const pm = await make("pm", {
+    site_id: site,
+    asset_id: pump,
+    title: "Line 0",
+    work_type: "preventive",
+    interval_days: 30,
+    lead_days: 4,
+    start_on: siteToday(new Date(), "Europe/Berlin"),
+  });
+  const [one, two] = [randomUUID(), randomUUID()];
+  let last = 0;
+  for (const writers of [
+    [null, one],
+    [one, two],
+    [null, one, null],
+    [one, null, one, two],
+  ])
+    for (const [table, id, field] of [
+      ["asset", pump, "name"],
+      ["location", line, "name"],
+      ["pm", pm, "title"],
+    ] as const) {
+      const from = last;
+      await h.pool.query("DELETE FROM hum_event WHERE record_id = $1", [id]);
+      await edit(table, id, { [field]: `Line ${from}` });
+      await h.pool.query("DELETE FROM hum_event WHERE record_id = $1", [id]);
+      await as(planner, async (tx) => {
+        let to = from;
+        for (const rule of writers) {
+          await tx.client.query(
+            "SELECT set_config('hum.caused_by_rule', $1, true)",
+            [rule ?? ""],
+          );
+          for (let i = 0; i < 2; i++)
+            await updateRecord(tx, table, id, { [field]: `Line ${++to}` });
+        }
+        last = to;
+      });
+      const { rows } = await h.pool.query(
+        `SELECT caused_by_rule AS rule, changes -> 0 -> 'fields' -> $2 AS name
+         FROM hum_event WHERE record_id = $1 ORDER BY created_at`,
+        [id, field],
+      );
+      assert.deepEqual(
+        rows,
+        writers.map((rule, i) => ({
+          rule,
+          name: {
+            before: `Line ${from + 2 * i}`,
+            after: `Line ${from + 2 * i + 2}`,
+          },
+        })),
+        `${table}: ${writers.length} writers`,
+      );
+    }
+
+  // Work raised by a person and changed by a rule: what was raised is the person's.
+  const order = await as(planner, async (tx) => {
+    const id = await raise({ line, pump, site } as Plant, tx);
+    await setAuditContext(tx, source("automation_rule", one));
+    await updateRecord(tx, "work_order", id, { title: "Changed by a rule" });
+    return id;
+  });
+  const created = await h.pool.query(
+    `SELECT caused_by_rule AS rule, changes -> 0 -> 'fields' -> 'title' ->> 'after' AS title
+     FROM hum_event WHERE record_id = $1 AND kind = 'work_order_created'`,
+    [order],
+  );
+  assert.deepEqual(created.rows, [{ rule: null, title: "Seal leaks" }]);
+});
+
+test("an import after a rule's change is not the rule's, and a quiet step inside the rule's is", async () => {
+  const { id: site } = await h.createSite("Example Plant 33", [planner]);
+  const rule = randomUUID();
+  for (const [context, cause] of [
+    [{ source: "import" }, null],
+    [source("import"), null],
+    [{ quiet: true }, rule],
+  ] as const) {
+    const id = await as("system:automation", async (tx) => {
+      await setAuditContext(tx, source("automation_rule", rule));
+      await createRecord(tx, "location", { site_id: site, name: "By a rule" });
+      await setAuditContext(tx, context);
+      const after = { site_id: site, name: "After it" };
+      return (await createRecord(tx, "location", after)).id;
+    });
+    const { rows } = await h.pool.query(
+      "SELECT caused_by_rule AS cause FROM audit_entry WHERE record_id = $1",
+      [id],
+    );
+    assert.deepEqual(rows, [{ cause }], JSON.stringify(context));
+  }
+});
+
 test("a person's change and the pool's next transaction carry no cause, and an import raises no event", async () => {
   const { id: site } = await h.createSite("Example Plant 31", [planner]);
   const client = await h.appPool.connect();
@@ -270,6 +372,11 @@ const entries = async (id: string) =>
     )
   ).rowCount;
 
+const switchedOn = async (site: string) => {
+  const id = await add(site);
+  await switchOn(site, id);
+  return id;
+};
 /** Writes what `call` writes once, however often it is sent. */
 async function twice<T>(id: string, call: () => Promise<T>) {
   const first = await call();
@@ -385,6 +492,7 @@ test("switching on needs a preview of the conditions as they are now", async () 
   await view(
     rules.edit(manager, at.site, id, { version: shown.version, ...changed }),
   );
+  shown.version = (await ruleAt(at.site, id)).version;
   assert.deepEqual(await on(key), refused, "edited after the preview");
   await view(on(await keyFor(at.site, changed)));
 
@@ -398,7 +506,7 @@ test("switching on needs a preview of the conditions as they are now", async () 
   assert.equal((await ruleAt(at.site, id)).needs_preview, false);
   await view(resume());
   const running = await ruleAt(at.site, id);
-  const point = (await runnableRules(h.appPool, at.site))[0]?.on_from;
+  const point = (await runnableRules(h.appPool, at.site))[0]?.switch_id;
   await view(
     rules.edit(manager, at.site, id, {
       ...breakdown({ name: "Renamed" }),
@@ -408,10 +516,8 @@ test("switching on needs a preview of the conditions as they are now", async () 
   const edited = await ruleAt(at.site, id);
   assert.equal(edited.state.kind, "on", "an edit keeps it on");
   assert.equal(edited.author.id, planner);
-  assert.deepEqual(
-    (await runnableRules(h.appPool, at.site))[0]?.on_from,
-    point,
-  );
+  assert.ok(point);
+  assert.equal((await runnableRules(h.appPool, at.site))[0]?.switch_id, point);
   await pause();
   assert.equal((await ruleAt(at.site, id)).needs_preview, true);
   assert.deepEqual(await resume(), refused, "its conditions changed since");
@@ -502,48 +608,6 @@ test("a new install identity turns every rule off, and an Admin switches them on
   } finally {
     await h.pool.query("UPDATE sync_epoch SET id = $1", [rows[0].id]);
   }
-});
-
-test("a rule starts from nothing that was already under way when it was switched on", async () => {
-  const at = await plant();
-  const id = await add(at.site);
-  const early = await as(planner, (tx) => raise(at, tx));
-  const client = await h.appPool.connect();
-  let across: string[];
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT set_config('hum.actor', $1, true)", [planner]);
-    const tx = { actor: planner, client };
-    const before = await raise(at, tx);
-    await switchOn(at.site, id);
-    across = [before, await raise(at, tx)];
-    await client.query("COMMIT");
-  } finally {
-    client.release();
-  }
-  const late = await as(planner, (tx) => raise(at, tx));
-  const starts = async () => {
-    const [rule] = await runnableRules(h.appPool, at.site);
-    const events = await h.pool.query(
-      `SELECT record_id, began_at, began_at >= $2 AS starts FROM hum_event
-       WHERE site_id = $1 AND kind = 'work_order_created' ORDER BY created_at`,
-      [at.site, rule?.on_from],
-    );
-    for (const e of events.rows)
-      assert.equal(e.starts, rule && e.began_at >= rule.on_from, "in JS too");
-    return events.rows.map((e) => [e.record_id, e.starts]);
-  };
-  const expected = [[early, false], ...across.map((o) => [o, false])];
-  assert.deepEqual(await starts(), [...expected, [late, true]]);
-
-  const on = await ruleAt(at.site, id);
-  await twice(id, () =>
-    rules.switchOn(planner, at.site, id, { version: on.version }),
-  );
-  assert.deepEqual(await starts(), [...expected, [late, true]]);
-  await view(rules.pause(planner, at.site, id, on));
-  await switchOn(at.site, id);
-  assert.deepEqual(await starts(), [...expected, [late, false]]);
 });
 
 test("only people who may build rules here now reach them", async () => {
@@ -640,6 +704,103 @@ test("access that ends while a change waits refuses it", async () => {
   assert.equal((await stateAt(at.site, id)).kind, "on");
 });
 
+test("switching on refuses a rule that changed after the person saw it, and a new order is no change", async () => {
+  const at = await plant();
+  const admin = (await member(at.site, "Admin")).person;
+  const hum = { state: "paused_by_hum", state_by: null, state_at: new Date() };
+  const crew: AutomationRuleInput["actions"] = [
+    { kind: "notify", people: [], roles: [], crews: [at.crew] },
+  ];
+  const changes: Partial<AutomationRuleInput>[] = [
+    { name: "Renamed" },
+    { event: "work_order_status_moved" },
+    { conditions: [{ kind: "work_type", value: "safety" }] },
+    { actions: crew },
+  ];
+  for (const [name, values] of [
+    ["new", null],
+    ["paused", { state: "paused" }],
+    ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }],
+    ["author_gone", { ...hum, hum_reason: "author_gone" }],
+    ["restored", { install_id: randomUUID() }],
+  ] as const)
+    for (const change of changes) {
+      const id = await add(at.site, { name });
+      if (values) {
+        await switchOn(at.site, id);
+        await edit("automation_rule", id, values, "system:sample");
+      }
+      const seen = await ruleAt(at.site, id);
+      const was = seen.state;
+      await view(
+        rules.edit(manager, at.site, id, {
+          ...breakdown({ name, ...change }),
+          version: seen.version,
+        }),
+      );
+      const on = async (version: number) =>
+        rules.switchOn(admin, at.site, id, {
+          version,
+          preview_key: await keyFor(at.site, await ruleAt(at.site, id)),
+        });
+      const refused = await on(seen.version);
+      assert.equal(
+        errorOf(refused),
+        "automation_rule_changed",
+        `${name}, ${Object.keys(change)}`,
+      );
+      assert.ok("by" in refused && refused.by === "Sample Manager");
+      assert.deepEqual((await ruleAt(at.site, id)).state, was);
+
+      const { version } = await ruleAt(at.site, id);
+      const from = (await view(rules.list(planner, at.site))).rules.map(
+        (r) => r.id,
+      );
+      const to = [id, ...from.filter((other) => other !== id)];
+      await view(rules.reorder(manager, at.site, { from, to }));
+      await twice(id, () => on(version));
+      assert.equal((await ruleAt(at.site, id)).state.kind, "on");
+    }
+
+  const running = await ruleAt(at.site, await switchedOn(at.site));
+  await view(
+    rules.edit(manager, at.site, running.id, {
+      ...breakdown({ actions: crew }),
+      version: running.version,
+    }),
+  );
+  await view(rules.pause(planner, at.site, running.id, running));
+  assert.equal((await ruleAt(at.site, running.id)).state.kind, "paused");
+});
+
+test("whoever resumes a rule paused for its author's sake writes it from then on; any other resume leaves the author", async () => {
+  const at = await plant();
+  const author = (await member(at.site, "Planner")).person;
+  const admin = (await member(at.site, "Admin")).person;
+  const hum = { state: "paused_by_hum", state_by: null, state_at: new Date() };
+  for (const [name, values, by, writes] of [
+    ["paused", { state: "paused" }, manager, author],
+    ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }, manager, author],
+    ["restored", { install_id: randomUUID() }, admin, author],
+    // Its author may build rules again.
+    ["author_gone", { ...hum, hum_reason: "author_gone" }, manager, manager],
+    [
+      "author_gone, restored",
+      { ...hum, hum_reason: "author_gone", install_id: randomUUID() },
+      admin,
+      admin,
+    ],
+  ] as const) {
+    const id = randomUUID();
+    await view(rules.add(author, at.site, { id, ...breakdown({ name }) }));
+    await switchOn(at.site, id, author);
+    await edit("automation_rule", id, values, "system:sample");
+    await switchOn(at.site, id, by);
+    const { state, author: now } = await ruleAt(at.site, id);
+    assert.deepEqual([state.kind, now.id], ["on", writes], name);
+  }
+});
+
 test("a rule whose author can't build is never on, and whoever resumes it becomes its author", async () => {
   const at = await plant();
   const author = await member(at.site, "Planner");
@@ -698,10 +859,7 @@ test("a repeated call leaves the same state and no extra entry", async () => {
     const answer = await call(planner, at.site, id, body);
     assert.ok("error" in answer && answer.error === "automation_rule_changed");
     assert.equal(answer.by, "Sample Manager");
-    // A state's time is the next whole millisecond.
-    assert.ok(
-      "at" in was && Date.parse(answer.at) >= Date.parse(was.at ?? "") - 1,
-    );
+    assert.ok("at" in was && Date.parse(answer.at) >= Date.parse(was.at ?? ""));
     assert.deepEqual(await stateAt(at.site, id), was);
   };
   await view(
@@ -767,7 +925,7 @@ test("changes made at once are settled in turn", async () => {
     rules.switchOn(planner, at.site, a, { version, preview_key });
   assert.deepEqual((await queued(at.site, [save, on])).map(errorOf), [
     undefined,
-    "preview_needed",
+    "automation_rule_changed",
   ]);
 
   await switchOn(at.site, a);

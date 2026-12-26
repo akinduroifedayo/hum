@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   type ActorTx,
   createRecord,
@@ -46,7 +46,7 @@ const FIELDS = [
   "actions",
 ] as const satisfies readonly (keyof AutomationRuleInput)[];
 /** What a switch-on, a resume or a pause changes. */
-const STATE_FIELDS = ["state", "on_from"] as const;
+const STATE_FIELDS = ["state", "switch_id"] as const;
 
 interface Stored {
   id: string;
@@ -62,7 +62,7 @@ interface Stored {
   hum_reason: "too_many_runs" | "author_gone" | null;
   state_at: Date | null;
   state_by_name: string | null;
-  on_from: Date | null;
+  switch_id: string | null;
   /** Its state was set on this install, not on the one a restore came from. */
   set_here: boolean;
   previewed: string | null;
@@ -79,7 +79,7 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
                    OR EXISTS (SELECT 1 FROM site_member m
                               WHERE m.site_id = r.site_id AND m.person_id = author.id::text
                                 AND m.deleted_at IS NULL AND m.roles && $2::text[])) AS author_builds,
-            r.state, r.hum_reason, r.state_at, by.name AS state_by_name, r.on_from,
+            r.state, r.hum_reason, r.state_at, by.name AS state_by_name, r.switch_id,
             r.install_id = (SELECT id FROM sync_epoch) AS set_here, r.previewed
      FROM automation_rule r
      JOIN person author ON author.id = r.author_id
@@ -308,12 +308,10 @@ async function addedAs(
   );
 }
 
-/** This install, and the next whole millisecond by the database's clock. */
+/** This install, and the database's time. */
 async function hereAndNow(db: Db): Promise<{ install: string; at: Date }> {
   const { rows } = await db.query<{ install: string; at: Date }>(
-    `SELECT id AS install,
-            date_trunc('milliseconds', clock_timestamp()) + interval '1 millisecond' AS at
-     FROM sync_epoch`,
+    "SELECT id AS install, clock_timestamp() AS at FROM sync_epoch",
   );
   if (!rows[0]) throw new Error("sync_epoch is empty; run the migrations");
   return rows[0];
@@ -336,9 +334,11 @@ const versionIn = (body: unknown): number | null => {
 
 export interface RunnableRule extends AutomationRuleInput {
   id: string;
+  site_id: string;
+  version: number;
   author_id: string;
-  /** It runs for an event only when the event's `began_at` is at or after this. */
-  on_from: Date;
+  /** New at each switch-on. It runs only for an event that holds it in `rules_on`. */
+  switch_id: string;
 }
 
 /**
@@ -350,16 +350,18 @@ export async function runnableRules(
   site: string,
 ): Promise<RunnableRule[]> {
   return (await rowsOf(db, site)).flatMap((row) =>
-    stateOf(row).kind === "on" && row.on_from
+    stateOf(row).kind === "on" && row.switch_id
       ? [
           {
             id: row.id,
+            site_id: row.site_id,
+            version: row.version,
             name: row.name,
             event: row.event,
             conditions: row.conditions,
             actions: row.actions,
             author_id: row.author_id,
-            on_from: row.on_from,
+            switch_id: row.switch_id,
           },
         ]
       : [],
@@ -505,8 +507,8 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     },
 
     /**
-     * Switches a rule on, or resumes a paused one, from now: nothing that
-     * reached Hum before runs. `preview_key` is needed unless the rule is
+     * Switches on a rule as it was at `version`, or resumes a paused one, from
+     * now: it runs for nothing that reached Hum before. `preview_key` is needed unless the rule is
      * paused by a person with its conditions as they were last switched on.
      */
     async switchOn(
@@ -524,7 +526,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         const clash = await changedSince(
           tx.client,
           rule,
-          STATE_FIELDS,
+          [...FIELDS, ...STATE_FIELDS],
           version,
         );
         if (clash) return clash;
@@ -543,10 +545,13 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
           hum_reason: null,
           state_at: at,
           state_by: actor,
-          on_from: at,
+          switch_id: randomUUID(),
           install_id: install,
           previewed: key,
-          ...(rule.author_builds ? {} : { author_id: actor }),
+          // Rule 5, also when that author may build again since.
+          ...(rule.author_builds && rule.hum_reason !== "author_gone"
+            ? {}
+            : { author_id: actor }),
         });
         return undefined;
       });

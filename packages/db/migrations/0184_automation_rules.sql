@@ -10,18 +10,12 @@ $$;
 ALTER TABLE audit_entry ADD COLUMN caused_by_rule uuid;
 ALTER TABLE audit_entry ALTER COLUMN caused_by_rule SET DEFAULT hum_caused_by_rule();
 
--- `began_at` is when the transaction that made the change began. A rule starts
--- only from events whose change began after it was switched on. Null: from
--- before this file, so before any rule.
-ALTER TABLE hum_event
-  ADD COLUMN caused_by_rule uuid,
-  ADD COLUMN began_at timestamptz;
-ALTER TABLE hum_event
-  ALTER COLUMN caused_by_rule SET DEFAULT hum_caused_by_rule(),
-  ALTER COLUMN began_at SET DEFAULT now();
+ALTER TABLE hum_event ADD COLUMN caused_by_rule uuid;
+ALTER TABLE hum_event ALTER COLUMN caused_by_rule SET DEFAULT hum_caused_by_rule();
 
--- As in 0164, and the cause comes from the audit entry: this runs at commit,
--- when the setting may already be another rule's.
+-- As in 0164, and each unbroken run of writes with one cause is its own event,
+-- so a rule's change is never part of anyone else's. The cause comes from the
+-- audit entry: this runs at commit, when the setting may be another rule's.
 CREATE OR REPLACE FUNCTION hum_record_event() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   event_kind text := NEW.table_name || CASE
@@ -36,13 +30,20 @@ DECLARE
   changed jsonb;
 BEGIN
   IF event_kind <> 'work_order_status_moved' THEN
-    IF (SELECT a.sync_txid FROM audit_entry a
+    IF (SELECT a.sync_txid = NEW.sync_txid
+               AND a.caused_by_rule IS NOT DISTINCT FROM NEW.caused_by_rule
+        FROM audit_entry a
         WHERE a.table_name = NEW.table_name AND a.record_id = NEW.record_id AND a.id < NEW.id
-        ORDER BY a.id DESC LIMIT 1) = NEW.sync_txid THEN
+        ORDER BY a.id DESC LIMIT 1) THEN
       RETURN NULL;
     END IF;
     SELECT a.id, a.after_value INTO last_id, last_value FROM audit_entry a
-    WHERE a.table_name = NEW.table_name AND a.record_id = NEW.record_id
+    WHERE a.table_name = NEW.table_name AND a.record_id = NEW.record_id AND a.id >= NEW.id
+      AND NOT EXISTS (
+        SELECT 1 FROM audit_entry b
+        WHERE b.table_name = NEW.table_name AND b.record_id = NEW.record_id
+          AND b.id > NEW.id AND b.id <= a.id
+          AND b.caused_by_rule IS DISTINCT FROM NEW.caused_by_rule)
     ORDER BY a.id DESC LIMIT 1;
   END IF;
   IF event_kind = 'work_order_created' THEN
@@ -94,9 +95,9 @@ CREATE TABLE automation_rule (
   hum_reason text CHECK (hum_reason IN ('too_many_runs', 'author_gone')),
   state_at timestamptz,
   state_by uuid REFERENCES person (id),
-  -- The rule starts from an event only when hum_event.began_at is at or after
-  -- this. In whole milliseconds, so a reader that keeps no more agrees.
-  on_from timestamptz(3),
+  -- New each time it is switched on or resumed. The rule runs only for events
+  -- that hold it in hum_event.rules_on.
+  switch_id uuid,
   -- The sync_epoch the state was set under. Any other one reads as off since a
   -- restore, so a restore writes it as it was and never as the new install's.
   install_id uuid NOT NULL,
@@ -117,7 +118,7 @@ CREATE TABLE automation_rule (
   CONSTRAINT automation_rule_hum_reason
     CHECK ((state = 'paused_by_hum') = (hum_reason IS NOT NULL)),
   CONSTRAINT automation_rule_on
-    CHECK (state <> 'on' OR num_nonnulls(on_from, previewed) = 2),
+    CHECK (state <> 'on' OR num_nonnulls(switch_id, previewed) = 2),
   -- Checked at commit, so a reorder can pass through a shared place.
   CONSTRAINT automation_rule_position_once
     EXCLUDE USING btree (site_id WITH =, position WITH =)
@@ -141,3 +142,58 @@ CREATE TRIGGER hum_a_automation_rule_site BEFORE INSERT OR UPDATE ON automation_
   FOR EACH ROW EXECUTE FUNCTION hum_automation_rule_site();
 
 SELECT hum_attach_record_table('automation_rule');
+
+-- What an event could see when it was written, so a rule's page and the engine
+-- judge it alike however late, and by no clock. `rules_on` holds the switch_id
+-- of each rule that was on for it. `facts` is what a condition or an example
+-- reads (`RuleFacts` in apps/server/src/automation-match.ts): the record as
+-- the event's own audit entry has it, its asset, and where it is with every
+-- location above. Null: from before this file, or not about a change to one of
+-- these records.
+ALTER TABLE hum_event
+  ADD COLUMN rules_on uuid[] NOT NULL DEFAULT '{}',
+  ADD COLUMN facts jsonb;
+
+-- One statement, so one snapshot: with its own changes, it sees what every
+-- other transaction has committed by now. For a record's event that is at commit.
+CREATE FUNCTION hum_event_seen() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  SELECT ARRAY(SELECT r.switch_id FROM automation_rule r
+               WHERE r.site_id = NEW.site_id AND r.event = NEW.kind
+                 AND r.state = 'on' AND r.deleted_at IS NULL),
+    (SELECT jsonb_build_object(
+       'record', (SELECT jsonb_object_agg(f.key, f.value) FROM jsonb_each(own.after_value) f
+                  WHERE f.key IN ('work_type', 'sub_type_id', 'priority', 'urgency', 'crew_id',
+                    'scheduled_shift_id', 'created_by', 'code', 'title', 'name', 'asset_id')),
+       'asset', machine.value - 'location_id',
+       'places', (WITH RECURSIVE up(id) AS (
+           SELECT CASE own.table_name WHEN 'location' THEN own.record_id
+             ELSE coalesce(machine.value ->> 'location_id',
+                           own.after_value ->> 'location_id')::uuid END
+           UNION
+           SELECT CASE l.id WHEN own.record_id THEN (own.after_value ->> 'parent_id')::uuid
+             ELSE l.parent_id END
+           FROM up JOIN location l ON l.id = up.id)
+         SELECT jsonb_agg(up.id) FILTER (WHERE up.id IS NOT NULL) FROM up))
+     FROM audit_entry own
+     LEFT JOIN asset ON own.table_name <> 'asset'
+       AND asset.id = (own.after_value ->> 'asset_id')::uuid
+     CROSS JOIN LATERAL (SELECT CASE
+       WHEN own.table_name = 'asset' THEN (
+         SELECT jsonb_object_agg(f.key, f.value) FROM jsonb_each(own.after_value) f
+         WHERE f.key IN ('id', 'asset_type_id', 'criticality', 'location_id'))
+       WHEN asset.id IS NOT NULL THEN jsonb_build_object(
+         'id', asset.id, 'asset_type_id', asset.asset_type_id,
+         'criticality', asset.criticality, 'location_id', asset.location_id)
+       END AS value) machine
+     WHERE own.id = (NEW.changes -> 0 ->> 'audit_entry_id')::bigint
+       AND own.table_name = NEW.record_table AND own.record_id = NEW.record_id)
+  INTO NEW.rules_on, NEW.facts;
+  RETURN NEW;
+END;
+$$;
+-- A rule's own change starts no rule, whatever its kind (rule 6).
+CREATE TRIGGER hum_event_seen BEFORE INSERT ON hum_event
+  FOR EACH ROW WHEN (NEW.caused_by_rule IS NULL
+    AND NEW.record_table IN ('work_order', 'asset', 'location', 'pm'))
+  EXECUTE FUNCTION hum_event_seen();
