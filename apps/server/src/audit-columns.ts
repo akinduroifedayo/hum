@@ -284,6 +284,15 @@ const oneOf = (
       : UNSHOWN,
 });
 
+/** A fixed set whose words name something else its row holds. */
+const oneOfNaming = (
+  name: string,
+  wordsFor: (entry: ShowContext["entry"]) => Record<string, string>,
+): Shown => ({
+  ...oneOf(name, wordsFor({})),
+  show: (v, context) => oneOf(name, wordsFor(context.entry)).show(v, context),
+});
+
 /** A value a dedicated builder in `audit.ts` words from more than one column. */
 const composed = (name: string): Shown => ({ name, show: () => UNSHOWN });
 
@@ -1028,13 +1037,26 @@ export const AUDIT_COLUMNS = perLanguage(
           Object.fromEntries(approvalRoles.map((r) => [r, roleName(r)])),
         ),
         backup_person_id: person(t("server.workOrderApproval.backup")),
-        end_cause: oneOf(t("server.workOrderApproval.endCause"), {
-          cancelled: t("server.workOrderApproval.endCause.cancelled"),
-          rule_off: t("server.workOrderApproval.endCause.rule_off"),
-          rule_removed: t("server.workOrderApproval.endCause.rule_removed"),
-          site_off: t("server.workOrderApproval.endCause.site_off"),
-          replaced: t("server.workOrderApproval.endCause.replaced"),
-        }),
+        end_cause: oneOfNaming(
+          t("server.workOrderApproval.endCause"),
+          ({ rule_name }) => {
+            const rule = String(rule_name);
+            return {
+              cancelled: t("server.workOrderApproval.endCause.cancelled"),
+              rule_off: t("server.workOrderApproval.endCause.rule_off", {
+                rule,
+              }),
+              rule_removed: t(
+                "server.workOrderApproval.endCause.rule_removed",
+                { rule },
+              ),
+              site_off: t("server.workOrderApproval.endCause.site_off"),
+              replaced: t("server.workOrderApproval.endCause.replaced", {
+                rule,
+              }),
+            };
+          },
+        ),
       },
       site_guest: {
         ...RECORD,

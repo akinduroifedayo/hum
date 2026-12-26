@@ -1064,12 +1064,14 @@ export const server = {
   "server.workOrderApproval.backup": "Backup",
   "server.workOrderApproval.endCause": "Why",
   "server.workOrderApproval.endCause.cancelled": "The work order was cancelled",
-  "server.workOrderApproval.endCause.rule_off": "The rule was switched off",
-  "server.workOrderApproval.endCause.rule_removed": "The rule was removed",
+  "server.workOrderApproval.endCause.rule_off":
+    "The rule “{rule}” was switched off",
+  "server.workOrderApproval.endCause.rule_removed":
+    "The rule “{rule}” was removed",
   "server.workOrderApproval.endCause.site_off":
     "Approvals were switched off at the site",
   "server.workOrderApproval.endCause.replaced":
-    "The work order changed, and another rule asks now",
+    "The work order changed, and another rule asks now in place of “{rule}”",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.description":
     "Description",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.amount": "Amount",
