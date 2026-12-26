@@ -158,6 +158,7 @@ import type {
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import { mountApiDocs } from "./api-docs.ts";
 import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
 import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
@@ -1228,6 +1229,7 @@ export function createApp({
       return c.json(body, body.ok ? 200 : 503);
     });
   }
+  mountApiDocs(app);
 
   if (!services) return app;
   const {
