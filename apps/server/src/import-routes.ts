@@ -21,7 +21,6 @@ const refusal = (c: Context, error: ImportError) =>
   c.json(error, STATUS[error.error]);
 
 const limit = bodyLimit({
-  // The file's base64, and its name, columns and ids around it.
   maxSize: Math.ceil(MAX_IMPORT_BYTES / 3) * 4 + 64 * 1024,
   onError: (c) => refusal(c, { error: "file", problem: "too_large" }),
 });

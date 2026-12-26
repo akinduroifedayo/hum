@@ -17,9 +17,6 @@ import {
 import { fixtures } from "./import-fixtures/cases.ts";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
-// #1471: an Admin imports one CSV file of locations or assets into one site,
-// by hand. All names are invented.
-
 type Headers = Record<string, string>;
 type Send = Record<string, unknown>;
 // biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
@@ -97,7 +94,6 @@ describe("importing one CSV file by hand (#1471)", () => {
       )
     ).rows;
 
-  /** Everything an import could write, anywhere. */
   const written = async () =>
     (
       await h.pool.query(`SELECT

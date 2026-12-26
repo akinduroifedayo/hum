@@ -65,7 +65,6 @@ export function ImportPage({
   api: ImportApi;
   online: boolean;
   layout: Layout;
-  /** No room for the sheet: everything goes in one column. */
   narrow: boolean;
   notify: (message: string, done?: boolean) => void;
   nav: SettingsLinks;
