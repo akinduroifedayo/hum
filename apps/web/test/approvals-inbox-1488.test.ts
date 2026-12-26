@@ -17,6 +17,7 @@ import { mountPart, send, settle, type } from "./drive-form.ts";
 // The approval queue answers only for the item on screen, whatever arrives
 // late, and never loses a typed reason (#1488).
 const { ApprovalsInbox } = await import("../src/conflicts/ApprovalsInbox.tsx");
+const { ApprovalFoot } = await import("../src/conflicts/ApprovalItemView.tsx");
 const { useApprovals } = await import("../src/conflicts/useApprovals.ts");
 
 const page = globalThis as { document?: unknown };
@@ -123,6 +124,7 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
   return {
     ...drawn,
     items,
+    approvals,
     calls,
     said,
     held,
@@ -330,6 +332,130 @@ describe("a rejection", () => {
   });
 });
 
+describe("a refusal whose item can't be read again", () => {
+  const changes = [
+    { field: "estimated_cost", by: PRIYA, at: "2026-12-23T15:20:00.000Z" },
+  ] as const;
+
+  it("says the answer wasn't recorded, and takes none on the old facts", async () => {
+    let down = false;
+    const at = await ready({
+      item: async (id) =>
+        down
+          ? fail({ error: "server_error" })
+          : good(item(id, { estimated_cost: 5200, facts_version: "2" })),
+      decide: async () => {
+        down = true;
+        return fail({ error: "approval_work_changed", changes });
+      },
+    });
+    at.foot().onApprove();
+    await at.settled();
+    assert.equal(at.foot().notRecorded, true);
+    assert.deepEqual(at.foot().changes, [], "no value it hasn't read");
+    const drawn = elements(ApprovalFoot(at.foot() as never));
+    const buttons = drawn.filter(({ type }) => type === "button");
+    assert.deepEqual(
+      buttons.map(({ props }) => props.children),
+      ["Check again"],
+    );
+    at.foot().onApprove();
+    await at.settled();
+    assert.equal(
+      at.writes().length,
+      1,
+      "a press already on its way is dropped",
+    );
+    down = false;
+    at.foot().onCheck();
+    await at.settled();
+    assert.equal(at.foot().notRecorded, false);
+    assert.equal(at.foot().foot.kind, "decide");
+    assert.equal(at.foot().changes[0].by, PRIYA.name, "it still says who");
+  });
+
+  it("does so for any other refusal too", async () => {
+    let down = false;
+    const at = await ready({
+      item: async (id) =>
+        down ? fail({ error: "no_connection" }) : good(item(id)),
+      decide: async () => {
+        down = true;
+        return fail({ error: "approval_ended" });
+      },
+    });
+    at.foot().onApprove();
+    await at.settled();
+    assert.equal(at.foot().notRecorded, true);
+  });
+});
+
+describe("a reason typed here while the answer came from somewhere else", () => {
+  const typedThen = async (over: Parameters<typeof decision>[1]) => {
+    const decided = decision("a1", over);
+    const at = await ready({
+      decide: async () => fail({ error: "approval_decided", decided }),
+    });
+    at.items.a1 = item("a1", {
+      state: decided.decision,
+      waits_for: null,
+      decided,
+    });
+    send(typeReason(at, "Wait for spring."));
+    await at.settled();
+    return at.foot().unsent;
+  };
+
+  it("stays to copy when this person approved it in another tab", async () => {
+    assert.equal(await typedThen({}), "Wait for spring.");
+  });
+
+  it("stays when they rejected it there for another reason", async () => {
+    const other = { decision: "rejected", reason: "Too dear." } as const;
+    assert.equal(await typedThen(other), "Wait for spring.");
+  });
+
+  it("goes when that very reason was recorded", async () => {
+    const same = { decision: "rejected", reason: "Wait for spring." } as const;
+    assert.equal(await typedThen(same), "");
+  });
+});
+
+describe("switching between me and everyone", () => {
+  const rows = (at: Inbox) =>
+    elements(at.tree()).filter((e) => nameOf(e) === "Row" && e.props.row);
+
+  it("draws no row under words that aren't its own", async () => {
+    const at = await ready();
+    assert.equal(rows(at).length, 2);
+    at.update({ approvals: { ...at.approvals, scope: "everyone" } });
+    await at.settled();
+    assert.equal(rows(at).length, 0);
+    at.update({
+      approvals: { ...at.approvals, scope: "everyone", failed: true },
+    });
+    await at.settled();
+    assert.ok(at.find("LoadFailed"), "with an item open too");
+    assert.equal(at.shown(), "a1");
+  });
+
+  it("forgets the rows decided under the other one", async () => {
+    const at = await ready();
+    at.foot().onApprove();
+    await at.settled();
+    assert.equal(rows(at).length, 2);
+    at.update({
+      approvals: {
+        ...at.approvals,
+        scope: "everyone",
+        queue: { ...queue([]), scope: "everyone" },
+      },
+    });
+    await at.settled();
+    assert.equal(rows(at).length, 0);
+  });
+});
+
 describe("an answer that gets no answer", () => {
   it("offers no second try until Hum says what happened", async () => {
     const at = await ready({
@@ -453,5 +579,68 @@ describe("the shell's copy of the queue", () => {
     at.now().reload();
     await settle();
     assert.deepEqual([at.now().shown, at.now().queue], [false, null]);
+  });
+
+  /** Everyone's queue goes once the role does; `mine` is what `me` says then. */
+  const demoted = async (mine: ReturnType<typeof queue>) => {
+    let admin = true;
+    const at = read({
+      queue: async (_site, scope) =>
+        scope === "me"
+          ? good(mine)
+          : admin
+            ? good({ ...queue([item("a1"), item("a2")]), scope })
+            : fail({ error: "role_refused" }),
+    });
+    at.now().setScope("everyone");
+    at.now();
+    await settle();
+    assert.equal(at.now().queue?.items.length, 2);
+    admin = false;
+    at.now().reload();
+    await settle();
+    return at;
+  };
+
+  it("goes back to a former Admin's own queue, without the others' rows", async () => {
+    const at = await demoted(queue([item("a2")]));
+    const between = at.now();
+    assert.deepEqual([between.scope, between.queue], ["me", null]);
+    assert.equal(between.shown, true, "the page doesn't close under them");
+    await settle();
+    assert.deepEqual(
+      at.now().queue?.items.map((i) => i.approval_id),
+      ["a2"],
+    );
+  });
+
+  it("closes for a former Admin nobody asks", async () => {
+    const at = await demoted({ ...queue([]), available: false });
+    at.now();
+    await settle();
+    assert.equal(at.now().shown, false);
+  });
+
+  it("shows no Approvals on a failed first read, before Hum says it's theirs", async () => {
+    const at = read({ queue: async () => fail({ error: "server_error" }) });
+    at.now();
+    await settle();
+    assert.equal(at.now().shown, false);
+  });
+
+  it("says a switch failed, and keeps the count", async () => {
+    const at = read({
+      queue: async (_site, scope) =>
+        scope === "me"
+          ? good(queue([item("a1")]))
+          : fail({ error: "no_connection" }),
+    });
+    at.now();
+    await settle();
+    at.now().setScope("everyone");
+    at.now();
+    await settle();
+    const { failed, shown, queue: kept } = at.now();
+    assert.deepEqual([failed, shown, kept?.count], [true, true, 1]);
   });
 });

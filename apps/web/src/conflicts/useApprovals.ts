@@ -8,8 +8,13 @@ type Scope = ApprovalQueue["scope"];
 export interface Approvals {
   /** The open site's queue, or null when it isn't read or isn't theirs. */
   queue: ApprovalQueue | null;
-  /** The queue shows: this person can be asked, or still has typing to copy. */
+  /**
+   * The queue shows: Hum has said this person can be asked here, or something
+   * they typed is still there to copy. Until Hum has said so nothing shows, so
+   * a first read that fails is only asked again.
+   */
   shown: boolean;
+  /** The last read of this scope failed. A queue of the scope before may be kept. */
   failed: boolean;
   scope: Scope;
   setScope: (scope: Scope) => void;
@@ -46,7 +51,8 @@ export function useApprovals({
   const [read, setRead] = useState<{
     siteId: string;
     queue: ApprovalQueue | null;
-    failed: boolean;
+    theirs: boolean;
+    failed: Scope | null;
   } | null>(null);
   const [scope, setScope] = useState<Scope>("me");
   const [answeredIds, setAnswered] = useState<ReadonlySet<string>>(new Set());
@@ -63,18 +69,29 @@ export function useApprovals({
       void api.queue(siteId, scope, automatic).then((result) => {
         if (mine !== asked.current) return;
         if (result.ok)
-          return setRead({ siteId, queue: result.value, failed: false });
+          return setRead({
+            siteId,
+            queue: result.value,
+            theirs: result.value.available,
+            failed: null,
+          });
         const { error } = result.error;
         if (error === "signed_out" || error === "session_ended")
           return signedOut.current();
-        if (error === "role_refused" || error === "not_found")
-          return setRead({ siteId, queue: null, failed: false });
-        if (error !== "no_connection")
-          setRead((was) =>
-            was?.siteId === siteId && was.queue
-              ? was
-              : { siteId, queue: null, failed: true },
-          );
+        const refused = error === "role_refused" || error === "not_found";
+        // Only an Admin reads everyone's. A former one may still be asked, so
+        // the others' rows go now and `me` says what is left.
+        const demoted = error === "role_refused" && scope === "everyone";
+        if (demoted) setScope("me");
+        setRead((was) => {
+          const here = was?.siteId === siteId ? was : null;
+          return {
+            siteId,
+            queue: refused ? null : (here?.queue ?? null),
+            theirs: (demoted || !refused) && (here?.theirs ?? false),
+            failed: refused ? null : scope,
+          };
+        });
       });
     },
     [api, siteId, scope],
@@ -115,8 +132,8 @@ export function useApprovals({
   );
   return {
     queue,
-    shown: queue !== null || held,
-    failed: here?.failed ?? false,
+    shown: (here?.theirs ?? false) || held,
+    failed: here?.failed === scope,
     scope,
     setScope,
     reload,

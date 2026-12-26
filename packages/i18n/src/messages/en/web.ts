@@ -9750,6 +9750,10 @@ export const web = {
   "web.approvals.whyAsked": "Why you’re asked",
   "web.approvals.about": "About this approval",
   "web.approvals.rule": "Rule",
+  "web.approvals.matched": "Matched",
+  "web.approvals.matchedCost": "Estimated cost was {amount}, over {limit}",
+  "web.approvals.matchedPlace": "{name}, under {place}",
+  "web.approvals.beforeStart": "Before it can start",
   "web.approvals.asked": "Asked",
   "web.approvals.approver": "Approver",
   "web.approvals.backup": "Backup",
@@ -9788,6 +9792,7 @@ export const web = {
   "web.approvals.lostBody":
     "It moved to someone else, or your access changed. Nothing was sent.",
   "web.approvals.unknown": "Not sent. Hum doesn’t know if this was recorded.",
+  "web.approvals.notRecorded": "Your answer wasn’t recorded.",
   "web.approvals.checkAgain": "Check again",
   "web.approvals.checking": "Checking…",
   "web.approvals.offline":

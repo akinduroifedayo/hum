@@ -13,10 +13,13 @@ import {
   changeLine,
   costText,
   type Foot,
+  matchedLines,
+  readinessHeading,
   reservedText,
   type SeenChange,
 } from "../approvals-model.ts";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
+import { checkIcon, checkRows } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { whoWaits } from "../work-order-approval-model.ts";
 import { codeOf } from "../work-orders-model.ts";
@@ -126,14 +129,28 @@ export function ApprovalAside({
 }) {
   const { you, waits_for, backup } = item;
   const asked = you.as !== null || you.barred_own_request;
-  const rows = [
+  const matched = matchedLines(item);
+  const readiness = readinessHeading(item);
+  const rows: [label: string, value: ReactNode][] = [
     [t("web.approvals.rule"), item.rule.name],
+    ...(matched.length > 0
+      ? [
+          [
+            t("web.approvals.matched"),
+            matched.map((line) => (
+              <span key={line} className="apv-matched">
+                {line}
+              </span>
+            )),
+          ] as [string, ReactNode],
+        ]
+      : []),
     [
       t("web.approvals.asked"),
       `${item.asked_by.kind === "person" ? item.asked_by.name : askedByText(item)}, ${siteDayTime(item.asked_at, timeZone)}`,
     ],
     ...(waits_for
-      ? [
+      ? ([
           [
             t("web.approvals.approver"),
             waits_for.kind === "role"
@@ -144,7 +161,7 @@ export function ApprovalAside({
             t("web.approvals.backup"),
             backup?.name ?? t("web.approvals.nobody"),
           ],
-        ]
+        ] as [string, ReactNode][])
       : []),
   ];
   return (
@@ -159,9 +176,30 @@ export function ApprovalAside({
             <dd>{value}</dd>
           </div>
         ))}
-        {/* What the rule matched goes here, once the item sends `matched` (#1488). */}
       </dl>
-      {/* `Before it can start` goes here, once the item sends `readiness` (#1488). */}
+      {readiness ? (
+        <section className="apv-checks">
+          <h3 className="hum-type-title-section">{readiness}</h3>
+          <ul>
+            {checkRows(item.readiness, timeZone).map((row) => (
+              <li key={row.check} data-met={row.met}>
+                <Icon id={checkIcon(row.check)} size={16} />
+                <div>
+                  <strong>{row.label}</strong>
+                  <span className="nq-check-state">
+                    {row.met ? <Icon id="check-circle" size={14} /> : null}
+                    {row.state}
+                  </span>
+                  {row.marked && row.by && !row.met ? (
+                    <span>{row.by}</span>
+                  ) : null}
+                  {row.note ? <span>{row.note}</span> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }
@@ -193,6 +231,7 @@ export function ApprovalFoot({
   online,
   sending,
   unknown,
+  notRecorded,
   checking,
   settling,
   mayReassign,
@@ -212,6 +251,8 @@ export function ApprovalFoot({
   sending: boolean;
   /** The last answer's own answer never came. */
   unknown: boolean;
+  /** Hum refused the last answer, and these are still the facts it was for. */
+  notRecorded: boolean;
   checking: boolean;
   /** The facts moved a moment ago, so a press meant for the old ones does nothing. */
   settling: boolean;
@@ -251,11 +292,13 @@ export function ApprovalFoot({
         ) : null}
       </footer>
     );
-  if (unknown)
+  if (unknown || notRecorded)
     return (
       <footer className="apv-foot">
         <p className="apv-foot-text is-amber" role="alert">
-          {t("web.approvals.unknown")}
+          {unknown
+            ? t("web.approvals.unknown")
+            : t("web.approvals.notRecorded")}
         </p>
         <div className="apv-foot-actions">
           <button

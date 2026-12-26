@@ -28,6 +28,7 @@ import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
+  checkIcon,
   mayChooseChecks,
   readinessRows,
   unmetReason,
@@ -137,15 +138,6 @@ function BookingLines({
     </span>
   ));
 }
-
-const checkIcon = (check: ReadinessCheckName) =>
-  check === "parts_kitted"
-    ? "part"
-    : check === "machine_available"
-      ? "asset"
-      : check === "permit_or_lockout"
-        ? "lock"
-        : "vendor";
 
 /** Start work, on the checks it waits for. */
 export interface StartHere {

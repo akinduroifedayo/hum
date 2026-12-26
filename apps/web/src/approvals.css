@@ -102,6 +102,46 @@
   font-size: 13px;
   line-height: 18px;
 }
+.apv-matched {
+  display: block;
+}
+.apv-checks {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+.apv-checks h3 {
+  margin: 0;
+}
+.apv-checks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.apv-checks li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding-block: var(--space-sm);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.apv-checks li > .shell-icon {
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+.apv-checks li > div {
+  display: grid;
+  gap: 2px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.apv-checks strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
 .apv-lost {
   display: grid;
   gap: var(--space-sm);

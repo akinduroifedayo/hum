@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  type ApprovalMatch,
   type DecidedApproval,
   emptyPlan,
   type WaitingApproval,
@@ -16,8 +17,10 @@ import {
   askedByText,
   changeLine,
   footOf,
+  matchedLines,
   nextWaiting,
   queueRows,
+  readinessHeading,
   reassignWords,
   rejectIntro,
   rejectProblem,
@@ -28,6 +31,7 @@ import {
   withoutAnswered,
 } from "../src/approvals-model.ts";
 import { waitingRows } from "../src/notifications-model.ts";
+import { checkRows } from "../src/readiness-model.ts";
 import {
   approvalAction,
   approvalCheckLine,
@@ -303,6 +307,106 @@ describe("facts that move while someone reads", () => {
     assert.equal(says(0, null, 0), "None");
     assert.equal(says(3, 340, 1), "$340, and 1 part with no price");
     assert.equal(says(2, null, 2), "2 parts, no price");
+  });
+});
+
+describe("why a rule asked", () => {
+  const work = {
+    work_type: "improvement",
+    estimated_cost: 4200,
+    asset: { id: "m", code: "AST-0001", name: "Filler 3" },
+    location: { id: "l", name: "Line 1" },
+  } as const;
+  const none = { work_type: null, cost_over: null, place: null };
+  const says = (over: Partial<ApprovalMatch> | null) =>
+    matchedLines(
+      // Today's facts moved on since: none of these may show.
+      item("a1", {
+        estimated_cost: 9900,
+        asset: { id: "x", code: null, name: "Another machine" },
+        matched: over && { ...none, work, ...over },
+      }),
+    );
+
+  it("says nothing when Hum didn't keep it", () => {
+    assert.deepEqual(says(null), []);
+  });
+
+  it("says a rule without conditions covers all work", () => {
+    assert.deepEqual(says({}), ["Every work order at this site"]);
+  });
+
+  it("gives what the work was when it asked, not what it is now", () => {
+    assert.deepEqual(says({ cost_over: 2500 }), [
+      "Estimated cost was $4,200, over $2,500",
+    ]);
+    const line = { kind: "location", id: "s", code: null, name: "Site 2" };
+    assert.deepEqual(
+      says({ work_type: "improvement", cost_over: 2500, place: line as never }),
+      [
+        "Improvement work",
+        "Estimated cost was $4,200, over $2,500",
+        "Filler 3, under Site 2",
+      ],
+    );
+  });
+
+  it("names a place once when the work was on it", () => {
+    const place = { kind: "asset", ...work.asset } as const;
+    assert.deepEqual(says({ place }), ["Filler 3"]);
+    const area = { kind: "location", code: null, ...work.location } as const;
+    assert.deepEqual(says({ place: area }), ["Filler 3, under Line 1"]);
+    assert.deepEqual(says({ place: area, work: { ...work, asset: null } }), [
+      "Line 1",
+    ]);
+  });
+});
+
+describe("the readiness checks beside an approval", () => {
+  const check = (over: object) => ({
+    ...{ met: false, note: null, applied_by_name: null, applied_at: null },
+    ...{ applied_by_role: null, marked_by: null, marked_by_name: null },
+    ...{ marked_by_role: null, marked_at: null },
+    ...over,
+  });
+  const readiness = [
+    check({ check: "permit_or_lockout" }),
+    check({
+      check: "machine_available",
+      met: true,
+      marked_by_name: "Sam Kim",
+      marked_by_role: "Supervisor",
+      marked_at: "2026-12-23T15:14:00.000Z",
+    }),
+  ] as never;
+
+  it("heads them by whether they still come before the start", () => {
+    const heading = (over: object) =>
+      readinessHeading(item("a1", { readiness, ...over }));
+    assert.equal(heading({}), "Before it can start");
+    assert.equal(heading({ started: "emergency" }), "1 check not met");
+    assert.equal(heading({ started: "started", readiness: [] }), null);
+    assert.equal(heading({ readiness: [] }), null);
+    const ended = { cause: "cancelled", by: PRIYA, at: "2026-12-23T15:14:00Z" };
+    assert.equal(heading({ state: "ended", ended }), null);
+  });
+
+  it("uses the work order page's words and offers no mark", () => {
+    const rows = checkRows(readiness, TZ);
+    assert.deepEqual(
+      rows.map(({ label, state }) => [label, state]),
+      [
+        ["Permit or lockout", "Not in place yet"],
+        ["Machine available", rows[1]?.by],
+      ],
+    );
+    assert.match(String(rows[1]?.by), /Sam Kim/);
+  });
+
+  it("changes nothing about the answer", () => {
+    const later = item("a1", { readiness });
+    assert.deepEqual(seenChanges(item("a1"), later, []), []);
+    assert.equal(later.facts_version, item("a1").facts_version);
   });
 });
 

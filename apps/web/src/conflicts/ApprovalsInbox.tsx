@@ -109,6 +109,10 @@ export function ApprovalsInbox({
   const [done, setDone] = useState<readonly AnsweredRow[]>([]);
   const [sending, setSending] = useState<ReadonlySet<string>>(new Set());
   const [unknown, setUnknown] = useState<ReadonlySet<string>>(new Set());
+  // Refused answers whose items weren't read again since, and what Hum said changed.
+  const [refusals, setRefusals] = useState<
+    Readonly<Record<string, readonly ApprovalFactChange[]>>
+  >({});
   const [checking, setChecking] = useState(false);
   const [settling, setSettling] = useState(false);
   // Each dialog keeps the item it was opened on, facts and all.
@@ -117,7 +121,9 @@ export function ApprovalsInbox({
   const [reassignProblem, setReassignProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
 
-  const rows = queueRows(queue?.items ?? [], done);
+  // Rows only ever show under the words of the scope they were read for.
+  const listed = queue?.scope === scope ? queue : null;
+  const rows = queueRows(listed?.items ?? [], done);
   const waiting = rows.filter(({ decision }) => decision === null);
   const openId = compact && !pushed ? null : selected;
   const screen = inboxScreen(layout, pushed, selected !== null);
@@ -139,6 +145,8 @@ export function ApprovalsInbox({
   openNow.current = openId;
   const shownNow = useRef(shown);
   shownNow.current = shown;
+  const refusalsNow = useRef(refusals);
+  refusalsNow.current = refusals;
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   const here = useRef(true);
@@ -154,20 +162,24 @@ export function ApprovalsInbox({
   const without = (id: string) => (was: ReadonlySet<string>) =>
     new Set([...was].filter((other) => other !== id));
 
-  /** Takes in what Hum says of an item; true once nobody is asked about it. */
-  const learn = (next: ApprovalItem): boolean => {
-    if (next.state === "waiting") return false;
+  /** Takes in what Hum says of an item once nobody is asked about it. */
+  const learn = (next: ApprovalItem) => {
+    if (next.state === "waiting") return;
     const id = next.approval_id;
     answered(id);
     setUnknown(without(id));
     const { decided } = next;
-    if (!decided) return true;
-    if (decided.by.id === personId) forget(id);
+    if (!decided) return;
+    // They may have answered in another tab: only a reason that was recorded goes.
+    if (
+      decided.by.id === personId &&
+      decided.reason?.trim() === reasons[id]?.trim()
+    )
+      forget(id);
     setDone((was) => [
       ...was.filter(({ row }) => row.approval_id !== id),
       answeredRow(next, decided),
     ]);
-    return true;
   };
   const learnNow = useRef(learn);
   learnNow.current = learn;
@@ -176,17 +188,15 @@ export function ApprovalsInbox({
   signedOut.current = onSignedOut;
   const itemAsked = useRef(0);
   const read = useCallback(
-    async (
-      id: string,
-      told: readonly ApprovalFactChange[] = [],
-      automatic = false,
-    ): Promise<ApprovalItem | null> => {
+    async (id: string, automatic = false): Promise<ApprovalItem | null> => {
       const mine = ++itemAsked.current;
       const result = await api.item(id, automatic);
       if (mine !== itemAsked.current || openNow.current !== id) return null;
       if (result.ok) {
         const next = result.value;
         learnNow.current(next);
+        const told = refusalsNow.current[id] ?? [];
+        setRefusals(({ [id]: _, ...rest }) => rest);
         setTrouble(null);
         setShown((was) => {
           const before = was?.item.approval_id === id ? was : null;
@@ -249,7 +259,7 @@ export function ApprovalsInbox({
     void openId;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible" && openNow.current)
-        void read(openNow.current, [], true);
+        void read(openNow.current, true);
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [online, openId, read]);
@@ -259,6 +269,15 @@ export function ApprovalsInbox({
       void read(openNow.current);
     wasOnline.current = online;
   }, [online, read]);
+
+  // The rows and the item of one scope may not be theirs to read in the other.
+  const scopeWas = useRef(scope);
+  useEffect(() => {
+    if (scopeWas.current === scope) return;
+    scopeWas.current = scope;
+    setDone([]);
+    if (openNow.current) void read(openNow.current);
+  }, [scope, read]);
 
   const facts = current?.facts_version ?? null;
   const factsWere = useRef<{ id: string | null; facts: string | null }>({
@@ -374,17 +393,26 @@ export function ApprovalsInbox({
         break;
     }
     if (away(id)) notify(t("web.approvals.lateRefused", { title }));
-    else
-      await read(
-        id,
-        failure.error === "approval_work_changed" ? failure.changes : [],
-      );
+    else {
+      if (failure.error !== "approval_decided") {
+        const told =
+          failure.error === "approval_work_changed" ? failure.changes : [];
+        refusalsNow.current = { ...refusalsNow.current, [id]: told };
+        setRefusals(refusalsNow.current);
+      }
+      setChecking(true);
+      const next = await read(id);
+      setChecking(false);
+      // The pressed button went with the facts it was for.
+      if (next || (!away(id) && refusalsNow.current[id]))
+        focusNext.current = { id };
+    }
     reload();
   };
 
   const decide = async (asked: ApprovalItem, input: ApprovalDecisionInput) => {
     const id = asked.approval_id;
-    if (!online || sending.has(id)) return;
+    if (!online || sending.has(id) || refusals[id]) return;
     setSending((was) => new Set([...was, id]));
     const result = await api.decide(id, input);
     // A read asked before this answer would show the item as it was.
@@ -396,6 +424,7 @@ export function ApprovalsInbox({
   };
   const finish = (asked: ApprovalItem, decision: ApprovalDecision) => {
     learn({ ...asked, state: decision.decision, decided: decision });
+    forget(asked.approval_id);
     setSaid(
       `${asked.work_order.title}. ${
         decision.decision === "approved"
@@ -515,6 +544,14 @@ export function ApprovalsInbox({
           </div>
         ) : null}
       </div>
+      {!listed && (approvals.failed || !online) ? (
+        <LoadFailed
+          title={t("web.approvals.queueFailed")}
+          body={conflictsCopy.loadFailedBody}
+          offline={!online}
+          onRetry={reload}
+        />
+      ) : null}
       <ul className="inbox-rows" ref={listRef} onKeyDown={onArrow}>
         {rows.map((row) => (
           <li key={row.row.approval_id}>
@@ -597,14 +634,7 @@ export function ApprovalsInbox({
       <span className="inbox-skel" />
       <span className="inbox-skel" />
     </div>
-  ) : approvals.failed ? (
-    <LoadFailed
-      title={t("web.approvals.queueFailed")}
-      body={conflictsCopy.loadFailedBody}
-      offline={!online}
-      onRetry={reload}
-    />
-  ) : queue && waiting.length === 0 ? (
+  ) : listed && waiting.length === 0 ? (
     <QuietLine
       text={
         scope === "everyone"
@@ -646,6 +676,7 @@ export function ApprovalsInbox({
             online={online}
             sending={sending.has(current.approval_id)}
             unknown={unknown.has(current.approval_id)}
+            notRecorded={refusals[current.approval_id] !== undefined}
             checking={checking}
             settling={settling}
             mayReassign={current.reassign !== null}

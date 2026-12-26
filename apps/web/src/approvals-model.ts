@@ -20,6 +20,7 @@ import {
 } from "@hum/session";
 import { firstName } from "./device.ts";
 import type { ApprovalsWaiting } from "./notifications-model.ts";
+import { readinessCopy } from "./readiness-copy.ts";
 import { whoDecides } from "./work-order-approval-model.ts";
 
 /**
@@ -172,6 +173,59 @@ export function reservedText(
   return parts.unpriced > 0
     ? t("web.approvals.partsSomeUnpriced", { amount, count: parts.unpriced })
     : amount;
+}
+
+/**
+ * What the rule matched, one line for each condition, from what Hum kept when
+ * it asked. The rule and the work may both have changed since.
+ */
+export function matchedLines({ matched, currency }: ApprovalItem): string[] {
+  if (!matched) return [];
+  const { work_type, cost_over, place, work } = matched;
+  const lines: string[] = [];
+  if (work_type)
+    lines.push(
+      t("web.approvalRules.matches.type", { type: workTypeLabels[work_type] }),
+    );
+  if (cost_over !== null) {
+    const limit = estimatedCostText(currency, cost_over);
+    lines.push(
+      work.estimated_cost === null
+        ? t("web.approvalRules.matches.cost", { amount: limit })
+        : t("web.approvals.matchedCost", {
+            amount: estimatedCostText(currency, work.estimated_cost),
+            limit,
+          }),
+    );
+  }
+  if (place) {
+    const on = work.asset ?? work.location;
+    lines.push(
+      !on
+        ? t("web.approvalRules.matches.place", { place: place.name })
+        : on.id === place.id
+          ? place.name
+          : t("web.approvals.matchedPlace", {
+              name: on.name,
+              place: place.name,
+            }),
+    );
+  }
+  return lines.length > 0 ? lines : [t("web.approvalRules.matches.every")];
+}
+
+/** The heading over the readiness checks, or null when they have no place here. */
+export function readinessHeading({
+  readiness,
+  started,
+  state,
+}: ApprovalItem): string | null {
+  if (readiness.length === 0 || state === "ended") return null;
+  if (!started) return t("web.approvals.beforeStart");
+  const count = readiness.filter(({ met }) => !met).length;
+  return count > 0
+    ? t("web.orderPage.checksNotMet", { count })
+    : readinessCopy.heading;
 }
 
 function decided(item: ApprovalItem): ApprovalDecision | null {

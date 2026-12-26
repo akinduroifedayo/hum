@@ -3,6 +3,7 @@ import {
   type Action,
   checkList,
   type partsRequired,
+  type Readiness,
   type ReadinessCheck,
   type ReadinessCheckName,
   readinessCheckLabels,
@@ -54,7 +55,7 @@ function byLine(check: ReadinessCheck, timeZone: string): string | null {
 }
 
 export function readinessRows(
-  order: Pick<WorkOrder, "readiness" | "status">,
+  order: Pick<WorkOrder, "status"> & { readiness: Readiness },
   may: (action: Action) => boolean,
   timeZone: string,
 ): ReadinessRow[] {
@@ -78,6 +79,39 @@ export function readinessRows(
           : "mark"
         : null,
   }));
+}
+
+export const checkIcon = (check: ReadinessCheckName) =>
+  check === "parts_kitted"
+    ? "part"
+    : check === "machine_available"
+      ? "asset"
+      : check === "permit_or_lockout"
+        ? "lock"
+        : "vendor";
+
+/** The checks to read and not mark, where only they are known of the work order. */
+export function checkRows(
+  readiness: Readiness,
+  timeZone: string,
+): (Omit<ReadinessRow, "action"> & { marked: boolean })[] {
+  return readinessRows(
+    { readiness, status: "closed" },
+    () => false,
+    timeZone,
+  ).map(({ action: _, ...row }, index) => {
+    const marked = Boolean(readiness[index]?.marked_at);
+    const waitsOn = { parts: undefined, assetState: undefined };
+    return {
+      ...row,
+      marked,
+      state: !row.met
+        ? unmetReason(row.check, waitsOn)
+        : marked && row.by
+          ? row.by
+          : row.state,
+    };
+  });
 }
 
 /** "1 of 2 pulled": the parts with enough units picked for the job. */

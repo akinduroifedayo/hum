@@ -97,6 +97,7 @@ import {
   type ReviewContextValue,
 } from "../conflicts/ReviewBanner.tsx";
 import { useApprovals } from "../conflicts/useApprovals.ts";
+import { useApprovalVisit } from "../conflicts/useApprovalVisit.ts";
 import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
@@ -601,6 +602,8 @@ export function Shell({
     go: () => void;
     stay?: () => void;
   } | null>(null);
+  const approvalVisit = useApprovalVisit(site.id);
+  const { clear: clearApprovalVisit } = approvalVisit;
   const setPage = useCallback(
     (next: ShellPage) => {
       setAskReview(null);
@@ -621,9 +624,10 @@ export function Shell({
       setPurchaseOrder(null);
       setTransferOpening(null);
       setPurchaseInitial(null);
+      if (next === "conflicts") clearApprovalVisit();
       setPageState(next);
     },
-    [askPrompt],
+    [askPrompt, clearApprovalVisit],
   );
   function openCostPurchaseOrder(id: string, allocated: boolean) {
     if (!mayPurchase) return;
@@ -804,16 +808,9 @@ export function Shell({
     [setPage],
   );
   const clearInboxOpening = useCallback(() => setInboxOpening(null), []);
-  const [approvalOpening, setApprovalOpening] = useState<{
-    id: string | null;
-  } | null>(null);
-  const clearApprovalOpening = useCallback(() => setApprovalOpening(null), []);
-  /** The approval Back and Forward show again. */
-  const approvalSeen = useRef<string | null>(null);
   const openApprovals = (id: string | null) => {
-    approvalSeen.current = id;
-    setApprovalOpening({ id });
     setPage("conflicts");
+    approvalVisit.open(id);
   };
   const [reviewTarget, setReviewTarget] = useState<string | null>(null);
   const landed = useCallback(() => setReviewTarget(null), []);
@@ -1683,8 +1680,8 @@ export function Shell({
       if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
         else setPage("parts");
-      } else if (shows === "conflicts" && approvalSeen.current) {
-        openApprovals(approvalSeen.current);
+      } else if (shows === "conflicts" && approvalVisit.seen()) {
+        openApprovals(approvalVisit.seen());
       } else if (screen?.kind === "work_order") {
         replayWorkOrder(screen.id);
         if (activePartActivitySource?.orderId === screen.id)
@@ -3786,16 +3783,16 @@ export function Shell({
                     approvals: {
                       api: workOrders.approvals,
                       queue: approvals,
-                      opening: approvalOpening,
+                      opening: approvalVisit.opening,
                       onOpenOrder: (orderId, approvalId) => {
-                        approvalSeen.current = approvalId;
+                        approvalVisit.leftFrom(approvalId);
                         activityHistory.openedScreens(
                           "conflicts",
                           `work_order:${orderId}`,
                         );
                         openWorkOrder(orderId);
                       },
-                      onOpened: clearApprovalOpening,
+                      onOpened: approvalVisit.onOpened,
                       onSignedOut: sites.onSitesChanged,
                     },
                   }

@@ -46,6 +46,8 @@ export const item = (
       reserved_parts: { lines: [], amount: null, unpriced: 0 },
     },
     rule: { id: "r1", name: "Big jobs" },
+    matched: null,
+    readiness: [],
     you: {
       may_decide: true,
       as: "approver",
