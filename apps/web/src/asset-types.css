@@ -1383,6 +1383,14 @@ button.at-crumb {
     display: none;
   }
 }
+/* However little room there is, the way to the other settings stays (#1494). */
+.at-sheet .at-crumbs-nav .at-crumbs .at-manage:not(:last-child) {
+  display: flex;
+  flex-shrink: 0;
+}
+.at-sheet .at-crumbs-nav .at-crumbs .at-manage ~ li:last-child::before {
+  display: inline;
+}
 @media (max-width: 767px) {
   .at-head .sites-tray-button {
     width: 44px;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import {
   currentSite,
@@ -13,6 +14,7 @@ import { createPreviewAssetTypesApi } from "../src/asset-types/preview-api.ts";
 import { scopeKey, writeSaved } from "../src/asset-types-model.ts";
 import { memoryStore } from "../src/device.ts";
 import { sitesCopy } from "../src/sites-copy.ts";
+import { cssRules } from "./css-rules.ts";
 import {
   type Drawn,
   elements,
@@ -188,6 +190,32 @@ describe("the way to Settings from Asset types", () => {
         builders.includes(role),
         "Manage at the top of a wide page",
       );
+    });
+
+  for (const role of builders)
+    it(`keeps ${role}'s Manage however little room its breadcrumb has at 1280, and leaves it be below, where the button is`, () => {
+      const kept = (width: number) =>
+        hum(role, width)
+          .assetTypes()
+          .find((e) => e.props.className === "at-manage") !== undefined;
+      assert.deepEqual([1440, 1280, 1279, 390].map(kept), [
+        true,
+        true,
+        false,
+        false,
+      ]);
+      const css = readFileSync(
+        new URL("../src/asset-types.css", import.meta.url),
+        "utf8",
+      );
+      const rule = cssRules(css).find(({ selectors }) =>
+        selectors.some((s) => s.endsWith(".at-manage:not(:last-child)")),
+      );
+      assert.deepEqual(rule?.within, []);
+      assert.deepEqual(rule.declarations, [
+        ["display", "flex"],
+        ["flex-shrink", "0"],
+      ]);
     });
 
   for (const role of builders)
