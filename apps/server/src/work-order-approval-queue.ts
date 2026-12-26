@@ -3,7 +3,6 @@ import type {
   ApprovalItem,
   ApprovalQueue,
   ApprovalQueueItem,
-  AskedBy,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, siteVisibleTo } from "./access.ts";
@@ -11,11 +10,17 @@ import { askingRule } from "./approval-rules.ts";
 import {
   ASKERS,
   type AskedOf,
+  approvalsFor,
+  askedByOf,
   barredAsAsker,
   type Decider,
   decidersOf,
   EMERGENCY,
   isApprover,
+  RAISED_BY,
+  RAISED_BY_FROM,
+  type RaisedBy,
+  STARTED,
   waitingNow,
 } from "./approvals-waiting.ts";
 import { readSnapshot } from "./backlog.ts";
@@ -29,7 +34,7 @@ import { readRow } from "./work-orders.ts";
 
 type Db = Pool | PoolClient;
 
-interface SummaryRow extends AskedOf {
+interface SummaryRow extends AskedOf, RaisedBy {
   id: string;
   approver_name: string | null;
   backup_name: string;
@@ -55,11 +60,6 @@ interface SummaryRow extends AskedOf {
   currency: string;
   emergency: boolean;
   started: boolean;
-  raised_by: string | null;
-  raised_by_name: string | null;
-  raised_by_agent: boolean;
-  pm_id: string | null;
-  pm_title: string | null;
 }
 
 async function summaries(
@@ -75,10 +75,7 @@ async function summaries(
             asset.id AS asset_id, asset.code AS asset_code, asset.name AS asset_name,
             l.id AS location_id, hum_location_name(l, $2) AS location_name,
             w.estimated_cost::float8 AS estimated_cost, s.currency, ${EMERGENCY} AS emergency,
-            EXISTS (SELECT 1 FROM work_order_event e
-                    WHERE e.work_order_id = w.id AND e.to_status = 'in_progress') AS started,
-            raised.id AS raised_by, raised.name AS raised_by_name,
-            hum_is_agent(w.created_by) AS raised_by_agent, pm.id AS pm_id, pm.title AS pm_title
+            ${STARTED} AS started, ${RAISED_BY}
      FROM work_order_approval a
      JOIN work_order w ON w.id = a.work_order_id
      JOIN site s ON s.id = a.site_id
@@ -86,25 +83,12 @@ async function summaries(
      LEFT JOIN person approver ON approver.id = a.approver_person_id
      LEFT JOIN asset ON asset.id = w.asset_id
      LEFT JOIN location l ON l.id = w.location_id
-     LEFT JOIN person raised ON raised.id::text = w.created_by
-     LEFT JOIN pm ON pm.id = w.pm_id
+     ${RAISED_BY_FROM}
      WHERE a.id = ANY ($1::uuid[])
      ORDER BY a.created_at, a.id`,
     [approvals, sessionText("session.records.unplacedAssets")],
   );
   return rows;
-}
-
-function askedByOf(row: SummaryRow): AskedBy {
-  if (row.raised_by && row.raised_by_name)
-    return {
-      kind: row.raised_by_agent ? "agent" : "person",
-      id: row.raised_by,
-      name: row.raised_by_name,
-    };
-  return row.pm_id && row.pm_title
-    ? { kind: "pm", id: row.pm_id, name: row.pm_title }
-    : { kind: "hum" };
 }
 
 const summaryOf = (row: SummaryRow) => ({
@@ -151,27 +135,6 @@ function askedOf(
   };
 }
 
-/** Whether `Approvals` is this person's to see: someone who can be asked, or an Admin. */
-async function canBeAsked(
-  db: Db,
-  site: string,
-  person: Decider | undefined,
-): Promise<boolean> {
-  if (!person) return false;
-  const { rows } = await db.query(
-    `SELECT 1 FROM approval_rule r JOIN site s ON s.id = r.site_id
-     WHERE r.site_id = $1 AND r.enabled AND r.deleted_at IS NULL AND s.approval_rules_on
-       AND ($2::uuid IN (r.approver_person_id, r.backup_person_id) OR r.approver_role = ANY ($3::text[]))
-     UNION ALL
-     SELECT 1 FROM work_order_approval a
-     WHERE a.site_id = $1 AND a.state = 'waiting'
-       AND ($2::uuid IN (a.approver_person_id, a.backup_person_id) OR a.approver_role = ANY ($3::text[]))
-     LIMIT 1`,
-    [site, person.id, person.roles],
-  );
-  return rows.length > 0;
-}
-
 export function approvalQueue(
   pool: Pool,
   site: string,
@@ -182,13 +145,11 @@ export function approvalQueue(
   if (scope === "everyone" && !admin)
     return Promise.resolve({ error: "role_refused" });
   return readSnapshot(pool, async (db) => {
-    const people = await decidersOf(db, site);
-    const me = people.find((person) => person.id === reader.id);
-    const waiting = await waitingNow(db, { site });
-    const mine = waiting.filter(
-      ({ deciders }) =>
-        deciders.some((person) => person.id === reader.id) ||
-        (admin && deciders.length === 0),
+    const { available, waiting, mine } = await approvalsFor(
+      db,
+      site,
+      reader.id,
+      admin,
     );
     const shown = scope === "me" ? mine : waiting;
     const rows = new Map(
@@ -201,7 +162,7 @@ export function approvalQueue(
     );
     return {
       scope,
-      available: admin || (await canBeAsked(db, site, me)),
+      available,
       may_see_everyone: admin,
       count: mine.length,
       oldest_asked_at: mine[0]?.approval.asked_at ?? null,

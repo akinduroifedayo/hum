@@ -1,6 +1,7 @@
 import {
   type ApprovalChoices,
   type ApprovalWaiting,
+  type AskedBy,
   approvalDeciders,
   approvalRoles,
   type Role,
@@ -53,6 +54,35 @@ export const EMERGENCY = `(w.unplanned OR (w.urgency = 'emergency' AND NOT hum_i
 export const ASKERS = `ARRAY(SELECT w.created_by UNION
   SELECT r.created_by FROM request r
   WHERE r.work_order_id = w.id AND r.state = 'approved')`;
+
+/** Work order `w` has been In progress. */
+export const STARTED = `EXISTS (SELECT 1 FROM work_order_event e
+  WHERE e.work_order_id = w.id AND e.to_status = 'in_progress')`;
+
+/** Who raised work order `w`, or the PM that did. Never who sent the request it came from. */
+export interface RaisedBy {
+  raised_by: string | null;
+  raised_by_name: string | null;
+  raised_by_agent: boolean;
+  pm_id: string | null;
+  pm_title: string | null;
+}
+export const RAISED_BY = `raised.id AS raised_by, raised.name AS raised_by_name,
+  hum_is_agent(w.created_by) AS raised_by_agent, pm.id AS pm_id, pm.title AS pm_title`;
+export const RAISED_BY_FROM = `LEFT JOIN person raised ON raised.id::text = w.created_by
+  LEFT JOIN pm ON pm.id = w.pm_id`;
+
+export function askedByOf(row: RaisedBy): AskedBy {
+  if (row.raised_by && row.raised_by_name)
+    return {
+      kind: row.raised_by_agent ? "agent" : "person",
+      id: row.raised_by,
+      name: row.raised_by_name,
+    };
+  return row.pm_id && row.pm_title
+    ? { kind: "pm", id: row.pm_id, name: row.pm_title }
+    : { kind: "hum" };
+}
 
 export interface AskedOf {
   approver_person_id: string | null;
@@ -163,6 +193,51 @@ export async function waitingNow(
       deciders: canDecide(row, here),
     };
   });
+}
+
+/** Whether `Approvals` is this person's to see: someone who can be asked, or an Admin. */
+async function canBeAsked(
+  db: Db,
+  site: string,
+  person: Decider | undefined,
+): Promise<boolean> {
+  if (!person) return false;
+  const { rows } = await db.query(
+    `SELECT 1 FROM approval_rule r JOIN site s ON s.id = r.site_id
+     WHERE r.site_id = $1 AND r.enabled AND r.deleted_at IS NULL AND s.approval_rules_on
+       AND ($2::uuid IN (r.approver_person_id, r.backup_person_id) OR r.approver_role = ANY ($3::text[]))
+     UNION ALL
+     SELECT 1 FROM work_order_approval a
+     WHERE a.site_id = $1 AND a.state = 'waiting'
+       AND ($2::uuid IN (a.approver_person_id, a.backup_person_id) OR a.approver_role = ANY ($3::text[]))
+     LIMIT 1`,
+    [site, person.id, person.roles],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * What the site's approvals are to one person, for the queue and for its count
+ * in the inbox: `mine` is what waits for them, oldest first, and for an
+ * `admin` also what nobody is left to decide.
+ */
+export async function approvalsFor(
+  db: Db,
+  site: string,
+  reader: string,
+  admin: boolean,
+): Promise<{ available: boolean; waiting: WaitingNow[]; mine: WaitingNow[] }> {
+  const me = (await decidersOf(db, site)).find(({ id }) => id === reader);
+  const waiting = await waitingNow(db, { site });
+  return {
+    available: admin || (await canBeAsked(db, site, me)),
+    waiting,
+    mine: waiting.filter(
+      ({ deciders }) =>
+        deciders.some(({ id }) => id === reader) ||
+        (admin && deciders.length === 0),
+    ),
+  };
 }
 
 export const approvalsWaiting = async (
