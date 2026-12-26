@@ -460,7 +460,7 @@ function FileQuestionHead({
     <header
       style={{
         display: "flex",
-        alignItems: "flex-start",
+        alignItems: "center",
         justifyContent: "space-between",
       }}
     >

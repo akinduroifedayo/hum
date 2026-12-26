@@ -492,7 +492,7 @@ export function OpenImport({
             >
               {t("web.import.otherFiles")}
             </button>
-            {didLine ? <p className="import-by">{didLine}</p> : null}
+            {didLine ? <div className="import-source">{didLine}</div> : null}
           </div>
         </div>
       </>
@@ -1412,7 +1412,9 @@ export function OpenImport({
                 </>
               )}
               <div className="import-narrow-foot">
-                {didLine ? <p className="import-by">{didLine}</p> : null}
+                {didLine ? (
+                  <div className="import-source">{didLine}</div>
+                ) : null}
                 {actions}
               </div>
             </>
@@ -1555,19 +1557,28 @@ export function OpenImport({
           ) : null}
         </div>
         <TabPanel id="whole" className="import-panel">
-          {whole}
-          {didLine ? (
-            <footer
-              className="import-foot"
-              style={{
-                position: "sticky",
-                insetBlockEnd: 0,
-                background: "var(--bg-sheet)",
-              }}
-            >
-              {didLine}
-            </footer>
-          ) : null}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              minHeight: "100%",
+            }}
+          >
+            {whole}
+            {didLine ? (
+              <footer
+                className="import-foot"
+                style={{
+                  position: "sticky",
+                  insetBlockEnd: 0,
+                  marginBlockStart: "auto",
+                  background: "var(--bg-sheet)",
+                }}
+              >
+                {didLine}
+              </footer>
+            ) : null}
+          </div>
         </TabPanel>
         {kinds.map((k) => (
           <TabPanel key={k} id={k} className="import-panel is-grid">
