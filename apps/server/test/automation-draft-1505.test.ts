@@ -118,6 +118,8 @@ describe("the provider's answer", () => {
     code,
     name,
     work_type: null,
+    parent_id: null,
+    meter: null,
   });
   const line = thing("Line 3");
   const packer = thing("Line 3 packer", "P-101");
@@ -130,6 +132,9 @@ describe("the provider's answer", () => {
     crew: [crew, thing("Storekeepers")],
     shift: [],
     raised_by: [],
+    lead: [],
+    meter: [],
+    checklist_template: [],
     person: [],
   };
   const settle = (request: string, over: Partial<Draft>) =>
@@ -145,6 +150,7 @@ describe("the provider's answer", () => {
       { outcome: "declined", reason: "Because" },
       { outcome: "declined", reason: "status", advice: "Close it by hand" },
       { ...answer(), actions: [{ kind: "close_work_order", said: "tell" }] },
+      { ...answer(), actions: [{ kind: "fill_crew", said: "fill" }] },
       { ...answer(), actions: [{ kind: "notify", said: "tell" }] },
       { ...answer(), conditions: [{ kind: "crew", id: crew.id, said: "x" }] },
       { ...answer(), actions: undefined },

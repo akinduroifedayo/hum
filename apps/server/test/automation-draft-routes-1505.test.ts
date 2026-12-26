@@ -671,6 +671,16 @@ describe("confirming", () => {
     await needed({ rule }, "no key");
     await needed({ rule, preview_key: null }, "a null key");
     await needed({ rule, preview_key: "x" }, "another key");
+    await needed(
+      {
+        rule: {
+          ...rule,
+          actions: [...rule.actions, { kind: "fill_crew", value: at.crew }],
+        },
+        preview_key: key,
+      },
+      "an added planning action needs its own preview",
+    );
     await needed({ rule: wider, preview_key: key }, "conditions changed");
     await needed(
       { rule: { ...rule, event: "work_order_status_moved" }, preview_key: key },
@@ -806,7 +816,14 @@ describe("confirming", () => {
       ],
     ] as const)
       is(
-        await at.decide({ proof, rule: ruleOf(got, over), preview_key }),
+        await at.decide({
+          proof,
+          rule: ruleOf(got, over),
+          preview_key:
+            field === "actions" && over.actions.length
+              ? await at.preview(ruleOf(got, over))
+              : preview_key,
+        }),
         400,
         { error: "invalid", field },
         JSON.stringify(over),

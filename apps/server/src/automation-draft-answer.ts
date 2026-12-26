@@ -18,6 +18,7 @@ import {
   readAutomationRuleInput,
   readRuleTrigger,
   readsAsSafety,
+  ruleDraftActionKinds,
   ruleDraftRefusals,
   ruleEventConditions,
   ruleRecipientRoles,
@@ -46,6 +47,12 @@ const MAX_PARTS = 50;
  */
 const ACTIONS = {
   notify: "draft",
+  apply_checklist: "not_available",
+  apply_readiness: "not_available",
+  fill_crew: "not_available",
+  fill_lead: "not_available",
+  fill_sub_type: "not_available",
+
   fill_blanks: "not_available",
   choose_readiness: "not_available",
   use_checklist: "not_available",
@@ -260,7 +267,7 @@ const isQuoted = (
 ): raw is { said: string } & Record<string, unknown> =>
   isObject(raw) && only(raw, [...keys, "said"]) && typeof raw.said === "string";
 const isKind = (value: unknown): value is ActionKind =>
-  typeof value === "string" && Object.hasOwn(ACTIONS, value);
+  ruleDraftActionKinds.some((kind) => kind === value);
 const isList = (value: unknown): value is unknown[] =>
   Array.isArray(value) && value.length <= MAX_PARTS;
 
@@ -471,7 +478,9 @@ export function settleRuleDraft(
     ...(answer.event ? [answer.event] : []),
     ...answer.conditions,
     ...answer.actions,
-    ...answer.actions.flatMap((a) => a.recipients ?? []),
+    ...answer.actions
+      .filter((a) => a.kind === "notify")
+      .flatMap((a) => a.recipients ?? []),
   ];
   for (const { said } of quoted) {
     const spans = spansOf(said, request);
@@ -943,11 +952,14 @@ export function settleRuleDraft(
 }
 
 /** Who or what a rule tells, by kind of recipient. */
-const recipientsOf = (actions: readonly RuleAction[]) => ({
-  person: actions.flatMap((a) => a.people),
-  crew: actions.flatMap((a) => a.crews),
-  role: actions.flatMap((a): string[] => a.roles),
-});
+const recipientsOf = (actions: readonly RuleAction[]) => {
+  const notices = actions.filter((action) => action.kind === "notify");
+  return {
+    person: notices.flatMap((a) => a.people),
+    crew: notices.flatMap((a) => a.crews),
+    role: notices.flatMap((a): string[] => a.roles),
+  };
+};
 
 /**
  * What the draft left open that the confirmed rule still doesn't supply. Only

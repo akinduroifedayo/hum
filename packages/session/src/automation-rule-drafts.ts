@@ -63,7 +63,7 @@ export interface RuleDraftDecisionRequest {
   rule: (AutomationRuleInput & { id: string }) | null;
   /**
    * The `key` of a preview this person ran in the last hour, the draft's own
-   * included, for exactly this event and these conditions. Not needed to reject.
+   * included, for exactly this event, conditions and actions. Not needed to reject.
    */
   preview_key?: string | null;
 }

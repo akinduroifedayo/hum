@@ -10,13 +10,28 @@ import { freshDatabase } from "../src/testing.ts";
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE = "0163_full_export.sql";
-/** Automation rules (#1494), their reader (#1504) and decisions on drafted ones (#1505), which landed after 0195. */
+/** Automation rules (#1494), reading triggers (#1502), their reader (#1504) and decisions on drafted ones (#1505), which landed after 0195. */
 const AUTOMATION = [
   "0189_automation_rules.sql",
   "0190_automation_rule_runs.sql",
   "0193_automation_rule_state_seq.sql",
+  "0204_reading_confirmed.sql",
   "0205_automation_reader.sql",
   "0221_automation_rule_draft_decisions.sql",
+];
+
+/** A rule's planning actions (#1501), whose first file has a lower number than 0205. */
+const PLANNING = ["0203_rule_readiness.sql", "0216_rule_planning.sql"];
+
+/**
+ * Import undo (#1478, #1466) and what outside programs record (#1472, #1473),
+ * which reached `main` while the rules above were on their own branch.
+ */
+const IMPORTS_AND_PROGRAMS = [
+  "0169_import_undo.sql",
+  "0171_import_sources.sql",
+  "0172_meter_readings_from_keys.sql",
+  "0173_work_order_comments_from_keys.sql",
 ];
 
 /** Everything migrations make, by name and text. */
@@ -71,4 +86,28 @@ it("applies the automation migrations after 0195, and the engine's reader with t
   const pool = await landsLate(t, AUTOMATION);
   const { rows } = await pool.query("SELECT name FROM hum_event_reader");
   assert.deepEqual(rows, [{ name: "automation_rules" }]);
+});
+
+it("applies the planning migrations to an install that has 0205 already", async (t) => {
+  await landsLate(t, PLANNING);
+});
+
+it("applies 0204 to an install that already has 0205", async (t) => {
+  await landsLate(t, ["0204_reading_confirmed.sql"]);
+});
+
+it("applies 0203, 0204 and 0205 to an install that already has 0216", async (t) => {
+  await landsLate(t, [
+    "0203_rule_readiness.sql",
+    "0204_reading_confirmed.sql",
+    "0205_automation_reader.sql",
+  ]);
+});
+
+it("applies 0169 to 0173 to an install that already has every automation file", async (t) => {
+  await landsLate(t, IMPORTS_AND_PROGRAMS);
+});
+
+it("applies every automation file to an install that already has 0169 to 0173", async (t) => {
+  await landsLate(t, [...AUTOMATION, ...PLANNING].sort());
 });

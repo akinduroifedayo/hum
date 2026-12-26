@@ -19,7 +19,7 @@ import {
   chooseLabels,
   draftOfRule,
   isDirty,
-  misfits,
+  misfitNote,
   type Named,
   type RuleDraft,
   ruleInput,
@@ -45,7 +45,15 @@ export interface Drafted {
 }
 
 /** Every action a rule can take now, so words about another change with it. */
-const TAKES = { notify: true } satisfies Record<RuleAction["kind"], true>;
+const TAKES = {
+  notify: true,
+  apply_checklist: true,
+  apply_readiness: true,
+  fill_crew: true,
+  fill_lead: true,
+  fill_sub_type: true,
+  raise_work_order: true,
+} satisfies Record<RuleAction["kind"], true>;
 
 export const wordsProblem = (words: string): string | null =>
   words.length > MAX_RULE_REQUEST
@@ -98,8 +106,9 @@ export function draftedFrom(
       },
     ];
   });
+  const notices = draft.actions.filter((a) => a.kind === "notify");
   const tells =
-    draft.actions.length > 0 ||
+    notices.length > 0 ||
     unsettled.some(
       (u) =>
         u.field === "actions" && (isRecipient(u.kind) || u.kind === "notify"),
@@ -112,6 +121,10 @@ export function draftedFrom(
     dead: false,
     refused: null,
     filled: {
+      fill: null,
+      readiness: null,
+      checklist: null,
+      raise: null,
       name: draft.name ?? "",
       event: draft.event ?? "",
       conditions: [
@@ -130,12 +143,12 @@ export function draftedFrom(
         ? {
             people: named(
               "person",
-              draft.actions.flatMap((a) => a.people),
+              notices.flatMap((a) => a.people),
             ),
-            roles: [...new Set(draft.actions.flatMap((a): Role[] => a.roles))],
+            roles: [...new Set(notices.flatMap((a): Role[] => a.roles))],
             crews: named(
               "crew",
-              draft.actions.flatMap((a) => a.crews),
+              notices.flatMap((a) => a.crews),
             ),
           }
         : null,
@@ -205,18 +218,19 @@ export function openInDraft(
   const added = (has: readonly string[], had: readonly string[]) =>
     new Set(has.filter((at) => !had.includes(at))).size;
   const { people = [], roles = [], crews = [] } = draft.notify ?? {};
+  const notices = fields.actions.filter((a) => a.kind === "notify");
   const told = {
     person: added(
       ids(people),
-      fields.actions.flatMap((a) => a.people),
+      notices.flatMap((a) => a.people),
     ),
     crew: added(
       ids(crews),
-      fields.actions.flatMap((a) => a.crews),
+      notices.flatMap((a) => a.crews),
     ),
     role: added(
       roles,
-      fields.actions.flatMap((a): string[] => a.roles),
+      notices.flatMap((a): string[] => a.roles),
     ),
   };
   const supplied = ({ field, kind }: RuleDraftUnsettled): number => {
@@ -261,7 +275,9 @@ function canSupply(
   const had =
     field === "conditions"
       ? fields.conditions.map((c) => String(c.value))
-      : fields.actions.flatMap((a) => [...a.people, ...a.crews]);
+      : fields.actions
+          .filter((a) => a.kind === "notify")
+          .flatMap((a) => [...a.people, ...a.crews]);
   const others = choices[thing].filter((c) => !had.includes(c.id));
   return others.length >= needed(item, unsettled);
 }
@@ -416,16 +432,18 @@ export function draftMissing(
 ): string[] {
   const open = drafted.dead ? [] : openInDraft(drafted, draft);
   const { rows } = draftNotes(drafted, draft, choices);
-  const { name: _, ...problems } = ruleProblems(draft);
+  const misfit = misfitNote(draft);
+  const { name: _, ...problems } = ruleProblems(draft, choices);
   const asked = (key: string) =>
-    key in rows || open.some(({ field }) => field === key);
+    key in rows ||
+    open.some(({ field }) => field === (key === "notify" ? "actions" : key));
   return [
     ...new Set([
       ...open.map((item) => wordsFor(item, drafted, choices).ask),
       ...Object.entries(problems).flatMap(([key, ask]) =>
         asked(key) ? [] : [ask],
       ),
-      ...(misfits(draft).length ? [t("web.automationRules.misfitFoot")] : []),
+      ...(misfit ? [misfit] : []),
     ]),
   ];
 }

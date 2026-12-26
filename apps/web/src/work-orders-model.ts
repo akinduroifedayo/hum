@@ -602,13 +602,18 @@ export function detailAfter(
   if (result.ok) {
     const previous =
       was?.kind === "loaded" || was?.kind === "stale" ? was.detail : null;
-    const photos =
+    // A write's answer leaves out what only the detail read has.
+    const kept =
       fromWrite && previous?.work_order.id === result.value.work_order.id
-        ? previous.request_photo_ids
-        : undefined;
-    const detail = photos
-      ? { request_photo_ids: photos, ...result.value }
-      : result.value;
+        ? previous
+        : null;
+    const detail = {
+      ...(kept?.request_photo_ids && {
+        request_photo_ids: kept.request_photo_ids,
+      }),
+      ...(kept?.raised_by_rule && { raised_by_rule: kept.raised_by_rule }),
+      ...result.value,
+    };
     return { kind: "loaded", detail, at: now };
   }
   if (result.error.error === "not_found")
@@ -651,6 +656,17 @@ export function shownDetail(
       }
     : null;
 }
+
+/** The list's row, when it is newer than the order as it was opened. */
+export const newerInList = (
+  state: DetailState | undefined,
+  row: WorkOrder | undefined,
+): WorkOrder | null =>
+  state?.kind === "loaded" &&
+  row &&
+  row.version > state.detail.work_order.version
+    ? row
+    : null;
 
 export function withOrder(
   view: WorkOrdersView,

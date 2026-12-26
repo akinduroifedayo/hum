@@ -12,6 +12,8 @@ const named = (name: string) => ({
   code: null,
   name,
   work_type: null,
+  parent_id: null,
+  meter: null,
 });
 const choices: AutomationRuleChoices = {
   sub_type: [named("Lubrication"), named("Filter change")],
@@ -21,6 +23,9 @@ const choices: AutomationRuleChoices = {
   crew: [named("Crew A"), named("Crew B")],
   shift: [named("Night shift")],
   raised_by: [],
+  lead: [],
+  meter: [],
+  checklist_template: [],
   person: [named("Morgan Sample")],
 };
 const { sends } = AI_FEATURES.rule_drafts;

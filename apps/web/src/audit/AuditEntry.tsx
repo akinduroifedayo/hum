@@ -10,7 +10,7 @@ import {
   type RequestState,
   siteClock,
 } from "@hum/session";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import type { AuditEntryView, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
@@ -451,18 +451,25 @@ export function ChangeEntry({
 /** An automation rule's name, which opens the rule (#1494). */
 export function RuleLink({
   name,
+  entryId,
+  ref,
   onOpen,
 }: {
   name: string;
-  onOpen: () => void;
+  ref?: Ref<HTMLButtonElement>;
+  /** The Activity entry it sits in, which Going back (#768) finds it by. */
+  entryId?: string;
+  onOpen: (link: HTMLElement) => void;
 }) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: the rule opens in the app and has no URL; DESIGN.md names it a link.
     <button
+      ref={ref}
       type="button"
       role="link"
-      className="request-way-in"
-      onClick={onOpen}
+      className="rule-way-in"
+      data-entry={entryId}
+      onClick={(event) => onOpen(event.currentTarget)}
     >
       <span>{name}</span>
     </button>
@@ -476,7 +483,7 @@ function ActivityTitle({
 }: {
   entry: AuditEntryView;
   title: string;
-  onOpenRule: ((ruleId: string) => void) | undefined;
+  onOpenRule: ((ruleId: string, link: HTMLElement) => void) | undefined;
 }) {
   const { ruleId, actorName } = entry;
   const split = ruleId && onOpenRule ? splitAtName(title, actorName) : null;
@@ -485,7 +492,11 @@ function ActivityTitle({
   return (
     <>
       <Codes text={before} />
-      <RuleLink name={quoted} onOpen={() => onOpenRule(ruleId)} />
+      <RuleLink
+        name={quoted}
+        entryId={entry.id}
+        onOpen={(link) => onOpenRule(ruleId, link)}
+      />
       <Codes text={after} />
     </>
   );
@@ -508,7 +519,8 @@ export function ActivityEntry({
   note?: string | null;
   /** A decided request on its asset (#764): the title opens the request. */
   link?: { name: string; onOpen: () => void } | null;
-  onOpenRule?: ((ruleId: string) => void) | undefined;
+  /** Opens the rule in the title, for who may build them; `link` is its name there. */
+  onOpenRule?: ((ruleId: string, link: HTMLElement) => void) | undefined;
   /** Names what changed in one line, in place of what each field was and is. */
   brief?: boolean;
 }) {

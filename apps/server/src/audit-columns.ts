@@ -5,6 +5,7 @@ import {
   AI_MODE_LABELS,
   approvalRoles,
   auditDisplayWords,
+  checkList,
   checklistStepKindLabels,
   commandFields,
   confirmReasonLabels,
@@ -16,6 +17,7 @@ import {
   durationText,
   fieldKindLabels,
   fileSizeText,
+  formatLocale,
   hoursText,
   isDay,
   isFieldKind,
@@ -305,6 +307,7 @@ const conditionLabels: Record<RuleCondition["kind"], string> = perLanguage(
     shift: t("server.automationRules.condition.shift"),
     raised_by: t("server.automationRules.condition.raised_by"),
     title_words: t("server.automationRules.condition.title_words"),
+    reading: t("server.automationRules.condition.reading"),
   }),
 );
 
@@ -321,6 +324,23 @@ function conditionValue(
     case "criticality":
     case "title_words":
       return String(value);
+    case "reading": {
+      const words = {
+        meter:
+          "meter_id" in value
+            ? String(recordName(value.meter_id, names))
+            : value.meter_kind === "hours"
+              ? t("server.automationRules.anyHours")
+              : t("server.automationRules.anyCounter"),
+        limit: value.limit.toLocaleString(formatLocale(), {
+          maximumFractionDigits: 20,
+        }),
+        unit: value.unit,
+      };
+      return value.is === "over"
+        ? t("server.automationRules.over", words)
+        : t("server.automationRules.under", words);
+    }
     default:
       return recordName(value, names);
   }
@@ -368,6 +388,32 @@ function actionText(action: RuleAction, names: ShowContext["names"]): string {
         ].join(", "),
       });
     }
+    case "fill_lead":
+      return t("server.automationRules.fillLead", {
+        name: String(recordName(action.value, names)),
+      });
+    case "fill_crew":
+      return t("server.automationRules.fillCrew", {
+        name: String(recordName(action.value, names)),
+      });
+    case "fill_sub_type":
+      return t("server.automationRules.fillSubType", {
+        name: String(recordName(action.value, names)),
+      });
+    case "apply_readiness":
+      return t("server.automationRules.chooseReadiness", {
+        checks: checkList(action.checks),
+      });
+    case "apply_checklist":
+      return t("server.automationRules.useChecklist", {
+        name: String(recordName(action.value, names)),
+      });
+    case "raise_work_order":
+      return t("server.automationRules.raise", {
+        title: action.title,
+        type: workTypeLabels[action.work_type],
+        urgency: urgencyLabels[action.urgency],
+      });
   }
 }
 
@@ -2055,6 +2101,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "flag_multiple",
           "flag_rate",
           "held",
+          "unannounced",
         ),
         meter_id: reference(t("server.meter.name")),
         value: count(t("server.meter.value")),

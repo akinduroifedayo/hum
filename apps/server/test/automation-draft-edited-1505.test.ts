@@ -112,7 +112,7 @@ test("an event that waits while a confirmed draft is edited runs the rule as it 
     await send("/draft/decision", {
       proof: reply.proof,
       rule: confirmed,
-      preview_key: reply.preview.key,
+      preview_key: parseRulePreview(await send("/preview", confirmed)).key,
     }),
   );
   assert.equal(decision, "edited");

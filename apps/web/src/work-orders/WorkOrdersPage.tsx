@@ -84,7 +84,10 @@ import {
   ChipMenuRows,
   MenuOption,
 } from "../audit/AuditTrailPage.tsx";
-import { useRecordActivity } from "../audit/RecordActivity.tsx";
+import {
+  type RecordActivityState,
+  useRecordActivity,
+} from "../audit/RecordActivity.tsx";
 import {
   checklistBlock,
   stateOf as checklistStateOf,
@@ -206,6 +209,7 @@ import {
   mayReopen,
   moveOpensPlan,
   moveOptions,
+  newerInList,
   noReadOf,
   type OrderDisplay,
   planBlock,
@@ -236,6 +240,7 @@ import {
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
 import { PartsRequired, useLiveReservations } from "./PartsRequired.tsx";
+import { RaisedByRule } from "./RaisedByRule.tsx";
 import { ReportPhotos } from "./ReportPhotos.tsx";
 import { RouteWalk } from "./RouteWalk.tsx";
 import { TimeEntries } from "./TimeCategoryCorrection.tsx";
@@ -766,6 +771,17 @@ export function WorkOrdersPage({
     if (now && lateSettled(lateSeen.current, now)) readAgain(now.id);
     lateSeen.current = now;
   }, [orderId, lateOpen]);
+
+  // The list can hold a newer version than the open order: a rule fills gaps
+  // just after an order is raised (#1501). Asked once for each version.
+  const newer = newerInList(state, row);
+  const readNewer = useEffectEvent((id: string) => {
+    record?.retry();
+    void readOrder(id);
+  });
+  useEffect(() => {
+    if (newer && online) readNewer(newer.id);
+  }, [newer?.id, newer?.version, online]);
 
   // Where the list and the queue are scrolled (#768), followed as it changes.
   const scrolled = useRef({
@@ -2183,6 +2199,7 @@ export function WorkOrdersPage({
             >
               {(cost) => (
                 <WorkOrderSheet
+                  record={record}
                   currency={site.currency}
                   renderPurchase={
                     purchaseParts
@@ -3289,6 +3306,7 @@ function WorkOrderSheet({
   onOpenPurchaseOrder,
   renderPurchase,
   reservations,
+  record,
   detail,
   layout,
   title,
@@ -3345,6 +3363,8 @@ function WorkOrderSheet({
     | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
     | undefined;
   reservations?: ReservationSource;
+  /** Its Activity, whose ways out and back the rule's name takes. */
+  record: RecordActivityState | null;
   layout: RecordLayout;
   /** The title, where the page header has no room for it. */
   title: ReactNode;
@@ -3710,6 +3730,7 @@ function WorkOrderSheet({
     startedBy ||
     said.length > 0 ||
     sourceLink ||
+    detail.raised_by_rule ||
     detail.request_photo_ids?.length;
   const panels: Record<RecordSection, ReactNode> = {
     problem: hasProblem ? (
@@ -3729,6 +3750,14 @@ function WorkOrderSheet({
           {said.map((line, index) => (
             <Fragment key={index}>{line}</Fragment>
           ))}
+          {detail.raised_by_rule ? (
+            <RaisedByRule
+              key={order.id}
+              raised={detail.raised_by_rule}
+              activity={record}
+              timeZone={timeZone}
+            />
+          ) : null}
           {sourceLink}
           {detail.request_photo_ids?.length ? (
             <ReportPhotos key={order.id} ids={detail.request_photo_ids} />

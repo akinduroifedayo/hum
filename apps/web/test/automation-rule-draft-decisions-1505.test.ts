@@ -19,6 +19,8 @@ const named = (id: string, name: string) => ({
   code: null,
   name,
   work_type: null,
+  parent_id: null,
+  meter: null,
 });
 const CHOICES: AutomationRuleChoices = {
   sub_type: [],
@@ -28,6 +30,9 @@ const CHOICES: AutomationRuleChoices = {
   crew: [named(CREW_A, "Crew A"), named(CREW_B, "Crew B")],
   shift: [],
   raised_by: [],
+  lead: [],
+  meter: [],
+  checklist_template: [],
   person: [],
 };
 const drafted = (
@@ -108,7 +113,16 @@ describe("one draft at a time (#1505)", () => {
   it("asks before a draft replaces what the person filled in", () => {
     const { filled } = drafted();
     assert.equal(model.replacesTyped(filled), true);
-    const none = { name: "", event: "", conditions: [], notify: null } as const;
+    const none = {
+      name: "",
+      event: "",
+      conditions: [],
+      fill: null,
+      readiness: null,
+      checklist: null,
+      raise: null,
+      notify: null,
+    } as const;
     assert.equal(model.replacesTyped({ ...none, conditions: [] }), false);
   });
 });
@@ -322,14 +336,24 @@ describe("a missing choice is not a problem (#1505)", () => {
         new URL(`../src/automation-rules/${file}`, import.meta.url),
         "utf8",
       );
-    for (const file of ["RuleDescribe.tsx", "RuleEditor.tsx"])
-      assert.doesNotMatch(source(file), /<Warning|automation-warning/, file);
+    assert.doesNotMatch(
+      source("RuleDescribe.tsx"),
+      /<Warning|automation-warning/,
+    );
+    // Only the planning overlap warns in the editor.
+    assert.deepEqual(
+      source("RuleEditor.tsx").match(/<Warning[^>]*>|automation-warning/g),
+      ["<Warning text={text} />"],
+    );
     const uses = source("RuleFields.tsx").match(
       /<Warning[^>]*text=\{[^}]*\}|automation-warning/g,
     );
     assert.deepEqual(uses, [
       "automation-warning",
       "<Warning id={`${id}-line`} text={line.text}",
+      '<Warning text={t("web.automationRules.misfit")}',
+      "<Warning key={kind} text={goneText(fillRefs[kind], fill[kind].name)}",
+      '<Warning text={goneText("checklist_template", checklist.name)}',
       '<Warning key={id} text={goneText("crew", name)}',
       '<Warning key={id} text={goneText("person", name)}',
     ]);

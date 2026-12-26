@@ -1732,7 +1732,11 @@ export function Shell({
     },
     showSource: (source) => {
       if (source.table === "work_order") replayWorkOrder(source.recordId);
-      else {
+      else if (source.table === "location") {
+        setPage("assets");
+        assets.recheckPlace(source.recordId);
+        assets.setRailTab("activity");
+      } else {
         reopenAsset(source.recordId);
         assets.setRailTab("activity");
       }
@@ -1754,12 +1758,16 @@ export function Shell({
         assets.recheckPlace(screen.id || null);
       } else if (screen?.kind === "request")
         openTarget({ kind: "request", id: screen.id });
-      else if (
+      else if (screen?.kind === "automation_rule") {
+        openAutomationRules(screen.id);
+        setLanding(document.body);
+      } else if (
         screen?.kind === "page" &&
         screen.page !== "request" &&
         Object.hasOwn(pageSection, screen.page)
       )
         setPage(screen.page as ShellPage);
+      if (shows === "automation-rules") setLanding(document.body);
       if (
         (screen?.kind === "work_order" && fromAsset?.orderId === screen.id) ||
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
@@ -1789,7 +1797,9 @@ export function Shell({
             : `location:${locations.state.selected ?? ""}`
           : page === "parts" && activePartActivitySource
             ? "part-activity"
-            : page,
+            : page === "automation-rules" && ruleOpening.rule
+              ? `automation_rule:${ruleOpening.rule}`
+              : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
     order:
@@ -1800,7 +1810,7 @@ export function Shell({
         ? workOrderAddress(site.id, orderShown)
         : null,
   });
-  const { opened: openedFromActivity } = activityHistory;
+  const { opened: openedFromActivity, openedScreens } = activityHistory;
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
   const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
@@ -2546,7 +2556,18 @@ export function Shell({
                   })
               : undefined,
             onOpenRule: automation.builds
-              ? (rule) => guard(() => openAutomationRules(rule))
+              ? (rule, from) =>
+                  guard(() => {
+                    if (from)
+                      openedScreens(
+                        `${from.source.table}:${from.source.recordId}`,
+                        `automation_rule:${rule}`,
+                        undefined,
+                        from,
+                      );
+                    openAutomationRules(rule);
+                    setLanding(document.body);
+                  })
               : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
@@ -2555,6 +2576,7 @@ export function Shell({
     [
       guard,
       openedFromActivity,
+      openedScreens,
       activityHistory.returning,
       activityHistory.returned,
       hasRequestView,
@@ -4115,18 +4137,29 @@ export function Shell({
             />
           ) : settings === "automation-rules" ? (
             <AutomationRulesPage
-              key={`automation-rules:${site.id}:${ruleOpening.visit}`}
+              // Losing site read access discards even an already read-only draft.
+              key={`automation-rules:${site.id}:${ruleOpening.visit}:${mayHere(session, "readSiteRecords")}`}
               site={site}
               access={automation}
+              confirmAccess={sites.confirmAccess}
               initialRule={ruleOpening.rule}
-              onOpenRecord={({ record_table: kind, record_id: recordId }) => {
+              onOpenRecord={(
+                { record_table: kind, record_id: recordId },
+                rule,
+              ) => {
                 if (
-                  kind === "work_order" ||
-                  kind === "asset" ||
-                  kind === "location" ||
-                  kind === "pm"
+                  kind !== "work_order" &&
+                  kind !== "asset" &&
+                  kind !== "location" &&
+                  kind !== "pm"
                 )
-                  openTarget({ kind, id: recordId });
+                  return;
+                // Browser Back returns to the rule (#768).
+                openedScreens(
+                  `automation_rule:${rule}`,
+                  kind === "pm" ? "pms" : `${kind}:${recordId}`,
+                );
+                openTarget({ kind, id: recordId });
               }}
               online={sites.online}
               compact={layout === "compact"}

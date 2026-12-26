@@ -31,9 +31,9 @@ import { createAutomationRulesApi } from "../src/automation-rules-api.ts";
 import {
   draftOfRule,
   latestView,
+  previewAsk,
   type RuleDraft,
   ruleInput,
-  ruleTrigger,
 } from "../src/automation-rules-model.ts";
 
 const id = (n: number) =>
@@ -50,6 +50,8 @@ const choice = (at: string, name: string): RuleChoice => ({
   code: null,
   name,
   work_type: null,
+  parent_id: null,
+  meter: null,
 });
 const CHOICES: AutomationRuleChoices = {
   sub_type: [],
@@ -59,6 +61,9 @@ const CHOICES: AutomationRuleChoices = {
   crew: [choice(CREW_A, "Crew A"), choice(CREW_B, "Crew B")],
   shift: [],
   raised_by: [],
+  lead: [],
+  meter: [],
+  checklist_template: [],
   person: [choice(MEMBER, "Morgan Sample")],
 };
 type Draft = Extract<RuleDraftReply, { kind: "draft" }>;
@@ -616,8 +621,12 @@ describe("the calls", () => {
 describe("the preview that came with it", () => {
   it("is for exactly the fields as filled, so it needn't be asked for again", () => {
     const got = reply();
-    const { event, conditions } = got.draft;
-    assert.deepEqual(ruleTrigger(start(got).filled), { event, conditions });
+    const { event, conditions, actions } = got.draft;
+    assert.deepEqual(previewAsk(start(got).filled), {
+      event,
+      conditions,
+      actions,
+    });
   });
 });
 

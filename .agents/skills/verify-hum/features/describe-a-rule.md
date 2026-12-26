@@ -30,7 +30,7 @@ Preconditions: start the launcher with Hum's own stand-in provider, which needs 
 7. **Fields filled by hand.** Type a rule name, then words, then `Draft it`. `Keep my fields` sends nothing. `Draft it` in the dialog replaces them.
 8. **Leaving.** With a draft on screen, use the page's path and the browser's Back. Both ask. Stay keeps the draft. After leaving, `automation_rule_draft_decision` has no row for it.
 9. **Decisions in flight.** Drop a successful Confirm reply, then Reject. Find the saved rule once, off. Reverse the order and verify that Confirm cannot add a rule after a rejection. Repeat while letting both requests overlap. The first recorded choice wins.
-10. **Lost access.** Revoke the role or site before a decision or preview. Check that the editor closes. Sign out while a response is held, then release it. No draft or success message returns.
+10. **Lost access.** Revoke the builder role while keeping site access before a decision or preview. Check that the words and unfinished fields remain copyable as plain values with no editing or decision controls, even after a late reply. Remove site access and check that the page clears, including after a role refusal. Sign out while a response is held, then release it. No draft or success message returns.
 
 ## What must be true
 

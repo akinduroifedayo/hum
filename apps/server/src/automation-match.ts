@@ -4,9 +4,11 @@ import {
   criticalityLevel,
   criticalityOf,
   daysBetween,
+  type ReadingTest,
   type Role,
   type RuleCondition,
   type RuleEventKind,
+  type RuleMatch,
   type RulePreview,
   roles,
   ruleBuilderRoles,
@@ -24,15 +26,17 @@ import { type HeldRoles, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 
 /** What keeps an event's facts, so a preview reaches no further back. */
 export const FACTS_SINCE = "0189_automation_rules.sql";
+const READING_FACTS_SINCE = "0204_reading_confirmed.sql";
 
 type Values = Record<string, unknown>;
 
 /**
- * What an event's record was when it happened, as migration 0189's
- * `hum_event_seen` keeps it in `hum_event.facts`. A column missing from
- * `Values` is unknown; null is none.
+ * What an event's record was when it happened, as `hum_event_seen` (0189)
+ * and, for a reading, `hum_reading_confirmed` (0204) keep it in
+ * `hum_event.facts`. A column missing from `Values` is unknown; null is none.
  */
 export interface RuleFacts {
+  /** A reading's holds its value, with its meter's id, kind, name and unit. */
   record: Values;
   /** The record's asset, or the record itself when it is one. */
   asset: Values | null;
@@ -57,10 +61,26 @@ const wordsOf = (text: string) =>
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
 
+function matchesReading(test: ReadingTest, read: Values): boolean | null {
+  const one = "meter_id" in test;
+  const [held, wanted] = one
+    ? [read.meter_id, test.meter_id]
+    : [read.meter_kind, test.meter_kind];
+  if (typeof held !== "string") return null;
+  if (held !== wanted) return false;
+  // A meter of the kind in another unit isn't covered. The one meter named is,
+  // but its limit can't be read in the unit it has now.
+  if (read.unit !== test.unit) return one ? null : false;
+  if (typeof read.value !== "number") return null;
+  return test.is === "over" ? read.value > test.limit : read.value < test.limit;
+}
+
 function matchesOne(
   condition: RuleCondition,
   { record, asset, places }: RuleFacts,
 ): boolean | null {
+  if (condition.kind === "reading")
+    return matchesReading(condition.value, record);
   const { kind, value } = condition;
   const same = (held: unknown) => (held === undefined ? null : held === value);
   const ofAsset = (column: string) =>
@@ -110,7 +130,7 @@ interface StartingEvent {
  * The site's events of one kind that may start a rule, newest first. Imports
  * and other quiet changes raise no event, and one an automation rule caused
  * starts none (rule 6). Nor does one about an asset or a location that an
- * import's undo removed, or keeps hidden.
+ * import's undo removed, or keeps hidden, or a reading taken on such an asset.
  */
 async function startingEvents(
   db: Pool | PoolClient,
@@ -121,14 +141,16 @@ async function startingEvents(
 ): Promise<StartingEvent[]> {
   const { rows } = await db.query<StartingEvent>(
     `SELECT id AS event_id, record_table, record_id, created_at, facts
-     FROM hum_event
+     FROM hum_event e
      WHERE site_id = $1 AND kind = $2 AND created_at >= $3 AND created_at <= $4
        AND caused_by_rule IS NULL
-       AND NOT (record_table = 'asset' AND EXISTS (
-         SELECT 1 FROM asset a WHERE a.id = record_id
+       AND NOT (record_table IN ('asset', 'meter_reading') AND EXISTS (
+         SELECT 1 FROM asset a
+         WHERE a.id = CASE e.record_table WHEN 'asset' THEN e.record_id
+                        ELSE (e.facts #>> '{asset,id}')::uuid END
            AND (a.deleted_at IS NOT NULL OR a.undone_at IS NOT NULL)))
        AND NOT (record_table = 'location' AND EXISTS (
-         SELECT 1 FROM location l WHERE l.id = record_id
+         SELECT 1 FROM location l WHERE l.id = e.record_id
            AND (l.deleted_at IS NOT NULL OR l.undone_at IS NOT NULL)))
      ORDER BY created_at DESC, id`,
     [siteId, kind, from, to],
@@ -174,6 +196,11 @@ export async function ruleAccess(
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
+const readingOf = ({ record }: RuleFacts): Pick<RuleMatch, "reading"> =>
+  typeof record.value === "number" && typeof record.unit === "string"
+    ? { reading: { value: record.value, unit: record.unit } }
+    : {};
+
 /**
  * How often a rule would have matched in the last 30 days on the site's
  * calendar (Automation rule 8), for someone who may build the site's rules.
@@ -188,6 +215,10 @@ export async function previewRule(
   const access = await ruleAccess(db, personId, siteId);
   if ("error" in access) return access;
   if (!access.builds) return { error: "role_refused" };
+  const factsSince =
+    rule.event === "meter_reading_confirmed"
+      ? READING_FACTS_SINCE
+      : FACTS_SINCE;
   const found = await db.query<{
     time_zone: string;
     created_at: Date;
@@ -196,11 +227,11 @@ export async function previewRule(
     `SELECT s.time_zone, s.created_at,
             (SELECT applied_at FROM ${MIGRATIONS_TABLE} WHERE name = $2) AS facts_since
      FROM site s WHERE s.id = $1`,
-    [siteId, FACTS_SINCE],
+    [siteId, factsSince],
   );
   const site = found.rows[0];
   if (!site) return { error: "not_found" };
-  if (!site.facts_since) throw new Error(`${FACTS_SINCE} is not applied`);
+  if (!site.facts_since) throw new Error(`${factsSince} is not applied`);
 
   const today = siteToday(now, site.time_zone);
   const first = addDays(today, 1 - PREVIEW_DAYS);
@@ -229,6 +260,8 @@ export async function previewRule(
         code: text(facts.record.code),
         title: text(facts.record.title ?? facts.record.name),
         at: event.created_at.toISOString(),
+        planning: [],
+        ...readingOf(facts),
       });
   }
   return preview;

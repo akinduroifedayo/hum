@@ -29,6 +29,7 @@ import {
   serverFilter,
   shownTime,
   showsEmails,
+  splitAtName,
   type TrailState,
   toggleSource,
   trailReducer,
@@ -835,5 +836,27 @@ describe("What a work order's short entry names", () => {
       null,
     );
     assert.equal(briefChange(entry("e2")), null);
+  });
+});
+
+describe("a rule's name in an entry's title", () => {
+  it("splits the title around the name in its quote marks", () => {
+    assert.deepEqual(
+      splitAtName(
+        "Crew B assigned by rule “Line 3 “hot” work”",
+        "Line 3 “hot” work",
+      ),
+      ["Crew B assigned by rule ", "“Line 3 “hot” work”", ""],
+    );
+    assert.deepEqual(
+      splitAtName(
+        "Readiness checks chosen by rule “Materials”: Materials",
+        "Materials",
+      ),
+      ["Readiness checks chosen by rule ", "“Materials”", ": Materials"],
+    );
+  });
+  it("leaves a title that doesn't name the rule", () => {
+    assert.equal(splitAtName("Status changed", "Line 3"), null);
   });
 });

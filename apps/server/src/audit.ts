@@ -32,6 +32,7 @@ import {
   auditSourceName,
   auditSources,
   type CloseOutRule,
+  checkList,
   closedLine,
   closeOutFieldLabels,
   commandFields,
@@ -118,7 +119,7 @@ import {
   defaultPmAction,
   defaultPmFields,
 } from "./audit-default-pms.ts";
-import { didText } from "./automation-did.ts";
+import { RUN_SAYS_SQL, runText } from "./automation-did.ts";
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
 import { answerOnce, type KeyRequest, savedJson } from "./key-requests.ts";
@@ -328,8 +329,10 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'work_order_time_cost' THEN 'Work orders'
   WHEN 'approval_rule' THEN 'Settings' WHEN 'automation_rule' THEN 'Settings'
   WHEN 'automation_rule_draft_decision' THEN 'Settings'
-  WHEN 'automation_rule_run' THEN CASE e.subject_table WHEN 'asset' THEN 'Assets'
-    WHEN 'location' THEN 'Locations' ELSE 'Work orders' END
+  WHEN 'automation_rule_run' THEN CASE
+    WHEN e.after_value ->> 'record_table' = 'meter_reading' THEN 'Readings' ELSE
+    CASE e.subject_table WHEN 'asset' THEN 'Assets'
+      WHEN 'location' THEN 'Locations' ELSE 'Work orders' END END
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
@@ -383,7 +386,8 @@ const PROPOSAL_LINK_SQL = `CASE e.table_name WHEN 'work_order' THEN p.work_order
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision')
-       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading'
+       OR e.table_name = 'automation_rule_run' AND e.after_value ->> 'record_table' = 'meter_reading' THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
@@ -629,6 +633,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
                                  'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
            WHEN e.table_name = 'full_export' THEN 'organisation'
+           -- A reading's is its asset's, as the reading's own entry is.
+           WHEN e.table_name = 'automation_rule_run' AND e.after_value ->> 'record_table' = 'meter_reading' THEN 'asset'
            WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_table'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
@@ -672,6 +678,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
              THEN e.after_value ->> 'part_id'
            WHEN e.table_name = 'full_export' THEN e.organisation_id::text
+           WHEN e.table_name = 'automation_rule_run' AND e.after_value ->> 'record_table' = 'meter_reading' THEN
+             (SELECT m.asset_id::text FROM meter_reading r JOIN meter m ON m.id = r.meter_id
+              WHERE r.id = (e.after_value ->> 'record_id')::uuid AND r.site_id = e.site_id)
            WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_id'
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
@@ -744,9 +753,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update')
-            -- An automation rule's run shows once, when it has done something (issue 1494).
+            -- An automation rule's run shows once, when it has done something (issue 1494)
+            -- that no entry of the record's own says.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'automation_rule_run'
-                AND e.after_value -> 'did' <> '[]'
+                AND ${RUN_SAYS_SQL}
                 AND coalesce(e.before_value -> 'did', '[]') = '[]')
             -- An interval proposal shows when a person decides it (issue 526).
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
@@ -2082,6 +2092,50 @@ function readinessAction(was: unknown, now: unknown): string {
     : t("server.audit.readinessAction.3");
 }
 
+/**
+ * What an automation rule did to a work order, with its value and the rule's
+ * name as it was then (Automation rule 10); null for any other entry.
+ */
+function ruleAction(
+  row: Row,
+  names: ReadonlyMap<string, AuditName>,
+): string | null {
+  const rule = row.source_name;
+  if (row.source !== "Automation rule" || rule === null) return null;
+  const after = row.after_value;
+  const nameIn = (column: string) => {
+    const id = after[column];
+    return typeof id === "string" ? names.get(id)?.name : undefined;
+  };
+  if (row.table_name === "checklist_step" && row.action === "create") {
+    const name = nameIn("from_template_id");
+    return name
+      ? t("server.audit.ruleAction.checklist", { name, rule })
+      : t("server.audit.ruleAction.step", { rule });
+  }
+  if (row.table_name !== "work_order" || row.action !== "update") return null;
+  if (row.changed.includes("readiness")) {
+    const before = readinessOf(row.before_value?.readiness);
+    const checks = readinessOf(after.readiness)
+      .map(({ check }) => check)
+      .filter((check) => !before.some((c) => c.check === check));
+    return checks.length > 0
+      ? t("server.audit.ruleAction.readiness", {
+          rule,
+          checks: checkList(checks),
+        })
+      : null;
+  }
+  const lead = row.changed.includes("lead_id") && nameIn("lead_id");
+  if (lead) return t("server.audit.ruleAction.lead", { name: lead, rule });
+  const crew = row.changed.includes("crew_id") && nameIn("crew_id");
+  if (crew) return t("server.audit.ruleAction.crew", { name: crew, rule });
+  const subType = row.changed.includes("sub_type_id") && nameIn("sub_type_id");
+  if (subType)
+    return t("server.audit.ruleAction.subType", { name: subType, rule });
+  return null;
+}
+
 /** A flag's entry: what was sent, and how it was handled. A photo shows as words, never bytes. */
 function flagFields(row: Row, show: Show): AuditField[] {
   const before = row.action === "create" ? {} : (row.before_value ?? {});
@@ -3153,10 +3207,7 @@ function actionOf(row: Row, viewer: Viewer): string {
           ? t("server.audit.ruleDraft.edited")
           : t("server.audit.ruleDraft.rejected");
     case "automation_rule_run":
-      return t("server.audit.byRule", {
-        did: didText(after.did),
-        rule: row.source_name ?? "",
-      });
+      return runText(after.did, row.source_name ?? "");
     case "sync_conflict":
       if (after.route === "review_queue") {
         const held = heldForApproval(after);
@@ -3365,7 +3416,7 @@ function toView(
       ? t("server.audit.toView.action")
       : created && row.table_name === "asset" && location
         ? t("server.audit.toView.action.2", { location })
-        : actionOf(row, viewer);
+        : (ruleAction(row, names) ?? actionOf(row, viewer));
   return {
     id: row.id,
     table: subjectTable,

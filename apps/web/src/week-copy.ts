@@ -89,6 +89,8 @@ export const weekCopy = {
     t("web.week-copy.weekCopy.changesDuring", { number, countText: count }),
   backlog: t("web.week-copy.weekCopy.backlog"),
   byAt: (name: string, at: string) => `${name} · ${at}`,
+  byRule: (name: string, at: string) =>
+    t("web.week-copy.weekCopy.byRule", { name, at }),
   reasonLine: (reason: string) =>
     t("web.week-copy.weekCopy.reasonLine", { reason }),
   quoted: (reason: string) => `“${reason}”`,

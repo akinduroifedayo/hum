@@ -13,6 +13,8 @@ const named = (id: string, name: string) => ({
   code: null,
   name,
   work_type: null,
+  parent_id: null,
+  meter: null,
 });
 const LINE_3 = "00000000-0000-4000-8000-000000000001";
 const CREW_A = "00000000-0000-4000-8000-000000000002";
@@ -25,6 +27,9 @@ const choices: AutomationRuleChoices = {
   crew: [named(CREW_A, "Crew A"), named(CREW_B, "Crew B")],
   shift: [],
   raised_by: [],
+  lead: [],
+  meter: [],
+  checklist_template: [],
   person: [],
 };
 

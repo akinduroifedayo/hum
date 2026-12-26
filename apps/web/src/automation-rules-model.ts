@@ -9,17 +9,33 @@ import {
   type AutomationRulesError,
   type AutomationRulesView,
   intervalDay,
+  isPlanningAction,
+  isWorkOrderEvent,
   isWorkType,
+  type Meter,
   MOST_RUNS_AN_HOUR,
   mayHere,
+  mayRaiseWork,
   NOTIFICATION_EVENTS,
+  notificationEventLabel,
+  numberInput,
+  type PlanningAction,
+  type PlanningOverlap,
+  type PlanningRule,
+  planningOverlaps,
+  type ReadinessCheckName,
+  type ReadingTest,
   type Role,
+  type RuleChoice,
   type RuleCondition,
   type RuleEventKind,
   type RuleMatch,
   type RulePreview,
   type RuleRefKind,
   readAutomationRuleInput,
+  readinessCheckLabels,
+  readinessChecks,
+  readRuleActions,
   readRuleTrigger,
   roleName,
   ruleEventConditions,
@@ -29,27 +45,62 @@ import {
   siteDay,
   siteDayTime,
   siteStepTime,
+  type Urgency,
   urgencies,
   urgencyLabels,
+  type WorkType,
   workTypeLabels,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
+import { readingText } from "./meters-copy.ts";
 
-export type RuleTrigger = Pick<AutomationRuleInput, "event" | "conditions">;
+/** What a preview is of. `id` is the rule whose place in the list it takes; without one it is last. */
+export type RulePreviewAsk = Pick<
+  AutomationRuleInput,
+  "event" | "conditions" | "actions"
+> & { id?: string };
 type ConditionKind = RuleCondition["kind"];
-type ThingKind = Exclude<RuleRefKind, "person">;
+type ThingKind = Extract<RuleRefKind, ConditionKind>;
+
+/** The blanks one `Then` row fills, each with the kind of thing it takes. */
+export const fillRefs = {
+  fill_lead: "lead",
+  fill_crew: "crew",
+  fill_sub_type: "sub_type",
+} as const;
+export type FillKind = keyof typeof fillRefs;
+const FILL_KINDS = Object.keys(fillRefs) as FillKind[];
 
 /** Kept with its name, so something that leaves the lists still reads. */
 export interface Named {
   id: string;
   name: string;
 }
+/** What a reading is of, or null until it is chosen, and the limit as it is typed. */
+export interface ReadingDraft {
+  of:
+    | (({ meter_id: string } | { meter_kind: Meter["kind"] }) & {
+        /** The one it had when it was chosen. */
+        unit: string;
+      })
+    | null;
+  is: ReadingTest["is"];
+  limit: string;
+}
 export interface ConditionDraft {
   key: string;
   kind: ConditionKind | "";
+  /** Empty for a reading, which has `reading` instead. */
   value: string;
-  /** Of what an id stands for; empty for anything else. */
+  /** Of what an id or a reading stands for; empty for anything else. */
   name: string;
+  reading?: ReadingDraft;
+}
+/** The work order to raise, as it is typed and chosen. */
+export interface RaiseDraft {
+  title: string;
+  work_type: WorkType | "";
+  urgency: Urgency | "";
 }
 export interface RuleDraft {
   name: string;
@@ -57,7 +108,41 @@ export interface RuleDraft {
   conditions: readonly ConditionDraft[];
   /** Null while the rule tells nobody. */
   notify: { people: Named[]; roles: Role[]; crews: Named[] } | null;
+  /** Each is null while the rule doesn't do it; an empty id isn't chosen yet. */
+  fill: Record<FillKind, Named> | null;
+  readiness: ReadinessCheckName[] | null;
+  checklist: Named | null;
+  raise: RaiseDraft | null;
 }
+export type ActionRow = "fill" | "readiness" | "checklist" | "raise" | "notify";
+const ACTION_ROWS: readonly ActionRow[] = [
+  "fill",
+  "readiness",
+  "checklist",
+  "raise",
+  "notify",
+];
+
+const NOTHING: Named = { id: "", name: "" };
+export const emptyActions = {
+  notify: { people: [], roles: [], crews: [] },
+  fill: {
+    fill_lead: NOTHING,
+    fill_crew: NOTHING,
+    fill_sub_type: NOTHING,
+  },
+  readiness: [],
+  checklist: NOTHING,
+  raise: { title: "", work_type: "", urgency: "" },
+} satisfies Pick<RuleDraft, ActionRow>;
+
+export const actionLabels: Record<ActionRow, string> = {
+  fill: t("web.automationRules.fill"),
+  readiness: t("web.automationRules.readiness"),
+  checklist: t("web.automationRules.checklist"),
+  raise: t("web.automationRules.raise"),
+  notify: t("web.automationRules.tell"),
+};
 
 export function rulesAccess(session: Session): {
   builds: boolean;
@@ -76,6 +161,7 @@ const recordLabels = {
   asset: t("web.automationRules.group.assets"),
   location: t("web.automationRules.group.locations"),
   pm: t("web.automationRules.group.pms"),
+  meter_reading: t("web.automationRules.group.readings"),
 };
 export const eventGroups = Object.entries(recordLabels).map(
   ([record, label]) => ({
@@ -85,6 +171,12 @@ export const eventGroups = Object.entries(recordLabels).map(
     ),
   }),
 );
+
+/** An event as a rule's page names it. */
+export const eventName = (event: RuleEventKind) =>
+  event === "meter_reading_confirmed"
+    ? t("web.automationRules.event.readingConfirmed")
+    : notificationEventLabel(event);
 
 export const conditionLabels: Record<ConditionKind, string> = {
   work_type: t("web.automationRules.kind.workType"),
@@ -99,6 +191,7 @@ export const conditionLabels: Record<ConditionKind, string> = {
   shift: t("web.automationRules.kind.shift"),
   raised_by: t("web.automationRules.kind.raisedBy"),
   title_words: t("web.automationRules.kind.titleWords"),
+  reading: t("web.automationRules.kind.reading"),
 };
 const CONDITION_KINDS = Object.keys(conditionLabels) as ConditionKind[];
 
@@ -115,22 +208,187 @@ export const chooseLabels: Record<ConditionKind, string> = {
   shift: t("web.automationRules.choose.shift"),
   raised_by: t("web.automationRules.choose.raisedBy"),
   title_words: t("web.automationRules.choose.titleWords"),
+  reading: t("web.automationRules.choose.meter"),
 };
 
 export const thingKind = (kind: ConditionKind | ""): ThingKind | null =>
   ruleRefKinds.find((ref): ref is ThingKind => ref === kind) ?? null;
 
+/** One condition as it starts, or once its kind is chosen again. */
+export const emptyCondition = (
+  kind: ConditionDraft["kind"],
+): Omit<ConditionDraft, "key"> => ({
+  kind,
+  value: "",
+  name: "",
+  ...(kind === "reading"
+    ? { reading: { of: null, is: "over", limit: "" } }
+    : {}),
+});
+
+const meterName = (name: string, asset: string | null) =>
+  asset ? t("web.automationRules.meterOn", { meter: name, asset }) : name;
+/** Any meter of a kind, on its own and within a sentence. */
+const anyMeter = {
+  hours: [
+    t("web.automationRules.anyHours"),
+    t("web.automationRules.with.anyHours"),
+  ],
+  counter: [
+    t("web.automationRules.anyCounter"),
+    t("web.automationRules.with.anyCounter"),
+  ],
+} as const satisfies Record<Meter["kind"], readonly [string, string]>;
+
+type ReadingOf = NonNullable<ReadingDraft["of"]>;
+/** Something to choose for a reading. `name` is how a sentence says it. */
+export interface MeterOption {
+  id: string;
+  code: string | null;
+  name: string;
+  detail?: string;
+  of: ReadingOf;
+  says: string;
+}
+/** The unit is part of it: chosen in another unit, a limit means something else. */
+const optionId = (of: ReadingOf) =>
+  JSON.stringify(["meter_id" in of ? of.meter_id : of.meter_kind, of.unit]);
+
+/**
+ * What a reading can be of: every kind and unit the site has a meter of, then
+ * each meter by its asset's code. What the row has now stays among them.
+ */
+export function meterOptions(
+  { meter: meters }: AutomationRuleChoices,
+  row?: ConditionDraft,
+): { options: MeterOption[]; chosen: string | null; gone: boolean } {
+  const kinds = new Map<string, MeterOption>();
+  const each: MeterOption[] = [];
+  for (const { id, code, name, meter } of meters) {
+    if (!meter) continue;
+    const { kind, unit } = meter;
+    const all = { meter_kind: kind, unit };
+    kinds.set(optionId(all), {
+      id: optionId(all),
+      code: null,
+      name: anyMeter[kind][0],
+      detail: unit,
+      of: all,
+      says: anyMeter[kind][1],
+    });
+    const one = { meter_id: id, unit };
+    each.push({
+      id: optionId(one),
+      code,
+      name,
+      detail: unit,
+      of: one,
+      says: meterName(name, code),
+    });
+  }
+  const options = [
+    ...[...kinds.values()].sort((a, b) => a.id.localeCompare(b.id)),
+    ...each,
+  ];
+  const of = row?.reading?.of;
+  if (!row || !of) return { options, chosen: null, gone: false };
+  const chosen = optionId(of);
+  const gone = !options.some((option) => option.id === chosen);
+  if (gone)
+    options.unshift({
+      id: chosen,
+      code: null,
+      name: "meter_kind" in of ? anyMeter[of.meter_kind][0] : row.name,
+      detail: of.unit,
+      of,
+      says: row.name,
+    });
+  return { options, chosen, gone };
+}
+
+/** What is wrong with what a condition names, once it has left the site. */
+export function goneCondition(
+  row: ConditionDraft,
+  choices: AutomationRuleChoices,
+): string | null {
+  const { kind, value, name, reading } = row;
+  if (reading?.of) {
+    const { of } = reading;
+    if (!meterOptions(choices, row).gone) return null;
+    if ("meter_kind" in of)
+      return of.meter_kind === "hours"
+        ? t("web.automationRules.gone.hours")
+        : t("web.automationRules.gone.counter", { unit: of.unit });
+    const now = choices.meter.find((m) => m.id === of.meter_id)?.meter;
+    return now
+      ? t("web.automationRules.gone.meterUnit", { name, unit: now.unit })
+      : goneText("meter", name);
+  }
+  const thing = thingKind(kind);
+  return thing && isGone(choices, thing, value) ? goneText(thing, name) : null;
+}
+
+/** The limit in full, as a person would type it. */
+const limitText = (limit: number) =>
+  new Intl.NumberFormat("en-US", {
+    useGrouping: false,
+    maximumFractionDigits: 100,
+  }).format(limit);
+
 export function draftOfRule(rule: AutomationRule | null): RuleDraft {
-  if (!rule) return { name: "", event: "", conditions: [], notify: null };
+  if (!rule)
+    return {
+      name: "",
+      event: "",
+      conditions: [],
+      notify: null,
+      fill: null,
+      readiness: null,
+      checklist: null,
+      raise: null,
+    };
   const nameOf = (kind: RuleRefKind, id: string) =>
     rule.refs.find((ref) => ref.kind === kind && ref.id === id)?.name ??
     t("web.automationRules.unnamed");
   const named = (kind: RuleRefKind, ids: string[]) =>
     [...new Set(ids)].map((id) => ({ id, name: nameOf(kind, id) }));
+  const told = rule.actions.flatMap((a) => (a.kind === "notify" ? [a] : []));
+  const values = new Map(
+    rule.actions.flatMap((a) => ("value" in a ? [[a.kind, a.value]] : [])),
+  );
+  const filled = (kind: FillKind): Named => {
+    const id = values.get(kind);
+    return id ? { id, name: nameOf(fillRefs[kind], id) } : NOTHING;
+  };
+  const template = values.get("apply_checklist");
+  const checks = rule.actions.flatMap((a) =>
+    a.kind === "apply_readiness" ? a.checks : [],
+  );
+  const work = rule.actions.find((a) => a.kind === "raise_work_order");
+  const readingOf = (test: ReadingTest): Omit<ConditionDraft, "key"> => {
+    const { is, unit } = test;
+    const limit = limitText(test.limit);
+    const drafted = (of: ReadingOf, name: string) => ({
+      ...emptyCondition("reading"),
+      name,
+      reading: { of, is, limit },
+    });
+    if ("meter_kind" in test) {
+      const { meter_kind } = test;
+      return drafted({ meter_kind, unit }, anyMeter[meter_kind][1]);
+    }
+    const { meter_id } = test;
+    const ref = rule.refs.find(({ id }) => id === meter_id);
+    const name = meterName(nameOf("meter", meter_id), ref?.code ?? null);
+    return drafted({ meter_id, unit }, name);
+  };
   return {
     name: rule.name,
     event: rule.event,
-    conditions: rule.conditions.map(({ kind, value }, index) => {
+    conditions: rule.conditions.map((condition, index) => {
+      if (condition.kind === "reading")
+        return { key: `saved-${index}`, ...readingOf(condition.value) };
+      const { kind, value } = condition;
       const thing = thingKind(kind);
       return {
         key: `saved-${index}`,
@@ -139,49 +397,100 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
         name: thing ? nameOf(thing, String(value)) : "",
       };
     }),
-    notify: {
-      people: named(
-        "person",
-        rule.actions.flatMap((a) => a.people),
-      ),
-      roles: [...new Set(rule.actions.flatMap((a) => a.roles))],
-      crews: named(
-        "crew",
-        rule.actions.flatMap((a) => a.crews),
-      ),
-    },
+    notify: told.length
+      ? {
+          people: named(
+            "person",
+            told.flatMap((a) => a.people),
+          ),
+          roles: [...new Set(told.flatMap((a) => a.roles))],
+          crews: named(
+            "crew",
+            told.flatMap((a) => a.crews),
+          ),
+        }
+      : null,
+    fill: FILL_KINDS.some((kind) => values.has(kind))
+      ? {
+          fill_lead: filled("fill_lead"),
+          fill_crew: filled("fill_crew"),
+          fill_sub_type: filled("fill_sub_type"),
+        }
+      : null,
+    readiness: checks.length ? checks : null,
+    checklist: template
+      ? { id: template, name: nameOf("checklist_template", template) }
+      : null,
+    raise: work
+      ? { title: work.title, work_type: work.work_type, urgency: work.urgency }
+      : null,
   };
 }
 
-const rawCondition = ({ kind, value }: ConditionDraft) => ({
+const rawCondition = ({ kind, value, reading }: ConditionDraft) => ({
   kind,
-  value: kind === "priority" ? Number(value) : value,
+  value: reading
+    ? {
+        ...reading.of,
+        is: reading.is,
+        limit: numberInput(reading.limit) ?? reading.limit,
+      }
+    : kind === "priority"
+      ? Number(value)
+      : value,
 });
 
+/** What each action row would send, whether or not Hum would take it. */
+const rawActions: {
+  [K in ActionRow]: (row: NonNullable<RuleDraft[K]>) => unknown[];
+} = {
+  fill: (fill) => {
+    const chosen = FILL_KINDS.filter((kind) => fill[kind].id);
+    return (chosen.length ? chosen : FILL_KINDS.slice(0, 1)).map((kind) => ({
+      kind,
+      value: fill[kind].id,
+    }));
+  },
+  readiness: (checks) => [{ kind: "apply_readiness", checks }],
+  checklist: ({ id }) => [{ kind: "apply_checklist", value: id }],
+  raise: (work) => [{ kind: "raise_work_order", ...work }],
+  notify: ({ people, roles, crews }) => [
+    {
+      kind: "notify",
+      people: people.map((p) => p.id),
+      roles,
+      crews: crews.map((c) => c.id),
+    },
+  ],
+};
+const rawRow = <K extends ActionRow>(draft: RuleDraft, row: K): unknown[] => {
+  const chosen = draft[row];
+  return chosen === null
+    ? []
+    : rawActions[row](chosen as NonNullable<RuleDraft[K]>);
+};
+
 /** What the draft would send, whether or not Hum would take it. */
-const rawRule = ({ name, event, conditions, notify }: RuleDraft) => ({
-  name,
-  event,
-  conditions: conditions.map(rawCondition),
-  actions: notify
-    ? [
-        {
-          kind: "notify",
-          people: notify.people.map((p) => p.id),
-          roles: notify.roles,
-          crews: notify.crews.map((c) => c.id),
-        },
-      ]
-    : [],
+const rawRule = (draft: RuleDraft) => ({
+  name: draft.name,
+  event: draft.event,
+  conditions: draft.conditions.map(rawCondition),
+  actions: ACTION_ROWS.flatMap((row) => rawRow(draft, row)),
 });
 
 export const isDirty = (draft: RuleDraft, saved: RuleDraft): boolean =>
   JSON.stringify(rawRule(draft)) !== JSON.stringify(rawRule(saved));
 
-/** What decides a match, or null while part of it is missing or doesn't fit. */
-export function ruleTrigger(draft: RuleDraft): RuleTrigger | null {
+/** What the preview would be of, or null while the event or a condition is missing or something doesn't fit. */
+export function previewAsk(draft: RuleDraft): RulePreviewAsk | null {
   const read = readRuleTrigger(rawRule(draft));
-  return "trigger" in read ? read.trigger : null;
+  if ("field" in read || actionMisfits(draft).length) return null;
+  const { trigger } = read;
+  // An action that isn't finished yet isn't in the preview.
+  const actions = ACTION_ROWS.flatMap(
+    (row) => readRuleActions(rawRow(draft, row), trigger.event) ?? [],
+  );
+  return { ...trigger, actions };
 }
 
 /** The rule to send, once `ruleProblems` and `misfits` find nothing. */
@@ -197,6 +506,36 @@ const fits = (event: RuleEventKind, kind: ConditionKind) =>
 /** The conditions the chosen event can't have. They stay until taken away. */
 export const misfits = ({ event, conditions }: RuleDraft): ConditionDraft[] =>
   conditions.filter(({ kind }) => event && kind && !fits(event, kind));
+
+const fitsAction = (event: RuleDraft["event"], row: ActionRow) =>
+  row === "notify" ||
+  !event ||
+  (row === "raise" ? mayRaiseWork(event) : isWorkOrderEvent(event));
+
+/** The actions the chosen event can't have. They stay until taken away. */
+export const actionMisfits = (draft: RuleDraft): ActionRow[] =>
+  ACTION_ROWS.filter((row) => draft[row] && !fitsAction(draft.event, row));
+
+/** The actions a rule can still get. */
+export const actionsOffered = (draft: RuleDraft): ActionRow[] =>
+  ACTION_ROWS.filter((row) => !draft[row] && fitsAction(draft.event, row));
+
+/** What the foot says while something doesn't fit, or null. */
+export const misfitNote = (draft: RuleDraft): string | null =>
+  misfits(draft).length
+    ? t("web.automationRules.misfitFoot")
+    : actionMisfits(draft).length
+      ? t("web.automationRules.misfitAction")
+      : null;
+
+/** The sub-types a rule may fill in: of its work type, when it has one. */
+export function subTypesOffered(
+  { conditions }: RuleDraft,
+  choices: AutomationRuleChoices,
+): RuleChoice[] {
+  const type = conditions.find((c) => c.kind === "work_type")?.value;
+  return choices.sub_type.filter((s) => !type || s.work_type === type);
+}
 
 /** What a new condition can be, or `row` itself: it fits, and no other row has it. */
 export function conditionKinds(
@@ -214,17 +553,24 @@ export function conditionKinds(
 function conditionProblem(row: ConditionDraft): string | null {
   if (!row.kind) return t("web.automationRules.noKind");
   const alone = {
-    // Every condition fits this event, so only the value can be wrong.
-    event: "work_order_created",
+    // The condition fits its event, so only the value can be wrong.
+    event: row.reading ? "meter_reading_confirmed" : "work_order_created",
     conditions: [rawCondition(row)],
   };
-  return "trigger" in readRuleTrigger(alone) ? null : chooseLabels[row.kind];
+  if ("trigger" in readRuleTrigger(alone)) return null;
+  return row.reading?.of
+    ? t("web.automationRules.badLimit")
+    : chooseLabels[row.kind];
 }
 
-/** What is wrong, under `name`, `event`, `actions` or a condition's own key. */
-export function ruleProblems(draft: RuleDraft): Record<string, string> {
+/** What is wrong, under `name`, `event`, `actions`, an action's row or a condition's own key. */
+export function ruleProblems(
+  draft: RuleDraft,
+  choices?: AutomationRuleChoices,
+): Record<string, string> {
   const problems: Record<string, string> = {};
-  const { name, event, conditions, notify } = draft;
+  const { name, event, conditions, notify, fill, readiness, checklist, raise } =
+    draft;
   if (!name.trim()) problems.name = t("web.automationRules.noName");
   else {
     const read = readAutomationRuleInput(rawRule(draft));
@@ -236,13 +582,48 @@ export function ruleProblems(draft: RuleDraft): Record<string, string> {
     const problem = conditionProblem(row);
     if (problem) problems[row.key] = problem;
   }
-  if (!notify) problems.actions = t("web.automationRules.noAction");
-  else if (
+  if (!ACTION_ROWS.some((row) => draft[row]))
+    problems.actions = t("web.automationRules.noAction");
+  if (
+    notify &&
     !notify.people.length &&
     !notify.roles.length &&
     !notify.crews.length
   )
-    problems.actions = t("web.automationRules.noRecipient");
+    problems.notify = t("web.automationRules.noRecipient");
+  if (fill && FILL_KINDS.every((kind) => !fill[kind].id))
+    problems.fill = t("web.automationRules.noFill");
+  const subType = fill?.fill_sub_type.id;
+  if (
+    subType &&
+    choices?.sub_type.some((s) => s.id === subType) &&
+    !subTypesOffered(draft, choices).some((s) => s.id === subType)
+  )
+    problems.fill_sub_type = t("web.automationRules.otherWorkType");
+  if (readiness?.length === 0)
+    problems.readiness = t("web.automationRules.noChecks");
+  if (checklist && !checklist.id)
+    problems.checklist = t("web.automationRules.noChecklist");
+  if (raise) {
+    if (!raise.title.trim())
+      problems.raise_title = t("web.automationRules.noTitle");
+    else if (
+      // Everything else here is right, so only the title can be wrong.
+      !readRuleActions(
+        rawActions.raise({
+          title: raise.title,
+          work_type: "corrective",
+          urgency: "normal",
+        }),
+        "asset_changed",
+      )
+    )
+      problems.raise_title = t("web.automationRules.badTitle");
+    if (!raise.work_type)
+      problems.raise_work_type = t("web.automationRules.choose.workType");
+    if (!raise.urgency)
+      problems.raise_urgency = t("web.automationRules.choose.urgency");
+  }
   return problems;
 }
 
@@ -253,7 +634,7 @@ export function previewMissing(draft: RuleDraft): string | null {
     const problem = conditionProblem(row);
     if (problem) return problem;
   }
-  return misfits(draft).length ? t("web.automationRules.misfitFoot") : null;
+  return misfitNote(draft);
 }
 
 const andList = (items: readonly string[]) =>
@@ -270,9 +651,20 @@ const eventPhrases: Record<RuleEventKind, string> = {
   location_changed: t("web.automationRules.when.locationChanged"),
   pm_created: t("web.automationRules.when.pmCreated"),
   pm_changed: t("web.automationRules.when.pmChanged"),
+  meter_reading_confirmed: t("web.automationRules.when.readingConfirmed"),
 };
 
-function detailPhrase({ kind, value, name }: ConditionDraft): string {
+function detailPhrase({ kind, value, name, reading }: ConditionDraft): string {
+  if (reading?.of) {
+    const limit = numberInput(reading.limit);
+    const past = {
+      name,
+      limit: limit === null ? "" : readingText(limit, reading.of.unit),
+    };
+    return reading.is === "over"
+      ? t("web.automationRules.with.over", past)
+      : t("web.automationRules.with.under", past);
+  }
   switch (kind) {
     case "work_type":
       return t("web.automationRules.with.workType", {
@@ -301,10 +693,68 @@ function detailPhrase({ kind, value, name }: ConditionDraft): string {
   }
 }
 
-/** The whole rule in one sentence, or null until it starts and tells someone. */
+const checkNames = (checks: readonly ReadinessCheckName[]) =>
+  readinessChecks
+    .filter((check) => checks.includes(check))
+    .map((check) => readinessCheckLabels[check]);
+
+const toldNames = (
+  { people, roles, crews }: NonNullable<RuleDraft["notify"]>,
+  role: (role: Role) => string,
+) => [
+  ...crews.map((c) => c.name),
+  ...roles.map(role),
+  ...people.map((p) => p.name),
+];
+
+/** What the rule does, one phrase for each action. */
+function doesPhrases({ fill, readiness, checklist, raise, notify }: RuleDraft) {
+  const lead = fill?.fill_lead.name;
+  const subType = fill?.fill_sub_type.name;
+  const blanks = [
+    lead && t("web.automationRules.does.lead", { name: lead }),
+    fill?.fill_crew.name,
+    subType && t("web.automationRules.with.subType", { name: subType }),
+  ].filter((blank) => !!blank) as string[];
+  return [
+    blanks.length &&
+      t("web.automationRules.does.fill", { names: andList(blanks) }),
+    readiness &&
+      t("web.automationRules.does.readiness", {
+        count: readiness.length,
+        checks: andList(checkNames(readiness)),
+      }),
+    checklist &&
+      t("web.automationRules.does.checklist", { name: checklist.name }),
+    raise?.work_type &&
+      raise.urgency &&
+      t("web.automationRules.does.raise", {
+        title: raise.title.trim(),
+        type: workTypeLabels[raise.work_type],
+        urgency: urgencyLabels[raise.urgency],
+      }),
+    notify &&
+      t("web.automationRules.does.tell", {
+        who: andList(
+          toldNames(notify, (role) =>
+            t("web.automationRules.every", { role: roleName(role) }),
+          ),
+        ),
+      }),
+  ].filter((phrase) => !!phrase) as string[];
+}
+
+/** The whole rule in one sentence, or null until it starts and does something. */
 export function ruleSentence(draft: RuleDraft): string | null {
-  const { event, notify } = draft;
-  if (!event || !notify || ruleProblems(draft).actions) return null;
+  const { event } = draft;
+  const problems = ruleProblems(draft);
+  // One action that isn't finished leaves the sentence out.
+  const parts = ["raise_title", "raise_work_type", "raise_urgency"];
+  if (
+    !event ||
+    ["actions", ...ACTION_ROWS, ...parts].some((part) => problems[part])
+  )
+    return null;
   const rows = draft.conditions.filter((row) => !conditionProblem(row));
   const named = (...kinds: ConditionKind[]) =>
     rows.filter(({ kind }) => kind && kinds.includes(kind));
@@ -326,20 +776,88 @@ export function ruleSentence(draft: RuleDraft): string | null {
   ]
     .filter(Boolean)
     .join(" ");
-  const who = andList([
-    ...notify.crews.map((c) => c.name),
-    ...notify.roles.map((role) =>
-      t("web.automationRules.every", { role: roleName(role) }),
-    ),
-    ...notify.people.map((p) => p.name),
-  ]);
+  const does = andList(doesPhrases(draft));
   return raisers.length
-    ? t("web.automationRules.sentenceRaisedBy", {
+    ? t("web.automationRules.sentenceDoesRaisedBy", {
         start,
         name: andList(raisers.map((p) => p.name)),
-        who,
+        does,
       })
-    : t("web.automationRules.sentence", { start, who });
+    : t("web.automationRules.sentenceDoes", { start, does });
+}
+
+function conditionValue(row: ConditionDraft): string {
+  const { kind, value, name, reading } = row;
+  if (reading) {
+    const { of } = reading;
+    const meter =
+      of && "meter_kind" in of ? anyMeter[of.meter_kind][0] : of && name;
+    const is =
+      reading.is === "over"
+        ? t("web.automationRules.over")
+        : t("web.automationRules.under");
+    return [meter, is, reading.limit, of?.unit].filter(Boolean).join(" ");
+  }
+  if (kind === "work_type" && isWorkType(value)) return workTypeLabels[value];
+  if (kind === "urgency")
+    return urgencyLabels[urgencies.find((u) => u === value) ?? "normal"];
+  return name || value;
+}
+
+/** What each action row has, in the order they are done; an unfinished one keeps what it has. */
+const actionValues = (draft: RuleDraft): [ActionRow, string[]][] => {
+  const { fill, readiness, checklist, raise, notify } = draft;
+  const every = (role: Role) =>
+    t("web.automationRules.every", { role: roleName(role) });
+  const rows: [ActionRow, string[] | null][] = [
+    ["fill", fill && FILL_KINDS.map((kind) => fill[kind].name)],
+    ["readiness", readiness && checkNames(readiness)],
+    ["checklist", checklist && [checklist.name]],
+    [
+      "raise",
+      raise && [
+        raise.title,
+        raise.work_type && workTypeLabels[raise.work_type],
+        raise.urgency && urgencyLabels[raise.urgency],
+      ],
+    ],
+    ["notify", notify && toldNames(notify, every)],
+  ];
+  return rows.flatMap(([row, values]) => (values ? [[row, values]] : []));
+};
+
+/**
+ * The rule as its page has it, in words that can be read and copied, for
+ * someone who may not change it any more. What was typed stays as it was typed.
+ */
+export function plainRule(
+  draft: RuleDraft,
+): { label: string; values: string[] }[] {
+  const line = (label: string, value: string) =>
+    value ? t("web.automationRules.plain", { label, value }) : label;
+  const conditions = draft.conditions.flatMap((row) =>
+    row.kind ? [line(conditionLabels[row.kind], conditionValue(row))] : [],
+  );
+  const actions = actionValues(draft).map(([row, values]) =>
+    line(actionLabels[row], values.filter(Boolean).join(", ")),
+  );
+  return [
+    { label: t("web.automationRules.name"), values: [draft.name || "—"] },
+    {
+      label: t("web.automationRules.when"),
+      values: [draft.event ? eventName(draft.event) : "—"],
+    },
+    {
+      label: t("web.automationRules.if"),
+      values: conditions.length
+        ? conditions
+        : [t("web.automationRules.every.time")],
+    },
+    {
+      label: t("web.automationRules.then"),
+      values: actions.length ? actions : ["—"],
+    },
+  ];
 }
 
 export function goneText(kind: RuleRefKind, name: string): string {
@@ -356,15 +874,30 @@ export function goneText(kind: RuleRefKind, name: string): string {
       return t("web.automationRules.gone.assetType", { name });
     case "location":
       return t("web.automationRules.gone.location", { name });
+    case "lead":
+      return t("web.automationRules.gone.lead", { name });
+    case "checklist_template":
+      return t("web.automationRules.gone.checklist", { name });
+    case "meter":
+      return t("web.automationRules.gone.meter", { name });
     default:
       return t("web.automationRules.gone.person", { name });
   }
 }
 
-export const goneTexts = ({ refs }: AutomationRule): string[] => [
-  ...new Set(
-    refs.filter((ref) => ref.gone).map((ref) => goneText(ref.kind, ref.name)),
-  ),
+export const goneTexts = (
+  rule: AutomationRule,
+  choices?: AutomationRuleChoices | undefined,
+): string[] => [
+  ...new Set([
+    ...rule.refs
+      .filter((ref) => ref.gone && (ref.kind !== "meter" || !choices))
+      .map((ref) => goneText(ref.kind, ref.name)),
+    // A meter can still be there and count in another unit.
+    ...draftOfRule(rule).conditions.flatMap(
+      (row) => (choices && row.reading && goneCondition(row, choices)) || [],
+    ),
+  ]),
 ];
 
 /** Whether something the draft names has left the lists it is chosen from. */
@@ -537,10 +1070,12 @@ function busiestHour(matches: RuleMatch[]): { count: number; at: string } {
 }
 
 export function previewTexts(
-  { matches, days, unknown }: RulePreview,
+  { matches, days, unknown, raises }: RulePreview,
   timeZone: string,
 ): {
   answer: string;
+  /** How much work it would have raised, at the least. */
+  raised: string | null;
   days: string | null;
   tooOften: string | null;
   unknown: string | null;
@@ -552,6 +1087,11 @@ export function previewTexts(
       count === 0
         ? t("web.automationRules.preview.none")
         : t("web.automationRules.preview.matched", { count }),
+    raised: !(raises && count)
+      ? null
+      : raises.at_least
+        ? t("web.automationRules.preview.raised", { count: raises.at_least })
+        : t("web.automationRules.preview.raisedNone"),
     days:
       days < 30 ? t("web.automationRules.preview.days", { count: days }) : null,
     tooOften:
@@ -568,22 +1108,55 @@ export function previewTexts(
   };
 }
 
+/** What one planning action filled, in the draft's own names. */
+function filledText(
+  action: PlanningAction,
+  { fill, checklist }: RuleDraft,
+): string {
+  switch (action.kind) {
+    case "apply_readiness":
+      return checkNames(action.checks).join(", ");
+    case "apply_checklist":
+      return checklist?.id === action.value ? checklist.name : "";
+    default: {
+      const named = fill?.[action.kind];
+      return named?.id === action.value ? named.name : "";
+    }
+  }
+}
+
+/** What raising would have done at one match. */
+function raiseText(raise: NonNullable<RuleMatch["raise"]>): string {
+  if (raise.did === "nothing")
+    return raise.why === "asset_retired"
+      ? t("web.automationRules.preview.assetRetired")
+      : t("web.automationRules.preview.noAsset");
+  return raise.did === "raised"
+    ? t("web.automationRules.preview.didRaise")
+    : t("web.automationRules.preview.didMatchAgain");
+}
+
 export function exampleText(
-  { code, title, at }: RuleMatch,
-  { notify }: RuleDraft,
+  { code, title, at, planning, reading, raise, voided_since }: RuleMatch,
+  draft: RuleDraft,
   timeZone: string,
 ): string {
-  const told = notify
-    ? [
-        ...notify.crews.map((c) => c.name),
-        ...notify.roles.map(roleName),
-        ...notify.people.map((p) => p.name),
-      ].join(", ")
-    : "";
+  const plans = draft.fill || draft.readiness || draft.checklist;
+  const filled = planning.map((a) => filledText(a, draft)).filter(Boolean);
+  const told = draft.notify ? toldNames(draft.notify, roleName).join(", ") : "";
   return [
     code ?? title ?? t("web.automationRules.unnamed"),
+    reading && code ? title : null,
     siteDayTime(at, timeZone),
-    told,
+    reading ? readingText(reading.value, reading.unit) : null,
+    voided_since ? t("web.automationRules.preview.voided") : null,
+    ...(plans && !planning.length
+      ? [t("web.automationRules.preview.nothingToFill")]
+      : filled),
+    raise ? raiseText(raise) : null,
+    told && (plans || raise)
+      ? t("web.automationRules.preview.tells", { who: told })
+      : told,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -592,7 +1165,8 @@ export function exampleText(
 export const runText = (
   { code, name, at, did }: AutomationRuleRun,
   timeZone: string,
-): string => [code ?? name, siteDayTime(at, timeZone), did].join(" · ");
+): string =>
+  [code ?? name, siteDayTime(at, timeZone), did].filter(Boolean).join(" · ");
 
 /** As many as the preview shows before its `Show all`. */
 export const EXAMPLES = 5;
@@ -605,6 +1179,72 @@ export function shownRuns(
   if (!all && runs.length > EXAMPLES)
     return { runs: runs.slice(0, EXAMPLES), more: "rest" };
   return { runs, more: next ? "page" : null };
+}
+
+/** A higher rule that fills the same gap, and the words that say so. */
+export interface OverlapNote {
+  key: string;
+  above: string;
+  text: string;
+}
+
+const overlapText = (
+  target: PlanningOverlap["target"],
+  number: number,
+): string => {
+  switch (target) {
+    case "lead_id":
+      return t("web.automationRules.overlap.lead", { number });
+    case "crew_id":
+      return t("web.automationRules.overlap.crew", { number });
+    case "sub_type_id":
+      return t("web.automationRules.overlap.subType", { number });
+    case "checklist":
+      return t("web.automationRules.overlap.checklist", { number });
+    default:
+      return t("web.automationRules.overlap.readiness", { number });
+  }
+};
+
+/**
+ * What to warn about on each rule, by its id: the rules that are on above it
+ * and may fill the same gap on the same work. `draft` stands for a rule as it
+ * would be saved, on or not, in the place it would have.
+ */
+export function overlapNotes(
+  rules: readonly AutomationRule[],
+  choices: AutomationRuleChoices,
+  draft?: { id: string; rule: RulePreviewAsk; index: number },
+): Map<string, OverlapNote[]> {
+  const others = rules.filter((rule) => rule.id !== draft?.id);
+  const listed: PlanningRule[] = others.map(
+    ({ id, name, event, conditions, actions, state }) => ({
+      id,
+      name,
+      event,
+      conditions,
+      actions: state.kind === "on" ? actions.filter(isPlanningAction) : [],
+    }),
+  );
+  if (draft)
+    listed.splice(draft.index, 0, {
+      ...draft.rule,
+      id: draft.id,
+      name: "",
+      actions: draft.rule.actions.filter(isPlanningAction),
+    });
+  const numbers = new Map(listed.map((rule, index) => [rule.id, index + 1]));
+  const parents = new Map(choices.location.map((l) => [l.id, l.parent_id]));
+  const notes = new Map<string, OverlapNote[]>();
+  for (const { target, first, second } of planningOverlaps(listed, parents)) {
+    const text = overlapText(target, numbers.get(first.id) ?? 0);
+    const mine = notes.get(second.id) ?? [];
+    // Several checks that both choose make one line.
+    if (!mine.some((note) => note.text === text))
+      mine.push({ key: `${first.id} ${text}`, above: first.id, text });
+    notes.set(second.id, mine);
+  }
+  return notes;
 }
 
 /** A change answers without the choices, or whether a rule can be described, so what was last read stays. */

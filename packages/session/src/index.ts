@@ -19,6 +19,8 @@ export * from "./asset-types.ts";
 export * from "./assets.ts";
 export * from "./audit.ts";
 export * from "./auth.ts";
+export * from "./automation-planning.ts";
+export * from "./automation-raised.ts";
 export * from "./automation-rule-drafts.ts";
 export * from "./automation-rules.ts";
 export * from "./backlog.ts";

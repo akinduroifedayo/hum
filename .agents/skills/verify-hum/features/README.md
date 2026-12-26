@@ -25,7 +25,7 @@ Start the launcher with `HUM_FIXTURE` set to add records to the full fixture. On
 | --- | --- |
 | `pms` | Calendar PMs in many states, and Hana Kowalczyk (Viewer). See [PMs](pms.md). |
 | `meter-pms` | Meters, readings and meter PMs. See [Meters](meters.md). |
-| `automation` | Automation rules in every state, and their notices. See [Automation rules](automation-rules.md#every-state-ready-to-look-at). |
+| `automation` | Automation rules in every state, the work they planned and raised, and their notices. See [Automation rules](automation-rules.md#every-state-ready-to-look-at). |
 | `batch`, `empty-audit` | [Batch seeds](batch-seeds.md) |
 | `demo` | The [Milestone 2 journey](m2-journey.md) company |
 

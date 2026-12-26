@@ -127,6 +127,9 @@ describe("the shared contract for drafting a rule", () => {
         "crew",
         "shift",
         "raised_by",
+        "lead",
+        "checklist_template",
+        "meter",
         "person",
       ].map((kind) => [kind, []]),
     );

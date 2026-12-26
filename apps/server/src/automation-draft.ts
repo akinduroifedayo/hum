@@ -191,7 +191,7 @@ export function createRuleDrafts({
         event &&
         !unsettled.some((u) => /^(?:event|conditions|request)$/.test(u.field));
       const preview = counts
-        ? await rules.preview(person, site, { event, conditions })
+        ? await rules.preview(person, site, { event, conditions, actions })
         : null;
       if (preview && "error" in preview) return preview;
       return {

@@ -984,6 +984,35 @@ test("every id must be usable here, and a refusal names only the field", async (
     site_id: at.site,
     name: "Crew Z",
   });
+  const template = {
+    site_id: at.site,
+    name: "Sample checks",
+    steps: JSON.stringify([
+      {
+        section: "",
+        kind: "pass_fail",
+        title: "Guard is on",
+        required: true,
+        reading_min: null,
+        reading_max: null,
+        reading_unit: null,
+      },
+    ]),
+  };
+  const list = await make("checklist_template", template);
+  const retired = await make("checklist_template", {
+    ...template,
+    name: "Sample old checks",
+  });
+  await edit("checklist_template", retired, { retired_at: new Date() });
+  const meterOf = (site_id: string, asset_id: string) =>
+    make("meter", {
+      site_id,
+      asset_id,
+      name: "Bearing temperature",
+      kind: "counter",
+      unit: "°C",
+    });
   const good: Record<RuleRefKind, string> = {
     sub_type: leak,
     asset: at.pump,
@@ -993,6 +1022,9 @@ test("every id must be usable here, and a refusal names only the field", async (
     shift: at.shift,
     raised_by: technician,
     person: technician,
+    lead: technician,
+    checklist_template: list,
+    meter: await meterOf(at.site, at.pump),
   };
   const bad: Record<RuleRefKind, string[]> = {
     sub_type: [pumpType],
@@ -1003,6 +1035,9 @@ test("every id must be usable here, and a refusal names only the field", async (
     shift: [other.shift],
     raised_by: [away, requester],
     person: [away, requester, invited],
+    lead: [away, requester],
+    checklist_template: [retired],
+    meter: [await meterOf(other.site, other.pump)],
   };
   const save = (kind: RuleRefKind, value: string) =>
     rules.add(planner, at.site, {
@@ -1010,12 +1045,33 @@ test("every id must be usable here, and a refusal names only the field", async (
       ...breakdown(
         kind === "person"
           ? { actions: tell(value) }
-          : { conditions: [{ kind, value }] },
+          : kind === "lead"
+            ? { actions: [{ kind: "fill_lead", value }] }
+            : kind === "checklist_template"
+              ? { actions: [{ kind: "apply_checklist", value }] }
+              : kind === "meter"
+                ? {
+                    event: "meter_reading_confirmed",
+                    conditions: [
+                      {
+                        kind: "reading",
+                        value: {
+                          meter_id: value,
+                          is: "over",
+                          limit: 90,
+                          unit: "°C",
+                        },
+                      },
+                    ],
+                  }
+                : { conditions: [{ kind, value }] },
       ),
     });
   for (const kind of Object.keys(good) as RuleRefKind[]) {
     await view(save(kind, good[kind]));
-    const field = kind === "person" ? "actions" : "conditions";
+    const field = ["person", "lead", "checklist_template"].includes(kind)
+      ? "actions"
+      : "conditions";
     for (const value of [...bad[kind], randomUUID(), "P-3"])
       assert.deepEqual(
         await save(kind, value),
