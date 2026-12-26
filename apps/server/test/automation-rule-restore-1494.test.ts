@@ -6,12 +6,14 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { createRecord, migrate, migrationsDir, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
-import type { AutomationRuleInput, Role } from "@hum/session";
+import type { AuditFilter, AutomationRuleInput, Role } from "@hum/session";
 import type { Pool } from "pg";
+import { createAuditService } from "../src/audit.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { writePackage } from "../src/full-export-build.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
+import { automationPlant } from "./automation-plant.ts";
 import { automationSteps } from "./automation-steps.ts";
 import { unpack } from "./full-export-package.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -113,9 +115,9 @@ const holding = (made: Package, id: string) =>
 /**
  * Loads a package in the order the restore (#1487) does, in one transaction:
  * every row as it is with ordinary triggers off, the sequences past the rows,
- * then a new identity.
+ * the entry that says when, on `day`, then a new identity.
  */
-async function restored(made: Package, readerFirst = false) {
+async function restored(made: Package, readerFirst = false, day?: string) {
   const db = await freshDatabase();
   opened.push(db);
   if (readerFirst)
@@ -150,6 +152,17 @@ async function restored(made: Package, readerFirst = false) {
                      (SELECT max(id) + 1 FROM audit_entry), false)`,
     );
     await client.query("SET LOCAL session_replication_role = origin");
+    if (day) {
+      await client.query("SET LOCAL hum.actor = 'system:restore'");
+      await client.query(
+        `INSERT INTO audit_entry (organisation_id, table_name, record_id, action,
+           after_value, sync_seq, created_at, created_by)
+         SELECT id, 'restore_completion', gen_random_uuid(), 'restore',
+           '{"version": "0.0.0"}', nextval('hum_sync_seq'), $1, 'system:restore'
+         FROM organisation`,
+        [`${day}T12:00:00Z`],
+      );
+    }
     await client.query("UPDATE sync_epoch SET id = gen_random_uuid()");
     await client.query("COMMIT");
   } finally {
@@ -354,6 +367,98 @@ test("after a restore every rule is off, only an Admin switches one on, and it r
   }
 });
 
+test("what rules did and what was done to them reads the same after a restore, with the names there were", async () => {
+  const at = await automationPlant(h, "Second Mill");
+  const reader = (await at.member("Mona Manager", "Manager")).person;
+  const crew = await at.make("site_crew", { site_id: at.site, name: "Crew B" });
+  const kept = await at.addOn(
+    at.planner,
+    at.site,
+    at.rule({
+      name: "Kept",
+      actions: [
+        { kind: "notify", people: [at.tech], roles: [], crews: [crew] },
+      ],
+    }),
+  );
+  const gone = await at.addOn(
+    at.planner,
+    at.site,
+    at.rule({ name: "Removed" }),
+  );
+  const order = await at.raise();
+  await at.run([order]);
+  const rules = createAutomationRulesService({ pool: h.appPool });
+  await at.change(at.planner, at.site, kept, { name: "Kept, renamed" });
+  await at.edit("person", at.planner, { name: "Priya Renamed" });
+  await at.remove("site_member", at.plannerRole);
+  const removed = (await at.rules(reader, at.site)).find((r) => r.id === gone);
+  assert.ok(removed);
+  assert.ok("rules" in (await rules.remove(reader, at.site, gone, removed)));
+
+  const told = async (pool: Pool) => {
+    const audit = createAuditService({ pool });
+    const page = async (filter: AuditFilter) => {
+      const read = await audit.page(reader, at.site, filter);
+      return "error" in read ? assert.fail(read.error) : read.entries;
+    };
+    const service = createAutomationRulesService({ pool });
+    const view = await service.list(reader, at.site);
+    assert.ok("rules" in view);
+    return {
+      rules: view.rules.map(({ id, name, author, runs }) => ({
+        id,
+        name,
+        author,
+        runs,
+      })),
+      did: await service.runs(reader, at.site, kept, null, 50),
+      removed: await service.runs(reader, at.site, gone, null, 50),
+      activity: await page({ table: "work_order", record: order }),
+      kept: await page({ record: kept }),
+      gone: await page({ record: gone }),
+      trail: await page({ source: "Automation rule" }),
+    };
+  };
+  const was = await told(h.appPool);
+  assert.deepEqual(
+    was.rules.map((r) => [r.name, r.author.name, r.runs.week]),
+    [["Kept, renamed", "Priya Renamed", 1]],
+  );
+  assert.ok("runs" in was.did && was.did.runs.length === 1);
+  assert.deepEqual(was.removed, { error: "not_found" });
+  assert.deepEqual(was.trail.map((e) => [e.action, e.sourceBy?.name]).sort(), [
+    ["Notice raised by rule “Kept”", "Priya Sample"],
+    ["Notice raised by rule “Removed”", "Priya Sample"],
+  ]);
+
+  const made = await exported(h.pool);
+  assert.deepEqual(holding(made, identity), []);
+  const db = await restored(made, false, "2026-12-24");
+  const now = await told(db.appPool);
+  assert.deepEqual(now, was);
+  assert.deepEqual(
+    (
+      await db.pool.query(
+        "SELECT deleted_at IS NOT NULL AS removed FROM automation_rule WHERE id = $1",
+        [gone],
+      )
+    ).rows,
+    [{ removed: true }],
+  );
+  const list = await createAutomationRulesService({ pool: db.appPool }).list(
+    reader,
+    at.site,
+  );
+  assert.ok("rules" in list);
+  assert.deepEqual(
+    list.rules.map((r) => r.state),
+    [{ kind: "restored", at: "2026-12-24" }],
+  );
+  for (const id of [identity, await identityOf(db.pool)])
+    assert.ok(!JSON.stringify([was, now, list]).includes(id));
+});
+
 test("a rule from before its state had a number is off", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-0193-"));
   try {
@@ -412,7 +517,7 @@ test("a rule from before its state had a number is off", async () => {
     assert.ok("rules" in view);
     assert.deepEqual(
       view.rules.map((r) => r.state),
-      [{ kind: "restored" }],
+      [{ kind: "restored", at: null }],
     );
   } finally {
     fs.rmSync(dir, { recursive: true });

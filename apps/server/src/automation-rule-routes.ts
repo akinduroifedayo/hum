@@ -1,10 +1,12 @@
 import type {
+  AutomationRuleRuns,
   AutomationRulesError,
   AutomationRulesView,
   RulePreviewView,
 } from "@hum/session";
 import type { Context } from "hono";
 import type { createAutomationRulesService } from "./automation-rules.ts";
+import { ownPage } from "./key-pages.ts";
 import type { RouteGate } from "./route-gate.ts";
 
 export type AutomationRulesService = ReturnType<
@@ -24,7 +26,11 @@ const STATUS = {
 
 function answer(
   c: Context,
-  result: AutomationRulesView | RulePreviewView | AutomationRulesError,
+  result:
+    | AutomationRulesView
+    | AutomationRuleRuns
+    | RulePreviewView
+    | AutomationRulesError,
 ) {
   c.header("Cache-Control", "no-store");
   return "error" in result
@@ -53,6 +59,30 @@ export function mountAutomationRuleRoutes(
   );
   gate.put("/api/sites/:siteId/automation-rules/:ruleId", async (c, auth) =>
     answer(c, await rules.edit(auth.actor, auth.siteId, id(c), await sent(c))),
+  );
+  gate.delete("/api/sites/:siteId/automation-rules/:ruleId", async (c, auth) =>
+    answer(
+      c,
+      await rules.remove(auth.actor, auth.siteId, id(c), {
+        version: Number(c.req.query("version") || Number.NaN),
+      }),
+    ),
+  );
+  gate.get(
+    "/api/sites/:siteId/automation-rules/:ruleId/runs",
+    async (c, auth) => {
+      const { query, limit } = ownPage(c, "before");
+      return answer(
+        c,
+        await rules.runs(
+          auth.actor,
+          auth.siteId,
+          id(c),
+          query.before ?? null,
+          limit,
+        ),
+      );
+    },
   );
   gate.post(
     "/api/sites/:siteId/automation-rules/:ruleId/pause",

@@ -11,6 +11,8 @@ import {
   parseRulePreview,
   type Role,
 } from "@hum/session";
+import { dispatchEvents } from "../src/notifications.ts";
+import { automationSteps } from "./automation-steps.ts";
 import {
   callHeaders,
   PASSWORD,
@@ -181,6 +183,7 @@ const changes = (id: string): [string, string, unknown][] => [
   ["PUT", `/${id}`, { version: 1, ...breakdown({ name: "Taken over" }) }],
   ["POST", `/${id}/switch-on`, { version: 1 }],
   ["POST", `/${id}/pause`, { version: 1 }],
+  ["DELETE", `/${id}?version=1`, undefined],
 ];
 
 test("a rule is added, previewed, switched on, paused, edited and moved from the web and the phone alike", async () => {
@@ -236,6 +239,7 @@ test("only the site's Planners, Managers and Admins reach the rules", async () =
   const id = await add();
   const calls: [string, string, unknown][] = [
     ["GET", "", undefined],
+    ["GET", `/${id}/runs`, undefined],
     ...changes(id),
   ];
   const before = await stored();
@@ -478,6 +482,7 @@ test("a role taken away while the page is open ends every call", async () => {
   const before = await stored();
   const calls: [string, string, unknown][] = [
     ["GET", "", undefined],
+    ["GET", `/${id}/runs`, undefined],
     ...changes(id),
   ];
   for (const [method, path, body] of calls)
@@ -501,6 +506,7 @@ test("no answer or event holds what Hum keeps to itself about a rule", async () 
       ),
     }),
   );
+  const steps = await automationSteps(h.appPool, h.pool);
   const { id: hall } = await withActor(h.pool, h.admin, (tx) =>
     createRecord(tx, "location", { site_id: site, name: "Hall 9" }),
   );
@@ -511,9 +517,47 @@ test("no answer or event holds what Hum keeps to itself about a rule", async () 
   );
   const [kept] = rows;
   assert.deepEqual(kept.rules_on, [kept.switch_id]);
+  const { rows: events } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = $1",
+    [hall],
+  );
+  await steps.deliver(events.map((e) => e.id));
+  await dispatchEvents(h.appPool);
   const admin = await onPhone(h.admin);
+  const ran = await call(phone, "GET", `/${id}/runs`);
+  assert.ok(Array.isArray(ran.body.runs));
+  assert.equal(ran.body.runs.length, 1);
+  await call(phone, "POST", `/${id}/pause`, await rule(id));
+  await call(phone, "DELETE", `/${await add()}?version=1`);
+  const exported = await fetch(`${origin}/api/sites/${site}/audit/exports`, {
+    method: "POST",
+    headers: callHeaders(admin),
+    body: "{}",
+  });
+  assert.equal(exported.status, 200);
+  const { rows: epoch } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM sync_epoch",
+  );
+  const install = epoch[0]?.id ?? assert.fail();
+  const { key: agent } = await connect(admin, "agent", "Manager");
+  const byTool = await Promise.all(
+    [
+      ["list_automation_rules", {}],
+      ["list_automation_rule_runs", { rule_id: id }],
+      ["list_audit_entries", {}],
+    ].map(async ([name, more]) =>
+      JSON.stringify(
+        await mcp(agent, "tools/call", {
+          name,
+          arguments: { site_id: site, ...objectIn(more) },
+        }),
+      ),
+    ),
+  );
   const reads: [Headers, string][] = [
     [phone, root()],
+    [phone, `${root()}/${id}/runs`],
+    [admin, `/api/sites/${site}/audit?record=${id}`],
     [admin, `/api/sites/${site}/audit`],
     [admin, `/api/sites/${site}/audit?table=location&record=${hall}`],
     [admin, `/api/locations/${hall}/activity`],
@@ -522,6 +566,8 @@ test("no answer or event holds what Hum keeps to itself about a rule", async () 
   ];
   const answers = [
     JSON.stringify([kept.changes, kept.payload]),
+    await exported.text(),
+    ...byTool,
     ...(await Promise.all(
       reads.map(async ([who, path]) => {
         const answer = await send(who, "GET", path);
@@ -533,9 +579,10 @@ test("no answer or event holds what Hum keeps to itself about a rule", async () 
   for (const text of answers) {
     assert.doesNotMatch(
       text,
-      /"(state_seq|switch_id|previewed|rules_on|facts)"/,
+      /\b(state_seq|switch_id|previewed|rules_on|facts)\b/,
     );
-    assert.ok(!text.includes(kept.switch_id) && !text.includes(kept.previewed));
+    for (const secret of [kept.switch_id, kept.previewed, install])
+      assert.ok(!text.includes(secret));
   }
 });
 
@@ -568,27 +615,29 @@ async function mcp(who: Headers, method: string, params: Body = {}) {
   return objectIn(objectIn(await res.json()).result);
 }
 
+/** An outside program with a key, in `role` at the site. */
+async function connect(admin: Headers, kind: AgentKind, role: Role) {
+  const made = await send(
+    admin,
+    "POST",
+    "/api/agents",
+    JSON.stringify({
+      kind,
+      name: `Sample ${kind} ${role}`,
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: [role] }],
+      company_role: null,
+    }),
+  );
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const { agent, key } = parseAgentWithKey(made.body);
+  return { id: agent.id, key: h.bearer(key.key) };
+}
+
 test("a key reads the rules its role may see, the same over MCP, and changes, previews and runs none", async () => {
   await add();
   await add({ name: "Second" });
   const admin = await onPhone(h.admin);
-  const connect = async (kind: AgentKind, role: Role) => {
-    const made = await send(
-      admin,
-      "POST",
-      "/api/agents",
-      JSON.stringify({
-        kind,
-        name: `Sample ${kind} ${role}`,
-        acts_for_id: null,
-        sites: [{ site_id: site, roles: [role] }],
-        company_role: null,
-      }),
-    );
-    assert.equal(made.status, 201, JSON.stringify(made.body));
-    const { agent, key } = parseAgentWithKey(made.body);
-    return { id: agent.id, key: h.bearer(key.key) };
-  };
   const read = async (
     who: Headers,
     at = site,
@@ -612,7 +661,7 @@ test("a key reads the rules its role may see, the same over MCP, and changes, pr
   const { rules } = (await call(phone, "GET")).body;
   assert.ok(Array.isArray(rules));
   for (const kind of ["agent", "integration"] as const) {
-    const { id, key } = await connect(kind, "Planner");
+    const { id, key } = await connect(admin, kind, "Planner");
     const seen = await read(key);
     assert.equal(seen.status, 200);
     assert.deepEqual(
@@ -646,7 +695,7 @@ test("a key reads the rules its role may see, the same over MCP, and changes, pr
       tools
         .map((tool) => objectIn(tool).name)
         .filter((name) => /automation/.test(String(name))),
-      ["list_automation_rules"],
+      ["list_automation_rules", "list_automation_rule_runs"],
     );
 
     const { rows } = await h.pool.query<{ id: string }>(

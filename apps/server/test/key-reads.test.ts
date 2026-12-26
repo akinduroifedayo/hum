@@ -641,9 +641,10 @@ describe("every read a key is offered is open to it (#1467)", () => {
     for (const name of [rule.name, "to_plan"])
       await made(ada, `${root}/approval-rules`, { ...rule, name });
     await made(ada, `${root}/approval-rules`, { on: true }, "PATCH");
-    for (const name of ["to_plan", "approved"])
+    const ruleIds = { to_plan: randomUUID(), approved: randomUUID() };
+    for (const [name, id] of Object.entries(ruleIds))
       await made(ada, `${root}/automation-rules`, {
-        id: randomUUID(),
+        id,
         name,
         event: "work_order_created",
         conditions: [{ kind: "asset", value: records.asset.id }],
@@ -656,6 +657,18 @@ describe("every read a key is offered is open to it (#1467)", () => {
           },
         ],
       });
+    await withActor(data.h.pool, data.h.admin, (tx) =>
+      createRecord(tx, "automation_rule_run", {
+        site_id: site.id,
+        rule_id: ruleIds.approved,
+        rule_version: 1,
+        event_id: randomUUID(),
+        event: "work_order_created",
+        record_table: "work_order",
+        record_id: literal.id,
+        did: JSON.stringify([{ kind: "notify" }]),
+      }),
+    );
 
     const { single, combined: many } = await heldPurchases(data);
     const makeAs =
@@ -705,6 +718,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       until: today,
       measure: "backlog",
       report_id: report,
+      rule_id: ruleIds.approved,
       person_id: colleague,
       agent_id: agent.id,
       week_start: "2026-12-21",
@@ -945,6 +959,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       "name",
       "needs_preview",
       "refs",
+      "runs",
       "state",
       "version",
     ]);
@@ -974,6 +989,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
         ["PUT", `/${first.id}`, { version, ...rule, name: "Taken over" }],
         ["POST", `/${first.id}/pause`, { version }],
         ["POST", `/${first.id}/switch-on`, { version }],
+        ["DELETE", `/${first.id}?version=${version}`, undefined],
       ] as const) {
         const { status, body: answer } = await call(
           who,
@@ -992,13 +1008,32 @@ describe("every read a key is offered is open to it (#1467)", () => {
       (await call(planner.person, "GET", url)).body,
       byHand.body,
     );
+    const ran = { ...input, rule_id: args.rule_id };
+    const { body: did } = await tool(
+      planner.key,
+      "list_automation_rule_runs",
+      ran,
+    );
+    assert.deepEqual(
+      did.runs.map((run: Answer) => [run.record_id, run.name, run.did]),
+      [[literal.id, "approved", "Notice raised"]],
+    );
     for (const [who, site, error] of [
       [technician.key, data.site.id, "role_refused"],
       [planner.key, data.other.id, "not_found"],
-    ] as const) {
-      const read = await tool(who, "list_automation_rules", { site_id: site });
-      assert.deepEqual([read.isError, read.body.error], [true, error]);
-    }
+    ] as const)
+      for (const name of [
+        "list_automation_rules",
+        "list_automation_rule_runs",
+      ]) {
+        const read = await tool(who, name, {
+          site_id: site,
+          ...(name === "list_automation_rules"
+            ? {}
+            : { rule_id: args.rule_id }),
+        });
+        assert.deepEqual([read.isError, read.body.error], [true, error], name);
+      }
   });
 
   it("shows a key the similar past fixes on a work order, over MCP too", async () => {

@@ -258,6 +258,8 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/automation-rules/preview": automationRules,
   "PUT /api/sites/:siteId/automation-rules/order": automationRules,
   "PUT /api/sites/:siteId/automation-rules/:ruleId": automationRules,
+  "DELETE /api/sites/:siteId/automation-rules/:ruleId": automationRules,
+  "GET /api/sites/:siteId/automation-rules/:ruleId/runs": automationRules,
   "POST /api/sites/:siteId/automation-rules/:ruleId/pause": automationRules,
   "POST /api/sites/:siteId/automation-rules/:ruleId/switch-on": automationRules,
   "GET /api/sites/:siteId/backlog/change": read,
