@@ -162,7 +162,8 @@ function hashOf(method: string, path: string, body: string): Buffer {
 }
 
 const RECORD_SITE: Readonly<Record<string, string>> = {
-  assets: "SELECT site_id FROM asset WHERE id = $1",
+  // One an undone import kept answers as missing, as a new call about it does.
+  assets: "SELECT site_id FROM asset WHERE id = $1 AND undone_at IS NULL",
   locations: "SELECT site_id FROM location WHERE id = $1",
   requests: "SELECT site_id FROM request WHERE id = $1",
   "work-orders": "SELECT site_id FROM work_order WHERE id = $1",

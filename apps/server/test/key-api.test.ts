@@ -581,6 +581,34 @@ describe("the contract of every key call (#1456)", () => {
       assert.equal((await send("Second Bot", "Bay 27", later)).status, 202);
     });
 
+    it("doesn't answer again about an asset an undone import kept (#1478)", async () => {
+      const { id: asset } = await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "asset", {
+          site_id: north,
+          location_id: bay,
+          name: "Coil press",
+        }),
+      );
+      const id = randomUUID();
+      const edit = () =>
+        call(
+          as("Second Bot"),
+          "PATCH",
+          `/api/assets/${asset}`,
+          { ...why, make: "Kilnworks" },
+          { requestId: id },
+        );
+      const first = await edit();
+      assert.equal(first.status, 202, first.text);
+      assert.equal((await edit()).text, first.text);
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "asset", asset, { undone_at: new Date() }),
+      );
+      const again = await edit();
+      assert.equal(again.status, 404, again.text);
+      assertError(again, "not_found");
+    });
+
     it("makes one change of many sent at once on different connections", async () => {
       const id = randomUUID();
       const answers = await Promise.all(
