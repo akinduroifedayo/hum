@@ -198,8 +198,8 @@ import {
 import { Modal } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
 import {
-  leaveForm,
   useFormChanged,
+  useLeaveForm,
   useSentDraft,
 } from "../sites/leave-form.ts";
 import {
@@ -983,14 +983,13 @@ function WorkOrderPage({
     else if (step.kind === "activity" && step.from) setStep(step.from);
     else setStep({ kind: "page" });
   };
-  const back = () =>
-    leaveForm(
-      changed,
-      step.kind === "plan" || step.kind === "priority" || step.kind === "checks"
-        ? codeOf(order)
-        : null,
-      leaveStep,
-    );
+  const leaveForm = useLeaveForm(
+    changed,
+    step.kind === "plan" || step.kind === "priority" || step.kind === "checks"
+      ? codeOf(order)
+      : null,
+  );
+  const back = () => leaveForm(leaveStep);
   useBack(back);
   const events = data.eventsOf(order.id);
   const agentProposals = useWorkOrderProposals(
@@ -4213,7 +4212,8 @@ function WorkOrderForm({
         ),
   );
   const { changed } = useSentDraft(draft);
-  const close = () => leaveForm(changed, order && codeOf(order), onCancel);
+  const leaveForm = useLeaveForm(changed, order && codeOf(order));
+  const close = () => leaveForm(onCancel);
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<WorkOrderDraft>) =>
     setDraft((was) => ({ ...was, ...patch }));

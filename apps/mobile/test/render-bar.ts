@@ -378,6 +378,7 @@ function compiler(
     }),
     useDisclosure: (open: boolean) => (open ? 1 : 0),
     useShellStatus: () => ({ sync: world.sync }),
+    AppState: { currentState: "active" },
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),
     useTopInset: () => 0,

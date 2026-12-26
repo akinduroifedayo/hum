@@ -17,7 +17,7 @@ import { ActionButton } from "../shell/action-button";
 import { SheetInsets } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { assetCopy as words } from "./copy.ts";
 import { usePictureAccess } from "./picture";
@@ -111,9 +111,10 @@ export function MainPhotoScreen({
     setProblem(words.photoChoiceFailed);
   }
 
+  const leaveForm = useLeaveForm(upload && !busy && changed, null);
   const close = () => {
     if (busy) return;
-    if (upload) leaveForm(changed, null, () => setUpload(false));
+    if (upload) leaveForm(() => setUpload(false));
     else onClose();
   };
   const date = new Intl.DateTimeFormat(undefined, {

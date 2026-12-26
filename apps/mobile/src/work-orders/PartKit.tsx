@@ -30,7 +30,7 @@ import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { SheetHeader } from "../sites/ui";
 import { PickBin } from "./PartCards";
 import type { PickListTarget } from "./pick-list-arrival.ts";
@@ -339,9 +339,13 @@ function KitSheet({
     }
   };
   const [draftAtOpen] = useState(() => JSON.stringify(draft));
+  const leaveForm = useLeaveForm(
+    !pending && JSON.stringify(draft) !== draftAtOpen,
+    null,
+  );
   const cancel = () => {
     if (editor.busy) return;
-    leaveForm(!pending && JSON.stringify(draft) !== draftAtOpen, null, close);
+    leaveForm(close);
   };
   return (
     <Modal

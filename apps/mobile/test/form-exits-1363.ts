@@ -1,12 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
+import type { leaveOpenForms } from "../src/sites/leave-form.ts";
 import type { Look } from "./draw-part.ts";
 import { dimmed, isPress, saidBy } from "./phone-requests-1358-draw.ts";
 import { asked, opened, TextInput } from "./phone-settings-1361-draw.ts";
 import { type Drawn, h, standInHooks } from "./render-bar.ts";
 
 // Every way out of a phone form: its Cancel or Close, a tap outside it, what
-// its window calls for a swipe down or Android Back, and `useBack`.
+// its window calls for a swipe down or Android Back, `useBack`, and a pressed
+// notification.
 
 export type Screen = ReturnType<typeof opened>;
 export interface FormCase {
@@ -30,6 +32,8 @@ export interface FormCase {
   send?: (screen: Screen) => Promise<unknown>;
   /** What the question says is lost. */
   body: string;
+  /** What the page it is on asks a pressed notification, whatever was typed. */
+  page?: string;
   /** Its props once someone else changed the record it opened with. */
   elsewhere?: Record<string, unknown>;
   /** A save Hum never answers, on top of `change`. */
@@ -126,6 +130,15 @@ export async function openForm(form: FormCase, look: Look) {
   asked.length = 0;
   let backs: (() => void)[] = [];
   let closes = 0;
+  const openForms = new Set();
+  const press = { now: null as typeof leaveOpenForms | null };
+  opened(
+    "../test/form-press-probe.tsx",
+    "PressForms",
+    look,
+    { press },
+    { openForms },
+  ).drawn();
   const screen = opened(
     form.file,
     form.name,
@@ -152,6 +165,7 @@ export async function openForm(form: FormCase, look: Look) {
       useBack: (onBack: () => void, enabled = true) => {
         if (enabled) backs.push(onBack);
       },
+      openForms,
       ...form.names,
     },
   );
@@ -191,6 +205,13 @@ export async function openForm(form: FormCase, look: Look) {
       "a tap outside": outside?.props.onPress,
       "a swipe down or Back in its window": window?.props.onRequestClose,
       "Android Back": look.platform === "android" ? backs.at(-1) : undefined,
+      "a pressed notification": () =>
+        press.now?.(
+          () => {
+            closes += 1;
+          },
+          () => {},
+        ),
     };
     return Object.fromEntries(
       Object.entries(ways).filter(([, way]) => way !== undefined),

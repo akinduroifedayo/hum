@@ -45,7 +45,7 @@ import {
   useShell,
 } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { Banner, ScreenBar, SheetHeader } from "../sites/ui";
 import { Panel } from "../work-orders/blocks";
 import {
@@ -117,7 +117,8 @@ export function AddPersonSheet({
   const { status, problem, grants } = state;
   const busy = status.kind === "saving" || status.kind === "restoring";
   const { changed, sent, setSent } = useSentDraft(addFormDraft(state));
-  const close = () => leaveForm(!busy && changed, sent?.name ?? null, onClose);
+  const leaveForm = useLeaveForm(!busy && changed, sent?.name ?? null);
+  const close = () => leaveForm(onClose);
   useBack(close);
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? "";
   const change = (event: Parameters<typeof reduceAddForm>[1]) => {

@@ -8,7 +8,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Note, PrimaryButton } from "../auth/ui";
 import type { IconName } from "../shell/icons";
 import { useShell, useShellStatus } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel, StatusLine } from "../work-orders/blocks";
 import { ChoiceCard, ChoiceRow, StepButton } from "../work-orders/step-blocks";
 import type { PartsApi } from "./api.ts";
@@ -255,14 +255,14 @@ function RepairSheet({
     setError(true);
   }
 
+  const leaveForm = useLeaveForm(!busy && changed, sent && selection.row.part);
   return (
     <FormSheet
       androidSystemInsets
       title={label}
       dismiss={{ label: t("session.part-issue.cancel") }}
       onClose={() => {
-        if (!saving.current)
-          leaveForm(changed, sent && selection.row.part, close);
+        if (!saving.current) leaveForm(close);
       }}
       footer={
         <>

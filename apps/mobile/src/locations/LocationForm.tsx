@@ -14,7 +14,7 @@ import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { HumText, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { locationForm, renameDialog } from "./copy.ts";
 import type { EditResult } from "./store.ts";
@@ -55,7 +55,8 @@ export function LocationForm({
     if (answer.ok) onSaved();
     else setResult(answer);
   };
-  const cancel = () => leaveForm(name !== "", null, onCancel);
+  const leaveForm = useLeaveForm(name !== "", null);
+  const cancel = () => leaveForm(onCancel);
 
   return (
     <Modal
@@ -178,7 +179,8 @@ export function RenameDialog({
     if (answer.ok) onSaved();
     else setResult(answer);
   };
-  const cancel = () => leaveForm(name !== nameAtOpen, nameAtOpen, onCancel);
+  const leaveForm = useLeaveForm(name !== nameAtOpen, nameAtOpen);
+  const cancel = () => leaveForm(onCancel);
   const field = (
     <Field
       label={renameDialog.name}

@@ -45,7 +45,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { useShell } from "../shell/ui";
-import { showDiscardSheet } from "../sites/ask-discard";
+import { useLeaveAsking } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
 import { contentsProblem } from "./contents.ts";
@@ -214,14 +214,16 @@ export function PmForm({
     setBusy(false);
     onClose(detail.kind === "ok" ? detail.value : null);
   }, [instructionsChanged, pmId, data.api, onClose]);
-  const close = useCallback(() => {
-    if (busy) return;
-    if (!draftChanged(draft, start)) return void finish();
-    Keyboard.dismiss();
-    showDiscardSheet(entry ? pmCopy.discardBody : pmCopy.discardNew, () => {
-      void finish();
-    });
-  }, [busy, draft, start, entry, finish]);
+  const leaveForm = useLeaveAsking(
+    !busy && draftChanged(draft, start)
+      ? entry
+        ? pmCopy.discardBody
+        : pmCopy.discardNew
+      : null,
+  );
+  const close = () => {
+    if (!busy) leaveForm(() => void finish());
+  };
   useBack(close);
 
   const submit = async () => {

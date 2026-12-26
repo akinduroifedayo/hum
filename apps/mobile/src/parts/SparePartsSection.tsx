@@ -30,7 +30,7 @@ import type { AuditAccess } from "../audit/ui";
 import { Field, Note, SearchField } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
 import { useShell } from "../shell/ui";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel } from "../work-orders/blocks";
 import type { PartsApi } from "./api.ts";
 import { stockCopy as words } from "./copy.ts";
@@ -875,6 +875,7 @@ function LinkPartModal({
     onClose();
   };
 
+  const leaveForm = useLeaveForm(!saving && changed, sent?.part ?? null);
   if (!visible) return null;
   const hasQuery = query.trim().length > 0;
 
@@ -890,7 +891,7 @@ function LinkPartModal({
         onPress: () => void handleSubmit(),
       }}
       onClose={() => {
-        if (!saving) leaveForm(changed, sent?.part ?? null, leave);
+        if (!saving) leaveForm(leave);
       }}
     >
       {formError ? <Note tone="redline" icon="alert" body={formError} /> : null}

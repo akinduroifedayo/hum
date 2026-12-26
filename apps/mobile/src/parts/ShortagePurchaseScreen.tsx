@@ -8,7 +8,7 @@ import {
 } from "@hum/session";
 import { useState } from "react";
 import { ActionButton } from "../shell/action-button";
-import { leaveForm } from "../sites/leave-form.ts";
+import { useLeaveForm } from "../sites/leave-form.ts";
 import type { PartsApi } from "./api.ts";
 import { PartRecordView } from "./PartRecordView.tsx";
 import { PurchaseDraftScreen } from "./PurchaseDraftScreen.tsx";
@@ -47,7 +47,8 @@ export function ShortagePurchaseScreen({
   } | null>(null);
   const [matching, openMatching] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
-  const leave = () => leaveForm(changed, null, close);
+  const leaveForm = useLeaveForm(changed, null);
+  const leave = () => leaveForm(close);
   const mayPlace = mayHere(session, "editParts");
   return (
     <PurchaseWindow whole onBack={leave}>

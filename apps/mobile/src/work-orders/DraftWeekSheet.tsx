@@ -26,7 +26,7 @@ import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { KeyboardRoom } from "../shell/keyboard-room";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
-import { leaveForm, useFormChanged } from "../sites/leave-form.ts";
+import { useFormChanged, useLeaveForm } from "../sites/leave-form.ts";
 import { Panel, StatusLine } from "./blocks";
 import {
   type DraftAction,
@@ -122,9 +122,11 @@ export function DraftWeekSheet({
     ]);
   }, [state.askDiscard, dispatch]);
 
+  // Cancel asks in its own words; a pressed notification asks here.
+  useLeaveForm(state.edited && !state.confirming, null);
   const [changed, setChanged] = useState(false);
-  const closeEdit = () =>
-    leaveForm(changed, null, () => dispatch({ type: "edit", id: null }));
+  const leaveForm = useLeaveForm(changed, null);
+  const closeEdit = () => leaveForm(() => dispatch({ type: "edit", id: null }));
   const editing = state.editing
     ? state.proposal.rows.find((r) => r.order.id === state.editing)
     : undefined;

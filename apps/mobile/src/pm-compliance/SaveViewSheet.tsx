@@ -8,7 +8,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { Field, FieldGroup, Note } from "../auth/ui";
 import { readStatus } from "../pms/contents.ts";
 import { viewsCopy } from "../reports/overview-copy.ts";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { complianceCopy } from "./copy.ts";
 import type { ComplianceViewsApi } from "./views-api.ts";
 
@@ -81,7 +81,8 @@ export function SaveViewSheet({
     setFailed(true);
   };
 
-  const close = () => leaveForm(!busy && changed, sent, onClose);
+  const leaveForm = useLeaveForm(!busy && changed, sent);
+  const close = () => leaveForm(onClose);
 
   return (
     <FormSheet

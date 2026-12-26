@@ -48,7 +48,7 @@ import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { sitesApi } from "../sites/api.ts";
-import { leaveForm, useSentDraft } from "../sites/leave-form.ts";
+import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
 import { RETRY_MS, type Reach } from "../sites/list.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { aiAcceptanceApi, aiApi } from "./api.ts";
@@ -304,8 +304,8 @@ export function AiSettingsScreen({
   const built = saved && draft ? recordingChanges(draft, saved) : null;
   const dirty =
     built !== null && (!built.ok || Object.keys(built.changes).length > 0);
-  const close = () =>
-    leaveForm(!saving && dirty && sinceSent, aiCopy.title, onClose);
+  const leaveForm = useLeaveForm(!saving && dirty && sinceSent, aiCopy.title);
+  const close = () => leaveForm(onClose);
   useBack(close);
   const recordingsEditable = status.editable && saved !== null && !saving;
   const edit = (next: RecordingDraft) => {

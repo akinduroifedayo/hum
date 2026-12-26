@@ -1,4 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import { leaveOpenForms, lostInForms } from "../sites/leave-form.ts";
 import { systemWindows } from "./system-window.ts";
 import { useShell } from "./ui";
 
@@ -54,7 +56,8 @@ export function useWindowLeave(onClose: () => void) {
  * A pressed notification, once the window over the shell has made way for it.
  * A window that has to stay keeps its place, and `onStays` drops the press. So
  * does any window with another over it, or one of the phone's own: an iPhone
- * can't close both at once.
+ * can't close both at once. A form asks before it drops what was typed, and
+ * `Keep editing` drops the press instead.
  */
 export function useTapInTheClear<Tap>(
   tap: Tap | null,
@@ -63,10 +66,39 @@ export function useTapInTheClear<Tap>(
 ): Tap | null {
   const [clear, setClear] = useState<Tap | null>(null);
   const [left, setLeft] = useState(0);
+  const asking = useRef(false);
+  /** Discard was chosen, and the window over the shell is on its way out. */
+  const agreed = useRef(false);
+  /** The last one pressed: another may come while a form asks. */
+  const latest = useRef(tap);
+  latest.current = tap;
   useEffect(() => {
-    const stacked = windowsOver.size + systemWindows.size > 0;
-    if (!tap || (!over.current && !stacked)) setClear(tap);
-    else if (!over.current?.dismiss(() => setLeft((n) => n + 1))) onStays();
+    if (asking.current && lostInForms() !== null) return;
+    if (!tap) {
+      agreed.current = false;
+      return setClear(null);
+    }
+    if (windowsOver.size + systemWindows.size > 0) return onStays();
+    const go = () => {
+      asking.current = false;
+      if (!latest.current) return;
+      agreed.current = true;
+      if (!over.current) setClear(latest.current);
+      else if (!over.current.dismiss(() => setLeft((n) => n + 1))) onStays();
+    };
+    if (agreed.current) return go();
+    // Android shows no question while Hum is still coming to the front.
+    if (lostInForms() !== null && AppState.currentState === "background") {
+      const front = AppState.addEventListener("change", (now) => {
+        if (now === "active") setLeft((n) => n + 1);
+      });
+      return () => front.remove();
+    }
+    asking.current = true;
+    leaveOpenForms(go, () => {
+      asking.current = false;
+      onStays();
+    });
   }, [tap, left]);
   return clear;
 }
