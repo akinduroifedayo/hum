@@ -144,7 +144,9 @@ async function planFor(
   for (const source of file.files) {
     const refusal = await refusalOf(db, siteId, source);
     if (refusal)
-      return source.name ? { ...refusal, source: source.name } : refusal;
+      return source.name
+        ? { ...refusal, source: source.name, kind: source.mapping.kind }
+        : refusal;
   }
   const plan = planImportSet(
     file.files,
@@ -288,15 +290,18 @@ async function writeImport(
   const first = file.files[0];
   if (!first) throw new PlanRefused();
   const { kind, columns, identify } = first.mapping;
-  await setAuditContext(tx, {
-    role,
-    source: {
-      kind: "import",
-      id,
-      name: file.file_name,
-      by: { personId: tx.actor, role },
-    },
-  });
+  const auditAs = (name: string) =>
+    setAuditContext(tx, {
+      role,
+      source: {
+        kind: "import",
+        id,
+        name,
+        by: { personId: tx.actor, role },
+      },
+    });
+  let sourceName = file.file_name;
+  await auditAs(sourceName);
   const last = await tx.client.query<{ number: number }>(
     "SELECT coalesce(max(number), 0) AS number FROM import_batch WHERE site_id = $1",
     [site.id],
@@ -315,6 +320,12 @@ async function writeImport(
   });
   const ids = [...plan.existing];
   for (const record of plan.records) {
+    const outcome = plan.outcomes[record.outcome];
+    const source = outcome?.origins?.[0]?.source ?? file.file_name;
+    if (source !== sourceName) {
+      await auditAs(source);
+      sourceName = source;
+    }
     const { parent } = record;
     const parentId =
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
@@ -323,7 +334,7 @@ async function writeImport(
       tx,
       acting,
       site,
-      plan.outcomes[record.outcome]?.kind ?? kind,
+      outcome?.kind ?? kind,
       record.locationOutcome === undefined
         ? record
         : { ...record, location_id: ids[record.locationOutcome] ?? null },

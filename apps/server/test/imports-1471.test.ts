@@ -176,6 +176,32 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.equal((await atSite("asset")).length, 2);
     assert.equal((await atSite("location")).length, 2);
     assert.equal((await preview(send)).counts.no_change, 4);
+    const audit = await h.pool.query(
+      "SELECT table_name,source_name FROM audit_entry WHERE source_id=$1 AND table_name IN ('asset','location') ORDER BY table_name",
+      [id],
+    );
+    assert.deepEqual(
+      audit.rows.map((r) => r.source_name),
+      [
+        "atlas-asset.csv",
+        "atlas-asset.csv",
+        "atlas-location.csv",
+        "atlas-location.csv",
+      ],
+    );
+    const refused = await call(ada, "POST", `${imports()}/preview`, {
+      files: [
+        part(
+          "other.csv",
+          request("asset", "Name,Location Name\nCooler,Coil Bay", null),
+        ),
+      ],
+    });
+    assert.deepEqual(refused.body, {
+      error: "needs_identifying_column",
+      source: "other.csv",
+      kind: "asset",
+    });
   });
 
   it("uses the chosen header and links assets to one repeated location in a mixed sheet", async () => {

@@ -232,3 +232,58 @@ test("Excel dates and booleans have the same text in both time zones", async () 
     else process.env.TZ = was;
   }
 });
+
+test("an empty sheet stays visible while the chosen mixed sheet maps a titled workbook", async () => {
+  const { readSources, readRequest } = await import("../src/import-sources.ts");
+  const { planImportSet } = await import("../src/import-plan.ts");
+  const upload = {
+    file_name: "quay.xlsx",
+    file: withRows(
+      "",
+      `
+ <row r="1"><c r="A1" t="inlineStr"><is><t>Quay inventory</t></is></c></row>
+ <row r="3"><c r="B3" t="inlineStr"><is><t>Place</t></is></c><c r="C3" t="inlineStr"><is><t>Machine</t></is></c></row>
+ <row r="4"><c r="B4" t="inlineStr"><is><t>Dock</t></is></c><c r="C4" t="inlineStr"><is><t>Press</t></is></c></row>
+ <row r="6"><c r="B6" t="inlineStr"><is><t>Dock</t></is></c><c r="C6" t="inlineStr"><is><t>Lathe</t></is></c></row>
+ `,
+    ).toString("base64"),
+  };
+  const read = await readSources(upload);
+  assert.ok("sources" in read);
+  assert.deepEqual(read.sources[0], {
+    name: "quay.xlsx › People",
+    sheet: "People",
+    rows: [],
+  });
+  const request = await readRequest({
+    files: [
+      {
+        ...upload,
+        sources: [
+          {
+            sheet: "Mixed",
+            header_row: 3,
+            mappings: [
+              {
+                kind: "location",
+                identify: null,
+                columns: [null, "name", null],
+              },
+              { kind: "asset", identify: null, columns: [null, null, "name"] },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.ok("files" in request);
+  const plan = planImportSet(request.files, { locations: [], assets: [] });
+  assert.deepEqual(
+    plan.outcomes.map((o) => [o.name, o.rows, o.location]),
+    [
+      ["Dock", [4, 6], null],
+      ["Press", [4], "Dock"],
+      ["Lathe", [6], "Dock"],
+    ],
+  );
+});

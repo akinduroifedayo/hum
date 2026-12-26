@@ -115,9 +115,9 @@ function recordsOf(
       ]);
       const identity =
         source_id !== null
-          ? "id:" + source_id
+          ? `id:${source_id}`
           : links && mapping.identify === null && values.name
-            ? "name:" + values.name
+            ? `name:${values.name}`
             : null;
       const earlier = identity === null ? undefined : identified.get(identity);
       if (earlier) {
@@ -221,6 +221,9 @@ export function planImportSet(
   const locations = new Map(site.locations.map((l) => [l.id, l]));
   for (const location of site.locations)
     places.add(namesOf(location), { id: location.id });
+  // A new location has no database id until the batch runs. Its temporary
+  // key cannot collide with a UUID. Keep the outcome of existing ones too.
+  const locationOutcomes = new Map<string, number>();
   const mixed = new Map<string, Map<number, string>>();
   const seen = new Set<string>();
   for (const { name } of sources) {
@@ -238,10 +241,19 @@ export function planImportSet(
     if (!group.length) return;
     const records = recordsOf(group, mixed);
     const offset = plan.outcomes.length;
-    const part = planKind(kind, records, site, locations, places, plan);
+    const part = planKind(
+      kind,
+      records,
+      site,
+      locations,
+      places,
+      plan,
+      locationOutcomes,
+    );
     if (kind === "location")
       records.forEach((record, i) => {
         const id = record.existing?.id ?? `@${offset + i}`;
+        locationOutcomes.set(id, offset + i);
         places.add(
           [...record.names, ...(record.source_id ? [record.source_id] : [])],
           { id },
@@ -281,6 +293,7 @@ function planKind(
   locations: Map<string, SiteRecord>,
   places: Finder,
   prior: ImportPlan,
+  locationOutcomes: Map<string, number>,
 ): ImportPlan {
   const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
 
@@ -317,8 +330,10 @@ function planKind(
   );
 
   const refOf = (target: Target): ImportRef => {
-    if ("id" in target && target.id.startsWith("@")) {
-      const outcome = prior.outcomes[Number(target.id.slice(1))];
+    const priorIndex =
+      "id" in target ? locationOutcomes.get(target.id) : undefined;
+    if (priorIndex !== undefined) {
+      const outcome = prior.outcomes[priorIndex];
       if (outcome?.source_id) return { by: "source", value: outcome.source_id };
       return {
         by: "row",
@@ -408,9 +423,11 @@ function planKind(
         ? { id: file.mixedLocation }
         : place("location", places);
       location = placed && "id" in placed ? placed.id : parentLocation;
+      const at = location ? locationOutcomes.get(location) : undefined;
       if (
-        location?.startsWith("@") &&
-        prior.outcomes[Number(location.slice(1))]?.result === "error"
+        location &&
+        at !== undefined &&
+        prior.outcomes[at]?.result === "error"
       )
         reason ??= {
           code: "parent_error",
@@ -515,7 +532,11 @@ function differencesFrom(
 ): ImportDifference[] {
   const differences: ImportDifference[] = [];
   for (const field of importFields[mapping.kind]) {
-    if (!mapping.columns.includes(field)) continue;
+    if (
+      !mapping.columns.includes(field) &&
+      !(field === "location" && file.location?.startsWith("@"))
+    )
+      continue;
     if (field === "parent") {
       const same = file.above
         ? file.parent !== null && existing.parent_id === file.parent

@@ -134,6 +134,7 @@ export interface ImportPreview {
 /** Why a mapped file as a whole is refused. */
 export type ImportRefusal = {
   source?: string;
+  kind?: ImportKind;
 } & (
   | { error: "needs_identifying_column" }
   /** A file with these columns came in with no identifying column. */
