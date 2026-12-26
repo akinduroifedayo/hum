@@ -19,12 +19,13 @@ const databaseUrl =
   process.env.DATABASE_URL ?? "postgres://hum@127.0.0.1:54329/hum_dev";
 const password = "sample dev password 155";
 
-async function api(path, { token, body, method = "POST" } = {}) {
+async function api(path, { token, body, method = "POST", requestId } = {}) {
   const res = await fetch(`${server}${path}`, {
     method,
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(requestId ? { "x-hum-request-id": requestId } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -203,7 +204,12 @@ async function asAgent(name, calls) {
   const key = issued.json.key;
   try {
     for (const [what, path, body, method = "POST"] of calls) {
-      const res = await api(path, { token: key.key, body, method });
+      const res = await api(path, {
+        token: key.key,
+        body,
+        method,
+        requestId: randomUUID(),
+      });
       console.log(
         res.status === 202
           ? `${name} proposed ${what}`
@@ -353,7 +359,12 @@ async function withKey(agent, calls) {
   const key = issued.json.key;
   try {
     for (const [what, path, body, method = "POST"] of calls) {
-      const res = await api(path, { token: key.key, body, method });
+      const res = await api(path, {
+        token: key.key,
+        body,
+        method,
+        requestId: randomUUID(),
+      });
       console.log(
         res.json?.written
           ? `${agent.name} wrote ${what} under grant`
