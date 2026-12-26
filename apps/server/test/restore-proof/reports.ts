@@ -848,8 +848,10 @@ async function exportTimeSheets(plant: Plant) {
   await press(shortLived, owner);
   await shortLived.idle();
   await press(waiting, owner);
-  // Every unfinished export is stale to this one: it ends the one above.
-  await createTimeSheetExports({ pool, staleAfterMs: -1000 }).sweep();
+  // Every unfinished export is stale to this one. It ends the owner's above;
+  // a sweep would end other sites' too.
+  const impatient = createTimeSheetExports({ pool, staleAfterMs: -1000 });
+  ok(await impatient.latest(owner, site));
   await press(exports, owner, { from: day(-40), to: day(-39) });
   await exports.idle();
   await press(exports, owner, { people: [technician] });
