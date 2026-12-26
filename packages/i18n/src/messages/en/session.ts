@@ -2558,6 +2558,10 @@ export const session = {
   "session.agentProposals.field.decision": "Decision",
   "session.agentProposals.field.mergeInto": "Merge into",
   "session.agentProposals.field.requesterReason": "Reason the requester sees",
+  "session.agentProposals.field.meter": "Meter",
+  "session.agentProposals.field.newReading": "New reading",
+  "session.agentProposals.field.readAt": "Read at",
+  "session.agentProposals.newReadingOf": "New reading, {meter}",
   "session.agentProposals.inList.title": "title",
   "session.agentProposals.inList.workType": "work type",
   "session.agentProposals.inList.subType": "sub-type",
@@ -2585,6 +2589,9 @@ export const session = {
   "session.agentProposals.inList.decision": "decision",
   "session.agentProposals.inList.mergeInto": "merge target",
   "session.agentProposals.inList.requesterReason": "reason the requester sees",
+  "session.agentProposals.inList.meter": "meter",
+  "session.agentProposals.inList.newReading": "new reading",
+  "session.agentProposals.inList.readAt": "time read",
   "session.agentProposals.stale.title": "changed the title",
   "session.agentProposals.stale.workType": "changed the work type",
   "session.agentProposals.stale.subType": "changed the sub-type",
@@ -2611,6 +2618,9 @@ export const session = {
   "session.agentProposals.stale.extraFields": "changed the extra fields",
   "session.agentProposals.stale.decision": "decided the request",
   "session.agentProposals.stale.mergeInto": "changed the merge target",
+  "session.agentProposals.stale.meter": "changed the meter",
+  "session.agentProposals.stale.newReading": "recorded a newer reading",
+  "session.agentProposals.stale.readAt": "changed the time it was read",
   "session.agentProposals.stale.requesterReason":
     "changed the reason the requester sees",
   "session.agentProposals.role.requester": "a Requester",
@@ -2723,6 +2733,7 @@ export const session = {
     "{first} and {second} stop working too, until access is restored.",
   "session.agents.endAccess.manyPrograms":
     "{count} agents and integrations that act for {name} stop working too, until access is restored.",
+  "session.agentGrants.readings": "Record meter readings",
   "session.agentGrants.approveDocument": "Approve a document",
   "session.agentGrants.refused.never":
     "A person always does this, so it can’t be granted.",
@@ -2732,12 +2743,12 @@ export const session = {
     "The agent makes this read whenever its role allows, so it needs no grant.",
   "session.agentGrants.refused.role":
     "The agent’s role at this site can’t do this. A grant never goes past the agent’s role.",
-  "session.agentGrants.title": "Direct-write grants",
-  "session.agentGrants.titleAt": "Direct-write grants at {site}",
-  "session.agentGrants.help":
-    "A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role.",
-  "session.agentGrants.helpIntegration":
-    "A grant lets the integration write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the integration’s role.",
+  "session.agentGrants.mayDo": "What {agent} may do directly",
+  "session.agentGrants.mayDoHelp":
+    "At {site}. Anything switched off still works, but waits for a person to confirm it.",
+  "session.agentGrants.group.workOrders": "Work orders",
+  "session.agentGrants.group.requests": "Requests",
+  "session.agentGrants.group.assets": "Assets and meters",
   "session.agentGrants.pausedHelp": "Paused while {agent} is read-only.",
   "session.agentGrants.proposalsOnly": "Proposals only",
   "session.agentGrants.paused": "Paused",
@@ -2772,6 +2783,10 @@ export const session = {
     "Writes directly. The main photo is always set by a person.",
   "session.agentGrants.on.triage":
     "Merges and rejects directly. Approving a request is still a proposal.",
+  "session.agentGrants.on.readings":
+    "Records them directly. A reading that looks wrong is still flagged for a person.",
+  "session.agentGrants.toast.readings":
+    "{agent} now records meter readings directly at {site}.",
   "session.agentGrants.toast.plan":
     "{agent} now assigns and schedules work orders directly at {site}. New work orders are still proposals.",
   "session.agentGrants.toast.edit":

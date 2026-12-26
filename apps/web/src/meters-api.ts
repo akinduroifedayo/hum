@@ -1,5 +1,11 @@
 import type { Meter, MeterHistory, MeterSummary } from "@hum/session";
-import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
+import {
+  createCaller,
+  type Fetch,
+  humFetch,
+  type Result,
+  readingAgentWrites,
+} from "./api-call.ts";
 
 export interface NewReading {
   id: string;
@@ -38,7 +44,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 export function createMetersApi(fetchImpl: Fetch = humFetch) {
-  const call = createCaller(fetchImpl, (body) =>
+  const call = createCaller(readingAgentWrites(fetchImpl), (body) =>
     isObject(body) && typeof body.error === "string"
       ? { error: body.error }
       : null,

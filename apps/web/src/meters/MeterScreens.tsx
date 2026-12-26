@@ -30,6 +30,7 @@ import {
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { SideTabs } from "../locations/SideTabs.tsx";
 import {
+  acceptedText,
   deltaText,
   flagSentence,
   forecastText,
@@ -46,6 +47,7 @@ import {
   sourceText,
   storedFlagText,
 } from "../meters-copy.ts";
+import { ProgramName } from "../people/ProgramBadge.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
@@ -655,6 +657,8 @@ function HistoryRow({
 }) {
   const value = readingText(reading.value, history.meter.unit);
   const use = useForReading(history.confirmed, reading);
+  const { program } = reading;
+  const accepted = program ? acceptedText(program) : null;
   return (
     <tr
       id={`meter-reading-${reading.id}`}
@@ -673,11 +677,18 @@ function HistoryRow({
           : deltaText(use, history.meter.unit)}
       </td>
       <td className="meter-log-by">
-        <span>{reading.actor_name}</span>
+        {program ? (
+          <ProgramName kind={program.kind} name={program.name} />
+        ) : (
+          <span>{reading.actor_name}</span>
+        )}
         <span className="meter-meta meter-source">
           <Icon id={sourceIcon(reading.source)} size={12} />
           {sourceText(reading.source)}
         </span>
+        {accepted ? (
+          <span className="meter-meta meter-accepted">{accepted}</span>
+        ) : null}
       </td>
       <td className="meter-log-status">
         {reading.status === "void" && decision ? (

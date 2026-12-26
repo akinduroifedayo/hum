@@ -203,6 +203,21 @@ describe("meters on the phone (#517)", () => {
     );
   });
 
+  it("names the program that sent a reading, whose membership a phone doesn't get (#1472)", () => {
+    const { readings } = hoursOf(
+      openStore([
+        readingRow("r-4", HOURS, 160, 3, {
+          created_by: "d07c2a52-0d0e-4b65-9a57-1f0d7c3b9a58",
+          source: "sensor",
+          stored_source: "api",
+          program_name: "Shift Log",
+        }),
+      ]),
+    ).history;
+    const sent = readings.find((r) => r.id === "r-4");
+    assert.deepEqual([sent?.actor_name, sent?.source], ["Shift Log", "api"]);
+  });
+
   it("lists only this asset's meters, without deleted ones", () => {
     const store = openStore([
       meterRow(CYCLES, "counter"),

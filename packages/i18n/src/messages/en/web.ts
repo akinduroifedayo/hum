@@ -454,7 +454,9 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
   "web.agent-proposals-copy.proposalsCopy.introV2":
     "What agents and integrations want to change at {site}. Nothing is saved until a person confirms.",
-  "web.agent-proposals-copy.proposalsCopy.allAgents": "All agents",
+  "web.agent-proposals-copy.proposalsCopy.from": "Show proposals from",
+  "web.agent-proposals-copy.proposalsCopy.fromEveryone": "From: everyone",
+  "web.agent-proposals-copy.proposalsCopy.fromProgram": "From: {agent}",
   "web.agent-proposals-copy.proposalsCopy.newChip": "New",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrder": "New work order",
   "web.agent-proposals-copy.proposalsCopy.newWorkOrderAt":
@@ -551,6 +553,27 @@ export const web = {
     "{name}: {agent}’s proposal isn’t here any more, so nothing was saved.",
   "web.agent-proposals-copy.proposalsCopy.lateUnsure":
     "{name}: The connection dropped, so Hum can’t tell if your choice on {agent}’s proposal was saved. Check the proposal.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedReading":
+    "Confirmed the reading for {meter} on {code}",
+  "web.agent-proposals-copy.proposalsCopy.meter": "Meter",
+  "web.agent-proposals-copy.proposalsCopy.lastReading": "Last reading",
+  "web.agent-proposals-copy.proposalsCopy.newReading": "New reading",
+  "web.agent-proposals-copy.proposalsCopy.ifFlagged":
+    "{flag}. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.ifFlaggedReader":
+    "{flag}. If it’s confirmed, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "web.agent-proposals-copy.proposalsCopy.returned.role":
+    "This was confirmed but not saved: whoever confirmed it can’t make this change here any more. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.flag":
+    "This was confirmed but not saved: something else changed on the meter first, and Hum now checks this reading differently. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.notSaved":
+    "This was confirmed but Hum couldn’t save it. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.role":
+    "{name}: {agent}’s proposal wasn’t saved. Your role can’t make this change here any more, so it’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.flag":
+    "{name}: {agent}’s reading wasn’t saved. Something else changed on the meter first, so it’s waiting again. Check it once more.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.notSaved":
+    "{name}: Hum couldn’t save {agent}’s proposal, so it’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.undoRefused":
     "{name}: Hum couldn’t undo your choice on {agent}’s proposal. It has changed since, or isn’t here any more.",
   "web.agent-proposals-copy.proposalsCopy.undoTooLate":
@@ -5818,6 +5841,7 @@ export const web = {
   "web.meters.scanned": "Scanned",
   "web.meters.route": "Route checkpoint",
   "web.meters.sensor": "Sensor",
+  "web.meters.api": "API",
   "web.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
   "web.meters.voidBy": "Void · {name}: {reason}",
   "web.meters.voidReading": "Void reading…",
@@ -5853,6 +5877,8 @@ export const web = {
   "web.meters.cancel": "Cancel",
   "web.meters.close": "Close",
   "web.meters.dismissCheck": "Not now",
+  "web.meters.acceptedBy": "Accepted by {name}",
+  "web.meters.editedBy": "Edited and confirmed by {name}",
   "web.meters.numberError": "Use numbers only, like 14,298.",
   "web.meters.recordFailed":
     "Couldn’t save. Nothing was saved, and what you typed is still here. Try Save again.",

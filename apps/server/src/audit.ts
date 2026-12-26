@@ -337,6 +337,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'agent_proposal' THEN CASE
     WHEN e.after_value ->> 'kind' IN ('asset_create', 'asset_change') THEN 'Assets'
     WHEN e.after_value ->> 'kind' IN ('location_create', 'location_change') THEN 'Locations'
+    WHEN e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
     ELSE 'Work orders' END
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
@@ -370,7 +371,8 @@ const PROPOSAL_LINK_SQL = `CASE e.table_name WHEN 'work_order' THEN p.work_order
 /** The Activity kind of an entry; `changed` is its changed columns. */
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
-  WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
+  WHEN e.table_name IN ('meter','meter_reading','meter_decision')
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
@@ -494,6 +496,8 @@ interface Row {
   copied_pm_count: number | null;
   /** A work order change a person confirmed from an agent's proposal: the agent (#572). */
   proposed_by: { name: string; kind: AgentKind } | null;
+  /** Who confirmed the program's proposal a reading came from (#1472). */
+  confirmed_by: { name: string; edited: boolean } | null;
   /** What the outside program an entry is about is (#1464); null for other entries. */
   program_kind: AgentKind | null;
   /** The automation rule or import that made it, as kept then (#1464). */
@@ -948,6 +952,11 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     JOIN agent ag ON ag.id = p.agent_id
     WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
     LIMIT 1) END AS proposed_by,
+  CASE WHEN e.table_name = 'meter_reading' AND e.after_value ->> 'source' = 'api' THEN (
+    SELECT jsonb_build_object('name', d.name, 'edited', EXISTS (
+      SELECT 1 FROM jsonb_each_text(p.decision -> 'outcomes') o WHERE o.value <> 'unchanged'))
+    FROM agent_proposal p JOIN person d ON d.id = p.decided_by
+    WHERE p.id = e.record_id AND p.status = 'confirmed') END AS confirmed_by,
   CASE WHEN e.table_name IN ('agent', 'agent_key', 'agent_proposal') THEN (
     SELECT ag.kind FROM agent ag
     WHERE ag.id::text = coalesce(e.after_value ->> 'agent_id', e.record_id::text)) END AS program_kind,
@@ -1441,6 +1450,7 @@ function proposalColumn(
   field: AgentProposalField,
   value: unknown,
 ): { table: string; column: string; value: unknown } {
+  if (kind === "meter_reading") return { table: kind, column: field, value };
   const target = proposalTarget(kind);
   if (target !== "request") return { table: target, column: field, value };
   switch (field) {
@@ -1803,6 +1813,14 @@ function fieldsOf(
           : column.name;
     fields.push({ name, before, after, ...auditFieldFormat(key) });
   }
+  if (row.confirmed_by)
+    fields.push({
+      name: row.confirmed_by.edited
+        ? t("server.audit.reading.editedAndConfirmedBy")
+        : t("server.audit.reading.confirmedBy"),
+      before: null,
+      after: row.confirmed_by.name,
+    });
   const ledger = nameplateOf(row);
   return ledger ? nameplateFields(row, ledger, fields, context) : fields;
 }

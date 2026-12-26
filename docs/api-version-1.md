@@ -34,7 +34,7 @@ An agent holds roles at its sites, the same roles people hold, and its key can n
 
 A change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.
 
-An Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. A new work order, a work order's title or description, and approving a request always wait for a person.
+An Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. No grant covers a kind of change added later: an Admin turns that one on by itself. A new work order, a work order's title or description, and approving a request always wait for a person.
 
 An Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.
 
@@ -96,6 +96,14 @@ Hum keeps one list of events: the things that happen in it that someone may need
 ## Audit trail sources
 
 An audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.
+
+## Meter readings
+
+`POST /api/sites/:siteId/meters/:id/readings`, or `propose_meter_reading` over MCP, sends one reading: `value` in the meter's unit, `recorded_at` with its time zone, `reason` and, optionally, `sources`. Anything else, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. The answer is a `proposal` a person confirms or, under the *Record meter readings* grant, `written` with the reading's `id` and `flag`. Hum checks it as it checks a person's: a flagged reading is saved, but doesn't count towards PMs until a person confirms it.
+
+## Later kinds of agent write
+
+For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
 
 ## Error codes
 
@@ -171,6 +179,7 @@ An audit trail entry's `source` says what made the change. List the sources you 
 | `work_order_person_invalid` | One of these people can’t be assigned at this site. |
 | `work_order_lead_twice` | The lead can’t also be listed as an assignee. |
 | `work_order_not_assigned` | This agent isn’t assigned to the work order. |
+| `meter_input_invalid` | Send only a number in value, and the date, time and time zone it was read in recorded_at. |
 | `request_decided` | This request was already decided. |
 | `request_reason_required` | A reject needs a reason for the requester. |
 | `request_work_order_missing` | The work order to merge into doesn’t exist at this site. |
