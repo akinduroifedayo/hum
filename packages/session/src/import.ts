@@ -202,7 +202,6 @@ export const importDependentKinds = [
   "part_movement",
   "pm_ai_draft",
   "agent_proposal",
-  "asset_move",
 ] as const;
 export type ImportDependentKind = (typeof importDependentKinds)[number];
 

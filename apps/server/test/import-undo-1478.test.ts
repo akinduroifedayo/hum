@@ -3,9 +3,13 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
+  type AssetEvent,
+  type AssetPlace,
+  assetEventLine,
   type ImportField,
   type ImportReport,
   type ImportUndo,
+  parseAssetActivity,
   parseAssetsView,
   parseImportBatches,
   parseImportPreview,
@@ -14,8 +18,10 @@ import {
   parseLocationsView,
 } from "@hum/session";
 import type { Change, Json, Receipt } from "@hum/sync";
+import { assetEventsOf, placeNamesOf } from "../../mobile/src/assets/store.ts";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { parseConflictsView } from "../../web/src/conflicts-view.ts";
+import { applyAssetCommand } from "../src/assets.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { ImportModel, type MappedRow } from "./import-model.ts";
 import {
@@ -152,6 +158,17 @@ describe("undoing an import (#1478)", () => {
       reason: "Scrapped",
       children: "move_up",
       child_ids: [],
+    });
+
+  const placeOf = async (id: string): Promise<AssetPlace> => {
+    const { location_id, parent_id } = await rowOf("asset", id);
+    return { location_id, parent_id };
+  };
+  const move = async (id: string, location_id: string, parent_id?: string) =>
+    command(id, {
+      kind: "move",
+      from: await placeOf(id),
+      to: { location_id, parent_id: parent_id ?? null },
     });
 
   /** Every row at the site a person can see, less when it was written. */
@@ -459,6 +476,199 @@ describe("undoing an import (#1478)", () => {
     }
   });
 
+  describe("an older asset that moved through what an import made", () => {
+    /** An asset's stored history, as the database writes it. */
+    const historyOf = async (id: string): Promise<string[]> =>
+      (
+        await h.pool.query(
+          "SELECT e::text AS row FROM asset_event e WHERE asset_id = $1 ORDER BY sync_seq",
+          [id],
+        )
+      ).rows.map((r) => r.row);
+
+    const linesOf = (
+      events: readonly AssetEvent[],
+      id: string,
+      nameOf: (id: string) => string | undefined,
+    ) =>
+      events
+        .filter((e) => e.asset_id === id)
+        .map(
+          (e) =>
+            assetEventLine(e, { kind: "asset", id }, (x) => nameOf(x) ?? "—")
+              .title,
+        )
+        .sort();
+
+    async function activityOf(id: string): Promise<string[]> {
+      const res = await call(ada, "GET", `/api/assets/${id}/activity`);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const { events, names } = parseAssetActivity(res.body);
+      return linesOf(events, id, (x) => names[x]?.name);
+    }
+
+    /** The places the audit trail names in the asset's own entries. */
+    async function trailOf(id: string): Promise<string[]> {
+      const { body } = await call(
+        ada,
+        "GET",
+        `/api/sites/${site}/audit?record=${id}&table=asset`,
+      );
+      return parseAuditPage(body)
+        .entries.flatMap((e) =>
+          e.fields.flatMap((f) =>
+            [f.before, f.after].filter((v) => v !== null),
+          ),
+        )
+        .sort();
+    }
+
+    const onPhone = (phone: Device, id: string) => {
+      const names = placeNamesOf(phone.store, site);
+      return linesOf(assetEventsOf(phone.store, site), id, (x) => names.get(x));
+    };
+
+    /**
+     * Undoes the import, and checks that each asset's history is the same
+     * rows and reads as `lines` before and after: on its page, in the audit
+     * trail, on a phone from before and on one that first syncs after.
+     */
+    async function keepsHistory(
+      batch: ImportReport,
+      expected: Record<string, string[]>,
+    ) {
+      const ids = Object.keys(expected);
+      const { phone } = await phoneOf(["Planner"]);
+      const read = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            ids.map(
+              async (id) =>
+                [
+                  id,
+                  {
+                    rows: await historyOf(id),
+                    page: await activityOf(id),
+                    trail: await trailOf(id),
+                    phone: onPhone(phone, id),
+                  },
+                ] as const,
+            ),
+          ),
+        );
+      const before = await read();
+      for (const id of ids) {
+        const lines = expected[id]?.toSorted();
+        assert.deepEqual(before[id]?.page, lines);
+        assert.deepEqual(before[id]?.phone, lines);
+      }
+      await undo(batch);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(await read(), before);
+      const fresh = (await phoneOf(["Planner"])).phone;
+      for (const id of ids)
+        assert.deepEqual(onPhone(fresh, id), before[id]?.phone);
+      return before;
+    }
+
+    it("into an imported location: it blocks while it is there, and its history outlives the undo", async () => {
+      const yard = await make("location", { name: "Yard" });
+      const pump = await make("asset", { name: "Old pump", location_id: yard });
+      const halls = await run("location", HALLS);
+      const bay = idOf(halls, "L2");
+      await move(pump, bay);
+      const blocked = await look(halls);
+      assert.ok(blocked.state === "blocked");
+      assert.deepEqual(
+        blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id)]),
+        [["asset", [pump]]],
+      );
+      await move(pump, yard);
+      const back = await look(halls);
+      assert.equal(back.state, "ready", JSON.stringify(back));
+      const before = await keepsHistory(halls, {
+        [pump]: ["Moved from Yard to Coil Bay", "Moved from Coil Bay to Yard"],
+      });
+      assert.ok(before[pump]?.trail.some((v) => v.includes("Coil Bay")));
+      assert.ok((await rowOf("location", bay)).deleted_at);
+    });
+
+    it("under an imported asset, or carried by one: its history outlives the undo", async () => {
+      const yard = await make("location", { name: "Yard" });
+      const dock = await make("location", { name: "Dock" });
+      const [guard, cover, hose] = [
+        await make("asset", { name: "Old guard", location_id: yard }),
+        await make("asset", { name: "Old cover", location_id: yard }),
+        await make("asset", { name: "Old hose", location_id: yard }),
+      ];
+      const pumps = await run(
+        "asset",
+        "ID,Name,Location,Parent\nA1,Coil press,Yard,\nA2,Coil pump,Yard,Coil press\nA3,Quench fan,Yard,\n",
+      );
+      const [press, pump, fan] = ["A1", "A2", "A3"].map((id) =>
+        idOf(pumps, id),
+      );
+      assert.ok(press && pump && fan);
+      // The fan will go; the press stays, as a Retired asset sits under it.
+      await retire(pump);
+      await move(guard, yard, fan);
+      await move(cover, yard, press);
+      await move(hose, yard, fan);
+      await move(fan, dock);
+      assert.equal((await look(pumps)).state, "blocked");
+      for (const id of [guard, cover, hose]) await move(id, yard);
+      const causes = await h.pool.query(
+        "SELECT DISTINCT asset_id FROM asset_event WHERE cause_asset_id = $1 AND asset_id <> $1",
+        [fan],
+      );
+      assert.deepEqual(
+        causes.rows.map((r) => r.asset_id).sort(),
+        [guard, hose].sort(),
+      );
+      const back = await look(pumps);
+      assert.equal(back.state, "ready", JSON.stringify(back));
+      const carried = [
+        "Moved from Yard to Quench fan",
+        "Moved with Quench fan to Dock",
+        "Moved from Quench fan to Yard",
+      ];
+      const before = await keepsHistory(pumps, {
+        [guard]: carried,
+        [cover]: [
+          "Moved from Yard to Coil press",
+          "Moved from Coil press to Yard",
+        ],
+        [hose]: carried,
+      });
+      for (const [id, name] of [
+        [guard, "Quench fan"],
+        [cover, "Coil press"],
+      ])
+        assert.ok(before[id ?? ""]?.trail.some((v) => v.includes(name ?? "")));
+    });
+
+    it("a job made while it was there still blocks after it moved back", async () => {
+      const yard = await make("location", { name: "Yard" });
+      const pump = await make("asset", { name: "Old pump", location_id: yard });
+      const halls = await run("location", HALLS);
+      const bay = idOf(halls, "L2");
+      await move(pump, bay);
+      const job = await order({ asset_id: pump });
+      await move(pump, yard);
+      const { rows } = await h.pool.query(
+        "SELECT location_id FROM work_order WHERE id = $1",
+        [job],
+      );
+      assert.equal(rows[0].location_id, bay);
+      const blocked = await look(halls);
+      assert.ok(blocked.state === "blocked");
+      assert.deepEqual(
+        blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id)]),
+        [["work_order", [job]]],
+      );
+    });
+  });
+
   it("a route that stops at an imported asset stops it too", async () => {
     const halls = await run("location", HALLS);
     const pumps = await run("asset", PUMPS);
@@ -536,12 +746,17 @@ describe("undoing an import (#1478)", () => {
     });
     const under = { kind: "asset", sourceId: "A1" } as const;
     const bayOf = { kind: "location", sourceId: "L2" } as const;
-    for (const { retired, job, undoFirst } of [
-      { retired: null, job: null, undoFirst: "assets" },
-      { retired: "A2", job: null, undoFirst: "assets" },
-      { retired: null, job: "A3", undoFirst: "assets" },
-      { retired: "A2", job: "A2", undoFirst: "assets" },
-      { retired: null, job: null, undoFirst: "locations" },
+    const same = { retired: null, job: null, visit: null, undoFirst: "assets" };
+    for (const { retired, job, visit, undoFirst } of [
+      same,
+      { ...same, retired: "A2" },
+      { ...same, job: "A3" },
+      { ...same, retired: "A2", job: "A2" },
+      { ...same, undoFirst: "locations" },
+      // An older asset goes under an imported one, and may come back out.
+      { ...same, visit: "there" },
+      { ...same, visit: "back" },
+      { ...same, visit: "back", retired: "A2" },
     ]) {
       const model = new ImportModel();
       const loaded = [
@@ -575,6 +790,24 @@ describe("undoing an import (#1478)", () => {
           links: [inModel(job)],
         });
       }
+      if (visit) {
+        const yard = await make("location", { name: "Yard" });
+        const hose = await make("asset", {
+          name: "Old hose",
+          location_id: yard,
+        });
+        await move(hose, idOf(halls, "L2"), idOf(pumps, "A1"));
+        const inHum = model.add("Hum", {
+          sourceId: "",
+          details: { title: "Old hose", note: "" },
+          attributes: { kind: "asset", retired: false },
+        });
+        model.edit(inHum, "person", {}, undefined, [inModel("A1")]);
+        if (visit === "back") {
+          await move(hose, yard);
+          model.edit(inHum, "person", {}, undefined, []);
+        }
+      }
       if (retired) await retire(idOf(pumps, retired));
       if (retired)
         model.edit(
@@ -590,7 +823,7 @@ describe("undoing an import (#1478)", () => {
       const expected = model.undo(batch ?? 0, "Ada Admin");
       const seen = await look(inDb);
       const res = await send(inDb, seen);
-      const label = JSON.stringify({ retired, job, undoFirst });
+      const label = JSON.stringify({ retired, job, visit, undoFirst });
       if (expected.kind === "out of order") {
         assert.equal(seen.state, "later", label);
         assert.equal(res.status, 409, label);
@@ -624,20 +857,22 @@ describe("undoing an import (#1478)", () => {
     }
   });
 
+  /** Until something at this database waits for a lock. */
+  const waiting = async () => {
+    while (
+      (await count(
+        h.pool,
+        `SELECT count(*) AS n FROM pg_locks WHERE NOT granted
+           AND (database IS NULL OR database = (SELECT oid FROM pg_database WHERE datname = current_database()))`,
+      )) === 0
+    )
+      await new Promise((done) => setTimeout(done, 5));
+  };
+
   it("a write that races the undo never lands on a removed record", async () => {
     const halls = await run("location", HALLS);
     const bay = idOf(halls, "L2");
     const ready = await look(halls);
-    const waiting = async () => {
-      while (
-        (await count(
-          h.pool,
-          `SELECT count(*) AS n FROM pg_locks WHERE NOT granted
-             AND (database IS NULL OR database = (SELECT oid FROM pg_database WHERE datname = current_database()))`,
-        )) === 0
-      )
-        await new Promise((done) => setTimeout(done, 5));
-    };
 
     // The work order is written first: the undo waits, then sees it.
     let undoing: ReturnType<typeof send> | undefined;
@@ -676,6 +911,59 @@ describe("undoing an import (#1478)", () => {
     assert.equal(await writing, "work_order_location_missing");
   });
 
+  it("a move that races the undo never lands in a removed location", async () => {
+    const yard = await make("location", { name: "Yard" });
+    const pump = await make("asset", { name: "Old pump", location_id: yard });
+    const from = { location_id: yard, parent_id: null };
+    const halls = await run("location", HALLS);
+    const bay = idOf(halls, "L2");
+    const ready = await look(halls);
+
+    // The move is written first: the undo waits, then sees the pump.
+    let undoing: ReturnType<typeof send> | undefined;
+    await withActor(h.pool, h.admin, async (tx) => {
+      const to = { location_id: bay, parent_id: null };
+      const moved = await applyAssetCommand(tx, h.admin, pump, {
+        kind: "move",
+        from,
+        to,
+      });
+      assert.ok("row" in moved, JSON.stringify(moved));
+      undoing = send(halls, ready);
+      await waiting();
+    });
+    const late = await undoing;
+    assert.ok(late);
+    const blocked = changed(late);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id)]),
+      [["asset", [pump]]],
+    );
+    assert.equal((await rowOf("location", bay)).deleted_at, null);
+
+    // The undo holds the location first: the move waits, then is refused.
+    await move(pump, yard);
+    let moving: ReturnType<typeof call> | undefined;
+    await withActor(h.pool, h.admin, async (tx) => {
+      await tx.client.query("SELECT 1 FROM location WHERE id = $1 FOR UPDATE", [
+        bay,
+      ]);
+      moving = call(ada, "POST", `/api/assets/${pump}/move`, {
+        from,
+        to: { location_id: bay, parent_id: null },
+      });
+      await waiting();
+      await removeRecord(tx, "location", bay);
+    });
+    const refused = await moving;
+    assert.deepEqual(
+      [refused?.status, refused?.body],
+      [409, { error: "asset_location_missing" }],
+    );
+    assert.equal((await rowOf("asset", pump)).location_id, yard);
+  });
+
   it("every link to an asset or location is guarded, and looked at by an undo", async () => {
     const links = await h.pool.query<{ link: string; guard: string | null }>(
       `SELECT c.conrelid::regclass || '.' || a.attname AS link,
@@ -692,8 +980,10 @@ describe("undoing an import (#1478)", () => {
     );
     const missing = links.rows.filter(({ link, guard }) => {
       const [table, column] = link.split(".");
+      if (!guard?.includes(`'${column}'`)) return true;
+      // An asset's history is no dependent.
       return (
-        !guard?.includes(`'${column}'`) ||
+        table !== "asset_event" &&
         !new RegExp(`${table} x[^}]*x\\.${column}\\b`).test(
           source.replaceAll("...ON_ASSET", 'links: "x.asset_id"'),
         )
