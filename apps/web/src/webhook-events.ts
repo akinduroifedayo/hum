@@ -45,9 +45,12 @@ const groupNames: Record<GroupId, () => string> = {
 };
 
 /**
- * What a role needs to read each record, as the server's own read check has
- * it (`canRead` in `apps/server/src/notifications.ts`). Null: no program
- * reads it, whatever its role.
+ * What a role needs to read each record. `canRead` in
+ * `apps/server/src/notifications.ts` asks a role the same, but has no case for
+ * `pm`, `meter_reading`, `location`, `vendor`, `site`, `purchase_request` or
+ * `purchase_order`. Those take what the server asks for to open the record,
+ * and `site` what its one event, the PM summary, asks for its work orders.
+ * Null: no program reads it, whatever its role.
  */
 const needed: Record<GroupId, Action | null> = {
   work_order: "readSiteRecords",
