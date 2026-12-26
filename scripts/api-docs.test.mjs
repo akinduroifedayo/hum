@@ -254,6 +254,23 @@ describe("the API reference (#1468)", () => {
     assert.deepEqual(envelope.anyOf[1].required, ["error"]);
   });
 
+  it("describes the similar fixes summary a key can read but not have written", async () => {
+    const { paths, components } = await buildReference();
+    const address = paths["/api/work-orders/{id}/similar-fixes/summary"];
+    assert.deepEqual(Object.keys(address), ["get"]);
+    const { get } = address;
+    assert.deepEqual(get["x-hum-mcp-tools"], ["get_similar_fixes_summary"]);
+    const fixes = paths["/api/work-orders/{id}/similar-fixes"].get;
+    assert.deepEqual(get["x-hum-access"], fixes["x-hum-access"]);
+    const answer = get.responses[200].content["application/json"].schema;
+    assert.deepEqual(answer.allOf[0], {
+      $ref: "#/components/schemas/SimilarFixSummary",
+    });
+    const { summary } = components.schemas.SimilarFixSummary.properties;
+    assert.deepEqual(summary.type, ["object", "null"]);
+    assert.deepEqual(summary.required, ["text", "written_at", "fixes"]);
+  });
+
   it("describes combined report results and key-facing status values", async () => {
     const { paths } = await buildReference();
     const report = "/api/sites/{siteId}/reports/{id}";

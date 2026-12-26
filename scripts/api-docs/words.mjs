@@ -306,6 +306,10 @@ export const AREAS = {
       is: "Up to three completed work orders most like this one, with their fixes, parts and time.",
       more: "Hum includes only work orders the key can read.",
     },
+    "GET /api/work-orders/:id/similar-fixes/summary": {
+      is: "The summary already written over a work order's similar fixes, and the fixes it was made from.",
+      more: "Hum words `summary.text` from those fixes. The AI only chooses which facts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. This call never asks the AI, and a key can't have a summary written.",
+    },
     "PATCH /api/work-orders/:id": {
       is: "Change a work order's details or its plan.",
       more: "Send only the fields that change. A new title or description always waits for a person.",
