@@ -236,6 +236,31 @@ it("quotes every cell and never lets a spreadsheet run one", () => {
   assert.equal(named?.Report, "'=1+1");
 });
 
+it("names the program a title quotes in the detail CSV and the PDF, and leaves a person's row as it was (#1475)", () => {
+  const chart = showReportChartAs(
+    newReportChart(id(9), "backlog_count"),
+    "table",
+  );
+  const by = { agent_name: "Line Watch", kind: "integration" } as const;
+  const csv = (over: Partial<BacklogOrder>) =>
+    reportDetailCsv(input([ofBacklog(chart, [order(1, over), order(2)])]));
+  const [marked, own] = rowsOf(csv({ title_by: by }));
+  const [plain, same] = rowsOf(csv({}));
+  assert.deepEqual(marked, {
+    ...plain,
+    Title: "Sample work 1 · by Integration Line Watch",
+  });
+  assert.deepEqual(own, same);
+  const table = reportPdfContent(
+    input([ofBacklog(chart, [order(1, { title_by: by })])]),
+  ).blocks.find((b) => b.kind === "table");
+  assert.ok(table?.kind === "table");
+  assert.equal(
+    table.rows[0]?.[0],
+    "WO-1 Sample work 1 · by Integration Line Watch",
+  );
+});
+
 it("exports only the filtered records, and says what they are filtered to", () => {
   const chart = newReportChart(id(9), "backlog_count");
   assert.ok(chart.measure === "backlog_count");

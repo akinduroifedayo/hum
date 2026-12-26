@@ -566,6 +566,65 @@ describe("the summary", () => {
     clock -= 60 * 60_000;
   });
 
+  it("sends no program's name or words, and isn't reused once a title of theirs changes (#1475)", async () => {
+    const { open, newer } = await pair();
+    answer = chooses({ show: ["same_cause"] });
+    await write(open);
+    const [plain] = requests;
+    const added = await app.request("/api/agents", {
+      method: "POST",
+      headers: {
+        ...h.bearer((await h.signIn(h.admin)).token),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "Line Watch",
+        kind: "integration",
+        acts_for_id: null,
+        sites: [{ site_id: site, roles: ["Planner"] }],
+        company_role: null,
+      }),
+    });
+    assert.equal(added.status, 201);
+    const program = parseAgentWithKey(await added.json()).agent.id;
+    // The state triage leaves: the program's request approved into `newer`.
+    await direct(
+      `INSERT INTO request (id, site_id, asset_id, location_id, description, state, work_order_id,
+         decided_by, decided_at, token_hash, device_hash, ip_hash, created_by)
+       VALUES (gen_random_uuid(), $1, $2, $3, 'Belt slips', 'approved', $4, $7, now(), $5, $5, $5, $6)`,
+      [site, mine, line, newer, "a".repeat(64), program, h.admin],
+    );
+
+    const named = await listed(open);
+    assert.deepEqual(
+      named.map((fix) => [fix.problem, fix.problem_by]),
+      [
+        ["Belt slips", { agent_name: "Line Watch", kind: "integration" }],
+        ["Belt slips", undefined],
+      ],
+    );
+    assert.deepEqual(await peek(open), UNWRITTEN, "written from another list");
+    const summed = await write(open);
+    assert.deepEqual(summed.summary?.fixes, named);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[1], plain, "the same bytes leave Hum");
+
+    await direct(
+      "UPDATE work_order SET title = 'Swap the belt' WHERE id = $1",
+      [newer],
+    );
+    assert.deepEqual(await peek(open), UNWRITTEN);
+    const after = await write(open);
+    assert.deepEqual(
+      after.summary?.fixes.map((fix) => [fix.problem, fix.problem_by]),
+      [
+        ["Swap the belt", undefined],
+        ["Belt slips", undefined],
+      ],
+    );
+    assert.deepEqual(requests[2], plain);
+  });
+
   it("asks once for people who open the same list together", async () => {
     const { open } = await pair();
     const { arrived, release } = held();

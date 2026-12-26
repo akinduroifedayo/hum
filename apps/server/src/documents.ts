@@ -70,6 +70,7 @@ import {
   queuedBeforeAccessEnded,
   siteVisibleTo,
 } from "./access.ts";
+import { wordsOfOrders } from "./agent-fields.ts";
 import type { Identity } from "./auth.ts";
 import { emitEvent } from "./events.ts";
 
@@ -685,13 +686,20 @@ async function readDetail(
         [row.id],
       )
     : { rows: [] };
+  const title_by =
+    row.owner_kind === "work_order"
+      ? (await wordsOfOrders(db, [row.owner_id])).title(
+          row.owner_id,
+          row.owner_name,
+        )
+      : undefined;
   return {
     id: row.id,
     title: recordText(row.title_message_key, row.title),
     ...(row.title_message_key
       ? { title_message_key: row.title_message_key }
       : {}),
-    owner: ownerOf(row),
+    owner: { ...ownerOf(row), ...(title_by && { name_by: title_by }) },
     archived_at: row.archived_at?.toISOString() ?? null,
     versions: versions.rows.map(fileOf),
     notes: notes.rows.map(
