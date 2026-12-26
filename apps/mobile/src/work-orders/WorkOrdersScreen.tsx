@@ -851,7 +851,7 @@ function WorkOrderPage({
   data,
   order,
   ask,
-  over,
+  over: purchaseWindow,
   fromToday,
   fromInbox,
   fromPm,
@@ -890,6 +890,8 @@ function WorkOrderPage({
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const status = useShellStatus();
+  const [nestedOpen, setNestedOpen] = useState(false);
+  const over = nestedOpen ? null : purchaseWindow;
   const reportPhotos = data.media?.reportPhotos;
   const photos = useMemo(
     () => reportPhotos?.(order.id),
@@ -2388,6 +2390,7 @@ function WorkOrderPage({
               ...data.roles,
             ].join("/")}
             data={data}
+            onRecordOpen={setNestedOpen}
             reader={data.similar.reader}
             order={order}
             online={status.connection === "online"}
@@ -2400,7 +2403,7 @@ function WorkOrderPage({
                   returnLabel: t("mobile.similar.title"),
                 }}
                 ask={null}
-                over={null}
+                over={purchaseWindow}
                 pmVersion={pmVersion}
                 renderPurchase={renderPurchase}
                 onOpen={(next) => (next ? onOpen(next) : close())}
