@@ -735,6 +735,68 @@ test("the preview says what each action would have done then, as the engine does
   );
 });
 
+/**
+ * Everything written so far becomes a restored copy's rows, and `write` then
+ * gets the transaction ID `order` was made with, as a new cluster may give it.
+ */
+async function reusingId(order: string, write: () => Promise<unknown>) {
+  const lastId = async (where: string, values: unknown[]) =>
+    (
+      await h.pool.query<{ xid: string }>(
+        `SELECT sync_txid::text AS xid FROM audit_entry WHERE ${where} ORDER BY id DESC LIMIT 1`,
+        values,
+      )
+    ).rows[0]?.xid as string;
+  const made = await lastId("record_id = $1", [order]);
+  await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+  await write();
+  const reused = await lastId("site_id = $1", [site]);
+  assert.notEqual(reused, made);
+  const loader = await h.pool.connect();
+  try {
+    await loader.query("BEGIN");
+    await loader.query("SET LOCAL session_replication_role = replica");
+    for (const table of ["audit_entry", "work_order", "checklist_step"])
+      await loader.query(
+        `UPDATE ${table} SET sync_txid = $2::xid8 WHERE sync_txid = $1::xid8`,
+        [reused, made],
+      );
+    await loader.query("COMMIT");
+  } finally {
+    loader.release();
+  }
+}
+
+test("after a restore, a later change that reuses the event's transaction ID isn't the event's own", async () => {
+  const [changed, listed] = [await raise(), await raise()];
+  await reusingId(changed, () => byHand(changed, { crew_id: crewA }));
+  await reusingId(listed, () => templateByHand(listed));
+  const seen = await previewPlanning(
+    h.appPool,
+    manager,
+    site,
+    {
+      event: "work_order_created",
+      conditions: [],
+      actions: [
+        { kind: "fill_crew", value: crewB },
+        { kind: "apply_checklist", value: template },
+      ],
+    },
+    [],
+    new Date(),
+  );
+  assert.ok(!("error" in seen), JSON.stringify(seen));
+  const keptOn = (order: string) =>
+    seen.matches
+      .filter((match) => match.record_id === order)
+      .map((match) => match.planning.map(({ kept }) => kept));
+  assert.deepEqual(
+    { changed: keptOn(changed), listed: keptOn(listed) },
+    { changed: [[[], []]], listed: [[[], []]] },
+  );
+});
+
 test("rules that may fill the same gap for one event are named, the earlier first", () => {
   const rule = (
     name: string,
@@ -750,24 +812,64 @@ test("rules that may fill the same gap for one event are named, the earlier firs
     ],
     ...over,
   });
-  const found = planningOverlaps([
-    rule("A"),
-    rule("Other type", {
-      conditions: [{ kind: "work_type", value: "safety" }],
-    }),
-    rule("Other event", { event: "work_order_status_moved" }),
-    rule("Other gap", { actions: [{ kind: "fill_lead", value: "lead" }] }),
-    rule("Any place", {
-      conditions: [{ kind: "location", value: "hall" }],
-      actions: [{ kind: "fill_crew", value: "crew" }],
-    }),
-  ]).map(({ target, first, second }) => [target, first.name, second.name]);
+  const found = planningOverlaps(
+    [
+      rule("A"),
+      rule("Other type", {
+        conditions: [{ kind: "work_type", value: "safety" }],
+      }),
+      rule("Other event", { event: "work_order_status_moved" }),
+      rule("Other gap", { actions: [{ kind: "fill_lead", value: "lead" }] }),
+      rule("Any place", {
+        conditions: [{ kind: "location", value: "hall" }],
+        actions: [{ kind: "fill_crew", value: "crew" }],
+      }),
+    ],
+    new Map(),
+  ).map(({ target, first, second }) => [target, first.name, second.name]);
   assert.deepEqual(found, [
     ["crew_id", "A", "Any place"],
     ["crew_id", "Other type", "Any place"],
   ]);
   assert.deepEqual(
-    planningOverlaps([rule("A"), rule("B")]).map((o) => o.target),
+    planningOverlaps([rule("A"), rule("B")], new Map()).map((o) => o.target),
     ["crew_id", "readiness:parts_kitted"],
   );
+});
+
+test("rules for two locations overlap only when one location is, or is above, the other", () => {
+  const parents = new Map([
+    ["hall", null],
+    ["line 3", "hall"],
+    ["line 4", "hall"],
+    ["cell", "line 3"],
+    ["yard", null],
+    ["stray", "not listed"],
+    ["loop", "loop"],
+  ]);
+  const overlap = (...places: [string, string]) =>
+    planningOverlaps(
+      places.map((value) => ({
+        id: value,
+        name: value,
+        event: "work_order_created",
+        conditions: [{ kind: "location", value }],
+        actions: [{ kind: "fill_crew", value: "crew" }],
+      })),
+      parents,
+    ).length > 0;
+  for (const [a, b, warns] of [
+    ["line 3", "line 4", false],
+    ["cell", "line 4", false],
+    ["hall", "yard", false],
+    ["line 3", "line 3", true],
+    ["hall", "line 3", true],
+    ["hall", "cell", true],
+    ["unknown", "line 3", true],
+    ["stray", "line 3", true],
+    ["loop", "line 3", true],
+  ] as const) {
+    assert.equal(overlap(a, b), warns, `${a}, then ${b}`);
+    assert.equal(overlap(b, a), warns, `${b}, then ${a}`);
+  }
 });

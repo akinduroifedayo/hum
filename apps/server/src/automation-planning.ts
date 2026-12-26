@@ -178,16 +178,48 @@ export interface PlanningOverlap {
   second: { id: string; name: string };
 }
 
-/** A record sits in many locations and a title holds many words; it has one of anything else. */
-const mayBothHold = (a: RuleCondition, b: RuleCondition) =>
-  a.kind !== b.kind ||
-  a.kind === "location" ||
-  a.kind === "title_words" ||
-  a.value === b.value;
+/**
+ * Each of the site's locations by id, with the id of the one it is in, or
+ * null at the top. The caller supplies them all, as they are now. One that is
+ * missing has an unknown place, so rules that name it are warned about.
+ */
+export type LocationParents = ReadonlyMap<string, string | null>;
+
+/** Whether `id` is `other` or in it; null when the tree can't settle it. */
+function isWithin(
+  id: string,
+  other: string,
+  parents: LocationParents,
+): boolean | null {
+  const seen = new Set<string>();
+  let at: string | null | undefined = id;
+  while (typeof at === "string" && !seen.has(at)) {
+    if (at === other) return true;
+    seen.add(at);
+    at = parents.get(at);
+  }
+  return at === null ? false : null;
+}
+
+/** A title holds many words, and a record is in a location and all above it. It has one of anything else. */
+function mayBothHold(
+  a: RuleCondition,
+  b: RuleCondition,
+  parents: LocationParents,
+): boolean {
+  if (a.kind !== b.kind || a.kind === "title_words") return true;
+  if (a.kind !== "location" || b.kind !== "location")
+    return a.value === b.value;
+  return (
+    isWithin(a.value, b.value, parents) !== false ||
+    isWithin(b.value, a.value, parents) !== false
+  );
+}
 
 /** The overlaps to warn about between `rules`, given in the order they run. */
 export function planningOverlaps(
   rules: readonly PlanningRule[],
+  parents: LocationParents,
 ): PlanningOverlap[] {
   return rules.flatMap((second, at) =>
     rules
@@ -196,7 +228,7 @@ export function planningOverlaps(
         (first) =>
           first.event === second.event &&
           first.conditions.every((a) =>
-            second.conditions.every((b) => mayBothHold(a, b)),
+            second.conditions.every((b) => mayBothHold(a, b, parents)),
           ),
       )
       .flatMap((first) => {

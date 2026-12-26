@@ -59,14 +59,18 @@ async function ordersAt(
          JOIN audit_entry made ON made.table_name = 'checklist_step'
            AND made.record_id = s.id AND made.action = 'create'
          WHERE s.work_order_id = asked.record_id
-           AND (asked.entry IS NULL OR made.id <= was.id OR made.sync_txid = was.sync_txid))
+           AND (asked.entry IS NULL OR made.id <= was.id
+                OR (made.sync_txid = was.sync_txid
+                    AND hum_sync_era(made.sync_seq) = hum_sync_era(was.sync_seq))))
      ) AS state
      FROM unnest($1::uuid[], $2::bigint[]) WITH ORDINALITY AS asked (record_id, entry, n)
      CROSS JOIN LATERAL (
-       SELECT a.id, a.sync_txid, a.after_value FROM audit_entry a
+       SELECT a.id, a.sync_txid, a.sync_seq, a.after_value FROM audit_entry a
        WHERE a.table_name = 'work_order' AND a.record_id = asked.record_id
          AND (asked.entry IS NULL
-              OR a.sync_txid = (SELECT e.sync_txid FROM audit_entry e WHERE e.id = asked.entry))
+              OR EXISTS (SELECT 1 FROM audit_entry e
+                         WHERE e.id = asked.entry AND e.sync_txid = a.sync_txid
+                           AND hum_sync_era(e.sync_seq) = hum_sync_era(a.sync_seq)))
        ORDER BY a.id DESC LIMIT 1) was
      CROSS JOIN LATERAL jsonb_populate_record(NULL::work_order, was.after_value) w
      CROSS JOIN LATERAL (
