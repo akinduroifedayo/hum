@@ -12,6 +12,7 @@ import {
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
+import { holdWorkFromBefore } from "./approval-upgrade.ts";
 import { createAskService } from "./ask.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
@@ -138,6 +139,24 @@ if (databaseUrl) {
   );
   if (problem) {
     console.error(problem);
+    await pool.end();
+    process.exit(1);
+  }
+  // Before anything here can start work: the timers below can, as well as a call.
+  try {
+    const { held, started, unknown } = await holdWorkFromBefore(pool);
+    if (held > 0)
+      console.log(
+        `approvals: ${held} work order(s) from before this version now wait for approval; ${started} already started and carry on`,
+      );
+    if (unknown.length > 0)
+      console.warn(
+        `approvals: ${unknown.length} work order(s) don't wait, because their audit trail doesn't show whether a rule applied: ${unknown.join(", ")}`,
+      );
+  } catch (err) {
+    console.error(
+      `Hum hasn't started, because it couldn't hold all the work that needs approval: ${err instanceof Error ? err.message : err}. What it held stays held. Run the migrations if you haven't, then start Hum again and it goes on from there. If it stops again, follow "Upgrade in place" in README.md.`,
+    );
     await pool.end();
     process.exit(1);
   }

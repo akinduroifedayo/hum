@@ -271,6 +271,7 @@ async function ask(
     again?: Crossing | undefined;
     resubmittedFrom?: string;
   },
+  tell = true,
 ): Promise<void> {
   const { approver, work_type, cost_over, place } = rule;
   const now = await seenNow(tx, work);
@@ -295,8 +296,22 @@ async function ask(
   });
   if (await firstStart(tx, order))
     await recordStartedBefore(tx, asked.id, order);
-  await emitApprovalWaiting(tx, { id: asked.id, site, order });
+  if (tell) await emitApprovalWaiting(tx, { id: asked.id, site, order });
 }
+
+/**
+ * Asks about work that waited for nobody only because this Hum's older version
+ * asked nobody (`approval-upgrade.ts`). It tells nobody of its own: one summary
+ * names all of these to each person (Ife, 2026-12-26). The caller holds the
+ * work order's row and `lockApprovals`, and has checked that nothing asked yet.
+ */
+export const askAtUpgrade = (
+  tx: ActorTx,
+  site: string,
+  order: string,
+  work: RuledWork,
+  rule: ApprovalRule,
+): Promise<void> => ask(tx, site, order, work, rule, {}, false);
 
 /**
  * Reads the site's rules again for rejected work submitted again (rule 8):

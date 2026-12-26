@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
-import { createRecord, type RecordFields, setAuditContext } from "@hum/db";
+import { setAuditContext } from "@hum/db";
 import type { Role } from "@hum/session";
 import type { Change } from "@hum/sync";
 import { applyWorkOrderUpdate, insertWorkOrder } from "../src/work-orders.ts";
+import { costBefore, jobBefore, upgrade } from "./approval-before.ts";
 import {
   activity,
   approve,
@@ -42,6 +43,7 @@ import {
   agent,
   call,
   cost,
+  detailOf,
   edit,
   guestOn,
   h,
@@ -105,107 +107,112 @@ const starters = async () =>
     ),
   );
 
-it("holds $5,200, $6,000 and $7,000 at every door that puts work In progress, and leaves no trace", async () => {
-  const everyone = await starters();
-  // Nothing waits yet, so a yes given now is still inside its Undo below.
-  await costly();
-  const [planner, trusted] = [
-    await program(["Planner", "Supervisor"]),
-    await program(["Planner", "Supervisor"], GRANT),
-  ];
-  for (const order of await three()) {
-    assert.deepEqual(await history(order), [`${COSTLY} waiting`]);
+/** Everyone and everything that can try to start work, ready before any rule asks. */
+const gather = async () => ({
+  everyone: await starters(),
+  planner: await program(["Planner", "Supervisor"]),
+  trusted: await program(["Planner", "Supervisor"], GRANT),
+});
+let gathered: ReturnType<typeof gather> | undefined;
+const comers = () => (gathered ??= gather());
+/** Tries every door that puts work In progress, and holds that none left a trace. */
+async function heldAtEveryDoor(
+  order: string,
+  { everyone, planner, trusted }: Awaited<ReturnType<typeof comers>>,
+) {
+  assert.deepEqual(await history(order), [`${COSTLY} waiting`]);
+  assert.deepEqual(
+    await leaves(order, () => said(begin("Technician", order))),
+    WAITING,
+    "its lead",
+  );
+  assert.deepEqual(
+    await leaves(order, () => online("Technician", order)),
+    REFUSED,
+    "its lead's phone",
+  );
+  // With nobody on it, anyone who may start work may start it.
+  await edit(order, { lead_id: null });
+  for (const [role, by] of everyone) {
     assert.deepEqual(
-      await leaves(order, () => said(begin("Technician", order))),
+      await leaves(order, () => said(begin(by, order))),
       WAITING,
-      "its lead",
+      role,
     );
     assert.deepEqual(
-      await leaves(order, () => online("Technician", order)),
+      await leaves(order, () => online(by, order)),
       REFUSED,
-      "its lead's phone",
+      `${role}'s phone`,
     );
-    // With nobody on it, anyone who may start work may start it.
-    await edit(order, { lead_id: null });
-    for (const [role, by] of everyone) {
-      assert.deepEqual(
-        await leaves(order, () => said(begin(by, order))),
-        WAITING,
-        role,
-      );
-      assert.deepEqual(
-        await leaves(order, () => online(by, order)),
-        REFUSED,
-        `${role}'s phone`,
-      );
-    }
-    for (const by of [planner, trusted])
-      for (const door of DOORS)
-        assert.deepEqual(
-          refusalIn(await leaves(order, () => door(by, order, START))),
-          WAITING,
-        );
-    // A program has no phone, so it can't say a start was made with no signal.
-    const claimed = await leaves(order, () =>
-      ask(trusted.key, "POST", "/api/sync/push", {
-        changes: [
-          {
-            change_id: randomUUID(),
-            table: "work_order",
-            site_id: site,
-            record_id: order,
-            op: "command",
-            fields: START,
-            base: {},
-            made_at: new Date().toISOString(),
-            made_offline: true,
-          },
-        ],
-      }),
-    );
-    assert.equal(claimed.status, 403, claimed.what);
-
-    const guest = await guestOn(order);
-    const { status, body } = await leaves(order, () =>
-      guest.call("POST", `/api/work-orders/${order}/start`, {
-        from: "scheduled",
-      }),
-    );
-    assert.deepEqual(refusalIn({ status, body }), WAITING, "a guest on it");
-
-    // Put On hold before any start, it hasn't started, so it can't resume.
-    await edit(order, { lead_id: id("Technician"), assignee_ids: [] });
-    const { kind, ...fields } = await held(order);
-    assert.deepEqual(
-      await leaves(order, () =>
-        said(
-          ask(
-            "Technician",
-            "POST",
-            `/api/work-orders/${order}/${kind}`,
-            fields,
-          ),
-        ),
-      ),
-      WAITING,
-      "a resume",
-    );
-    assert.deepEqual(
-      await leaves(order, () =>
-        online("Technician", order, { fields: { kind, ...fields } }),
-      ),
-      REFUSED,
-      "a phone's resume",
-    );
+  }
+  for (const by of [planner, trusted])
     for (const door of DOORS)
       assert.deepEqual(
-        refusalIn(
-          await leaves(order, () => door(trusted, order, { kind, ...fields })),
-        ),
+        refusalIn(await leaves(order, () => door(by, order, START))),
         WAITING,
       );
-    assert.equal(await statusOf(order), "on_hold");
-  }
+  // A program has no phone, so it can't say a start was made with no signal.
+  const claimed = await leaves(order, () =>
+    ask(trusted.key, "POST", "/api/sync/push", {
+      changes: [
+        {
+          change_id: randomUUID(),
+          table: "work_order",
+          site_id: site,
+          record_id: order,
+          op: "command",
+          fields: START,
+          base: {},
+          made_at: new Date().toISOString(),
+          made_offline: true,
+        },
+      ],
+    }),
+  );
+  assert.equal(claimed.status, 403, claimed.what);
+
+  const guest = await guestOn(order);
+  const { status, body } = await leaves(order, () =>
+    guest.call("POST", `/api/work-orders/${order}/start`, {
+      from: "scheduled",
+    }),
+  );
+  assert.deepEqual(refusalIn({ status, body }), WAITING, "a guest on it");
+
+  // Put On hold before any start, it hasn't started, so it can't resume.
+  await edit(order, { lead_id: id("Technician"), assignee_ids: [] });
+  const { kind, ...fields } = await held(order);
+  assert.deepEqual(
+    await leaves(order, () =>
+      said(
+        ask("Technician", "POST", `/api/work-orders/${order}/${kind}`, fields),
+      ),
+    ),
+    WAITING,
+    "a resume",
+  );
+  assert.deepEqual(
+    await leaves(order, () =>
+      online("Technician", order, { fields: { kind, ...fields } }),
+    ),
+    REFUSED,
+    "a phone's resume",
+  );
+  for (const door of DOORS)
+    assert.deepEqual(
+      refusalIn(
+        await leaves(order, () => door(trusted, order, { kind, ...fields })),
+      ),
+      WAITING,
+    );
+  assert.equal(await statusOf(order), "on_hold");
+}
+
+it("holds $5,200, $6,000 and $7,000 at every door that puts work In progress, and leaves no trace", async () => {
+  // Nothing waits yet, so a yes given now is still inside its Undo below.
+  const all = await comers();
+  await costly();
+  for (const order of await three()) await heldAtEveryDoor(order, all);
 });
 
 it("holds what a person confirms for a program at each amount", async () => {
@@ -596,28 +603,38 @@ it("lets imported work start, and holds it once an edit crosses the limit", asyn
   assert.deepEqual(await said(begin("Technician", small)), WAITING);
 });
 
-// Before 0177 Hum saved the work and its rule, and asked nobody. Nothing looks
-// at that work after the upgrade, though rule 1 says the rule applies to it.
-it("holds work a Hum from before approvals made after the rule was on", {
-  todo: "nobody is asked at the upgrade (#1481)",
-}, async () => {
+// Before 0177 Hum saved the work and its rule, and asked nobody. The upgrade
+// asks before the server listens (approval-upgrade.ts).
+it("holds work a Hum from before approvals made or raised after the rule was on, until each is approved", async () => {
+  const all = await comers();
+  const raised = await jobBefore(2000);
   await costly();
-  for (const estimated_cost of AMOUNTS) {
-    const { id: order } = await writeAs(id("Planner"), (tx) =>
-      createRecord<RecordFields>(tx, "work_order", {
-        site_id: site,
-        asset_id: press,
-        location_id: line,
-        title: "Made before the upgrade",
-        priority: 3,
-        target_from: new Date(),
-        finish_by: new Date(),
-        work_type: "corrective",
-        urgency: "normal",
-        estimated_cost,
-      }),
+  const orders: string[] = [];
+  for (const estimate of AMOUNTS) orders.push(await jobBefore(estimate));
+  await costBefore(raised, 5200);
+  orders.push(raised);
+  assert.deepEqual(await history(raised), []);
+
+  assert.deepEqual(await upgrade(), { held: 4, started: 0, unknown: [] });
+  for (const order of orders) await heldAtEveryDoor(order, all);
+  for (const [i, order] of orders.entries()) {
+    await good(approve("Manager", order));
+    for (const other of orders.slice(i + 1))
+      assert.deepEqual(await history(other), [`${COSTLY} waiting`]);
+    const { status, ...hold } = await resumable(order);
+    assert.equal(status, "on_hold");
+    await good(
+      ask("Technician", "POST", `/api/work-orders/${order}/resume`, hold),
     );
-    await schedule(order);
-    assert.deepEqual(await said(begin("Technician", order)), WAITING);
+    await good(begin("Technician", order));
+    assert.equal(await statusOf(order), "in_progress");
   }
 });
+
+/** Its status, and the hold a resume names. */
+async function resumable(order: string) {
+  const { work_order, holds } = detailOf(
+    await ok(call("Technician", "GET", `/api/work-orders/${order}`)),
+  );
+  return { status: work_order.status, hold_id: holds.at(-1)?.id };
+}

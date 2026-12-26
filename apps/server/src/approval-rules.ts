@@ -159,7 +159,7 @@ async function viewOf(db: Db, site: string, held: HeldRoles): Promise<Answer> {
 }
 
 /** The site's rules as they are now; none while the site has them off. */
-async function rulesNow(db: Db, site: string): Promise<ApprovalRule[]> {
+export async function rulesNow(db: Db, site: string): Promise<ApprovalRule[]> {
   const view = await viewOf(db, site, { company: null, site: [] });
   return "error" in view || !view.on ? [] : view.rules;
 }
@@ -284,23 +284,41 @@ export interface RuledWork {
   asset_id: string | null;
 }
 
+/** Each of these work orders at the site with the places it is in now. */
+export async function asReadAll<W extends RuledWork>(
+  db: Db,
+  site: string,
+  works: readonly W[],
+): Promise<(W & ApprovalWork)[]> {
+  const { rows } = await db.query<{ at: number; within: string[] }>(
+    `WITH RECURSIVE works AS (
+       SELECT * FROM unnest($2::uuid[], $3::uuid[]) WITH ORDINALITY AS w (asset_id, location_id, at)
+     ), assets AS (
+       SELECT w.at, a.id, a.parent_id FROM works w JOIN asset a ON a.id = w.asset_id AND a.site_id = $1
+       UNION SELECT c.at, a.id, a.parent_id FROM asset a JOIN assets c ON a.id = c.parent_id
+     ), locations AS (
+       SELECT w.at, l.id, l.parent_id FROM works w JOIN location l ON l.id = w.location_id AND l.site_id = $1
+       UNION SELECT c.at, l.id, l.parent_id FROM location l JOIN locations c ON l.id = c.parent_id
+     )
+     SELECT at::int, array_agg(id) AS within
+     FROM (SELECT at, id FROM assets UNION ALL SELECT at, id FROM locations) placed
+     GROUP BY at`,
+    [site, works.map((w) => w.asset_id), works.map((w) => w.location_id)],
+  );
+  const within = new Map(rows.map((row) => [row.at, new Set(row.within)]));
+  return works.map((work, i) => ({
+    ...work,
+    within: within.get(i + 1) ?? new Set<string>(),
+  }));
+}
+
 async function asRead(
   db: Db,
   site: string,
   work: RuledWork,
 ): Promise<ApprovalWork> {
-  const { rows } = await db.query<{ id: string }>(
-    `WITH RECURSIVE assets AS (
-       SELECT id, parent_id FROM asset WHERE id = $2 AND site_id = $1
-       UNION SELECT a.id, a.parent_id FROM asset a JOIN assets c ON a.id = c.parent_id
-     ), locations AS (
-       SELECT id, parent_id FROM location WHERE id = $3 AND site_id = $1
-       UNION SELECT l.id, l.parent_id FROM location l JOIN locations c ON l.id = c.parent_id
-     )
-     SELECT id FROM assets UNION ALL SELECT id FROM locations`,
-    [site, work.asset_id, work.location_id],
-  );
-  return { ...work, within: new Set(rows.map((r) => r.id)) };
+  const [read] = await asReadAll(db, site, [work]);
+  return read ?? { ...work, within: new Set() };
 }
 
 /**
