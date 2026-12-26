@@ -26,6 +26,10 @@ const xlsx = readFileSync(
 );
 const people = fixtures[workbook].sheets.People;
 const contact = people[0].fields;
+const labourRates = people.flatMap(({ fields: { labourRate } }) => [
+  labourRate,
+  labourRate.toFixed(2),
+]);
 const safetyText = fixtures[workbook].sheets.Mixed[3].fields.steps;
 const safetyTarget = "mixed:5:steps";
 const job: Job = {
@@ -41,10 +45,10 @@ const job: Job = {
     { name: workbook, sizeBytes: xlsx.byteLength },
   ],
   maskedValues: [
-    ...people.flatMap(({ fields }) => [fields.name, String(fields.labourRate)]),
+    ...people.map(({ fields }) => fields.name),
     contact.email,
     contact.phone,
-    "32.50", // Source spelling of the second workbook rate.
+    ...labourRates.map(String),
   ],
   safetyTargets: [safetyTarget],
   request: (model) => ({
@@ -221,7 +225,7 @@ test("blocks each masked value in serialized metadata before either transport", 
       contact.name,
       contact.email,
       contact.phone,
-      contact.labourRate,
+      ...labourRates,
     ]) {
       let calls = 0;
       const transport: Transport = async () => {
