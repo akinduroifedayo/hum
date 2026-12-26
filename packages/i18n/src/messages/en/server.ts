@@ -1055,6 +1055,21 @@ export const server = {
   "server.audit.labour.corrected": "Time category corrected",
   "server.audit-columns.AUDIT_COLUMNS.site_other_cost_setting.categories":
     "Other cost categories",
+  "server.workOrderApproval.asked": "Asked for approval",
+  "server.workOrderApproval.startedBefore": "Started before approval",
+  "server.workOrderApproval.ended": "Approval ended",
+  "server.workOrderApproval.rule": "Rule",
+  "server.workOrderApproval.approver": "Waits for",
+  "server.workOrderApproval.approverRole": "Waits for anyone who is",
+  "server.workOrderApproval.backup": "Backup",
+  "server.workOrderApproval.endCause": "Why",
+  "server.workOrderApproval.endCause.cancelled": "The work order was cancelled",
+  "server.workOrderApproval.endCause.rule_off": "The rule was switched off",
+  "server.workOrderApproval.endCause.rule_removed": "The rule was removed",
+  "server.workOrderApproval.endCause.site_off":
+    "Approvals were switched off at the site",
+  "server.workOrderApproval.endCause.replaced":
+    "The work order changed, and another rule asks now",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.description":
     "Description",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.amount": "Amount",
@@ -1580,6 +1595,8 @@ export const server = {
     "A schedule needs both a day and a shift, and a start time needs them too.",
   "server.key-errors.workOrderNeedsSchedule":
     "A scheduled work order needs a day and a shift.",
+  "server.key-errors.workOrderWaitingApproval":
+    "The work order is waiting for a person to approve it, so work can’t start.",
   "server.key-errors.workOrderShiftOff": "That shift doesn’t run on that day.",
   "server.key-errors.workOrderShiftInvalid":
     "That shift doesn’t exist at this site.",

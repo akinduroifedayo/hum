@@ -33,6 +33,11 @@ export function askedStatuses(
 
 type Answer = Record<string, unknown>;
 
+/** Keys read a work order's approval once its decisions are theirs to read too (#1488). */
+const withoutApproval = (order: unknown): void => {
+  if (isObject(order)) delete order.approval;
+};
+
 const rename = (record: unknown, ...fields: string[]): void => {
   if (!isObject(record)) return;
   for (const field of fields)
@@ -95,9 +100,13 @@ const proposal = (view: unknown): void => {
 const proposals = (body: Answer) => each(body.proposals, proposal);
 
 const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
-  "/api/sites/:siteId/work-orders": (body) => statuses(body.work_orders),
+  "/api/sites/:siteId/work-orders": (body) => {
+    statuses(body.work_orders);
+    each(body.work_orders, withoutApproval);
+  },
   "/api/assets/:id/work-orders": (body) => statuses(body.work_orders),
   "/api/work-orders/:id": (body) => {
+    withoutApproval(body.work_order);
     rename(body.work_order, "status");
     each(body.events, (event) => rename(event, "from_status", "to_status"));
     each(body.holds, (hold) => rename(hold, "from_status"));

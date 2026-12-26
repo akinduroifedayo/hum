@@ -193,6 +193,7 @@ describe("schema contract", () => {
         "time_sheet_export",
         "vendor",
         "work_order",
+        "work_order_approval",
         "work_order_bin_count_assignment",
         "work_order_checkpoint",
         "work_order_closeout",

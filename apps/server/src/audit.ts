@@ -241,6 +241,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "work_order_time_cost",
   "site_other_cost_setting",
   "approval_rule",
+  "work_order_approval",
   "work_order_other_cost",
   "work_order_part_reservation",
   "work_order_part_pick",
@@ -315,7 +316,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
   WHEN 'work_order_time_cost' THEN 'Work orders'
-  WHEN 'approval_rule' THEN 'Settings'
+  WHEN 'approval_rule' THEN 'Settings' WHEN 'work_order_approval' THEN 'Work orders'
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
@@ -373,7 +374,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                        'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'Work'
+                        'work_order_approval', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'Work'
   -- An asset's or location's proposal is a field edit there (issue 575).
   WHEN e.table_name = 'agent_proposal'
        AND e.after_value ->> 'kind' NOT IN ('asset_create', 'asset_change',
@@ -561,7 +562,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'work_order'
+                                 'work_order_approval', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'work_order'
            WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
@@ -607,7 +608,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
                                  'checklist_signoff', 'checkpoint_result', 'closeout_ai_field', 'work_order_time_cost',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick')
+                                 'work_order_approval', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'serial_spare_repair_cycle' THEN e.after_value ->> 'repair_work_order_id'
            WHEN e.table_name = 'serial_spare_action' THEN
@@ -675,7 +676,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
+                                 'work_order_approval', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -3010,6 +3011,11 @@ function actionOf(row: Row, viewer: Viewer): string {
           : t("server.audit.approvalRule.off", { rule });
       return t("server.audit.approvalRule.changed", { rule });
     }
+    case "work_order_approval":
+      if (row.action === "create") return t("server.workOrderApproval.asked");
+      return changed.has("state")
+        ? t("server.workOrderApproval.ended")
+        : t("server.workOrderApproval.startedBefore");
     case "sync_conflict":
       if (after.route === "review_queue") {
         const held = heldForApproval(after);

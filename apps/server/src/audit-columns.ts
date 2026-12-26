@@ -1011,6 +1011,31 @@ export const AUDIT_COLUMNS = perLanguage(
         backup_person_id: person(t("server.approvalRules.backup")),
         forbid_own_request: yesNo(t("server.approvalRules.forbidOwn")),
       },
+      work_order_approval: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "work_order_id",
+          "rule_id",
+          "forbid_own_request",
+          "state",
+          "started_event_id",
+        ),
+        rule_name: literal(t("server.workOrderApproval.rule")),
+        approver_person_id: person(t("server.workOrderApproval.approver")),
+        approver_role: oneOf(
+          t("server.workOrderApproval.approverRole"),
+          Object.fromEntries(approvalRoles.map((r) => [r, roleName(r)])),
+        ),
+        backup_person_id: person(t("server.workOrderApproval.backup")),
+        end_cause: oneOf(t("server.workOrderApproval.endCause"), {
+          cancelled: t("server.workOrderApproval.endCause.cancelled"),
+          rule_off: t("server.workOrderApproval.endCause.rule_off"),
+          rule_removed: t("server.workOrderApproval.endCause.rule_removed"),
+          site_off: t("server.workOrderApproval.endCause.site_off"),
+          replaced: t("server.workOrderApproval.endCause.replaced"),
+        }),
+      },
       site_guest: {
         ...RECORD,
         ...hidden("site_id", "person_id"),

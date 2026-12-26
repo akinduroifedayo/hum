@@ -162,6 +162,7 @@ import {
 } from "./sync/index.ts";
 import type { TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
+import { askForApproval, ruledWorkOf } from "./work-order-approvals.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
 import {
   applyWorkOrderCommand,
@@ -772,6 +773,8 @@ export function createSyncService({
         forDb(write),
       );
       if (before) await emitPlanChanges(tx, change.record_id, before);
+      if (entry.table === "work_order")
+        await askForApproval(tx, change.record_id, ruledWorkOf(row));
       if (reason) await setReason(tx, "");
     }
 
@@ -891,6 +894,7 @@ export function createSyncService({
       lead_id: who.person_id,
     });
     await emitWorkOrderCreated(tx, id, { onTheSpot: true });
+    await askForApproval(tx, id, null);
     const timer = await applyTimeEntry(
       tx,
       who.person_id,
@@ -1120,8 +1124,10 @@ export function createSyncService({
       if ("error" in created) return refuse(change, "invalid", created.error);
       if (entry.table === "asset" && !change.nameplate)
         await copyDefaultPms(tx, created.id);
-      if (entry.table === "work_order")
+      if (entry.table === "work_order") {
         await emitWorkOrderCreated(tx, created.id);
+        await askForApproval(tx, created.id, null);
+      }
       if (entry.table === "equipment_flag")
         await emitEvent(tx, {
           kind: "equipment_flagged",
@@ -1804,13 +1810,16 @@ export function createSyncService({
       undoUntil: Date | null;
     },
   ): Promise<void> {
-    if (!isDeepStrictEqual(settled.kept, record[conflict.field] ?? null))
+    if (!isDeepStrictEqual(settled.kept, record[conflict.field] ?? null)) {
       await updateRecord(
         tx,
         conflict.table_name,
         conflict.record_id,
         forDb({ [conflict.field]: settled.kept }),
       );
+      if (conflict.table_name === "work_order")
+        await askForApproval(tx, conflict.record_id, ruledWorkOf(record));
+    }
     const at = new Date(now());
     await updateRecord(tx, "sync_conflict", conflict.id, {
       status: "resolved",
@@ -1933,11 +1942,13 @@ export function createSyncService({
       now() >= undoWindow(conflict).until
     )
       return refuse(change, "invalid", "undo_unavailable");
-    const locked = await tx.client.query(
-      `SELECT 1 FROM ${ident(conflict.table_name)} WHERE id = $1 FOR NO KEY UPDATE`,
+    const locked = await tx.client.query<{ row: JsonRow }>(
+      `SELECT to_jsonb(t) AS row FROM ${ident(conflict.table_name)} t
+       WHERE t.id = $1 FOR NO KEY UPDATE`,
       [conflict.record_id],
     );
-    if (locked.rowCount === 0) return refuse(change, "unknown_record");
+    const record = locked.rows[0]?.row;
+    if (!record) return refuse(change, "unknown_record");
     const writes = await tx.client.query<{
       change_id: string | null;
       before: Json;
@@ -1965,6 +1976,8 @@ export function createSyncService({
         conflict.record_id,
         forDb({ [conflict.field]: latest.before ?? null }),
       );
+      if (conflict.table_name === "work_order")
+        await askForApproval(tx, conflict.record_id, ruledWorkOf(record));
     }
     await updateRecord(tx, "sync_conflict", conflict.id, {
       status: "open",

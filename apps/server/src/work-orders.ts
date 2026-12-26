@@ -156,6 +156,14 @@ import {
   createWeekLockService,
   type WeekLockService,
 } from "./week-lock.ts";
+import {
+  approvalAtStart,
+  approvalsWaiting,
+  askForApproval,
+  endCancelledApproval,
+  recordStartedBefore,
+  ruledWorkOf,
+} from "./work-order-approvals.ts";
 import { effectiveWorkOrderReadiness } from "./work-order-readiness.ts";
 import {
   applyHoldCommand,
@@ -418,8 +426,12 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
      ORDER BY m.created_at, m.id`,
     [id],
   );
+  const approval = (await approvalsWaiting(db, [id])).get(id);
   return {
-    work_order: toOrder(await readRow(db, id)),
+    work_order: {
+      ...toOrder(await readRow(db, id)),
+      ...(approval && { approval }),
+    },
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
@@ -445,6 +457,8 @@ async function readGuestDetail(
   guestId: string,
 ): Promise<WorkOrderDetail> {
   const full = await readDetail(db, id);
+  // Who an approval waits for is staff's to see, as with an agent's proposal.
+  const { approval: _, ...order } = full.work_order;
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -496,7 +510,7 @@ async function readGuestDetail(
     ...full,
     guest_rejections: rejected.rows,
     ...(assignedBinCount ? { assigned_bin_count: assignedBinCount } : {}),
-    work_order: guestView(full.work_order, guestId),
+    work_order: guestView(order, guestId),
     events: [],
     holds: [],
     time: full.time.filter((t) => t.person_id === guestId),
@@ -708,6 +722,7 @@ export async function cancelWorkOrder(
       });
   }
   await updateRecord(tx, "work_order", id, { status: "cancelled" });
+  await endCancelledApproval(tx, site, id);
   await setReason(tx, "");
   await emitEvent(tx, { kind: "work_cancelled", siteId: site, recordId: id });
 }
@@ -840,12 +855,17 @@ export async function applyWorkOrderCommand(
     )
   )
     return { error: "work_order_not_assigned" };
+  const approval =
+    step.to === "in_progress"
+      ? await approvalAtStart(tx, current.site_id, id)
+      : null;
   const start = checkWorkOrderStart({
     from: current.status,
     to: step.to,
     hasStarted:
       step.to === "in_progress" && (await hasWorkOrderStarted(tx.client, id)),
     readiness: readinessOf(current.readiness),
+    approval,
   });
   if ("error" in start) return { error: start.error };
 
@@ -895,6 +915,8 @@ export async function applyWorkOrderCommand(
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
+  if (approval && start.start === "first")
+    await recordStartedBefore(tx, approval.id, id);
   if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
   // Notifications rule 3: the people on the work hear of these moves.
@@ -1155,6 +1177,7 @@ export async function insertWorkOrder(
     if ("error" in changed) throw new Error(changed.error);
   }
   await emitWorkOrderCreated(tx, made.id);
+  await askForApproval(tx, made.id, null);
   return { id: made.id };
 }
 
@@ -1243,6 +1266,7 @@ export async function applyWorkOrderUpdate(
   const before = plans ? await readWorkPlan(tx.client, id) : null;
   await updateRecord(tx, "work_order", id, next);
   if (before) await emitPlanChanges(tx, id, before);
+  await askForApproval(tx, id, ruledWorkOf({ ...current }));
   return { row: await readRow(tx.client, id) };
 }
 
@@ -1375,8 +1399,15 @@ export function createWorkOrdersService({
         [siteId],
       );
       const orders = await workOrdersAt(pool, siteId);
+      const approvals = await approvalsWaiting(
+        pool,
+        orders.map((order) => order.id),
+      );
       return {
-        work_orders: orders,
+        work_orders: orders.map((order) => {
+          const approval = approvals.get(order.id);
+          return approval ? { ...order, approval } : order;
+        }),
         ...(includeBreakIn
           ? {
               break_in_work_order_ids: await breakInWorkOrderIds(
