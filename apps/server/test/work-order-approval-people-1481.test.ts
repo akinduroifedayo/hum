@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
 import type { Role, WorkOrder } from "@hum/session";
-import { approvalsWaiting } from "../src/work-order-approvals.ts";
+import { approvalsWaiting } from "../src/approvals-waiting.ts";
 import {
   answer,
   approvalOf,
+  byKey,
+  call,
+  cost,
   endAccess,
   guestOn,
   h,
@@ -14,7 +17,9 @@ import {
   make,
   member,
   rule,
+  rules,
   schedule,
+  send,
   setRoles,
   site,
   start,
@@ -165,6 +170,48 @@ it("falls to the backup when a role's only holder raised the work", async () => 
   await setRoles(second);
   await endAccess(backup);
   assert.deepEqual(await decides(order), NOBODY);
+});
+
+it("lists what waits under each rule for whoever sets the rules up", async () => {
+  const { approver, names } = await asked();
+  const [first, second] = [
+    await make({ title: "Rebuild the gearbox" }),
+    await make(),
+  ];
+  await cost(first, 3940);
+  const view = await rules("GET");
+  const under = view.rules.at(-1)?.id;
+  assert.deepEqual(
+    view.waiting
+      ?.filter((work) => work.rule_id === under)
+      .map(({ id, title, estimated_cost, waits_for }) => ({
+        id,
+        title,
+        estimated_cost,
+        waits_for,
+      })),
+    [
+      { id: first, title: "Rebuild the gearbox", estimated_cost: 3940 },
+      { id: second, title: "Replace press seal", estimated_cost: null },
+    ].map((work) => ({
+      ...work,
+      waits_for: { kind: "person", ...named(approver, names[0]) },
+    })),
+  );
+  const path = `/api/sites/${site}/approval-rules`;
+  const planner = await call("Planner", "GET", path);
+  assert.equal(planner.status, 200);
+  assert.equal("waiting" in planner.body, false, "only who sets them up");
+  const key = await send(byKey(), "GET", path);
+  assert.equal(key.status, 200, JSON.stringify(key.body));
+  assert.equal("waiting" in key.body, false, "a key reads no approval");
+
+  await rules("PATCH", `/${under}`, { enabled: false });
+  const off = await rules("GET");
+  assert.deepEqual(
+    off.waiting?.filter((work) => work.rule_id === under),
+    [],
+  );
 });
 
 it("looks up who can decide once for a whole list", async () => {

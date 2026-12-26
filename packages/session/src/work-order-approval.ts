@@ -120,7 +120,7 @@ function namedOf(value: unknown, path: string): { id: string; name: string } {
   };
 }
 
-function waitsForOf(waits: Record<string, unknown>): ApprovalWaitsFor {
+export function waitsForOf(waits: Record<string, unknown>): ApprovalWaitsFor {
   switch (waits.kind) {
     case "person":
       return { kind: "person", ...namedOf(waits, "waits_for") };

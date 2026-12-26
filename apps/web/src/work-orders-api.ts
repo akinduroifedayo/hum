@@ -1,4 +1,5 @@
 import {
+  type ApprovalRulesView,
   type AssetWorkView,
   type ChecklistResultInput,
   type ChecklistStepFields,
@@ -22,6 +23,7 @@ import {
   type PlanChanges,
   type Priority,
   type PrioritySetting,
+  parseApprovalRules,
   parseAssetWorkView,
   parseCloseOutSetting,
   parseHoldReasons,
@@ -132,6 +134,8 @@ export interface WorkOrdersApi {
   estimatedCostSuggestion(
     id: string,
   ): Promise<WorkOrdersResult<EstimatedCostSuggestion>>;
+  /** Read by a form to say whom its save will ask (#1481). */
+  approvalRules(siteId: string): Promise<WorkOrdersResult<ApprovalRulesView>>;
   create(
     siteId: string,
     input: CreateWorkOrder,
@@ -539,6 +543,12 @@ export function createWorkOrdersApi(
         parsed(parseSiteWorkOrdersView),
       ),
     detail: (id) => call(orderPath(id), { method: "GET" }, detail),
+    approvalRules: (siteId) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/approval-rules`,
+        { method: "GET" },
+        parsed(parseApprovalRules),
+      ),
     estimatedCostSuggestion: (id) =>
       call(
         `${orderPath(id)}/estimated-cost-suggestion`,

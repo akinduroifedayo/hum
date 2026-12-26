@@ -24,8 +24,8 @@ import { Icon } from "../shell/Icon.tsx";
 import { triageCopy } from "../triage-copy.ts";
 import { ago, historyOn, openWorkOn, waitingOn } from "../triage-model.ts";
 import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
+import { OrderStatePill } from "../work-orders/OrderApproval.tsx";
 import type { WorkAsset } from "../work-orders/WorkOrderDialogs.tsx";
-import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
 import { RequestStatePill } from "./StatePill.tsx";
@@ -216,7 +216,7 @@ function OrderRow({
         <span className="nq-code">{codeOf(order)}</span> {order.title}
       </button>
       <span className="rq-order-state">
-        <StatusPill status={order.status} />
+        <OrderStatePill order={order} />
         {timeZone ? (
           <span>{siteDayTime(order.created_at, timeZone)}</span>
         ) : null}

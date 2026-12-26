@@ -20,6 +20,7 @@ import {
 } from "../audit/AuditTrailPage.tsx";
 
 import { Icon } from "../shell/Icon.tsx";
+import { rowShowsChecks } from "../work-order-approval-model.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   nextOrderSort,
@@ -65,7 +66,7 @@ export function UnmetChecks({
   compact?: boolean;
   brief?: boolean;
 }) {
-  if (!hasUnmetChecks(order)) return null;
+  if (compact ? !rowShowsChecks(order) : !hasUnmetChecks(order)) return null;
   if (compact) {
     const lockout = permitBlocksStart(order.readiness);
     return (

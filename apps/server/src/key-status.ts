@@ -114,6 +114,9 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
     each(body.events, (event) => rename(event, "from_status", "to_status"));
     each(body.holds, (hold) => rename(hold, "from_status"));
   },
+  "/api/sites/:siteId/approval-rules": (body) => {
+    delete body.waiting;
+  },
   "/api/sites/:siteId/backlog": (body) => statuses(body.orders),
   "/api/sites/:siteId/backlog/change": (body) => {
     statuses(inField(body.before, "orders"));

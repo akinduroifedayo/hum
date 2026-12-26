@@ -14,14 +14,14 @@ import {
   type ApprovalRuleInput,
   type ApprovalRulesError,
   type ApprovalRulesView,
-  approvalRoles,
-  approvalRuleMatches,
-  type Role,
+  type ApprovalWork,
+  approvalRuleAsked,
   readApprovalRuleInput,
   type WorkType,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles, mayDo, rolesAt } from "./access.ts";
+import { decidersOf, waitingAt } from "./approvals-waiting.ts";
 
 type Db = Pool | PoolClient;
 type Answer = ApprovalRulesView | ApprovalRulesError;
@@ -70,34 +70,6 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
      WHERE r.site_id = $1 AND r.deleted_at IS NULL
      ORDER BY r.position`,
     [site, sessionText("session.records.unplacedAssets")],
-  );
-  return rows;
-}
-
-/**
- * Who may decide at the site (rule 2): anyone with access and a role there,
- * or at the company, other than Requester or Viewer. Never a guest, who has
- * no role, or an outside agent (rule 12).
- */
-export async function decidersOf(
-  db: Db,
-  site: string,
-): Promise<ApprovalChoices["people"]> {
-  const { rows } = await db.query<{ id: string; name: string; roles: Role[] }>(
-    `SELECT p.id, p.name, held.roles
-     FROM site s
-     JOIN person p ON p.organisation_id = s.organisation_id
-     LEFT JOIN site_member m
-       ON m.site_id = s.id AND m.person_id = p.id::text AND m.deleted_at IS NULL
-     CROSS JOIN LATERAL (
-       SELECT array_agg(DISTINCT r) AS roles
-       FROM unnest(array_append(m.roles, p.company_role)) r
-       WHERE r = ANY ($2::text[])) held
-     WHERE s.id = $1 AND held.roles IS NOT NULL
-       AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
-       AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
-     ORDER BY p.name, p.id`,
-    [site, approvalRoles],
   );
   return rows;
 }
@@ -171,7 +143,10 @@ async function viewOf(db: Db, site: string, held: HeldRoles): Promise<Answer> {
     ...setting,
     rules: (await rowsOf(db, site)).map((row) => ruleOf(row, people)),
     ...(mayDo(held, "setUpApprovalRules")
-      ? { choices: { people, places: await placesOf(db, site) } }
+      ? {
+          choices: { people, places: await placesOf(db, site) },
+          waiting: await waitingAt(db, site),
+        }
       : {}),
   };
 }
@@ -242,12 +217,11 @@ export interface RuledWork {
   asset_id: string | null;
 }
 
-async function rulesMatching(
+async function asRead(
   db: Db,
   site: string,
-  rules: readonly ApprovalRule[],
   work: RuledWork,
-): Promise<ApprovalRule[]> {
+): Promise<ApprovalWork> {
   const { rows } = await db.query<{ id: string }>(
     `WITH RECURSIVE assets AS (
        SELECT id, parent_id FROM asset WHERE id = $2 AND site_id = $1
@@ -259,10 +233,7 @@ async function rulesMatching(
      SELECT id FROM assets UNION ALL SELECT id FROM locations`,
     [site, work.asset_id, work.location_id],
   );
-  const within = new Set(rows.map((r) => r.id));
-  return rules.filter(
-    (rule) => rule.enabled && approvalRuleMatches(rule, { ...work, within }),
-  );
+  return { ...work, within: new Set(rows.map((r) => r.id)) };
 }
 
 /**
@@ -279,12 +250,11 @@ export async function firstApprovalRule(
 ): Promise<ApprovalRule | null> {
   const view = await viewOf(db, site, { company: null, site: [] });
   if ("error" in view || !view.on) return null;
-  const now = await rulesMatching(db, site, view.rules, work);
-  if (before) {
-    const then = await rulesMatching(db, site, view.rules, before);
-    if (now.every((rule) => then.includes(rule))) return null;
-  }
-  return now[0] ?? null;
+  return approvalRuleAsked(
+    view.rules,
+    await asRead(db, site, work),
+    before && (await asRead(db, site, before)),
+  );
 }
 
 /**

@@ -174,6 +174,12 @@ import {
   typedInWindow,
   unsavedDraft,
 } from "../unsaved-draft.ts";
+import {
+  approvalHeldReason,
+  approvalHolds,
+  approvalRefusedText,
+  emergencyLine,
+} from "../work-order-approval-model.ts";
 import { holdCopy } from "../work-order-hold-copy.ts";
 import {
   HOLD_GUARD_MS,
@@ -221,6 +227,7 @@ import {
   type WorkOrderView,
   workOrdersEmptyOf,
 } from "../work-orders-model.ts";
+import type { ApprovalAsker } from "./ApprovalAsk.tsx";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
 import { AssignBinCount } from "./AssignBinCount.tsx";
 import { ChecklistSection } from "./ChecklistSection.tsx";
@@ -235,6 +242,7 @@ import {
   TimeEntryDialog,
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
+import { OrderStatePill } from "./OrderApproval.tsx";
 import { PartsRequired, useLiveReservations } from "./PartsRequired.tsx";
 import { ReportPhotos } from "./ReportPhotos.tsx";
 import { RouteWalk } from "./RouteWalk.tsx";
@@ -295,7 +303,6 @@ import { RecordSkeleton, TitleSkeleton } from "./RecordSkeleton.tsx";
 import { SimilarFixes } from "./SimilarFixes.tsx";
 import { useArrowFollow } from "./useArrowFollow.ts";
 import { VoiceNote } from "./VoiceNote.tsx";
-import { StatusPill } from "./WorkOrderStatusPill.tsx";
 /** What the person chose here, kept for a Back or Forward's fresh mount (#768). */
 export interface WorkOrderChoices {
   board: Board;
@@ -386,6 +393,8 @@ export interface WorkOrdersPageProps {
 interface OrderProblem {
   orderId: string;
   text: string;
+  /** The page's reload says whose approval it waits for. */
+  waitsForApproval?: boolean;
 }
 
 export function WorkOrdersPage({
@@ -609,6 +618,7 @@ export function WorkOrdersPage({
   const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
+  const resumeReasonId = useId();
 
   useEffect(() => {
     if (opening === null) return;
@@ -1008,7 +1018,7 @@ export function WorkOrdersPage({
   const sayRefused = (
     asked: WorkOrder,
     text: string,
-    show = setMoveProblem,
+    show: (problem: OrderProblem) => void = setMoveProblem,
   ) => {
     if (onScreen.current === asked.id) {
       show({ orderId: asked.id, text });
@@ -1097,6 +1107,12 @@ export function WorkOrdersPage({
         workType: order.work_type,
         mayAuthor: may("buildChecklists"),
       }),
+      (problem) =>
+        setMoveProblem({
+          ...problem,
+          waitsForApproval:
+            result.error.error === "work_order_waiting_approval",
+        }),
     );
     if (refusalReloads(result.error)) refused();
   };
@@ -1122,6 +1138,14 @@ export function WorkOrdersPage({
     }),
     [personId, plan.people, session.person.name, roles],
   );
+
+  const asker: ApprovalAsker = {
+    siteId: site.id,
+    viewerId: personId,
+    readRules: api.approvalRules,
+    assets,
+    places,
+  };
 
   const canHold = order
     ? mayHoldOrder(order, holdViewer, may, plan.crews)
@@ -1318,6 +1342,7 @@ export function WorkOrdersPage({
       mayEditEstimate={detail !== null && mayEdit(detail.work_order, may)}
       currency={site.currency}
       readCostSuggestion={api.estimatedCostSuggestion}
+      asker={asker}
       mayBuildChecklists={may("buildChecklists")}
       timeZone={site.time_zone}
       plan={plan}
@@ -1442,6 +1467,7 @@ export function WorkOrdersPage({
         {boardBar}
         <TriagePage
           key={requestOpening}
+          asker={asker}
           initialRequestId={requestOpening}
           api={triage}
           seesAddress={seesRequesterAddress(session)}
@@ -1841,11 +1867,13 @@ export function WorkOrdersPage({
   };
   const panelOpen = order !== null && confirmingFor === order.id;
   const myTimer = timeStrip?.myTimer ?? null;
+  const approvalHeld = order ? approvalHeldReason(order) : null;
   const lead =
     order && detail
       ? leadStateOf({
           status: order.status,
           readiness: order.readiness,
+          approvalHeld,
           moves: options,
           canHold,
           myTimer,
@@ -1907,7 +1935,7 @@ export function WorkOrdersPage({
   // Start sits on the checks it waits for.
   const startOnChecks =
     lead.kind === "notStarted" && order !== null
-      ? order.readiness.length > 0
+      ? order.readiness.length > 0 || approvalHeld !== null
       : false;
   const startButton = header.lead === "none" ? null : (block?.button ?? null);
   const start: StartHere | null =
@@ -1915,6 +1943,7 @@ export function WorkOrdersPage({
       ? {
           action: (describedBy) => leadAction(startButton, describedBy),
           blockedReason: block?.blockedReason ?? null,
+          waitsForApproval: approvalHeld !== null,
         }
       : null;
   const leadTimer = !startOnChecks ? leadTimerOf(shownBlock, myTimer) : null;
@@ -1949,16 +1978,31 @@ export function WorkOrdersPage({
       <div className="wo-resume-group">
         <button
           type="button"
-          className="hum-btn hum-btn--primary"
+          className={`hum-btn hum-btn--${approvalHeld ? "secondary is-locked" : "primary"}`}
           disabled={!online || moving}
+          aria-disabled={approvalHeld ? true : undefined}
+          aria-describedby={approvalHeld ? resumeReasonId : undefined}
           aria-busy={moving ? true : undefined}
-          onClick={() => void handleResume()}
+          onClick={approvalHeld ? undefined : () => void handleResume()}
         >
-          {holdCopy.resumeWork}
+          {approvalHeld ? (
+            <>
+              <Icon id="lock" size={14} />
+              {holdCopy.resumeWork}
+            </>
+          ) : (
+            holdCopy.resumeWork
+          )}
         </button>
-        <span className="wo-resume-consequence">
-          {holdPanel.resumeConsequence}
-        </span>
+        {approvalHeld ? (
+          <span id={resumeReasonId} className="wo-resume-consequence is-held">
+            {approvalHeld}
+          </span>
+        ) : (
+          <span className="wo-resume-consequence">
+            {holdPanel.resumeConsequence}
+          </span>
+        )}
       </div>
     ) : null;
   const statusAction =
@@ -2156,7 +2200,11 @@ export function WorkOrdersPage({
           {moveProblem?.orderId === selected ? (
             <div className="wo-note is-redline" role="alert">
               <Icon id="alert" size={16} />
-              <p>{moveProblem.text}</p>
+              <p>
+                {moveProblem.waitsForApproval && order
+                  ? approvalRefusedText(order)
+                  : moveProblem.text}
+              </p>
             </div>
           ) : null}
           {detail && order && !(loading || failed) ? (
@@ -2207,6 +2255,7 @@ export function WorkOrdersPage({
                   title={titleInHeader ? null : title}
                   startable={lead.kind === "notStarted"}
                   start={start}
+                  emergencyNote={emergencyLine(order)}
                   filled={barPrimary !== null && barPrimary !== "startBlocked"}
                   lastOrder={lastOrderOn(orders, order)}
                   lead={leadSlot}
@@ -2524,11 +2573,13 @@ export function WorkOrdersPage({
                 {pinnedReason ? (
                   <button
                     type="button"
-                    className="wo-permit-link"
+                    className={`wo-permit-link${approvalHeld ? " is-reason" : ""}`}
                     onClick={reviewChecks}
                   >
                     <Icon id="lock" size={16} />
-                    <span>{readinessCheckLabels.permit_or_lockout}</span>
+                    <span>
+                      {approvalHeld ?? readinessCheckLabels.permit_or_lockout}
+                    </span>
                     <Icon id="arrow-down" size={14} />
                     <span className="sr-only">
                       {t("web.record-page.reviewChecks")}
@@ -3105,7 +3156,7 @@ function WorkOrderList({
                       <ReviewBadge table="work_order" id={w.id} />
                     </>
                   ),
-                  status: <StatusPill status={w.status} />,
+                  status: <OrderStatePill order={w} />,
                   priority: (
                     <span className="wo-row-priority" data-level={w.priority}>
                       <span className="sr-only">
@@ -3167,7 +3218,7 @@ function WorkOrderList({
                         onClick={() => onOpen(w.id)}
                       >
                         <span className="wo-narrow-title">{w.title}</span>
-                        <StatusPill status={w.status} className="pill-end" />
+                        <OrderStatePill order={w} className="pill-end" />
                         <UnmetChecks order={w} compact />
                         <span className="wo-narrow-line">
                           <span className="wo-code">{rowCodes(w)}</span>
@@ -3294,6 +3345,7 @@ function WorkOrderSheet({
   title,
   startable,
   start,
+  emergencyNote,
   filled,
   lastOrder,
   lead,
@@ -3350,6 +3402,7 @@ function WorkOrderSheet({
   title: ReactNode;
   startable: boolean;
   start: StartHere | null;
+  emergencyNote: string | null;
   /** The page's one filled button is taken. */
   filled: boolean;
   lastOrder: WorkOrder | null;
@@ -3446,7 +3499,7 @@ function WorkOrderSheet({
       >
         {words.followUpOf(codeOf(source), source.title)}
       </button>
-      <StatusPill status={source.status} />
+      <OrderStatePill order={source} />
     </div>
   ) : null;
   const partsAccess =
@@ -3599,7 +3652,7 @@ function WorkOrderSheet({
                     >
                       {codeOf(followUp)} · {followUp.title}
                     </button>
-                    <StatusPill status={followUp.status} />
+                    <OrderStatePill order={followUp} />
                   </li>
                 ))}
               </ul>
@@ -3711,6 +3764,13 @@ function WorkOrderSheet({
     said.length > 0 ||
     sourceLink ||
     detail.request_photo_ids?.length;
+  const held = Number(approvalHolds(order));
+  const sections = recordSectionsOf({
+    status: order.status,
+    closing,
+    checks: order.readiness.length + held,
+    unmet: unmetChecks(order.readiness).length + held,
+  });
   const panels: Record<RecordSection, ReactNode> = {
     problem: hasProblem ? (
       <section className="wo-plan nq-problem" aria-labelledby={problemId}>
@@ -3741,6 +3801,7 @@ function WorkOrderSheet({
         order={order}
         startable={startable}
         start={start}
+        note={sections.includes("nextStep") ? null : emergencyNote}
         filled={filled}
         bookings={detail.service_bookings}
         onOpenPurchaseOrder={onOpenPurchaseOrder}
@@ -3762,7 +3823,15 @@ function WorkOrderSheet({
         }
       />
     ),
-    nextStep: lead,
+    nextStep:
+      lead || emergencyNote ? (
+        <>
+          {lead}
+          {emergencyNote ? (
+            <p className="wo-approval-note">{emergencyNote}</p>
+          ) : null}
+        </>
+      ) : null,
     machine: assetPlate ? (
       <MachinePanel last={lastOrder} timeZone={timeZone} onOpen={onOpenOrder}>
         {assetPlate}
@@ -3780,12 +3849,6 @@ function WorkOrderSheet({
     documents,
     media,
   };
-  const sections = recordSectionsOf({
-    status: order.status,
-    closing,
-    checks: order.readiness.length,
-    unmet: unmetChecks(order.readiness).length,
-  });
   return (
     <article
       className={`wo-record wo-job${two ? " is-two" : ""}${justStarted ? " is-starting" : ""}`}

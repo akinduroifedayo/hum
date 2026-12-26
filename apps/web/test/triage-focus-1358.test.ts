@@ -4,6 +4,7 @@ import { setImmediate as settled } from "node:timers/promises";
 import type { SiteRequest, TriageDecision } from "@hum/session";
 import type { ReactElement } from "react";
 import type { TriageApi } from "../src/triage-api.ts";
+import { asksNobody } from "./approval-asker.ts";
 import {
   type Drawn,
   elements,
@@ -129,6 +130,7 @@ describe("focus after a decision on a request (#1358)", () => {
       TriagePage as Drawn["type"],
       {
         board: "requests",
+        asker: asksNobody,
         api,
         siteId: "s1",
         siteName: "Dallas Plant 02",
