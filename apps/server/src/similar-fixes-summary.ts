@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
+import { t } from "@hum/i18n/server";
 import {
+  plainQuoteText,
   readsAsSafety,
   type SimilarFix,
   type SimilarFixSummary,
 } from "@hum/session";
 import type { Pool } from "pg";
 import type { AiGateway } from "./ai.ts";
-import { countsWereSent, namesMoney, withoutMoney } from "./money-text.ts";
-import { supportedAnswer } from "./report-summary.ts";
+import { plainLine, withoutMoney } from "./money-text.ts";
 import type { WorkOrdersService } from "./work-orders.ts";
 
 const FEATURE = "similar_fixes";
@@ -17,29 +18,81 @@ const WAIT_MS = 10_000;
 const MAX_WRITING = 3;
 const MAX_KEPT = 500;
 const MAX_CHARS = 240;
+/** A longer note is no short finding, and could not be shown whole. */
+const MAX_FACT = 80;
 
 const NONE: SimilarFixSummary = { ready: false, summary: null };
 const UNWRITTEN: SimilarFixSummary = { ready: true, summary: null };
 
+/** What the AI chose: one earlier repair, and which of its facts to show. */
+interface Choice {
+  fix: number;
+  cause: boolean;
+  remedy: boolean;
+  part: number | null;
+}
 interface Written {
-  text: string;
+  choice: Choice;
   written_at: string;
 }
 
-/** Typed text for the AI, without the money `withoutMoney` finds (AI rule 14) or a safety step (rule 5). */
-function sendable(text: string | null): string | null {
-  const kept = text && withoutMoney(text);
-  return kept && !readsAsSafety(kept) ? kept : null;
+/** What Hum may both send and show of one earlier work order. */
+interface Facts {
+  problem: string | null;
+  cause: string | null;
+  remedy: string | null;
+  parts: string[];
 }
 
-function timeText(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
-  // i18n-ignore: units for the AI to read, whatever the language
-  return [hours && `${hours} h`, rest && `${rest} min`]
-    .filter(Boolean)
-    .join(" ");
+const isSafety = (text: string) => readsAsSafety(plainQuoteText(text));
+
+/**
+ * Typed text as a fact on one line: none of it when any reads as a safety step
+ * (AI rule 5), and without what may be money (rule 14).
+ */
+function factOf(text: string | null): string | null {
+  // Line breaks first: `plainQuoteText` also joins a word split by one.
+  if (!text || isSafety(text)) return null;
+  const line = plainLine(text);
+  const kept = isSafety(line) ? null : withoutMoney(line);
+  const fact = kept?.replace(/[\s.,;:]+$/, "");
+  return fact && [...fact].length <= MAX_FACT && !isSafety(fact) ? fact : null;
 }
+
+const factsOf = (fixes: readonly SimilarFix[]): Facts[] =>
+  fixes.map((fix) => ({
+    problem: factOf(fix.problem),
+    cause: factOf(fix.cause),
+    remedy: factOf(fix.remedy),
+    parts: fix.parts.flatMap(({ name }) => factOf(name) ?? []),
+  }));
+
+const hasFinding = ({ cause, remedy, parts }: Facts) =>
+  !!cause || !!remedy || parts.length > 0;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The AI's answer, or null unless it is exactly a choice among the facts sent. */
+function choiceFrom(body: unknown, facts: readonly Facts[]): Choice | null {
+  if (!isObject(body) || Object.keys(body).length !== 4) return null;
+  const { fix, cause, remedy, part } = body;
+  const chosen = Number.isInteger(fix) ? facts[fix as number] : undefined;
+  if (
+    !chosen ||
+    typeof cause !== "boolean" ||
+    typeof remedy !== "boolean" ||
+    (cause && !chosen.cause) ||
+    (remedy && !chosen.remedy) ||
+    (part !== null &&
+      !(Number.isInteger(part) && chosen.parts[part as number])) ||
+    (!cause && !remedy && part === null)
+  )
+    return null;
+  return { fix, cause, remedy, part } as Choice;
+}
+
+const sameWords = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The middle time of two or more, to the nearest five minutes. */
 function usualTime(fixes: readonly SimilarFix[]): string | null {
@@ -53,46 +106,59 @@ function usualTime(fixes: readonly SimilarFix[]): string | null {
     Math.floor(times.length / 2) + 1,
   );
   const mean = middle.reduce((sum, ms) => sum + ms, 0) / middle.length;
-  const five = 5 * 60_000;
-  return timeText(Math.max(1, Math.round(mean / five)) * five);
+  const minutes = Math.max(1, Math.round(mean / (5 * 60_000))) * 5;
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  if (hours === 0) return t("server.similarFixes.minutes", { minutes: rest });
+  return rest === 0
+    ? t("server.similarFixes.hours", { hours })
+    : t("server.similarFixes.hoursMinutes", { hours, minutes: rest });
 }
 
-/** What the AI gets of the list, or null when it says nothing of what fixed it. */
-function payloadOf(fixes: readonly SimilarFix[], language: string) {
-  const sent = fixes.map((fix) => ({
-    problem: sendable(fix.problem),
-    cause: sendable(fix.cause),
-    remedy: sendable(fix.remedy),
-    parts: fix.parts.flatMap(({ name, quantity }) => {
-      const kept = sendable(name);
-      return kept ? [{ name: kept, quantity }] : [];
-    }),
-    time: timeText(fix.worked_ms) || null,
-    same_asset: fix.other_asset === null,
-  }));
-  if (!sent.some((fix) => fix.cause || fix.remedy || fix.parts.length > 0))
-    return null;
-  const usual_time = usualTime(fixes);
-  return {
-    fixes: sent.map((fix) => JSON.stringify(fix)),
-    language,
-    ...(usual_time && { usual_time }),
-  };
-}
-
-function summaryText(
-  body: unknown,
-  { fixes, usual_time }: { fixes: string[]; usual_time?: string },
+/**
+ * Hum's own sentences for a choice, in the reader's language. The words are the
+ * records', and Hum counts the work orders that say the same and works out the
+ * time, so nothing the AI wrote is shown.
+ */
+function linesFor(
+  { fix, cause, remedy, part }: Choice,
+  fixes: readonly SimilarFix[],
 ): string | null {
-  const text = supportedAnswer(body, [...fixes, usual_time ?? ""])?.trim();
-  return text &&
-    text.length <= MAX_CHARS &&
-    text.split(/\s*\n\s*/).length <= 2 &&
-    !namesMoney(text) &&
-    countsWereSent(text, fixes) &&
-    !readsAsSafety(text)
-    ? text.replace(/\s+/g, " ")
-    : null;
+  const facts = factsOf(fixes);
+  const chosen = facts[fix];
+  if (!chosen) return null;
+  const label = (name: string, says: (facts: Facts) => boolean) =>
+    fixes.length === 1
+      ? name
+      : t("server.similarFixes.count", {
+          label: name,
+          found: facts.filter(says).length,
+          all: fixes.length,
+        });
+  const lines: string[] = [];
+  const add = (text: string) => {
+    if ([...lines, text].join(" ").length <= MAX_CHARS) lines.push(text);
+  };
+  const say = (
+    name: string,
+    fact: string | null | undefined,
+    all: (facts: Facts) => (string | null)[],
+  ) => {
+    if (!fact) return;
+    const says = (facts: Facts) =>
+      all(facts).some((other) => other !== null && sameWords(other, fact));
+    add(t("server.similarFixes.fact", { label: label(name, says), fact }));
+  };
+  if (cause)
+    say(t("server.similarFixes.cause"), chosen.cause, (of) => [of.cause]);
+  if (remedy)
+    say(t("server.similarFixes.remedy"), chosen.remedy, (of) => [of.remedy]);
+  if (part !== null)
+    say(t("server.similarFixes.part"), chosen.parts[part], (of) => of.parts);
+  if (lines.length === 0) return null;
+  const time = usualTime(fixes);
+  if (time) add(t("server.similarFixes.usualTime", { time }));
+  const text = lines.join(" ");
+  return isSafety(text) ? null : text;
 }
 
 /**
@@ -122,42 +188,53 @@ export function createSimilarFixSummaries({
     const list = await similarFixes(person, id);
     if ("error" in list) return list;
     if (list.fixes.length === 0) return null;
-    const { rows } = await pool.query<{ id: string; language: string }>(
-      `SELECT s.id, s.language FROM work_order w JOIN site s ON s.id = w.site_id
-       WHERE w.id = $1::uuid`,
+    const facts = factsOf(list.fixes);
+    if (!facts.some(hasFinding)) return null;
+    const { rows } = await pool.query<{ site: string }>(
+      "SELECT site_id AS site FROM work_order WHERE id = $1::uuid",
       [id],
     );
-    const site = rows[0];
-    const payload = site && payloadOf(list.fixes, site.language);
-    if (!payload || !(await gateway.ready(site.id, FEATURE))) return null;
+    const site = rows[0]?.site;
+    if (!site || !(await gateway.ready(site, FEATURE))) return null;
     const key = createHash("sha256")
       .update(JSON.stringify([id, site, list.fixes]))
       .digest("hex");
-    return { site: site.id, fixes: list.fixes, payload, key };
+    return { site, fixes: list.fixes, facts, key };
   }
   type Look = Exclude<Awaited<ReturnType<typeof look>>, null>;
   type Found = Exclude<Look, { error: unknown }>;
 
   function answerFrom({ fixes, key }: Found): SimilarFixSummary {
     const written = kept.get(key);
-    return written
-      ? { ready: true, summary: { ...written, fixes } }
+    const text = written && linesFor(written.choice, fixes);
+    return text
+      ? {
+          ready: true,
+          summary: { text, written_at: written.written_at, fixes },
+        }
       : UNWRITTEN;
   }
 
-  async function writeFor({ site, payload, key }: Found) {
+  async function writeFor({ site, fixes, facts, key }: Found) {
     const sent = await gateway.send(
       site,
       FEATURE,
-      payload,
+      {
+        fixes: facts.map((of, at) =>
+          JSON.stringify({
+            ...of,
+            same_asset: fixes[at]?.other_asset === null,
+          }),
+        ),
+      },
       AbortSignal.timeout(waitMs),
     );
-    const text =
+    const choice =
       sent.sent && sent.status >= 200 && sent.status < 300
-        ? summaryText(sent.body, payload)
+        ? choiceFrom(sent.body, facts)
         : null;
-    if (!text) return null;
-    const written = { text, written_at: new Date(now()).toISOString() };
+    if (!choice) return null;
+    const written = { choice, written_at: new Date(now()).toISOString() };
     const oldest = kept.size >= MAX_KEPT && kept.keys().next().value;
     if (oldest) kept.delete(oldest);
     kept.set(key, written);

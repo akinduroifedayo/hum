@@ -23,14 +23,17 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-const ANSWER = "The belt had worn out both times, and a new one fixed it.";
+const CHOICE = { fix: 0, cause: true, remedy: true, part: null };
+const LINES = "Cause (2 of 2): Worn belt. Remedy (2 of 2): Belt replaced.";
 const NONE = { ready: false, summary: null };
 const UNWRITTEN = { ready: true, summary: null };
 
 let answer: () => Promise<{ status?: number; body: string }>;
-const says = (text: unknown) => async () => ({
-  body: JSON.stringify({ answer: text }),
+const chooses = (choice: object) => async () => ({
+  body: JSON.stringify(choice),
 });
+/** What a provider that writes its own words might send. */
+const says = (text: unknown) => chooses({ answer: text });
 const requests: { path: string; body: string }[] = [];
 let stub: Server;
 let h: SyncHarness;
@@ -176,7 +179,7 @@ async function pair() {
   return { open, older, newer };
 }
 
-function held(text = ANSWER) {
+function held() {
   let arrive = () => {};
   let release = () => {};
   const arrived = new Promise<void>((done) => {
@@ -188,7 +191,7 @@ function held(text = ANSWER) {
   answer = async () => {
     arrive();
     await gate;
-    return { body: JSON.stringify({ answer: text }) };
+    return { body: JSON.stringify(CHOICE) };
   };
   return { arrived, release };
 }
@@ -301,13 +304,13 @@ beforeEach(async () => {
     [],
   );
   requests.length = 0;
-  answer = says(ANSWER);
+  answer = chooses(CHOICE);
   freshApp();
   await setAi("local");
 });
 
 describe("what leaves Hum", () => {
-  it("sends the list's own words, parts and time through the site's AI, and nothing else", async () => {
+  it("sends the list's own words and part names through the site's AI, and nothing else", async () => {
     const open = await job({
       status: "in_progress",
       day: 20,
@@ -320,7 +323,10 @@ describe("what leaves Hum", () => {
       title: "Drive noisy",
       cause: "Worn bearing",
       remedy: null,
-      parts: [{ name: "Bearing 6208", quantity: 2 }],
+      parts: [
+        { name: "Bearing 6208", quantity: 2 },
+        { name: "Shaft seal", quantity: 1 },
+      ],
       minutes: 200,
     });
     await job({ day: 2, minutes: 41 });
@@ -339,17 +345,14 @@ describe("what leaves Hum", () => {
     assert.deepEqual(
       { ...data, fixes: data.fixes.map((fix: string) => JSON.parse(fix)) },
       {
-        language: "en",
-        usual_time: "40 min",
         fixes: [
-          { ...belt, time: "38 min" },
-          { ...belt, time: "41 min" },
+          belt,
+          belt,
           {
             problem: "Drive noisy",
             cause: "Worn bearing",
             remedy: null,
-            parts: [{ name: "Bearing", quantity: 2 }],
-            time: "3 h 20 min",
+            parts: ["Shaft seal"],
             same_asset: false,
           },
         ],
@@ -384,12 +387,10 @@ describe("what leaves Hum", () => {
                   problem: "Belt slips",
                   cause: "Worn belt",
                   remedy: "replaced belt",
-                  parts: [{ name: "Drive belt", quantity: 2 }],
-                  time: "40 min",
+                  parts: ["Drive belt"],
                   same_asset: false,
                 }),
               ],
-              language: "en",
             },
           }),
         },
@@ -406,6 +407,8 @@ describe("what leaves Hum", () => {
     "Belt 420 plus VAT",
     "Belt total 420",
     "four hundred and twenty for the belt",
+    "The belt was fifteen rand.",
+    "fifteen\nrand for the belt",
     "Bearing 6208",
     "Belt replaced ٤٢٠",
   ])
@@ -425,18 +428,8 @@ describe("what leaves Hum", () => {
       await job({ day: 2, minutes: 41 });
       await write(open);
       assert.equal(requests.length, 1);
-      const { data } = sent()[0];
-      assert.equal(data.usual_time, "40 min");
-      const fixes = data.fixes.map((fix: string) => JSON.parse(fix));
-      assert.deepEqual(
-        fixes.map(({ time }: { time: string }) => time),
-        ["38 min", "41 min"],
-      );
-      const ours = /"(?:time|usual_time)":"[^"]*"|"quantity":\d+/g;
-      const typedOnly = (requests[0]?.body ?? "")
-        .replaceAll("\\", "")
-        .replace(ours, "");
-      assert.doesNotMatch(typedOnly, /\p{N}|hundred/u);
+      const typedOnly = requests[0]?.body ?? "";
+      assert.doesNotMatch(typedOnly, /\p{N}|hundred|fifteen/u);
       assert.match(typedOnly, /Drive belt/);
     });
 
@@ -450,31 +443,29 @@ describe("what leaves Hum", () => {
     ["nl", "een miljoen voor de lijn"],
     ["pl", "milion za linię"],
     ["en, a small amount", "fifteen for the belt"],
+    ["en, another currency", "two rand for the belt"],
   ] as const)
     it(`neither sends nor shows ${JSON.stringify(amount)} (${language})`, async () => {
       const open = await job({ status: "in_progress", day: 20 });
       await job({
         title: `Belt slips, ${amount}`,
-        cause: `Fifteen bolts sheared, ${amount}`,
+        cause: `Two bolts sheared, ${amount}`,
         remedy: `Belt B-52 torqued to 45 Nm, ${amount}`,
         parts: [{ name: `Drive belt, ${amount}`, quantity: 1 }],
       });
-      answer = says(`Worn belt, ${amount}.`);
-      assert.deepEqual(await write(open), UNWRITTEN);
-      const { problem, cause, remedy, parts } = JSON.parse(
-        sent()[0].data.fixes[0],
+      answer = chooses({ ...CHOICE, part: 0 });
+      const { summary } = await write(open);
+      assert.deepEqual(JSON.parse(sent()[0].data.fixes[0]), {
+        problem: "Belt slips",
+        cause: "Two bolts sheared",
+        remedy: "Belt B-52 torqued to 45 Nm",
+        parts: ["Drive belt"],
+        same_asset: true,
+      });
+      assert.equal(
+        summary?.text,
+        "Cause: Two bolts sheared. Remedy: Belt B-52 torqued to 45 Nm. Part: Drive belt.",
       );
-      assert.deepEqual(
-        [problem, cause, remedy, parts],
-        [
-          "Belt slips",
-          "Fifteen bolts sheared",
-          "Belt B-52 torqued to 45 Nm",
-          [{ name: "Drive belt", quantity: 1 }],
-        ],
-      );
-      answer = says("Fifteen bolts sheared; belt B-52 torqued to 45 Nm.");
-      assert.ok((await write(open)).summary);
     });
 
   it("sends an Admin's request no rate, labour cost or total the site holds", async (t) => {
@@ -560,26 +551,33 @@ describe("what leaves Hum", () => {
                 cause: "Worn belt B-52",
                 remedy: "Tensioned to 45 Nm",
                 parts: [],
-                time: "1 h 1 min",
                 same_asset: true,
               }),
             ],
-            language: "en",
           },
         }),
       },
     ]);
   });
 
-  it("refuses an answer with a figure that was only typed", async () => {
-    const open = await job({ status: "in_progress", day: 20 });
-    await job({ remedy: "Belt replaced 420", minutes: 38 });
-    answer = says("Worn belt, replaced 420.");
-    assert.deepEqual(await write(open), UNWRITTEN);
-    assert.equal((await listed(open))[0]?.remedy, "Belt replaced 420");
-    answer = says("Worn belt, replaced in 38 min.");
-    assert.ok((await write(open)).summary);
-  });
+  for (const typed of [
+    "Lock\nout the drive",
+    "Lock\r\nout the drive",
+    "Lock\u0001out the drive",
+    "Lock\u200bout the drive",
+    "Lock\u2011out the drive",
+    "Lock\u00a0 out the drive",
+    "\uff2cock out the drive",
+  ])
+    it(`neither sends nor shows ${JSON.stringify(typed)}`, async () => {
+      const open = await job({ status: "in_progress", day: 20 });
+      await job({ remedy: typed, parts: [{ name: typed, quantity: 1 }] });
+      assert.deepEqual(await write(open), UNWRITTEN);
+      const { cause, remedy, parts } = JSON.parse(sent()[0].data.fixes[0]);
+      assert.deepEqual([cause, remedy, parts], ["Worn belt", null, []]);
+      answer = chooses({ ...CHOICE, remedy: false });
+      assert.equal((await write(open)).summary?.text, "Cause: Worn belt.");
+    });
 
   it("leaves out words that read as a safety step", async () => {
     const open = await job({ status: "in_progress", day: 20 });
@@ -618,7 +616,7 @@ describe("the summary", () => {
     const expected = {
       ready: true,
       summary: {
-        text: ANSWER,
+        text: LINES,
         written_at: "2026-08-20T07:58:00.000Z",
         fixes: await listed(open),
       },
@@ -641,7 +639,6 @@ describe("the summary", () => {
       newer,
     ]);
     assert.deepEqual(await peek(open), UNWRITTEN);
-    answer = says("A worn belt once, then a pulley out of line.");
     const after = await write(open);
     assert.equal(after.summary?.written_at, "2026-08-20T08:58:00.000Z");
     assert.equal(requests.length, 2);
@@ -656,11 +653,22 @@ describe("the summary", () => {
     await new Promise((done) => setTimeout(done, 100));
     release();
     for (const { summary } of await Promise.all(both))
-      assert.equal(summary?.text, ANSWER);
+      assert.equal(summary?.text, LINES);
     assert.equal(requests.length, 1);
   });
 
   for (const [what, reply] of [
+    ["names money of its own", says("The belt was fifteen rand.")],
+    ["claims an approval", says("The supervisor approved the repair.")],
+    ["is the lines Hum would write", says(LINES)],
+    ["picks a work order that isn't there", chooses({ ...CHOICE, fix: 2 })],
+    ["picks one by a negative place", chooses({ ...CHOICE, fix: -1 })],
+    ["picks one by its words", chooses({ ...CHOICE, fix: "0" })],
+    ["picks a part nobody recorded", chooses({ ...CHOICE, part: 0 })],
+    ["picks nothing", chooses({ ...CHOICE, cause: false, remedy: false })],
+    ["writes the cause itself", chooses({ ...CHOICE, cause: "Worn belt" })],
+    ["leaves a field out", chooses({ fix: 0, cause: true, remedy: true })],
+    ["is a list", chooses([CHOICE])],
     ["names an amount", says("A new belt fixed it for 420 USD.")],
     ["names a labour rate", says("A new belt, at the labour rate.")],
     ["names an amount in words", says("A new belt, forty-five in all.")],
@@ -674,21 +682,21 @@ describe("the summary", () => {
     ["holds a number the list doesn't", says("Three belts in 77 min.")],
     ["names a work order", says("See WO-1012 for the belt.")],
     ["holds a link", says("Read https://example.test/belt now.")],
-    ["reads as a safety step", says("Lock out the drive, then fit a belt.")],
+    ["reads as a safety step", says("Lock\nout the drive.")],
     ["is longer than two lines", says("Worn belt.\nNew belt.\nDone.")],
     ["is too long", says(`${"worn belt ".repeat(30)}`)],
     ["is empty", says("  ")],
-    ["isn't text", says({ text: ANSWER })],
+    ["isn't text", says({ text: LINES })],
     [
       "adds a field",
       async () => ({
-        body: JSON.stringify({ answer: ANSWER, sources: [randomUUID()] }),
+        body: JSON.stringify({ ...CHOICE, text: LINES }),
       }),
     ],
     ["isn't JSON", async () => ({ body: "<html>" })],
     [
       "is an error",
-      async () => ({ status: 503, body: JSON.stringify({ answer: ANSWER }) }),
+      async () => ({ status: 503, body: JSON.stringify(CHOICE) }),
     ],
   ] as const)
     it(`is left out when the answer ${what}, and the list stays`, async () => {
@@ -702,19 +710,62 @@ describe("the summary", () => {
       );
     });
 
-  it("shows the counts, parts and measurements it was sent", async () => {
+  it("counts a finding only in the work orders that record it, and works out the time", async () => {
     const open = await job({ status: "in_progress", day: 20 });
-    for (const day of [2, 5, 9])
-      await job({
-        day,
-        cause: "Two bolts loose",
-        remedy: "Torqued to 45 Nm",
-        parts: [{ name: "Drive belt B-52", quantity: 1 }],
-      });
-    const text =
-      "Two bolts loose three times. Belt B-52, a new one for the drive, torqued to 45 Nm.";
-    answer = says(text);
-    assert.equal((await write(open)).summary?.text, text);
+    await job({
+      day: 9,
+      cause: "Worn belt",
+      remedy: "Torqued to 45 Nm",
+      parts: [{ name: "Drive belt B-52", quantity: 1 }],
+      minutes: 45,
+    });
+    await job({
+      day: 5,
+      cause: "worn  belt.",
+      remedy: "Belt replaced",
+      parts: [{ name: "Drive belt B-52", quantity: 2 }],
+      minutes: 40,
+    });
+    await job({
+      day: 2,
+      cause: "Worn belt, 420 plus VAT",
+      remedy: "Belt cleaned",
+      parts: [{ name: "Drive belt B-53", quantity: 1 }],
+      minutes: 38,
+    });
+    answer = chooses({ ...CHOICE, part: 0 });
+    assert.equal(
+      (await write(open)).summary?.text,
+      "Cause (3 of 3): Worn belt. Remedy (1 of 3): Torqued to 45 Nm. Part (2 of 3): Drive belt B-52. Usual time: 40 min.",
+    );
+  });
+
+  it("never counts parts whose numbers it left out as the same", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    await job({ day: 9, parts: [{ name: "Bearing 6208", quantity: 1 }] });
+    await job({ day: 5, parts: [{ name: "Bearing 6310", quantity: 1 }] });
+    answer = chooses({ ...CHOICE, part: 0 });
+    assert.deepEqual(await write(open), UNWRITTEN);
+  });
+
+  it("shows whichever repair the AI picks", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    await job({ day: 9, cause: "Pulley out of line", remedy: "Realigned" });
+    await job({ day: 5 });
+    await job({ day: 2 });
+    answer = chooses({ ...CHOICE, fix: 1 });
+    assert.equal(
+      (await write(open)).summary?.text,
+      "Cause (2 of 3): Worn belt. Remedy (2 of 3): Belt replaced.",
+    );
+  });
+
+  it("asks nothing when no work order holds a fact it may show", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    await job({ cause: "Lock out first", remedy: "420 paid", minutes: 40 });
+    await job({ cause: null, remedy: `Belt${" replaced".repeat(12)}` });
+    assert.deepEqual(await write(open), NONE);
+    assert.equal(requests.length, 0);
   });
 
   it("gives up on an AI that doesn't answer, while the list is served", async () => {

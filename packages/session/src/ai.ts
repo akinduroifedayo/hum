@@ -229,11 +229,7 @@ export const AI_FEATURES: Record<
   },
   similar_fixes: {
     label: t("session.ai.similarFixes.label"),
-    sends: [
-      { field: "fixes", label: t("session.ai.similarFixes.fixes") },
-      { field: "usual_time", label: t("session.ai.similarFixes.usualTime") },
-      { field: "language", label: t("session.ai.similarFixes.language") },
-    ],
+    sends: [{ field: "fixes", label: t("session.ai.similarFixes.fixes") }],
   },
 }));
 

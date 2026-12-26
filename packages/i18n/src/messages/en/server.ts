@@ -1590,4 +1590,13 @@ export const server = {
     one: "Slow down. Try again in {count} second.",
     other: "Slow down. Try again in {count} seconds.",
   },
+  "server.similarFixes.cause": "Cause",
+  "server.similarFixes.remedy": "Remedy",
+  "server.similarFixes.part": "Part",
+  "server.similarFixes.count": "{label} ({found} of {all})",
+  "server.similarFixes.fact": "{label}: {fact}.",
+  "server.similarFixes.usualTime": "Usual time: {time}.",
+  "server.similarFixes.minutes": "{minutes} min",
+  "server.similarFixes.hours": "{hours} h",
+  "server.similarFixes.hoursMinutes": "{hours} h {minutes} min",
 } as const satisfies Catalog;

@@ -116,7 +116,7 @@ const ALSO_ASKED: Readonly<Record<string, readonly string[]>> = {
 };
 
 const ESTIMATE = 1250.5;
-const SUMMARY = "The belt had worn out.";
+const SUMMARY = "Cause: Worn belt.";
 
 /** Replaces the values at one path; answers what they were. */
 function changeAt(
@@ -374,7 +374,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
             ready: async () => true,
             send: async () => {
               summariesAsked += 1;
-              return { sent: true, status: 200, body: { answer: SUMMARY } };
+              return {
+                sent: true,
+                status: 200,
+                body: { fix: 0, cause: true, remedy: false, part: null },
+              };
             },
           },
           similarFixes: svc.workOrders.similarFixes,
@@ -904,7 +908,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     const written = await call(technician.person, "POST", `${url}/summary`, {});
     assert.deepEqual(
       [written.status, written.body.summary.text, summariesAsked],
-      [200, SUMMARY, asked + 1],
+      [200, "Cause: Belt split.", asked + 1],
     );
     for (const who of [key, technician.key, planner.key])
       assert.deepEqual(await readBy(who), written.body);
