@@ -269,20 +269,25 @@ export interface RestoringRow {
 export function restoringView(progress: RestoringProgress | null): {
   title: string;
   percent: number;
+  /** Under the bar. */
   left: string | null;
+  /** For a screen reader: a change of kind or of phase, and not every number. */
+  said: string | null;
   rows: RestoringRow[];
 } {
   const details = progress?.details;
   const kinds = contentsRows(null);
-  let earlierDone = true;
-  const rows = (details?.groups ?? []).map((group): RestoringRow => {
+  const groups = details?.groups ?? [];
+  // They come back table by table, so several kinds can be under way at once.
+  const unfinished = groups.filter((group) => group.completed < group.total);
+  const moving = unfinished.filter((group) => group.completed > 0);
+  const now = moving.length > 0 ? moving : unfinished.slice(0, 1);
+  const rows = groups.map((group): RestoringRow => {
     const name =
       kinds.find((kind) => kind.group === group.name)?.label ?? group.name;
-    const done = earlierDone && group.completed >= group.total;
-    const now = earlierDone && !done;
-    earlierDone = done;
-    if (done) return { name, state: "done", text: count(group.total) };
-    return now
+    if (!unfinished.includes(group))
+      return { name, state: "done", text: count(group.total) };
+    return now.includes(group)
       ? {
           name,
           state: "now",
@@ -293,20 +298,30 @@ export function restoringView(progress: RestoringProgress | null): {
         }
       : { name, state: "next", text: t("web.restore.busy.next") };
   });
+  const phase = progress && restoringPhase(progress);
   const seconds = progress?.remaining_seconds;
   return {
-    title: details
+    // It names no company until the server has read the file again.
+    title: details?.organisation
       ? t("web.restore.busy.title", { organisation: details.organisation })
       : t("web.restore.busy.titleOther"),
     percent: progress ? percent(progress.completed, progress.total) : 0,
     left:
-      seconds === undefined
+      phase ??
+      (seconds === undefined
         ? null
         : t("web.restore.busy.left", {
             count: Math.max(1, Math.round(seconds / 60)),
-          }),
+          })),
+    said: phase ?? rows.find((row) => row.state === "now")?.name ?? null,
     rows,
   };
+}
+
+/** Before the first record and after the last, when no number moves. */
+function restoringPhase({ completed, total }: RestoringProgress) {
+  if (total === 0) return t("web.restore.check.busy");
+  return completed >= total ? t("web.restore.busy.finishing") : null;
 }
 
 export function stoppedText(stopped: StoppedProgress): string {

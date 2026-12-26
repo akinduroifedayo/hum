@@ -132,10 +132,10 @@ describe("restoring", () => {
   const groups = [
     { name: "people", completed: 212, total: 212 },
     { name: "assets", completed: 7204, total: 10946 },
-    { name: "work", completed: 0, total: 0 },
+    { name: "work", completed: 0, total: 48210 },
   ];
 
-  it("shows the kinds in order, and nothing after the one under way as done", () => {
+  it("shows what is in, what is under way and what comes next", () => {
     const view = restoringView({
       state: "restoring",
       completed: 1,
@@ -153,6 +153,78 @@ describe("restoring", () => {
         ["next", "Next"],
       ],
     );
+  });
+
+  /** Counts as `replay()` moves them: by table name, so the kinds take turns. */
+  const upTo = (records: number) => {
+    const order = [
+      ["asset", "assets", 3],
+      ["audit_entry", "audit", 2],
+      ["checklist_result", "work", 2],
+      ["location", "assets", 2],
+      ["part", "parts", 2],
+      ["person", "people", 3],
+      ["pm", "pms", 1],
+      ["work_order", "work", 3],
+    ] as const;
+    const names = ["people", "assets", "work", "pms", "parts", "audit"];
+    const kinds = new Map(
+      names.map((name) => [name, { name, completed: 0, total: 0 }]),
+    );
+    let left = records;
+    for (const [, name, total] of order) {
+      const kind = kinds.get(name);
+      assert.ok(kind);
+      const moved = Math.min(left, total);
+      left -= moved;
+      kind.total += total;
+      kind.completed += moved;
+    }
+    return restoringView({
+      state: "restoring",
+      completed: records,
+      total: 18,
+      details: { organisation: "Alder Foods", groups: [...kinds.values()] },
+    });
+  };
+  const states = (records: number) =>
+    upTo(records).rows.map(({ state }) => state);
+
+  it("never calls a kind next once it is under way or in", () => {
+    // Assets have begun and the audit trail is in, before any people.
+    assert.deepEqual(
+      upTo(6).rows.map(({ state, text }) => [state, text]),
+      [
+        ["next", "Next"],
+        ["now", "3 of 5"],
+        ["now", "1 of 5"],
+        ["next", "Next"],
+        ["next", "Next"],
+        ["done", "2"],
+      ],
+    );
+    assert.deepEqual(states(0), ["now", ...Array(5).fill("next")]);
+    assert.deepEqual(states(18), Array(6).fill("done"));
+  });
+
+  it("says it is finishing once everything is in, and not how long", () => {
+    const view = upTo(18);
+    assert.equal(view.percent, 100);
+    assert.equal(view.left, "Everything is copied. Finishing the restore");
+    assert.equal(upTo(17).left, null);
+  });
+
+  it("says it checks the files before it knows what comes back", () => {
+    const recheck = { state: "restoring", completed: 0, total: 0 } as const;
+    for (const progress of [
+      recheck,
+      { ...recheck, details: { organisation: "", groups: [] } },
+    ]) {
+      const text = words(sheet({ at: "restoring", progress, trouble: null }));
+      assert.ok(text.includes("|Restoring an export|"), text);
+      assert.ok(text.includes("|Checking the files|"), text);
+      assert.ok(!/minute/.test(text));
+    }
   });
 
   it("names no company to another browser", () => {

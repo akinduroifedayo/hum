@@ -141,7 +141,6 @@ export function RestoreSheet({
     }
     case "restoring": {
       const view = restoringView(step.progress);
-      const now = view.rows.find((row) => row.state === "now");
       return (
         <Frame title={view.title} intro={t("web.restore.busy.intro")}>
           <Note
@@ -161,9 +160,8 @@ export function RestoreSheet({
               ))}
             </ul>
           ) : null}
-          {/* A change of kind, and not every number. */}
           <p className="sr-only" role="status">
-            {now?.name}
+            {view.said}
           </p>
         </Frame>
       );

@@ -6325,6 +6325,7 @@ export const web = {
     one: "About {count} minute left",
     other: "About {count} minutes left",
   },
+  "web.restore.busy.finishing": "Everything is copied. Finishing the restore",
   "web.restore.busy.of": "{done} of {total}",
   "web.restore.busy.next": "Next",
   "web.restore.busy.done": "Restored",

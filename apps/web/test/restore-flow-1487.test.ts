@@ -670,6 +670,7 @@ describe("restoring", () => {
     await hum.tick();
     assert.equal(hum.step().at, "stopped");
     hum.flow.retry();
+    await settle();
     assert.deepEqual(hum.step(), { at: "confirm", busy: false, trouble: null });
   });
 
@@ -680,6 +681,7 @@ describe("restoring", () => {
     hum.says({ state: "stopped", reason: "no_room", can_retry: false });
     await hum.tick();
     hum.flow.retry();
+    await settle();
     assert.deepEqual(hum.step(), { at: "choose", problem: null });
   });
 
@@ -691,6 +693,90 @@ describe("restoring", () => {
     hum.flow.retry();
     await settle();
     assert.equal(hum.step().at, "checked");
+  });
+});
+
+describe("a restore whose runner was away", () => {
+  const away: RestoreProgress = {
+    state: "stopped",
+    reason: "interrupted",
+    can_retry: true,
+  };
+  const rechecking: RestoreProgress = {
+    state: "restoring",
+    completed: 0,
+    total: 0,
+    details: { organisation: "", groups: [] },
+  };
+
+  it("follows it when Try again finds it going on, and orders no other", async () => {
+    const hum = await atConfirm();
+    hum.flow.next();
+    await settle();
+    hum.says(away);
+    await hum.tick();
+    hum.says(rechecking);
+    hum.flow.retry();
+    await settle();
+    assert.deepEqual(hum.step(), {
+      at: "restoring",
+      progress: rechecking,
+      trouble: null,
+    });
+    assert.equal(hum.calls.filter((c) => c === "confirm").length, 1);
+  });
+
+  it("does so after the page was opened again, without another check", async () => {
+    const hum = start();
+    hum.holds("abcdefghij");
+    hum.says(away);
+    assert.equal(await hum.flow.resume("new"), true);
+    assert.equal(hum.step().at, "stopped");
+    hum.says(rechecking);
+    hum.flow.retry();
+    await settle();
+    assert.equal(hum.step().at, "restoring");
+    assert.ok(!hum.calls.includes("check"));
+    hum.says({ state: "complete" });
+    await hum.tick();
+    assert.deepEqual(hum.over, [true]);
+  });
+
+  it("signs in when Try again finds it complete", async () => {
+    const hum = await atConfirm();
+    hum.flow.next();
+    await settle();
+    hum.says(away);
+    await hum.tick();
+    hum.says({ state: "complete" });
+    hum.flow.retry();
+    await settle();
+    assert.deepEqual(hum.over, [true]);
+  });
+
+  it("goes back to step 3 when it can't ask", async () => {
+    const hum = await atConfirm();
+    hum.flow.next();
+    await settle();
+    hum.says(away);
+    await hum.tick();
+    hum.next("progress", () => lost);
+    hum.flow.retry();
+    await settle();
+    assert.equal(hum.step().at, "confirm");
+  });
+
+  it("keeps following however long the recheck takes", async () => {
+    const hum = await atConfirm();
+    hum.flow.next();
+    await settle();
+    hum.says(rechecking);
+    for (let i = 0; i < 300; i++) await hum.tick();
+    assert.deepEqual(hum.step(), {
+      at: "restoring",
+      progress: rechecking,
+      trouble: null,
+    });
   });
 });
 

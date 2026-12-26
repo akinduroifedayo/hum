@@ -424,6 +424,23 @@ export function createRestoreFlow({
     void forget();
   }
 
+  /** After a stop. The server may be going on with that restore by now. */
+  async function again(last: StoppedProgress) {
+    const mine = begin();
+    const now = await api.progress();
+    if (mine !== run) return;
+    const progress = now.ok ? now.value : last;
+    if (progress.state === "restoring" || progress.state === "complete")
+      return follow(progress);
+    confirmed = false;
+    const { can_retry } = progress.state === "stopped" ? progress : last;
+    const { found, personId, password } = state;
+    if (!can_retry) discard();
+    else if (found && personId && password)
+      go({ at: "confirm", busy: false, trouble: null });
+    else return check(begin());
+  }
+
   /** A restore that ended before Hum opened: signs in its browser, unseen. */
   async function claim(setup: "new" | "ready"): Promise<Resumed> {
     let answer = await api.finish();
@@ -510,16 +527,10 @@ export function createRestoreFlow({
 
     /** `Try again`, for an upload, a check or a restore that stopped. */
     retry() {
-      const { step, found, personId, password } = state;
+      const { step } = state;
       if (step.at === "uploading" && file) void send(file);
       else if (step.at === "checking") void check(begin());
-      else if (step.at === "stopped") {
-        confirmed = false;
-        if (!step.stopped.can_retry) discard();
-        else if (found && personId && password)
-          go({ at: "confirm", busy: false, trouble: null });
-        else void check(begin());
-      }
+      else if (step.at === "stopped") void again(step.stopped);
     },
 
     /** The browser is back online. */
