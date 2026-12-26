@@ -23,6 +23,13 @@ Use a browser. The focus checks need a real one. Focus never lands on the page b
 6. Go offline with each question open: the header row, what the file is, the identifying column, what each row is, and `Place assets`. Do it at 390 and 1280 px, asked for the first time and asked again. Verify the offline note over the question, and that `Confirm`, Enter on a radio and `C` do nothing, while choosing, Escape and the close button still work. With focus on `Confirm`, it goes to the question's title. Go back online: what was chosen is still chosen, focus stays where it is, and `Confirm` works.
 7. Close the undo dialog of an import with Escape, `Keep it` and the close button, and a blocked one with `Close`. Verify that focus is back on `Undo Import N`.
 
+## Nothing comes in, and a refused file
+
+Use a site where an import has already left locations and assets.
+
+1. Choose a CSV whose `Type`, `Area` and `Make` values each repeat in every combination, with `atlas-location.csv`. Verify that its line says `can’t be imported again` before Hum asks anything, with `Leave it out` as its only action, and that the counts and `Import` are those of the other file. Leave it out, then choose `Undo` in the foot: its line is back. Choose it alone: there is no `Import`, and `Choose files` is the filled button. A file with two lines for each number is asked about as usual.
+2. Check the line on `Whole import`, the reason in the bar and the button for each: every record an error, every record left out, the only one left out, every record already in Hum, and a mix. `Choose other files` replaces `Import` in all of them.
+
 ## Excel and a mixed sheet
 
 1. Make an invented workbook with a Machines sheet. Put Quay register in C1, leave row 2 empty, and put Place and Machine in A3 and B3. Rows 4 and 5 have Mica Yard in A and Shear and Punch respectively in B. Include an empty sheet and a separate sheet with more than 2,000 data rows. Verify each is refused in a note of its own, with its name and its reason, and Machines is still available through confirmation. Repeat with 2,001 rows under names in row 1, and with a title, names and 2,000 rows, as a sheet and as a CSV file. Verify that Hum refuses each by name and never asks which row holds its column names. Drop this workbook alongside an old .xls file. Verify the advice to save as .xlsx or CSV and that Machines remains available.

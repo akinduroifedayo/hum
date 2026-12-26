@@ -894,7 +894,9 @@
 .import-narrow .import-actions > .ai-text-button,
 .import-narrow .import-note > .ai-text-button,
 .import-narrow .import-question .site-form-close,
-.is-narrow .import-ask :is(.site-form-close, .import-source > button) {
+.is-narrow
+  .import-ask
+  :is(.site-form-close, .import-source > button, .import-note > button) {
   min-width: 44px;
   min-height: 44px;
 }
