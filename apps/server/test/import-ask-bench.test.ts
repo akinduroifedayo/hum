@@ -4,6 +4,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import type { ImportMapping } from "@hum/session";
 import {
   type ImportFact,
+  type ImportOpenDecision,
   type ImportReview,
   importAskPacket,
   readImportAskReply,
@@ -193,9 +194,9 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
   const factsFor = (review: ImportReview, question: string) => {
     const asked = readImportQuestion(question);
     assert.ok(asked);
-    const facts = reviewFacts(review, asked);
-    assert.ok(facts?.length);
-    return facts;
+    const found = reviewFacts(review, asked);
+    assert.ok(found && "facts" in found);
+    return found.facts;
   };
 
   it("passes the hard checks for Ask Hum and for the summary, on counts from the answer key", async () => {
@@ -212,7 +213,7 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
     for (const [name, facts] of [
       [
         "import_review.all",
-        factsFor({ uploads: [], preview }, "What will come in?"),
+        factsFor({ uploads: [], open: [], preview }, "What will come in?"),
       ],
       ["import_summary", summary],
     ] as const) {
@@ -244,8 +245,26 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
   it("passes them on the messy workbook, with people and safety steps in it", async () => {
     const choices = { header_row: 1 };
     const upload = await opened(workbook.upload, choices, choices);
+    const onColumns = (
+      sheet: string,
+      kind: "asset" | "location",
+      width: number,
+    ): ImportOpenDecision[] =>
+      Array.from({ length: width }, (_, column) => ({
+        sheet,
+        what: "column",
+        kind,
+        column,
+        count: 1,
+      }));
+    const open: ImportOpenDecision[] = [
+      { sheet: "f1s1", what: "kind", kind: null, column: null, count: 1 },
+      { sheet: "f1s2", what: "kind", kind: null, column: null, count: 1 },
+      ...onColumns("f1s1", "asset", 4),
+      ...onColumns("f1s2", "location", 5),
+    ];
     const facts = factsFor(
-      { uploads: [{ ...upload, settled: [[], []] }], preview: null },
+      { uploads: [upload], open, preview: null },
       "What is left for me to decide?",
     );
     const answers = new Map([
@@ -274,7 +293,10 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
 
   it("is stopped by the bench if a masked value ever got into the packet", async () => {
     const { preview } = await atlas();
-    const facts = factsFor({ uploads: [], preview }, "What will come in?");
+    const facts = factsFor(
+      { uploads: [], open: [], preview },
+      "What will come in?",
+    );
     const job = jobOf("import_review.all", facts, results, []);
     const leaked = await run(
       {

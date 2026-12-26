@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { removeRecord, updateRecord, withActor } from "@hum/db";
-import type { ImportMapping, ImportPreview, ImportReport } from "@hum/session";
+import type {
+  ImportKind,
+  ImportMapping,
+  ImportPreview,
+  ImportReport,
+  ImportSplit,
+} from "@hum/session";
 import type { AiGateway } from "../src/ai.ts";
 import {
   askAboutImport,
@@ -12,6 +18,7 @@ import {
 } from "../src/import-ask.ts";
 import {
   type ImportFact,
+  type ImportOpenDecision,
   type ImportReview,
   readImportQuestion,
 } from "../src/import-ask-facts.ts";
@@ -100,7 +107,7 @@ const label = (fact: ImportFact) =>
   [
     ...(fact.about === "records"
       ? [fact.result, fact.state, fact.reason, fact.kind]
-      : [fact.what, fact.header]),
+      : [fact.what, fact.kind, fact.header]),
     fact.count,
   ]
     .filter((part) => part !== null)
@@ -114,6 +121,63 @@ function answered(result: ImportAskAnswer | ImportSummary): ImportFact[] {
   assert.equal(result.written_by, "ai");
   return result.facts;
 }
+
+const shownBy = (result: ImportAskAnswer): string[] => {
+  assert.ok(
+    "outcome" in result && result.outcome === "unsupported",
+    JSON.stringify(result),
+  );
+  return result.show.map(label);
+};
+
+/** The review page's own model. Loaded by address, so the server's types don't take in the web app's. */
+const page = await import(
+  new URL("../../web/src/import-model.ts", import.meta.url).href
+);
+
+interface PageDraft {
+  split?: ImportSplit;
+  matches: { kind: ImportKind; columns: readonly string[] }[];
+}
+
+/** The page's questions about one file, as it hands them to Ask Hum. */
+const openOn = (sheet: string, draft: PageDraft): ImportOpenDecision[] =>
+  page
+    .sourceQuestions(draft)
+    .map(
+      ({
+        kind,
+        target,
+        values,
+      }: {
+        kind: ImportKind;
+        target: number | "identify";
+        values?: number;
+      }): ImportOpenDecision => {
+        if (target === "identify")
+          return { sheet, what: "identify", kind, column: null, count: 1 };
+        if (draft.split && !page.splitGroups(draft))
+          return { sheet, what: "split", kind: null, column: target, count: 1 };
+        if (values === undefined)
+          return { sheet, what: "column", kind, column: target, count: 1 };
+        const field = draft.matches.find((m) => m.kind === kind)?.columns[
+          target
+        ];
+        return field === "installed_on"
+          ? { sheet, what: "date_order", kind, column: target, count: 1 }
+          : { sheet, what: "values", kind, column: target, count: values };
+      },
+    );
+
+/** Decisions that can't be don't type-check. */
+export const impossible: ImportOpenDecision[] = [
+  // @ts-expect-error: only values can count more than one
+  { sheet: "f1s1", what: "column", kind: "asset", column: 1, count: 2 },
+  // @ts-expect-error: a heading row belongs to no kind
+  { sheet: "f1s1", what: "header_row", kind: "asset", column: null, count: 1 },
+  // @ts-expect-error: values are in a column
+  { sheet: "f1s1", what: "values", kind: "asset", column: null, count: 2 },
+];
 
 describe("reading a question about an import (#1498)", () => {
   it("takes one thing asked, in words it knows", () => {
@@ -246,14 +310,20 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
     cites();
     review = {
       uploads: [
+        await opened(places, { header_row: 1, kinds: ["location"] }),
+        await opened(machines, { header_row: 1, kinds: ["asset"] }),
+      ],
+      open: [
         {
-          ...(await opened(places, { header_row: 1, kinds: ["location"] })),
-          settled: [[0, 1]],
+          sheet: "f1s1",
+          what: "identify",
+          kind: "location",
+          column: null,
+          count: 1,
         },
-        {
-          ...(await opened(machines, { header_row: 1 })),
-          settled: [[0, 1]],
-        },
+        { sheet: "f2s1", what: "column", kind: "asset", column: 2, count: 1 },
+        { sheet: "f2s1", what: "column", kind: "asset", column: 4, count: 1 },
+        { sheet: "f2s1", what: "values", kind: "asset", column: 5, count: 3 },
       ],
       preview: await preview(first),
     };
@@ -297,42 +367,201 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
           );
   });
 
-  it("sends nothing of a row it is asked about but its result", async () => {
-    const facts = answered(await ask("What happened to row 2?"));
-    assert.deepEqual(facts.map(label), ["new location 1", "new asset 1"]);
-    assert.deepEqual(sent().facts[1], {
-      id: "n2",
-      about: "records",
-      result: "new",
-      kind: "asset",
-      count: 1,
-      required: true,
-      needs_person: false,
-    });
+  it("doesn't answer for a kind when some records have none", async () => {
+    const mixed = csv(
+      "mixed.csv",
+      "Kind,Name\nPlace,Coil Bay\nPlace,Resin Annex\nDial,Fan dial\n",
+    );
+    const choices = [
+      { value: "Place", kind: "location" },
+      { value: "Dial", kind: "left_out" },
+    ];
+    const split = source(
+      { kind: "location", columns: [null, "name"], identify: 1 },
+      { split: { column: 0, choices } },
+    );
+    review = {
+      ...review,
+      preview: await preview({ files: [{ ...mixed, sources: [split] }] }),
+    };
+    for (const [question, shown] of [
+      ["Which assets are left out?", ["left_out 1"]],
+      ["Which locations are left out?", ["left_out 1"]],
+      ["How many assets come in?", ["new 2", "left_out 1"]],
+    ] as const)
+      assert.deepEqual(shownBy(await ask(question)), shown, question);
+    assert.deepEqual(t.requests, []);
+    // Every new record has a kind, so Hum knows.
+    assert.deepEqual(
+      answered(await ask("How many assets are new?")).map(label),
+      ["new asset 0"],
+    );
+
+    // The older one-file request names no kind on any record.
+    t.requests.length = 0;
+    review = {
+      ...review,
+      preview: await preview({ ...places, mapping: placed }),
+    };
+    assert.deepEqual(shownBy(await ask("Which locations are new?")), ["new 1"]);
+    assert.deepEqual(t.requests, []);
+  });
+
+  it("counts open decisions as the review page does", async () => {
+    const upload = csv(
+      "pumps.csv",
+      `ID,Name,Location,Installed on,Lockout steps
+P1,Coil pump,Coil Bay,03/04/2026,1. Stop pump. 2. Check guard.
+P2,Quench fan,Resin Annex,17/04/2026,
+P3,Quench collar,Glintkiln Hall,,
+`,
+    );
+    const pumps = await opened(upload, { header_row: 1, kinds: ["asset"] });
+    const [item] = pumps.sources;
+    assert.ok(item);
+    const draft: PageDraft = {
+      ...page.draftOf({ source: item, upload }, 1),
+      matches: [
+        {
+          kind: "asset",
+          columns: ["left_out", "name", "location", "installed_on", ""],
+          identify: undefined,
+          rules: [
+            { column: 2, matches: [{ from: "Coil Bay", to: "Coil Bay" }] },
+          ],
+        },
+      ],
+    };
+    const left = page.questionCount(page.sourceQuestions(draft));
+    assert.equal(left, 5);
+    review = {
+      uploads: [pumps],
+      open: openOn("f1s1", draft),
+      preview: null,
+    };
+    const facts = answered(await ask("What is left for me to decide?"));
+    assert.equal(facts[0]?.count, left);
+    assert.deepEqual(facts.map(label), [
+      "all 5",
+      "identify asset 1",
+      "values asset location 2",
+      "date_order asset installed on 1",
+      "by_hand 1",
+    ]);
+    assert.deepEqual(facts[0]?.links, review.open);
+    const unfinished: PageDraft = {
+      ...draft,
+      split: { column: 1, choices: [{ value: "Coil pump", kind: "asset" }] },
+    };
+    assert.deepEqual(openOn("f1s1", unfinished), [
+      { sheet: "f1s1", what: "split", kind: null, column: 1, count: 1 },
+    ]);
+    assert.deepEqual(facts[4]?.links, [
+      { sheet: "f1s1", what: "column", kind: "asset", column: 4, count: 1 },
+    ]);
+    for (const text of [...PRIVATE, "Resin", "Glintkiln", "2026", "f1s1"])
+      assert.ok(!t.requests[0]?.includes(text), text);
+  });
+
+  it("shows a row's own result and sends nothing about it", async () => {
+    const result = await ask("What happened to row 2?");
+    assert.deepEqual(shownBy(result), ["new location 1", "new asset 1"]);
+    assert.ok("show" in result);
+    assert.deepEqual(
+      result.show.map(
+        (fact) => fact.about === "records" && fact.links[0]?.rows,
+      ),
+      [
+        [{ source: "places.csv", row: 2 }],
+        [{ source: "machines.csv", row: 2 }],
+      ],
+    );
+    assert.deepEqual(shownBy(await ask("What happened to row 5?")), [
+      "error blocked parent_error asset 1",
+    ]);
+    assert.deepEqual(t.requests, []);
   });
 
   it("asks about open decisions with masked headings only, and keeps procedures back", async () => {
     const facts = answered(await ask("What is left for me to decide?"));
     assert.deepEqual(facts.map(label), [
-      "all 5",
-      "kind 1",
-      "column location 1",
-      "column parent 1",
-      "column [masked] status 1",
-      "by_hand 1",
+      "all 6",
+      "identify location 1",
+      "column asset location 1",
+      "column asset [masked] status 1",
+      "by_hand 3",
     ]);
-    const [all, , , , , byHand] = facts;
-    assert.deepEqual(byHand?.links, [{ sheet: "f2s1", column: 5 }]);
-    assert.equal(all?.links.length, 5);
-    assert.deepEqual(sent().facts[4], {
-      id: "n5",
-      about: "decisions",
-      what: "column",
-      header: "[masked] status",
-      count: 1,
-      required: false,
-      needs_person: true,
-    });
+    assert.deepEqual(facts[4]?.links, review.open.slice(3));
+    assert.deepEqual(sent().facts.slice(3), [
+      {
+        id: "n4",
+        about: "decisions",
+        what: "column",
+        kind: "asset",
+        header: "[masked] status",
+        count: 1,
+        required: false,
+        needs_person: true,
+      },
+      {
+        id: "n5",
+        about: "decisions",
+        what: "by_hand",
+        count: 3,
+        required: true,
+        needs_person: true,
+      },
+    ]);
+  });
+
+  it("counts what is open on a sheet Hum can't read yet, and on a mapped one", async () => {
+    const [upload, other] = review.uploads;
+    assert.ok(upload && other);
+    review = {
+      ...review,
+      uploads: [
+        { ...upload, choices: [{ header_row: null }] },
+        {
+          ...other,
+          choices: [{ header_row: 1, mapped: { mappings: [mapped] } }],
+        },
+        { ...upload, choices: [{ header_row: null }] },
+        { ...other, choices: [{ header_row: 1 }] },
+      ],
+      open: [
+        {
+          sheet: "f1s1",
+          what: "header_row",
+          kind: null,
+          column: null,
+          count: 1,
+        },
+        { sheet: "f2s1", what: "values", kind: "asset", column: 2, count: 2 },
+        {
+          sheet: "f3s1",
+          what: "unreadable",
+          kind: null,
+          column: null,
+          count: 1,
+        },
+        { sheet: "f4s1", what: "kind", kind: null, column: null, count: 1 },
+        { sheet: "f4s1", what: "split", kind: null, column: 1, count: 1 },
+      ],
+    };
+    const facts = answered(await ask("What is left for me to decide?"));
+    assert.deepEqual(facts.map(label), [
+      "all 6",
+      "header_row 1",
+      "values asset location 2",
+      "unreadable 1",
+      "kind 1",
+      "split name 1",
+    ]);
+    review = { ...review, open: [] };
+    assert.deepEqual(
+      answered(await ask("What is left for me to decide?")).map(label),
+      ["all 0"],
+    );
   });
 
   it("never sends the question, a cell, a name or a masked word", async () => {
@@ -341,7 +570,6 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
       "Which rows have errors?",
       "Which assets are missing something?",
       "What is left for me to decide?",
-      ...[2, 3, 4, 5, 6].map((row) => `What happened to row ${row}?`),
     ];
     for (const question of questions) answered(await ask(question));
     const { id } = await run(first);
@@ -364,12 +592,12 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
     ])
       assert.deepEqual(await ask(question), {
         outcome: "unsupported",
-        show: null,
+        show: [],
       });
     review = { ...review, preview: null };
     assert.deepEqual(await ask("What will come in?"), {
       outcome: "unsupported",
-      show: null,
+      show: [],
     });
     assert.equal(t.requests.length, 1);
   });
@@ -378,7 +606,7 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
     cites(() => []);
     const result = await ask("Which rows have errors?");
     assert.ok("outcome" in result && result.outcome === "unsupported");
-    assert.equal(result.show && label(result.show), "error 3");
+    assert.deepEqual(result.show.map(label), ["error 3"]);
   });
 
   it("refuses a reply that claims anything Hum didn't count", async () => {
@@ -482,7 +710,7 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
       },
       async () => {
         const upload = await opened(renamed, { header_row: 1 });
-        review = { ...review, uploads: [{ ...upload, settled: [[]] }] };
+        review = { ...review, uploads: [upload] };
       },
       // In place, so comparing the same object with itself isn't enough.
       async () => {
@@ -627,19 +855,46 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
     const [upload] = review.uploads;
     assert.ok(upload && review.preview);
     const counts = { ...review.preview.counts, error: 0 };
+    const good = review.open[1];
+    const leftOut = {
+      ...review,
+      uploads: [
+        { ...upload, choices: [{ header_row: 1, left_out: true }] },
+        ...review.uploads.slice(1),
+      ],
+    };
+    const lists: unknown[] = [
+      null,
+      [null],
+      [good, good],
+      [{ ...good, sheet: "f9s1" }],
+      [{ ...good, sheet: "f1s1", column: 1 }],
+      [{ ...good, column: 6 }],
+      [{ ...good, column: -1 }],
+      [{ ...good, column: null }],
+      [{ ...good, kind: null }],
+      [{ ...good, kind: "vehicle" }],
+      [{ ...good, count: 2 }],
+      [{ ...good, what: "toString" }],
+      [{ ...good, what: "identify" }],
+      [{ ...good, what: "split" }],
+      ...[0, -1, 1.5, "2"].map((count) => [{ ...good, what: "values", count }]),
+    ];
     const cases: [string, ImportReview][] = [
       [
         "Which rows have errors?",
         { ...review, preview: { ...review.preview, counts } },
       ],
       ...[
-        { ...upload, settled: [] },
-        { ...upload, settled: [[7]] },
         { ...upload, choices: [] },
         { ...upload, choices: [{ header_row: 0 }] },
       ].map((bad): [string, ImportReview] => [
         "What is left for me to decide?",
-        { ...review, uploads: [bad] },
+        { ...review, uploads: [bad], open: [] },
+      ]),
+      ...lists.map((open): [string, ImportReview] => [
+        "What is left for me to decide?",
+        { ...leftOut, open: open as ImportOpenDecision[] },
       ]),
     ];
     for (const [question, bad] of cases) {

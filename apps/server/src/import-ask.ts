@@ -40,8 +40,8 @@ type Answered = { outcome: "answered"; written_by: "ai"; facts: ImportFact[] };
 
 export type ImportAskAnswer =
   | Answered
-  /** `show`: the count nearest to what was asked, when Hum understood it. */
-  | { outcome: "unsupported"; show: ImportFact | null }
+  /** `show`: the nearest facts Hum has, with their links. Empty when it has none. */
+  | { outcome: "unsupported"; show: ImportFact[] }
   | Unanswered
   /** The review doesn't hold together. */
   | { error: "bad_request" };
@@ -153,26 +153,27 @@ export async function askAboutImport(
   const refused = await closed(on, asker);
   if (refused) return refused;
   const asked = readImportQuestion(question);
-  if (!asked) return { outcome: "unsupported", show: null };
+  if (!asked) return { outcome: "unsupported", show: [] };
   const review = await read();
   if (!review) return { outcome: "changed" };
   const stamp = stampOf(review);
-  const facts = reviewFacts(review, asked);
-  if (!facts) return { error: "bad_request" };
-  if (facts.length === 0) return { outcome: "unsupported", show: null };
+  const found = reviewFacts(review, asked);
   const lost = await closed(on, asker);
   if (lost) return lost;
+  if (!found) return { error: "bad_request" };
+  if ("show" in found) return { outcome: "unsupported", show: found.show };
+  const { job, facts } = found;
 
   const cited = await send(
     on,
     asker,
-    importAskPacket(`import_review.${asked.ask}`, facts),
+    importAskPacket(job, facts),
     facts,
     async () => stampOf(await read()) === stamp,
   );
   if (!Array.isArray(cited)) return cited;
   return cited.length === 0
-    ? { outcome: "unsupported", show: facts[0] ?? null }
+    ? { outcome: "unsupported", show: facts.slice(0, 1) }
     : { outcome: "answered", written_by: "ai", facts: cited };
 }
 
