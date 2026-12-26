@@ -843,6 +843,7 @@ test("each rule's run is Hum's, under its own name, author and cause, and says w
         run.rule_id,
         {
           rule_id: run.rule_id,
+          rule_name: run.rule_id === one ? "One" : "Rule two",
           rule_version: run.rule_version,
           started_by: "work_order_created",
           person_ids: [tech],

@@ -54,6 +54,7 @@ const takeAction: TakeAction = async (tx, { rule, event }, action) => {
     at: event.created_at,
     payload: {
       rule_id: rule.id,
+      rule_name: rule.name,
       rule_version: rule.version,
       started_by: event.kind,
       person_ids: action.people,
