@@ -274,9 +274,16 @@
   }
 }
 @media (pointer: coarse) {
-  /* 44px to touch on a 20px line, so a row keeps its line height. */
-  .automation-name > button {
+  /* A short name takes a touch over 44px without taking up the room. One that
+     wraps to more than that is its own size, so it lines up with its number and
+     leaves the words under it alone. */
+  .automation-rule .automation-text .automation-name > button {
     position: relative;
-    margin-block: -12px;
+    min-height: 0;
+  }
+  .automation-name > button::before {
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2) 0;
+    content: "";
   }
 }
