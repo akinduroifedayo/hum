@@ -9627,6 +9627,8 @@ export const web = {
   "web.import.file.workbook_limit":
     "Hum ran out of time or memory reading this workbook. Save the data sheets as CSV and try again.",
   "web.import.file.xls": "Save this file as .xlsx or CSV and choose it again.",
+  "web.import.file.sheet":
+    "Hum couldn’t read this sheet. Save it as CSV and try again.",
   "web.import.file.workbook":
     "Hum couldn’t read this workbook. A chart on its own sheet can cause this. Save the data sheets as CSV and try again.",
   "web.import.file.mixed_rows":

@@ -282,6 +282,7 @@ export interface OpenFiles {
 }
 
 export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
+  if (source.problem) return source.problem;
   if (items.some((i) => i.source.name === source.name)) return "duplicate_file";
   const { rows } = source;
   const first = rows[0];

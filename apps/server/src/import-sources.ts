@@ -73,31 +73,39 @@ async function readFile(
             ? "workbook_limit"
             : "workbook",
     };
-  const sources: ImportSource[] = [];
-  for (const sheet of result.sheets) {
-    if (!sheet.name || /\p{Cc}/u.test(sheet.name))
-      return { ...refused, problem: "workbook" };
-    const source = `${name} › ${sheet.name}`;
-    if (sheet.rows.some((row) => row.length > MAX_IMPORT_COLUMNS))
-      return { ...refused, source, problem: "too_many_columns" };
+  return {
+    sources: result.sheets.map((sheet) => sheetSource(name, sheet)),
+    bytes,
+    name,
+  };
+}
+
+function sheetSource(file: string, sheet: XlsxSheet): ImportSource {
+  const source = {
+    name: file + " › " + (sheet.name.replace(/\p{Cc}/gu, "�") || "…"),
+    sheet: sheet.name,
+  };
+  const refuse = (
+    problem: NonNullable<ImportSource["problem"]>,
+  ): ImportSource => ({ ...source, problem, rows: [] });
+  if (!sheet.name.trim() || /\p{Cc}/u.test(sheet.name)) return refuse("sheet");
+  const rows: ImportSource["rows"] = [];
+  for (const [i, cells] of sheet.rows.entries()) {
+    if (cells.length > MAX_IMPORT_COLUMNS) return refuse("too_many_columns");
     if (
-      sheet.rows.some((row) =>
-        row.some(
-          (v) =>
-            (v instanceof Date && !Number.isFinite(v.getTime())) ||
-            (typeof v === "string" && v.includes("\0")),
-        ),
+      cells.some(
+        (v) =>
+          (v instanceof Date && !Number.isFinite(v.getTime())) ||
+          (typeof v === "string" && v.includes("\0")),
       )
     )
-      return { ...refused, source, problem: "workbook" };
-    const rows = sheet.rows
-      .map((cells, i) => ({ row: i + 1, cells: cells.map(excelText) }))
-      .filter((r) => r.cells.some((c) => c.trim()));
+      return refuse("sheet");
+    const text = cells.map(excelText);
+    if (text.some((c) => c.trim())) rows.push({ row: i + 1, cells: text });
     if (rows.length > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
-      return { ...refused, source, problem: "too_many_rows" };
-    sources.push({ name: source, sheet: sheet.name, rows });
+      return refuse("too_many_rows");
   }
-  return { sources, bytes, name };
+  return { ...source, rows };
 }
 
 export async function readSources(body: unknown) {
@@ -169,6 +177,7 @@ export async function readRequest(
         error: "file",
         ...(!legacy ? { source: name } : {}),
       } as const;
+      if (source.problem) return { ...refused, problem: source.problem };
       if (names.has(name)) return { ...refused, problem: "duplicate_file" };
       names.add(name);
       const table = importTable(source.rows, choice.header_row);

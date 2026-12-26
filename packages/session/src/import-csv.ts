@@ -29,6 +29,7 @@ export type ImportFileProblem =
         | "excel"
         | "xls"
         | "workbook"
+        | "sheet"
         | "workbook_limit"
         | "no_header"
         | "mixed_rows"
@@ -183,6 +184,7 @@ export function importTable(
 }
 
 export interface ImportSource {
+  problem?: "sheet" | "too_many_rows" | "too_many_columns";
   name: string;
   sheet: string | null;
   rows: ImportFileRow[];

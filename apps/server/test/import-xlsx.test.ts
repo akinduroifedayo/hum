@@ -287,3 +287,45 @@ test("an empty sheet stays visible while the chosen mixed sheet maps a titled wo
     ],
   );
 });
+
+test("a wide sheet is refused by name only when selected, leaving the other sheet usable", async () => {
+  const { readSources, readRequest } = await import("../src/import-sources.ts");
+  const { parseImportSources } = await import("@hum/session");
+  const upload = {
+    file_name: "plant.xlsx",
+    file: withRows(
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Place</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Yard</t></is></c></row>',
+      '<row r="1"><c r="GS1"><v>1</v></c></row>',
+    ).toString("base64"),
+  };
+  const sources = parseImportSources(await readSources(upload));
+  assert.deepEqual(sources[1], {
+    name: "plant.xlsx › Mixed",
+    sheet: "Mixed",
+    rows: [],
+    problem: "too_many_columns",
+  });
+  assert.equal(sources[0]?.rows.length, 2);
+  const select = (sheet: string) => ({
+    files: [
+      {
+        ...upload,
+        sources: [
+          {
+            sheet,
+            header_row: 1,
+            mappings: [{ kind: "location", identify: 0, columns: ["name"] }],
+          },
+        ],
+      },
+    ],
+  });
+  for (const run of [false, true]) {
+    assert.deepEqual(await readRequest(select("Mixed"), run), {
+      error: "file",
+      source: "plant.xlsx › Mixed",
+      problem: "too_many_columns",
+    });
+    assert.ok("files" in (await readRequest(select("People"), run)));
+  }
+});

@@ -380,6 +380,10 @@ it("an empty sheet or a header beyond the first ten is refused separately", asyn
   const blank = { name: "plant.xlsx › Blank", sheet: "Blank", rows: [] };
   assert.equal(sourceProblem(blank, []), "empty");
   assert.equal(
+    sourceProblem({ ...blank, problem: "too_many_columns" }, []),
+    "too_many_columns",
+  );
+  assert.equal(
     sourceProblem(
       {
         ...blank,

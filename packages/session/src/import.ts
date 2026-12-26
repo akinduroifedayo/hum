@@ -475,6 +475,15 @@ export function parseImportSources(body: unknown) {
     return {
       name: str(source.name, "name"),
       sheet: strOrNull(source.sheet, "sheet"),
+      ...(source.problem === undefined
+        ? {}
+        : {
+            problem: oneOf(
+              ["sheet", "too_many_rows", "too_many_columns"] as const,
+              source.problem,
+              "problem",
+            ),
+          }),
       rows: list(source.rows, "rows").map((r) => {
         const row = object(r, "row");
         return {
