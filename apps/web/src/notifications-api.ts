@@ -75,8 +75,9 @@ const readsWith = (ask: ReturnType<typeof askerWith>): InboxReads => ({
 });
 
 export function createNotificationsApi(
-  fetchImpl: api.Fetch = api.humFetch,
+  net: api.Fetch = api.humFetch,
 ): NotificationsApi {
+  const fetchImpl = api.readingAgentWrites(net);
   const call = api.createCaller(fetchImpl, parseError);
   const callAgain = api.createCaller(api.automaticReads(fetchImpl), parseError);
   const ask = askerWith(call);

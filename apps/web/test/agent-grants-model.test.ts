@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { AgentActivityItem, AgentDetail } from "@hum/session";
+import {
+  type AgentActivityItem,
+  type AgentDetail,
+  agentGrantCopy,
+  grantGroups,
+} from "@hum/session";
 import {
   agentRowMeta,
   fieldMarkOf,
   grantRefusal,
   grantRows,
   grantSites,
-  grantsTitle,
   holdsAnyRole,
   lastActivity,
   neverRows,
@@ -115,13 +119,38 @@ describe("direct-write grants on the agent page (#573)", () => {
     assert.equal(pickedGrantSite([], null), null);
   });
 
-  it("names the site in the title when it is the only one", () => {
-    const sites = grantSites(copilot);
-    assert.equal(grantsTitle(sites, sites[0] ?? null), "Direct-write grants");
-    const one = sites.slice(0, 1);
+  it("asks what the program may do, at the picked site", () => {
     assert.equal(
-      grantsTitle(one, one[0] ?? null),
-      "Direct-write grants at Dallas Plant 02",
+      agentGrantCopy.title("Plant Copilot"),
+      "What Plant Copilot may do directly",
+    );
+    assert.equal(
+      agentGrantCopy.help("Dallas Plant 02"),
+      "At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it.",
+    );
+  });
+
+  it("groups the rows, and leaves an empty group out", () => {
+    const groups = grantGroups(grantRows(d02(), copilot, null, NOW, TZ));
+    assert.deepEqual(
+      groups.map((g) => [
+        agentGrantCopy.groups[g.group],
+        g.rows.map((r) => r.action),
+      ]),
+      [
+        [
+          "Work orders",
+          ["planWorkOrders", "editWorkOrders", "overridePriority"],
+        ],
+        ["Requests", ["triageRequests"]],
+        ["Assets and meters", ["editAssetsAndLocations", "recordMeterReading"]],
+      ],
+    );
+    assert.deepEqual(
+      grantGroups([{ action: "recordMeterReading" as const }]).map(
+        (g) => g.group,
+      ),
+      ["assets"],
     );
   });
 

@@ -2722,12 +2722,12 @@ export const session = {
     "The agent makes this read whenever its role allows, so it needs no grant.",
   "session.agentGrants.refused.role":
     "The agent’s role at this site can’t do this. A grant never goes past the agent’s role.",
-  "session.agentGrants.title": "Direct-write grants",
-  "session.agentGrants.titleAt": "Direct-write grants at {site}",
-  "session.agentGrants.help":
-    "A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role.",
-  "session.agentGrants.helpIntegration":
-    "A grant lets the integration write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the integration’s role.",
+  "session.agentGrants.mayDo": "What {agent} may do directly",
+  "session.agentGrants.mayDoHelp":
+    "At {site}. Anything switched off still works, but waits for a person to confirm it.",
+  "session.agentGrants.group.workOrders": "Work orders",
+  "session.agentGrants.group.requests": "Requests",
+  "session.agentGrants.group.assets": "Assets and meters",
   "session.agentGrants.pausedHelp": "Paused while {agent} is read-only.",
   "session.agentGrants.proposalsOnly": "Proposals only",
   "session.agentGrants.paused": "Paused",

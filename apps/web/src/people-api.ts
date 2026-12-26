@@ -62,7 +62,10 @@ export const mailServiceOn = (body: unknown): boolean =>
 export function createPeopleApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): PeopleApi {
-  const call = api.createCaller(fetchImpl, parsePeopleError);
+  const call = api.createCaller(
+    api.readingAgentWrites(fetchImpl),
+    parsePeopleError,
+  );
   const person = (id: string, action = "") =>
     `/api/people/${encodeURIComponent(id)}${action}`;
   const at = (siteId: string) => `?site=${encodeURIComponent(siteId)}`;

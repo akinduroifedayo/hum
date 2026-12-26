@@ -46,7 +46,10 @@ export interface AgentsApi {
 export function createAgentsApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): AgentsApi {
-  const call = api.createCaller(fetchImpl, parseAgentError);
+  const call = api.createCaller(
+    api.readingAgentWrites(fetchImpl),
+    parseAgentError,
+  );
   const agent = (id: string, action = "") =>
     `/api/agents/${encodeURIComponent(id)}${action}`;
   return {

@@ -96,6 +96,31 @@ export function isAgentListAction(value: unknown): value is AgentListAction {
   );
 }
 
+/** The heading a grant's row sits under (#1462). */
+export type GrantGroup = "work_orders" | "requests" | "assets";
+
+const GRANT_GROUPS: Record<GrantAction, GrantGroup> = {
+  planWorkOrders: "work_orders",
+  editWorkOrders: "work_orders",
+  overridePriority: "work_orders",
+  triageRequests: "requests",
+  editAssetsAndLocations: "assets",
+  recordMeterReading: "assets",
+};
+
+/** Rows by heading, in order; a heading with no row is left out. */
+export function grantGroups<R extends { action: GrantAction }>(
+  rows: readonly R[],
+): { group: GrantGroup; rows: R[] }[] {
+  const order: GrantGroup[] = ["work_orders", "requests", "assets"];
+  return order
+    .map((group) => ({
+      group,
+      rows: rows.filter((r) => GRANT_GROUPS[r.action] === group),
+    }))
+    .filter((g) => g.rows.length > 0);
+}
+
 /** The roles an agent holds at one site, its company-level role included. */
 export interface AgentHeldRoles {
   company: Role | null;
@@ -495,12 +520,13 @@ function writtenReading(
 export const agentGrantCopy = perLanguage(
   () =>
     ({
-      title: t("session.agentGrants.title"),
-      titleAt: (site: string) => t("session.agentGrants.titleAt", { site }),
-      help: (kind: AgentKind | undefined) =>
-        kind === "integration"
-          ? t("session.agentGrants.helpIntegration")
-          : t("session.agentGrants.help"),
+      title: (agent: string) => t("session.agentGrants.mayDo", { agent }),
+      help: (site: string) => t("session.agentGrants.mayDoHelp", { site }),
+      groups: {
+        work_orders: t("session.agentGrants.group.workOrders"),
+        requests: t("session.agentGrants.group.requests"),
+        assets: t("session.agentGrants.group.assets"),
+      },
       pausedHelp: (agent: string) =>
         t("session.agentGrants.pausedHelp", { agent }),
       proposalsOnly: t("session.agentGrants.proposalsOnly"),
