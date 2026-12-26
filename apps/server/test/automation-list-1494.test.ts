@@ -474,19 +474,21 @@ test("a notice keeps the rule's name from when it was raised, and an older one h
   );
 });
 
-/** Puts back the install's identity as a restore does, after what `record` writes. */
-async function restore(at: Plant, record?: Date): Promise<void> {
-  if (record)
-    await at.as("system:restore", (tx) =>
-      tx.client.query(
-        `INSERT INTO audit_entry (organisation_id, table_name, record_id, action,
-           after_value, sync_seq, created_at, created_by)
-         SELECT id, 'restore_completion', gen_random_uuid(), 'restore',
-           '{"version": "0.0.0"}', nextval('hum_sync_seq'), $1, 'system:restore'
-         FROM organisation`,
-        [record],
-      ),
-    );
+const recordRestore = (at: Plant, on: Date) =>
+  at.as("system:restore", (tx) =>
+    tx.client.query(
+      `INSERT INTO audit_entry (organisation_id, table_name, record_id, action,
+         after_value, sync_seq, created_at, created_by)
+       SELECT id, 'restore_completion', gen_random_uuid(), 'restore',
+         '{"version": "0.0.0"}', nextval('hum_sync_seq'), $1, 'system:restore'
+       FROM organisation`,
+      [on],
+    ),
+  );
+
+/** Puts back the install's identity as a restore does, after the entry it keeps `on` its day. */
+async function restore(at: Plant, on?: Date): Promise<void> {
+  if (on) await recordRestore(at, on);
   await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
 }
 
@@ -516,6 +518,12 @@ test("a rule off since a restore has that restore's day at its site, and no othe
   );
   await restore(at, new Date(`${today}T10:00:00Z`));
   assert.deepEqual(await state(), { kind: "restored", at: today });
+  await recordRestore(at, new Date(`${addDays(today, 5)}T10:00:00Z`));
+  assert.deepEqual(
+    await state(),
+    { kind: "restored", at: today },
+    "an entry from after the restore doesn't date it",
+  );
 
   const admin = await at.member("Ana Admin", "Admin");
   await at.switchOn(admin.person, at.site, id);
