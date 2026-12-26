@@ -30,7 +30,8 @@ export function reassignmentText(item: ApprovalItem, site: string) {
   // With no separate backup, waits_for may itself be the backup.
   const role = who?.kind === "role" ? roleName(who.role) : null;
   const person =
-    who?.kind === "person" && (backup || item.you.as === "approver")
+    who?.kind === "person" &&
+    (backup || (item.you.as === "approver" && item.you.may_decide))
       ? who.name
       : null;
   const group = role ? t("mobile.approvals.roleGroup", { role }) : null;

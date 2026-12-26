@@ -680,6 +680,22 @@ test("the other approver and the next rule target depend on who is known", () =>
   );
   assert.doesNotMatch(
     reassignmentText(
+      {
+        ...named,
+        backup: null,
+        you: {
+          ...row.you,
+          may_decide: false,
+          own_request: true,
+          barred_own_request: true,
+        },
+      },
+      "Maple Works",
+    ).next,
+    /next one/,
+  );
+  assert.doesNotMatch(
+    reassignmentText(
       { ...named, backup: null, you: { ...row.you, as: null } },
       "Maple Works",
     ).next,
