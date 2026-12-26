@@ -8,10 +8,15 @@ import {
 } from "@hum/db";
 import {
   emailProblem,
+  type ImportOrigin,
+  type ImportSourceInfo,
+  importFileNames,
   isRate,
   nameProblem,
   normaliseEmail,
+  personKey,
 } from "@hum/session";
+import type { Pool, PoolClient } from "pg";
 import {
   actAs,
   actingRole,
@@ -27,15 +32,22 @@ import {
   type PersonPreview,
   previewPeople,
 } from "./import-people.ts";
+import { holdsEmail, type PeopleSite, refOf } from "./import-people-plan.ts";
+
+type Db = Pool | PoolClient;
+
+/** Thrown so the whole import or undo rolls back. */
+export class PeopleRefused extends Error {}
 
 function visibleMatches(
-  tx: ActorTx,
+  db: Db,
   organisationId: string,
   site: string,
   owners: string[],
   names: string[],
+  lock = "",
 ) {
-  return tx.client.query<{
+  return db.query<{
     id: string;
     name: string;
     email: string | null;
@@ -49,14 +61,88 @@ function visibleMatches(
           OR (l.id IS NOT NULL AND l.deleted_at IS NULL AND (p.company_role IS NOT NULL
             OR EXISTS(SELECT 1 FROM site_member m WHERE m.site_id=$2 AND m.person_id=p.id::text AND m.deleted_at IS NULL AND cardinality(m.roles)>0)
             OR EXISTS(SELECT 1 FROM site_guest g WHERE g.site_id=$2 AND g.person_id=p.id))))
-     ORDER BY p.id FOR SHARE OF p`,
+     ORDER BY p.id ${lock}`,
     [organisationId, site, owners, names],
   );
 }
+const SHARE = "FOR SHARE OF p";
 
 // A preview can use an address as a label. History is readable beyond Admins.
-function unsafeName(name: string) {
-  return nameProblem(name) || /[^\s@<>]+@[^\s@<>]+/.test(name);
+const unsafeName = (name: string) => nameProblem(name) || holdsEmail(name);
+
+const emailsIn = (mentions: readonly PersonMention[]) =>
+  [
+    ...new Set(
+      mentions.flatMap(({ email }) =>
+        email && !emailProblem(email) ? [normaliseEmail(email)] : [],
+      ),
+    ),
+  ].sort();
+
+/** Who the files' people could already be, for a preview. Locks nothing. */
+export async function peopleAt(
+  db: Db,
+  site: string,
+  mentions: readonly PersonMention[],
+): Promise<PeopleSite> {
+  const { rows } = await db.query<{ organisation_id: string }>(
+    "SELECT organisation_id FROM site WHERE id = $1",
+    [site],
+  );
+  const organisationId = rows[0]?.organisation_id;
+  if (!organisationId) return { people: [], reserved: [] };
+  const owners = await db.query<{ email: string; person_id: string }>(
+    `SELECT email, person_id FROM login WHERE organisation_id = $1 AND email = ANY ($2::text[])
+     UNION ALL
+     SELECT email, id FROM import_person
+     WHERE organisation_id = $1 AND email = ANY ($2::text[]) AND deleted_at IS NULL`,
+    [organisationId, emailsIn(mentions)],
+  );
+  const { rows: people } = await visibleMatches(
+    db,
+    organisationId,
+    site,
+    owners.rows.map((o) => o.person_id),
+    mentions.map((m) => m.name),
+  );
+  const seen = new Set(people.map((p) => p.id));
+  return {
+    people,
+    reserved: owners.rows
+      .filter((o) => !seen.has(o.person_id))
+      .map((o) => o.email),
+  };
+}
+
+/**
+ * Holds the emails, then the people a file could match, still until the import
+ * ends. Taken before any stock lock: an invite and an ended access take theirs
+ * in this order too. An email is locked in address order, so two sites'
+ * imports never wait for each other.
+ */
+export async function lockPeople(
+  tx: ActorTx,
+  organisationId: string,
+  site: string,
+  mentions: readonly PersonMention[],
+) {
+  const owners = new Map<string, string>();
+  for (const email of emailsIn(mentions)) {
+    const owner = await lockEmailOwner(tx.client, organisationId, email);
+    if (owner) owners.set(email, owner);
+  }
+  await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
+    tx.actor,
+  ]);
+  const visible = await visibleMatches(
+    tx.client,
+    organisationId,
+    site,
+    [...owners.values()],
+    mentions.map((m) => m.name),
+    SHARE,
+  );
+  return { owners, people: visible.rows };
 }
 
 /** Inside the batch transaction. A stale or hidden identity never becomes a new person. */
@@ -89,11 +175,12 @@ export async function storeImportedPerson(
   let existing = owner;
   if (!email || owner) {
     const found = await visibleMatches(
-      tx,
+      client,
       batch.organisation_id,
       site,
       owner ? [owner] : [],
       owner ? [] : [name],
+      SHARE,
     );
     if (owner && !found.rowCount) return { error: "unavailable" } as const;
     if (found.rows.length > 1) return { error: "preview_changed" } as const;
@@ -108,7 +195,7 @@ export async function storeImportedPerson(
   if (unsafeName(name)) return { error: "name_required" } as const;
   if (rate !== null && (!mayDo(batch.held, "setLabourRates") || !isRate(rate)))
     return { error: "invalid" } as const;
-  await setAuditContext(tx, batch.context);
+  await setAuditContext(tx, batch.context(batch.file_name));
   return insertPerson(
     tx,
     site,
@@ -193,9 +280,10 @@ async function batchAccess(tx: ActorTx, site: string, batchId: string) {
   const { rows } = await client.query<{
     organisation_id: string;
     file_name: string;
+    sources: ImportSourceInfo[] | null;
     fresh: boolean;
   }>(
-    `SELECT s.organisation_id, b.file_name,
+    `SELECT s.organisation_id, b.file_name, b.sources,
       b.created_by = $1::text AND b.version = 1 AND b.sync_txid = pg_current_xact_id() AS fresh
      FROM import_batch b JOIN site s ON s.id=b.site_id
      JOIN person a ON a.id=$1::uuid AND a.deleted_at IS NULL AND a.access_ended_at IS NULL
@@ -212,67 +300,78 @@ async function batchAccess(tx: ActorTx, site: string, batchId: string) {
   return {
     ...batch,
     held,
-    context: {
+    context: (name: string) => ({
       role,
       source: {
         kind: "import" as const,
         id: batchId,
-        name: batch.file_name,
+        name,
         by: { personId: actor, role },
       },
-    },
+    }),
   };
 }
 
 /** The runner owns the transaction. Refusals throw so even its earlier writes roll back. */
 async function lockBatch(tx: ActorTx, site: string, batchId: string) {
   const batch = await batchAccess(tx, site, batchId);
-  if ("error" in batch) throw new Error(batch.error);
+  if ("error" in batch) throw new PeopleRefused(batch.error);
   return batch;
 }
 
-/** One call for the entire reviewed set, before its work orders. */
+/** Where each person of the reviewed set ended up, by the rows that name them. */
+export interface StoredPerson {
+  id: string;
+  action: "new" | "no_change";
+  origins: Pick<
+    PersonMention,
+    "source" | "row" | "source_id" | "field" | "index"
+  >[];
+}
+
+/** One call for the entire reviewed set, before its work orders. One marked `error` was shown as an error and stays out. */
 export async function storeReviewedPeople(
   tx: ActorTx,
   site: string,
   batchId: string,
-  reviewed: readonly { match: PersonPreview; rate?: string | null }[],
+  reviewed: readonly {
+    match: PersonPreview;
+    rate?: string | null;
+    error?: boolean;
+  }[],
   merges: readonly { keep: PersonPreview; other: PersonPreview }[] = [],
-) {
+): Promise<StoredPerson[]> {
   const batch = await lockBatch(tx, site, batchId);
-  if (!batch.fresh) throw new Error("not_new_batch");
+  if (!batch.fresh) throw new PeopleRefused("not_new_batch");
   const mentions = reviewed.flatMap(({ match }) => match.mentions);
-  const emails = new Set<string>();
-  for (const m of mentions) {
+  const coming = reviewed.filter((r) => !r.error);
+  for (const m of coming.flatMap(({ match }) => match.mentions))
     if (
       !Number.isSafeInteger(m.row) ||
       m.row < 1 ||
       (m.email && emailProblem(m.email))
     )
-      throw new Error("invalid");
-    if (m.email) emails.add(normaliseEmail(m.email));
-  }
-  // The same address can be claimed at two different sites. Both batches
-  // take the global locks in address order, independent of file order.
-  const owners = new Map<string, string>();
-  for (const email of [...emails].sort()) {
-    const owner = await lockEmailOwner(tx.client, batch.organisation_id, email);
-    if (owner) owners.set(email, owner);
-  }
-  const visible = await visibleMatches(
+      throw new PeopleRefused("invalid");
+  const { owners, people } = await lockPeople(
     tx,
     batch.organisation_id,
     site,
-    [...owners.values()],
-    mentions.map((m) => m.name),
+    mentions,
   );
-  const ids = new Set(visible.rows.map((p) => p.id));
-  if ([...owners.values()].some((id) => !ids.has(id)))
-    throw new Error("unavailable");
-  let current = previewPeople(mentions, visible.rows);
+  const ids = new Set(people.map((p) => p.id));
+  const reserved = [...owners].flatMap(([email, id]) =>
+    ids.has(id) ? [] : [email],
+  );
+  if (
+    coming.some(({ match }) =>
+      match.mentions.some((m) => m.email && reserved.includes(m.email)),
+    )
+  )
+    throw new PeopleRefused("unavailable");
+  let current = previewPeople(mentions, people, reserved);
   for (const { keep, other } of merges) {
     const next = mergePeople(current, keep, other);
-    if (!Array.isArray(next)) throw new Error("preview_changed");
+    if (!Array.isArray(next)) throw new PeopleRefused("preview_changed");
     current = next;
   }
   if (
@@ -281,24 +380,24 @@ export async function storeReviewedPeople(
       reviewed.map((r) => r.match),
     )
   )
-    throw new Error("preview_changed");
-  await setAuditContext(tx, batch.context);
-  const result: {
-    id: string;
-    action: "new" | "no_change";
-    origins: Pick<PersonMention, "source" | "row" | "source_id" | "field">[];
-  }[] = [];
-  for (const { match, rate = null } of reviewed) {
+    throw new PeopleRefused("preview_changed");
+  const result: StoredPerson[] = [];
+  let named = "";
+  for (const { match, rate = null } of coming) {
     const { name, email, action, existing } = match;
-    if (action !== "new" && action !== "no_change") throw new Error("invalid");
+    if (action !== "new" && action !== "no_change")
+      throw new PeopleRefused("invalid");
     let id = existing;
     if (action === "new") {
-      if (unsafeName(name)) throw new Error("name_required");
+      if (unsafeName(name)) throw new PeopleRefused("name_required");
       if (
         rate !== null &&
         (!mayDo(batch.held, "setLabourRates") || !isRate(rate))
       )
-        throw new Error("invalid");
+        throw new PeopleRefused("invalid");
+      const from = match.mentions[0]?.source ?? batch.file_name;
+      if (from !== named) await setAuditContext(tx, batch.context(from));
+      named = from;
       id = (
         await insertPerson(
           tx,
@@ -311,22 +410,45 @@ export async function storeReviewedPeople(
         )
       ).id;
     }
-    if (!id) throw new Error("preview_changed");
+    if (!id) throw new PeopleRefused("preview_changed");
     result.push({
       id,
       action,
-      origins: match.mentions.map(({ source, row, source_id, field }) => ({
-        source,
-        row,
-        source_id,
-        field,
-      })),
+      origins: match.mentions.map(
+        ({ source, row, source_id, field, index }) => ({
+          source,
+          row,
+          source_id,
+          field,
+          ...(index !== undefined && { index }),
+        }),
+      ),
     });
   }
   return result;
 }
 
-interface PersonUndo {
+/**
+ * The id of the person a row names, for a later kind's writer in the same
+ * transaction. It goes by the row, never by a name, and throws for one the
+ * import didn't store. An id never leaves the server except to an Admin.
+ */
+export function personIds(
+  stored: readonly StoredPerson[],
+): (ref: ImportOrigin) => string {
+  const ids = new Map(
+    stored.flatMap(({ id, origins }) =>
+      origins.map((o) => [personKey(refOf(o)), id] as const),
+    ),
+  );
+  return (ref) => {
+    const id = ids.get(personKey(ref));
+    if (!id) throw new Error("the import stored no person for this row");
+    return id;
+  };
+}
+
+export interface PersonUndo {
   site: string;
   batchId: string;
   remove: { id: string; version: number; personVersion: number }[];
@@ -336,13 +458,13 @@ interface PersonUndo {
 
 /** Inspect only identities created here. An exact match never transfers ownership.
  * Only preview can discount assignments. Time, costs and close-outs stay. */
-async function inspectPeople(
-  tx: ActorTx,
+export async function inspectPeople(
+  db: Db,
   site: string,
   batchId: string,
   removingWorkOrders: readonly string[] = [],
 ): Promise<PersonUndo> {
-  const { rows } = await tx.client.query<{
+  const { rows } = await db.query<{
     id: string;
     name: string;
     version: number;
@@ -363,7 +485,7 @@ async function inspectPeople(
           WHERE (w.lead_id=i.id OR w.assignee_ids ? i.id::text) AND w.deleted_at IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM audit_entry e
-              WHERE w.site_id=$1 AND w.id=ANY($3::uuid[])
+              WHERE w.site_id=$1 AND w.id=ANY($3::uuid[]) AND w.status <> 'cancelled'
                 AND e.table_name='work_order' AND e.record_id=w.id AND e.action='create'
                 AND e.source='import' AND e.source_id=$2 AND e.site_id=$1))
         OR EXISTS(SELECT 1 FROM site_crew WHERE (member_ids ? i.id::text OR lead_ids ? i.id::text) AND deleted_at IS NULL)
@@ -389,16 +511,15 @@ export async function planPeopleUndo(
   removingWorkOrders: readonly string[] = [],
 ) {
   await lockBatch(tx, site, batchId);
-  return inspectPeople(tx, site, batchId, removingWorkOrders);
+  return inspectPeople(tx.client, site, batchId, removingWorkOrders);
 }
 
-export async function writePeopleUndo(
+/** Holds the batch's people still. An invite takes the same rows in the same order. */
+export async function lockImportedPeople(
   tx: ActorTx,
   site: string,
   batchId: string,
-  expected: PersonUndo,
 ) {
-  const batch = await lockBatch(tx, site, batchId);
   // Promotion locks import_person first. Read login in a new statement after
   // waiting, so a concurrent invitation is visible under READ COMMITTED.
   await tx.client.query(
@@ -413,10 +534,21 @@ export async function writePeopleUndo(
     ORDER BY p.id FOR UPDATE OF p`,
     [site, batchId],
   );
-  const current = await inspectPeople(tx, site, batchId);
-  if (!isDeepStrictEqual(current, expected)) throw new Error("preview_changed");
-  if (current.blocked.length) throw new Error("blocked");
-  await setAuditContext(tx, batch.context);
+}
+
+export async function writePeopleUndo(
+  tx: ActorTx,
+  site: string,
+  batchId: string,
+  expected: PersonUndo,
+) {
+  const batch = await lockBatch(tx, site, batchId);
+  await lockImportedPeople(tx, site, batchId);
+  const current = await inspectPeople(tx.client, site, batchId);
+  if (!isDeepStrictEqual(current, expected))
+    throw new PeopleRefused("preview_changed");
+  if (current.blocked.length) throw new PeopleRefused("blocked");
+  await setAuditContext(tx, batch.context(importFileNames(batch).join(", ")));
   for (const { id } of current.remove) {
     await removeRecord(tx, "import_person", id);
     await removeRecord(tx, "person", id);

@@ -15,6 +15,7 @@ import {
   readImportMapping,
   readImportRows,
   readImportSplit,
+  readPeopleChoice,
   readPlacements,
   splitRows,
 } from "@hum/session";
@@ -124,6 +125,7 @@ const SELECTION_KEYS = [
   "split",
   "placements",
   "bins",
+  "people",
 ];
 
 export interface ReadSet {
@@ -212,7 +214,18 @@ export async function readRequest(
           : readPlacements(choice.placements);
       const bins =
         choice.bins === undefined ? undefined : readBinChoices(choice.bins);
-      if (split === null || placements === null || bins === null) return bad;
+      const people =
+        choice.people === undefined
+          ? undefined
+          : readPeopleChoice(choice.people);
+      if (
+        split === null ||
+        placements === null ||
+        bins === null ||
+        people === null ||
+        (people && sources.some((s) => s.people))
+      )
+        return bad;
       const groups = split ? splitRows(table, split) : undefined;
       if (groups === null) return bad;
       const info = {
@@ -227,7 +240,10 @@ export async function readRequest(
         // The one-file request came before confirmed values.
         if (
           !mapping ||
-          (legacy && (mapping.rules || mapping.kind === "part")) ||
+          (legacy &&
+            (mapping.rules ||
+              mapping.kind === "part" ||
+              mapping.kind === "person")) ||
           kinds.has(mapping.kind)
         )
           return bad;
@@ -251,10 +267,12 @@ export async function readRequest(
           mapping,
           ...(placements && mapping.kind === "asset" ? { placements } : {}),
           ...(bins && mapping.kind === "part" ? { bins } : {}),
+          ...(people && mapping.kind === "person" ? { people } : {}),
         });
       }
       if (placements && !kinds.has("asset")) return bad;
       if (bins && !kinds.has("part")) return bad;
+      if (people && !kinds.has("person")) return bad;
       if (groups && split) {
         for (const kind of groups.keys())
           if (kind !== "left_out" && !kinds.has(kind)) return bad;

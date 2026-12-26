@@ -2,14 +2,14 @@ import { isDeepStrictEqual } from "node:util";
 import { emailProblem, type ImportOrigin, normaliseEmail } from "@hum/session";
 
 /** One occurrence after mapping and splitting a multi-person cell. */
-export interface PersonMention extends ImportOrigin {
+export interface PersonMention extends Omit<ImportOrigin, "field"> {
   source_id: string | null;
   field: "person" | "assigned_to" | "completed_by";
   name: string;
   email: string | null;
 }
 
-interface SitePerson {
+export interface SitePerson {
   id: string;
   name: string;
   email: string | null;
@@ -33,6 +33,7 @@ function bySource(a: PersonMention, b: PersonMention) {
     compare(a.source, b.source) ||
     a.row - b.row ||
     compare(a.field, b.field) ||
+    (a.index ?? 0) - (b.index ?? 0) ||
     compare(a.source_id ?? "", b.source_id ?? "") ||
     compare(a.name, b.name) ||
     compare(a.email ?? "", b.email ?? "")
@@ -85,12 +86,21 @@ export function previewPeople(
 
   // Resolve every address before considering a spelling, including aliases from later files.
   const withoutEmail: PersonMention[] = [];
-  for (const { source, row, source_id, field, name, email } of input) {
+  for (const {
+    source,
+    row,
+    source_id,
+    field,
+    index: at,
+    name,
+    email,
+  } of input) {
     const mention = {
       source,
       row,
       source_id,
       field,
+      ...(at !== undefined && { index: at }),
       name: name.trim(),
       email: normaliseEmail(email ?? "") || null,
     };

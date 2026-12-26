@@ -15,12 +15,19 @@ export const importDependencies = {
   location: [],
   asset: ["location"],
   part: [],
+  person: [],
 } as const;
 export type ImportKind = keyof typeof importDependencies;
 export const importKinds = Object.keys(importDependencies) as ImportKind[];
+/** Where else a row names a person: a work order's lead, or who completed it. */
+export const personLinks = ["assigned_to", "completed_by"] as const;
 export interface ImportOrigin {
   source: string;
   row: number;
+  /** Only for a person that a row of another kind names. */
+  field?: (typeof personLinks)[number];
+  /** Their place in a cell that names several, from 0. */
+  index?: number;
 }
 export interface ImportUpload {
   file_name: string;
@@ -45,11 +52,19 @@ export interface BinWords {
 export interface ImportBinChoice extends BinWords {
   target: { id: string } | "left_out";
 }
+/** What the Admin decided about the people in these files. They go by row, never by email. */
+export interface ImportPeopleChoice {
+  confirmed: boolean;
+  /** Pairs that are one person, in the order they were merged. `keep` gives the name. */
+  merges: { keep: ImportOrigin; other: ImportOrigin }[];
+}
 interface SourceChoices {
   split?: ImportSplit;
   placements?: ImportPlacement[];
   /** The Admin's own choices of bin. They belong to one site, so they are never saved for reuse. */
   bins?: ImportBinChoice[];
+  /** On one people source, for the people of every file. */
+  people?: ImportPeopleChoice;
 }
 export interface ImportSelection extends SourceChoices {
   sheet: string | null;
@@ -103,6 +118,7 @@ export const importFields = {
     "quantity",
     "unit_cost",
   ],
+  person: ["name", "email", "rate"],
 } as const satisfies Record<ImportKind, readonly string[]>;
 
 export type ImportField = (typeof importFields)[ImportKind][number];
@@ -135,7 +151,9 @@ const siteFields: readonly unknown[] = ["storeroom", "bin"];
 
 /** Whether the Admin can say what each value of this field's column becomes. */
 export const takesMatches = (kind: ImportKind, field: ImportField): boolean =>
-  kind !== "part" || field === "stock_unit" || siteFields.includes(field);
+  // A person's values are emails and wages, which nothing saves for reuse.
+  kind !== "person" &&
+  (kind !== "part" || field === "stock_unit" || siteFields.includes(field));
 
 /** The mapping as saved for the whole company, without what names one site's bins. */
 export function companyMapping({
@@ -205,6 +223,15 @@ export type ImportReason =
   | { code: "parent_elsewhere"; value: string }
   /** An undone import left it in Hum under this code, out of everyday lists. */
   | { code: "kept_undone"; value: string }
+  | { code: "email_invalid" }
+  /** Someone the Admin can't see here has this email, which says nothing of who or where. */
+  | { code: "email_unavailable" }
+  /** A name that is or holds an email address, which history would show to everyone. */
+  | { code: "name_unusable" }
+  /** Two people have this name, and the row has no email to tell them apart. */
+  | { code: "name_ambiguous" }
+  | { code: "rate_invalid" }
+  | { code: "rates_differ" }
   /** Already in Hum with other values, which stay. */
   | { code: "differs"; differences: ImportDifference[] };
 
@@ -223,6 +250,7 @@ export interface ImportOutcome {
   origins?: ImportOrigin[];
   /** The spreadsheet rows that describe it. */
   rows: number[];
+  /** Its old number, or a person's email in a preview. A report never holds the email. */
   source_id: string | null;
   name: string;
   result: ImportResult;
@@ -338,15 +366,16 @@ export interface ImportReport extends ImportBatch {
 
 export type ImportBatchName = Pick<ImportBatch, "id" | "number">;
 
-/** A Retired asset, or a record of the same import that a kept one links to. */
-export const importKeptReasons = ["retired", "linked"] as const;
+/** A Retired asset, a record of the same import that a kept one links to, or a person invited since. */
+export const importKeptReasons = ["retired", "linked", "invited"] as const;
 export type ImportKeptReason = (typeof importKeptReasons)[number];
 
 export interface ImportKept {
   /** The place the same undo kept with this asset. */
   location?: string;
   id: string;
-  code: string;
+  /** Null for a person. */
+  code: string | null;
   name: string;
   reason: ImportKeptReason;
 }
@@ -376,6 +405,8 @@ export const importDependentKinds = [
   "part_stock_target",
   "purchase",
   "serial_spare_repair",
+  /** A role, crew, labour rate or work at another site. It counts and names the people. */
+  "person_use",
 ] as const;
 export type ImportDependentKind = (typeof importDependentKinds)[number];
 
@@ -461,6 +492,8 @@ export function readImportMapping(
     used.add(field);
   }
   if (!used.has("name")) return null;
+  // People are matched by email or name, never by an old number.
+  if (kind === "person" && identify !== null) return null;
   const mapping: ImportMapping = { kind, columns: [...columns], identify };
   const { stock_unit } = value;
   if (stock_unit !== undefined) {
@@ -551,10 +584,9 @@ function origins(value: unknown, path: string) {
   return value == null
     ? {}
     : {
-        origins: list(value, path).map((v) => {
-          const o = object(v, path);
-          return { source: str(o.source, path), row: position(o.row, path) };
-        }),
+        origins: list(value, path).map(
+          (v) => readOrigin(v) ?? unreadable(path),
+        ),
       };
 }
 function parseRef(value: unknown, path: string): ImportRef {
@@ -624,6 +656,12 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "unit_missing":
     case "missing_cost":
     case "balance_out_of_range":
+    case "email_invalid":
+    case "email_unavailable":
+    case "name_unusable":
+    case "name_ambiguous":
+    case "rate_invalid":
+    case "rates_differ":
       return { code: reason.code };
     case "bin_unplaced":
       return { code: reason.code, ...parseWords(reason, path) };
@@ -784,6 +822,11 @@ function parseBatch(value: unknown, path: string): ImportBatch {
               ...(source.bins
                 ? { bins: readBinChoices(source.bins) ?? unreadable(path) }
                 : {}),
+              ...(source.people
+                ? {
+                    people: readPeopleChoice(source.people) ?? unreadable(path),
+                  }
+                : {}),
               mapping:
                 source.mapping === null && source.split
                   ? null
@@ -832,7 +875,7 @@ export function parseImportReport(body: unknown): ImportReport {
       const kept = object(entry, "kept");
       return {
         id: recordId(kept.id, "kept.id"),
-        code: str(kept.code, "kept.code"),
+        code: strOrNull(kept.code, "kept.code"),
         name: str(kept.name, "kept.name"),
         ...(kept.location !== undefined && {
           location: str(kept.location, "kept.location"),
@@ -863,12 +906,14 @@ export function parseImportUndo(body: unknown): ImportUndo {
             asset: amount(by.asset, "asset"),
             location: amount(by.location, "location"),
             part: amount(by.part, "part"),
+            person: amount(by.person, "person"),
             kept_locations: amount(by.kept_locations, "kept_locations"),
           },
         }),
         kept: {
           retired: amount(kept.retired, "kept.retired"),
           linked: amount(kept.linked, "kept.linked"),
+          invited: amount(kept.invited, "kept.invited"),
         },
       };
     }
@@ -1016,6 +1061,46 @@ export function readBinChoices(raw: unknown): ImportBinChoice[] | null {
     choices.set(key, { storeroom, bin, target });
   }
   return [...choices.values()];
+}
+
+/** One key for each place a file names a person. */
+export const personKey = ({ source, row, field, index }: ImportOrigin) =>
+  JSON.stringify([source, row, field ?? null, index ?? 0]);
+
+function readOrigin(raw: unknown): ImportOrigin | null {
+  if (!isObject(raw)) return null;
+  const { source, row, index } = raw;
+  const field = personLinks.find((f) => f === raw.field);
+  if (typeof source !== "string" || !isPosition(row)) return null;
+  if (raw.field !== undefined && !field) return null;
+  if (index !== undefined && !(field && isPosition(index) && index > 0))
+    return null;
+  return {
+    source,
+    row,
+    ...(field && { field }),
+    ...(index !== undefined && { index }),
+  };
+}
+
+/** Reads what was decided about people, or null when it isn't readable. */
+export function readPeopleChoice(raw: unknown): ImportPeopleChoice | null {
+  if (
+    !isObject(raw) ||
+    Object.keys(raw).length !== 2 ||
+    typeof raw.confirmed !== "boolean" ||
+    !Array.isArray(raw.merges)
+  )
+    return null;
+  const merges: ImportPeopleChoice["merges"] = [];
+  for (const pair of raw.merges) {
+    if (!isObject(pair) || Object.keys(pair).length !== 2) return null;
+    const keep = readOrigin(pair.keep);
+    const other = readOrigin(pair.other);
+    if (!keep || !other || personKey(keep) === personKey(other)) return null;
+    merges.push({ keep, other });
+  }
+  return { confirmed: raw.confirmed, merges };
 }
 
 const isWord = (value: unknown): value is string =>

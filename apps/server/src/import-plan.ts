@@ -8,6 +8,7 @@ import {
   type ImportMapping,
   type ImportOrigin,
   type ImportOutcome,
+  type ImportPeopleChoice,
   type ImportPlace,
   type ImportReason,
   type ImportRef,
@@ -30,6 +31,13 @@ import {
   partProblem,
   planParts,
 } from "./import-parts.ts";
+import {
+  type PeoplePlan,
+  type PeopleRead,
+  type PeopleSite,
+  planPeople,
+  readPeople,
+} from "./import-people-plan.ts";
 
 export interface SiteRecord {
   id: string;
@@ -50,6 +58,8 @@ export interface SiteRecords {
   assets: readonly SiteAsset[];
   /** Only when the files hold parts. */
   stock?: PartSite;
+  /** Only when the files name people. */
+  people?: PeopleSite;
   /** What an undone import of this kind kept, out of everyday lists. */
   undone?: readonly (Pick<SiteRecord, "code" | "source_ids"> & {
     kind: ImportKind;
@@ -76,6 +86,7 @@ export interface ImportPlan {
   places: ImportPlace[];
   /** New parts whose row gives no stock unit. */
   no_unit: number;
+  people: PeoplePlan;
 }
 
 export type Values = Partial<Record<ImportField, string>>;
@@ -293,6 +304,7 @@ export function planImportSet(
   site: SiteRecords,
   placements?: Map<string, ManualLocation>,
   bins: BinChoices = new Map(),
+  people: { merges?: ImportPeopleChoice["merges"]; read?: PeopleRead } = {},
 ): ImportPlan {
   const plan: ImportPlan = {
     outcomes: [],
@@ -301,6 +313,7 @@ export function planImportSet(
     parts: [],
     places: [],
     no_unit: 0,
+    people: { people: [], merges: [] },
   };
   const places = new Finder();
   const locations = new Map(site.locations.map((l) => [l.id, l]));
@@ -321,12 +334,24 @@ export function planImportSet(
     if (done.has(kind)) return;
     for (const dependency of importDependencies[kind]) add(dependency);
     done.add(kind);
+    const offset = plan.outcomes.length;
+    if (kind === "person") {
+      const { outcomes, existing, ...planned } = planPeople(
+        people.read ?? readPeople(sources),
+        site.people ?? { people: [], reserved: [] },
+        people.merges,
+      );
+      plan.outcomes.push(...outcomes);
+      plan.existing.push(...existing);
+      for (const person of planned.people) person.outcome += offset;
+      plan.people = planned;
+      return;
+    }
     const group = sources
       .filter((s) => s.mapping.kind === kind)
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     if (!group.length) return;
     const records = recordsOf(group, mixed);
-    const offset = plan.outcomes.length;
     if (kind === "part") {
       const stock = site.stock ?? { parts: [], bins: [], booked: [] };
       const part = planParts(
