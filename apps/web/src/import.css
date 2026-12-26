@@ -144,6 +144,7 @@
   padding-inline: var(--space-2xl);
 }
 .import-ask > .form-panel {
+  box-sizing: border-box;
   width: 100%;
 }
 .import-ask .form-panel .hum-btn {
@@ -710,4 +711,60 @@
 }
 .import-narrow .hum-btn {
   min-height: 44px;
+}
+
+.import-sources,
+.import-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.import-sources {
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.import-source {
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-table .import-source {
+  min-width: 280px;
+  padding-block: var(--space-sm);
+}
+
+.import-page .import-crumb {
+  min-width: 0;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-source button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.import-values {
+  table-layout: fixed;
+}
+.import-table.import-values :is(th, td) {
+  padding: var(--space-unit);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.import-table.import-values th:first-child {
+  position: static;
+}
+.import-table.import-values th:nth-child(2) {
+  width: 56px;
+}
+.import-table.import-values th:last-child {
+  width: 44%;
+}
+.import-table.import-values th p {
+  font-weight: 400;
+  color: var(--text-secondary);
 }

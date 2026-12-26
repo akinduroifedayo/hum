@@ -396,7 +396,19 @@ describe("below 768", () => {
       {
         siteId: "site",
         siteName: "Plant",
-        open: { name: "a.csv", file: "", table: FILE },
+        open: {
+          issues: [],
+          items: [
+            {
+              upload: { file_name: "a.csv", file: "" },
+              source: {
+                name: "a.csv",
+                sheet: null,
+                rows: [{ row: 1, cells: FILE.headers }, ...FILE.rows],
+              },
+            },
+          ],
+        },
         api,
         online: true,
         compact: true,
@@ -409,6 +421,7 @@ describe("below 768", () => {
         focus: () => moves.push(`${props.className} focused`),
       }),
     );
+    one(page.tree(), "HeaderQuestion").props.onChoose(1);
     one(page.tree(), "KindQuestion").props.onKind("location");
     const head = (label: string) => {
       const found = elements(page.tree()).find(
@@ -419,12 +432,13 @@ describe("below 768", () => {
     };
     const choose = (label: string, value: string) =>
       head(label).props.onChange({ target: { value } });
-    choose("What ID holds", "source_id");
-    choose("What Name holds", "name");
+    choose("What ID holds", "location.source_id");
+    choose("What Name holds", "location.name");
     button(page.tree(), "Leave out the other 3 columns").props.onClick();
     page.tree();
     await new Promise((done) => setTimeout(done));
 
+    moves.length = 0;
     choose("Show", "whole");
     one(page.tree(), "ImportCountsTable").props.onOpen("error");
     const drawn = page.tree();
@@ -434,4 +448,257 @@ describe("below 768", () => {
       "import-records focused",
     ]);
   });
+});
+
+it("two kinds and two sheets share original bytes and send only the column decisions", async () => {
+  const { assignColumn, draftOf, requestOf, startMatching } = await import(
+    "../src/import-model.ts"
+  );
+  const upload = { file_name: "quay.xlsx", file: "AQ==" };
+  const drafts = ["Mill", "Annex"].map((sheet) =>
+    draftOf({
+      upload,
+      source: {
+        name: `quay.xlsx › ${sheet}`,
+        sheet,
+        rows: [
+          { row: 1, cells: ["Room", "Machine"] },
+          { row: 2, cells: ["Yard", "Press"] },
+        ],
+      },
+    }),
+  );
+  assert.equal(requestOf(drafts), null);
+  for (const d of drafts) {
+    assert.ok(d.table);
+    const matches = [
+      startMatching(d.table, "location"),
+      startMatching(d.table, "asset"),
+    ];
+    d.matches = assignColumn(
+      assignColumn(matches, 0, "location", "name"),
+      1,
+      "asset",
+      "name",
+    ).map((m, i) => ({ ...m, identify: i }));
+  }
+  const request = requestOf(drafts);
+  assert.equal(request?.files.length, 1);
+  assert.equal(request?.files[0]?.sources.length, 2);
+  assert.deepEqual(
+    request?.files[0]?.sources[1]?.mappings.map((m) => m.columns),
+    [
+      ["name", null],
+      [null, "name"],
+    ],
+  );
+  assert.ok(!JSON.stringify(request).includes("Press"));
+});
+
+it("one shared column question and one identifying question per kind survive adding a kind", async () => {
+  const { addKind, sourceQuestions, assignColumn } = await import(
+    "../src/import-model.ts"
+  );
+  const draft = {
+    source: { name: "bay.csv", sheet: null, rows: FILE.rows },
+    upload: { file_name: "bay.csv", file: "" },
+    table: FILE,
+    columnTab: "location" as const,
+    matches: [chooseColumn(startMatching(FILE, "location"), 0, "name")],
+  };
+  draft.matches = addKind(draft, "asset");
+  assert.equal(sourceQuestions(draft).length, FILE.headers.length + 1);
+  const before = sourceQuestions(draft).filter((q) => q.target !== "identify");
+  draft.matches.reverse();
+  const shared = sourceQuestions(draft).filter((q) => q.target !== "identify");
+  assert.deepEqual(shared, before);
+  assert.ok(shared.every((q) => q.kind === "location"));
+  assert.equal(shared.length, FILE.headers.length - 1);
+  draft.matches = assignColumn(draft.matches, 1, "asset", "name");
+  assert.equal(sourceQuestions(draft).length, FILE.headers.length);
+});
+
+it("one unanswered kind column replaces all the questions of a two-kind source", async () => {
+  const { sourceQuestions } = await import("../src/import-model.ts");
+  const draft = {
+    columnTab: "asset" as const,
+    source: { name: "bay.csv", sheet: null, rows: FILE.rows },
+    upload: { file_name: "bay.csv", file: "" },
+    table: FILE,
+    matches: [startMatching(FILE, "location"), startMatching(FILE, "asset")],
+    split: { column: 0, choices: [] },
+  };
+  assert.deepEqual(sourceQuestions(draft), [{ kind: "asset", target: 0 }]);
+});
+
+it("an error download labels each source and each layout", () => {
+  const origins = [
+    { source: "a.csv", row: 2 },
+    { source: "b.xlsx › Bay", row: 4 },
+  ];
+  const csv = errorRows(
+    "asset",
+    [],
+    [
+      {
+        outcome: outcome([2, 4], "error", {
+          origins,
+          reason: { code: "rows_differ", rows: [2, 4], origins },
+        }),
+        cells: [
+          ["P", "Lathe"],
+          ["Saw", "P"],
+        ],
+      },
+    ],
+    [
+      { name: "a.csv", headers: ["ID", "Name"] },
+      { name: "b.xlsx › Bay", headers: ["Name", "ID"] },
+    ],
+  );
+  assert.match(csv, /"ID","Name"\r\n"a.csv"/);
+  assert.match(csv, /"Name","ID"\r\n"b.xlsx › Bay"/);
+  assert.match(csv, /a.csv · 2 and b.xlsx › Bay · 4/);
+});
+
+it("an empty sheet or a header beyond the first ten is refused separately", async () => {
+  const { sourceProblem } = await import("../src/import-model.ts");
+  const blank = { name: "plant.xlsx › Blank", sheet: "Blank", rows: [] };
+  assert.equal(sourceProblem(blank, []), "empty");
+  assert.equal(
+    sourceProblem({ ...blank, problem: "too_many_columns" }, []),
+    "too_many_columns",
+  );
+  assert.equal(
+    sourceProblem(
+      {
+        ...blank,
+        rows: [
+          { row: 11, cells: ["Name"] },
+          { row: 12, cells: ["Press"] },
+        ],
+      },
+      [],
+    ),
+    "no_header",
+  );
+});
+
+it("the kind question has no guesses, counts trimmed and blank values and blocks incomplete choices", async () => {
+  const {
+    kindTable,
+    kindValues,
+    splitMatches,
+    sourceQuestions,
+    requestOf,
+    draftOf,
+    startMatching,
+  } = await import("../src/import-model.ts");
+  const source = {
+    name: "Yard",
+    sheet: null,
+    rows: [
+      ["Type", "Name"],
+      [" Asset ", "Press"],
+      ["Asset", "Roller"],
+      ["", "Dock"],
+      ["PM", "Oil"],
+    ].map((cells, i) => ({ row: i + 1, cells })),
+  };
+  const d = draftOf({ source, upload: { file_name: "yard.csv", file: "" } }, 1);
+  assert.ok(d.table);
+  d.matches = [startMatching(d.table, "asset")];
+  const values = kindValues(d.table, 0);
+  assert.deepEqual(values, [
+    { value: "Asset", count: 2 },
+    { value: "", count: 1 },
+    { value: "PM", count: 1 },
+  ]);
+  assert.equal(requestOf([{ ...d, split: { column: 0, choices: [] } }]), null);
+  const split = {
+    column: 0,
+    choices: [
+      { value: "Asset", kind: "asset" },
+      { value: "", kind: "location" },
+      { value: "PM", kind: "left_out" },
+    ],
+  } as const;
+  assert.deepEqual(
+    splitMatches(d.table, split).map((m) => m.kind),
+    ["location", "asset"],
+  );
+
+  const independent = splitMatches(d.table, split);
+  const questions = sourceQuestions({ ...d, split, matches: independent });
+  assert.deepEqual(questions, [
+    { kind: "location", target: "identify" },
+    { kind: "location", target: 1 },
+    { kind: "asset", target: "identify" },
+    { kind: "asset", target: 1 },
+  ]);
+  const matches = splitMatches(d.table, split).map((m) =>
+    chooseIdentifier(chooseColumn(m, 1, "name"), 1),
+  );
+  const ready = { ...d, split, matches };
+  assert.deepEqual(
+    kindTable(ready, "asset")?.rows.map((r) => r.row),
+    [2, 3],
+  );
+  assert.deepEqual(
+    kindTable(ready, "location")?.rows.map((r) => r.row),
+    [4],
+  );
+  const selection = requestOf([ready])?.files[0]?.sources[0];
+  assert.deepEqual(selection?.split, split);
+  assert.deepEqual(
+    selection?.mappings.map((m) => [m.identify, m.columns]),
+    [
+      [1, [null, "name"]],
+      [1, [null, "name"]],
+    ],
+  );
+  assert.equal(
+    requestOf([
+      { ...ready, split: { column: 0, choices: split.choices.slice(0, 2) } },
+    ]),
+    null,
+  );
+});
+
+it("locations sharing a name keep separate targets and left-out labels reconcile", async () => {
+  const { locationOptions, omittedGroups } = await import(
+    "../src/import-model.ts"
+  );
+  const { countImport, importTotal } = await import("@hum/session");
+  const source = "quay.csv";
+  const outcomes: ImportOutcome[] = ["Dock", "Meter", "PM"].map((name, i) => ({
+    name,
+    kind: i ? undefined : "location",
+    source_id: null,
+    rows: [i + 2],
+    origins: [{ source, row: i + 2 }],
+    result: i ? "left_out" : "new",
+    reason: i ? { code: "left_out" } : null,
+    location: null,
+    parent: null,
+  }));
+  const counts = countImport(outcomes);
+  assert.equal(importTotal(counts), 3);
+  assert.equal(counts.left_out, 2);
+  assert.match(importCopy.sum(counts, 3), /2 left out/);
+  assert.deepEqual(
+    omittedGroups(outcomes).map((g) => g.label),
+    ["Meter", "PM"],
+  );
+  const opts = locationOptions({
+    outcomes,
+    counts,
+    digest: "",
+    locations: [{ name: "Dock", id: "id", code: "LOC-1" }],
+  });
+  assert.notEqual(opts[0]?.label, opts[1]?.label);
+  assert.deepEqual(
+    opts.map((o) => o.target),
+    [{ source, row: 2 }, { id: "id" }],
+  );
 });
