@@ -1152,6 +1152,7 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
             storeroom_id: binRow.storeroom_id,
             bin_id: binRow.id,
           },
+          changed: [{ table: "part_bin", id: createdId }],
         });
 
         const parts = await loadPartsForSite(tx.client, orgId, siteId, {
@@ -1237,6 +1238,7 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
           recordId: assetId,
           siteId,
           payload: { part_id: input.part_id, asset_part_id: createdId },
+          changed: [{ table: "asset_part", id: createdId }],
         });
 
         const view = await loadAssetPartsView(
@@ -1288,6 +1290,7 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
           recordId: assetId,
           siteId,
           payload: { part_id: partId, asset_part_id: link.id },
+          changed: [{ table: "asset_part", id: link.id }],
         });
 
         return loadAssetPartsView(tx.client, orgId, siteId, assetId, held);
@@ -1367,6 +1370,7 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
             asset_type_id: assetTypeId,
             asset_type_part_id: createdId,
           },
+          changed: [{ table: "asset_type_part", id: createdId }],
         });
 
         const view = await loadAssetTypePartsView(
@@ -1417,6 +1421,7 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
             asset_type_id: assetTypeId,
             asset_type_part_id: link.id,
           },
+          changed: [{ table: "asset_type_part", id: link.id }],
         });
 
         return loadAssetTypePartsView(

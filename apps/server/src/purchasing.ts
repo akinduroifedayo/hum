@@ -41,7 +41,7 @@ import {
   readServiceDate,
   refreshDirectPurchaseReadiness,
 } from "./direct-purchases.ts";
-import { emitEvent } from "./events.ts";
+import { type ChangedRecord, emitEvent } from "./events.ts";
 import {
   lockPartReservations,
   reconcilePartBinReservations,
@@ -651,6 +651,7 @@ export function createPurchasingService({
     tx: ActorTx,
     request: RequestRow,
     order: OrderRow | null,
+    changed: readonly ChangedRecord[],
   ) {
     const site = request.site_id;
     const people = await approvalRecipients(tx.client, request, order);
@@ -673,6 +674,7 @@ export function createPurchasingService({
           push: false,
           ...(order && { order_id: order.id, order_version: order.version }),
         },
+        changed,
       });
       return;
     }
@@ -789,6 +791,7 @@ export function createPurchasingService({
     tx: ActorTx,
     site: string,
     jobs: readonly { work_order_id: string }[],
+    changed: readonly ChangedRecord[],
   ) {
     for (const job of await liveJobs(
       tx.client,
@@ -802,6 +805,7 @@ export function createPurchasingService({
           siteId: site,
           recordId: job.id,
           payload: { lead_id: job.lead_id, push: false },
+          changed,
         });
     }
   }
@@ -873,7 +877,11 @@ export function createPurchasingService({
     );
   }
 
-  async function allocationNotice(tx: ActorTx, order: AllocatedOrderRow) {
+  async function allocationNotice(
+    tx: ActorTx,
+    order: AllocatedOrderRow,
+    changed: readonly ChangedRecord[],
+  ) {
     if (order.status !== "pending") return;
     const lines = await allocatedReviewLines(tx.client, order);
     const origins = [];
@@ -904,6 +912,10 @@ export function createPurchasingService({
           allocated_order_id: order.id,
           order_version: order.version,
         },
+        changed: [
+          { table: "purchase_allocated_order", id: order.id },
+          ...changed,
+        ],
       });
       return;
     }
@@ -1647,6 +1659,7 @@ export function createPurchasingService({
           held_amendment_id: amendment.id,
           ...(allocation ? { allocated_order_id: order } : { order_id: order }),
         },
+        changed: [{ table: "purchase_held_amendment", id: amendment.id }],
       });
       return;
     }
@@ -1705,6 +1718,7 @@ export function createPurchasingService({
       const receipts = [];
       const receivedRequests: RequestRow[] = [];
       const jobs: { work_order_id: string }[] = [];
+      const received: ChangedRecord[] = [];
       for (const { allocation, operation, delivery, due } of lines) {
         const result = await postPurchaseReceipt(
           tx,
@@ -1728,11 +1742,12 @@ export function createPurchasingService({
             result.receipt.request_id,
           );
           if (origin?.destination_work_order_id) receivedRequests.push(origin);
+          received.push({ table: "purchase_receipt", id: result.receipt.id });
         }
         receipts.push(result.receipt);
       }
       await refreshDirectPurchaseReadiness(tx, site, receivedRequests);
-      await alertReceiptLeads(tx, site, jobs);
+      await alertReceiptLeads(tx, site, jobs, received);
       return { receipts };
     });
   }
@@ -1893,6 +1908,7 @@ export function createPurchasingService({
             tx,
             site,
             await jobsFor(tx.client, site, request.id),
+            [{ table: "purchase_receipt", id: result.receipt.id }],
           );
         }
         return { receipt: result.receipt };
@@ -1946,23 +1962,23 @@ export function createPurchasingService({
           "version_changed",
         );
         await actAs(tx, actor.held, PURCHASE_ACTIONS.record_service_date);
-        if (current)
-          await updateRecord(tx, "purchase_service_date", current.id, {
-            vendor_date: input.vendor_date,
-          });
-        else
-          await createRecord(tx, "purchase_service_date", {
-            site_id: site,
-            request_id: request.id,
-            order_id: allocation ? null : id,
-            allocation_id: allocation,
-            vendor_date: input.vendor_date,
-          });
+        const saved = current
+          ? await updateRecord(tx, "purchase_service_date", current.id, {
+              vendor_date: input.vendor_date,
+            })
+          : await createRecord(tx, "purchase_service_date", {
+              site_id: site,
+              request_id: request.id,
+              order_id: allocation ? null : id,
+              allocation_id: allocation,
+              vendor_date: input.vendor_date,
+            });
         await refreshDirectPurchaseReadiness(tx, site, [request]);
         await alertReceiptLeads(
           tx,
           site,
           await jobsFor(tx.client, site, request.id),
+          [{ table: "purchase_service_date", id: saved.id }],
         );
         return {
           service_date: await readServiceDate(tx.client, site, id, allocation),
@@ -2052,6 +2068,7 @@ export function createPurchasingService({
           tx,
           site,
           unfilledDeliveryJobs(jobs, terms.stock_units - due),
+          [{ table: "purchase_balance_closure", id: closure.id }],
         );
         return { closure };
       });
@@ -2354,7 +2371,7 @@ export function createPurchasingService({
             result.receipt.posting,
             "invalid_receipt",
           );
-          await createRecord(tx, "purchase_receipt", {
+          const accepted = await createRecord(tx, "purchase_receipt", {
             site_id: site,
             operation_id: input.operation,
             request_id: request.id,
@@ -2376,6 +2393,7 @@ export function createPurchasingService({
             tx,
             site,
             await deliveryJobs(client, site, request.id, allocation),
+            [{ table: "purchase_receipt", id: accepted.id }],
           );
           return {
             amendment: await updateRecord<HeldAmendmentRow>(
@@ -2958,7 +2976,9 @@ export function createPurchasingService({
           });
         await refreshDirectPurchaseReadiness(tx, site, [row]);
         await recordPurchaseHistory(tx, row, null, "submitted");
-        await approvalNotice(tx, row, null);
+        await approvalNotice(tx, row, null, [
+          { table: "purchase_terms", id: saved.id },
+        ]);
         return { request: await viewFor(tx.client, actor, row, null) };
       });
     },
@@ -3549,6 +3569,7 @@ export function createPurchasingService({
                 }),
             },
           );
+          const changed: ChangedRecord[] = [];
           for (const line of allocations) {
             const terms = await saveTerms(tx, {
               site,
@@ -3578,11 +3599,16 @@ export function createPurchasingService({
                 request_id: line.requestId,
                 allocation_id: allocation.id,
               });
+            changed.push(
+              { table: "purchase_order_allocation", id: allocation.id },
+              { table: "purchase_terms", id: terms.id },
+            );
           }
-          saved.push(order);
+          saved.push({ order, changed });
         }
-        for (const order of saved) await allocationNotice(tx, order);
-        return { orders: saved };
+        for (const { order, changed } of saved)
+          await allocationNotice(tx, order, changed);
+        return { orders: saved.map(({ order }) => order) };
       });
     },
 
@@ -3773,6 +3799,7 @@ export function createPurchasingService({
           selected.terms.expected_date === selected.before.expected_date
         )
           return { order: allocatedOrderView(order) };
+        const changed: ChangedRecord[] = [];
         for (const change of changes) {
           const saved = await saveTerms(tx, {
             site,
@@ -3787,6 +3814,14 @@ export function createPurchasingService({
             terms_id: saved.id,
             assigned_units: change.assignedUnits,
           });
+          changed.push(
+            { table: "purchase_order_allocation", id: change.row.id },
+            {
+              table: "purchase_terms",
+              id: saved.id,
+              replaces: change.row.terms_id,
+            },
+          );
         }
         const updated = await updateRecord<AllocatedOrderRow>(
           tx,
@@ -3828,10 +3863,14 @@ export function createPurchasingService({
                 siteId: site,
                 recordId: job.id,
                 payload: { lead_id: job.lead_id, push: false },
+                changed: [
+                  { table: "purchase_allocated_order", id },
+                  ...changed,
+                ],
               });
           }
         }
-        await allocationNotice(tx, updated);
+        await allocationNotice(tx, updated, changed);
         return { order: allocatedOrderView(updated) };
       });
     },
@@ -3964,7 +4003,10 @@ export function createPurchasingService({
             });
           }
           await recordPurchaseHistory(tx, request, row, "created");
-          if (row.status === "pending") await approvalNotice(tx, request, row);
+          if (row.status === "pending")
+            await approvalNotice(tx, request, row, [
+              { table: "purchase_order", id: row.id },
+            ]);
           await emitEvent(tx, {
             kind: "purchase_order_changed",
             siteId: site,
@@ -4058,12 +4100,22 @@ export function createPurchasingService({
             { terms_id: saved.id, status },
           );
           await recordPurchaseHistory(tx, request, row, "edited");
-          if (row.status === "pending") await approvalNotice(tx, request, row);
+          const changed = [
+            { table: "purchase_order", id: row.id },
+            {
+              table: "purchase_terms",
+              id: saved.id,
+              replaces: current.terms_id,
+            },
+          ];
+          if (row.status === "pending")
+            await approvalNotice(tx, request, row, changed);
           await emitEvent(tx, {
             kind: "purchase_order_changed",
             siteId: site,
             recordId: row.id,
             payload: { action: "edited", status },
+            changed: changed.slice(1),
           });
           if (
             revised.stock_units < before.stock_units ||
@@ -4083,6 +4135,7 @@ export function createPurchasingService({
                   siteId: site,
                   recordId: job.id,
                   payload: { lead_id: job.lead_id, push: false },
+                  changed,
                 });
             }
           }
@@ -4386,6 +4439,9 @@ export function createPurchasingService({
             siteId: site,
             recordId: row.id,
             payload: { action: "dispatched" },
+            ...(request.part_bin_id && {
+              changed: [{ table: "part_bin", id: request.part_bin_id }],
+            }),
           });
           const view = await viewFor(tx.client, actor, request, row);
           const dispatch = await readOrderDispatch(

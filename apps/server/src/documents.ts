@@ -1150,7 +1150,7 @@ async function publishNote(
   input: DocumentNoteInput,
 ): Promise<void> {
   const { id, site_id, organisation_id } = row;
-  await createRecord(tx, "document_note", {
+  const made = await createRecord(tx, "document_note", {
     ...(input.note_id ? { id: input.note_id } : {}),
     organisation_id,
     site_id,
@@ -1161,6 +1161,7 @@ async function publishNote(
   await emitEvent(tx, {
     kind: "document_needs_update",
     recordId: id,
+    changed: [{ table: "document_note", id: made.id }],
     ...(site_id === null
       ? { siteId: null, organisationId: organisation_id }
       : { siteId: site_id }),
@@ -1505,6 +1506,7 @@ export function createDocumentsService({
               siteId: procedure.site_id,
               recordId: procedure.work_order_id,
               payload: { document_id: row.document_id, version_id: versionId },
+              changed: [{ table: "document_version", id: versionId }],
             });
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         }),

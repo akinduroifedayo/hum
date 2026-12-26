@@ -53,7 +53,7 @@ import {
 } from "./access.ts";
 import { agentActivity, waitingAgentProposals } from "./agent-activity.ts";
 import { hashToken } from "./auth.ts";
-import { emitEvent } from "./events.ts";
+import { type ChangedRecord, emitEvent } from "./events.ts";
 import {
   actOnPeople,
   addableSites,
@@ -426,6 +426,7 @@ async function createKey(
     organisationId,
     recordId: agentId,
     payload: { key_id: row.id },
+    changed: [{ table: "agent_key", id: row.id }],
   });
   return {
     id: row.id,
@@ -668,17 +669,21 @@ export function createAgentsService({
             acts_for_id: request.acts_for_id,
             kind: request.kind ?? "agent",
           });
-          for (const site of request.sites)
-            await createRecord(tx, "site_member", {
+          const changed: ChangedRecord[] = [{ table: "person", id: agentId }];
+          for (const site of request.sites) {
+            const member = await createRecord(tx, "site_member", {
               site_id: site.site_id,
               person_id: agentId,
               roles: site.roles,
             });
+            changed.push({ table: "site_member", id: member.id });
+          }
           await emitEvent(tx, {
             kind: "agent_added",
             siteId: null,
             organisationId,
             recordId: agentId,
+            changed,
           });
           return createKey(tx, organisationId, agentId);
         },
@@ -780,6 +785,7 @@ export function createAgentsService({
             organisationId: record.organisation_id,
             recordId: agentId,
             payload: { key_id: keyId },
+            changed: [{ table: "agent_key", id: keyId }],
           });
           return null;
         },
