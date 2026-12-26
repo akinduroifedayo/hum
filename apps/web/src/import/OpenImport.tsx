@@ -223,6 +223,9 @@ export function OpenImport({
   const current =
     check?.key === key ? check : unheard?.key === key ? unheard.check : null;
   const preview = current?.state === "done" ? current.preview : null;
+  // While Hum checks, what the last check put under the counts keeps its place, unseen.
+  const before =
+    key && !current && check?.state === "done" ? check.preview : null;
   // Until its answer is known, what the import may have saved isn't asked about.
   const held = asking || unheard?.key === key;
 
@@ -410,6 +413,7 @@ export function OpenImport({
               <HeaderQuestion
                 source={source}
                 chosen={draft.table?.header_row}
+                offline={!online && asked !== null}
                 onClose={close}
                 onChoose={(row) => {
                   const next = changeHeader(draft, row);
@@ -431,6 +435,7 @@ export function OpenImport({
                 file={source.name}
                 table={draft.table}
                 chosen={draft.matches.length ? kindOf(draft) : null}
+                offline={!online && asked !== null}
                 onClose={close}
                 onKind={(kind) => {
                   const next = changeKind(draft, kind);
@@ -924,7 +929,9 @@ export function OpenImport({
       />
     ) : null;
 
-  const errors = (preview?.outcomes ?? []).filter(
+  const shape = preview ?? before;
+  const unseen = preview ? undefined : ({ visibility: "hidden" } as const);
+  const errors = (shape?.outcomes ?? []).filter(
     ({ result }) => result === "error",
   );
   const cellsOf = new Map(
@@ -951,7 +958,7 @@ export function OpenImport({
       }))}
     />
   );
-  const together = (preview?.outcomes ?? []).reduce(
+  const together = (shape?.outcomes ?? []).reduce(
     (sum, { rows, result }) => sum + (result === "error" ? 0 : rows.length - 1),
     0,
   );
@@ -1156,14 +1163,18 @@ export function OpenImport({
       left: questions.filter((q) => q.kind === k).length,
     };
   });
-  const placeAction = preview?.outcomes.some(
+  const placeAction = shape?.outcomes.some(
     (o) => o.reason?.code === "location_missing",
   ) ? (
     <button
       type="button"
       className="ai-text-button"
-      data-focus="place"
+      data-place=""
+      data-focus={preview ? "place" : undefined}
+      disabled={!preview}
+      style={unseen}
       onClick={() => {
+        if (!preview) return;
         setPlacingFrom(tab);
         const origin = preview.outcomes.find(
           (o) => o.reason?.code === "location_missing",
@@ -1229,8 +1240,12 @@ export function OpenImport({
             </button>
           </div>
         ))}
-      {counts ? <p>{words.sum(counts, importTotal(counts))}</p> : null}
-      {together > 0 ? <p>{words.sameRows(together)}</p> : null}
+      {shape ? (
+        <p data-sum="" style={unseen}>
+          {words.sum(shape.counts, importTotal(shape.counts))}
+        </p>
+      ) : null}
+      {together > 0 ? <p style={unseen}>{words.sameRows(together)}</p> : null}
       {leftOut.length > 0 ? (
         <section className="form-panel">
           <h2>{t("web.import.leftOut")}</h2>
@@ -1244,7 +1259,11 @@ export function OpenImport({
       <div className="import-actions">
         {placeAction}
         {clearAction}
-        {download}
+        {errors.length > 0 ? (
+          <span data-errors="" style={{ display: "contents", ...unseen }}>
+            {download}
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -1407,7 +1426,7 @@ export function OpenImport({
                         filter={filter}
                         outcomes={visible ?? []}
                       />
-                      {filter === "error" ? download : null}
+                      {preview && filter === "error" ? download : null}
                     </section>
                   ) : null}
                 </>
@@ -1622,7 +1641,7 @@ export function OpenImport({
                       {words.onlyToDecide(undecided.length)}
                     </button>
                   ) : null}
-                  {filter === "error" ? download : null}
+                  {preview && filter === "error" ? download : null}
                 </SheetFoot>
               </>
             ) : null}

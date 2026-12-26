@@ -185,7 +185,10 @@ const elements = (tree: unknown): Drawn[] =>
       : [e],
   );
 
-function open(sources: ImportSource[], more: { narrow?: boolean } = {}) {
+function open(
+  sources: ImportSource[],
+  more: { narrow?: boolean; online?: boolean } = {},
+) {
   const asked: ImportSet[] = [];
   const page = mount(OpenImport as Drawn["type"], {
     siteId: "site",
@@ -593,6 +596,43 @@ describe("where a confirm leaves the person (M7, M8)", () => {
       drawn.filter((e) => e.props.title === "Not checked yet").length,
       5 * 6,
     );
+  });
+
+  it("what is under the counts keeps its place while Hum checks, and can't be read or pressed", async () => {
+    const page = open([ROOMS, FANS]);
+    await placeTwo(page);
+    page.press("Clear placements");
+    await page.settle();
+    page.tab("whole");
+    const parts = () => {
+      const drawn = elements(page.tree());
+      const place = drawn.find((e) => e.props["data-place"] !== undefined);
+      return {
+        sum: drawn.find((e) => e.props["data-sum"] !== undefined)?.props.style,
+        place: place && [place.props.disabled, place.props.style],
+        errors: drawn.find((e) => e.props["data-errors"] !== undefined)?.props
+          .style.visibility,
+      };
+    };
+    const hidden = { visibility: "hidden" };
+    assert.deepEqual(parts(), {
+      sum: undefined,
+      place: [false, undefined],
+      errors: undefined,
+    });
+    page.press("Undo");
+    assert.equal(one(page.tree(), "ImportCountsTable").props.total, null);
+    assert.deepEqual(parts(), {
+      sum: hidden,
+      place: [true, hidden],
+      errors: "hidden",
+    });
+    await page.settle();
+    assert.deepEqual(parts(), {
+      sum: undefined,
+      place: undefined,
+      errors: undefined,
+    });
   });
 });
 
@@ -1106,6 +1146,71 @@ describe("answers that come late or never", () => {
     page.press("Not this?");
     assert.equal(blocked(), undefined, "it isn't there at all");
   });
+});
+
+describe("a question asked again with no connection", () => {
+  afterEach(unmountAll);
+
+  for (const [name, control, answer, props] of [
+    [
+      "KindQuestion",
+      "Not this?",
+      "onKind",
+      {
+        file: NINE.name,
+        table: importTable(NINE.rows, 1),
+        chosen: "asset",
+      },
+    ],
+    ["HeaderQuestion", "Change", "onChoose", { source: NINE, chosen: 1 }],
+  ] as const) {
+    it(`${control} can't be confirmed by button, Enter or C, and still closes`, async () => {
+      const parts = await import("../src/import/ImportParts.tsx");
+      for (const offline of [false, true]) {
+        let answers = 0;
+        let closes = 0;
+        let submits = 0;
+        const drawn = elements(
+          mount(parts[name] as Drawn["type"], {
+            ...props,
+            offline,
+            [answer]: () => answers++,
+            onClose: () => closes++,
+          }).tree(),
+        );
+        const form = drawn.find((e) => e.type === "form");
+        assert.ok(form);
+        const press = (key: string) =>
+          form.props.onKeyDown({
+            key,
+            metaKey: false,
+            ctrlKey: false,
+            altKey: false,
+            shiftKey: false,
+            repeat: false,
+            target: { closest: () => null },
+            currentTarget: { requestSubmit: () => submits++ },
+            preventDefault() {},
+          });
+        press("c");
+        // Enter submits the form itself.
+        form.props.onSubmit({ preventDefault() {} });
+        press("Escape");
+        const button = drawn.find((e) => e.props.type === "submit");
+        const open = offline ? 0 : 1;
+        assert.equal(button?.props.disabled, offline);
+        assert.deepEqual([submits, answers, closes], [open, open, 1]);
+      }
+    });
+
+    it(`${control} knows there is no connection, and the first time it is asked is as before`, () => {
+      const page = open([NINE], { online: false });
+      assert.equal(one(page.tree(), "KindQuestion").props.offline, false);
+      decideNine(page);
+      page.press(control);
+      assert.equal(one(page.tree(), name).props.offline, true);
+    });
+  }
 });
 
 describe("keys on a column's head and in a question", () => {

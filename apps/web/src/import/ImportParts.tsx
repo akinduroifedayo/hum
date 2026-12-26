@@ -449,13 +449,20 @@ const questionKeys =
 /** The title of a question about a whole file, which takes focus when it opens. */
 function FileQuestionHead({
   title,
+  offline,
   onClose,
 }: {
   title: string;
+  offline: boolean;
   onClose?: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  // `Confirm` can lose the connection while it has focus, which it can't keep.
+  useEffect(() => {
+    if (offline && document.activeElement?.matches(":disabled"))
+      heading.current?.focus();
+  }, [offline]);
   return (
     <header
       style={{
@@ -484,29 +491,33 @@ function FileQuestionHead({
 export function HeaderQuestion({
   source,
   chosen,
+  offline = false,
   onChoose,
   onClose,
 }: {
   source: ImportSource;
   /** The row chosen before, when it is asked again. */
   chosen?: number;
+  /** Asked again with no connection: it can be closed, not confirmed. */
+  offline?: boolean;
   onChoose: (header: number) => void;
   onClose?: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(
     chosen === undefined ? null : String(chosen),
   );
+  const enabled = selected !== null && !offline;
   const title = t("web.import.headerAsk", { file: source.name });
   return (
     <form
       className="form-panel import-kind"
-      onKeyDown={questionKeys(selected !== null, onClose)}
+      onKeyDown={questionKeys(enabled, onClose)}
       onSubmit={(e) => {
         e.preventDefault();
-        if (selected) onChoose(Number(selected));
+        if (enabled) onChoose(Number(selected));
       }}
     >
-      <FileQuestionHead title={title} onClose={onClose} />
+      <FileQuestionHead title={title} offline={offline} onClose={onClose} />
       <RadioGroup aria-label={title} value={selected} onChange={setSelected}>
         {Array.from(
           {
@@ -531,7 +542,7 @@ export function HeaderQuestion({
       <button
         type="submit"
         className="hum-btn hum-btn--primary"
-        disabled={!selected}
+        disabled={!enabled}
       >
         {selected
           ? t("web.import.confirmRow", { row: selected })
@@ -546,6 +557,7 @@ export function KindQuestion({
   file,
   table,
   chosen = null,
+  offline = false,
   onKind,
   onClose,
 }: {
@@ -553,21 +565,25 @@ export function KindQuestion({
   table: ImportTable;
   /** The kind confirmed before, when it is asked again. */
   chosen?: ImportKind | null;
+  /** Asked again with no connection: it can be closed, not confirmed. */
+  offline?: boolean;
   onKind: (kind: ImportKind) => void;
   onClose?: () => void;
 }) {
   const [kind, setKind] = useState<ImportKind | null>(chosen);
+  const enabled = kind !== null && !offline;
   return (
     <form
       className="form-panel import-kind"
-      onKeyDown={questionKeys(kind !== null, onClose)}
+      onKeyDown={questionKeys(enabled, onClose)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (kind) onKind(kind);
+        if (enabled) onKind(kind);
       }}
     >
       <FileQuestionHead
         title={t("web.import.kindTitle", { file })}
+        offline={offline}
         onClose={onClose}
       />
       <p className="ai-row-detail">
@@ -584,7 +600,7 @@ export function KindQuestion({
       <button
         type="submit"
         className="hum-btn hum-btn--primary"
-        disabled={!kind}
+        disabled={!enabled}
       >
         {t("web.import.confirmKind")}
       </button>
