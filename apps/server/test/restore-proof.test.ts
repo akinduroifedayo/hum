@@ -21,6 +21,7 @@ import {
   assertCarriedSafety,
   carriedSafetyRefusals,
 } from "./restore-proof/carried.ts";
+import { restoreChoices } from "./restore-proof/choices.ts";
 import { comparePlant } from "./restore-proof/compare.ts";
 import {
   disconnect,
@@ -141,9 +142,17 @@ describe("an invented plant, exported and restored", () => {
   let dir = "";
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
   let target: Awaited<ReturnType<typeof restoreDatabase>>;
+  /** What an install has one of, as stored by small installs restored exactly. */
+  let choices: string[] = [];
+  let small: Promise<PromiseSettledResult<string[]>[]> = Promise.resolve([]);
 
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), "hum-proof-"));
+    // They restore while the plant is seeded, which costs the suite least.
+    small = Promise.allSettled([
+      restoreChoices("us", "sealed", join(dir, "sealed.zip")),
+      restoreChoices("us", "off", join(dir, "off.zip")),
+    ]);
     [h, target] = await Promise.all([startSyncHarness(), restoreDatabase()]);
     await seedPlant(h);
     server.migrations = migrationFiles();
@@ -163,6 +172,7 @@ describe("an invented plant, exported and restored", () => {
     assert.ok(result.ok, JSON.stringify(result));
   });
   after(async () => {
+    await small;
     await target?.close();
     await h?.close();
     await rm(dir, { recursive: true, force: true });
@@ -222,12 +232,34 @@ describe("an invented plant, exported and restored", () => {
     ]);
   });
 
+  it("restores an install with US units, and with sealed push or none", async () => {
+    const restored = (await small).map((result) => {
+      if (result.status === "rejected") throw result.reason;
+      return result.value;
+    });
+    assert.deepEqual(
+      restored.map((stored) => stored.toSorted()),
+      ["sealed", "off"].map((push) => [
+        `organisation.push_from_server=${push}`,
+        "organisation.units=us",
+      ]),
+    );
+    choices = [...new Set(restored.flat())];
+  });
+
   it("stores every value a status, kind or outcome may have but the listed ones", async () => {
     const lists = await allowedLists(h.pool);
     const allowed = statesOf(lists);
-    const stored = [...(await storedStates(h.pool, lists)).keys()];
+    const plant = [...(await storedStates(h.pool, lists)).keys()];
+    const stored = [...plant, ...choices];
     const listed = UNSTORED.map(({ state }) => state);
     assert.deepEqual(listProblems(allowed, stored, listed), []);
+    // Only the small installs' own restores stand for these.
+    assert.deepEqual(listProblems(allowed, plant, listed), [
+      `organisation.push_from_server=off: ${UNEXPLAINED}`,
+      `organisation.push_from_server=sealed: ${UNEXPLAINED}`,
+      `organisation.units=us: ${UNEXPLAINED}`,
+    ]);
 
     const lost = "mail_delivery.failure_reason=interrupted";
     assert.deepEqual(
