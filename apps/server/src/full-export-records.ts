@@ -442,11 +442,15 @@ export interface ExportColumn {
   type: string;
 }
 
-/** One JSON object per row, every column exact, in primary key order. */
+/**
+ * One JSON object per row, every column exact, in primary key order. `worked`
+ * has SQL for the columns this package works out for itself.
+ */
 export function exportQuery(
   table: string,
   columns: readonly ExportColumn[],
   key: readonly string[],
+  worked: Readonly<Record<string, string>> = {},
 ): string {
   const rule: ExportRecord = EXPORT_RECORDS[table] ?? { group: null };
   const shown = columns.filter(
@@ -457,6 +461,7 @@ export function exportQuery(
     const column = `r.${ident(name)}`;
     // i18n-ignore: SQL
     const value =
+      worked[name] ??
       WRITTEN[table]?.[name] ??
       (type === "bytea"
         ? `translate(encode(${column}, 'base64'), E'\\n', '')`

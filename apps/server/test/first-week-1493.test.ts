@@ -21,7 +21,7 @@ import {
 import type { Receipt } from "@hum/sync";
 import pg from "pg";
 import { createAuthService } from "../src/auth.ts";
-import { createFirstWeekService } from "../src/first-week.ts";
+import { createFirstWeekService, doneByNow } from "../src/first-week.ts";
 import {
   callHeaders,
   closeOutRuleAt,
@@ -94,6 +94,18 @@ function stepOf<S extends FirstWeekStep>(list: FirstWeek, name: S) {
     { known: true }
   >;
   return { done, counts };
+}
+
+/** What an export would put in each list, read as an export reads. */
+async function byNow(pool: pg.Pool) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    return await doneByNow(client);
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
 }
 
 /** What a done step says once its record can't be read. */
@@ -1188,7 +1200,7 @@ describe("the first week list Hum keeps (#1493)", () => {
     }
   });
 
-  it("settles what nobody has read, even while the first Admin has no access", async () => {
+  it("tells an export what nobody has read, even while the first Admin has no access, and writes nothing", async () => {
     await addAsset();
     await withActor(h.pool, "system:test", (tx) =>
       updateRecord(tx, "person", h.admin, {
@@ -1196,13 +1208,12 @@ describe("the first week list Hum keeps (#1493)", () => {
         access_ended_by: h.admin,
       }),
     );
-    assert.deepEqual((await row()).done, {});
-    await service.settle();
-    const { done } = await row();
-    assert.deepEqual(Object.keys(done), ["data"]);
-    await service.settle();
-    assert.deepEqual((await row()).done, done);
-    assert.equal(await audited(), 2);
+    const was = await row();
+    const trail = await audited();
+    const lists = await byNow(h.appPool);
+    assert.deepEqual(Object.keys(lists), [was.id]);
+    assert.deepEqual(Object.keys(lists[was.id] ?? {}), ["data"]);
+    assert.deepEqual([await row(), await audited()], [was, trail]);
   });
 
   it("can't hold an unknown step, a half first one, or another organisation's site or person", async () => {
@@ -1684,7 +1695,7 @@ describe("first run and the first week list (#1493)", () => {
       await service.recordReportOpened(admin, install, site),
     ])
       assert.deepEqual(answer, { error: "not_found" });
-    await service.settle();
+    assert.deepEqual(await byNow(db.appPool), {});
     assert.equal((await setup("web")).ok, false);
     assert.deepEqual(await lists(), []);
   });

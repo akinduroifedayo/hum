@@ -172,6 +172,39 @@ async function findFirst(
   return rows[0] ? { ...rows[0], at: rows[0].at.toISOString() } : null;
 }
 
+/** The step's first one from the row, else from what happened. */
+const firstOf = (
+  db: Db,
+  list: ListRow,
+  step: FirstWeekStep,
+): Promise<Occurrence | null> | Occurrence | null =>
+  list.done[step] ?? (step === "report" ? null : findFirst(db, list, step));
+
+/**
+ * What `done` holds on each list by the moment `db` reads, with the steps
+ * nobody has read yet, by the list's id. It writes nothing, and throws if it
+ * can't read a step. For a full export: its package leaves out the sign-in
+ * sessions, so nobody could tell a phone's close from it later.
+ */
+export async function doneByNow(
+  db: PoolClient,
+): Promise<Record<string, ListRow["done"]>> {
+  const { rows } = await db.query<ListRow>(
+    `SELECT id, organisation_id, site_id, person_id, skipped, hidden,
+            completion_seen, done FROM first_week_list`,
+  );
+  const lists: Record<string, ListRow["done"]> = {};
+  for (const list of rows) {
+    const done = { ...list.done };
+    for (const step of firstWeekSteps) {
+      const first = await firstOf(db, list, step);
+      if (first) done[step] = first;
+    }
+    lists[list.id] = done;
+  }
+  return lists;
+}
+
 /** Adds each step's first one to the row, unless the row has that step already. */
 async function keepFirsts(
   { client }: ActorTx,
@@ -300,14 +333,6 @@ export function createFirstWeekService({
       client.release();
     }
   }
-
-  /** The step's first one from the row, else from what happened. */
-  const firstOf = (
-    db: Db,
-    list: ListRow,
-    step: FirstWeekStep,
-  ): Promise<Occurrence | null> | Occurrence | null =>
-    list.done[step] ?? (step === "report" ? null : findFirst(db, list, step));
 
   /** Keeps what a snapshot of `install` found. False, and nothing kept, if this is another Hum by now. */
   const keep = (
@@ -557,33 +582,5 @@ export function createFirstWeekService({
         );
         return noted ? SAVED : NOT_FOUND;
       }),
-
-    /**
-     * Keeps every step that is done but that nobody has read yet, and throws
-     * if it can't. For an export, before it takes its snapshot: a package
-     * leaves out what a sign-in session was, so a restored Hum couldn't tell
-     * a phone's close any more.
-     */
-    async settle(): Promise<void> {
-      const { rows } = await pool.query<ListRow>(
-        `SELECT id, organisation_id, site_id, person_id, skipped, hidden,
-                completion_seen, done FROM first_week_list`,
-      );
-      for (const list of rows) {
-        const { install, found } = await onSnapshot(async (client) => {
-          const found: ListRow["done"] = {};
-          for (const step of firstWeekSteps) {
-            const first = await firstOf(client, list, step);
-            if (first && !list.done[step]) found[step] = first;
-          }
-          return { install: await installOf(client), found };
-        });
-        if (
-          Object.keys(found).length > 0 &&
-          !(await keep(install, list, found))
-        )
-          throw new Error("Hum was restored while its first week was settled");
-      }
-    },
   };
 }
