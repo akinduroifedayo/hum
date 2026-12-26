@@ -136,6 +136,12 @@ export const MCP_READS: readonly ReadTool[] = [
   },
   { name: "get_backlog_limits", path: `${site}/backlog-limits` },
   { name: "get_metric_targets", path: `${site}/metric-targets` },
+  {
+    name: "list_approval_rules",
+    path: `${site}/approval-rules`,
+    description:
+      "A site's approval rules, in order: the first one switched on that matches a work order says who decides. on is the site's own switch.",
+  },
   { name: "get_performance", path: `${site}/performance` },
   { name: "get_performance_measure", path: `${site}/performance/:measure` },
   {

@@ -621,6 +621,21 @@ describe("every read a key is offered is open to it (#1467)", () => {
       "PUT",
     );
 
+    const rule = {
+      name: "approved",
+      work_type: "corrective",
+      cost_over: ESTIMATE,
+      location_id: null,
+      asset_id: records.asset.id,
+      approver_person_id: null,
+      approver_role: "Manager",
+      backup_person_id: colleague,
+      forbid_own_request: true,
+    };
+    for (const name of [rule.name, "to_plan"])
+      await made(ada, `${root}/approval-rules`, { ...rule, name });
+    await made(ada, `${root}/approval-rules`, { on: true }, "PATCH");
+
     const { single, combined: many } = await heldPurchases(data);
     const makeAs =
       (who: Headers) =>
@@ -851,6 +866,44 @@ describe("every read a key is offered is open to it (#1467)", () => {
     assert.deepEqual(
       [suggestion.status, suggestion.body.error],
       [403, "person_only"],
+    );
+  });
+
+  it("shows a key a site's approval rules in order, and what an Admin picks from only to an Admin", async () => {
+    const url = `/api/sites/${data.site.id}/approval-rules`;
+    const input = { site_id: data.site.id };
+    for (const [who, admin] of [
+      [key, true],
+      [technician.key, false],
+    ] as const) {
+      const { status, isError, body } = await tool(
+        who,
+        "list_approval_rules",
+        input,
+      );
+      assert.deepEqual([status, isError, body.on], [200, false, true]);
+      assert.deepEqual(
+        body.rules.map((rule: Answer) => [
+          rule.name,
+          rule.cost_over,
+          rule.place.name,
+          rule.approver.role,
+        ]),
+        [
+          ["approved", ESTIMATE, "approved", "Manager"],
+          ["to_plan", ESTIMATE, "approved", "Manager"],
+        ],
+      );
+      assert.equal("choices" in body, admin);
+      const change = await call(who, "PATCH", url, { on: false });
+      assert.equal(change.status, 403);
+    }
+    const elsewhere = await tool(technician.key, "list_approval_rules", {
+      site_id: data.other.id,
+    });
+    assert.deepEqual(
+      [elsewhere.isError, elsewhere.body.error],
+      [true, "not_found"],
     );
   });
 

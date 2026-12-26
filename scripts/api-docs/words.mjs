@@ -906,6 +906,10 @@ export const AREAS = {
     "GET /api/sites/:siteId/checklist-templates": {
       is: "The site's checklist templates.",
     },
+    "GET /api/sites/:siteId/approval-rules": {
+      is: "A site's approval rules, in the order they are read.",
+      more: "The first rule switched on that matches a work order names who decides. on is the site's own switch. choices, the people and places a rule can name, comes only to an Admin.",
+    },
     "GET /api/sites/:siteId/close-out-settings": {
       is: "What the site asks for when work is closed out.",
     },
