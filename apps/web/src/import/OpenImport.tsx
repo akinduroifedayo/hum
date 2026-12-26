@@ -1264,6 +1264,7 @@ export function OpenImport({
         narrow={narrow}
         groups={groups}
         outcomes={preview?.outcomes}
+        last={before?.outcomes}
         waiting={omittedKinds(drafts)}
         total={counts}
         onOpen={(f, k) => showKind(k ?? kind, f)}

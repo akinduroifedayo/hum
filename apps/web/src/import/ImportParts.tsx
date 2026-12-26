@@ -254,6 +254,7 @@ export function ImportCountsTable({
   groups,
   narrow,
   outcomes,
+  last,
   waiting = [],
   total,
   onOpen,
@@ -261,6 +262,8 @@ export function ImportCountsTable({
   /** One block under another, with what is zero folded away. */
   narrow: boolean;
   outcomes?: ImportOutcome[];
+  /** What the last check found. While Hum checks, it says only what stays folded. */
+  last?: ImportOutcome[];
   /** The kinds left out by value. They keep their rows, uncounted, until the outcomes are in. */
   waiting?: { label: string; sources: string[] }[];
   groups: {
@@ -320,7 +323,16 @@ export function ImportCountsTable({
           ? t(`web.import.kind.${kind}`)
           : t("web.import.total");
     if (narrow) {
-      const zeros = counts ? importResults.filter((r) => counts[r] === 0) : [];
+      const folds =
+        counts ??
+        (last &&
+          countImport(
+            label !== undefined
+              ? (omittedGroups(last).find((g) => g.label === label)?.records ??
+                  [])
+              : last.filter((o) => !kind || o.kind === kind),
+          ));
+      const zeros = folds ? importResults.filter((r) => folds[r] === 0) : [];
       return (
         <section className="form-panel" key={key}>
           <h2>{title}</h2>
@@ -346,7 +358,10 @@ export function ImportCountsTable({
               ))}
           </dl>
           {zeros.length > 0 ? (
-            <details className="import-zeros">
+            <details
+              className="import-zeros"
+              style={counts ? undefined : { visibility: "hidden" }}
+            >
               <summary>{words.noRecords(zeros.length)}</summary>
               <ul>
                 {zeros.map((result) => (

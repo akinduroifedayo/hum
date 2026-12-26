@@ -1491,4 +1491,39 @@ describe("with the import's own layout", () => {
     page.choose("Note", "split");
     assert.deepEqual(beside(), ["7"], "over the answer of another column");
   });
+
+  it("what is folded away stays folded while Hum checks, with no old number", async () => {
+    const page = open([ROOMS, FANS]);
+    await placeTwo(page);
+    page.update({ narrow: true });
+    elements(page.tree())
+      .find((e) => nameOf(e) === "Select")
+      ?.props.onChange({ target: { value: "whole" } });
+    const facts = () => {
+      const { type, props } = one(page.tree(), "ImportCountsTable");
+      const drawn = elements(mount(type as Drawn["type"], props).tree());
+      return {
+        lines: drawn.filter((e) => e.type === "dt").length,
+        folds: drawn
+          .filter((e) => e.type === "details")
+          .map((e) => e.props.style?.visibility ?? "seen"),
+        numbers: drawn.filter(
+          (e) =>
+            e.type === "button" &&
+            e.props.className === "ai-text-button" &&
+            e.props["aria-label"],
+        ).length,
+      };
+    };
+    const { lines, folds, numbers } = facts();
+    assert.ok(folds.length > 0 && numbers > 0);
+    page.press("Clear placements");
+    assert.deepEqual(facts(), {
+      lines,
+      folds: folds.map(() => "hidden"),
+      numbers: 0,
+    });
+    await page.settle();
+    assert.ok(facts().folds.every((f) => f === "seen"));
+  });
 });
