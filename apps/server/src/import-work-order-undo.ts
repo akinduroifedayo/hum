@@ -69,9 +69,16 @@ async function undoing(tx: ActorTx, batch: Batch) {
     ? actingRole(held, "importRecords")
     : null;
   if (!role) throw new WorkOrderUndoRefused("role_refused");
-  const { rows } = await tx.client.query<{ file_name: string; done: boolean }>(
+  const { rows } = await tx.client.query<{
+    file_name: string;
+    done: boolean;
+    restored: boolean;
+  }>(
     `SELECT b.file_name, EXISTS (
-       SELECT 1 FROM work_order_import_undo u WHERE u.batch_id = b.id) AS done
+       SELECT 1 FROM work_order_import_undo u WHERE u.batch_id = b.id) AS done,
+       EXISTS (
+         SELECT 1 FROM work_order_import i WHERE i.batch_id = b.id
+           AND i.sync_seq <= (SELECT base_seq FROM sync_epoch)) AS restored
      FROM import_batch b
      WHERE b.id = $1 AND b.site_id = $2 AND b.deleted_at IS NULL
        AND EXISTS (SELECT 1 FROM work_order_import i WHERE i.batch_id = b.id)`,
@@ -80,6 +87,7 @@ async function undoing(tx: ActorTx, batch: Batch) {
   const found = rows[0];
   if (!found) throw new WorkOrderUndoRefused("not_found");
   if (found.done) throw new WorkOrderUndoRefused("already_undone");
+  if (found.restored) throw new WorkOrderUndoRefused("restored");
   return { role, file_name: found.file_name };
 }
 

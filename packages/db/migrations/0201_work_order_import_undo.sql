@@ -197,6 +197,10 @@ BEGIN
       ) AS v (kind, id) WHERE s.kind = 'work_order' AND w.id = s.id
       UNION ALL SELECT x.kind, x.record_id FROM hum_work_order_links(s.id) x
         WHERE s.kind = 'work_order'
+      -- Its row names people it never assigned, such as one not invited yet.
+      UNION ALL SELECT 'person', x.person_id
+        FROM work_order_import i, jsonb_to_recordset(i.people) AS x (person_id uuid)
+        WHERE s.kind = 'work_order' AND i.work_order_id = s.id
       UNION ALL SELECT v.kind, v.id FROM asset a CROSS JOIN LATERAL (
         VALUES ('asset', a.parent_id), ('location', a.location_id)
       ) AS v (kind, id) WHERE s.kind = 'asset' AND a.id = s.id

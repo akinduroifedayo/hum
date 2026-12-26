@@ -324,6 +324,65 @@ describe("undoing imported work orders (#1489)", () => {
     assert.equal((await order(cancelled)).deleted_at, null);
   });
 
+  it("keeps a person of its batch that only a Cancelled order's imported row names", async () => {
+    const outsider = await h.person("Olive Outsider");
+    const another = await as(h.admin, async (tx) => {
+      await startBatch(tx);
+      const { id } = await createRecord(tx, "person", {
+        organisation_id: site.organisation_id,
+        name: "Ari Another",
+      });
+      return id;
+    });
+    const made = await as(h.admin, async (tx) => {
+      const batch = await startBatch(tx);
+      const person = async (name: string) =>
+        (
+          await createRecord(tx, "person", {
+            organisation_id: site.organisation_id,
+            name,
+          })
+        ).id;
+      const named = await person("Nadia New");
+      const onRemoved = await person("Remy Removed");
+      const unnamed = await person("Uma Unnamed");
+      const row = (source: string, ids: (string | null)[]) => ({
+        ...outcome("approved", source),
+        people: ids.map((person_id) => ({
+          origin: { source: FILE, row: 2 },
+          field: "assigned_to" as const,
+          name: "As written",
+          person_id,
+        })),
+      });
+      const ids = await writeImportedWorkOrders(tx, batch, [
+        row("P-1", [named, outsider, another, null]),
+        row("P-2", [onRemoved]),
+      ]);
+      return { batch, ids, named, onRemoved, unnamed };
+    });
+    const [cancelled, open] = made.ids as [string, string];
+    await cancel(cancelled);
+    assert.deepEqual((await order(cancelled)).assignee_ids, []);
+
+    const plan = await as(h.admin, (tx) =>
+      previewWorkOrderUndo(tx, made.batch),
+    );
+    const done = await undo(made.batch);
+    assert.ok(done.result === "undone" && plan.result === "clear");
+    assert.deepEqual(done.removed, [open]);
+    assert.deepEqual(done.kept, [
+      {
+        kind: "work_order",
+        id: cancelled,
+        reason: "cancelled",
+        source_id: "P-1",
+      },
+      { kind: "person", id: made.named, reason: "linked" },
+    ]);
+    assert.deepEqual(plan.kept, done.kept);
+  });
+
   it("keeps a Cancelled order with everything of its batch it leads to, and nothing else", async () => {
     const made = await as(h.admin, async (tx) => {
       const batch = await startBatch(tx);
@@ -958,6 +1017,10 @@ describe("undoing imported work orders (#1489)", () => {
     it("an import made before it is history, and a new one can be undone", async () => {
       const old = await bring(["approved"]);
       await restore();
+      await nothingChanged(
+        () => as(h.admin, (tx) => previewWorkOrderUndo(tx, old.batch)),
+        refusedWith("restored"),
+      );
       await nothingChanged(() => undo(old.batch), refusedWith("restored"));
       const now = await bring(["approved"]);
       assert.equal((await undo(now.batch)).result, "undone");
