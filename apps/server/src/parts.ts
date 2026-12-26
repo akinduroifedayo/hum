@@ -1197,7 +1197,8 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
 
         const assetRes = await tx.client.query<{ id: string; state: string }>(
           `SELECT id::text, state FROM asset
-           WHERE id = $1::uuid AND site_id = $2::uuid AND deleted_at IS NULL`,
+           WHERE id = $1::uuid AND site_id = $2::uuid AND deleted_at IS NULL
+             AND undone_at IS NULL`,
           [assetId, siteId],
         );
         const asset = assetRes.rows[0];
@@ -1265,7 +1266,8 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
 
         const assetRes = await tx.client.query<{ id: string; state: string }>(
           `SELECT id::text, state FROM asset
-           WHERE id = $1::uuid AND site_id = $2::uuid AND deleted_at IS NULL`,
+           WHERE id = $1::uuid AND site_id = $2::uuid AND deleted_at IS NULL
+             AND undone_at IS NULL`,
           [assetId, siteId],
         );
         const asset = assetRes.rows[0];
@@ -1534,7 +1536,8 @@ async function loadAssetPartsView(
             t.id::text AS asset_type_id, t.name AS asset_type_name
      FROM asset a
      LEFT JOIN asset_type t ON t.id = a.asset_type_id AND t.deleted_at IS NULL
-     WHERE a.id = $1::uuid AND a.site_id = $2::uuid AND a.deleted_at IS NULL`,
+     WHERE a.id = $1::uuid AND a.site_id = $2::uuid AND a.deleted_at IS NULL
+       AND a.undone_at IS NULL`,
     [assetId, siteId],
   );
   const asset = assetRes.rows[0];

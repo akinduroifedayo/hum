@@ -50,6 +50,13 @@ export const MCP_READS: readonly ReadTool[] = [
       "Up to three finished work orders most like this one, with what was done, the parts and the time.",
   },
   {
+    name: "get_similar_fixes_summary",
+    path: "/api/work-orders/:id/similar-fixes/summary",
+    id: "work_order_id",
+    description:
+      "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+  },
+  {
     name: "get_work_order_labour",
     path: "/api/work-orders/:id/labour",
     id: "work_order_id",

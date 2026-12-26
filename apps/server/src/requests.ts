@@ -287,7 +287,7 @@ async function labelRow(
      FROM ${asset ? "asset" : "location"} r
      JOIN site s ON s.id = r.site_id
      ${asset ? "LEFT JOIN asset_type t ON t.id = r.asset_type_id" : ""}
-     WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL
+     WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL AND r.undone_at IS NULL
      ${appSite === undefined ? "" : `AND r.site_id = $2::uuid ${activeAsset} FOR SHARE OF r`}`,
     appSite === undefined ? [ref.id] : [ref.id, appSite],
   );
@@ -1507,11 +1507,11 @@ async function codesAt(
 ): Promise<RequestCode[]> {
   const res = await db.query<RequestCode>(
     `SELECT 'asset' AS kind, id::text, name, code, requests_paused AS paused
-     FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL
+     FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL AND undone_at IS NULL
        AND ($3::boolean OR (NOT requests_paused AND state <> 'retired'))
      UNION ALL
      SELECT 'location', id::text, hum_location_name(location,$2), code, requests_paused
-     FROM location WHERE site_id = $1::uuid AND deleted_at IS NULL
+     FROM location WHERE site_id = $1::uuid AND deleted_at IS NULL AND undone_at IS NULL
        AND ($3::boolean OR NOT requests_paused)
      ORDER BY code, id`,
     [siteId, sessionText("session.records.unplacedAssets"), which === "every"],

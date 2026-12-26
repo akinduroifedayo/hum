@@ -201,6 +201,8 @@ import {
   readUseVersion,
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
+import { mountFullExportRoutes } from "./full-export-routes.ts";
+import type { FullExportsService } from "./full-exports.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
 import type { HomeDefaultsService } from "./home-defaults.ts";
@@ -349,6 +351,7 @@ import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-r
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import { mountShortageRoutes } from "./shortage-routes.ts";
 import { createShortagesService } from "./shortages.ts";
+import type { createSimilarFixSummaries } from "./similar-fixes-summary.ts";
 import type { SitePerformanceService } from "./site-performance.ts";
 import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
 import { mountSiteTargetRoutes } from "./site-target-routes.ts";
@@ -1151,6 +1154,8 @@ export function createApp({
     /** Without it, the equipment flag routes don't exist. */
     flags?: FlagsService;
     workOrders?: WorkOrdersService;
+    /** Without it, the AI lines over Similar past fixes don't exist (#1477). */
+    similarFixSummaries?: ReturnType<typeof createSimilarFixSummaries>;
     /** Without it, the media routes don't exist. */
     media?: MediaService;
     /** Without it, the document routes don't exist. */
@@ -1186,6 +1191,7 @@ export function createApp({
     sitePerformance?: SitePerformanceService;
     reportHandovers?: ReportHandoversService;
     reportExports?: ReportExportsService;
+    fullExports?: FullExportsService;
     reportSchedules?: ReportSchedulesService;
     reportSharing?: ReportSharingService;
     reportSnapshots?: ReportSnapshotsService;
@@ -1257,6 +1263,7 @@ export function createApp({
     ai,
     flags,
     workOrders,
+    similarFixSummaries,
     media,
     documents,
     requests,
@@ -1286,6 +1293,7 @@ export function createApp({
     sitePerformance,
     reportHandovers,
     reportExports,
+    fullExports,
     reportSchedules,
     reportSharing,
     reportSnapshots,
@@ -2863,6 +2871,24 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    if (similarFixSummaries)
+      for (const [method, act] of [
+        ["GET", similarFixSummaries.read],
+        ["POST", similarFixSummaries.write],
+      ] as const)
+        app.on(
+          method,
+          "/api/work-orders/:id/similar-fixes/summary",
+          async (c) => {
+            const req = await workOrderRequest(c, "id");
+            if ("answer" in req) return req.answer;
+            const result = await act(req.personId, req.id);
+            return "error" in result
+              ? workOrderError(c, result)
+              : c.json(result);
+          },
+        );
+
     app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -4117,6 +4143,13 @@ export function createApp({
   }
   if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
+  if (fullExports)
+    mountFullExportRoutes(
+      gate.routes.forbidAgents(),
+      access,
+      fullExports,
+      readBody,
+    );
   if (reportSchedules) mountReportScheduleRoutes(gate.routes, reportSchedules);
   if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
   if (reportSnapshots) mountReportSnapshotRoutes(gate.routes, reportSnapshots);

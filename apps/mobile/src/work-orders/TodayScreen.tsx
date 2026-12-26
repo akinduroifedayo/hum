@@ -1004,8 +1004,8 @@ const styles = StyleSheet.create({
   leaving: { position: "absolute", top: 0, left: 0, right: 0 },
   title: { gap: spacing.unit },
   offline: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
+    borderTopWidth: 1,
     paddingTop: spacing.md,
   },
   notice: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },

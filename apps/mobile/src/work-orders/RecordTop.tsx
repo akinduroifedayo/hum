@@ -31,9 +31,8 @@ import {
   screenMargin,
   wholeWordScale,
 } from "../shell/layout.ts";
-import { toneColors } from "../shell/parts";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
-import { Panel, PanelRow, StatusLine } from "./blocks";
+import { Panel, PanelRow, StatusLine, toneLook } from "./blocks";
 import {
   checklistCopy,
   recordPageCopy as recordCopy,
@@ -114,7 +113,7 @@ export function SyncLine({ pill }: { pill: Pill }) {
   return (
     <StepNote
       icon={pill.tone === "redline" ? "alert" : "clock"}
-      color={toneColors(colors, pill.tone).text}
+      color={toneLook(colors, pill.tone).color}
     >
       {pill.reason ? `${pill.label}. ${pill.reason}` : pill.label}
     </StepNote>

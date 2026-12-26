@@ -756,6 +756,53 @@ export function placeName<A extends TreeAsset, L extends TreeLocation>(
   return tree.locations.get(place.location_id)?.name ?? "";
 }
 
+/**
+ * The asset's `recentArrival`, with the name of where it came from; null when
+ * that place has since been removed, and only Activity still names it.
+ */
+export function namedArrival<A extends TreeAsset, L extends TreeLocation>(
+  tree: AssetTree<A, L>,
+  events: readonly AssetEvent[],
+  assetId: string,
+  now: Date,
+): { event: AssetEvent; from: string } | null {
+  const event = recentArrival(events, assetId, now);
+  if (!event) return null;
+  const from = placeName(tree, {
+    location_id: event.from_location_id,
+    parent_id: event.from_parent_id,
+  });
+  return from ? { event, from } : null;
+}
+
+/**
+ * The rows of a place's `Moved out` group. An asset since removed has none;
+ * `to` is null when the place it went to has since been removed.
+ */
+export function movedOutRows<A extends TreeAsset, L extends TreeLocation>(
+  tree: AssetTree<A, L>,
+  events: readonly AssetEvent[],
+  place: PlaceRef,
+  now: Date,
+): { event: AssetEvent; asset: A; to: string | null }[] {
+  return movedOutOf(events, place, now, (event) => {
+    const asset = tree.get(event.asset_id);
+    return place.kind === "location"
+      ? asset?.location_id === place.id &&
+          (event.from_location_id !== event.to_location_id ||
+            asset.parent_id === null)
+      : asset?.parent_id === place.id;
+  }).flatMap((event) => {
+    const asset = tree.get(event.asset_id);
+    if (!asset) return [];
+    const to = placeName(tree, {
+      location_id: event.to_location_id,
+      parent_id: event.to_parent_id,
+    });
+    return [{ event, asset, to: to || null }];
+  });
+}
+
 /** When something happened, in the site's time zone: the day (`2 Dec`), the time, and whether it was today. */
 export function whenParts(
   iso: string,

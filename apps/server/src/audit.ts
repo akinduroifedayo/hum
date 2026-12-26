@@ -251,6 +251,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "serial_spare_repair_cycle",
   // An agent's proposal belongs to its record's Activity (#572, #575).
   "agent_proposal",
+  // It holds every site, so its entry is about the organisation (#1466).
+  "full_export",
   ...DOCUMENT_TABLES,
 ];
 /** Labour cost entries (#416): worded for each reader by rule 7. */
@@ -309,6 +311,7 @@ const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failur
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
+  WHEN 'full_export' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings' WHEN 'site_mail_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
@@ -598,6 +601,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                   ELSE 'part' END
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
                                  'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
+           WHEN e.table_name = 'full_export' THEN 'organisation'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
@@ -638,6 +642,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
               WHERE b.id = (e.after_value ->> 'part_bin_id')::uuid AND b.site_id = e.site_id)
            WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
              THEN e.after_value ->> 'part_id'
+           WHEN e.table_name = 'full_export' THEN e.organisation_id::text
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
        FROM jsonb_each(e.after_value) k
@@ -707,7 +712,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         -- A grant is that site's Admins' business only.
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
-        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person', 'agent',
+        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'full_export', 'person', 'agent',
                                                    'part', 'asset_type_part', 'vendor', 'document', 'document_version', 'document_note'))
         OR (${people}::boolean AND e.site_id IS NULL
             AND (
@@ -754,7 +759,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   entries AS (
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
-      (e.table_name IN ('asset_type', 'asset_type_part', 'organisation')
+      (e.table_name IN ('asset_type', 'asset_type_part', 'organisation', 'full_export')
        OR (e.site_id IS NULL AND e.table_name IN ('part', 'vendor', 'document', 'document_version', 'document_note'))) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
@@ -871,6 +876,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
         SELECT 1 FROM agent_proposal p
         JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
           AND pe.sync_txid = e.sync_txid
+          AND hum_sync_era(pe.sync_seq) = hum_sync_era(e.sync_seq)
         WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
           AND p.agent_id::text = ${actor})))`;
   }
@@ -937,6 +943,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     SELECT jsonb_build_object('name', pa.name, 'kind', ag.kind) FROM agent_proposal p
     JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
       AND pe.sync_txid = e.sync_txid
+      AND hum_sync_era(pe.sync_seq) = hum_sync_era(e.sync_seq)
     JOIN person pa ON pa.id = p.agent_id
     JOIN agent ag ON ag.id = p.agent_id
     WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
@@ -948,12 +955,14 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     THEN (SELECT d.kind FROM meter_decision d
           WHERE d.site_id = e.site_id AND d.meter_id = (e.after_value ->> 'meter_id')::uuid
             AND d.sync_txid = (e.after_value ->> 'sync_txid')::xid8
+            AND hum_sync_era(d.sync_seq) = hum_sync_era((e.after_value ->> 'sync_seq')::bigint)
           ORDER BY d.kind IN ('rollover', 'replacement') DESC, d.sync_seq DESC LIMIT 1) END AS meter_decision`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
        WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
          AND x.sync_txid = e.sync_txid
+         AND hum_sync_era(x.sync_seq) = hum_sync_era(e.sync_seq)
          AND CASE WHEN e.action = 'create' THEN x.kind = 'created'
                   WHEN e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status'
                     THEN x.kind NOT IN ('created', 'priority_changed')
@@ -992,6 +1001,7 @@ async function readRows(
      LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM asset_event x
        WHERE e.table_name = 'asset' AND x.asset_id = e.record_id AND x.sync_txid = e.sync_txid
+         AND hum_sync_era(x.sync_seq) = hum_sync_era(e.sync_seq)
        LIMIT 1) ev ON true
      ${JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE}
      LEFT JOIN person ap
@@ -2767,6 +2777,8 @@ function actionOf(row: Row, viewer: Viewer): string {
           : t("server.audit.agent.keyRevoked", { lastFour });
       break;
     }
+    case "full_export":
+      return t("server.audit.fullExport.made");
     case "sign_in_failure":
       return t("server.audit.actionOf.53");
     case "site_ai_setting":
@@ -3050,7 +3062,10 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.actionOf.98");
       return t("server.audit.actionOf.99");
     case "asset":
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
       if (row.action !== "update") break;
+      if (changed.has("undone_at")) return t("server.audit.importUndo.kept");
       if (changed.has("state") && after.state === "retired")
         return t("server.audit.actionOf.100");
       if (changed.has("location_id") || changed.has("parent_id"))
@@ -3070,6 +3085,10 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.partReservation.readinessChanged");
       break;
     case "location":
+      if (row.action === "update" && changed.has("undone_at"))
+        return t("server.audit.importUndo.kept");
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
       if (
         row.action === "update" &&
         changed.size > 0 &&

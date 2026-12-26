@@ -1,0 +1,181 @@
+import {
+  type ImportKind,
+  type ImportMapping,
+  type ImportSplit,
+  importKinds,
+  readImportMapping,
+  readImportSplit,
+} from "./import.ts";
+import type { ColumnRule } from "./import-values.ts";
+import { isUuid, list, object, str, unreadable } from "./parse.ts";
+
+/** The confirmed columns, values and identifying columns of one layout. */
+export interface MatchChoices {
+  /** The layout: its column names in order, empty and repeated ones too. */
+  headers: string[];
+  /** One for each kind of record the layout holds. */
+  mappings: ImportMapping[];
+  split?: ImportSplit;
+}
+
+export interface SavedMatches extends MatchChoices {
+  id: string;
+  name: string;
+  updated_at: string;
+}
+
+/** What an import asks Hum to save: the choices of these sources, as one set. */
+export interface SaveMatches {
+  sources: string[];
+  name: string;
+  update?: string;
+}
+
+export function parseSavedMatches(body: unknown): SavedMatches[] {
+  return list(body, "matches").map((entry) => {
+    const set = object(entry, "matches");
+    const headers = list(set.headers, "headers").map((h) => str(h, "headers"));
+    if (!isUuid(set.id)) return unreadable("matches");
+    return {
+      id: set.id,
+      name: str(set.name, "name"),
+      updated_at: str(set.updated_at, "updated_at"),
+      headers,
+      mappings: list(set.mappings, "mappings").map(
+        (m) => readImportMapping(m, headers.length) ?? unreadable("mappings"),
+      ),
+      ...(set.split
+        ? {
+            split:
+              readImportSplit(set.split, headers.length) ?? unreadable("split"),
+          }
+        : {}),
+    };
+  });
+}
+
+export const sameHeaders = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((name, i) => name === b[i]);
+
+/** Both lists' decisions, or null when they decide one value differently. */
+function joinPairs<K, V>(
+  a: readonly (readonly [K, V])[],
+  b: readonly (readonly [K, V])[],
+): Map<K, V> | null {
+  const all = new Map(a);
+  for (const [key, value] of b) {
+    if (all.has(key) && all.get(key) !== value) return null;
+    all.set(key, value);
+  }
+  return all;
+}
+
+function joinRule(
+  a: ColumnRule | undefined,
+  b: ColumnRule | undefined,
+): ColumnRule | null {
+  const either = a ?? b;
+  if (!either) return null;
+  if ("order" in either) {
+    const orders = [a, b].flatMap((r) =>
+      r && "order" in r && r.order ? [r.order] : [],
+    );
+    return new Set(orders).size > 1
+      ? null
+      : { column: either.column, order: orders[0] ?? null };
+  }
+  // A column whose values one file kept as they are has nothing to join.
+  if (!a || !b || "order" in a || "order" in b) return null;
+  const matches = joinPairs(
+    a.matches.map(({ from, to }) => [from, to] as const),
+    b.matches.map(({ from, to }) => [from, to] as const),
+  );
+  return (
+    matches && {
+      column: a.column,
+      matches: Array.from(matches, ([from, to]) => ({ from, to })),
+    }
+  );
+}
+
+function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
+  if (
+    a.identify !== b.identify ||
+    a.columns.some((field, i) => field !== b.columns[i])
+  )
+    return null;
+  const columns = new Set(
+    [...(a.rules ?? []), ...(b.rules ?? [])].map((rule) => rule.column),
+  );
+  const rules: ColumnRule[] = [];
+  for (const column of columns) {
+    const of = (m: ImportMapping) => m.rules?.find((r) => r.column === column);
+    const rule = joinRule(of(a), of(b));
+    if (!rule) return null;
+    rules.push(rule);
+  }
+  const { rules: _, ...mapping } = a;
+  return { ...mapping, ...(rules.length ? { rules } : {}) };
+}
+
+/** Two files of one layout as one set, or null when their choices disagree. */
+export function joinChoices(
+  a: MatchChoices,
+  b: MatchChoices,
+): MatchChoices | null {
+  if (!sameHeaders(a.headers, b.headers)) return null;
+  if (a.split?.column !== b.split?.column) return null;
+  const pairs = (split: ImportSplit | undefined) =>
+    (split?.choices ?? []).map(({ value, kind }) => [value, kind] as const);
+  const kinds = joinPairs(pairs(a.split), pairs(b.split));
+  if (!kinds) return null;
+  const mappings: ImportMapping[] = [];
+  for (const kind of importKinds) {
+    const [one, two] = [a, b].map((c) => mappingOfKind(c, kind));
+    if (one && two) {
+      const joined = joinMapping(one, two);
+      if (!joined) return null;
+      mappings.push(joined);
+    } else if (one || two) {
+      // Only a kind column can leave a file without one of the kinds.
+      if (!a.split) return null;
+      mappings.push(...[one, two].flatMap((m) => m ?? []));
+    }
+  }
+  return {
+    headers: a.headers,
+    mappings,
+    ...(a.split
+      ? {
+          split: {
+            column: a.split.column,
+            choices: Array.from(kinds, ([value, kind]) => ({ value, kind })),
+          },
+        }
+      : {}),
+  };
+}
+
+const mappingOfKind = (choices: MatchChoices, kind: ImportKind) =>
+  choices.mappings.find((m) => m.kind === kind);
+
+/** The new choices, with what the set already knew of kinds this file didn't hold. */
+export function updateChoices(
+  was: MatchChoices,
+  now: MatchChoices,
+): MatchChoices {
+  if (!now.split || was.split?.column !== now.split.column) return now;
+  const known = new Set(now.split.choices.map(({ value }) => value));
+  const older = was.split.choices.filter(({ value }) => !known.has(value));
+  const kinds = new Set(older.map(({ kind }) => kind));
+  return {
+    ...now,
+    mappings: [
+      ...now.mappings,
+      ...was.mappings.filter(
+        ({ kind }) => kinds.has(kind) && !mappingOfKind(now, kind),
+      ),
+    ],
+    split: { ...now.split, choices: [...now.split.choices, ...older] },
+  };
+}

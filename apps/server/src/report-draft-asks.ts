@@ -69,7 +69,7 @@ export function createReportDraftAsks({
        WHERE t.id = $2::uuid OR EXISTS (
          SELECT 1 FROM asset a
          WHERE a.asset_type_id = t.id AND a.site_id = s.id
-           AND a.deleted_at IS NULL)
+           AND a.deleted_at IS NULL AND a.undone_at IS NULL)
        ORDER BY lower(t.name), t.id`,
       [site, filtered],
     );
@@ -86,7 +86,7 @@ export function createReportDraftAsks({
     >(
       `SELECT id, name, name_message_key, code, parent_id,
          deleted_at IS NULL AS live
-       FROM location WHERE site_id = $1 ORDER BY id`,
+       FROM location WHERE site_id = $1 AND undone_at IS NULL ORDER BY id`,
       [site],
     );
     return rows.map(({ name_message_key, ...place }) => ({

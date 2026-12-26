@@ -262,6 +262,10 @@ describe("the web review queue (#77)", () => {
       decisionRefusalText(onAsset, "invalid", "author_not_allowed"),
       "Pia Planner’s roles at this site no longer allow this change. Reject it with a reason instead.",
     );
+    assert.equal(
+      decisionRefusalText(onAsset, "unknown_record"),
+      "This record is no longer available at this site.",
+    );
   });
 
   it("marks a record with its open late entries for everyone, opens it for reviewers, and shows the author a rejection", () => {

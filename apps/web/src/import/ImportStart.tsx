@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/web";
 import { type ImportBatch, importTotal } from "@hum/session";
-import { type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { importCopy as words } from "../import-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
@@ -14,6 +14,7 @@ export type Past =
 
 /** Where an import starts: the file, what is sent to anyone, and the imports before it. */
 export function ImportStart({
+  saved,
   siteName,
   problem,
   reading,
@@ -25,6 +26,7 @@ export function ImportStart({
   onOpen,
   onRetry,
 }: {
+  saved: ReactNode;
   siteName: string;
   problem: { file: string; text: string } | null;
   reading: string | null;
@@ -50,7 +52,7 @@ export function ImportStart({
       </div>
       <div className="settings-page is-wide import-start">
         <div className="import-start-file">
-          {online ? null : <OfflineNote body={t("web.import.offlineStart")} />}
+          {online ? null : <OfflineNote body={t("web.import.filesOffline")} />}
           {problem ? (
             <ImportNote
               title={t("web.import.refusedFile", { file: problem.file })}
@@ -60,7 +62,7 @@ export function ImportStart({
           ) : null}
           <section
             className={`import-drop${over ? " is-over" : ""}`}
-            aria-label={t("web.import.drop")}
+            aria-label={t("web.import.dropFiles")}
             onDragOver={(event) => {
               event.preventDefault();
               setOver(true);
@@ -69,20 +71,21 @@ export function ImportStart({
             onDrop={(event) => {
               event.preventDefault();
               setOver(false);
-              if (!reading) onFiles([...event.dataTransfer.files]);
+              if (online && !reading) onFiles([...event.dataTransfer.files]);
             }}
           >
             <Icon id="source-import" size={24} />
             <h2>
               {reading
                 ? t("web.import.reading", { file: reading })
-                : t("web.import.drop")}
+                : t("web.import.dropFiles")}
             </h2>
-            <p>{t("web.import.dropBody")}</p>
+            <p>{t("web.import.filesBody")}</p>
             <input
               ref={picker}
               type="file"
-              accept=".csv,text/csv"
+              multiple
+              accept=".csv,.xlsx,.xls,text/csv"
               className="sr-only"
               tabIndex={-1}
               aria-hidden="true"
@@ -96,21 +99,21 @@ export function ImportStart({
               type="button"
               className="hum-btn hum-btn--primary"
               aria-busy={reading !== null || undefined}
-              disabled={reading !== null}
+              disabled={!online || reading !== null}
               onClick={() => picker.current?.click()}
             >
-              {t("web.import.chooseFile")}
+              {t("web.import.chooseFiles")}
             </button>
           </section>
         </div>
         <div className="import-start-side">
           <section className="form-panel">
             <h2>{t("web.import.nothingSent")}</h2>
-            <p>{t("web.import.nothingSentBody")}</p>
+            <p>{t("web.import.localRead")}</p>
           </section>
           <section className="form-panel">
             <h2>{t("web.import.order")}</h2>
-            <p>{t("web.import.orderBody")}</p>
+            <p>{t("web.import.dependencies")}</p>
           </section>
           <section
             className="form-panel"
@@ -141,12 +144,35 @@ export function ImportStart({
                     >
                       {words.batch(batch.number)}
                     </button>
-                    <span className="import-file">{batch.file_name}</span>
+                    <span className="import-file">
+                      {batch.sources
+                        ? [...new Set(batch.sources.map((s) => s.name))].join(
+                            ", ",
+                          )
+                        : batch.file_name}
+                    </span>
                     <span>
                       {words.sum(batch.counts, importTotal(batch.counts))}
                     </span>
+                    {batch.undone ? (
+                      <span>
+                        {t("web.import.undo.by", {
+                          who: batch.undone.by,
+                          when: when(batch.undone.at),
+                        })}
+                      </span>
+                    ) : null}
                     <span className="import-by">
-                      {t(`web.import.kind.${batch.kind}`)} ·{" "}
+                      {[
+                        ...new Set(
+                          batch.sources?.flatMap((s) =>
+                            s.mapping ? [s.mapping.kind] : [],
+                          ) ?? [batch.kind],
+                        ),
+                      ]
+                        .map((k) => t(`web.import.kind.${k}`))
+                        .join(", ")}{" "}
+                      ·{" "}
                       {t("web.import.by", {
                         who: batch.created_by,
                         when: when(batch.created_at),
@@ -157,6 +183,7 @@ export function ImportStart({
               </ul>
             )}
           </section>
+          {saved}
         </div>
       </div>
     </div>

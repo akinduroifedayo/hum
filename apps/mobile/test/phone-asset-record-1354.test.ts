@@ -500,6 +500,11 @@ const scenes: Record<string, Scene> = {
     events: [event({})],
     onOpen: none,
   }),
+  "moved out to a place since removed": life("MovedOutSection", {
+    place: { kind: "location", id: "l4" },
+    events: [event({ to_location_id: "gone" })],
+    onOpen: none,
+  }),
   "a new asset": newForm(),
   "a new asset, Android": newForm({}, android),
   "a new asset, sent empty": newForm({}, {}, (d) => tap(d, "Add")),
@@ -2367,6 +2372,19 @@ const today: Record<string, [shows: string[], does: string[]]> = {
     [
       "Moved out, 1",
       "Wash tank, → Wash line · 18 Dec 09:41 · Dana Lee · Shows until 25 Dec, AST-0001",
+    ],
+  ],
+  "moved out to a place since removed": [
+    [
+      "Moved out · 1",
+      "Wash tank",
+      "18 Dec 09:41 · Dana Lee · Shows until 25 Dec",
+      "AST-0001",
+      "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
+    ],
+    [
+      "Moved out, 1",
+      "Wash tank, 18 Dec 09:41 · Dana Lee · Shows until 25 Dec, AST-0001",
     ],
   ],
   "a new asset": [

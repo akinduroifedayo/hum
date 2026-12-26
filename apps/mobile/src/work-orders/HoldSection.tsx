@@ -28,6 +28,7 @@ import { useSafeWidth } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { useLeaveForm } from "../sites/leave-form.ts";
@@ -89,6 +90,7 @@ export function PutOnHoldSheet({
   onClose: () => void;
 }) {
   const { colors, reduceMotion } = useShell();
+  const motion = useSheetMotion();
   const scroll = useRef<ScrollViewInstance>(null);
   const [reasonKey, setReasonKey] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -96,7 +98,7 @@ export function PutOnHoldSheet({
   const [noteError, setNoteError] = useState<string | null>(null);
 
   const leaveForm = useLeaveForm(reasonKey !== null || note !== "", null);
-  const close = () => leaveForm(onClose);
+  const close = () => leaveForm(() => motion.leave(onClose));
   useBack(close);
 
   const confirm = () => {
@@ -140,17 +142,16 @@ export function PutOnHoldSheet({
   );
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={close}
-    >
+    <Modal visible transparent {...motion.modal} onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.sheetBackdrop}
       >
-        <View style={[styles.sheetCard, { backgroundColor: colors.canvas }]}>
+        <SheetScrim motion={motion} />
+        <SheetCard
+          motion={motion}
+          style={[styles.sheetCard, { backgroundColor: colors.canvas }]}
+        >
           <SheetHeader
             title={t("mobile.work-orders.HoldSection.PutOnHoldSheet", {
               codeOf: codeOf(order),
@@ -193,7 +194,7 @@ export function PutOnHoldSheet({
           >
             {save}
           </HoldFooter>
-        </View>
+        </SheetCard>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -216,12 +217,12 @@ export function TimeCategoryField({
   current?: string;
   onChoose: (key: string) => void;
 }) {
-  const { colors, fontScale, platform, scheme } = useShell();
+  const { colors, fontScale, platform } = useShell();
   const width = useSafeWidth();
   const [expanded, setExpanded] = useState(false);
   const label = t("mobile.work-orders.time.category");
   const more = t("mobile.work-orders.time.moreCategories");
-  const seg = segmentedLook(colors, scheme, platform);
+  const seg = segmentedLook(colors, platform);
   const stacked = fontScale >= largeTextScale || width < 320;
   const standard = [...standardTimeIcons.keys()].flatMap((key) =>
     categories.filter((category) => category.key === key),
@@ -257,6 +258,8 @@ export function TimeCategoryField({
                 flex: stacked ? undefined : 1,
                 justifyContent: stacked ? "flex-start" : "center",
                 minHeight: seg.minHeight,
+                borderWidth: seg.borderWidth,
+                borderColor: chosen ? seg.chosenLine : "transparent",
                 borderRadius: seg.segmentRadius,
                 backgroundColor: chosen ? seg.chosenColor : undefined,
               }
@@ -305,6 +308,8 @@ export function TimeCategoryField({
           {
             flexDirection: stacked ? "column" : "row",
             padding: seg.padding,
+            borderWidth: seg.borderWidth,
+            borderColor: seg.trackLine,
             borderRadius: seg.borderRadius,
             backgroundColor: seg.trackColor,
           },
@@ -379,7 +384,8 @@ function TimeEntrySheet({
   changed?: boolean;
   disabled?: boolean;
 }) {
-  const { colors, fontScale, platform, reduceMotion } = useShell();
+  const { colors, fontScale, platform } = useShell();
+  const motion = useSheetMotion();
   const [category, setCategory] = useState(NORMAL_CATEGORY);
   const live = liveTimeCategories(categories);
   const selected = live.some(({ key }) => key === category)
@@ -387,22 +393,18 @@ function TimeEntrySheet({
     : NORMAL_CATEGORY;
 
   const leaveForm = useLeaveForm(changed || selected !== NORMAL_CATEGORY, null);
-  const close = () => leaveForm(onClose);
+  const close = () => leaveForm(() => motion.leave(onClose));
   useBack(close);
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType={reduceMotion ? "none" : "slide"}
-      onRequestClose={close}
-    >
+    <Modal visible transparent {...motion.modal} onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={platform === "ios" ? "padding" : undefined}
         style={styles.sheetBackdrop}
       >
-        <View
-          accessibilityViewIsModal
+        <SheetScrim motion={motion} />
+        <SheetCard
+          motion={motion}
           style={[
             styles.sheetCard,
             {
@@ -447,7 +449,7 @@ function TimeEntrySheet({
               </ScrollView>
             )}
           </PinnedBarScope>
-        </View>
+        </SheetCard>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -662,7 +664,6 @@ const styles = StyleSheet.create({
   sheetBackdrop: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
   },
   sheetCard: {
     maxHeight: "88%",

@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/web";
 import type {
   ImportCounts,
+  ImportDependents,
   ImportField,
   ImportFileProblem,
+  ImportKeptReason,
   ImportKind,
   ImportReason,
   ImportRef,
@@ -32,7 +34,9 @@ function orList(items: readonly string[]): string {
 
 const refText = (ref: ImportRef): string =>
   ref.by === "row"
-    ? t("web.import.ref.row", { row: number(ref.value) })
+    ? [ref.source, t("web.import.ref.row", { row: number(ref.value) })]
+        .filter(Boolean)
+        .join(" · ")
     : ref.value;
 
 export function importFieldName(
@@ -49,7 +53,10 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
   switch (reason.code) {
     case "rows_differ":
       return t("web.import.reason.rows_differ", {
-        rows: andList(reason.rows.map(number)),
+        rows: andList(
+          reason.origins?.map((o) => `${o.source} · ${number(o.row)}`) ??
+            reason.rows.map(number),
+        ),
       });
     case "source_id_ambiguous":
       return t("web.import.reason.source_id_ambiguous", {
@@ -73,10 +80,20 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         matches: orList(reason.matches.map(refText)),
       });
     case "parent_error":
+      if (reason.left_out !== undefined)
+        return t("web.import.reason.parentLeftOut", {
+          name: reason.left_out || refText(reason.parent),
+        });
       return t("web.import.reason.parent_error", {
         parent: refText(reason.parent),
       });
+    case "left_out":
+      return reason.value === undefined
+        ? t("web.import.reason.left_out")
+        : t("web.import.reason.left_out_value", { value: reason.value });
+    case "unplaced":
     case "bad_date":
+    case "kept_undone":
     case "parent_loop":
     case "parent_retired":
     case "parent_elsewhere":
@@ -139,6 +156,11 @@ export const importCopy = {
   identifyErrors: (count: number) =>
     t("web.import.identifyErrors", counted(count)),
   sameRows: (count: number) => t("web.import.sameRows", counted(count)),
+  confirmValues: (kind: ImportKind, count: number) =>
+    t(`web.import.confirmValues.${kind}`, counted(count)),
+  valueCount: (count: number) => t("web.import.valueCount", counted(count)),
+  dateHint: (order: "day" | "month", count: number, value: string) =>
+    t(`web.import.dateHint.${order}`, { ...counted(count), value }),
   confirmIdentify: (kind: ImportKind, count: number) =>
     t(`web.import.confirmIdentify.${kind}`, counted(count)),
   dialogTitle: (kind: ImportKind, count: number, site: string) =>
@@ -148,6 +170,19 @@ export const importCopy = {
   doneToast: (kind: ImportKind, count: number, site: string) =>
     t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
+  undoGoes: (kind: ImportKind, count: number) =>
+    t(`web.import.undo.goes.${kind}`, counted(count)),
+  undoStays: (reason: ImportKeptReason, count: number) =>
+    t(`web.import.undo.${reason}`, counted(count)),
+  /** Such as `23 work orders` and `On 9 imported assets`. */
+  dependents: (
+    kind: ImportKind | "mixed",
+    { kind: made, count, on }: ImportDependents,
+  ) => ({
+    made: t(`web.import.undo.made.${made}`, counted(count)),
+    on: t(`web.import.undo.on.${kind}`, counted(on)),
+  }),
+  moreDependents: (count: number) => t("web.import.undo.more", counted(count)),
   result: (result: ImportResult) => t(`web.import.result.${result}`),
   filter: (filter: ImportResult | "all") => t(`web.import.filter.${filter}`),
   showMore: (count: number) => t("web.import.showMore", counted(count)),
@@ -172,22 +207,40 @@ export const importCopy = {
           total: t("web.import.count.records", counted(total)),
         });
   },
+  refusalTitle: (refusal: ImportRefusal, name: string, sharedKind: boolean) => {
+    const file = refusal.source ?? name;
+    if (refusal.error === "needs_identifying_column" && sharedKind)
+      return t("web.import.missingIdentifier", { file });
+    return refusal.error === "identified_by_other_column"
+      ? t("web.import.refusedFile", { file })
+      : t("web.import.again", { file });
+  },
   refusal: (
     refusal: ImportRefusal,
     kind: ImportKind,
     site: string,
     headers: readonly string[],
   ): string => {
+    const label = refusal.kind
+      ? `${t(`web.import.kind.${refusal.kind}`)} · `
+      : "";
     switch (refusal.error) {
       case "needs_identifying_column":
-        return t(`web.import.needsId.${kind}`, { site });
+        return refusal.source
+          ? label + t("web.import.needsSourceId")
+          : t(`web.import.needsId.${kind}`, { site });
       case "imported_without_ids":
-        return t("web.import.withoutIds", { batch: number(refusal.batch) });
+        return (
+          label + t("web.import.withoutIds", { batch: number(refusal.batch) })
+        );
       case "identified_by_other_column":
-        return t("web.import.otherColumn", {
-          batch: number(refusal.batch),
-          column: importCopy.columnName(headers, refusal.column),
-        });
+        return (
+          label +
+          t("web.import.otherColumn", {
+            batch: number(refusal.batch),
+            column: importCopy.columnName(headers, refusal.column),
+          })
+        );
     }
   },
 };

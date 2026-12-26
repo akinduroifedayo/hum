@@ -1,0 +1,264 @@
+import { createHash } from "node:crypto";
+import {
+  IMPORT_HEADER_ROWS,
+  type ImportError,
+  type ImportOutcome,
+  type ImportSource,
+  type ImportSourceInfo,
+  importKinds,
+  importTable,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_COLUMNS,
+  MAX_IMPORT_FILE_NAME,
+  MAX_IMPORT_ROWS,
+  readImportMapping,
+  readImportRows,
+  readImportSplit,
+  readPlacements,
+  splitRows,
+} from "@hum/session";
+import type { PlanSource } from "./import-plan.ts";
+import { readXlsx, type XlsxSheet } from "./import-xlsx.ts";
+
+const object = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const bad = { error: "bad_request" } as const;
+export function excelText(value: XlsxSheet["rows"][number][number]): string {
+  if (value instanceof Date)
+    return value.toISOString().replace(/T00:00:00\.000Z$/, "");
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  return value ?? "";
+}
+
+async function readFile(
+  body: unknown,
+  remaining: number,
+  legacy = false,
+): Promise<
+  { sources: ImportSource[]; bytes: Buffer; name: string } | ImportError
+> {
+  if (
+    !object(body) ||
+    typeof body.file !== "string" ||
+    typeof body.file_name !== "string"
+  )
+    return bad;
+  const name = body.file_name.trim();
+  if (!name || [...name].length > MAX_IMPORT_FILE_NAME || /\p{Cc}/u.test(name))
+    return bad;
+  const bytes = Buffer.from(body.file, "base64");
+  if (bytes.toString("base64") !== body.file) return bad;
+  if (bytes.length > remaining) return { error: "file", problem: "too_large" };
+  const refused = { error: "file", source: name } as const;
+  if (
+    /\.xls$/i.test(name) ||
+    bytes.subarray(0, 4).toString("hex") === "d0cf11e0"
+  )
+    return { ...refused, problem: "xls" };
+  if (!/\.xlsx$/i.test(name)) {
+    const rows = readImportRows(bytes, !legacy);
+    if ("problem" in rows) return { ...refused, ...rows };
+    return { bytes, name, sources: [{ name, sheet: null, rows }] };
+  }
+  const result = await readXlsx(bytes, {
+    ms: 30000,
+    heapMb: 384,
+    inputBytes: MAX_IMPORT_BYTES,
+    outputBytes: MAX_IMPORT_BYTES * 8,
+  });
+  if ("problem" in result)
+    return {
+      ...refused,
+      problem:
+        result.problem === "xls"
+          ? "xls"
+          : result.problem === "limit"
+            ? "workbook_limit"
+            : "workbook",
+    };
+  return {
+    sources: result.sheets.map((sheet) => sheetSource(name, sheet)),
+    bytes,
+    name,
+  };
+}
+
+function sheetSource(file: string, sheet: XlsxSheet): ImportSource {
+  const source = {
+    name: file + " › " + (sheet.name.replace(/\p{Cc}/gu, "�") || "…"),
+    sheet: sheet.name,
+  };
+  const refuse = (
+    problem: NonNullable<ImportSource["problem"]>,
+  ): ImportSource => ({ ...source, problem, rows: [] });
+  if (!sheet.name.trim() || /\p{Cc}/u.test(sheet.name)) return refuse("sheet");
+  const rows: ImportSource["rows"] = [];
+  for (const [i, cells] of sheet.rows.entries()) {
+    if (cells.length > MAX_IMPORT_COLUMNS) return refuse("too_many_columns");
+    if (
+      cells.some(
+        (v) =>
+          (v instanceof Date && !Number.isFinite(v.getTime())) ||
+          (typeof v === "string" && v.includes("\0")),
+      )
+    )
+      return refuse("sheet");
+    const text = cells.map(excelText);
+    if (text.some((c) => c.trim())) rows.push({ row: i + 1, cells: text });
+    if (rows.length > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
+      return refuse("too_many_rows");
+  }
+  return { ...source, rows };
+}
+
+export async function readSources(body: unknown) {
+  const read = await readFile(body, MAX_IMPORT_BYTES);
+  return "error" in read ? read : { sources: read.sources };
+}
+
+export interface ReadSet {
+  files: PlanSource[];
+  omitted: ImportOutcome[];
+  sources: ImportSourceInfo[] | null;
+  hashes: string[];
+  file_name: string;
+}
+
+export async function readRequest(
+  body: unknown,
+  run = false,
+): Promise<ReadSet | ImportError> {
+  if (!object(body)) return bad;
+  const legacy = !("files" in body);
+  const keys = legacy ? ["file", "file_name", "mapping"] : ["files"];
+  if (run) keys.push("id", "digest", ...(legacy ? [] : ["save"]));
+  if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
+  const uploads = legacy ? [body] : body.files;
+  if (!Array.isArray(uploads) || !uploads.length) return bad;
+  const files: PlanSource[] = [];
+  const omitted: ImportOutcome[] = [];
+  const sources: ImportSourceInfo[] = [];
+  const hashes: string[] = [];
+  const names = new Set<string>();
+  let remaining = MAX_IMPORT_BYTES,
+    rows = 0,
+    file_name = "";
+  for (const upload of uploads) {
+    const read = await readFile(upload, remaining, legacy);
+    if ("error" in read) {
+      if (legacy && read.error === "file") {
+        const { source, ...error } = read;
+        return error;
+      }
+      return read;
+    }
+    file_name ||= read.name;
+    remaining -= read.bytes.length;
+    hashes.push(createHash("sha256").update(read.bytes).digest("hex"));
+    const selections = legacy
+      ? [
+          {
+            sheet: null,
+            header_row: read.sources[0]?.rows[0]?.row ?? 1,
+            mappings: [body.mapping],
+          },
+        ]
+      : upload.sources;
+    if (!Array.isArray(selections) || !selections.length) return bad;
+    for (const choice of selections) {
+      if (
+        !object(choice) ||
+        !Array.isArray(choice.mappings) ||
+        (!choice.mappings.length && !choice.split) ||
+        choice.mappings.length > importKinds.length ||
+        typeof choice.header_row !== "number" ||
+        (!legacy && choice.header_row > IMPORT_HEADER_ROWS)
+      )
+        return bad;
+      const source = read.sources.find((s) => s.sheet === choice.sheet);
+      if (!source) return bad;
+      const { name } = source;
+      const refused = {
+        error: "file",
+        ...(!legacy ? { source: name } : {}),
+      } as const;
+      if (source.problem) return { ...refused, problem: source.problem };
+      if (names.has(name)) return { ...refused, problem: "duplicate_file" };
+      names.add(name);
+      const table = importTable(source.rows, choice.header_row);
+      if ("problem" in table) return { ...refused, ...table };
+      rows += table.rows.length;
+      if (rows > MAX_IMPORT_ROWS)
+        return { error: "file", problem: "too_many_rows" };
+      const split =
+        choice.split === undefined
+          ? undefined
+          : readImportSplit(choice.split, table.headers.length);
+      const placements =
+        choice.placements === undefined
+          ? undefined
+          : readPlacements(choice.placements);
+      if (split === null || placements === null) return bad;
+      const groups = split ? splitRows(table, split) : undefined;
+      if (groups === null) return bad;
+      const info = {
+        name,
+        header_row: table.header_row,
+        headers: table.headers,
+        ...(split ? { split } : {}),
+      };
+      const kinds = new Set();
+      for (const raw of choice.mappings) {
+        const mapping = readImportMapping(raw, table.headers.length);
+        // The one-file request came before confirmed values.
+        if (!mapping || (legacy && mapping.rules) || kinds.has(mapping.kind))
+          return bad;
+        kinds.add(mapping.kind);
+        const selected = groups ? groups.get(mapping.kind) : table.rows;
+        if (
+          !selected ||
+          (split &&
+            (mapping.columns[split.column] !== null ||
+              mapping.identify === split.column))
+        )
+          return bad;
+        files.push({
+          name: legacy ? "" : name,
+          table: { ...table, rows: selected },
+          mapping,
+          byValue: !!split,
+        });
+        sources.push({
+          ...info,
+          mapping,
+          ...(placements && mapping.kind === "asset" ? { placements } : {}),
+        });
+      }
+      if (placements && !kinds.has("asset")) return bad;
+      if (groups && split) {
+        for (const kind of groups.keys())
+          if (kind !== "left_out" && !kinds.has(kind)) return bad;
+        if (!kinds.size) sources.push({ ...info, mapping: null });
+        for (const { row, cells } of groups.get("left_out") ?? []) {
+          omitted.push({
+            rows: [row],
+            origins: [{ source: name, row }],
+            name: (cells[split.column] ?? "").trim(),
+            result: "left_out",
+            reason: { code: "left_out" },
+            source_id: null,
+            parent: null,
+            location: null,
+          });
+        }
+      }
+    }
+  }
+  return {
+    files,
+    omitted,
+    hashes,
+    file_name,
+    sources: legacy ? null : sources,
+  };
+}
