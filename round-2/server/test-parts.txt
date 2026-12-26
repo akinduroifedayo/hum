@@ -26,4 +26,4 @@ lint exit 0
 typecheck exit 0
 build exit 0
 test:proofs exit 0
-Sum of the parts: 20,787 tests, 20,782 pass, 0 fail, 5 skipped (they need DATABASE_URL unset; run apart). Proofs: 37 of 37.
+Sum of the parts: 20,787 tests, 20,782 pass, 0 fail, 5 skipped (scripts/postgres.test.mjs, because DATABASE_URL is set). Run apart as the postgres user, without DATABASE_URL and with HUM_PG_BIN set: 5 of 5 pass. Proofs: 37 of 37.
