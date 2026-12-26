@@ -425,7 +425,6 @@ describe("asking the site's AI to match an import (#1486)", () => {
     assert.deepEqual(files, source);
     assert.deepEqual(await written(), before);
 
-    // The person accepts the first column, edits the second and rejects the third.
     const decided: Record<string, "accept" | "reject" | { edit: ImportField }> =
       {
         f1s1c1: "accept",
