@@ -1,0 +1,1056 @@
+$ bash -c node --test apps/web/test/ai*.test.ts apps/web/test/*1487*.test.ts
+product ab623f861c1b840afabced21d959b0f1f62b4130, uncommitted files: 0
+TAP version 13
+# Subtest: AI provider setup after a restore
+    # Subtest: opens with the earlier mode and provider chosen, and no key
+    ok 1 - opens with the earlier mode and provider chosen, and no key
+      ---
+      duration_ms: 1.371073
+      type: 'test'
+      ...
+    # Subtest: holds no unsaved change until a key is typed or another is chosen
+    ok 2 - holds no unsaved change until a key is typed or another is chosen
+      ---
+      duration_ms: 0.411048
+      type: 'test'
+      ...
+    # Subtest: still asks for the key
+    ok 3 - still asks for the key
+      ---
+      duration_ms: 0.290052
+      type: 'test'
+      ...
+    # Subtest: leaves nothing chosen when that provider is no longer offered
+    ok 4 - leaves nothing chosen when that provider is no longer offered
+      ---
+      duration_ms: 0.283783
+      type: 'test'
+      ...
+    # Subtest: changes nothing where AI is on
+    ok 5 - changes nothing where AI is on
+      ---
+      duration_ms: 0.182742
+      type: 'test'
+      ...
+    # Subtest: takes a late answer only while nothing is chosen or typed
+    ok 6 - takes a late answer only while nothing is chosen or typed
+      ---
+      duration_ms: 0.176513
+      type: 'test'
+      ...
+    # Subtest: takes it away again, but never a typed key
+    ok 7 - takes it away again, but never a typed key
+      ---
+      duration_ms: 0.140693
+      type: 'test'
+      ...
+    # Subtest: closes on Cancel, with nothing left unsaved
+    ok 8 - closes on Cancel, with nothing left unsaved
+      ---
+      duration_ms: 0.157013
+      type: 'test'
+      ...
+    1..8
+ok 1 - AI provider setup after a restore
+  ---
+  duration_ms: 4.033725
+  type: 'suite'
+  ...
+# Subtest: a local model a restore left on without its token
+    # Subtest: opens with its server chosen, and no token
+    ok 1 - opens with its server chosen, and no token
+      ---
+      duration_ms: 0.306431
+      type: 'test'
+      ...
+    # Subtest: can be saved with or without a new token
+    ok 2 - can be saved with or without a new token
+      ---
+      duration_ms: 0.313057
+      type: 'test'
+      ...
+    # Subtest: can be turned off, or cancelled and opened again
+    ok 3 - can be turned off, or cancelled and opened again
+      ---
+      duration_ms: 0.137285
+      type: 'test'
+      ...
+    # Subtest: keeps a typed token when the answer comes late
+    ok 4 - keeps a typed token when the answer comes late
+      ---
+      duration_ms: 0.104813
+      type: 'test'
+      ...
+    # Subtest: chooses no server when the answer names none this install offers
+    ok 5 - chooses no server when the answer names none this install offers
+      ---
+      duration_ms: 0.131437
+      type: 'test'
+      ...
+    # Subtest: waits for setup until one is saved
+    ok 6 - waits for setup until one is saved
+      ---
+      duration_ms: 0.260749
+      type: 'test'
+      ...
+    # Subtest: is not switched back on without setup once AI is off
+    ok 7 - is not switched back on without setup once AI is off
+      ---
+      duration_ms: 0.139636
+      type: 'test'
+      ...
+    1..7
+ok 2 - a local model a restore left on without its token
+  ---
+  duration_ms: 1.628337
+  type: 'suite'
+  ...
+# Subtest: AI provider setup
+    # Subtest: marks the chosen mode Selected, and Local model or On where the install can't run it
+    ok 1 - marks the chosen mode Selected, and Local model or On where the install can't run it
+      ---
+      duration_ms: 1.484555
+      type: 'test'
+      ...
+    # Subtest: shows only the saved key's last four, and Replace asks for a new one
+    ok 2 - shows only the saved key's last four, and Replace asks for a new one
+      ---
+      duration_ms: 0.508456
+      type: 'test'
+      ...
+    # Subtest: asks for each field with the design's messages; the local token is optional
+    ok 3 - asks for each field with the design's messages; the local token is optional
+      ---
+      duration_ms: 0.21515
+      type: 'test'
+      ...
+    # Subtest: keeps typed values through a failed check and a lost connection, and drops them on Cancel
+    ok 4 - keeps typed values through a failed check and a lost connection, and drops them on Cancel
+      ---
+      duration_ms: 0.420859
+      type: 'test'
+      ...
+    # Subtest: says why a mode with nothing set up, or On/Off unchanged, can't be saved
+    ok 5 - says why a mode with nothing set up, or On/Off unchanged, can't be saved
+      ---
+      duration_ms: 0.177455
+      type: 'test'
+      ...
+    # Subtest: maps every refusal to one page effect
+    ok 6 - maps every refusal to one page effect
+      ---
+      duration_ms: 0.095535
+      type: 'test'
+      ...
+    1..6
+ok 3 - AI provider setup
+  ---
+  duration_ms: 3.900742
+  type: 'suite'
+  ...
+# Subtest: AI settings API client
+    # Subtest: reads, switches a feature and saves a provider at the site's paths
+    ok 1 - reads, switches a feature and saves a provider at the site's paths
+      ---
+      duration_ms: 26.103037
+      type: 'test'
+      ...
+    # Subtest: parses a failed check and a lost connection
+    ok 2 - parses a failed check and a lost connection
+      ---
+      duration_ms: 0.591407
+      type: 'test'
+      ...
+    1..2
+ok 4 - AI settings API client
+  ---
+  duration_ms: 26.977926
+  type: 'suite'
+  ...
+# Subtest: AI settings words
+    # Subtest: keep the glossary
+    ok 1 - keep the glossary
+      ---
+      duration_ms: 2.481023
+      type: 'test'
+      ...
+    1..1
+ok 5 - AI settings words
+  ---
+  duration_ms: 2.747329
+  type: 'suite'
+  ...
+# Subtest: unsaved AI settings (\#669)
+    # Subtest: an opened, untouched provider setup is clean
+    ok 1 - an opened, untouched provider setup is clean
+      ---
+      duration_ms: 0.290486
+      type: 'test'
+      ...
+    # Subtest: a typed key, another profile or another mode is unsaved
+    ok 2 - a typed key, another profile or another mode is unsaved
+      ---
+      duration_ms: 0.173558
+      type: 'test'
+      ...
+    # Subtest: saving or cancelling the setup leaves it clean
+    ok 3 - saving or cancelling the setup leaves it clean
+      ---
+      duration_ms: 0.16988
+      type: 'test'
+      ...
+    # Subtest: a feature sheet is unsaved only while its switch differs
+    ok 4 - a feature sheet is unsaved only while its switch differs
+      ---
+      duration_ms: 0.075827
+      type: 'test'
+      ...
+    # Subtest: recording rows are unsaved while the draft differs from what is saved
+    ok 5 - recording rows are unsaved while the draft differs from what is saved
+      ---
+      duration_ms: 0.219082
+      type: 'test'
+      ...
+    1..5
+ok 6 - unsaved AI settings (\#669)
+  ---
+  duration_ms: 1.06112
+  type: 'suite'
+  ...
+# Subtest: mail service after a restore
+    # Subtest: fills every field except the password, whichever answer comes first
+    ok 1 - fills every field except the password, whichever answer comes first
+      ---
+      duration_ms: 1.495754
+      type: 'test'
+      ...
+    # Subtest: holds no unsaved change until something is typed
+    ok 2 - holds no unsaved change until something is typed
+      ---
+      duration_ms: 0.20949
+      type: 'test'
+      ...
+    # Subtest: leaves a typed field alone when the answer comes late
+    ok 3 - leaves a typed field alone when the answer comes late
+      ---
+      duration_ms: 0.12685
+      type: 'test'
+      ...
+    # Subtest: leaves a typed password alone when the answer comes late
+    ok 4 - leaves a typed password alone when the answer comes late
+      ---
+      duration_ms: 0.160172
+      type: 'test'
+      ...
+    # Subtest: leaves a chosen security, and the port it sets, alone
+    ok 5 - leaves a chosen security, and the port it sets, alone
+      ---
+      duration_ms: 0.114508
+      type: 'test'
+      ...
+    # Subtest: doesn't bring back a field cleared since
+    ok 6 - doesn't bring back a field cleared since
+      ---
+      duration_ms: 0.189759
+      type: 'test'
+      ...
+    # Subtest: can be saved once the password is typed
+    ok 7 - can be saved once the password is typed
+      ---
+      duration_ms: 0.22988
+      type: 'test'
+      ...
+    # Subtest: asks for no password once the username is cleared
+    ok 8 - asks for no password once the username is cleared
+      ---
+      duration_ms: 0.155334
+      type: 'test'
+      ...
+    # Subtest: goes back to what was kept on Cancel
+    ok 9 - goes back to what was kept on Cancel
+      ---
+      duration_ms: 0.266686
+      type: 'test'
+      ...
+    # Subtest: takes the kept settings away, and leaves what was typed
+    ok 10 - takes the kept settings away, and leaves what was typed
+      ---
+      duration_ms: 0.299966
+      type: 'test'
+      ...
+    # Subtest: changes nothing where mail is on
+    ok 11 - changes nothing where mail is on
+      ---
+      duration_ms: 0.115742
+      type: 'test'
+      ...
+    # Subtest: says so in the status line
+    ok 12 - says so in the status line
+      ---
+      duration_ms: 0.313484
+      type: 'test'
+      ...
+    1..12
+ok 7 - mail service after a restore
+  ---
+  duration_ms: 4.93305
+  type: 'suite'
+  ...
+# Subtest: the answer about one site
+    # Subtest: asks about that site only
+    ok 1 - asks about that site only
+      ---
+      duration_ms: 20.913721
+      type: 'test'
+      ...
+    # Subtest: takes what is off, or nothing
+    ok 2 - takes what is off, or nothing
+      ---
+      duration_ms: 1.005154
+      type: 'test'
+      ...
+    # Subtest: keeps nothing Hum didn't promise to send
+    ok 3 - keeps nothing Hum didn't promise to send
+      ---
+      duration_ms: 0.434167
+      type: 'test'
+      ...
+    # Subtest: refuses one it can't trust
+    ok 4 - refuses one it can't trust
+      ---
+      duration_ms: 6.210193
+      type: 'test'
+      ...
+    1..4
+ok 8 - the answer about one site
+  ---
+  duration_ms: 29.621678
+  type: 'suite'
+  ...
+# Subtest: when the browser asks about a site
+    # Subtest: asks once as each of the four screens opens
+    ok 1 - asks once as each of the four screens opens
+      ---
+      duration_ms: 9.342433
+      type: 'test'
+      ...
+    # Subtest: asks nothing for someone who isn't Admin there
+    ok 2 - asks nothing for someone who isn't Admin there
+      ---
+      duration_ms: 0.277024
+      type: 'test'
+      ...
+    # Subtest: asks once about a site no restore touched
+    ok 3 - asks once about a site no restore touched
+      ---
+      duration_ms: 9.722246
+      type: 'test'
+      ...
+    # Subtest: asks once when the tab comes back
+    ok 4 - asks once when the tab comes back
+      ---
+      duration_ms: 1.065575
+      type: 'test'
+      ...
+    # Subtest: asks nothing as a tab comes back to another screen
+    ok 5 - asks nothing as a tab comes back to another screen
+      ---
+      duration_ms: 0.815202
+      type: 'test'
+      ...
+    # Subtest: waits for a connection
+    ok 6 - waits for a connection
+      ---
+      duration_ms: 0.423493
+      type: 'test'
+      ...
+    # Subtest: takes a settled one off at once, and asks once more
+    ok 7 - takes a settled one off at once, and asks once more
+      ---
+      duration_ms: 5.037554
+      type: 'test'
+      ...
+    # Subtest: drops an answer sent before something was settled
+    ok 8 - drops an answer sent before something was settled
+      ---
+      duration_ms: 0.937349
+      type: 'test'
+      ...
+    # Subtest: says while the answer for this screen is on its way
+    ok 9 - says while the answer for this screen is on its way
+      ---
+      duration_ms: 0.80631
+      type: 'test'
+      ...
+    1..9
+ok 9 - when the browser asks about a site
+  ---
+  duration_ms: 29.307244
+  type: 'suite'
+  ...
+# Subtest: the same settings read again
+    # Subtest: stay the same object, so no form fills itself in twice
+    ok 1 - stay the same object, so no form fills itself in twice
+      ---
+      duration_ms: 5.685546
+      type: 'test'
+      ...
+    1..1
+ok 10 - the same settings read again
+  ---
+  duration_ms: 5.865297
+  type: 'suite'
+  ...
+# Subtest: an answer that never comes, or says no
+    # Subtest: leaves the screens as they are when a first read fails
+    ok 1 - leaves the screens as they are when a first read fails
+      ---
+      duration_ms: 1.519365
+      type: 'test'
+      ...
+    # Subtest: keeps the last answer when a later read fails
+    ok 2 - keeps the last answer when a later read fails
+      ---
+      duration_ms: 0.726296
+      type: 'test'
+      ...
+    # Subtest: forgets it on a 401
+    ok 3 - forgets it on a 401
+      ---
+      duration_ms: 4.759851
+      type: 'test'
+      ...
+    # Subtest: forgets it on a 403
+    ok 4 - forgets it on a 403
+      ---
+      duration_ms: 0.691974
+      type: 'test'
+      ...
+    # Subtest: forgets it on a 404
+    ok 5 - forgets it on a 404
+      ---
+      duration_ms: 0.542793
+      type: 'test'
+      ...
+    1..5
+ok 11 - an answer that never comes, or says no
+  ---
+  duration_ms: 8.63695
+  type: 'suite'
+  ...
+# Subtest: another site, another role
+    # Subtest: drops one site's answer, and one still held, at the next
+    ok 1 - drops one site's answer, and one still held, at the next
+      ---
+      duration_ms: 1.291474
+      type: 'test'
+      ...
+    # Subtest: asks about the next site without waiting for the last
+    ok 2 - asks about the next site without waiting for the last
+      ---
+      duration_ms: 0.25486
+      type: 'test'
+      ...
+    # Subtest: drops everything with the role, a held answer too
+    ok 3 - drops everything with the role, a held answer too
+      ---
+      duration_ms: 1.011339
+      type: 'test'
+      ...
+    # Subtest: forgets it when Hum refuses the list of all sites
+    ok 4 - forgets it when Hum refuses the list of all sites
+      ---
+      duration_ms: 0.379666
+      type: 'test'
+      ...
+    1..4
+ok 12 - another site, another role
+  ---
+  duration_ms: 3.179691
+  type: 'suite'
+  ...
+# Subtest: what the lists make of it
+    # Subtest: dates it by the open site's day
+    ok 1 - dates it by the open site's day
+      ---
+      duration_ms: 0.475602
+      type: 'test'
+      ...
+    # Subtest: marks who still has no link or password, and nobody else
+    ok 2 - marks who still has no link or password, and nobody else
+      ---
+      duration_ms: 0.162259
+      type: 'test'
+      ...
+    # Subtest: filters each list to them
+    ok 3 - filters each list to them
+      ---
+      duration_ms: 0.397197
+      type: 'test'
+      ...
+    # Subtest: counts someone without a password as that, not as invited
+    ok 4 - counts someone without a password as that, not as invited
+      ---
+      duration_ms: 0.0784
+      type: 'test'
+      ...
+    # Subtest: offers a filter only while something matches, or it is chosen
+    ok 5 - offers a filter only while something matches, or it is chosen
+      ---
+      duration_ms: 0.326691
+      type: 'test'
+      ...
+    # Subtest: knows its own filters from the ones that were there
+    ok 6 - knows its own filters from the ones that were there
+      ---
+      duration_ms: 0.068207
+      type: 'test'
+      ...
+    # Subtest: lands on the first match, or on the list as it is
+    ok 7 - lands on the first match, or on the list as it is
+      ---
+      duration_ms: 0.165412
+      type: 'test'
+      ...
+    1..7
+ok 13 - what the lists make of it
+  ---
+  duration_ms: 3.544164
+  type: 'suite'
+  ...
+# Subtest: an agent the restore made read-only
+    # Subtest: is told from one someone switched before or since
+    ok 1 - is told from one someone switched before or since
+      ---
+      duration_ms: 0.2649
+      type: 'test'
+      ...
+    1..1
+ok 14 - an agent the restore made read-only
+  ---
+  duration_ms: 0.389073
+  type: 'suite'
+  ...
+# Subtest: the list after a restore
+    # Subtest: says what came back, then one line for each kind left
+    ok 1 - says what came back, then one line for each kind left
+      ---
+      duration_ms: 14.358469
+      type: 'test'
+      ...
+    # Subtest: drops a kind with none, and a group with no line
+    ok 2 - drops a kind with none, and a group with no line
+      ---
+      duration_ms: 0.927688
+      type: 'test'
+      ...
+    1..2
+ok 15 - the list after a restore
+  ---
+  duration_ms: 16.200338
+  type: 'suite'
+  ...
+# Subtest: the site where mail or AI is settled
+    # Subtest: is the open one while it is listed
+    ok 1 - is the open one while it is listed
+      ---
+      duration_ms: 0.417042
+      type: 'test'
+      ...
+    # Subtest: is otherwise the first listed
+    ok 2 - is otherwise the first listed
+      ---
+      duration_ms: 0.178762
+      type: 'test'
+      ...
+    # Subtest: passes over a site this person can't open or isn't Admin at
+    ok 3 - passes over a site this person can't open or isn't Admin at
+      ---
+      duration_ms: 0.153071
+      type: 'test'
+      ...
+    # Subtest: is none when the open site is listed but this person isn't Admin there
+    ok 4 - is none when the open site is listed but this person isn't Admin there
+      ---
+      duration_ms: 0.106313
+      type: 'test'
+      ...
+    1..4
+ok 16 - the site where mail or AI is settled
+  ---
+  duration_ms: 1.120089
+  type: 'suite'
+  ...
+# Subtest: a long company name
+    # Subtest: breaks inside a word too long for a phone's width
+    ok 1 - breaks inside a word too long for a phone's width
+      ---
+      duration_ms: 1.568484
+      type: 'test'
+      ...
+    1..1
+ok 17 - a long company name
+  ---
+  duration_ms: 4.578499
+  type: 'suite'
+  ...
+# Subtest: the answers Hum gives
+    # Subtest: takes a list, or none
+    ok 1 - takes a list, or none
+      ---
+      duration_ms: 19.974028
+      type: 'test'
+      ...
+    # Subtest: refuses one it can't show
+    ok 2 - refuses one it can't show
+      ---
+      duration_ms: 3.756222
+      type: 'test'
+      ...
+    # Subtest: closes the one it showed
+    ok 3 - closes the one it showed
+      ---
+      duration_ms: 0.644854
+      type: 'test'
+      ...
+    1..3
+ok 18 - the answers Hum gives
+  ---
+  duration_ms: 24.599503
+  type: 'suite'
+  ...
+# Subtest: when the browser asks
+    # Subtest: asks nothing for someone who isn't an Admin of all sites, or outside settings
+    ok 1 - asks nothing for someone who isn't an Admin of all sites, or outside settings
+      ---
+      duration_ms: 0.482677
+      type: 'test'
+      ...
+    # Subtest: asks once for the menu when nothing was restored, and again on the page
+    ok 2 - asks once for the menu when nothing was restored, and again on the page
+      ---
+      duration_ms: 9.937996
+      type: 'test'
+      ...
+    # Subtest: counts again after a save, on another settings page and in a tab that comes back
+    ok 3 - counts again after a save, on another settings page and in a tab that comes back
+      ---
+      duration_ms: 0.999702
+      type: 'test'
+      ...
+    # Subtest: follows the list only while its page shows
+    ok 4 - follows the list only while its page shows
+      ---
+      duration_ms: 0.518457
+      type: 'test'
+      ...
+    # Subtest: keeps the last list when a read fails, and says so when there is none
+    ok 5 - keeps the last list when a read fails, and says so when there is none
+      ---
+      duration_ms: 0.505666
+      type: 'test'
+      ...
+    1..5
+ok 19 - when the browser asks
+  ---
+  duration_ms: 12.869126
+  type: 'suite'
+  ...
+# Subtest: closing the list
+    # Subtest: drops a read sent before it
+    ok 1 - drops a read sent before it
+      ---
+      duration_ms: 0.85069
+      type: 'test'
+      ...
+    # Subtest: offers it again when it failed, with the list as Hum has it
+    ok 2 - offers it again when it failed, with the list as Hum has it
+      ---
+      duration_ms: 0.574223
+      type: 'test'
+      ...
+    1..2
+ok 20 - closing the list
+  ---
+  duration_ms: 1.557468
+  type: 'suite'
+  ...
+# Subtest: losing the role
+    # Subtest: forgets the list, and drops what was under way
+    ok 1 - forgets the list, and drops what was under way
+      ---
+      duration_ms: 1.018672
+      type: 'test'
+      ...
+    # Subtest: checks the session when Hum refuses a list it gave before
+    ok 2 - checks the session when Hum refuses a list it gave before
+      ---
+      duration_ms: 0.583026
+      type: 'test'
+      ...
+    # Subtest: shows the page as it was on a server that has no list to give
+    ok 3 - shows the page as it was on a server that has no list to give
+      ---
+      duration_ms: 0.472464
+      type: 'test'
+      ...
+    # Subtest: stops asking once signed out
+    ok 4 - stops asking once signed out
+      ---
+      duration_ms: 0.520701
+      type: 'test'
+      ...
+    1..4
+ok 21 - losing the role
+  ---
+  duration_ms: 2.794209
+  type: 'suite'
+  ...
+# Subtest: a first read that fails (A)
+    # Subtest: goes on asking quietly after broken, then takes the list
+    ok 1 - goes on asking quietly after broken, then takes the list
+      ---
+      duration_ms: 2.066804
+      type: 'test'
+      ...
+    # Subtest: goes on asking quietly after malformed, then takes the list
+    ok 2 - goes on asking quietly after malformed, then takes the list
+      ---
+      duration_ms: 0.673882
+      type: 'test'
+      ...
+    # Subtest: goes on asking quietly after no_connection, then takes the list
+    ok 3 - goes on asking quietly after no_connection, then takes the list
+      ---
+      duration_ms: 0.487235
+      type: 'test'
+      ...
+    1..3
+ok 22 - a first read that fails (A)
+  ---
+  duration_ms: 3.401261
+  type: 'suite'
+  ...
+# Subtest: an answer that says no (B)
+    # Subtest: clears the list at once when a read gets signed_out
+    ok 1 - clears the list at once when a read gets signed_out
+      ---
+      duration_ms: 2.219555
+      type: 'test'
+      ...
+    # Subtest: clears the list at once when Close gets signed_out
+    ok 2 - clears the list at once when Close gets signed_out
+      ---
+      duration_ms: 0.706755
+      type: 'test'
+      ...
+    # Subtest: clears the list at once when a read gets not_allowed
+    ok 3 - clears the list at once when a read gets not_allowed
+      ---
+      duration_ms: 0.563625
+      type: 'test'
+      ...
+    # Subtest: clears the list at once when Close gets not_allowed
+    ok 4 - clears the list at once when Close gets not_allowed
+      ---
+      duration_ms: 7.005425
+      type: 'test'
+      ...
+    # Subtest: clears the list at once when a read gets not_found
+    ok 5 - clears the list at once when a read gets not_found
+      ---
+      duration_ms: 0.626854
+      type: 'test'
+      ...
+    # Subtest: clears the list at once when Close gets not_found
+    ok 6 - clears the list at once when Close gets not_found
+      ---
+      duration_ms: 0.609441
+      type: 'test'
+      ...
+    # Subtest: clears the list at once when a read gets no_route
+    ok 7 - clears the list at once when a read gets no_route
+      ---
+      duration_ms: 1.477019
+      type: 'test'
+      ...
+    # Subtest: clears the list at once when Close gets no_route
+    ok 8 - clears the list at once when Close gets no_route
+      ---
+      duration_ms: 4.405381
+      type: 'test'
+      ...
+    # Subtest: shows a later restore's list when Close can't find the old one
+    ok 9 - shows a later restore's list when Close can't find the old one
+      ---
+      duration_ms: 0.834624
+      type: 'test'
+      ...
+    # Subtest: checks the session when a first read is refused
+    ok 10 - checks the session when a first read is refused
+      ---
+      duration_ms: 0.504995
+      type: 'test'
+      ...
+    # Subtest: keeps the last list when Hum is broken or out of reach
+    ok 11 - keeps the last list when Hum is broken or out of reach
+      ---
+      duration_ms: 1.122275
+      type: 'test'
+      ...
+    1..11
+ok 23 - an answer that says no (B)
+  ---
+  duration_ms: 24.806106
+  type: 'suite'
+  ...
+# Subtest: an agent the restore switched off
+    # Subtest: says so, and offers to switch it on with a new key
+    ok 1 - says so, and offers to switch it on with a new key
+      ---
+      duration_ms: 47.989455
+      type: 'test'
+      ...
+    # Subtest: doesn't read as switched read-only by someone
+    ok 2 - doesn't read as switched read-only by someone
+      ---
+      duration_ms: 26.202711
+      type: 'test'
+      ...
+    # Subtest: keeps a read-only choice made before the restore
+    ok 3 - keeps a read-only choice made before the restore
+      ---
+      duration_ms: 34.274572
+      type: 'test'
+      ...
+    # Subtest: shows the key once, and keeps it after it is settled
+    ok 4 - shows the key once, and keeps it after it is settled
+      ---
+      duration_ms: 52.111731
+      type: 'test'
+      ...
+    # Subtest: is read again once someone else switches it on
+    ok 5 - is read again once someone else switches it on
+      ---
+      duration_ms: 47.204608
+      type: 'test'
+      ...
+    # Subtest: reads as today without an answer about the restore
+    ok 6 - reads as today without an answer about the restore
+      ---
+      duration_ms: 20.699048
+      type: 'test'
+      ...
+    1..6
+ok 24 - an agent the restore switched off
+  ---
+  duration_ms: 229.79996
+  type: 'suite'
+  ...
+# Subtest: a person whose link or password the restore dropped
+    # Subtest: reads Invited, then that the link is off, with a new one to make
+    ok 1 - reads Invited, then that the link is off, with a new one to make
+      ---
+      duration_ms: 5.75017
+      type: 'test'
+      ...
+    # Subtest: keeps the new link on screen once it is settled
+    ok 2 - keeps the new link on screen once it is settled
+      ---
+      duration_ms: 4.76942
+      type: 'test'
+      ...
+    # Subtest: reads that there is no password, with the reset link as it was
+    ok 3 - reads that there is no password, with the reset link as it was
+      ---
+      duration_ms: 3.404528
+      type: 'test'
+      ...
+    # Subtest: isn't settled by a reset link
+    ok 4 - isn't settled by a reset link
+      ---
+      duration_ms: 6.510302
+      type: 'test'
+      ...
+    # Subtest: is read again once they set a password somewhere else
+    ok 5 - is read again once they set a password somewhere else
+      ---
+      duration_ms: 21.547376
+      type: 'test'
+      ...
+    # Subtest: reads as today without an answer about the restore
+    ok 6 - reads as today without an answer about the restore
+      ---
+      duration_ms: 3.81126
+      type: 'test'
+      ...
+    1..6
+ok 25 - a person whose link or password the restore dropped
+  ---
+  duration_ms: 46.313858
+  type: 'suite'
+  ...
+# Subtest: opening People & roles from the list after a restore
+    # Subtest: lands on agents, filtered, with the first one open
+    ok 1 - lands on agents, filtered, with the first one open
+      ---
+      duration_ms: 14.797037
+      type: 'test'
+      ...
+    # Subtest: lands on invitations, filtered, with the first one open
+    ok 2 - lands on invitations, filtered, with the first one open
+      ---
+      duration_ms: 8.52142
+      type: 'test'
+      ...
+    # Subtest: lands on passwords, filtered, with the first one open
+    ok 3 - lands on passwords, filtered, with the first one open
+      ---
+      duration_ms: 9.058951
+      type: 'test'
+      ...
+    # Subtest: waits for the answer about this site, then filters
+    ok 4 - waits for the answer about this site, then filters
+      ---
+      duration_ms: 12.86031
+      type: 'test'
+      ...
+    # Subtest: shows the ordinary list where this site has none
+    ok 5 - shows the ordinary list where this site has none
+      ---
+      duration_ms: 8.385672
+      type: 'test'
+      ...
+    # Subtest: leaves someone who has started to look around where they are
+    ok 6 - leaves someone who has started to look around where they are
+      ---
+      duration_ms: 8.818516
+      type: 'test'
+      ...
+    # Subtest: takes a settled one out of the list, and leaves it open
+    ok 7 - takes a settled one out of the list, and leaves it open
+      ---
+      duration_ms: 8.763115
+      type: 'test'
+      ...
+    # Subtest: reads the list again when one was settled somewhere else
+    ok 8 - reads the list again when one was settled somewhere else
+      ---
+      duration_ms: 8.19251
+      type: 'test'
+      ...
+    # Subtest: drops the filter with every marker once Hum says no
+    ok 9 - drops the filter with every marker once Hum says no
+      ---
+      duration_ms: 7.626114
+      type: 'test'
+      ...
+    # Subtest: marks each row with what it lost
+    ok 10 - marks each row with what it lost
+      ---
+      duration_ms: 10.298912
+      type: 'test'
+      ...
+    1..10
+ok 26 - opening People & roles from the list after a restore
+  ---
+  duration_ms: 97.842422
+  type: 'suite'
+  ...
+# Subtest: a first check of the restore that fails (A)
+    # Subtest: leaves the export page to use, and says what wasn't checked
+    ok 1 - leaves the export page to use, and says what wasn't checked
+      ---
+      duration_ms: 1.6509
+      type: 'test'
+      ...
+    # Subtest: says nothing once Hum has answered
+    ok 2 - says nothing once Hum has answered
+      ---
+      duration_ms: 0.697644
+      type: 'test'
+      ...
+    1..2
+ok 27 - a first check of the restore that fails (A)
+  ---
+  duration_ms: 2.449312
+  type: 'suite'
+  ...
+# Subtest: opening AI from the list after a restore
+    # Subtest: opens provider setup with what the restore kept
+    ok 1 - opens provider setup with what the restore kept
+      ---
+      duration_ms: 1.970069
+      type: 'test'
+      ...
+    # Subtest: opens the settings as they are where this site has none
+    ok 2 - opens the settings as they are where this site has none
+      ---
+      duration_ms: 1.074579
+      type: 'test'
+      ...
+    # Subtest: opens provider setup for a local model that is on without its token
+    ok 3 - opens provider setup for a local model that is on without its token
+      ---
+      duration_ms: 1.29513
+      type: 'test'
+      ...
+    # Subtest: opens it with nothing filled in when Hum can't say what was there
+    ok 4 - opens it with nothing filled in when Hum can't say what was there
+      ---
+      duration_ms: 0.962932
+      type: 'test'
+      ...
+    # Subtest: opens the settings as they are where another provider is on by now
+    ok 5 - opens the settings as they are where another provider is on by now
+      ---
+      duration_ms: 3.014961
+      type: 'test'
+      ...
+    # Subtest: settles nothing when AI goes off or a feature changes, only when it is set up
+    ok 6 - settles nothing when AI goes off or a feature changes, only when it is set up
+      ---
+      duration_ms: 3.149768
+      type: 'test'
+      ...
+    1..6
+ok 28 - opening AI from the list after a restore
+  ---
+  duration_ms: 11.682845
+  type: 'suite'
+  ...
+# Subtest: an export being started when the list arrives
+    # Subtest: stays on the page while it is sending
+    ok 1 - stays on the page while it is sending
+      ---
+      duration_ms: 9.317447
+      type: 'test'
+      ...
+    # Subtest: stays on the page while it is checking
+    ok 2 - stays on the page while it is checking
+      ---
+      duration_ms: 4.46566
+      type: 'test'
+      ...
+    # Subtest: stays on the page while it is failed
+    ok 3 - stays on the page while it is failed
+      ---
+      duration_ms: 2.498142
+      type: 'test'
+      ...
+    1..3
+ok 29 - an export being started when the list arrives
+  ---
+  duration_ms: 16.486884
+  type: 'suite'
+  ...
+1..29
+# tests 140
+# suites 29
+# pass 140
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4311.562671
+exit code 0
