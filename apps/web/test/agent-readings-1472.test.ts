@@ -17,8 +17,6 @@ import {
 } from "../src/agent-proposals-model.ts";
 import { acceptedText } from "../src/meters-copy.ts";
 
-// A program's meter reading in the web's proposal block (#1472). Names invented.
-
 const METER = "00000000-0000-4000-8000-0000000000e1";
 const row = (
   field: AgentProposalRow["field"],

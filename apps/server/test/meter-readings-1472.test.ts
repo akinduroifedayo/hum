@@ -111,7 +111,6 @@ describe("meter readings from a key (#1472)", () => {
       on,
     });
 
-  /** One JSON-RPC tool call over the MCP endpoint. */
   async function tool(name: string, args: object, headers: Headers) {
     const res = await app.request(
       "http://hum.test/api/mcp",
