@@ -84,10 +84,6 @@ export const onlyAdmin = {
 };
 
 export const revokeKey = {
-  title: (name: string) => t("mobile.agents.copy.revokeKey.title", { name }),
-  body: t("mobile.agents.copy.revokeKey.bodyV2"),
-  keep: t("mobile.agents.copy.revokeKey.keep"),
-  revoke: t("mobile.agents.copy.revokeKey.revoke"),
   /** For "Your roles at <site> no longer let you …". */
   refused: (kind: AgentKind | undefined) =>
     kind === "integration"

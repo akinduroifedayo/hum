@@ -14,6 +14,7 @@ import {
   parseAgentDetail,
   parseAgentError,
   parsePeopleAndAgentsView,
+  revokeConfirm,
 } from "../src/agents.ts";
 import { SessionViewError } from "../src/parse.ts";
 import { grant, level, roles } from "../src/roles.ts";
@@ -59,6 +60,38 @@ const detail = {
     yours: [],
   },
 };
+
+describe("agent key revocation copy (#1046)", () => {
+  const first = "Its next call is refused, on the API and the MCP server.";
+  const last = "You can issue a new key later.";
+
+  it("uses the viewer's waiting count from the agent detail", () => {
+    for (const [count, sentence] of [
+      [1, "Its 1 waiting proposal stays for a person to decide."],
+      [8, "Its 8 waiting proposals stay for a person to decide."],
+    ] as const) {
+      const agent = parseAgentDetail({ ...detail, waiting_proposals: count });
+      assert.deepEqual(revokeConfirm(agent.name, agent.waiting_proposals), {
+        title: "Revoke Parts Bot’s key?",
+        body: `${first} ${sentence} ${last}`,
+        keep: "Keep key",
+        revoke: "Revoke key",
+      });
+    }
+  });
+
+  it("omits the waiting sentence at zero and with an older server", () => {
+    for (const agent of [
+      parseAgentDetail({ ...detail, waiting_proposals: 0 }),
+      parseAgentDetail(detail),
+    ]) {
+      assert.equal(
+        revokeConfirm(agent.name, agent.waiting_proposals).body,
+        `${first} ${last}`,
+      );
+    }
+  });
+});
 
 describe("outside agent shapes (#571)", () => {
   it("tells a key by its prefix and exact length", () => {

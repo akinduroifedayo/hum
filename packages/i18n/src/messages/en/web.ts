@@ -410,10 +410,6 @@ export const web = {
   "web.agents-copy.agentsCopy.onceHelpV2":
     "Works for the API and the MCP server. It has no expiry. Revoke it here at any time; its next call is then refused. Hum keeps only the last 4 characters.",
   "web.agents-copy.agentsCopy.copy": "Copy",
-  "web.agents-copy.agentsCopy.revokeTitle": "Revoke {name}’s key?",
-  "web.agents-copy.agentsCopy.revokeBodyV2":
-    "Its next call is refused, on the API and the MCP server. You can issue a new key later.",
-  "web.agents-copy.agentsCopy.keepKey": "Keep key",
   "web.agents-copy.agentsCopy.lastActivity": "Last activity",
   "web.agents-copy.agentsCopy.keyLastUsed": "Key last used",
   "web.agents-copy.agentsCopy.otherSites": {

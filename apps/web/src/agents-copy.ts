@@ -81,11 +81,6 @@ export const agentsCopy = {
   onceHelp: t("web.agents-copy.agentsCopy.onceHelpV2"),
   copy: t("web.agents-copy.agentsCopy.copy"),
 
-  revokeTitle: (name: string) =>
-    t("web.agents-copy.agentsCopy.revokeTitle", { name }),
-  revokeBody: t("web.agents-copy.agentsCopy.revokeBodyV2"),
-  keepKey: t("web.agents-copy.agentsCopy.keepKey"),
-
   lastActivity: t("web.agents-copy.agentsCopy.lastActivity"),
   keyLastUsed: t("web.agents-copy.agentsCopy.keyLastUsed"),
 

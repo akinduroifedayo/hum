@@ -5150,11 +5150,6 @@ export const mobile = {
   "mobile.agents.copy.onlyAdmin.yours": "You’re Admin at {sites}.",
   "mobile.agents.copy.onlyAdmin.listTwo": "{first} and {last}",
   "mobile.agents.copy.onlyAdmin.listMany": "{rest} and {last}",
-  "mobile.agents.copy.revokeKey.title": "Revoke {name}’s key?",
-  "mobile.agents.copy.revokeKey.bodyV2":
-    "Its next call is refused, on the API and the MCP server.",
-  "mobile.agents.copy.revokeKey.keep": "Keep key",
-  "mobile.agents.copy.revokeKey.revoke": "Revoke key",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
   "mobile.agents.copy.revokeKey.refusedIntegration":
     "revoke this integration’s key",

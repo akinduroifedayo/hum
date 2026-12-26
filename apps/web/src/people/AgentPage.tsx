@@ -9,6 +9,7 @@ import {
   mayMakeRoleEdit,
   openRoleEdit,
   type RoleEdit,
+  revokeConfirm,
   roleEditChange,
   roleName,
   type Site,
@@ -97,24 +98,25 @@ function KeyOnce({
 }
 
 function RevokeConfirm({
-  name,
+  agent,
   agentKey,
   busy,
   onRevoke,
   onKeep,
 }: {
-  name: string;
+  agent: Pick<AgentDetail, "name" | "waiting_proposals">;
   agentKey: AgentKey;
   busy: boolean;
   onRevoke: () => void;
   onKeep: () => void;
 }) {
+  const words = revokeConfirm(agent.name, agent.waiting_proposals);
   return (
     <Modal
       width={480}
       className="agent-revoke"
-      title={agentsCopy.revokeTitle(name)}
-      intro={agentsCopy.revokeBody}
+      title={words.title}
+      intro={words.body}
       busy={busy}
       onClose={onKeep}
       onSubmit={(e) => {
@@ -139,7 +141,7 @@ function RevokeConfirm({
             autoFocus
             onClick={onKeep}
           >
-            {agentsCopy.keepKey}
+            {words.keep}
           </button>
           <button
             type="submit"
@@ -147,7 +149,7 @@ function RevokeConfirm({
             aria-busy={busy}
           >
             {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
-            {agentsCopy.revokeKey}
+            {words.revoke}
           </button>
         </>
       }
@@ -646,7 +648,7 @@ export function AgentPage({
 
       {revoking && keysUsable ? (
         <RevokeConfirm
-          name={agent.name}
+          agent={agent}
           agentKey={revoking}
           busy={page.busy === "revoke"}
           onRevoke={() => revokeKey(revoking.id)}
