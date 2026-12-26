@@ -506,9 +506,23 @@
   background: var(--bg-sheet);
 }
 
+/* Imported safety text: every space and line break as sent. */
+.doc-text-page {
+  box-sizing: border-box;
+  max-width: 75ch;
+  margin: 0 auto;
+  padding: var(--space-lg);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+
 /* A line around the paper, outside it: the file's own pixels stay as sent. */
 .doc-image,
-.doc-pdf-page {
+.doc-pdf-page,
+.doc-text-page {
   box-shadow: 0 0 0 1px var(--border-hairline);
 }
 

@@ -20,6 +20,7 @@ import {
 import {
   createDocumentsApi,
   fetchApprovalFile,
+  fetchImportedText,
   parseDocumentError,
   parseWorkOrderDocuments,
 } from "../src/documents-api.ts";
@@ -93,6 +94,82 @@ function rowFor(role: Role, record: InstructionRecord, started = false) {
 
 const labels = (view: ReturnType<typeof instructionRowView>) =>
   view.chips.map((c) => [c.label, c.icon]);
+
+describe("a PM's imported safety text (#1484)", () => {
+  const cell = "\ufeff 1. <b>Lock</b>\r\n\t锁定 \r";
+  const bytes = new TextEncoder().encode(cell);
+  const text = {
+    ...file("steps", 1),
+    file_name: "steps.txt",
+    mime_type: "text/plain",
+    byte_size: bytes.length,
+    digest: createHash("sha256")
+      .update(createHash("sha256").update(bytes).digest())
+      .digest("hex"),
+    imported_text: true as const,
+  };
+  const arrive = (body: Uint8Array, status = 200) =>
+    fetchImportedText(
+      text,
+      "/api/document-versions/steps/content",
+      new AbortController().signal,
+      async () => new Response(new Uint8Array(body), { status }),
+    );
+
+  it("opens and offers approval as the import's text, and never as another text file", () => {
+    const { imported_text, ...plain } = text;
+    const views = [text, plain].map((version) => {
+      const row = rowFor("Supervisor", lockout([version], null));
+      assert.ok(row);
+      const offer = approveOffer({
+        approve: { versionId: "steps", number: 1, current: true },
+        onScreen: row.open,
+        viewing: { kind: "rendered", versionId: "steps", digest: text.digest },
+        online: true,
+        newest: 1,
+      });
+      return [instructionRowView(row, true).waiting?.needsPdf, offer.kind];
+    });
+    assert.deepEqual(views, [
+      [false, "approve"],
+      [true, "needs_pdf"],
+    ]);
+  });
+
+  it("keeps Hum's word on it through the answer, and takes no other value for it", () => {
+    const row = rowFor("Supervisor", lockout([text], null));
+    const parsed = (sent: unknown) => {
+      const [read] = parseWorkOrderDocuments({
+        instructions: [sent],
+        groups: [],
+        powers: powersOf("Supervisor"),
+        max_file_bytes: 1,
+      }).instructions;
+      return [read?.open.imported_text, read?.state.waiting?.imported_text];
+    };
+    assert.deepEqual(parsed(row), [true, true]);
+    assert.deepEqual(
+      parsed(
+        JSON.parse(
+          JSON.stringify(row).replaceAll(
+            '"imported_text":true',
+            '"imported_text":"yes"',
+          ),
+        ),
+      ),
+      [undefined, undefined],
+    );
+  });
+
+  it("is read whole and exact, or not at all", async () => {
+    assert.deepEqual(await arrive(bytes), { text: cell, digest: text.digest });
+    const other = bytes.slice();
+    other[4] = 0x32;
+    await assert.rejects(arrive(other), /isn't Hum's copy/);
+    await assert.rejects(arrive(bytes.subarray(0, 9)), /incomplete/);
+    await assert.rejects(arrive(bytes, 404), /didn't arrive/);
+  });
+});
 
 describe("instruction rows (DESIGN.md Work order states #173)", () => {
   const v2 = file("v2", 2, true);

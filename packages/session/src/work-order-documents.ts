@@ -81,6 +81,8 @@ export interface WaitingVersion extends VersionRef {
    * Its MIME type. Older phone answers and saved views can omit this field.
    */
   mime_type?: string;
+  /** As on its file: a PM's imported safety text. */
+  imported_text?: true;
   /** The viewer may approve it now. */
   approve: boolean;
 }
@@ -143,6 +145,7 @@ function instructionRow(
       ? {
           ...ref(newest),
           mime_type: newest.mime_type,
+          ...(newest.imported_text && { imported_text: true }),
           approve: viewer.approve && live,
         }
       : null;

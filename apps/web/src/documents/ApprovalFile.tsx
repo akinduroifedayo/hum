@@ -1,9 +1,9 @@
 import type { DocumentFile } from "@hum/session";
 import type { PDFDocumentProxy, PDFWorker, RenderTask } from "pdfjs-dist";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { openForApproval } from "../approval-pdf.ts";
 import { decodersFolder } from "../approval-pdf-assets.ts";
-import { fetchApprovalFile } from "../documents-api.ts";
+import { fetchApprovalFile, fetchImportedText } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 
 /**
@@ -63,6 +63,68 @@ export function ApprovalImage({
       onLoad={() => onDrawn(decoded.digest)}
       onError={onFailed}
     />
+  );
+}
+
+/**
+ * Text and nothing else. Returned bare, it gets no reworded copy for screen
+ * readers from Hum's JSX runtime (`jsx/spoken.ts`). A browser draws no line
+ * break for a carriage return on its own, so one is added after it.
+ */
+export function Verbatim({ text }: { text: string }): ReactNode {
+  return text
+    .split(/(?<=\r)(?!\n)/)
+    .flatMap((line, index) => (index ? [<br key={index} />, line] : [line]));
+}
+
+/**
+ * A PM's imported safety text, word for word: never read as markup, and not
+ * for a browser to translate.
+ */
+export function ImportedText({
+  file,
+  src,
+  zoom,
+  onDrawn,
+  onFailed,
+}: {
+  file: DocumentFile;
+  src: string;
+  zoom: number | "fit";
+  onDrawn: (digest: string) => void;
+  onFailed: () => void;
+}) {
+  const [opened, setOpened] = useState<{
+    text: string;
+    digest: string;
+  } | null>(null);
+
+  const { byte_size, part_size, digest } = file;
+  useEffect(() => {
+    const request = new AbortController();
+    fetchImportedText({ byte_size, part_size, digest }, src, request.signal)
+      .then((next) => {
+        if (!request.signal.aborted) setOpened(next);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) onFailed();
+      });
+    return () => request.abort();
+  }, [src, byte_size, part_size, digest, onFailed]);
+
+  useEffect(() => {
+    if (opened) onDrawn(opened.digest);
+  }, [opened, onDrawn]);
+
+  if (!opened) return null;
+  return (
+    <div
+      className="doc-text-page"
+      translate="no"
+      style={{ fontSize: `${zoom === "fit" ? 100 : zoom}%` }}
+    >
+      <Verbatim text={opened.text} />
+    </div>
   );
 }
 

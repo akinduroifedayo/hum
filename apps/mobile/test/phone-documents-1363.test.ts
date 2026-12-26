@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, it, mock } from "node:test";
+import { after, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import { mediaDigest, sha256 } from "@hum/sync";
 import { humTheme, phoneType } from "@hum/tokens";
 import ts from "typescript";
 import {
@@ -15,6 +16,7 @@ import {
   shownCopy,
   workOrderDocumentsCopy,
 } from "../src/documents/work-order-documents.ts";
+import { fileDigest } from "../src/work-orders/media.ts";
 import { emptyDocumentCache } from "./document-cache-fixture.ts";
 import { type Look, stage, styleOf } from "./draw-part.ts";
 import {
@@ -57,12 +59,15 @@ class PhoneFile {
   }
   static async downloadFileAsync(_: string, to: PhoneFile) {
     if (!fetches()) throw new Error("no answer");
-    to.size = 1200;
+    to.size = arrived.length || 1200;
   }
   copy = press;
   create = press;
+  bytes = async () => arrived;
   write = (text: string) => written.push(text);
 }
+/** What a downloaded file holds. */
+let arrived: Uint8Array = new Uint8Array();
 /** What was written for the frame to open. */
 const written: string[] = [];
 // Node has a File of its own, which the drawn source would find first.
@@ -79,6 +84,8 @@ type Shown = {
   online?: boolean;
   local?: string | null;
   approving?: boolean;
+  /** Fields of the version's own. */
+  file?: Record<string, unknown>;
 };
 const viewer = (
   { mime = "application/pdf", ...shown }: Shown = {},
@@ -136,6 +143,7 @@ const viewer = (
       file_name: "Compressor manual.pdf",
       byte_size: 1200,
       part_size: 1200,
+      ...shown.file,
     },
     online: shown.online ?? true,
     local: shown.local ?? null,
@@ -258,6 +266,78 @@ describe("a document's file", () => {
       "[Try again]",
       lines[1],
     ]);
+  });
+
+  describe("a PM's imported safety text", () => {
+    const cell =
+      "\ufeff  1. Isolate → tag\r\n\t<b>2.</b> Lock\r3. Try – 锁定 \n";
+    /** `bytes` arrive for the version whose text is `cell`. */
+    const read = (bytes: Uint8Array, imported = true) => {
+      arrived = bytes;
+      const held = new TextEncoder().encode(cell);
+      return opened(
+        {
+          mime: "text/plain",
+          approving: true,
+          file: {
+            byte_size: held.length,
+            digest: mediaDigest([sha256(held)]),
+            ...(imported && { imported_text: true }),
+          },
+        },
+        {
+          extra: {
+            fileDigest,
+            Text: function Text() {
+              return h("View", {});
+            },
+          },
+        },
+      );
+    };
+    after(() => {
+      arrived = new Uint8Array();
+    });
+    it("is shown word for word, and only then offered to its approver", async () => {
+      const at = await read(new TextEncoder().encode(cell));
+      assert.equal(at.copies[0], null, "nothing is on the screen yet");
+      const drawn = at.show();
+      const text = named(drawn, "Text");
+      assert.equal(text.props.children, cell.replace(/\r\n?/g, "\n"));
+      assert.equal(text.props.accessibilityLabel, undefined);
+      assert.ok(!drawn.parts.some((p) => typeName(p) === "WebView"));
+      assert.deepEqual(at.copies.at(-1), {
+        versionId: "v1",
+        uri: "file:///copy/source.plain",
+        digest: mediaDigest([sha256(new TextEncoder().encode(cell))]),
+      });
+      const size = () => styleOf(named(at.show(), "Text")).fontSize as number;
+      const normal = size();
+      tap(button(at.show(), "Zoom in"));
+      assert.equal(size(), normal * 1.5);
+      tap(button(at.show(), "Fit"));
+      assert.equal(size(), normal);
+    });
+
+    it("isn't shown or offered when another file, a cut one or no text arrives", async () => {
+      const held = new TextEncoder().encode(cell);
+      const other = held.slice();
+      other[5] = 0x32;
+      for (const bytes of [other, held.subarray(0, 9), new Uint8Array()]) {
+        const at = await read(bytes);
+        assert.deepEqual(screen(at.show()), broken);
+        assert.equal(at.copies.at(-1), null);
+      }
+    });
+
+    it("is what the import brought in: any other text file is a download", async () => {
+      const at = await read(new TextEncoder().encode(cell), false);
+      assert.deepEqual(screen(at.show()), [
+        "[Download]",
+        "Download to open this file type.",
+      ]);
+      assert.equal(at.copies.at(-1), null);
+    });
   });
 
   it("needs a connection, unless the phone keeps a copy", async () => {

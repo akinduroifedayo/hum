@@ -32,7 +32,7 @@ import {
   documentPowers,
   documentScopeOf,
   documentTextProblem,
-  documentViewOf,
+  fileViewOf,
   groupAssetDocuments,
   type InstructionFile,
   type InstructionRecord,
@@ -549,6 +549,7 @@ interface FileRow {
   created_by_name: string | null;
   digest: string;
   part_size: number;
+  imported_text: boolean;
 }
 
 const fileOf = (row: FileRow): DocumentFile => ({
@@ -561,9 +562,23 @@ const fileOf = (row: FileRow): DocumentFile => ({
   created_by_name: row.created_by_name ?? "",
   digest: row.digest,
   part_size: row.part_size,
+  ...(row.imported_text && { imported_text: true }),
 });
 
+/**
+ * Whether an import wrote version `v` as a PM's safety text. The audit trail
+ * is add-only and names the batch, so no upload, rename or file type passes
+ * for one.
+ */
+const IMPORTED_TEXT = `(v.mime_type = 'text/plain' AND EXISTS (
+  SELECT 1 FROM document made_for
+  JOIN audit_entry made ON made.table_name = 'document_version' AND made.record_id = v.id
+    AND made.action = 'create' AND made.source = 'import'
+  JOIN import_batch batch ON batch.id = made.source_id AND batch.site_id = v.site_id
+  WHERE made_for.id = v.document_id AND made_for.pm_id IS NOT NULL AND made_for.safety)) AS imported_text`;
+
 const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at, v.digest, v.part_size,
+  ${IMPORTED_TEXT},
   (SELECT p.name FROM person p WHERE p.id::text = v.created_by) AS created_by_name`;
 
 async function maxBytes(db: Db, scope: Scope): Promise<number> {
@@ -604,6 +619,7 @@ async function summaries(
       v_created_by_name: string | null;
       v_digest: string;
       v_part_size: number;
+      v_imported_text: boolean;
     }
   >(
     `SELECT d.id, d.organisation_id, d.site_id, d.title,d.title_message_key, d.archived_at, d.safety,
@@ -613,7 +629,8 @@ async function summaries(
             v.id AS v_id, v.number AS v_number, v.file_name AS v_file_name,
             v.mime_type AS v_mime_type, v.byte_size AS v_byte_size,
             v.verified_at AS v_verified_at, v.created_by_name AS v_created_by_name,
-            v.digest AS v_digest, v.part_size AS v_part_size
+            v.digest AS v_digest, v.part_size AS v_part_size,
+            v.imported_text AS v_imported_text
      FROM document d ${OWNER_JOINS}
      JOIN LATERAL (SELECT ${FILE_COLUMNS} FROM document_version v
                    WHERE v.document_id = d.id AND v.verified_at IS NOT NULL
@@ -646,6 +663,7 @@ async function summaries(
       created_by_name: r.v_created_by_name,
       digest: r.v_digest,
       part_size: r.v_part_size,
+      imported_text: r.v_imported_text,
     }),
     open_notes: notesFor(r) ? r.open_notes : null,
     archived_at: r.archived_at?.toISOString() ?? null,
@@ -723,6 +741,7 @@ interface VersionRow extends Scope {
   verified_at: Date | null;
   approved_at: Date | null;
   created_by: string;
+  imported_text: boolean;
 }
 
 async function versionRow(
@@ -733,7 +752,7 @@ async function versionRow(
   const res = await db.query<VersionRow>(
     `SELECT v.id, v.organisation_id, v.site_id, v.document_id, v.number, v.file_name, v.mime_type,
             v.byte_size, v.part_size, v.part_count, v.digest, v.verified_at, v.approved_at,
-            v.created_by
+            v.created_by, ${IMPORTED_TEXT}
      FROM document_version v WHERE v.id = $1 ${lock}`,
     [id],
   );
@@ -744,7 +763,8 @@ async function versionRow(
  * Why Hum won't approve this unapproved version, or null. A version waits
  * until it or a newer one is approved: the one a row offers always does,
  * and so does an older one an approver still has open (#173, 2A). Only a
- * PDF or image can be approved, and only as the file Hum holds.
+ * PDF, an image or a PM's imported safety text can be approved, and only as
+ * the file Hum holds.
  */
 async function approvalRefusal(
   db: Db,
@@ -757,8 +777,7 @@ async function approvalRefusal(
     [version.document_id, version.number],
   );
   if (newer.rows.length > 0) return "document_version_not_waiting";
-  if (documentViewOf(version.mime_type) === "download")
-    return "document_not_approvable";
+  if (fileViewOf(version) === "download") return "document_not_approvable";
   if (!version.verified_at) return "document_version_unverified";
   if (digest !== version.digest) return "document_digest_mismatch";
   return null;

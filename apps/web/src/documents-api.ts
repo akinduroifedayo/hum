@@ -16,6 +16,7 @@ import {
   type InstructionFile,
   type InstructionRow,
   type InstructionState,
+  importedTextOf,
   isDocumentRefusal,
   isRole,
   type MediaParts,
@@ -45,6 +46,24 @@ export async function fetchApprovalFile(
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const { digest } = await hashFile(bytes, partSize);
   return { blob, bytes, digest };
+}
+
+/** A PM's imported safety text, only when the bytes that arrived are the ones Hum holds. */
+export async function fetchImportedText(
+  file: Pick<DocumentFile, "byte_size" | "part_size" | "digest">,
+  src: string,
+  signal: AbortSignal,
+  fetchImpl?: api.Fetch,
+) {
+  const { bytes, digest } = await fetchApprovalFile(
+    src,
+    file.byte_size,
+    file.part_size,
+    signal,
+    fetchImpl,
+  );
+  if (digest !== file.digest) throw new Error("The file isn't Hum's copy");
+  return { text: importedTextOf(bytes), digest };
 }
 
 export interface DocumentsApi {
@@ -180,6 +199,7 @@ function fileOf(value: unknown): DocumentFile {
     created_by_name: text(v.created_by_name),
     digest: text(v.digest),
     part_size: count(v.part_size),
+    ...(v.imported_text === true && { imported_text: true }),
   };
 }
 
@@ -206,6 +226,7 @@ function waitingOf(value: unknown): WaitingVersion {
   return {
     ...refOf(v),
     mime_type: text(v.mime_type),
+    ...(v.imported_text === true && { imported_text: true }),
     approve: flag(v.approve),
   };
 }
