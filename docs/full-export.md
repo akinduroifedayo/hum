@@ -75,7 +75,7 @@ After restore, reconnect mail, issue new keys and send new invitations as needed
 - A restore tells nobody about what was already so when it ran, on mail that stayed on as well. The restore stops what was waiting to go out. The sweeps leave the rest alone (`apps/server/src/since-restore.ts`): they compare each record with its audit entries after the restore's own.
   - **Due work:** an order already due stays quiet for the shift the restore fell in, or the one that ended last. A new lead, day or shift, or reopening it, tells people at once. The next shift tells them as usual.
   - **PMs:** a PM already due gets its work order, with no event for making it. So its crew gets no "Assigned to you" or "Parts short", and no daily summary names it. No summary names an order made before the restore either.
-  - **Stock:** a part already below its minimum gets its alert record, with no notification until it recovers and falls again.
+  - **Stock:** a part already below its minimum, or taken below it by one of those PM work orders, gets its alert record, with no notification until it recovers and falls again.
 - Resume report schedules that were due at restore. Future and already-paused schedules keep their dates or pause reason.
 - Review pending late entries and agent proposals again. Hum cancels decisions still awaiting finalization, including those inside Undo time.
 - Hum skips the PM interval AI check or retry due at restore. No switch is needed. Future retries and later completed cycles follow the usual schedule.

@@ -11,6 +11,7 @@ import { workOrderVisibleTo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import type { PurchaseDb } from "./purchasing-data.ts";
 import { type Restored, restoredFrom } from "./since-restore.ts";
+import { stockBelowMinimum } from "./stock-below-minimum.ts";
 import { roundQty } from "./stock-quantity.ts";
 
 interface TargetRow extends RecordFields {
@@ -31,14 +32,14 @@ export function stockTargetsOf(
 }
 
 /**
- * Whether the alert's stock was already below its minimum at the restore, and
+ * Whether the target's stock was already below its minimum at the restore, and
  * no sweep since has seen it above. What it held then is what its first audit
  * entry since replaced, or what it holds now.
  */
 async function lowAtRestore(
   tx: ActorTx,
   { entry }: Restored,
-  alert: string,
+  target: string,
 ): Promise<boolean> {
   const then = (table: string, row: string) => `LEFT JOIN LATERAL (
        SELECT true AS changed, before_value AS value FROM audit_entry
@@ -47,33 +48,159 @@ async function lowAtRestore(
      CROSS JOIN LATERAL jsonb_populate_record(NULL::${table},
        CASE WHEN ${row}_first.changed THEN ${row}_first.value ELSE to_jsonb(${row}) END) ${row}_then`;
   const { rowCount } = await tx.client.query(
-    `SELECT 1 FROM part_stock_alert a
-     JOIN part_stock_target t ON t.id = a.target_id
+    `SELECT 1 FROM part_stock_target t
      ${then("part_stock_target", "t")}
      JOIN part_bin b ON b.site_id = t.site_id AND b.part_id = t.part_id
        AND b.storeroom_id = t.storeroom_id
      ${then("part_bin", "b")}
      JOIN storeroom_bin s ON s.id = b.bin_id
      ${then("storeroom_bin", "s")}
-     WHERE a.id = $1 AND t_then.maximum IS NOT NULL
+     WHERE t.id = $1 AND t_then.maximum IS NOT NULL
        AND b_then.id IS NOT NULL AND b_then.deleted_at IS NULL
        AND s_then.deleted_at IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM part_stock_alert o
          JOIN audit_entry e ON e.table_name = 'part_stock_alert' AND e.record_id = o.id
-         WHERE o.target_id = a.target_id AND o.id <> a.id AND e.id > $2)
+         WHERE o.target_id = t.id AND e.id > $2)
      GROUP BY t_then.minimum
      HAVING sum(b_then.on_hand - b_then.reserved) < t_then.minimum`,
-    [alert, entry],
+    [target, entry],
   );
   return rowCount === 1;
 }
 
+/**
+ * Whether the target's stock has stayed below its minimum since an audit
+ * entry. It takes back what changed after that entry, the newest transaction
+ * first, and judges only between transactions, so a move between two bins is
+ * one change.
+ */
+async function lowSince(
+  tx: ActorTx,
+  target: string,
+  entry: string,
+): Promise<boolean> {
+  const { rowCount } = await tx.client.query(
+    `WITH target AS (SELECT * FROM part_stock_target WHERE id = $1),
+     record AS (
+       SELECT 'part_stock_target' AS name, id, -minimum AS spare FROM target
+       UNION ALL
+       SELECT 'part_bin', b.id, b.on_hand - b.reserved
+       FROM target t JOIN part_bin b USING (site_id, part_id, storeroom_id)
+       WHERE b.deleted_at IS NULL
+     )
+     SELECT 1 FROM (
+       SELECT (SELECT sum(spare) FROM record) - sum(sum(v.sign * CASE
+           WHEN r.name = 'part_bin' THEN
+             coalesce((v.value->>'on_hand')::numeric - (v.value->>'reserved')::numeric, 0)
+           WHEN v.value->>'maximum' IS NULL THEN 'Infinity'
+           ELSE coalesce(-(v.value->>'minimum')::numeric, 'Infinity') END
+         )) OVER (ORDER BY max(e.id) DESC) AS spare
+       FROM record r
+       JOIN audit_entry e ON e.table_name = r.name AND e.record_id = r.id AND e.id > $2
+       CROSS JOIN LATERAL (VALUES (1, e.after_value), (-1, e.before_value)) v(sign, value)
+       GROUP BY e.sync_txid
+     ) before_change WHERE spare >= 0 LIMIT 1`,
+    [target, entry],
+  );
+  return rowCount === 0;
+}
+
+const ALERT_LOCK = "hum:stock-replenishment";
+const SWEEP = "system:stock-replenishment";
+/** Authors the alerts of stock already low at a restore, which tell nobody. */
+const RESTORE = "system:restore";
+
+/** Lasts for the transaction, so a failure leaves no other actor behind. */
+const setActor = (tx: ActorTx, actor: string) =>
+  tx.client.query("SELECT set_config('hum.actor', $1, true)", [actor]);
+
+async function openAlerts(tx: ActorTx, targets: readonly string[]) {
+  if (!targets.length) return [];
+  const { rows } = await tx.client.query<{ id: string; site_id: string }>(
+    `INSERT INTO part_stock_alert (site_id, target_id)
+     SELECT site_id, target_id FROM part_stock_below_minimum
+     WHERE target_id = ANY($1::uuid[])
+     ON CONFLICT (target_id) WHERE resolved_at IS NULL DO NOTHING
+     RETURNING id, site_id`,
+    [targets],
+  );
+  return rows;
+}
+
+/**
+ * Records, and tells nobody of, each part a quiet work order has just taken
+ * from at or above its minimum to below it (#1487). Call it last in the
+ * order's transaction. The alert's author marks it as quiet for the sweep.
+ */
+export async function openQuietStockAlerts(
+  tx: ActorTx,
+  site: string,
+  { entry }: Restored,
+) {
+  const { rows } = await tx.client.query<{ target_id: string }>(
+    `SELECT low.target_id FROM (${stockBelowMinimum("$1")}) low
+     JOIN (
+       SELECT b.part_id, b.storeroom_id,
+              sum(was.available - (b.on_hand - b.reserved)) AS taken
+       FROM part_bin b CROSS JOIN LATERAL (
+         SELECT (before_value->>'on_hand')::numeric
+                - (before_value->>'reserved')::numeric AS available
+         FROM audit_entry WHERE table_name = 'part_bin' AND record_id = b.id
+           AND id > $2 AND sync_txid = pg_current_xact_id()
+         ORDER BY id LIMIT 1) was
+       WHERE b.site_id = $1 AND b.sync_txid = pg_current_xact_id()
+       GROUP BY b.part_id, b.storeroom_id
+     ) here USING (part_id, storeroom_id)
+     WHERE low.maximum IS NOT NULL AND low.available + here.taken >= low.minimum`,
+    [site, entry],
+  );
+  if (!rows.length) return;
+  const targets = rows.map((row) => row.target_id);
+  // One writer of alerts at a time, so two can't wait for each other's rows.
+  await tx.client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+    ALERT_LOCK,
+  ]);
+  await tx.client.query(
+    `UPDATE part_stock_alert SET resolved_at = now()
+     WHERE target_id = ANY($1::uuid[]) AND resolved_at IS NULL AND created_by <> $2`,
+    [targets, SWEEP],
+  );
+  await openAlerts(tx, targets);
+}
+
+/**
+ * Closes each quiet alert whose stock recovered, so a later fall opens one
+ * that tells. A quiet order holds the site's stock while it opens its alert,
+ * so what came after has a later audit entry. The sweep holds nothing, so an
+ * alert of its own is judged from the restore.
+ */
+async function endQuietAlerts(tx: ActorTx, { entry }: Restored) {
+  const { rows } = await tx.client.query<{
+    id: string;
+    target_id: string;
+    since: string;
+  }>(
+    `SELECT a.id, a.target_id, greatest($2::bigint, (
+       SELECT max(e.id) FROM audit_entry e
+       WHERE e.table_name = 'part_stock_alert' AND e.record_id = a.id
+         AND a.created_by <> $3))::text AS since
+     FROM part_stock_alert a WHERE a.resolved_at IS NULL AND a.created_by <> $1`,
+    [SWEEP, entry, RESTORE],
+  );
+  for (const alert of rows)
+    if (!(await lowSince(tx, alert.target_id, alert.since)))
+      await updateRecord(tx, "part_stock_alert", alert.id, {
+        resolved_at: new Date(),
+      });
+}
+
 export async function sweepStockAlerts(pool: Pool) {
-  await withActor(pool, "system:stock-replenishment", async (tx) => {
+  await withActor(pool, SWEEP, async (tx) => {
     await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
     const lock = await tx.client.query<{ taken: boolean }>(
-      "SELECT pg_try_advisory_xact_lock(hashtext('hum:stock-replenishment')) AS taken",
+      "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS taken",
+      [ALERT_LOCK],
     );
     if (!lock.rows[0]?.taken) return;
     await tx.client.query(
@@ -82,21 +209,31 @@ export async function sweepStockAlerts(pool: Pool) {
          SELECT 1 FROM part_stock_below_minimum low WHERE low.target_id = a.target_id
        )`,
     );
-    const { rows } = await tx.client.query<{ id: string; site_id: string }>(
-      `INSERT INTO part_stock_alert (site_id, target_id)
-       SELECT site_id, target_id FROM part_stock_below_minimum
-       ON CONFLICT (target_id) WHERE resolved_at IS NULL DO NOTHING
-       RETURNING id, site_id`,
+    const restored = await restoredFrom(tx.client);
+    if (restored) await endQuietAlerts(tx, restored);
+    const { rows: low } = await tx.client.query<{ target_id: string }>(
+      `SELECT low.target_id FROM part_stock_below_minimum low
+       WHERE NOT EXISTS (SELECT 1 FROM part_stock_alert a
+         WHERE a.target_id = low.target_id AND a.resolved_at IS NULL)`,
     );
-    const restored = rows.length ? await restoredFrom(tx.client) : null;
-    for (const row of rows) {
-      if (restored && (await lowAtRestore(tx, restored, row.id))) continue;
+    const silent: string[] = [];
+    const told: string[] = [];
+    for (const { target_id } of low) {
+      const quiet =
+        restored &&
+        (await lowAtRestore(tx, restored, target_id)) &&
+        (await lowSince(tx, target_id, restored.entry));
+      (quiet ? silent : told).push(target_id);
+    }
+    await setActor(tx, RESTORE);
+    await openAlerts(tx, silent);
+    await setActor(tx, SWEEP);
+    for (const alert of await openAlerts(tx, told))
       await emitEvent(tx, {
         kind: "stock_below_minimum",
-        siteId: row.site_id,
-        recordId: row.id,
+        siteId: alert.site_id,
+        recordId: alert.id,
       });
-    }
   });
 }
 
