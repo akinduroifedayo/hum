@@ -3214,7 +3214,9 @@ function toView(
   const created =
     row.action === "create" &&
     row.table_name === subjectTable &&
-    row.table_name !== "agent_proposal";
+    row.table_name !== "agent_proposal" &&
+    // The apps show no fields for a new record, and this one says who confirmed it.
+    !row.confirmed_by;
   const place = row.after_value.location_id;
   const location = typeof place === "string" ? names.get(place)?.name : null;
   const context = contextOf(row, names, viewer);

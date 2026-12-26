@@ -12,7 +12,9 @@ import {
   type AddAgentRequest,
   AGENT_WRITES_HEADER,
   type AgentKind,
+  type AuditEntryView,
   agentWrites,
+  auditDisplayFields,
   COMMENT_EDIT_MS,
   type CommentMention,
   commentRowOf,
@@ -1025,7 +1027,10 @@ describe("comments on work orders from a key (#1473)", () => {
       e.fields.some((f) => f.after === "Guard B rattles"),
     );
     assert.equal(edited?.source, "Integration");
-    const confirmed = edited?.fields.find((f) => f.name === "Confirmed by");
+    // As the web and the phone show the entry, not only as the API sends it.
+    const confirmed = auditDisplayFields(edited as AuditEntryView).find(
+      (f) => f.name === "Confirmed by",
+    );
     assert.equal(confirmed?.after, "Tess Sample");
     assert.ok(
       byProgram
