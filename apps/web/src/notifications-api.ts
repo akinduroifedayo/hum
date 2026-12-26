@@ -4,6 +4,9 @@ import {
   type InboxTransport,
   type NotificationView,
   parseNotification,
+  parseUpgradeOrdersPage,
+  type UpgradeOrdersPage,
+  upgradeOrdersPath,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -36,6 +39,11 @@ export interface NotificationsApi {
   /** The same reads as a timer asks for them, which aren't the person's activity. */
   automatic: InboxReads;
   /** One notification, as its row in the list: an email's Open in Hum button names it. */
+  upgradeOrders(
+    id: string,
+    site: string,
+    after: string | null,
+  ): Promise<NotificationsResult<UpgradeOrdersPage>>;
   get(id: string): Promise<NotificationsResult<NotificationView>>;
 }
 
@@ -92,6 +100,12 @@ export function createNotificationsApi(
           body: which === "all" ? { all: true, site } : { ids: which },
         }),
     },
+    upgradeOrders: (id, site, after) =>
+      call(
+        upgradeOrdersPath(id, site, after),
+        { method: "GET" },
+        parseUpgradeOrdersPage,
+      ),
     get: (id) =>
       call(
         `/api/notifications/${encodeURIComponent(id)}`,

@@ -20,6 +20,7 @@ import {
   pendingAssetStep,
   recordTarget,
   rowText,
+  upgradeOrderOpen,
   waitingRows,
   whatText,
   whenText,
@@ -160,6 +161,14 @@ describe("rows", () => {
     assert.equal(text.who, "Hum");
     assert.equal(text.grouped, false);
     assert.deepEqual(recordTarget(summary), { kind: "approvals" });
+    const link = upgradeOrderOpen(summary, {
+      id: "wo2",
+      code: "WO-2",
+      title: "Seal",
+    });
+    assert.equal(link.id, summary.id);
+    assert.equal(link.site_id, summary.site_id);
+    assert.deepEqual(recordTarget(link), { kind: "work_order", id: "wo2" });
   });
 
   it("groups updates to one record as N updates", () => {

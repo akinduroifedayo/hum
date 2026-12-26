@@ -370,6 +370,10 @@
   width: 16px;
   height: 16px;
 }
+.notif-order-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .notif-item-text {
   display: flex;
   flex: 1;
@@ -462,6 +466,7 @@
 }
 .notif-waiting-row:focus-visible,
 .notif-row-main:focus-visible,
+.notif-updates:focus-visible,
 .notif-item-open:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

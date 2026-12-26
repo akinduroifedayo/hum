@@ -587,7 +587,7 @@ Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead'
    | My request is decided, or a message is posted to me on it | The requester: on the status page, and by email if they gave one |
    | My work is due today, or overdue | The lead: inbox, with one push at the start of their shift |
    | An approval is waiting for me | The approver, and the backup named on an approval rule: push and inbox |
-   | An upgrade held work that waits for my approval (Ife, 2026-12-26) | The approver and the backup: one summary for each site, push and inbox, as they chose for an approval that waits. It counts the work still waiting for them when it is sent and when it is read, and goes when none is |
+   | An upgrade held work that waits for my approval (Ife, 2026-12-26) | The approver and the backup: one summary for each site, push and inbox, as they chose for an approval that waits. Count only the work originally addressed to them that they can still read and decide at that site, at send and read time. Hide the summary at zero. The expandable Inbox row is titled `Approvals` and says `1 work order from before the upgrade waits for your approval.` or `{count} work orders from before the upgrade wait for your approval.` Its `1 work order` or `{count} work orders` control reveals each current work order’s code and title linked to that order, in pages. It adds no badge or extra unread total |
    | A work order's approval is approved, rejected or reassigned (M6) | The person who raised the work order and Planners at the site: inbox, with a push for a rejection |
    | A change of mine needs review, or my conflict is waiting | Its author: inbox |
    | A new entry in the review queue | Supervisors: inbox (the Conflicts and review count) |

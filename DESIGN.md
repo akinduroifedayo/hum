@@ -789,7 +789,7 @@ The rules in *Notifications (#409)* apply unchanged. The push title is the code 
 | Event | Who | How it reads |
 |---|---|---|
 | An approval is waiting | The approver, or everyone with the role, and the backup | Push: `Waiting for your approval. Asked by Priya Nair.` Work nobody typed in ends with its source instead, as in the queue: `Raised by the PM Monthly gearbox check.` In the inbox it is the count in `Approvals`, not a feed row |
-| An upgrade held work from before Hum had approvals (Ife, 2026-12-26, #1481) | The approver, or everyone with the role, and the backup: one for each person at each site, for all of it | Push and inbox: `Approvals`, then `3 work orders from before the upgrade wait for your approval.` It is a feed row, with the approval icon and `Hum`, and opens `Approvals` |
+| An upgrade held work from before Hum had approvals (Ife, 2026-12-26, #1481) | The approver, or everyone with the role, and the backup: one for each person at each site, for all of it | Push and inbox: `Approvals`, then `3 work orders from before the upgrade wait for your approval.` It is one expandable Inbox row with the approval icon and `Hum`. The row opens `Approvals`. The count opens the work orders in place (see *Notifications*) |
 | Emergency work started first | The same people | Push: `Started before approval. It’s emergency work, so it didn’t wait for you.` |
 | Approved | Whoever raised the work order and the site’s Planners, but never the person who decided | Inbox: `Approved by Sam Kim. It can start once its other checks are met.` |
 | Rejected | The same | Push: `Rejected by Grace Mensah.` The inbox adds the start of the reason |
@@ -5781,6 +5781,8 @@ On People & roles the selected Guest row is filled (*Registers and lists*); the 
 Reference screens show Miro putting expiry in the invite context and Slite making guests visible in the people list. The approved earlier-of rule and Guest mark are Hum’s. Paper pairs the actual captures with the Hum proposal. [Miro](https://mobbin.com/screens/26b6d75f-30b9-4bb8-bb3a-8ec27b94ac02), [Slite](https://mobbin.com/screens/03b40a05-692b-401e-bc0b-1b574e7ad1cf).
 
 ### Notifications (#409)
+
+**Approvals after an upgrade (Ife, 2026-12-26, #1481, #1488, #1491).** In the Inbox on web and phone, show one `Approvals` summary per eligible person per site for the upgrade. Say `1 work order from before the upgrade waits for your approval.` or `{count} work orders from before the upgrade wait for your approval.` Use the grouped row’s disclosure with `1 work order` or `{count} work orders`. It expands in place to individually linked work order codes and titles. Each opens that work order. Show more in pages. Keep only work from that summary the person can still read and decide. Hide the row at zero. Opening a record marks the one row read. Expanding or closing the list leaves it alone. No extra badge or unread total.
 
 Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with everything”), direction C, “One inbox”. Spec: `specs/hum-v1.md` › Notifications rules 1–13 (#405). Boards: `docs/design/atlas-gap/409/` (`409-00` variants, `409-01` inbox, `409-02` push and email, `409-03` settings, `409-04` states, `409-05` Atlas), each in light and dark.
 

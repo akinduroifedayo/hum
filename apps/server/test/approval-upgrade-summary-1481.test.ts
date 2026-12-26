@@ -126,6 +126,13 @@ it("tells an approver, a backup and someone who is both one thing each, with eac
   assert.equal(row?.update_count, 1);
   assert.deepEqual([row?.record_table, row?.record_id], ["site", site]);
   assert.equal((await waiting("Supervisor"))?.count, 3);
+  const path = `/api/notifications/${row.id}/work-orders?site=${site}`;
+  assert.ok((await ask(byKey(), "GET", path)).status >= 400);
+  const detail = await good(ask("Supervisor", "GET", path));
+  assert.doesNotMatch(
+    JSON.stringify(detail.body),
+    /approval|reason|cost|approver/i,
+  );
   assert.equal((await feed("Supervisor", { filter: "unread" })).length, 1);
   // Decided by the Supervisor, a job leaves both people's number.
   await good(approve("Supervisor", jobs[0] ?? ""));
@@ -133,6 +140,7 @@ it("tells an approver, a backup and someone who is both one thing each, with eac
   assert.deepEqual(await rows("Supervisor"), [2]);
   await good(reject("Manager", jobs[1] ?? ""));
   await good(approve("Supervisor", safety));
+  assert.equal((await ask("Supervisor", "GET", path)).status, 404);
   for (const who of ["Manager", "Supervisor", "Planner"] as const)
     assert.deepEqual(await rows(who), [], "an empty row");
 });
@@ -154,6 +162,13 @@ it("tells every holder of a role, and never who the own-request bar excludes or 
     `Supervisor: ${says(3)}`,
     `Third: ${says(3)}`,
   ]);
+  const [manager] = await feed("Manager");
+  assert.ok(manager);
+  const path = `/api/notifications/${manager.id}/work-orders?site=${site}`;
+  const extra = await someone("Later Holder", "Manager");
+  assert.deepEqual(await rows(extra.by), []);
+  assert.equal((await ask(extra.by, "GET", path)).status, 404);
+  await endAccess(extra.person);
   await endAccess(third.person);
 });
 

@@ -30,6 +30,7 @@ export interface Notifications {
   unread: { count: number; more: boolean };
   waiting: WaitingCounts | null;
   feed: FeedState;
+  upgradeOrders: NotificationsApi["upgradeOrders"] | undefined;
   /** The first load has taken longer than 300ms: show the skeleton. */
   skeleton: boolean;
   /** This device is connected: offline, a load error has no Try again. */
@@ -61,6 +62,7 @@ const noSnapshot = () => null;
  */
 export function useNotifications({
   api,
+  personId,
   siteId,
   enabled,
   open,
@@ -68,6 +70,7 @@ export function useNotifications({
   onSignedOut,
 }: {
   api: NotificationsApi | undefined;
+  personId: string;
   /** The open site; a switch starts the counts and the feed again. */
   siteId: string;
   /** Whether this person has an inbox, as far as the session tells. */
@@ -91,7 +94,7 @@ export function useNotifications({
     });
     setInbox(made);
     return () => made.dispose();
-  }, [api, enabled]);
+  }, [api, enabled, personId]);
 
   // Another site's rows and counts never show here: clear them on a switch,
   // before the asks below go out for the new site.
@@ -219,6 +222,7 @@ export function useNotifications({
     unread: view?.unread ?? noUnread,
     waiting: view?.waiting ?? null,
     feed,
+    upgradeOrders: api?.upgradeOrders,
     skeleton,
     online,
     setFilter,

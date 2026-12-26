@@ -46,6 +46,26 @@ const wire = {
 const SITE = "5d0f8f8e-6a43-4c1e-9d2a-0c7b9f3e2a11";
 
 describe("notifications api", () => {
+  it("loads just the requested page of upgrade work for this site", async () => {
+    const page = {
+      count: 26,
+      orders: [{ id: SITE, code: "WO-22", title: "Drive seal" }],
+      next: null,
+    };
+    const { asked, fetchImpl } = recording(200, page);
+    const api = createNotificationsApi(fetchImpl);
+    assert.deepEqual(await api.upgradeOrders("n1", SITE, "cursor"), {
+      ok: true,
+      value: page,
+    });
+    assert.deepEqual(asked, [
+      {
+        method: "GET",
+        url: `/api/notifications/n1/work-orders?site=${SITE}&after=cursor`,
+        body: null,
+      },
+    ]);
+  });
   it("asks for the open site and a filter, and pages with before", async () => {
     const answer = { notifications: [wire], next: "2026-12-08T15:41:00Z|n1" };
     const { asked, fetchImpl } = recording(200, answer);

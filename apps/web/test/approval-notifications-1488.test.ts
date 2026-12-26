@@ -31,7 +31,7 @@ const { ApprovalsInbox } = await import("../src/conflicts/ApprovalsInbox.tsx");
 const { useNotifications } = await import(
   "../src/notifications/useNotifications.ts"
 );
-const { NotificationList } = await import(
+const { NotificationList, Row } = await import(
   "../src/notifications/NotificationList.tsx"
 );
 const { NotificationSettingsPage } = await import(
@@ -331,6 +331,63 @@ const MOVED = entry(
   "Ada Admin",
 );
 const HELD = entry("work_on_hold", {}, "Luis Ortega");
+
+it("discloses the upgrade count on demand and ignores an old site's reply", async () => {
+  const shown = row([entry("approval_upgrade_summary", { count: 1 }, null)], {
+    record_table: "site",
+    record_id: "s1",
+    code: null,
+    title: "Approvals",
+  });
+  const opened: NotificationView[] = [];
+  const pending: ((title: string) => void)[] = [];
+  const part = mount(Row as never, {
+    row: shown,
+    now: NOW,
+    timeZone: "America/Chicago",
+    onOpen: (link: NotificationView) => opened.push(link),
+    upgradeOrders: () =>
+      new Promise((resolve) =>
+        pending.push((title) =>
+          resolve({
+            ok: true,
+            value: {
+              count: 1,
+              next: null,
+              orders: [{ id: title, code: "WO-1", title }],
+            },
+          }),
+        ),
+      ),
+  });
+  const toggle = () =>
+    elements(part.tree()).find((e) => e.props.className === "notif-updates")
+      ?.props;
+  assert.equal(toggle()?.["aria-expanded"], false);
+  assert.equal(toggle()?.children[0], "1 work order");
+  assert.equal(pending.length, 0);
+  toggle()?.onClick();
+  assert.equal(toggle()?.["aria-expanded"], true);
+  const detail = one(part.tree(), "UpgradeOrders");
+  const list = mount(detail.type, detail.props);
+  list.tree();
+  list.update({
+    ...detail.props,
+    site: "s2",
+    row: { ...shown, site_id: "s2", id: "n2" },
+  });
+  list.tree();
+  pending[1]?.("Current");
+  pending[0]?.("Old");
+  await settle();
+  one(list.tree(), "button").props.onClick();
+  assert.deepEqual(
+    opened.map((link) => [link.site_id, link.id, link.record_id]),
+    [["s2", "n2", "Current"]],
+  );
+  toggle()?.onClick();
+  assert.equal(toggle()?.["aria-expanded"], false);
+});
 
 describe("an approval's row", () => {
   const drawn = (shown: NotificationView) => {

@@ -762,6 +762,7 @@ export function Shell({
     page === "notifications" ? "page" : panelOpen ? "panel" : null;
   // A Requester has no notification inbox (Notifications rule 1).
   const notifications = useNotifications({
+    personId: assetTypes.identity.personId,
     api: notificationsProp?.api,
     siteId: site.id,
     enabled: hasInbox(session),

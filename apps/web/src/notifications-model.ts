@@ -12,6 +12,7 @@ import {
   roleName,
   type Session,
   siteToday,
+  type UpgradeOrder,
   type WaitingCounts,
 } from "@hum/session";
 import { clockText, dayLabel } from "./audit-model.ts";
@@ -442,6 +443,20 @@ export function itemOpen(
   item: NotificationEntry,
 ): NotificationView | null {
   return item.comment_id ? { ...row, comment_id: item.comment_id } : null;
+}
+
+/** Keep the read mark on the summary, but navigate to this one order. */
+export function upgradeOrderOpen(
+  row: NotificationView,
+  order: UpgradeOrder,
+): NotificationView {
+  return {
+    ...row,
+    record_table: "work_order",
+    record_id: order.id,
+    code: order.code,
+    title: order.title,
+  };
 }
 
 function isNotificationEventRecord(
