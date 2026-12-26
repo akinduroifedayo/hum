@@ -110,6 +110,7 @@ describe("the API reference (#1468)", () => {
     const file = path.join(root, "apps/server/src/reference-test.ts");
     const source = `
       interface Context {
+        req: { method: string };
         json(body: object, status: number): Response;
       }
       interface Hono {
@@ -133,7 +134,10 @@ describe("the API reference (#1468)", () => {
           return refusalOf(err);
         }
       }
-      const handler = async (c: Context) => c.json(await load(), 404);
+      const handler = async (c: Context) => {
+        if (c.req.method === "GET") return c.json(await load(), 404);
+        return c.json(await load(), 409);
+      };
       app.get("/api/sample", handler);
       app.post("/api/sample", handler);
     `;
@@ -149,18 +153,41 @@ describe("the API reference (#1468)", () => {
       root,
     );
     const routes = analyzer.routes();
-    const errors = (method) => {
+    const response = (method) => {
       const route = routes.get(`${method} /api/sample`);
-      return analyzer
-        .answers(route.handler, route.env, method === "GET")
-        .answers.flatMap((answer) => answer.codes())
-        .sort();
+      const { answers } = analyzer.answers(route.handler, route.env, method);
+      return answers.map((answer) => ({
+        status: answer.status("not_found"),
+        errors: answer.codes().sort(),
+      }));
     };
-    assert.deepEqual(errors("POST"), [
-      "maintenance_conflict",
-      "not_found",
-      "write_conflict",
+    assert.deepEqual(response("POST"), [
+      {
+        status: [409],
+        errors: ["maintenance_conflict", "not_found", "write_conflict"],
+      },
     ]);
-    assert.deepEqual(errors("GET"), ["not_found"]);
+    assert.deepEqual(response("GET"), [
+      { status: [404], errors: ["not_found"] },
+    ]);
+  });
+
+  it("describes similar fixes, nullable mail recipients and public refusals", async () => {
+    const { paths } = await buildReference();
+    const fixes = paths["/api/work-orders/{id}/similar-fixes"].get;
+    assert.deepEqual(fixes["x-hum-mcp-tools"], ["get_similar_fixes"]);
+    assert.equal(
+      fixes.responses[200].headers["X-Hum-Api-Version"].$ref,
+      "#/components/headers/X-Hum-Api-Version",
+    );
+    const mail = paths["/api/sites/{siteId}/mail-service"].get;
+    const states = mail.responses[200].content["application/json"].schema.anyOf;
+    assert.equal(states.length, 2);
+    for (const state of states)
+      assert.ok(state.properties.recipient.type.includes("null"));
+    const request = paths["/api/public/requests/{token}"].get;
+    assert.deepEqual(request.security, [{}, { key: [] }]);
+    const envelope = request.responses[404].content["application/json"].schema;
+    assert.deepEqual(envelope.anyOf[1].required, ["error"]);
   });
 });

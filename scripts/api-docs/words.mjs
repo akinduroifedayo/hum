@@ -188,6 +188,13 @@ export const PATH_WORDS = {
   meters: ["The meter's id.", id],
   "work-orders": ["The work order's id.", id],
   requests: ["The request's id.", id],
+  reports: ["The published report's id.", id],
+  "purchase-requests": ["The purchase request's id.", id],
+  "purchase-allocated-orders": ["The purchase request's id.", id],
+  "purchase-orders": ["The purchase order's id.", id],
+  lines: ["The purchase order line's id.", id],
+  receipts: ["The receipt's id.", id],
+  "part-transfers": ["The transfer's id.", id],
   pms: ["The PM's id.", id],
   "pm-drafts": ["The draft's id.", id],
   routes: ["The route's id.", id],
@@ -293,6 +300,10 @@ export const AREAS = {
       more: "Always waits for a person, who picks its urgency, whatever the agent's grants.",
     },
     "GET /api/work-orders/:id": { is: "One work order in full." },
+    "GET /api/work-orders/:id/similar-fixes": {
+      is: "Up to three completed work orders most like this one, with their fixes, parts and time.",
+      more: "Hum includes only work orders the key can read.",
+    },
     "PATCH /api/work-orders/:id": {
       is: "Change a work order's details or its plan.",
       more: "Send only the fields that change. A new title or description always waits for a person.",
@@ -335,6 +346,10 @@ export const AREAS = {
   },
   Requests: {
     "GET /api/sites/:siteId/requests": { is: "The site's requests." },
+    "GET /api/sites/:siteId/requests/:id": {
+      is: "One request the key can read at this site.",
+      has: "request",
+    },
     "POST /api/requests/:id/decision": {
       is: "Triage a request: approve it, merge it into a work order, or reject it.",
       more: "An approval always waits for a person, who picks the urgency.",
@@ -358,10 +373,6 @@ export const AREAS = {
     "GET /api/public/requests/:token/photos/:id/content": {
       is: "A request's photo.",
       file: FILE.picture,
-    },
-    "GET /api/public/requests/:token/refusals": {
-      is: "The changes to their own request that Hum refused its sender.",
-      more: "Answers only the person who sent the request, so a key finds nothing here.",
     },
     "GET /api/public/labels/:token": {
       is: "What scanning a QR label opens for someone sending a request.",
@@ -443,6 +454,10 @@ export const AREAS = {
   },
   Locations: {
     "GET /api/sites/:siteId/locations": { is: "The site's locations." },
+    "GET /api/sites/:siteId/locations/:id": {
+      is: "One location at this site.",
+      has: "location",
+    },
     "POST /api/sites/:siteId/locations": { is: "Add a location." },
     "PATCH /api/locations/:id": {
       is: "Change a location.",
@@ -526,6 +541,16 @@ export const AREAS = {
     },
   },
   "Planning and performance": {
+    "GET /api/sites/:siteId/reports": {
+      is: "The site's published reports shared with the key's site or roles.",
+    },
+    "GET /api/sites/:siteId/reports/:id": {
+      is: "The definition of a published report the key can read.",
+    },
+    "GET /api/sites/:siteId/reports/:id/numbers": {
+      is: "The figures and breakdowns for a published report the key can read.",
+      more: "The report's figures follow the key's access to the underlying records. The answer includes comparisons when the report asks for one.",
+    },
     "GET /api/sites/:siteId/schedule-setup": {
       is: "The site's shifts, crews and the people in them.",
     },
@@ -600,6 +625,48 @@ export const AREAS = {
     },
   },
   "Parts, stock and vendors": {
+    "GET /api/sites/:siteId/part-transfers": {
+      is: "Transfers visible to the key at this site.",
+      query: { part_id: may(id, "Only transfers of this part.") },
+      has: "transfers",
+    },
+    "GET /api/sites/:siteId/part-transfers/:id": {
+      is: "One stock transfer, from the site's side of the move.",
+    },
+    "GET /api/sites/:siteId/purchase-approval-settings": {
+      is: "The site's purchase approval settings.",
+    },
+    "GET /api/sites/:siteId/purchase-requests": {
+      is: "Purchase requests visible to the key at this site.",
+    },
+    "GET /api/sites/:siteId/purchase-requests/:requestId": {
+      is: "One purchase request and the details the key can read.",
+    },
+    "GET /api/sites/:siteId/purchase-orders/receivable": {
+      is: "Purchase orders with something left to receive.",
+      query: {
+        search: may(
+          { ...text, maxLength: 200 },
+          "Only matching purchase orders.",
+        ),
+      },
+    },
+    "GET /api/sites/:siteId/purchase-orders/:orderId": {
+      is: "One purchase order and the details the key can read.",
+    },
+    "GET /api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment":
+      {
+        is: "The possible amendment for units held on a purchase receipt.",
+        has: "preview",
+      },
+    "GET /api/sites/:siteId/purchase-allocated-orders/:requestId": {
+      is: "The orders allocated to a purchase request.",
+    },
+    "GET /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment":
+      {
+        is: "The possible amendment for units held on one allocated order line.",
+        has: "preview",
+      },
     "GET /api/sites/:siteId/parts": {
       is: "The parts the site can use, and what is in stock.",
       query: { q: search("parts") },
@@ -814,6 +881,7 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/mail-service": {
       is: "The site's mail settings. The password is never shown.",
+      more: "A key has no login email, so its `recipient` is null.",
       has: "status",
     },
     "GET /api/sites/:siteId/mail-service/waiting": {

@@ -137,6 +137,9 @@ const NEEDS_NO_KEY = new Set([
 ]);
 
 const MCP_ROUTE = "POST /api/mcp";
+const versionHeader = {
+  [API_VERSION_HEADER]: { $ref: `#/components/headers/${API_VERSION_HEADER}` },
+};
 const openPath = (route) => route.replace(/:(\w+)/g, "{$1}");
 const anchor = (text) =>
   text
@@ -409,6 +412,8 @@ export async function buildReference({
     if (!found) throw new Error(`${key} has a rule but no route answers it`);
     const proposal = PROPOSALS[key];
     const outside = NEEDS_NO_KEY.has(route);
+    const tokenAccess =
+      rules[key].kind === "public" && route.startsWith("/api/public/");
     const parameters = pathParameters(route);
     /** @type {Map<number, Map<string, Set<string>>>} */
     const errors = new Map();
@@ -432,7 +437,7 @@ export async function buildReference({
         },
       });
     } else {
-      const read = analyzer.answers(found.handler, found.env, get);
+      const read = analyzer.answers(found.handler, found.env, verb);
       inputs = analyzer.inputs(read.calls);
       const possible =
         proposal &&
@@ -609,6 +614,9 @@ export async function buildReference({
       body?.fields ?? [],
     );
     if (outside) access.words = "No key and no role.";
+    else if (tokenAccess)
+      access.words =
+        "No site role. The link token grants access to its own record.";
     else if (route.startsWith("/api/mcp"))
       access.words = "Any role. Each tool call needs what its own call needs.";
     return {
@@ -617,6 +625,7 @@ export async function buildReference({
       summary: said.is,
       ...(said.more && { description: said.more }),
       ...(outside && { security: [] }),
+      ...(tokenAccess && { security: [{}, { key: [] }] }),
       ...(parameters.length > 0 && { parameters }),
       ...(body && {
         requestBody: {
@@ -630,13 +639,16 @@ export async function buildReference({
             .sort(([a], [b]) => a - b)
             .map(([status, answers]) => [
               status,
-              success(status, answers, said, pages),
+              {
+                ...success(status, answers, said, pages),
+                ...(!outside && { headers: versionHeader }),
+              },
             ]),
         ),
         ...Object.fromEntries(
           [...errors]
             .sort(([a], [b]) => a - b)
-            .map(([status, codes]) => [status, refusal(codes)]),
+            .map(([status, codes]) => [status, refusal(codes, tokenAccess)]),
         ),
         ...(!outside &&
           Object.fromEntries(
@@ -789,14 +801,31 @@ export async function buildReference({
     };
   }
 
-  function refusal(codes) {
+  function refusal(codes, tokenAccess = false) {
+    const keyed = { $ref: "#/components/schemas/Error" };
     return {
       description: [...codes.keys()]
         .map((code) => `\`${code}\`: ${errorCodes[code]}`)
         .join("\n\n"),
       content: {
-        "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+        "application/json": {
+          schema: tokenAccess
+            ? {
+                anyOf: [
+                  keyed,
+                  {
+                    type: "object",
+                    description:
+                      "Refusal when called with the link token alone.",
+                    properties: { error: { type: "string" } },
+                    required: ["error"],
+                  },
+                ],
+              }
+            : keyed,
+        },
       },
+      headers: versionHeader,
       "x-hum-errors": [...codes].map(([code, fields]) => ({
         code,
         ...(fields.size > 0 && { fields: [...fields].sort() }),
@@ -851,7 +880,7 @@ export async function buildReference({
       ),
       headers: {
         [API_VERSION_HEADER]: {
-          description: "On every answer to a key.",
+          description: "API version on responses to calls made with a key.",
           schema: { type: "string", enum: [API_VERSION] },
         },
       },

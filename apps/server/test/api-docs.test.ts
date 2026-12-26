@@ -7,7 +7,11 @@ import { NOTIFICATION_EVENTS, parseAgentWithKey } from "@hum/session";
 import { agentCall } from "../src/agent-policy.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
-import { KEY_ERROR_CODES } from "../src/key-errors.ts";
+import {
+  API_VERSION,
+  API_VERSION_HEADER,
+  KEY_ERROR_CODES,
+} from "../src/key-errors.ts";
 import { REQUEST_ID_HEADER } from "../src/key-requests.ts";
 import { keyWorkOrderStatuses } from "../src/key-status.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
@@ -273,6 +277,22 @@ describe("what a running Hum answers a key, against the docs", () => {
     }
     return [schema];
   };
+
+  it("answers public request refusals in the format for each credential", async () => {
+    const key = "GET /api/public/requests/:token";
+    const url = address(key, documented.get(key), false);
+    const anonymous = await app.request(url);
+    assert.equal(anonymous.status, 404);
+    assert.equal(anonymous.headers.get(API_VERSION_HEADER), null);
+    assert.deepEqual(await anonymous.json(), { error: "not_found" });
+
+    const authenticated = await send(key, "Admin", url);
+    assert.equal(authenticated.status, 404);
+    assert.equal(authenticated.headers.get(API_VERSION_HEADER), API_VERSION);
+    const body = await authenticated.json();
+    assert.equal(body.error, "not_found");
+    assert.equal(typeof body.message, "string");
+  });
 
   it("answers each read with a status, code and fields the docs give", async () => {
     const served = new Set(app.routes.map((r) => `${r.method} ${r.path}`));

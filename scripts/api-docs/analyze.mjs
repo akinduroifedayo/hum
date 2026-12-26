@@ -209,6 +209,10 @@ export function createAnalyzer(program, root) {
       for (const made of returnsOf(maker.fn)) {
         const node = bare(made);
         if (isFunction(node)) return { fn: node, env: inner };
+        if (ts.isCallExpression(node)) {
+          const wrapped = functionOf(node, inner);
+          if (wrapped) return wrapped;
+        }
       }
       return null;
     }
@@ -873,9 +877,9 @@ export function createAnalyzer(program, root) {
    * Every answer a handler can give a key.
    * @param {ts.Expression} handler
    * @param {Env} closed
-   * @param {boolean} [get]
+   * @param {string} method
    */
-  function answers(handler, closed, get = false) {
+  function answers(handler, closed, method) {
     /** @type {Answer[]} */
     const found = [];
     /** @type {{ call: ts.CallExpression, env: Env }[]} */
@@ -917,6 +921,24 @@ export function createAnalyzer(program, root) {
       if (ts.isIfStatement(statement)) {
         if (isAgentCheck(statement.expression, env))
           return step(statement.thenStatement, env);
+        const test = bare(statement.expression);
+        if (
+          ts.isBinaryExpression(test) &&
+          ts.isStringLiteral(test.right) &&
+          /\.req\.method$/.test(test.left.getText()) &&
+          [
+            ts.SyntaxKind.EqualsEqualsEqualsToken,
+            ts.SyntaxKind.ExclamationEqualsEqualsToken,
+          ].includes(test.operatorToken.kind)
+        ) {
+          const matches = method === test.right.text;
+          const selected =
+            matches ===
+            (test.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken)
+              ? statement.thenStatement
+              : statement.elseStatement;
+          return selected ? step(selected, env) : false;
+        }
         note(statement.expression, env);
         if (
           ts.isPrefixUnaryExpression(statement.expression) &&
@@ -1009,7 +1031,7 @@ export function createAnalyzer(program, root) {
             body: json ? "json" : none ? "none" : "raw",
             type: json ? typeOf(body, env) : null,
             status: statusOf(status, env),
-            codes: json ? () => codesOf(body, env, get) : () => [],
+            codes: json ? () => codesOf(body, env, method === "GET") : () => [],
           });
           return;
         }

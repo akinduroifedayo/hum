@@ -38,8 +38,6 @@ export function createSchemas(checker, root) {
   const shared = {};
   /** @type {Map<ts.Type | ts.Symbol, string>} */
   const names = new Map();
-  /** @type {ts.Type[]} */
-  const open = [];
 
   /** @param {ts.Symbol | undefined} symbol */
   const ours = (symbol) => {
@@ -99,8 +97,8 @@ export function createSchemas(checker, root) {
     return { anyOf: kept };
   }
 
-  /** @param {ts.Type} type @returns {any} */
-  function schemaOf(type) {
+  /** @param {ts.Type} type @param {Set<ts.Type>} [open] @returns {any} */
+  function schemaOf(type, open = new Set()) {
     const { flags } = type;
     if (flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return {};
     if (flags & ts.TypeFlags.Null) return { type: "null" };
@@ -119,14 +117,16 @@ export function createSchemas(checker, root) {
         !checker.isTupleType(type);
     const symbol = shareable ? nameOf(type) : null;
     if (symbol) return { $ref: `#/components/schemas/${share(symbol, type)}` };
-    if (open.includes(type))
+    if (open.has(type))
       throw new Error(
         `${checker.typeToString(type)} holds itself: give it a name with an interface`,
       );
-    open.push(type);
-    const made = inPlace(type);
-    open.pop();
-    return made;
+    open.add(type);
+    try {
+      return inPlace(type, open);
+    } finally {
+      open.delete(type);
+    }
   }
 
   /** @param {ts.Symbol} symbol @param {ts.Type} type */
@@ -138,35 +138,38 @@ export function createSchemas(checker, root) {
     names.set(symbol, name);
     shared[name] = {};
     const words = wordsOf(symbol);
-    const made = inPlace(type);
+    const made = inPlace(type, new Set());
     shared[name] = words ? { description: words, ...made } : made;
     return name;
   }
 
-  /** @param {ts.Type} type @returns {any} */
-  function inPlace(type) {
-    if (type.isUnion()) return unionOf(type.types);
+  /** @param {ts.Type} type @param {Set<ts.Type>} open @returns {any} */
+  function inPlace(type, open) {
+    if (type.isUnion()) return unionOf(type.types, open);
     if (type.symbol?.name === "Date" && !ours(type.symbol))
       return { type: "string", format: "date-time" };
     if (checker.isArrayType(type)) {
       const [item] = checker.getTypeArguments(
         /** @type {ts.TypeReference} */ (type),
       );
-      return { type: "array", items: schemaOf(item) };
+      return { type: "array", items: schemaOf(item, open) };
     }
     if (checker.isTupleType(type)) {
       const items = checker.getTypeArguments(
         /** @type {ts.TypeReference} */ (type),
       );
-      return { type: "array", items: anyOf(items.map(schemaOf)) };
+      return {
+        type: "array",
+        items: anyOf(items.map((item) => schemaOf(item, open))),
+      };
     }
     if (type.getCallSignatures().length > 0)
       throw new Error(`${checker.typeToString(type)} can't be sent as JSON`);
-    return objectOf(type);
+    return objectOf(type, open);
   }
 
-  /** @param {readonly ts.Type[]} all */
-  function unionOf(all) {
+  /** @param {readonly ts.Type[]} all @param {Set<ts.Type>} open */
+  function unionOf(all, open) {
     const types = all.filter((t) => !(t.flags & ts.TypeFlags.Undefined));
     const isLiteral = (t) => t.isStringLiteral() || t.isNumberLiteral();
     const literals = types.filter(isLiteral);
@@ -183,12 +186,12 @@ export function createSchemas(checker, root) {
     if (booleans.length === 2) options.push({ type: "boolean" });
     for (const t of types)
       if (!isLiteral(t) && !(booleans.length === 2 && booleans.includes(t)))
-        options.push(schemaOf(t));
+        options.push(schemaOf(t, open));
     return anyOf(options);
   }
 
-  /** @param {ts.Type} type */
-  function objectOf(type) {
+  /** @param {ts.Type} type @param {Set<ts.Type>} open */
+  function objectOf(type, open) {
     /** @type {Record<string, any>} */
     const properties = {};
     /** @type {string[]} */
@@ -202,7 +205,7 @@ export function createSchemas(checker, root) {
         (property.flags & ts.SymbolFlags.Optional) !== 0 ||
         parts.some((t) => t.flags & ts.TypeFlags.Undefined);
       const words = wordsOf(property);
-      const made = schemaOf(held);
+      const made = schemaOf(held, open);
       properties[property.name] = words
         ? { description: words, ...made }
         : made;
@@ -213,7 +216,7 @@ export function createSchemas(checker, root) {
       type: "object",
       ...(Object.keys(properties).length > 0 && { properties }),
       ...(required.length > 0 && { required }),
-      ...(index && { additionalProperties: schemaOf(index.type) }),
+      ...(index && { additionalProperties: schemaOf(index.type, open) }),
     };
   }
 

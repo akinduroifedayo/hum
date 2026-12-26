@@ -214,7 +214,7 @@ ${
 }
 <h4>Errors</h4>
 ${
-  call.security
+  call.security?.length === 0
     ? "<p>None of its own.</p>"
     : `<ul>${errors
         .map(
