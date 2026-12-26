@@ -219,6 +219,40 @@ export function reportEmail(mail: ReportEmail): MailMessage {
   };
 }
 
+export interface FullExportEmail {
+  organisationName: string;
+  siteName: string;
+  /** Settings › Full export, never the file itself. */
+  pageUrl: string;
+  /** The last moment to download it; null when it couldn't be made. */
+  downloadBy: string | null;
+}
+
+/** A full export finished or failed (#1466). Text only, as `reportEmail`. */
+export function fullExportEmail(mail: FullExportEmail): MailMessage {
+  const subject =
+    mail.downloadBy === null
+      ? t("server.mail.fullExport.failed.subject")
+      : t("server.mail.fullExport.ready.subject");
+  const text = [
+    t("server.mail.notification.place", {
+      site: oneLine(mail.siteName),
+      organisation: oneLine(mail.organisationName),
+    }),
+    "",
+    subject,
+    mail.downloadBy === null
+      ? t("server.mail.fullExport.failed.line")
+      : t("server.mail.fullExport.ready.line", { time: mail.downloadBy }),
+    "",
+    `${t("server.mail.notification.open")}: ${webLink(mail.pageUrl)}`,
+    "",
+    t("server.mail.fullExport.signIn"),
+    "",
+  ].join("\n");
+  return { subject, text };
+}
+
 export type RequesterEmailState = "sent" | "approved" | "merged" | "rejected";
 
 export interface RequesterEmailPlace {

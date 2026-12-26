@@ -218,6 +218,8 @@ test -s "$backup_dir/archive-list.txt"
 printf '%s\n' "$archive"
 ```
 
+A full export made in Hum (`Settings › Full export`) stays in the database for 7 days and adds its size to the archive. To leave it out, add `--exclude-table-data=full_export_part` to `pg_dump`; its download then fails after a restore.
+
 Keep the archive only if both PostgreSQL commands succeed. Save a copy off the host. Listing verifies archive readability. A restore rehearsal verifies the data.
 
 #### Upgrade in place
