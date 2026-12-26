@@ -28,7 +28,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 
 | Table | Trigger names or common rules | Replay decision |
 | --- | --- | --- |
-| `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes the agent read-only. |
+| `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes an agent with a live key read-only. |
 | `agent_grant` | Record, `hum_a_agent_grant_rules` | One organisation and the agent and site foreign keys bind scope. The original grantor is historical. Keys are revoked and writes disabled. |
 | `agent_key` | Record, `hum_a_agent_key_rules` | The agent and organisation must match. Old revocations must survive, so the start-active rule cannot run. All keys are unusable. |
 | `agent_proposal` | Record, `hum_a_agent_proposal_rules` | Key, agent and work-order site must agree. Past choices need no new author or initial state. Pending choices reopen for human review. |

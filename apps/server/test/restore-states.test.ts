@@ -39,7 +39,7 @@ test("settlement only changes pending work and active credentials", async (t) =>
       ["drafting"],
       ["ready", "failed", "dismissed", "confirmed"],
     ],
-    agent: ["read_only_at", [null], [past]],
+    agent: ["read_only_at", [], [null, past]],
     agent_key: ["revoked_at", [null], [past]],
     hum_event: ["dispatched_at", [null], [past]],
     mail_delivery: [
@@ -77,6 +77,17 @@ test("settlement only changes pending work and active credentials", async (t) =>
  INSERT INTO agent_proposal(status,expect_change) SELECT unnest(ARRAY['waiting','closed','confirmed','rejected']),false;
  UPDATE sync_conflict SET status='resolved',undo_until='2020-01-01';
  INSERT INTO sync_conflict(status,route,undo_until,expect_change) VALUES ('resolved','review_queue','2100-01-01',true),('resolved','review_queue',NULL,false),('open','review_queue',NULL,false);
+ INSERT INTO agent(id,read_only_at,expect_change) VALUES
+   ('00000000-0000-4000-8000-000000000001',NULL,true),
+   ('00000000-0000-4000-8000-000000000002','2020-01-01',false),
+   ('00000000-0000-4000-8000-000000000003',NULL,false),
+   ('00000000-0000-4000-8000-000000000004',NULL,false);
+ INSERT INTO agent_key(agent_id,revoked_at,deleted_at,expect_change) VALUES
+   ('00000000-0000-4000-8000-000000000001','2020-01-01',NULL,false),
+   ('00000000-0000-4000-8000-000000000001',NULL,NULL,true),
+   ('00000000-0000-4000-8000-000000000002',NULL,NULL,true),
+   ('00000000-0000-4000-8000-000000000003','2020-01-01',NULL,false),
+   ('00000000-0000-4000-8000-000000000004',NULL,'2020-01-01',true);
  CREATE TEMP TABLE sign_in_failure AS SELECT * FROM public.sign_in_failure WITH NO DATA;
  UPDATE login SET organisation_id=gen_random_uuid(),email='paused@example.test' WHERE expect_change;
  INSERT INTO sign_in_failure(organisation_id,email,reason,created_at) SELECT organisation_id,email,'wrong_details',now() FROM login,generate_series(1,10) WHERE expect_change;

@@ -32,6 +32,11 @@ import { services } from "./sync-harness.ts";
 const SMTP_PASSWORD = "synthetic-smtp-password";
 const AI_KEY = "synthetic-provider-key";
 const NEW_PASSWORD = "Glintmill red pin 2026!";
+const shedAi = {
+  mode: "local",
+  profile_id: "shed",
+  secret: "synthetic-shed-token",
+} as const;
 const smtp = {
   host: "mail.example.test",
   port: 587,
@@ -135,6 +140,13 @@ interface Source {
   agent: string;
   quiet: string;
   revoked: string;
+  /** No live key, and read-only by an Admin's choice. */
+  held: string;
+  heldAt: Date;
+  /** AI on a local server that has a token. */
+  shed: string;
+  /** AI on, beside a saved key it doesn't use. */
+  cloud: string;
   oldKeys: string[];
   links: string[];
 }
@@ -153,20 +165,24 @@ async function seed(
   worker: string,
 ): Promise<Source> {
   const { people, agents, mail, ai } = hum(pool);
-  const open = await withActor(pool, admin, async (tx) => {
-    const { rows } = await tx.client.query(
-      "SELECT organisation_id FROM site WHERE id=$1",
-      [site],
-    );
-    const made = await createRecord(tx, "site", {
-      organisation_id: rows[0].organisation_id,
-      code: "OPEN",
-      name: "Open Yard",
-      time_zone: "Europe/Berlin",
-      currency: "EUR",
+  const yard = (code: string) =>
+    withActor(pool, admin, async (tx) => {
+      const { rows } = await tx.client.query(
+        "SELECT organisation_id FROM site WHERE id=$1",
+        [site],
+      );
+      const made = await createRecord(tx, "site", {
+        organisation_id: rows[0].organisation_id,
+        code,
+        name: `Yard ${code}`,
+        time_zone: "Europe/Berlin",
+        currency: "EUR",
+      });
+      return made.id;
     });
-    return made.id;
-  });
+  const open = await yard("OPEN");
+  const shed = await yard("SHED");
+  const cloud = await yard("CLOUD");
   const add = async (name: string) =>
     ok(
       await people.add(admin, {
@@ -216,6 +232,14 @@ async function seed(
   ok(await agents.setReadOnly(admin, quiet.agent.id, { on: true }));
   const revoked = await connect("Retired");
   ok(await agents.revokeKey(admin, revoked.agent.id, revoked.key.id));
+  const held = await connect("Held");
+  ok(await agents.setReadOnly(admin, held.agent.id, { on: true }));
+  ok(await agents.revokeKey(admin, held.agent.id, held.key.id));
+  const { rows: heldRows } = await pool.query<{ read_only_at: Date }>(
+    "SELECT read_only_at FROM agent WHERE id=$1",
+    [held.agent.id],
+  );
+  assert.ok(heldRows[0]);
   ok(
     await mail.save(admin, site, {
       ...smtp,
@@ -238,6 +262,23 @@ async function seed(
       profile_id: "shed",
     }),
   );
+  ok(await ai.setProvider(admin, shed, true, { version: 0, ...shedAi }));
+  ok(
+    await ai.setProvider(admin, cloud, true, {
+      version: 0,
+      mode: "own_key",
+      profile_id: "sample",
+      secret: AI_KEY,
+    }),
+  );
+  // Only a cloud install can choose this, with the key still saved.
+  await withActor(pool, admin, async (tx) => {
+    const { rows } = await tx.client.query(
+      "SELECT id FROM site_ai_setting WHERE site_id=$1",
+      [cloud],
+    );
+    await updateRecord(tx, "site_ai_setting", rows[0].id, { mode: "on" });
+  });
   return {
     admin,
     site,
@@ -251,6 +292,10 @@ async function seed(
     agent: agent.agent.id,
     quiet: quiet.agent.id,
     revoked: revoked.agent.id,
+    held: held.agent.id,
+    heldAt: heldRows[0].read_only_at,
+    shed,
+    cloud,
     oldKeys: [agent.key.key, quiet.key.key, revoked.key.key],
     links: [invited.link.token, expired.link.token, resetLink.link.token],
   };
@@ -261,7 +306,7 @@ const REMAINING = {
   invitations: 3,
   mail: 1,
   passwords: 2,
-  ai: 1,
+  ai: 2,
   webhooks: 0,
   automations: 0,
 };
@@ -436,7 +481,7 @@ describe("after a restore (#1487)", () => {
       { error: "check_failed", provider: "Sample sample" },
     );
     ok(await down.ai.setFeature(from.admin, from.site, "ask_hum", false));
-    assert.equal((await down.list())?.remaining.ai, 1);
+    assert.equal((await down.list())?.remaining.ai, 2);
     const up = hum(down.pool);
     const now = ok(await up.ai.view(from.admin, from.site));
     ok(
@@ -445,7 +490,47 @@ describe("after a restore (#1487)", () => {
         version: now.version,
       }),
     );
-    assert.equal((await down.list())?.remaining.ai, 0);
+    assert.equal((await down.list())?.remaining.ai, 1);
+  });
+
+  it("switches off AI on a local server that had a token, until it is saved again", async (t) => {
+    const r = await restored(t);
+    const off = ok(await r.ai.view(from.admin, from.shed));
+    assert.equal(off.mode, "off");
+    assert.deepEqual((await r.off(from.shed)).ai, {
+      mode: "local",
+      provider: { id: "shed", label: "Sample shed" },
+    });
+    ok(
+      await r.ai.setProvider(from.admin, from.shed, true, {
+        ...shedAi,
+        version: off.version,
+      }),
+    );
+    assert.equal(ok(await r.ai.view(from.admin, from.shed)).mode, "local");
+    assert.equal((await r.off(from.shed)).ai, null);
+    assert.equal((await r.list())?.remaining.ai, 1);
+  });
+
+  it("leaves AI on that didn't use the key the site also had", async (t) => {
+    const r = await restored(t);
+    const { rows } = await r.pool.query(
+      `SELECT mode, resume_mode, slot_mode, profile_id, profile_label, secret, secret_replaced_at
+       FROM site_ai_setting WHERE site_id=$1`,
+      [from.cloud],
+    );
+    assert.deepEqual(rows, [
+      {
+        mode: "on",
+        resume_mode: null,
+        slot_mode: null,
+        profile_id: null,
+        profile_label: null,
+        secret: null,
+        secret_replaced_at: null,
+      },
+    ]);
+    assert.equal((await r.off(from.cloud)).ai, null);
   });
 
   it("switches an agent on with a new key, as read-only as it was, and never revives an old one", async (t) => {
@@ -481,6 +566,38 @@ describe("after a restore (#1487)", () => {
     const keys = ok(await r.agents.detail(from.admin, from.agent)).keys;
     ok(await r.agents.revokeKey(from.admin, from.agent, keys[0]?.id ?? ""));
     assert.equal((await r.list())?.remaining.agents, 0);
+  });
+
+  it("leaves an agent with no live key as it was, so its new key works as it did", async (t) => {
+    const r = await restored(t);
+    const states = async () =>
+      (
+        await r.pool.query(
+          "SELECT id, read_only_at, read_only_by FROM agent WHERE id=ANY($1) ORDER BY read_only_at",
+          [[from.revoked, from.held]],
+        )
+      ).rows;
+    assert.deepEqual(await states(), [
+      { id: from.held, read_only_at: from.heldAt, read_only_by: from.admin },
+      { id: from.revoked, read_only_at: null, read_only_by: null },
+    ]);
+    const issue = async (id: string) =>
+      ok(await r.agents.issueKey(from.admin, id)).agent.read_only;
+    assert.equal(await issue(from.revoked), null);
+    assert.ok(await issue(from.held));
+    assert.equal((await r.list())?.remaining.agents, 2);
+  });
+
+  it("keeps an agent's read-only off through a second restore when an Admin turned it off before its new key", async (t) => {
+    const first = await restored(t);
+    ok(await first.agents.setReadOnly(from.admin, from.agent, { on: false }));
+    const path = join(dir, "turned-off.zip");
+    await exported(first.pool, from.admin, path);
+    const second = await restored(t, path);
+    assert.ok((await second.off()).agents.includes(from.agent));
+    const issued = ok(await second.agents.issueKey(from.admin, from.agent));
+    assert.equal(issued.agent.read_only, null);
+    assert.ok(!(await second.off()).agents.includes(from.agent));
   });
 
   it("keeps read-only that an Admin chose after the restore", async (t) => {

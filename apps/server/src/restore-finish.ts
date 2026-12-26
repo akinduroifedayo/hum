@@ -116,8 +116,11 @@ export async function settle(
     "UPDATE login SET password_hash=$2 WHERE person_id=$1 AND deleted_at IS NULL",
     [person, passwordHash],
   );
+  // One without a live key can't act, so it stays as it was.
   await c.query(
-    "UPDATE agent SET read_only_at=now(), read_only_by=$1 WHERE read_only_at IS NULL",
+    `UPDATE agent a SET read_only_at=now(), read_only_by=$1 WHERE read_only_at IS NULL
+      AND EXISTS (SELECT FROM agent_key k
+        WHERE k.agent_id=a.id AND k.revoked_at IS NULL AND k.deleted_at IS NULL)`,
     [person],
   );
   await c.query(
