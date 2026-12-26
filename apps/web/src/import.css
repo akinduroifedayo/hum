@@ -594,7 +594,9 @@
   display: none;
 }
 
+/* It holds the words only a screen reader gets, like `.settings-page`. */
 .import-narrow {
+  position: relative;
   display: grid;
   flex: 1;
   align-content: start;
