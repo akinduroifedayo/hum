@@ -460,6 +460,15 @@ const statuses = () =>
     /completed|canceled/u.source,
   ].join("|");
 
+/** Words that start the part of a request about what happens. */
+const STARTS =
+  /when|whenever|if|as|once|after|while|upon|(?:every|each|any) time/u.source;
+/** Where that part may start when none of those stand in the request. */
+const ABOUT = /about|of|on|for|every|each|any|who|that/u.source;
+const TELLS = /tells?|notif(?:y|ies)|alerts?|inform|let|send|message/u.source;
+/** What stands before a verb that asks Hum to act, unlike "when people raise". */
+const OPENS =
+  /(?:^|[,.;:!?]|\bthen\b)\s*(?:(?:and|then|please|also|hum|to|can|you)\s+)*$/u;
 const NOTIFY =
   /tells?|notif(?:y|ies)|alerts?|inform|let|know|send|message|notification/u
     .source;
@@ -534,12 +543,98 @@ export function settleRuleDraft(
   const heardIn = (words: string, quotes: readonly Span[]) =>
     heard(words).filter((s) => quotes.some((q) => meets(q, s)));
 
+  const status = statuses();
+  const verbs = [
+    ["created", CREATED],
+    ["changed", CHANGED],
+    ["status_moved", `${STATUS}|${MOVED_TO}|${status}`],
+  ].flatMap(([verb = "", words = ""]) =>
+    heard(words).map((span) => ({ ...span, verb })),
+  );
+  const nouns = [
+    ...NOUNS.flatMap(([noun, words]) =>
+      heard(words).map((span) => ({ ...span, noun, generic: true })),
+    ),
+    ...meanings("work_type").flatMap(([, words]) =>
+      heard(words).map((span) => ({
+        ...span,
+        noun: "work_order",
+        generic: false,
+      })),
+    ),
+    ...mentions.flatMap(({ start, end, records }) =>
+      [...new Set(records.map((r) => NOUN_OF[r.kind]))].flatMap((noun) =>
+        noun ? [{ start, end, noun, generic: false }] : [],
+      ),
+    ),
+  ];
+
+  /** The stretches about what happens. The rest is what Hum should do. */
+  const eventParts = (): Span[] => {
+    const asks = [
+      ...heard(TELLS).map((span) => ({ ...span, tells: true })),
+      ...Object.values(REPORTED).flatMap(({ verb }) =>
+        heard(verb.source).map((span) => ({ ...span, tells: false })),
+      ),
+    ]
+      .map((ask) => ({ ...ask, before: folded.slice(0, ask.start) }))
+      .sort((a, b) => a.start - b.start);
+    /** Where the first thing asked of Hum starts. "raise" may still be the event. */
+    const endFrom = (start: number) => {
+      const after = asks.filter((a) => a.start >= start);
+      const opened = after.find((a) => {
+        const said = { start, end: a.start };
+        return (
+          OPENS.test(a.before) &&
+          (a.tells ||
+            (start === 0 && !/[,.;:!?]|then/u.test(a.before)) ||
+            (verbs.some((v) => holds(said, v)) &&
+              nouns.some((n) => holds(said, n))))
+        );
+      });
+      const bare = after.filter(
+        (a) => a.tells && !/\b(?:a|an|the) $/u.test(a.before),
+      );
+      const last =
+        bare.findLast((a) => !a.before.endsWith(" and ")) ?? bare.at(-1);
+      return (opened ?? last)?.start ?? folded.length;
+    };
+    const found: Span[] = [];
+    let start: number | undefined = 0;
+    while (start !== undefined) {
+      const end = endFrom(start);
+      if (end > start) found.push({ start, end });
+      start = heard(STARTS).find((s) => s.start >= end)?.start;
+    }
+    const about = heard(ABOUT)[0];
+    return found.length === 0 && about
+      ? [{ start: about.start, end: folded.length }]
+      : found;
+  };
+  const events = eventParts();
+  const inEvent = (span: Span) => events.some((e) => meets(e, span));
+
+  const claims = new Map<string, Span>();
+  /** The one place a part answers for. Another place of the same words stays open. */
+  const claim = (part: string, places: readonly Span[]): Span | null => {
+    if (claims.has(part)) return null;
+    const free = places.find(
+      (p) => ![...claims.values()].some((c) => meets(c, p)),
+    );
+    if (free) claims.set(part, free);
+    return free ?? null;
+  };
+
   /** Whether the quote says this value and no other of its kind. */
   const says = (kind: ValueKind, value: unknown, said: string): boolean => {
     const quotes = spansOf(said, request);
-    const found = meanings(kind).filter(([, words]) => {
-      const spans = heardIn(words, quotes);
-      used.push(...spans);
+    const found = meanings(kind).filter(([meant, words]) => {
+      let spans = heardIn(words, quotes);
+      if (kind === "role") {
+        spans = spans.filter((s) => !inEvent(s));
+        const place = claim(`role:${meant}`, spans);
+        if (place) used.push(place);
+      } else used.push(...spans);
       return spans.length > 0;
     });
     if (kind === "work_type") used.push(...heardIn(WORK_ORDER, quotes));
@@ -581,6 +676,17 @@ export function settleRuleDraft(
   const valueWords = () =>
     VALUE_KINDS.flatMap((kind) => meanings(kind).map(([, words]) => words));
 
+  /** Whether the words could be someone to tell. */
+  const tellable = (span: Span) =>
+    mentions.some(
+      (m) =>
+        meets(m, span) &&
+        m.records.some((r) => r.kind === "crew" || r.kind === "person"),
+    ) ||
+    meanings("role").some(([, words]) =>
+      heard(words).some((s) => meets(s, span)),
+    );
+
   /** The one record of `kind` the quote names. The quote answers for that name alone. */
   const recordIn = (
     field: "conditions" | "actions",
@@ -588,25 +694,42 @@ export function settleRuleDraft(
     said: string,
   ): string | null => {
     const quotes = spansOf(said, request);
-    const named = mentions.flatMap((m) =>
-      quotes.some((q) => holds(q, m))
-        ? m.records
-            .filter((r) => r.kind === kind)
-            .map((r) => ({ id: r.choice.id, start: m.start, end: m.end }))
-        : [],
+    const named = mentions.filter(
+      (m) =>
+        quotes.some((q) => holds(q, m)) &&
+        m.records.some((r) => r.kind === kind),
     );
-    used.push(...named);
-    const ids = new Set(named.map((n) => n.id));
-    const [id] = ids;
-    if (ids.size === 1 && id) {
-      if (kind === "raised_by")
-        for (const { start } of named)
-          if (folded.slice(0, start).endsWith(" by "))
-            used.push({ start: start - 3, end: start - 1 });
-      return id;
+    const own = named.filter((n) =>
+      field === "actions" ? !inEvent(n) : inEvent(n) || !tellable(n),
+    );
+    if (named.length > 0 && own.length === 0) {
+      leave(field, kind, said, "unconfirmed");
+      return null;
     }
-    if (ids.size === 0)
-      for (const quote of quotes) {
+    for (const { start, end } of own) {
+      const name = folded.slice(start, end);
+      const place = claim(
+        `${field} ${kind} ${name}`,
+        own.filter((n) => folded.slice(n.start, n.end) === name),
+      );
+      if (!place) continue;
+      used.push(place);
+      if (kind === "raised_by" && folded.slice(0, place.start).endsWith(" by "))
+        used.push({ start: place.start - 3, end: place.start - 1 });
+    }
+    const ids = new Set(
+      own.flatMap((m) =>
+        m.records.filter((r) => r.kind === kind).map((r) => r.choice.id),
+      ),
+    );
+    const [id] = ids;
+    if (ids.size === 1 && id) return id;
+    if (ids.size === 0) {
+      const quote = claim(
+        `${field} ${kind} ${fold(plain(said))}`,
+        quotes.filter((q) => inEvent(q) === (field === "conditions")),
+      );
+      if (quote) {
         const first = [
           ...folded.slice(quote.start, quote.end).matchAll(TOKENS),
         ].find(([word]) => !JOINERS.test(word));
@@ -625,6 +748,7 @@ export function settleRuleDraft(
             [],
           );
       }
+    }
     leave(field, kind, said, ids.size === 0 ? "not_found" : "ambiguous");
     return null;
   };
@@ -632,14 +756,6 @@ export function settleRuleDraft(
   /** Whether the quote and the clause it stands in say this event and no other. */
   const saysEvent = (event: RuleEventKind, said: string): boolean => {
     const quotes = spansOf(said, request);
-    const status = statuses();
-    const verbs = [
-      ["created", CREATED],
-      ["changed", CHANGED],
-      ["status_moved", `${STATUS}|${MOVED_TO}|${status}`],
-    ].flatMap(([verb = "", words = ""]) =>
-      heard(words).map((span) => ({ ...span, verb })),
-    );
     const cue = verbs.find((v) => quotes.some((q) => meets(q, v)));
     if (!cue) return false;
     const ends = [...folded.matchAll(CLAUSE_ENDS)].filter(
@@ -657,23 +773,6 @@ export function settleRuleDraft(
     if (kinds.size !== 1) return false;
     const [verb] = kinds;
 
-    const nouns = [
-      ...NOUNS.flatMap(([noun, words]) =>
-        heard(words).map((span) => ({ ...span, noun, generic: true })),
-      ),
-      ...meanings("work_type").flatMap(([, words]) =>
-        heard(words).map((span) => ({
-          ...span,
-          noun: "work_order",
-          generic: false,
-        })),
-      ),
-      ...mentions.flatMap(({ start, end, records }) =>
-        [...new Set(records.map((r) => NOUN_OF[r.kind]))].flatMap((noun) =>
-          noun ? [{ start, end, noun, generic: false }] : [],
-        ),
-      ),
-    ];
     /** What a stretch is about: its last noun before any "on", "in" or "with". */
     const head = (start: number, end: number) => {
       const stop = standing(SCOPE.source, folded).find(
@@ -808,8 +907,12 @@ export function settleRuleDraft(
       const { verb, names } = REPORTED[kind];
       for (const quote of spansOf(said, request)) {
         const found = heardIn(verb.source, [quote])[0];
+        const before = folded.slice(0, found?.start);
         if (
           !found ||
+          events.length === 0 ||
+          inEvent(quote) ||
+          !(OPENS.test(before) || before.endsWith(" and ")) ||
           SCOPE.test(
             folded
               .slice(quote.start, found.start)
@@ -834,7 +937,9 @@ export function settleRuleDraft(
       leave("actions", kind, said, how);
       continue;
     }
-    used.push(...heardIn(NOTIFY, spansOf(said, request)));
+    used.push(
+      ...heardIn(NOTIFY, spansOf(said, request)).filter((s) => !inEvent(s)),
+    );
     const notify = {
       kind,
       people: [] as string[],
