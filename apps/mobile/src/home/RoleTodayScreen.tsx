@@ -112,6 +112,7 @@ export function RoleTodayScreen({
   timeZone,
   entry,
   edit = null,
+  firstWeek = null,
   ...actions
 }: {
   today: RoleToday;
@@ -119,6 +120,8 @@ export function RoleTodayScreen({
   timeZone: string;
   /** `HomeEditButton`, at the title's end. */
   edit?: ReactNode;
+  /** `FirstWeekCard`, before every group. */
+  firstWeek?: ReactNode;
   /** The My requests entry, under the title as on every Home (#821). */
   entry: ReactNode;
 } & RoleTodayActions) {
@@ -174,6 +177,7 @@ export function RoleTodayScreen({
           )}
         </View>
       ) : null}
+      {firstWeek}
       <RoleSections
         sections={today.sections}
         timeZone={timeZone}

@@ -1,0 +1,532 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
+import * as session from "@hum/session";
+import { humTheme } from "@hum/tokens";
+import * as typeCopy from "../src/asset-types/copy.ts";
+import { firstWeekApi } from "../src/first-week/api.ts";
+import { firstWeekView } from "../src/first-week/model.ts";
+import { afterTab, openStep } from "../src/first-week/place.ts";
+import {
+  type FirstWeekState,
+  firstWeekSite,
+  installOf,
+  isAdminSomewhere,
+} from "../src/first-week/store.ts";
+import * as shellCopy from "../src/shell/copy.ts";
+import { filterOptions } from "../src/shell/filter-options.ts";
+import * as sheetRows from "../src/shell/sheet.ts";
+import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
+import {
+  allDone,
+  by,
+  hum,
+  open,
+  SERVER,
+  SITE,
+  settle,
+  TZ,
+  week,
+} from "./first-week-samples-1517.ts";
+import {
+  button,
+  device,
+  filled,
+  inside,
+  isTarget,
+  looks,
+  pressable,
+  screen,
+  slot,
+  tap,
+  texts,
+  words,
+} from "./phone-screen.ts";
+import { type Drawn, h } from "./render-bar.ts";
+import { flat } from "./yoga-style.ts";
+
+const NOW = Date.parse("2026-12-30T20:00:00.000Z");
+const shared: object[] = [];
+const said: string[] = [];
+const extra = {
+  ...session,
+  ...device,
+  ...shellCopy,
+  ...typeCopy,
+  ...sheetRows,
+  t,
+  filterOptions,
+  Share: {
+    sharedAction: "shared",
+    share: async (what: object) => {
+      shared.push(what);
+      return { action: "shared" };
+    },
+  },
+  AccessibilityInfo: {
+    announceForAccessibility: (text: string) => void said.push(text),
+  },
+  KeyboardRoom: slot(),
+  Animated: { View: "View" },
+  // To every edge, as on a phone, so a page is as wide as the screen.
+  StyleSheet: {
+    absoluteFill: { position: "absolute", left: 0, right: 0, top: 0 },
+    hairlineWidth: 0.5,
+    flatten: flat,
+  },
+  SafeAreaProvider: ({ children }: { children: unknown }) => children,
+  SafeAreaView: "View",
+};
+const more = [
+  "first-week/FirstWeekParts.tsx",
+  "pms/PmPages.tsx",
+  "asset-types/ui.tsx",
+  "people/ui.tsx",
+  "auth/ui.tsx",
+  "shell/SiteSheet.tsx",
+];
+
+const stateOf = (
+  list: session.FirstWeek,
+  change: Partial<FirstWeekState> = {},
+): FirstWeekState => ({
+  list,
+  readAt: Date.parse("2026-12-30T13:50:00.000Z"),
+  online: true,
+  failed: false,
+  lastCount: null,
+  onHome: true,
+  ...change,
+});
+const viewOf = (list: session.FirstWeek, change?: Partial<FirstWeekState>) =>
+  firstWeekView(stateOf(list, change), TZ, NOW);
+
+const calls: string[] = [];
+const actions = {
+  onOpen: (step: string) => calls.push(`open ${step}`),
+  onSkip: (step: string, skipped: boolean) =>
+    calls.push(`${skipped ? "skip" : "put back"} ${step}`),
+  onHide: (hidden: boolean) => calls.push(hidden ? "hide" : "show"),
+  onRetry: () => calls.push("retry"),
+  onSeeAll: () => calls.push("see all"),
+  onClose: () => calls.push("back"),
+};
+const card = (look: Look, props: object) =>
+  stage("first-week/FirstWeekCard.tsx", "FirstWeekCard", {
+    ...look,
+    extra,
+    more,
+  })({ server: SERVER, filled: true, ...actions, ...props });
+const page = (look: Look) => {
+  const draw = stage("first-week/FirstWeekPage.tsx", "FirstWeekPage", {
+    ...look,
+    extra,
+    more,
+  });
+  return (props: object): Drawn =>
+    draw({
+      server: SERVER,
+      siteName: "Dallas Plant 02",
+      backLabel: "More",
+      covered: false,
+      hidden: false,
+      left: false,
+      ...actions,
+      ...props,
+    });
+};
+const did = () => calls.splice(0);
+
+const second = week({ data: { done: by("2026-12-21T15:00:00.000Z") } });
+
+for (const platform of platforms)
+  describe(`the first week on ${platform} (#1517)`, () => {
+    it("has the count, the next step, its button and all six on Today", () => {
+      const drawn = card({ platform }, { view: viewOf(second) });
+      assert.deepEqual(screen(drawn), [
+        "Your first week",
+        "1 of 6 done",
+        "Print QR labels",
+        "Anyone can scan one to report a problem",
+        "[Print labels]",
+        "[See all six steps]",
+      ]);
+      tap(button(drawn, "Print labels"));
+      tap(button(drawn, "See all six steps"));
+      assert.deepEqual(did(), ["open labels", "see all"]);
+    });
+
+    it("fills its button only when Home has none before it", () => {
+      const fill = (filled: boolean) =>
+        styleOf(
+          button(
+            card({ platform }, { view: viewOf(second), filled }),
+            "Print labels",
+          ),
+        ).backgroundColor;
+      assert.equal(fill(true), humTheme.light.ctaPrimaryBg);
+      assert.notEqual(fill(false), humTheme.light.ctaPrimaryBg);
+    });
+
+    it("offers what a phone can do for the first step, and where to import", async () => {
+      const draw = stage("first-week/FirstWeekParts.tsx", "ImportRow", {
+        platform,
+        extra,
+        more,
+      });
+      const row = draw({ server: SERVER });
+      assert.deepEqual(screen(row), [
+        "[Import from another system, Done on a computer]",
+      ]);
+      tap(button(row, "Import from another system, Done on a computer"));
+      const sheet = draw({ server: SERVER });
+      const address = words(sheet, SERVER);
+      assert.equal(address.props.mono, true);
+      assert.equal(address.props.selectable, true);
+      assert.ok(filled(button(sheet, "Share the address")));
+      words(sheet, "Import is done on a computer");
+      shared.length = 0;
+      tap(button(sheet, "Share the address"));
+      await settle();
+      assert.deepEqual(shared, [
+        { message: SERVER, title: "Your Hum address" },
+      ]);
+
+      const first = card({ platform }, { view: viewOf(week()) });
+      button(first, "Add an asset");
+      button(first, "Import from another system, Done on a computer");
+    });
+
+    it("lists all six, with Skip on the next and Put it back on a skipped one", () => {
+      const view = viewOf(
+        week({
+          data: { done: by("2026-12-21T15:00:00.000Z") },
+          labels: { skipped: true },
+        }),
+      );
+      const drawn = page({ platform })({ view });
+      const rows = pressable(drawn).filter((part) =>
+        String(part.props.label).startsWith("Step "),
+      );
+      assert.equal(rows.length, 6);
+      const names = pressable(drawn).map((part) => part.props.label);
+      assert.deepEqual(
+        names.filter((name) => /^(Skip|Put back)/.test(String(name))),
+        ["Put back Print QR labels", "Skip Invite your people"],
+      );
+      for (const row of rows) tap(row);
+      tap(button(drawn, "Put back Print QR labels"));
+      tap(button(drawn, "Skip Invite your people"));
+      assert.deepEqual(did(), [
+        "open data",
+        "open labels",
+        "open people",
+        "open pms",
+        "open close",
+        "open report",
+        "put back labels",
+        "skip people",
+      ]);
+    });
+
+    it("says a skip once, and keeps the same button through it", () => {
+      const show = page({ platform });
+      const before = show({ view: viewOf(second) });
+      said.length = 0;
+      const after = show({
+        view: viewOf(
+          week({
+            data: { done: by("2026-12-21T15:00:00.000Z") },
+            labels: { skipped: true },
+          }),
+        ),
+      });
+      assert.deepEqual(said, [
+        "Print QR labels skipped. 1 of 6 done, 1 skipped.",
+      ]);
+      assert.equal(
+        button(before, "Skip Print QR labels").path,
+        button(after, "Put back Print QR labels").path,
+      );
+      show({ view: viewOf(week({ ...allDone, report: { skipped: true } })) });
+      assert.ok(
+        said.includes("Invite your people done. 5 of 6 done, 1 skipped."),
+      );
+    });
+
+    it("hides from its menu, and says how to bring it back", () => {
+      for (const [hidden, label, does] of [
+        [false, "Hide this list", "hide"],
+        [true, "Show on Today", "show"],
+      ] as const) {
+        const show = page({ platform });
+        const props = { view: viewOf(second), hidden };
+        tap(button(show(props), "More actions"));
+        tap(button(show(props), label));
+        assert.deepEqual(did(), [does]);
+      }
+      const left = page({ platform })({
+        view: viewOf(week(allDone)),
+        left: true,
+      });
+      assert.ok(!pressable(left).some((p) => p.props.label === "More actions"));
+    });
+
+    it("shows its counts, and still works, with no signal", () => {
+      const drawn = page({ platform })({
+        view: viewOf(second, { online: false }),
+      });
+      words(drawn, "1 of 6 done, as of 07:50");
+      words(drawn, "No signal since 07:50");
+      words(
+        drawn,
+        "These are the counts this phone last had. A step you skip is kept here and sent when you reconnect.",
+      );
+      tap(button(drawn, "Skip Print QR labels"));
+      assert.deepEqual(did(), ["skip labels"]);
+    });
+
+    it("says what didn't load, with Try again", () => {
+      const one = card(
+        { platform },
+        { view: viewOf(week({ data: "unknown" })) },
+      );
+      words(one, "The count didn’t load");
+      tap(button(one, "Try again"));
+      const all = page({ platform })({
+        view: viewOf(second, { failed: true }),
+      });
+      words(all, "Your first week didn’t load");
+      tap(button(all, "Try again"));
+      assert.deepEqual(did(), ["retry", "retry"]);
+    });
+
+    it("ends with six ticks, or with a way to hide what was skipped", () => {
+      const done = card({ platform }, { view: viewOf(week(allDone)) });
+      words(
+        done,
+        "That’s the first week done. This list won’t be on Today next time. It stays in More.",
+      );
+      assert.equal(
+        done.parts.filter((p) => p.type === "Icon" && p.props.name === "check")
+          .length,
+        6,
+      );
+      const skipped = card(
+        { platform },
+        { view: viewOf(week({ ...allDone, labels: { skipped: true } })) },
+      );
+      words(skipped, "Everything you didn’t skip is done.");
+      tap(button(skipped, "Hide this list"));
+      assert.deepEqual(did(), ["hide"]);
+    });
+
+    it("has its row straight above Settings", () => {
+      const rows = stage("shell/SiteSheet.tsx", "SheetRows", {
+        platform,
+        extra,
+        more: [...more, "shell/ui.tsx"],
+      })({
+        session: session.withRole(session.sampleSession, "Admin"),
+        typesCount: null,
+        overSettings: h("Press", {
+          label: "Your first week, 1 of 6 done",
+        }),
+        onSelectSite: () => {},
+        onOpenScreen: () => {},
+        onMessage: () => {},
+        onSignOut: () => {},
+      });
+      const settings = pressable(rows).find(
+        (p) => p.props.label === "Settings",
+      );
+      assert.ok(settings);
+    });
+  });
+
+it("cuts nothing and keeps every target, at every size", () => {
+  for (const look of looks)
+    for (const list of [
+      week(),
+      second,
+      week(allDone),
+      week({ ...allDone, people: { skipped: true } }),
+    ]) {
+      const drawings = [
+        card(look, { view: viewOf(list, { online: false }) }),
+        page(look)({ view: viewOf(list, { online: false }) }),
+      ];
+      for (const drawn of drawings) {
+        // The large title sets each word out unseen first, to measure it.
+        inside({
+          ...drawn,
+          parts: drawn.parts.filter(
+            (part) => !part.path.includes("/TitleWord>/View[0]/"),
+          ),
+        });
+        for (const part of texts(drawn))
+          assert.equal(part.props.numberOfLines, undefined);
+        for (const part of pressable(drawn))
+          if (
+            part.props.label !== "More actions" &&
+            !/^Back/.test(String(part.props.label))
+          )
+            isTarget(part, look.platform);
+      }
+    }
+});
+
+describe("where the list goes and whose it is (#1517)", () => {
+  it("opens each step's own screen", () => {
+    const opened: string[] = [];
+    const note = (what: string) => () => void opened.push(what);
+    for (const step of session.firstWeekSteps)
+      openStep(step, {
+        addAsset: note("add asset"),
+        printLabels: note("print"),
+        people: note("people"),
+        pms: note("pms"),
+        tab: (id) => void opened.push(id),
+      });
+    assert.deepEqual(opened, [
+      "add asset",
+      "print",
+      "people",
+      "pms",
+      "work",
+      "reports",
+    ]);
+  });
+
+  it("comes back to the page from a step's tab, and closes on any other tab", () => {
+    const away = { siteId: SITE, from: "more", away: true } as const;
+    assert.deepEqual(afterTab(away, "more"), { ...away, away: false });
+    assert.deepEqual(afterTab(away, "inbox"), away);
+    assert.equal(afterTab({ ...away, away: false }, "inbox"), null);
+    assert.equal(afterTab(null, "home"), null);
+  });
+
+  it("is for an Admin at the list's own site only", () => {
+    const admin = session.withRole(session.sampleSession, "Admin");
+    const here = session.currentSite(admin);
+    const state = stateOf(week({}, { site_id: here.id }));
+    assert.equal(firstWeekSite(state, admin)?.id, here.id);
+    const planner = session.withRole(session.sampleSession, "Planner");
+    assert.equal(
+      firstWeekSite(state, {
+        ...planner,
+        companyRole: null,
+        rolesAt: { [here.code]: ["Planner"] },
+      }),
+      null,
+    );
+    assert.equal(firstWeekSite(stateOf(week()), admin), null);
+    assert.equal(
+      isAdminSomewhere({ ...planner, companyRole: null, rolesAt: {} }),
+      false,
+    );
+  });
+
+  it("tells one Hum from another by what its pull cursors start with", () => {
+    const at = (epoch: string) => ({ [SITE]: `${epoch}:41.7.` });
+    assert.equal(installOf(at("aa-1"), SITE), "aa-1");
+    assert.notEqual(installOf(at("bb-2"), SITE), installOf(at("aa-1"), SITE));
+    assert.equal(installOf({}, SITE), null);
+  });
+
+  it("asks #1493's routes, and takes only their own answers", async () => {
+    const asked: [string, string, unknown][] = [];
+    let reply: [number, unknown] = [200, { saved: true }];
+    const api = firstWeekApi(SERVER, "token-1", {
+      fetch: async (url, init) => {
+        asked.push([
+          init.method ?? "",
+          url.slice(SERVER.length),
+          init.body ? JSON.parse(String(init.body)) : undefined,
+        ]);
+        return new Response(JSON.stringify(reply[1]), { status: reply[0] });
+      },
+    });
+    await api.skip("labels", true);
+    await api.hide(false);
+    await api.completionSeen();
+    assert.equal((await api.reportOpened(SITE, null)).kind, "ok");
+    reply = [200, {}];
+    assert.equal((await api.hide(true)).kind, "unreachable");
+    reply = [200, week()];
+    assert.deepEqual(await api.read(), { kind: "ok", value: week() });
+    reply = [404, { error: "not_found" }];
+    assert.equal((await api.read()).kind, "refused");
+    assert.deepEqual(asked, [
+      ["PUT", "/api/first-week/steps/labels", { skipped: true }],
+      ["PUT", "/api/first-week/visibility", { hidden: false }],
+      ["PUT", "/api/first-week/completion-seen", {}],
+      [
+        "POST",
+        "/api/first-week/report-opened",
+        { site_id: SITE, report_id: null },
+      ],
+      ["PUT", "/api/first-week/visibility", { hidden: true }],
+      ["GET", "/api/first-week", undefined],
+      ["GET", "/api/first-week", undefined],
+    ]);
+  });
+});
+
+it("sends what waited when the sync ends before the connection's return is heard", async () => {
+  const server = hum(week());
+  const { store, sync } = open(server);
+  await sync();
+  store.setOnline(false);
+  store.skip("labels", true);
+  store.synced();
+  await settle();
+  assert.deepEqual(server.writes(), []);
+  store.setOnline(true);
+  await settle();
+  assert.deepEqual(server.writes(), ["skip labels"]);
+});
+
+describe("the first week in the shell (#1517)", () => {
+  const read = (file: string) =>
+    readFileSync(new URL(`../${file}`, import.meta.url), "utf8").replace(
+      /\s+/g,
+      " ",
+    );
+  const shell = read("src/shell/PhoneShell.tsx");
+
+  it("leads each Home, after a running work order and before the figures", () => {
+    for (const at of [
+      '{tab === "home" && !todaySource && !roleFrame && existingWeek ? (',
+      "firstWeek={firstWeekCard(reviewFilled(roleFrame.sections))}",
+      "{firstWeekCard( plateFilled || reviewFilled(under?.sections ?? []), )} {under &&",
+    ])
+      assert.equal(shell.split(at).length, 2, at);
+    assert.match(
+      read("src/home/RoleTodayScreen.tsx"),
+      /\{firstWeek\} <RoleSections/,
+    );
+    assert.equal(shell.split("overSettings={firstWeekRow}").length, 3);
+  });
+
+  it("counts a report only from the two places a person has one open", () => {
+    assert.equal(shell.split(".reportOpened(").length, 3);
+    assert.ok(
+      shell.includes(
+        "if (ownReport) firstWeek?.store.reportOpened(site.id, null);",
+      ),
+    );
+    assert.ok(
+      shell.includes(
+        'read?.kind === "open" && !read.unchecked ? read.report.id : null;',
+      ),
+    );
+  });
+
+  it("is forgotten at every way out that forgets this week's PMs", () => {
+    const app = read("App.tsx");
+    assert.equal(app.split("phoneWeekPms.clear(").length, 4);
+    assert.equal(app.split("phoneFirstWeek.forgetList(").length, 4);
+  });
+});

@@ -638,6 +638,10 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   };
 }
 
+/** Home's one filled button is the first `Review`. */
+export const reviewFilled = (sections: readonly RoleSection[]): boolean =>
+  sections.some((section) => section.kind === "review" && section.filled);
+
 /** The site measure a group already draws. */
 function measureOf(section: RoleSection): SiteMeasure[] {
   switch (section.kind) {

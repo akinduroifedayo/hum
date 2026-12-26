@@ -124,6 +124,8 @@ import {
   usePendingDocumentNotesCount,
   useRefusedDocumentNotes,
 } from "./documents/offline-notes.ts";
+import type { FirstWeekStore } from "./first-week/store.ts";
+import { useFirstWeek } from "./first-week/useFirstWeek.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
 import {
@@ -460,6 +462,7 @@ export function SignedIn({
     if (wasOffline.current && !networkDown) askAgain.current();
     wasOffline.current = networkDown;
   }, [networkDown]);
+  const firstWeekNow = useRef<FirstWeekStore | null>(null);
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
 
@@ -533,6 +536,7 @@ export function SignedIn({
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
         if (live) {
+          firstWeekNow.current?.synced();
           keepPictures();
           keptDocuments.refresh();
           void reports
@@ -905,6 +909,16 @@ export function SignedIn({
     openers: homeOpeners,
   });
   homeInsight.current = phoneHome?.insight ?? null;
+  const firstWeek = useFirstWeek({
+    server,
+    token,
+    personId,
+    session,
+    online: connection === "online" && !networkDown,
+    records: () => store.current,
+    onLost: (error) => callbacks.current.onLost(error),
+  });
+  firstWeekNow.current = firstWeek;
   const reportsOverview = useMemo(() => {
     if (!siteId || !backlogFor) return null;
     const api = overviewApi(server, token, siteId);
@@ -2783,6 +2797,7 @@ export function SignedIn({
             homeOpeners={homeOpeners}
             reportsOverview={reportsOverview}
             purchaseOrder={purchaseOrder}
+            firstWeek={firstWeek && { store: firstWeek, server }}
             parts={{
               api: stockApi,
               openPartId,

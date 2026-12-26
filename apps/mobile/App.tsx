@@ -35,6 +35,7 @@ import {
   saveSignIn,
   sendPendingSignOut,
 } from "./src/auth/storage";
+import { phoneFirstWeek } from "./src/first-week/storage.ts";
 import { phoneCompliance } from "./src/pm-compliance/storage.ts";
 import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
@@ -123,6 +124,7 @@ export function App() {
       void forgetToken();
       phoneCompliance.clear(lost.server, lost.view.person.id);
       phoneWeekPms.clear(lost.server, lost.view.person.id);
+      phoneFirstWeek.forgetList(lost.server, lost.view.person.id);
       // Hum ended the push device with the session; the extension lets it go.
       void clearPushAccess();
     },
@@ -280,6 +282,10 @@ export function App() {
                   state.profile.server,
                   state.profile.view.person.id,
                 );
+                phoneFirstWeek.forgetList(
+                  state.profile.server,
+                  state.profile.view.person.id,
+                );
                 dispatch({ type: "signed-out" });
                 sendPendingSignOut(authApi);
               };
@@ -313,6 +319,10 @@ export function App() {
               );
               await holdSignOut(state.profile, state.token);
               phoneWeekPms.clear(
+                state.profile.server,
+                state.profile.view.person.id,
+              );
+              phoneFirstWeek.forgetList(
                 state.profile.server,
                 state.profile.view.person.id,
               );

@@ -556,6 +556,7 @@ describe("the pages under a record", () => {
   });
 
   it("name the tab they came from on the way back, Home as well as Reports", () => {
-    assert.equal(shell.split("backLabel={tabLabels[tab]}").length, 4);
+    // Backlog, PM compliance and a report, then the first week (#1517).
+    assert.equal(shell.split("backLabel={tabLabels[tab]}").length, 5);
   });
 });
