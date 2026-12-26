@@ -3716,7 +3716,7 @@ li[data-met="true"] .nq-check-state {
   font-size: 13px;
   line-height: 18px;
 }
-.nq-similar :is(h3, dd) {
+.nq-similar :is(h3, h4, dd) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -3759,7 +3759,7 @@ li[data-met="true"] .nq-check-state {
   .nq-similar-head {
     flex-wrap: wrap;
   }
-  .nq-similar-head > h3 {
+  .nq-similar-head > :is(h3, h4) {
     flex: 1 0 100%;
   }
   .nq-similar-head > time {

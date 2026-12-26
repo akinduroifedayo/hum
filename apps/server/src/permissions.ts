@@ -249,6 +249,9 @@ export const ROUTE_RULES = {
   "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/work-order-approvals": read,
   "GET /api/work-order-approvals/:id": decideApproval,
+  "GET /api/work-order-approvals/:id/evidence": decideApproval,
+  // Has the AI pick the brief's facts (#1492). It saves nothing on a record.
+  "POST /api/work-order-approvals/:id/brief": decideApproval,
   "POST /api/work-order-approvals/:id/decision": decideApproval,
   "POST /api/work-order-approvals/:id/reassign": approvalRules,
   "POST /api/work-orders/:id/submit-approval": {

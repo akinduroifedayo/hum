@@ -714,6 +714,19 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.approvalBrief.label": "Approval briefs",
+  "session.ai.approvalBrief.workType": "the work type",
+  "session.ai.approvalBrief.urgency": "the urgency",
+  "session.ai.approvalBrief.estimatedCost":
+    "whether there is an estimated cost",
+  "session.ai.approvalBrief.finishBy": "whether there is a time to finish by",
+  "session.ai.approvalBrief.ruleAsked": "that an approval rule asked",
+  "session.ai.approvalBrief.fromRequest": "whether it came from a request",
+  "session.ai.approvalBrief.fromPm": "whether it came from a PM",
+  "session.ai.approvalBrief.similarWork":
+    "the number of similar past work orders",
+  "session.ai.approvalBrief.similarTime": "how many of them have a time",
+  "session.ai.approvalBrief.similarCost": "how many of them have a cost",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",

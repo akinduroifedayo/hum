@@ -158,6 +158,8 @@ import type {
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import type { ApprovalBriefs } from "./approval-brief.ts";
+import type { ApprovalEvidenceReader } from "./approval-evidence.ts";
 import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
 import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
@@ -1203,6 +1205,10 @@ export function createApp({
     nameplate?: NameplateService;
     /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
     closeOutDrafts?: CloseOutDraftsService;
+    /** Without it, the approval evidence route doesn't exist (#1492). */
+    approvalEvidence?: ApprovalEvidenceReader;
+    /** Without it, the AI brief on an approval doesn't exist (#1492). */
+    approvalBriefs?: ApprovalBriefs;
     /** Without it, the notification inbox routes don't exist (#413). */
     notifications?: NotificationsService;
     /** Without it, the notification settings routes don't exist (#413). */
@@ -1448,6 +1454,10 @@ export function createApp({
     "GET /api/notifications",
     // i18n-ignore: a route
     "GET /api/notifications/waiting",
+    // i18n-ignore: a route
+    "GET /api/work-order-approvals/:id/evidence",
+    // i18n-ignore: a route
+    "POST /api/work-order-approvals/:id/brief",
   ]);
   const isPassive = (c: Context, route: GatedRoute) =>
     passive.has(route) ||
@@ -4100,6 +4110,8 @@ export function createApp({
       pool: access,
       decisions: createWorkOrderApprovalDecisionsService({ pool: access }),
       workOrders,
+      evidence: services.approvalEvidence,
+      briefs: services.approvalBriefs,
     });
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);

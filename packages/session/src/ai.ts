@@ -18,6 +18,7 @@ export const aiFeatures = [
   "purchase_suggestions",
   "nameplate_reading",
   "report_drafts",
+  "approval_brief",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -224,6 +225,36 @@ export const AI_FEATURES: Record<
         label: t("session.ai.reportDrafts.equipmentTypes"),
       },
       { field: "language", label: t("session.ai.reportDrafts.language") },
+    ],
+  },
+  approval_brief: {
+    label: t("session.ai.approvalBrief.label"),
+    sends: [
+      { field: "work_type", label: t("session.ai.approvalBrief.workType") },
+      { field: "urgency", label: t("session.ai.approvalBrief.urgency") },
+      {
+        field: "estimated_cost",
+        label: t("session.ai.approvalBrief.estimatedCost"),
+      },
+      { field: "finish_by", label: t("session.ai.approvalBrief.finishBy") },
+      { field: "rule_asked", label: t("session.ai.approvalBrief.ruleAsked") },
+      {
+        field: "from_request",
+        label: t("session.ai.approvalBrief.fromRequest"),
+      },
+      { field: "from_pm", label: t("session.ai.approvalBrief.fromPm") },
+      {
+        field: "similar_work",
+        label: t("session.ai.approvalBrief.similarWork"),
+      },
+      {
+        field: "similar_time",
+        label: t("session.ai.approvalBrief.similarTime"),
+      },
+      {
+        field: "similar_cost",
+        label: t("session.ai.approvalBrief.similarCost"),
+      },
     ],
   },
 }));

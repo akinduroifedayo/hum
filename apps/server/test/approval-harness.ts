@@ -418,6 +418,7 @@ export async function guestOn(order: string) {
   const guest = h.bearer(token);
   return {
     person,
+    by: guest,
     call: (method: string, path: string, sent?: unknown) =>
       send(guest, method, path, sent),
   };

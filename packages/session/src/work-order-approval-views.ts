@@ -1,3 +1,4 @@
+import { type ApprovalApprover, approvalApproverOf } from "./approval-rules.ts";
 import type { LabourPlan } from "./labour-estimate.ts";
 import {
   amount,
@@ -6,10 +7,12 @@ import {
   named,
   object,
   oneOf,
+  role,
   SessionViewError,
   str,
   strOrNull,
 } from "./parse.ts";
+import type { Role } from "./roles.ts";
 import { type ApprovalWaitsFor, waitsForOf } from "./work-order-approval.ts";
 import {
   type ApprovalDecision,
@@ -29,6 +32,9 @@ export const approvalPaths = {
   queue: (site: string, scope: ApprovalQueue["scope"] = "me") =>
     `/api/sites/${site}/work-order-approvals?for=${scope}`,
   item: (approval: string) => `/api/work-order-approvals/${approval}`,
+  evidence: (approval: string) =>
+    `/api/work-order-approvals/${approval}/evidence`,
+  brief: (approval: string) => `/api/work-order-approvals/${approval}/brief`,
   decision: (approval: string) =>
     `/api/work-order-approvals/${approval}/decision`,
   reassign: (approval: string) =>
@@ -75,6 +81,8 @@ export interface ApprovalQueue {
    * counts, and `me` also lists, what nobody is left to decide.
    */
   count: number;
+  /** When the oldest of those `count` was asked. Null when it is 0. */
+  oldest_asked_at: string | null;
   items: ApprovalQueueItem[];
 }
 
@@ -119,14 +127,34 @@ export interface ApprovalMatch {
   };
 }
 
+/**
+ * Who this approval asks, by its own record: after a reassignment, the new
+ * approver. `can_decide` is about this approval, now, and never says why not.
+ * It is false once the approval no longer waits, as nobody can decide it then.
+ */
+export interface ApprovalAsked {
+  approver:
+    | { kind: "person"; id: string; name: string; can_decide: boolean }
+    /** `can_decide`: at least one person holding it can. */
+    | { kind: "role"; role: Role; can_decide: boolean };
+  backup: { id: string; name: string; can_decide: boolean };
+}
+
 export interface ApprovalItem extends ApprovalSummary {
   /** Sent back to reassign it. */
   version: number;
   /** Sent back with a decision. It changes with any fact, and means nothing else. */
   facts_version: string;
   state: "waiting" | ApprovalDecision["decision"] | "ended";
+  /**
+   * Emergency work, whether or not it started: `started` says that. It frees
+   * a start only while `state` is "waiting". Rejected before its start, it is
+   * held like any other.
+   */
+  emergency: boolean;
   /** Null once nobody is asked any more. */
   waits_for: ApprovalWaitsFor | null;
+  asked: ApprovalAsked;
   facts: {
     description: string | null;
     work_type: WorkType;
@@ -151,8 +179,17 @@ export interface ApprovalItem extends ApprovalSummary {
     /** They asked for the work, and the rule leaves it to someone else. */
     barred_own_request: boolean;
   };
-  /** Who it can go to. Only for the site's Admins, while it waits. */
-  reassign: { people: { id: string; name: string }[] } | null;
+  /** Only for the site's Admins, while it waits. */
+  reassign: {
+    /** Who it can go to. */
+    people: { id: string; name: string }[];
+    /**
+     * The rule as it is now, whose approver the next approval goes to. Null
+     * when it asks nobody any more: it or the site's rules are off, or it was
+     * removed.
+     */
+    rule: { id: string; name: string; approver: ApprovalApprover } | null;
+  } | null;
   decided: ApprovalDecision | null;
   ended: {
     cause: ApprovalEndCause;
@@ -215,6 +252,7 @@ export function parseApprovalQueue(body: unknown): ApprovalQueue {
     available: bool(queue.available, "available"),
     may_see_everyone: bool(queue.may_see_everyone, "may_see_everyone"),
     count: amount(queue.count, "count"),
+    oldest_asked_at: strOrNull(queue.oldest_asked_at, "oldest_asked_at"),
     items: list(queue.items, "items").map((raw) => {
       const item = object(raw, "item");
       return {
@@ -302,11 +340,43 @@ function matchOf(value: unknown): ApprovalMatch | null {
   };
 }
 
+function askedOf(value: unknown): ApprovalAsked {
+  const asked = object(value, "asked");
+  const approver = object(asked.approver, "asked.approver");
+  const backup = object(asked.backup, "asked.backup");
+  const kind = oneOf(approver.kind, ["person", "role"], "asked.approver.kind");
+  const can_decide = bool(approver.can_decide, "asked.approver.can_decide");
+  return {
+    approver:
+      kind === "role"
+        ? { kind, role: role(approver.role, "asked.approver.role"), can_decide }
+        : { kind, ...named(approver, "asked.approver"), can_decide },
+    backup: {
+      ...named(backup, "asked.backup"),
+      can_decide: bool(backup.can_decide, "asked.backup.can_decide"),
+    },
+  };
+}
+
+function reassignOf(value: unknown): ApprovalItem["reassign"] {
+  if (value === null) return null;
+  const reassign = object(value, "reassign");
+  const rule =
+    reassign.rule === null ? null : object(reassign.rule, "reassign.rule");
+  return {
+    people: list(reassign.people, "people").map((person) =>
+      named(person, "person"),
+    ),
+    rule: rule && {
+      ...named(rule, "reassign.rule"),
+      approver: approvalApproverOf(rule.approver),
+    },
+  };
+}
+
 export function parseApprovalItem(body: unknown): ApprovalItem {
   const item = object(body, "approval_item");
   const you = object(item.you, "you");
-  const reassign =
-    item.reassign === null ? null : object(item.reassign, "reassign");
   const ended = item.ended === null ? null : object(item.ended, "ended");
   return {
     ...summaryOf(item),
@@ -317,10 +387,12 @@ export function parseApprovalItem(body: unknown): ApprovalItem {
       ["waiting", "approved", "rejected", "ended"],
       "state",
     ),
+    emergency: bool(item.emergency, "emergency"),
     waits_for:
       item.waits_for === null
         ? null
         : waitsForOf(object(item.waits_for, "waits_for")),
+    asked: askedOf(item.asked),
     facts: factsOf(item.facts),
     rule: named(item.rule, "rule"),
     matched: matchOf(item.matched),
@@ -337,11 +409,7 @@ export function parseApprovalItem(body: unknown): ApprovalItem {
         "you.barred_own_request",
       ),
     },
-    reassign: reassign && {
-      people: list(reassign.people, "people").map((person) =>
-        named(person, "person"),
-      ),
-    },
+    reassign: reassignOf(item.reassign),
     decided: item.decided === null ? null : parseApprovalDecision(item.decided),
     ended: ended && {
       cause: oneOf(

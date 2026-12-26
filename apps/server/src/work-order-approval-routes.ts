@@ -1,11 +1,15 @@
 import type {
   ApprovalDecisionError,
+  ApprovalEvidence,
+  ApprovalItem,
   ApprovalReassignError,
   ApprovalSubmitError,
 } from "@hum/session";
 import type { Context } from "hono";
 import type { Pool } from "pg";
 import { rolesAt, siteVisibleTo } from "./access.ts";
+import type { ApprovalBriefs } from "./approval-brief.ts";
+import type { ApprovalEvidenceReader } from "./approval-evidence.ts";
 import type { RouteGate, Target } from "./route-gate.ts";
 import type { WorkOrderApprovalDecisionsService } from "./work-order-approval-decisions.ts";
 import {
@@ -57,10 +61,16 @@ export function mountWorkOrderApprovalRoutes(
     pool,
     decisions,
     workOrders,
+    evidence,
+    briefs,
   }: {
     pool: Pool;
     decisions: WorkOrderApprovalDecisionsService;
     workOrders: Pick<WorkOrdersService, "detail">;
+    /** Without it, the evidence route doesn't exist (#1492). */
+    evidence?: ApprovalEvidenceReader | undefined;
+    /** Without it, the brief route doesn't exist (#1492). */
+    briefs?: ApprovalBriefs | undefined;
   },
 ) {
   const gate = routes.forbidAgents();
@@ -87,6 +97,18 @@ export function mountWorkOrderApprovalRoutes(
     },
   };
 
+  /** Sends an answer about this approval, once Hum has kept that they were told of its rejection. */
+  async function answerOn(
+    c: Context,
+    actor: string,
+    item: ApprovalItem,
+    result: Refusal | object,
+  ) {
+    if (item.state === "rejected")
+      await toldOf(pool, actor, [item.work_order.id]);
+    return answer(c, result);
+  }
+
   gate.get("/api/sites/:siteId/work-order-approvals", async (c, auth) => {
     const scope = c.req.query("for") ?? "me";
     return scope === "me" || scope === "everyone"
@@ -108,12 +130,41 @@ export function mountWorkOrderApprovalRoutes(
         id: auth.actor,
         held: auth.heldRoles,
       });
-      if (!("error" in item) && item.state === "rejected")
-        await toldOf(pool, auth.actor, [item.work_order.id]);
-      return answer(c, item);
+      return "error" in item
+        ? answer(c, item)
+        : answerOn(c, auth.actor, item, item);
     },
     ofApproval,
   );
+  if (evidence)
+    gate.get(
+      "/api/work-order-approvals/:id/evidence",
+      async (c, { actor }) => {
+        const looked = await evidence.look(actor, id(c));
+        if ("error" in looked) return answer(c, looked);
+        const { item } = looked;
+        if ("moved" in looked) return answerOn(c, actor, item, looked.moved);
+        const found: ApprovalEvidence = {
+          approval_id: item.approval_id,
+          facts_version: item.facts_version,
+          similar: looked.seen.similar,
+          ai_on: looked.seen.ai_on,
+        };
+        return answerOn(c, actor, item, found);
+      },
+      ofApproval,
+    );
+  if (briefs)
+    gate.post(
+      "/api/work-order-approvals/:id/brief",
+      async (c, { actor }) => {
+        const written = await briefs.write(actor, id(c), await sent(c));
+        return "error" in written
+          ? answer(c, written)
+          : answerOn(c, actor, written.item, written.answer);
+      },
+      ofApproval,
+    );
   gate.post(
     "/api/work-order-approvals/:id/decision",
     async (c, auth) =>

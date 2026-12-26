@@ -4,7 +4,7 @@ When two devices change the same field from one starting version, Hum lets a rev
 
 ## Sub-features
 
-Compare clashing fields, keep a value, enter a correction, undo a recent choice, or act on a refused change.
+Compare clashing fields, keep a value, enter a correction, undo a recent choice, act on a refused change, or decide an approval on the web.
 
 ## How to get to it (user POV)
 
@@ -16,6 +16,24 @@ Preconditions: fresh fixtures contain no pending clash. Have two signed-in sessi
 
 1. As Priya, change Model to `Motor phone` offline and save. As Sam in the browser set the same field to `Motor web` and save. Reconnect the phone and wait for Needs review.
 2. As Sam open the clash, verify both values and their origins, and choose `Keep device`. Allow the Undo period to finish. Reopen the motor on both clients after sync and confirm `Motor phone`. Inspect the record’s Activity for the choice. Restore the original Model.
+
+### Approvals, on the web
+
+Preconditions: Ada switches approvals on at the site and adds a rule with an estimated cost limit, approver Mei and backup Sam. Priya raises two work orders above it.
+
+1. As Mei open `Conflict Inbox` → `Approvals`. Both wait, and the Inbox count is neutral, never red. As Sam open the first one too, choose `Reject…` and type a reason without sending it.
+2. As Mei approve the first. Focus goes to the second item's title. Within 15 seconds Sam's dialog closes, the foot names Mei, and Sam can copy the reason. Nothing was sent for Sam.
+3. As Mei reject the second with a reason. As Priya open that work order: the rejection leads the record and `Submit again` stays locked until Priya changes the estimate. Submit it, and Mei is asked again.
+4. As Priya confirm there is no `Approvals` in the Inbox. As Ada switch to `Waiting for: everyone` and reassign one.
+5. The side column says what the rule matched when it asked, from the saved values: change the estimate and it stays. `Before it can start` lists the readiness checks. Marking one as another person changes that list on the next read, with no `changed` line and the buttons still there.
+6. Open an approval, then its work order, then the Inbox from the dock, and go Back and Forward: Needs review shows, not the approval. Switch site with an approval open: nothing from the first site shows.
+7. Give Mei the Admin role, choose `Waiting for: everyone`, then take the role away as Ada. Within 15 seconds the switch and the others' rows go, and Mei's own queue stays.
+8. Change the estimate as Priya while Mei has the item open, block the item's read, and approve: `Your answer wasn’t recorded.` shows with `Check again` alone. Unblock it and check again: the change shows and the buttons come back.
+9. `Similar past fixes` (#1492): finish two work orders on an asset with time, a rate and a priced part, then raise a third above the limit there. Mei (Manager) reads `3 h 20 min, $386 in all`; Sam (Supervisor, labour closed) reads `$186 in parts`. With a service or another cost in it, Sam reads `excluding labour`. A missing price is said, and nothing priced shows no cost. On an asset with none: `No similar work finished yet`.
+10. `Brief`: point the site's AI at a fake provider on loopback. The page reads `AI`, `Brief`, the lines, `From` with their sources, then when it was written. Open a source and a fix, and go Back each time: the same approval shows. A Ctrl or Cmd press opens a work order in a new tab.
+11. Make the provider hang, then fail, then add a key it wasn't asked for. Two still bars hold the place for three seconds at most, then the page is the same without `Brief`, and a later answer doesn't come in. Approve, reject and reassign while it hangs: each goes through at once, and the foot never moves. Switch the feature off: no brief request is sent.
+12. With an item open and the network log showing, wait for the 15-second refresh: the item and the evidence are read again with `x-hum-automatic-read`, and the brief isn't. Change the estimate: both leave with the old figure. Make Mei a Supervisor: the labour cost and the brief written beside it go on the next refresh. End Mei's access: the item goes too. Sign out and in as Sam in the same tab: nothing of Mei's shows.
+13. Block only `/evidence`: `Couldn’t look for similar work` shows in that panel with `Try again`, and Approve still works.
 
 ## Gotchas
 
