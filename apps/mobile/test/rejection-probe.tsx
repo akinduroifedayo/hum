@@ -5,11 +5,15 @@ import { useRejectionSight } from "../src/work-orders/useRejectionSight.ts";
 export function RejectionProbe({
   scroll,
   top,
+  approval,
+  ios,
   seen,
   capture,
 }: {
   scroll: { current: ScrollViewInstance };
   top: boolean;
+  approval: string | undefined;
+  ios: boolean;
   seen: () => void;
   capture: (sight: ReturnType<typeof useRejectionSight>) => void;
 }) {
@@ -17,10 +21,11 @@ export function RejectionProbe({
     scroll,
     top,
     "order",
-    "rejection",
+    approval,
     false,
     seen,
     false,
+    ios,
   );
   capture(sight);
   return <View />;

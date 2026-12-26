@@ -56,98 +56,101 @@ it("scrolling, closing a sheet or returning to the foreground can expose a mount
   );
 });
 
-it("a stale measurement, a blur and a covered record cannot report a look", () => {
-  const events = new Map<string, () => void>();
-  const frames: (() => void)[] = [];
-  const listen = (name: string, fn: () => void) => {
-    events.set(name, fn);
-    return {
-      remove() {
-        events.delete(name);
-      },
+for (const mode of ["open", "sync", "sheet", "ios"] as const)
+  it(`a visible rejection on ${mode}`, () => {
+    const events = new Map<string, () => void>();
+    const frames: (() => void)[] = [];
+    const listen = (name: string, fn: () => void) => {
+      events.set(name, fn);
+      return {
+        remove() {
+          events.delete(name);
+        },
+      };
     };
-  };
-  const app = { currentState: "active", addEventListener: listen };
-  const record = mount(
-    {
-      platform: "android",
-      fontScale: 1,
-      width: 390,
-      sync: { kind: "synced", ago: "just-now" },
-    },
-    "../test/rejection-probe.tsx",
-    "RejectionProbe",
-    {
-      rejectionVisible,
-      AppState: app,
-      windowChanges: new Set(),
-      Keyboard: { isVisible: () => false, addListener: listen },
-      requestAnimationFrame: (next: () => void) => frames.push(next),
-    },
-    ["work-orders/useRejectionSight.ts"],
-  );
-  const draw = () => {
-    for (const frame of frames.splice(0)) frame();
-  };
-  let calls = 0;
-  type Box = {
-    measureInWindow: (
-      done: (x: number, y: number, w: number, h: number) => void,
-    ) => void;
-  };
-  const at = (y: number, h = 30): Box => ({
-    measureInWindow: (done) => done(0, y, 300, h),
-  });
-  let sight!: {
-    view: { current: { clearance: number; firstLine: number } };
-    heading: { current: Box };
-    reason: { current: Box };
-    show: () => void;
-    check: () => void;
-    cover: (up: boolean) => void;
-  };
-  const scroll = { current: at(90, 600) };
-  const seen = () => {
-    calls++;
-  };
-  function show(top: boolean) {
-    const drawn = record.show(() => ({
-      scroll,
-      top,
-      seen,
-      capture: (value: typeof sight) => {
-        sight = value;
+    const app = { currentState: "active", addEventListener: listen };
+    const record = mount(
+      {
+        platform: mode === "ios" ? "ios" : "android",
+        fontScale: 1,
+        width: 390,
+        sync: { kind: "synced", ago: "just-now" },
       },
-    }));
-    for (const frame of drawn) frame.root.freeRecursive();
-  }
-  show(true);
-  sight.view.current.clearance = 110;
-  sight.view.current.firstLine = 30;
-  sight.heading.current = at(100);
-  sight.reason.current = at(551);
-  draw();
-  sight.show();
-  draw();
-  sight.reason.current = at(550);
-  sight.check();
-  events.get("blur")?.();
-  draw();
-  sight.cover(true);
-  events.get("focus")?.();
-  draw();
-  app.currentState = "inactive";
-  sight.cover(false);
-  draw();
-  app.currentState = "active";
-  events.get("change")?.();
-  show(false);
-  draw();
-  assert.equal(calls, 0);
-  show(true);
-  draw();
-  sight.check();
-  draw();
-  assert.equal(calls, 1);
-  record.unmount();
-});
+      "../test/rejection-probe.tsx",
+      "RejectionProbe",
+      {
+        rejectionVisible,
+        AppState: app,
+        windowChanges: new Set(),
+        Keyboard: { isVisible: () => false, addListener: listen },
+        requestAnimationFrame: (next: () => void) => frames.push(next),
+      },
+      ["work-orders/useRejectionSight.ts"],
+    );
+    const draw = () => {
+      for (const frame of frames.splice(0)) frame();
+    };
+    let calls = 0;
+    type Box = {
+      measureInWindow: (
+        done: (x: number, y: number, w: number, h: number) => void,
+      ) => void;
+    };
+    const at = (y: number, h = 30): Box => ({
+      measureInWindow: (done) => done(0, y, 300, h),
+    });
+    let sight!: {
+      view: { current: { clearance: number; firstLine: number } };
+      heading: { current: Box };
+      reason: { current: Box };
+      action: () => void;
+      show: () => void;
+      check: () => void;
+      cover: (up: boolean) => void;
+    };
+    const scroll = { current: at(90, 600) };
+    const seen = () => {
+      calls++;
+    };
+    function show(top: boolean, approval: string | undefined) {
+      const drawn = record.show(() => ({
+        scroll,
+        top,
+        approval,
+        ios: mode === "ios",
+        seen,
+        capture: (value: typeof sight) => {
+          sight = value;
+        },
+      }));
+      for (const frame of drawn) frame.root.freeRecursive();
+    }
+    show(true, mode === "open" ? "rejection" : undefined);
+    sight.view.current.clearance = 110;
+    sight.view.current.firstLine = 30;
+    sight.heading.current = at(100);
+    sight.reason.current = at(550);
+    events.get("blur")?.();
+    sight.show();
+    draw();
+    if (mode !== "open") {
+      if (mode === "sheet") sight.cover(true);
+      if (mode === "ios") app.currentState = "inactive";
+      show(true, "rejection");
+      draw();
+      show(true, "rejection");
+      sight.check(); // layout or programmatic scroll
+      draw();
+      assert.equal(calls, 0);
+      app.currentState = "active";
+      events.get("change")?.();
+      draw();
+      if (mode === "sync") {
+        assert.equal(calls, 0);
+        sight.action();
+      } else if (mode === "sheet") sight.cover(false);
+      draw();
+    }
+    assert.equal(calls, 1);
+    record.unmount();
+  });

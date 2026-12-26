@@ -566,8 +566,7 @@ function windowsUp() {
         );
       },
     },
-    // With no Dialog above the activity, Android dispatches through useBack.
-    back: () => (up ? back() : stack.back()),
+    back: () => back(),
     up: () => up,
     most: () => most,
   };
@@ -585,16 +584,14 @@ async function openRecords(
 }
 
 for (const platform of ["ios", "android"] as const) {
-  // iOS uses one Modal. Android stays in the activity so its window focus
-  // follows the person, even with a rejection in a nested page.
-  const modals = platform === "ios" ? 1 : 0;
+  // An iPhone that closes several at once can stop answering touches.
   it(`keeps every earlier record in the page's own window on ${platform}`, async (t) => {
     t.mock.timers.enable({ apis: ["setInterval"] });
     const windows = windowsUp();
     const { screen } = await records(platform, 2, windows);
     await openRecords(screen, 2);
     assert.equal(screen.drawn().parts.filter(isRecordBar).length, 3);
-    assert.deepEqual([windows.up(), windows.most()], [modals, modals]);
+    assert.deepEqual([windows.up(), windows.most()], [1, 1]);
   });
 
   it(`drops only the layers over a record taken away on ${platform}`, async (t) => {
@@ -605,7 +602,7 @@ for (const platform of ["ios", "android"] as const) {
     const orders = data.orders.filter((w) => w.id !== job(2).id);
     await screen.with({ data: { ...data, orders } });
     assert.equal(screen.drawn().parts.filter(isRecordBar).length, 1);
-    assert.equal(windows.up(), modals);
+    assert.equal(windows.up(), 1);
   });
 }
 

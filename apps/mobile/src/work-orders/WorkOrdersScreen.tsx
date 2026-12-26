@@ -2457,9 +2457,6 @@ function WorkOrderPage({
   const routeLine = (day: string | undefined) =>
     routeRunCopy.line(place?.path ?? routeCopy.locationUnknown, day ?? null);
   const rejected = order.approval?.state === "rejected" ? order.approval : null;
-  // Android AppState tracks the activity. A Dialog takes focus from it and
-  // hides subsequent blur events, so keep this page in the activity's window.
-  const inLayer = layered || !ios;
   const sight = useRejectionSight(
     scroll,
     step.kind === "page" && !similar.open && !over,
@@ -2467,7 +2464,8 @@ function WorkOrderPage({
     rejected?.id,
     rejected?.started_before ?? false,
     data.seenRejection,
-    inLayer,
+    layered,
+    ios,
   );
   const rejection = rejected ? (
     <Panel key={rejected.id} style={{ padding: spacing.lg, gap: spacing.sm }}>
@@ -2733,7 +2731,7 @@ function WorkOrderPage({
     <RecordWindow
       onShow={sight.show}
       onCovered={sight.cover}
-      layered={inLayer}
+      layered={layered}
       animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
@@ -2741,6 +2739,7 @@ function WorkOrderPage({
       onRequestClose={similar.open ? goBack : back}
     >
       <View
+        onTouchStart={sight.action}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
         pointerEvents={covered ? "none" : "auto"}
@@ -2813,6 +2812,7 @@ function WorkOrderPage({
                   !showingActivity ? { minIndexForVisible: 0 } : undefined
                 }
                 onTouchStart={pickList.stop}
+                onScrollEndDrag={sight.action}
                 onContentSizeChange={() => {
                   pickList.follow();
                   sight.check();

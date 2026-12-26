@@ -400,21 +400,6 @@ export function SignedIn({
   });
   const network = useNetworkState();
   const networkDown = network.isConnected === false;
-  // A pushed record can mount while Android's notification shade is already up.
-  const [windowFocused, setWindowFocused] = useState(true);
-  useLayoutEffect(() => {
-    if (platform !== "android") return;
-    const blur = AppState.addEventListener("blur", () =>
-      setWindowFocused(false),
-    );
-    const focus = AppState.addEventListener("focus", () =>
-      setWindowFocused(true),
-    );
-    return () => {
-      blur.remove();
-      focus.remove();
-    };
-  }, [platform]);
   const [syncStatus, setSyncStatus] = useState<LaneStatus>({
     pending: 0,
     saved: 0,
@@ -2238,7 +2223,7 @@ export function SignedIn({
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
-          seenRejection: windowFocused && !role ? approvals?.seen : undefined,
+          seenRejection: !role ? approvals?.seen : undefined,
           today: hasPersonalList({ guest, shown })
             ? {
                 ...(workRoles.includes("Technician") && {

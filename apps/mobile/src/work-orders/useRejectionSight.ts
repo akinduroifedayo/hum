@@ -18,6 +18,7 @@ export function useRejectionSight(
   started: boolean,
   seen: ((order: string, approval: string) => void) | undefined,
   layered: boolean,
+  ios: boolean,
 ) {
   const heading = useRef<ComponentRef<typeof HumText>>(null);
   const reason = useRef<ComponentRef<typeof HumText>>(null);
@@ -28,22 +29,15 @@ export function useRejectionSight(
     firstLine: 0,
   });
   const check = useRef(() => {});
-  const focused = useRef(true);
-  useLayoutEffect(() => {
-    const listeners = [
-      AppState.addEventListener("blur", () => {
-        focused.current = false;
-        check.current();
-      }),
-      AppState.addEventListener("focus", () => {
-        focused.current = true;
-        check.current();
-      }),
-    ];
-    return () => {
-      for (const listener of listeners) listener.remove();
-    };
-  }, []);
+  // Android blurs the activity for the record's own Dialog. Only an
+  // opening with this exact rejection, a gesture or uncovering the page
+  // authorizes one measurement. Never carry a gesture into a later read.
+  const opening = useRef(approval);
+  const previousTop = useRef(topPage);
+  const action = useCallback(() => check.current(), []);
+  const automatic = useCallback(() => {
+    if (ios) action();
+  }, [ios, action]);
   useLayoutEffect(() => {
     if (!approval || !seen || !topPage || started) return;
 
@@ -54,7 +48,7 @@ export function useRejectionSight(
       if (
         finished ||
         !view.current.shown ||
-        !focused.current ||
+        view.current.covered ||
         AppState.currentState !== "active"
       )
         return;
@@ -74,7 +68,7 @@ export function useRejectionSight(
                   headingTop,
                   reasonTop,
                   active: AppState.currentState === "active",
-                  focused: focused.current,
+                  focused: true,
                   topPage,
                   started,
                   covered:
@@ -92,29 +86,39 @@ export function useRejectionSight(
       });
     };
     const events = [
-      AppState.addEventListener("change", measure),
-      Keyboard.addListener("keyboardDidHide", measure),
+      AppState.addEventListener("change", () => {
+        ++revision;
+        automatic();
+      }),
+      Keyboard.addListener("keyboardDidHide", automatic),
     ];
-    windowChanges.add(measure);
+    windowChanges.add(automatic);
     check.current = measure;
-    measure();
     return () => {
       ++revision;
       check.current = () => {};
-      windowChanges.delete(measure);
+      windowChanges.delete(automatic);
       for (const event of events) event.remove();
     };
-  }, [scroll, topPage, order, approval, started, seen]);
+  }, [scroll, topPage, order, approval, started, seen, automatic]);
   const show = useCallback(() => {
     view.current.shown = true;
-    check.current();
-  }, []);
-  const cover = useCallback((up: boolean) => {
-    view.current.covered = up;
-    check.current();
-  }, []);
+    if (ios || (approval && opening.current === approval)) action();
+    opening.current = undefined;
+  }, [ios, approval, action]);
+  const cover = useCallback(
+    (up: boolean) => {
+      const was = view.current.covered;
+      view.current.covered = up;
+      if (was && !up) action();
+    },
+    [action],
+  );
   useLayoutEffect(() => {
-    check.current();
+    if (layered && opening.current) show();
+    else if (!previousTop.current && topPage) action();
+    else automatic();
+    previousTop.current = topPage;
   });
-  return { show, cover, heading, reason, view, check: () => check.current() };
+  return { show, cover, heading, reason, view, check: automatic, action };
 }

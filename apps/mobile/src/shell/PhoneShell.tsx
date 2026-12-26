@@ -1410,7 +1410,7 @@ function Frame({
     siteId: string;
   } | null>(null);
   // The PM screens sit over the shell; a site switch closes them. A work
-  // order page is above them, so `Open PM` closes it and keeps it
+  // order page is a Modal above them, so `Open PM` closes it and keeps it
   // on the trail for Back.
   const [pmTrailIn, setPmTrailIn] = useState<{
     siteId: string;
@@ -2400,7 +2400,7 @@ function Frame({
       requests: undefined,
       now: Date.now(),
     }).some((row) => row.id === "conflicts" && row.count > 0);
-  // The order page can be a Modal: Ask Hum shows in it, not behind it.
+  // The order page is a Modal: Ask Hum shows in it, not behind it.
   const openOrderId =
     workData &&
     workOrderOpen?.kind === "page" &&
@@ -3107,7 +3107,7 @@ function Frame({
         });
     },
   });
-  // Over an open work order, whose page can be a Modal too, it stands in that page.
+  // Over an open work order, whose page is a Modal too, it stands in that page.
   const purchaseWindow = showingPurchase ? (
     <PurchaseOrderNotice
       ref={notice}
@@ -4200,7 +4200,6 @@ function Frame({
         style={[
           styles.messages,
           { bottom: rootHidden ? safeBottom + spacing.lg : noticesBottom },
-          !ios && openOrderId !== null && styles.hidden,
         ]}
       >
         {error && !workFailed ? (
