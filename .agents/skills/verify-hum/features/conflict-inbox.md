@@ -36,6 +36,16 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 13. Leave the page open and set the session's `last_seen_at` two hours back. After two polls it hasn't moved; opening an item moves it. Set it 31 days back: the next poll signs the person out and no approval is left on screen.
 14. Read the heading levels at 1440, 1024 and 390 px. Beside the queue the item's title is level 2 and its sections 3; pushed, 1 and 2. An item that went or didn't load has the title's level.
 
+### Approvals after an upgrade
+
+Rebuilds the upgrade from a Hum without approvals (#1481). Use a scratch database.
+
+1. Export a commit from before approvals (`dbe357296`) with `git archive` and start it with `scripts/dev.mjs` on that database. As Priya schedule a $5,500 job for Dana. As Ada add the rule above and switch rules on. As Priya schedule jobs at $5,200, $6,000 and $7,000, one Emergency, and one at $2,000 that you then raise to $5,200. Schedule two more and start one as Dana, and put the other On hold before any start. Dana can start every one of them here.
+2. Stop it, and start this version on the same database. The log says how many work orders now wait and how many had started.
+3. As Dana start each: all but the $5,500 job and the Emergency are refused with `work_order_waiting_approval`. The started one carries on with no approval.
+4. As Mei and as Sam open `Notifications`: one row, `Approvals`, says `6 work orders from before the upgrade wait for your approval.` It counts once in the unread number, and the jobs count in `Conflict Inbox`. Open it: `Approvals` lists all six. Approve one and go back: the row says 5. Priya and Ada have no row.
+5. Restart the server: the log says nothing of approvals, and nobody gets another row.
+
 ## Gotchas
 
 Edits to different fields or a phone edit that started after the browser write may both apply cleanly. If this happens, repeat from a newly confirmed common value. An empty Inbox verifies only its empty state. Requesters and Viewers cannot settle a clash.

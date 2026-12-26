@@ -1,5 +1,5 @@
 import { type ActorTx, withActor } from "@hum/db";
-import type { ApprovalRule } from "@hum/session";
+import { type ApprovalRule, approvalRuleMatches } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
   type Moment,
@@ -206,7 +206,11 @@ async function applied(
   orders: readonly OrderNow[],
 ): Promise<Found[]> {
   const rules = (await rulesNow(db, site)).filter((rule) => rule.enabled);
-  if (rules.length === 0 || orders.length === 0) return [];
+  // Only what a rule matches today can be asked about, so only its trail is read.
+  const matching = (await asReadAll(db, site, orders)).filter((order) =>
+    rules.some((rule) => approvalRuleMatches(rule, order)),
+  );
+  if (matching.length === 0) return [];
   const [siteEntries, ruleEntries, workEntries] = [
     await trailsOf(db, "site", [site], ["approval_rules_on"], siteThen),
     await trailsOf(
@@ -219,7 +223,7 @@ async function applied(
     await trailsOf(
       db,
       "work_order",
-      orders.map(({ id }) => id),
+      matching.map(({ id }) => id),
       WORK_FIELDS,
       ruledWorkOf,
     ),
@@ -229,7 +233,7 @@ async function applied(
     id: string,
     now: T,
   ): Trail<T> => ({ now, entries: of.get(id) ?? [] });
-  const read = (await asReadAll(db, site, orders)).map((order) => ({
+  const read = matching.map((order) => ({
     order,
     trail: trail(workEntries, order.id, ruledWorkOf({ ...order })),
   }));

@@ -789,6 +789,7 @@ The rules in *Notifications (#409)* apply unchanged. The push title is the code 
 | Event | Who | How it reads |
 |---|---|---|
 | An approval is waiting | The approver, or everyone with the role, and the backup | Push: `Waiting for your approval. Asked by Priya Nair.` Work nobody typed in ends with its source instead, as in the queue: `Raised by the PM Monthly gearbox check.` In the inbox it is the count in `Approvals`, not a feed row |
+| An upgrade held work from before Hum had approvals (Ife, 2026-12-26, #1481) | The approver, or everyone with the role, and the backup: one for each person at each site, for all of it | Push and inbox: `Approvals`, then `3 work orders from before the upgrade wait for your approval.` It is a feed row, with the approval icon and `Hum`, and opens `Approvals` |
 | Emergency work started first | The same people | Push: `Started before approval. It’s emergency work, so it didn’t wait for you.` |
 | Approved | Whoever raised the work order and the site’s Planners, but never the person who decided | Inbox: `Approved by Sam Kim. It can start once its other checks are met.` |
 | Rejected | The same | Push: `Rejected by Grace Mensah.` The inbox adds the start of the reason |
@@ -796,6 +797,7 @@ The rules in *Notifications (#409)* apply unchanged. The push title is the code 
 
 - `Approvals` is the first row in `Waiting for you`, with the stamp, `4 waiting · oldest 2 d` and its count. An approval joins and leaves it as requests do.
 - The phone’s Inbox badge adds approvals waiting for that person to its neutral total. On the web they count in the `Conflict Inbox` neutral badge, with agent proposals. Neither turns red for an approval: red stays for `Needs review`. The boards show a red badge, and that is wrong.
+- The upgrade’s row adds one to the unread notifications. Its work orders are counted in `Approvals` alone. The number in it is worked out again each time it is read or sent, from what still waits for that person, and the row goes at 0. It follows `Approvals waiting for me` and has no setting of its own.
 - An Admin’s number counts only what waits for that Admin. Someone else’s approval is theirs to see, not to be counted, unless nobody is left to decide it.
 - The settings matrix has two events: `Approvals waiting for me`, which is there today, and `Approved, rejected or reassigned`. The first starts with push and inbox on. The second starts with inbox on and a push for a rejection only (Notifications rule 3). Its push switch turns that one push on or off, and says `Rejections only` beside it; an approval or a reassignment never pushes. Email is off for both.
 

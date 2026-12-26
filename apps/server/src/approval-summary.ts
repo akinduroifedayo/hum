@@ -29,10 +29,10 @@ async function uncovered(db: Db, site: string): Promise<string[]> {
     `SELECT a.id FROM work_order_approval a
      WHERE a.site_id = $1 AND a.created_by = $2 AND a.state = 'waiting'
        AND a.created_at >= now() - interval '90 days'
-       AND NOT EXISTS (
-         SELECT 1 FROM hum_event s
-         WHERE s.kind = $3 AND s.site_id = $1 AND s.record_id = $1
-           AND s.payload -> 'approvals' ? a.id::text)
+       AND a.id NOT IN (
+         SELECT named::uuid FROM hum_event s
+         CROSS JOIN LATERAL jsonb_object_keys(s.payload -> 'approvals') named
+         WHERE s.kind = $3 AND s.site_id = $1 AND s.record_id = $1)
      ORDER BY a.created_at, a.id`,
     [site, APPROVAL_UPGRADE_ACTOR, APPROVAL_UPGRADE_SUMMARY],
   );
