@@ -395,6 +395,26 @@ describe("a phone returning to an export (#1487)", () => {
     }
   });
 
+  it("does not grant a guest or technician a planner's edit with future stamps", async () => {
+    for (const who of ["Guest", "Technician"] as const) {
+      const receipt = await push(who, {
+        table: "location",
+        record_id: bay,
+        op: "update",
+        before_restore: true,
+        access: 99,
+        base: { name: 99 },
+        fields: { name: "Restricted edit" },
+      });
+      assert.equal(receipt?.outcome, "refused");
+    }
+    const { rows } = await h.pool.query(
+      "SELECT name FROM location WHERE id=$1",
+      [bay],
+    );
+    assert.deepEqual(rows, [{ name: "Bay 1" }]);
+  });
+
   it("pulls all sites before retrying unanswered edits, including an existing receipt and matching or newer bases", async () => {
     const other = await h.createSite("Orchard", []);
     const d = await h.device(h.admin, "returning");
