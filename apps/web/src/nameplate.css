@@ -146,9 +146,9 @@
   border-radius: var(--radius-pill);
   background: var(--signal-focus);
   color: var(--btn-primary-fg);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 .plate-box.is-edited .plate-badge,
@@ -278,7 +278,7 @@
   color: var(--signal-focus);
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   transition: opacity var(--duration-fade) var(--ease-out);
 }

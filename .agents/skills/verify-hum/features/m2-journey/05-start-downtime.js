@@ -48,10 +48,10 @@ await signIn("dana.reyes@example.test");
 await openOrder(TITLE);
 await status("Work starts now.");
 await waitFor("In progress since");
-// The work order's `Technical documents · 1` subheading (an h3 in WorkOrderDocuments.tsx).
+// The work order's `Technical documents 1` subheading (an h3 in WorkOrderDocuments.tsx).
 const doc = await evaluate(() => {
   const t = document.body.innerText;
-  const heading = [...document.querySelectorAll(".wo-docs h3")].some((h) => h.textContent.trim() === "Technical documents · 1");
+  const heading = [...document.querySelectorAll(".wo-docs h3")].some((h) => h.innerText.replace(/\s+/g, " ").trim() === "Technical documents 1");
   return heading && t.includes("M-304 bearing replacement") && t.includes("Keep on phones");
 });
 await click(role("button", "Record downtime"));

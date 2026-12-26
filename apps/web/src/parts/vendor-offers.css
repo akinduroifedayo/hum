@@ -59,11 +59,10 @@
   border: 0;
   padding: var(--space-sm) 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--link-fg);
   text-align: start;
   font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
+  font-weight: 500;
   cursor: pointer;
 }
 

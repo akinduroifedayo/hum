@@ -183,7 +183,7 @@
   width: 20px;
   flex-shrink: 0;
   color: var(--text-muted);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .dpm-step-input {
@@ -255,7 +255,7 @@
 }
 .dpm-sub-value {
   color: var(--text-secondary);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .dpm-sub-row > .shell-icon {
   flex-shrink: 0;

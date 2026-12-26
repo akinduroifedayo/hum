@@ -77,7 +77,7 @@ export function CritChip({
   const chip = critChip(answers);
   return (
     <span
-      className={`at-chip ${chip.level ? "is-mono" : "is-amber"}`}
+      className={`at-chip${chip.level ? "" : " is-amber"}`}
       role="img"
       aria-label={chip.label}
     >

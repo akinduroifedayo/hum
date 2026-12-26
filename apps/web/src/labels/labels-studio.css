@@ -26,6 +26,9 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+.lst-count {
+  font-variant-numeric: tabular-nums;
+}
 .lst-muted {
   margin: 0;
   color: var(--text-secondary);
@@ -57,6 +60,9 @@
   color: var(--text-secondary);
   font: inherit;
   cursor: pointer;
+}
+.lst-pager .lst-icon-btn:first-child svg {
+  transform: rotate(180deg);
 }
 .lst-icon-btn:disabled {
   opacity: var(--opacity-disabled);
@@ -193,7 +199,7 @@
     var(--type-title-section-weight) var(--type-title-section-size) /
     var(--type-title-section-line-height) var(--type-title-section-family);
 }
-.lst-picker-head .lst-mono {
+.lst-picker-head .lst-count {
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -325,7 +331,6 @@
 .lst-stepper span {
   min-width: 3ch;
   text-align: center;
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

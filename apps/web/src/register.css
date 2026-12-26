@@ -30,7 +30,7 @@
     gap: 12px;
     width: 100%;
     text-align: start;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     padding: 0 12px;
   }
   .shell:has(.dock-toggle[aria-expanded="true"])
@@ -45,7 +45,7 @@
   .shell:has(.dock-toggle[aria-expanded="true"])
     .dock-tile.is-active
     .dock-label {
-    font-weight: 650;
+    font-weight: 600;
   }
   .shell:has(.dock-toggle[aria-expanded="true"]) .dock-tile .notif-badge {
     position: static;
@@ -78,8 +78,6 @@
   .shell:has(.dock-toggle[aria-expanded="true"]) .register-workspace {
     display: block;
     font: 600 11px var(--font-sans);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     padding: 18px 12px 5px;
   }
   .shell:has(.dock-toggle[aria-expanded="true"]) button.dock-badge {
@@ -95,7 +93,7 @@
     align-items: center;
     gap: 9px;
     overflow-wrap: anywhere;
-    font: 550 13px var(--font-sans);
+    font: 500 13px var(--font-sans);
     width: 100%;
   }
   .dock-site-name svg {
@@ -126,7 +124,7 @@
   }
   .shell:has(.dock-toggle[aria-expanded="true"]) .register-user {
     display: block;
-    font: 550 14px var(--font-sans);
+    font: 500 14px var(--font-sans);
     overflow-wrap: anywhere;
   }
 }
@@ -199,11 +197,12 @@
   /* The strip scrolls, so a view's name and count are never cut short. */
   flex: none;
   height: 46px;
-  font: 540 14px var(--font-sans);
+  font: 500 14px var(--font-sans);
   color: var(--text-secondary);
 }
 .register .register-tabs button[data-selected] {
-  color: var(--register-key);
+  color: var(--text-primary);
+  font-weight: 600;
 }
 .register-tabs button:focus-visible {
   outline: none;
@@ -212,7 +211,7 @@
 .register-tabs button:focus-visible::after {
   position: absolute;
   inset: 0 calc(-1 * var(--ring-room));
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-width));
   content: "";
@@ -222,14 +221,9 @@
 }
 .register-count {
   margin-left: 5px;
-  font: 550 12px var(--font-sans);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--bg-elevated);
-}
-[data-selected] .register-count {
-  background: var(--register-tint);
+  color: var(--text-secondary);
 }
 .register .wo-list-tools {
   padding: 13px var(--gutter);
@@ -255,9 +249,9 @@
 }
 .register .wo-list-tools .audit-chip,
 .register .wo-toggle {
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-strong);
   background: var(--bg-sheet);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--text-primary);
 }
 .register .wo-list-tools .audit-chip {
@@ -319,35 +313,6 @@
   gap: 7px;
   align-items: center;
 }
-.priority-bars {
-  display: inline-flex;
-  gap: 2px;
-  align-items: flex-end;
-  color: var(--text-muted);
-}
-.priority-bars i {
-  width: 3px;
-  height: 5px;
-  background: currentColor;
-  border-radius: 1px;
-}
-.priority-bars i:nth-child(2) {
-  height: 9px;
-}
-.priority-bars i:last-child {
-  height: 13px;
-}
-[data-level="1"] .priority-bars {
-  color: var(--signal-redline-text);
-}
-[data-level="2"] .priority-bars {
-  color: var(--signal-amber-text);
-}
-[data-level="4"] .priority-bars i,
-[data-level="2"] .priority-bars i:last-child,
-[data-level="3"] .priority-bars i:not(:first-child) {
-  opacity: 0.25;
-}
 @media (max-width: 1520px) {
   .register .wo-table :is(th, td)[data-column="type"] {
     display: none;
@@ -393,9 +358,9 @@
   color: var(--text-secondary);
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out);
+  transition: background-color var(--duration-press) var(--ease-out);
 }
 .register-more:hover,
 .register-more[aria-expanded="true"] {
@@ -477,7 +442,7 @@
     border: 0;
     background: transparent;
     color: var(--text-secondary);
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     cursor: pointer;
   }
   .dock-toggle:hover,
@@ -510,13 +475,13 @@
   letter-spacing: var(--type-title-section-tracking);
 }
 .shell .hum-btn {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .shell .shell-icon {
   flex-shrink: 0;
 }
 .shell .hum-input {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .shell :is(th, .hum-type-meta) {
   font-variant-numeric: tabular-nums;
@@ -534,7 +499,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .pmd-draft {
-    animation: draft-arrive 180ms cubic-bezier(0.22, 0.75, 0.25, 1);
+    animation: draft-arrive var(--duration-morph) var(--ease-out);
   }
   @keyframes draft-arrive {
     from {
@@ -550,7 +515,7 @@
     transform: scale(var(--press-scale));
   }
   .shell .dock-toggle {
-    transition: transform 120ms ease-out;
+    transition: transform var(--duration-press) var(--ease-out);
   }
 }
 
@@ -577,10 +542,10 @@
     gap: 10px;
     padding: 7px 12px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: none;
     color: var(--text-secondary);
-    font: 510 14px / 1.3 var(--font-sans);
+    font: 500 14px / 1.3 var(--font-sans);
     cursor: pointer;
     text-align: left;
     letter-spacing: -0.012em;
@@ -594,8 +559,8 @@
     border: 1px solid var(--border-hairline);
     background: var(--bg-sheet);
     padding: 2px 4px;
-    border-radius: 5px;
-    font: 550 11px var(--font-sans);
+    border-radius: var(--radius-xs);
+    font: 500 11px var(--font-sans);
   }
   .shell:has(.dock-toggle[aria-expanded="true"]) .dock-quick {
     display: grid;
@@ -614,7 +579,7 @@
     font-size: 12px;
     color: var(--text-secondary);
     margin-top: 3px;
-    font-weight: 450;
+    font-weight: 400;
   }
   .dock-quick svg,
   .dock-command svg {
@@ -650,7 +615,7 @@
   align-items: center;
   padding: 0 10px;
   margin: 4px 12px 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-control);
   background: var(--bg-sheet);
   color: var(--text-secondary);
@@ -710,7 +675,7 @@
   border: 0;
   background: none;
   color: var(--text-secondary);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 .wo-preview-button:is([aria-expanded="true"], :hover, :focus-visible) {
@@ -749,13 +714,13 @@
 }
 .wo-preview dt {
   font-size: 12px;
-  font-weight: 510;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 .wo-preview dd {
   font-size: 14px;
   line-height: 1.5;
-  font-weight: 550;
+  font-weight: 500;
   margin: 4px 0 0;
   max-width: 65ch;
   white-space: pre-line;
@@ -771,16 +736,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .wo-preview-button svg {
-    transition: transform 145ms var(--ease-out);
-  }
-  .wo-preview {
-    animation: plan-reveal 140ms var(--ease-out);
-  }
-  @keyframes plan-reveal {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
+    transition: transform var(--duration-popover) var(--ease-out);
   }
 }
 
@@ -804,7 +760,7 @@
     display: block;
     width: 4px;
     height: 38px;
-    border-radius: 5px;
+    border-radius: var(--radius-xs);
     background: var(--border-hairline);
   }
   .list-divider:is(:hover, :focus-visible, :active)::after {
@@ -850,7 +806,7 @@ hr.list-divider {
   vertical-align: middle;
   height: 5px;
   width: 44px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--border-hairline);
   margin-inline-end: 9px;
 }
@@ -875,7 +831,7 @@ hr.list-divider {
   border: none;
   padding: 4px 0;
   font: inherit;
-  font-weight: 570;
+  font-weight: 500;
   cursor: pointer;
   line-height: 1.3;
   color: var(--text-secondary);
@@ -926,7 +882,7 @@ hr.list-divider {
 }
 .shell .audit-day th {
   background: var(--bg-elevated);
-  font-weight: 620;
+  font-weight: 600;
 }
 .shell .can-do li {
   line-height: 20px;
@@ -960,7 +916,7 @@ hr.list-divider {
   border: 1px solid var(--border-hairline);
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 2px 8px;
   cursor: pointer;
   font: inherit;
@@ -1104,7 +1060,7 @@ hr.list-divider {
 }
 .asset-register .loc-col-code .quick-panel {
   white-space: normal;
-  font: 450 14px / 1.45 var(--font-sans);
+  font: 400 14px / 1.45 var(--font-sans);
   letter-spacing: normal;
   text-align: left;
   cursor: auto;
@@ -1138,7 +1094,7 @@ hr.list-divider {
   color: var(--register-key);
   background: var(--register-tint);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 10px;
   cursor: pointer;
   font-size: 13px;
@@ -1163,13 +1119,15 @@ hr.list-divider {
   gap: 10px;
   flex-wrap: wrap;
 }
+.pm-asset-tools > .quick-trigger {
+  color: var(--text-secondary);
+}
 .pm-asset-tools > .quick-trigger,
 .pmc-name > .quick-trigger {
-  font: 550 13px / 1.3 var(--font-sans);
+  font: 500 13px / 1.3 var(--font-sans);
   gap: 6px;
   text-align: left;
   white-space: normal;
-  color: var(--register-key);
   padding: 5px 8px;
 }
 .pm-asset-tools .pm-asset-head {
@@ -1191,7 +1149,7 @@ hr.list-divider {
 .quick-list {
   display: grid;
   gap: 2px;
-  font: 450 14px / 1.35 var(--font-sans);
+  font: 400 14px / 1.35 var(--font-sans);
   color: var(--text-primary);
   white-space: normal;
   text-align: left;
@@ -1238,7 +1196,7 @@ button.quick-line:disabled {
 button.quick-line:enabled:is(:hover, :focus-visible) {
   background: var(--register-tint);
   color: var(--register-key);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
 }
 
 .shell:has(> .work-board-bar) {
@@ -1304,7 +1262,7 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   flex-shrink: 0;
   min-height: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 @media (pointer: coarse) {
   .work-board-bar > .hum-btn {
@@ -1331,23 +1289,6 @@ button.quick-line:enabled:is(:hover, :focus-visible) {
   .work-board-bar .wo-new-short,
   .work-board-bar .wo-new-full {
     display: none;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .work-board-bar
-    ~ :is(
-      .wo-list-sheet,
-      .pw-sheet,
-      .triage-tray:not(.is-drawer),
-      .wo-sheet,
-      .wo-rail
-    ) {
-    animation: work-board-enter 145ms ease-out;
-  }
-}
-@keyframes work-board-enter {
-  from {
-    opacity: 0.7;
   }
 }
 /* A row under a held mouse. The press is the darkest ground a row's words sit

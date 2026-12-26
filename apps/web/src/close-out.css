@@ -100,10 +100,9 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-primary);
+  color: var(--link-fg);
   font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
+  font-weight: 500;
   cursor: pointer;
 }
 .co-goto:focus-visible {

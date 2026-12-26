@@ -141,7 +141,7 @@ export function DocumentsSection({
 }: {
   api: DocumentsApi;
   owner: { kind: DocumentOwnerKind; id: string };
-  heading: (count: number) => string;
+  heading: string;
   load: () => Promise<DocumentsResult<DocumentsList>>;
   online: boolean;
   notify: (text: string, done?: boolean) => void;
@@ -203,7 +203,8 @@ export function DocumentsSection({
     >
       <div className="doc-section-head">
         <h2 id={headingId} className="hum-type-title-section">
-          {list ? heading(count) : heading(0).replace(/ · 0$/, "")}
+          {heading}
+          {list ? <span className="at-count">{count}</span> : null}
         </h2>
         {online && list?.powers.edit ? (
           <button
