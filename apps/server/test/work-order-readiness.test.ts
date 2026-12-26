@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import type { Role, WorkOrder, WorkOrderEvent } from "@hum/session";
+import { t as sessionText } from "@hum/i18n/session";
+import {
+  applyWorkOrderCommands,
+  checkWorkOrderStart,
+  defaultPrioritySetting,
+  type Role,
+  type WorkOrder,
+  type WorkOrderEvent,
+  workOrderOf,
+} from "@hum/session";
 import type { Change } from "@hum/sync";
 import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
 
@@ -361,8 +370,37 @@ test("a phone with no signal meets the permit or lockout check and starts the wo
     made_offline: true,
   });
 
+  const local = workOrderOf(pulled?.data);
+  assert.ok(local);
+  const move = { kind: "start", from: "scheduled" } as const;
+  const queued = command(move);
+  const projected = applyWorkOrderCommands(
+    [local],
+    [
+      {
+        work_order_id: order.id,
+        change_id: queued.change_id,
+        command: move,
+        at: madeAt,
+      },
+    ],
+    { name: "Phone technician", role: "Technician" },
+    defaultPrioritySetting.targets,
+  );
+  assert.equal(projected.orders[0]?.status, "scheduled");
+  assert.deepEqual(projected.events, []);
+  const refusal = checkWorkOrderStart({
+    from: local.status,
+    to: "in_progress",
+    readiness: local.readiness,
+    hasStarted: false,
+  });
+  assert.deepEqual(refusal, {
+    error: "work_order_permit_not_met",
+    reasonKey: "session.work-order-readiness.startPermit",
+  });
   const startOnly = await tech.transport.push({
-    changes: [command({ kind: "start", from: "scheduled" })],
+    changes: [queued],
   });
   assert.deepEqual(
     startOnly.receipts.map((r) =>
@@ -370,6 +408,11 @@ test("a phone with no signal meets the permit or lockout check and starts the wo
     ),
     [["refused", "invalid", "work_order_permit_not_met"]],
   );
+  assert.ok("error" in refusal);
+  assert.equal(sessionText(refusal.reasonKey), "Permit or lockout not met");
+  const receipt = startOnly.receipts[0];
+  assert.ok(receipt?.outcome === "refused");
+  assert.equal(receipt.detail, refusal.error);
 
   const choose = await tech.transport.push({
     changes: [
