@@ -52,7 +52,8 @@ export function named(
   };
 }
 
-export function oneOf<T extends string>(
+/** `const`, because the build's compiler reads a list written in the call as any text where null is also expected. */
+export function oneOf<const T extends string>(
   value: unknown,
   values: readonly T[],
   path: string,

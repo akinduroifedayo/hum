@@ -178,6 +178,35 @@ test("the queue and the item read back as sent, and refuse what they can't read"
   );
 });
 
+test("how the work started and whom you decide as are null or a known word", () => {
+  for (const started of [null, "emergency", "started"] as const)
+    assert.equal(parseApprovalItem({ ...item, started }).started, started);
+  for (const as of [null, "approver", "backup"] as const)
+    assert.equal(
+      parseApprovalItem({ ...item, you: { ...item.you, as } }).you.as,
+      as,
+    );
+  for (const [odd, path] of [
+    [{ started: "planned" }, "started"],
+    [{ started: undefined }, "started"],
+    [{ you: { ...item.you, as: "planner" } }, "you.as"],
+    [{ you: { ...item.you, as: undefined } }, "you.as"],
+    [
+      {
+        matched: {
+          ...item.matched,
+          place: { ...grace, code: null, kind: "site" },
+        },
+      },
+      "matched.place.kind",
+    ],
+  ] as const)
+    assert.throws(
+      () => parseApprovalItem({ ...item, ...odd }),
+      new SessionViewError(`${path} is not readable`),
+    );
+});
+
 test("a decision and a submit read only what they need, and a rejection its reason", () => {
   const sent = { facts_version: "abc", decision: "approved" };
   assert.deepEqual(readApprovalDecision(sent), sent);
