@@ -174,7 +174,13 @@ const time = (order: string, minutes: number, from = 200) =>
       [site, order, id("Dana"), minutesAgo(from), minutesAgo(from - minutes)],
     ),
   );
-async function issue(order: string, unitCost: number, quantity = 1) {
+/** A part issued from stock. `noCost` is how Hum records one it has no price for. */
+async function issue(
+  order: string,
+  unitCost: number,
+  quantity = 1,
+  noCost = false,
+) {
   const part = randomUUID();
   await direct(
     `INSERT INTO part (id, organisation_id, code, name, stock_unit)
@@ -193,7 +199,7 @@ async function issue(order: string, unitCost: number, quantity = 1) {
       quantity,
       unitCost,
       unitCost * quantity,
-      unitCost === 0,
+      noCost,
     ],
   );
 }
@@ -314,10 +320,10 @@ describe("what an approver goes by (#1492)", () => {
       estimated_cost: 4850,
     });
     const seen = await read("Grace", approval);
-    const { version, finish_by, ...what } = seen.what;
+    const { finish_by, ...what } = seen.what;
     const row = (await ok("Grace", "GET", `/api/work-orders/${order}`))
       .work_order;
-    assert.deepEqual([version, finish_by], [row.version, row.finish_by]);
+    assert.equal(finish_by, row.finish_by);
     assert.deepEqual(what, {
       title: "Replace press seal",
       work_type: "corrective",
@@ -437,7 +443,7 @@ describe("what an approver goes by (#1492)", () => {
     const mixed = await past({ day: 2 });
     await setRate("60");
     await time(mixed.id, 60, 100);
-    await issue(mixed.id, 0);
+    await issue(mixed.id, 0, 1, true);
     const { approval } = await ask();
     const costs = (await read("Grace", approval)).similar.map((s) => s.cost);
     assert.deepEqual(
@@ -449,6 +455,62 @@ describe("what an approver goes by (#1492)", () => {
     );
     const supervisor = (await read("Sam", approval)).similar[0]?.cost;
     assert.deepEqual(supervisor?.unpriced, ["parts"]);
+  });
+
+  it("counts a part that costs 0 as priced, and only one with no cost as unpriced", async () => {
+    await rule();
+    const mixed = await past({ day: 3 });
+    await issue(mixed.id, 0);
+    await issue(mixed.id, 0, 1, true);
+    const tiny = await past({ day: 2 });
+    await issue(tiny.id, 0.001);
+    const free = await past({ day: 1 });
+    await issue(free.id, 0);
+    const { approval } = await ask();
+    for (const who of ["Grace", "Sam"] as const)
+      assert.deepEqual(
+        (await read(who, approval)).similar.map(({ cost }) => [
+          cost.total,
+          cost.parts,
+          cost.unpriced,
+        ]),
+        [
+          ["0.00", "0.00", ["parts"]],
+          ["0.00", "0.00", []],
+          ["0.00", "0.00", []],
+        ],
+        who,
+      );
+  });
+
+  it("tells a rate of 0 from no rate only to an Admin", async () => {
+    await rule();
+    const unrated = await past({ day: 2 });
+    await setRate(null);
+    await time(unrated.id, 60);
+    const free = await past({ day: 1 });
+    await setRate("0");
+    await time(free.id, 60, 100);
+    await openLabour(true);
+    const { approval } = await ask();
+    const labour = async (who: Who) =>
+      (await read(who, approval)).similar.map(({ cost }) => [
+        cost.labour,
+        cost.unpriced,
+      ]);
+    assert.deepEqual(await labour("Ada"), [
+      [null, ["labour"]],
+      ["0.00", []],
+    ]);
+    for (const who of ["Grace", "Sam"] as const)
+      assert.deepEqual(
+        await labour(who),
+        [
+          [null, ["labour"]],
+          [null, ["labour"]],
+        ],
+        who,
+      );
   });
 
   it("answers a real 0 as 0", async () => {
@@ -591,12 +653,16 @@ describe("who reads it", () => {
   it("still answers once decided, and not once ended", async () => {
     await rule();
     const decided = await ask();
-    const { version } = (await read("Grace", decided.approval)).what;
-    const made = await decisions.decide(id("Grace"), decided.approval, {
-      version,
-      decision: "approved",
-    });
-    assert.ok("decided" in made, JSON.stringify(made));
+    // Written as the service writes it, since what it is sent is #1488's to change.
+    await withActor(h.appPool, id("Grace"), (tx) =>
+      createRecord<RecordFields>(tx, "work_order_approval_decision", {
+        approval_id: decided.approval,
+        decision: "approved",
+        reason: null,
+        decided_as: "approver",
+        own_request: false,
+      }),
+    );
     assert.equal((await read("Grace", decided.approval)).state, "approved");
     const ended = await ask();
     for (const { id: old } of (await rules("GET")).rules)

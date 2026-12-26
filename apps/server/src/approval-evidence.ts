@@ -57,8 +57,6 @@ export interface ApprovalEvidence {
   /** Why this person reads it. `own_request`: they're asked, but the rule leaves it to someone else. */
   reader: "approver" | "backup" | "own_request" | "admin";
   what: {
-    /** The work order's version these facts are from, as a decision names it. */
-    version: number;
     title: string;
     work_type: WorkType;
     urgency: Urgency;
@@ -112,7 +110,6 @@ interface Row {
   currency: string;
   work_order_id: string;
   code: string;
-  version: number;
   title: string;
   description: string | null;
   work_type: WorkType;
@@ -137,22 +134,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isZero = (amount: string) => Number(amount) === 0;
 
 /**
- * Whether time has no price: nothing recorded, or it cost nothing, as time with
- * no rate does. Only an Admin is told "No rate" outright, so this goes by the
- * cost the person already sees.
+ * Whether time has no price. An Admin is told "No rate" outright. Anyone else
+ * can't be, so for them time that cost nothing has none, unless a rate they
+ * may see shows it only rounded to nothing.
  */
-const unpricedTime = (line: WorkOrderLabour["lines"][number]) =>
-  line.cost == null || (line.ms > 0 && isZero(line.cost));
+const unpricedTime = ({
+  cost,
+  ms,
+  rate,
+  no_rate,
+}: WorkOrderLabour["lines"][number]) =>
+  cost == null || (no_rate ?? (ms > 0 && isZero(cost) && isZero(rate ?? "0")));
 
 /** A work order's cost as Hum already works it out, with what it can't price said apart. */
 function costOf(
   cost: WorkOrderCost,
   labour: WorkOrderLabour | null,
+  unpricedStock: number,
   partsNamed: boolean,
 ): EvidenceCost {
   const time = labour?.lines ?? [];
-  const stock = cost.part_lines ?? [];
-  const unpricedStock = stock.filter((line) => isZero(line.amount)).length;
   const priced = {
     labour: time.some((line) => !unpricedTime(line)),
     parts: cost.parts.lines > unpricedStock,
@@ -212,6 +213,16 @@ export function createApprovalEvidenceService({
       : { error: "approval_not_asked" };
   }
 
+  /** How many of these stock lines Hum recorded with no cost, unlike a cost of 0. */
+  async function unpricedStockIn({ part_lines = [] }: WorkOrderCost) {
+    if (part_lines.length === 0) return 0;
+    const { rowCount } = await pool.query(
+      "SELECT 1 FROM part_movement WHERE id = ANY ($1::uuid[]) AND no_cost",
+      [part_lines.map((line) => line.id)],
+    );
+    return rowCount ?? 0;
+  }
+
   async function similarTo(
     person: string,
     order: string,
@@ -230,7 +241,12 @@ export function createApprovalEvidenceService({
           {
             ...fix,
             worked_ms: worked_ms > 0 ? worked_ms : null,
-            cost: costOf(cost, time, fix.parts.length > 0),
+            cost: costOf(
+              cost,
+              time,
+              await unpricedStockIn(cost),
+              fix.parts.length > 0,
+            ),
             source: { kind: "work_order" as const, id: fix.id, code: fix.code },
           },
         ];
@@ -260,7 +276,7 @@ export function createApprovalEvidenceService({
                 (w.created_by = ($1::uuid)::text OR EXISTS (
                   SELECT 1 FROM request r WHERE r.work_order_id = w.id
                     AND r.state = 'approved' AND r.created_by = ($1::uuid)::text)) AS own_request,
-                w.site_id, s.currency, w.id AS work_order_id, w.code, w.version, w.title,
+                w.site_id, s.currency, w.id AS work_order_id, w.code, w.title,
                 w.description, w.work_type, w.urgency, w.finish_by,
                 w.estimated_cost::float8 AS estimated_cost,
                 w.asset_id, asset.code AS asset_code, asset.name AS asset_name,
@@ -300,7 +316,6 @@ export function createApprovalEvidenceService({
           state: row.state,
           reader,
           what: {
-            version: row.version,
             title: row.title,
             work_type: row.work_type,
             urgency: row.urgency,

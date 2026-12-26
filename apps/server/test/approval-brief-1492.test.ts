@@ -47,7 +47,6 @@ const evidence = (over: Partial<ApprovalEvidence> = {}): ApprovalEvidence => ({
   state: "waiting",
   reader: "approver",
   what: {
-    version: 4,
     title: TYPED,
     work_type: "corrective",
     urgency: "high",
