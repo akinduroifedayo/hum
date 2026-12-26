@@ -233,7 +233,6 @@ export function tableKind(
   return view.rows.some((r) => r.changed_since) ? "stale" : "plain";
 }
 
-/** The amber note names each field that needs a choice. */
 export function staleNote(view: AgentProposalView, timeZone: string): string {
   const proposedAt = siteClock(view.created_at, timeZone);
   return view.rows
@@ -686,7 +685,6 @@ export function trayRows(
     );
 }
 
-/** Keep the open detail when its row leaves the waiting queue. */
 export function keepOpen(
   before: readonly AgentProposalQueueRow[],
   read: readonly AgentProposalQueueRow[],

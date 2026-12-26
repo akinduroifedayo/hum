@@ -246,7 +246,6 @@ export function AgentProposalsInbox({
   useEffect(() => {
     reloadQueue();
   }, [reloadQueue]);
-  // The tab's count can hear of a decision made elsewhere before the queue does.
   useEffect(() => {
     if (listed.current !== null && waiting !== listed.current) reloadQueue();
   }, [waiting, reloadQueue]);

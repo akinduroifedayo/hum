@@ -386,7 +386,6 @@ function fieldsOf(
   );
 }
 
-/** A create's field its agent gave no value: null, or no extra fields. */
 function leftEmpty(value: ProposalFieldValue | undefined): boolean {
   return (
     value == null ||
@@ -394,7 +393,6 @@ function leftEmpty(value: ProposalFieldValue | undefined): boolean {
   );
 }
 
-/** A person changed the field since the proposal, to something else than it proposes. */
 function changedSince(
   row: ProposalRow,
   current: Pick<OrderRow, "field_versions" | "values">,
