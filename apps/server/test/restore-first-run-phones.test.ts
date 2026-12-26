@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { createRecord, migrationFiles, updateRecord, withActor } from "@hum/db";
 import {
+  type AuditPage,
   parseImportPreview,
   parseImportReport,
   parseImportUndo,
   SESSION_STATUS_PATH,
+  sitePhotoTime,
 } from "@hum/session";
 import {
   mediaDigest,
@@ -57,6 +59,8 @@ describe("phones and a full export restored at first run (#1487)", {
   let bay = "";
   let order = "";
   let ada = "";
+  let ivo = "";
+  let madeAt = "";
   let back: Restored;
   /** Calls at the new Hum's address before and while it loads the export. */
   const during: Parameters<typeof restored>[3] = {};
@@ -470,9 +474,9 @@ describe("phones and a full export restored at first run (#1487)", {
 
       const pool = new pg.Pool({ connectionString: c.appUrl });
       const path = join(dir, "second.zip");
-      await exported(pool, h.admin, path);
+      const { manifest } = await exported(pool, h.admin, path);
       await pool.end();
-      const next = await restored(t, await readFile(path), h.admin);
+      const next = await restored(t, await readFile(path), ivo);
       await signInAgain(p, next);
       assert.deepEqual(marks(p), [true, true, true]);
       const second = pushes(p);
@@ -487,6 +491,28 @@ describe("phones and a full export restored at first run (#1487)", {
       ]);
       const ids = [h.pool, c.admin, next.c.admin].map(identity);
       assert.equal(new Set(await Promise.all(ids)).size, 3);
+
+      // Each restore is in the trail with its own Admin and its own point.
+      const trails = [
+        [mill, "Europe/Berlin"],
+        [yard, "Asia/Tokyo"],
+      ].map(async ([site, zone = ""]) => {
+        const { body } = await next.admin.send(
+          "GET",
+          `sites/${site}/audit?kind=Settings`,
+        );
+        const { entries } = body as AuditPage;
+        assert.deepEqual(
+          entries
+            .filter((e) => e.action === "Restored from an export")
+            .map((e) => [e.actorName, e.fields[0]?.after]),
+          [
+            ["Ivo West", sitePhotoTime(manifest.made_at, zone)],
+            ["Ada Admin", sitePhotoTime(madeAt, zone)],
+          ],
+        );
+      });
+      await Promise.all(trails);
     },
 
     async *"loses nothing when the phone calls before the export is back"() {
@@ -551,8 +577,9 @@ describe("phones and a full export restored at first run (#1487)", {
     t.after(() => h.close());
     old = { url: "http://hum.test", send: async (u, i) => h.app.request(u, i) };
     ada = (await h.signIn(h.admin)).token;
+    ivo = await h.person("Ivo West", "Admin");
     mill = (await h.createSite("Birch Mill", [])).id;
-    yard = (await h.createSite("Rail Yard", [])).id;
+    yard = (await h.createSite("Rail Yard", [], [], "Asia/Tokyo")).id;
     await noCloseOutRequired(h.pool, mill);
     await withActor(h.pool, h.admin, async (tx) => {
       const place = { site_id: mill, name: "Bay" };
@@ -581,7 +608,7 @@ describe("phones and a full export restored at first run (#1487)", {
       running.set(name, steps);
     }
     const path = join(dir, "export.zip");
-    await exported(h.appPool, h.admin, path);
+    madeAt = (await exported(h.appPool, h.admin, path)).manifest.made_at;
     for (const steps of running.values()) await steps.next();
     back = await restored(t, await readFile(path), h.admin, during);
   });

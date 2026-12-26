@@ -59,6 +59,12 @@ describe("restoring at first run with the server and the owner's process", {
     const epoch = async () =>
       (await c.admin.query("SELECT id FROM sync_epoch")).rows[0].id;
     const before = await epoch();
+    // As a Hum that has started once: its event readers are registered.
+    await c.admin.query("SELECT hum_add_event_reader('watcher')");
+    const readers = async () =>
+      (await c.admin.query("SELECT * FROM hum_event_reader")).rows;
+    const registered = await readers();
+    assert.equal(registered.length, 1);
 
     const api = run("index", { HUM_RESTORE_DISK: tmpdir() });
     const url = await address(api);
@@ -83,14 +89,25 @@ describe("restoring at first run with the server and the owner's process", {
       "SELECT FROM hum_event WHERE dispatched_at IS NULL UNION ALL SELECT FROM mail_delivery WHERE outcome IS NULL",
     );
     assert.equal(waiting.rowCount, 0);
+    const unread = async () =>
+      (
+        await c.admin.query(
+          `SELECT r.reader, e.record_id FROM hum_event_read r
+           JOIN hum_event e ON e.id = r.event_id WHERE r.read_at IS NULL`,
+        )
+      ).rows;
+    assert.deepEqual(await readers(), registered);
+    assert.deepEqual(await unread(), []);
     assert.equal((await other.signIn(rows[0].email)).status, 200);
     const site = await c.admin.query("SELECT id FROM site LIMIT 1");
     const siteId = site.rows[0].id;
+    const id = randomUUID();
     const made = await other.send("POST", `sites/${siteId}/locations`, {
-      id: randomUUID(),
+      id,
       name: "Boiler room",
     });
     assert.equal(made.status, 201, JSON.stringify(made.body));
+    assert.deepEqual(await unread(), [{ reader: "watcher", record_id: id }]);
 
     const pull = await other.send("POST", "sync/pull", { cursors: {} });
     assert.equal(pull.status, 200, JSON.stringify(pull.body));
