@@ -354,13 +354,17 @@ type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** SQL: what the old system said of `w`, null for work made in Hum (#1489). */
-const IMPORTED = `(SELECT jsonb_build_object('source_id', i.source_id,
-      'created_on', i.created_on, 'due', i.due, 'started_on', i.started_on,
-      'completed_on', i.completed_on, 'closed_on', i.closed_on,
-      'closed_there', i.status = 'closed' AND w.status = 'closed' AND NOT EXISTS (
+/** SQL: the days `work_order_import i` gives for work order `w`, and whether they still say when it closed (#1489). */
+export function importedDays(w: string): string {
+  return `jsonb_build_object('created_on', i.created_on, 'due', i.due,
+      'started_on', i.started_on, 'completed_on', i.completed_on, 'closed_on', i.closed_on,
+      'closed_there', i.status = 'closed' AND ${w}.status = 'closed' AND NOT EXISTS (
         SELECT 1 FROM work_order_event e
-        WHERE e.work_order_id = w.id AND e.kind = 'reopened'))
+        WHERE e.work_order_id = ${w}.id AND e.kind = 'reopened'))`;
+}
+
+/** SQL: what the old system said of `w`, null for work made in Hum (#1489). */
+const IMPORTED = `(SELECT jsonb_build_object('source_id', i.source_id) || ${importedDays("w")}
     FROM work_order_import i WHERE i.work_order_id = w.id) AS imported`;
 
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,

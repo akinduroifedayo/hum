@@ -1335,6 +1335,15 @@ const OLD_DAYS = {
   closed: "closed_on",
 } as const;
 
+/** The day the old system gave for a step, or null when its file gave none. */
+export function oldStepDay(
+  step: WorkOrderStatus,
+  imported: ImportedWork,
+): string | null {
+  const day = OLD_DAYS[step as keyof typeof OLD_DAYS];
+  return day ? imported[day] : null;
+}
+
 export function stepperOf(
   status: WorkOrderStatus,
   events: readonly WorkOrderEvent[],
@@ -1353,15 +1362,13 @@ export function stepperOf(
     const entered = lastWhere(ordered, (e) => e.to_status === step);
     const state = done ? "done" : "current";
     // The import's own `created` event says when Hum got it, not when it happened.
-    if (imported && (!entered || entered.kind === "created")) {
-      const day = OLD_DAYS[step as keyof typeof OLD_DAYS];
+    if (imported && (!entered || entered.kind === "created"))
       return {
         status: step,
         state,
         at: null,
-        old_day: day ? imported[day] : null,
+        old_day: oldStepDay(step, imported),
       };
-    }
     return { status: step, state, at: entered ? shownAt(entered) : null };
   });
 }
@@ -1585,6 +1592,9 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     order.status = to;
     if (order.status === "in_progress") started.add(order.id);
     order.status_since = at;
+    // Reopened, so the old system's days no longer say when it closed.
+    if (command.from === "closed" && order.imported)
+      order.imported = { ...order.imported, closed_there: false };
     if (command.from === "scheduled" && to === "planned")
       Object.assign(order, unscheduled);
   }

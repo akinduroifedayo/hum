@@ -11,7 +11,7 @@ import {
 import type { Change } from "@hum/sync";
 import { applyCloseOutCommand } from "../close-out.ts";
 import { lockPartReservations } from "../part-reservation-store.ts";
-import { applyWorkOrderOrPriority } from "../work-orders.ts";
+import { applyWorkOrderOrPriority, importedDays } from "../work-orders.ts";
 import {
   createdForWorkOrder,
   entryWorkOrderSql,
@@ -65,15 +65,22 @@ const entry = {
 const UNDONE_IS_REMOVED =
   "jsonb_build_object('deleted_at', coalesce(x.deleted_at, x.undone_at))";
 
+/**
+ * The old system's days on work an import brought in (#1489), so a phone
+ * never dates it by when Hum got it. Work made in Hum gains nothing.
+ */
+const IMPORTED_DAYS = `coalesce((SELECT jsonb_build_object('imported', ${importedDays("x")})
+      FROM work_order_import i WHERE i.work_order_id = x.id), '{}'::jsonb)`;
+
 export const WORK_ORDER_ADAPTERS = {
   work_order: defineTableAdapter("work_order", {
     pull: {
-      more: () => ` || ${UNDONE_IS_REMOVED}`,
+      more: () => ` || ${UNDONE_IS_REMOVED} || ${IMPORTED_DAYS}`,
       guest: {
         where: "x.site_id = $1 AND x.assignee_ids ? $5::text",
         // No other person on it (guestView in @hum/session).
         row: `jsonb_build_object('lead_id', NULL, 'crew_id', NULL,
-            'assignee_ids', jsonb_build_array($5::text)) || ${UNDONE_IS_REMOVED}`,
+            'assignee_ids', jsonb_build_array($5::text)) || ${UNDONE_IS_REMOVED} || ${IMPORTED_DAYS}`,
       },
     },
     access: {

@@ -178,6 +178,10 @@ export const mobile = {
   "mobile.work-orders.record.setBackSpoken": "Set back to not met, {check}",
   "mobile.work-orders.record.markSpoken": "Mark met, {check}",
   "mobile.work-orders.record.timerRunning": "Timer running, {elapsed}",
+  // The phone's words for imported work's days, as the web gives them.
+  "mobile.imported.completedOn": "Completed {day}",
+  "mobile.imported.noClosedDay": "No closing date",
+  "mobile.imported.notInFile": "Not in the file",
   "mobile.work-orders.record.late": "Late, finish by {when}",
   "mobile.work-orders.record.with": "With {names}",
   "mobile.work-orders.record.unplanned": "Unplanned",
