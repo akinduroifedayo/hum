@@ -439,6 +439,54 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
     );
   });
 
+  it("lists only the fields an asset create's agent filled in", async () => {
+    const asset = randomUUID();
+    await proposed("Plant Copilot", "POST", `/api/sites/${north}/assets`, {
+      ...why,
+      id: asset,
+      name: "Labeller L-9",
+      location_id: bay,
+    });
+    const queue = await call(
+      as("Priya"),
+      "GET",
+      `/api/sites/${north}/agent-proposals`,
+    );
+    assert.deepEqual(
+      queue.body.proposals.find((p: { id: string }) => p.id === asset).fields,
+      ["name", "state", "location_id"],
+    );
+  });
+
+  it("asks for a choice only on the asset field whose value differs from the proposal", async () => {
+    const asset = await made("asset", { name: "Sealer S-1", location_id: bay });
+    const proposal = await proposed(
+      "Plant Copilot",
+      "PATCH",
+      `/api/assets/${asset}`,
+      { ...why, make: "Northfan", model: "NF-2" },
+    );
+    const edited = await call(as("Priya"), "PATCH", `/api/assets/${asset}`, {
+      make: "Northfan",
+      model: "NF-3",
+    });
+    assert.equal(edited.status, 200, JSON.stringify(edited.body));
+    const view = await viewOf("Priya", proposal);
+    assert.deepEqual(
+      view.rows.map((r) => [r.field, r.changed_since !== null]),
+      [
+        ["make", false],
+        ["model", true],
+      ],
+    );
+    const unchosen = await confirm("Priya", proposal);
+    assert.deepEqual([unchosen.status, unchosen.body.field], [400, "choices"]);
+    const chosen = await confirm("Priya", proposal, {
+      choices: { model: "proposed" },
+    });
+    assert.equal(chosen.status, 200, JSON.stringify(chosen.body));
+  });
+
   it("proposes, confirms after Undo and grants an asset change, with confirmed and grant marks", async () => {
     const asset = await made("asset", { name: "Capper C-3", location_id: bay });
     const proposal = await proposed(

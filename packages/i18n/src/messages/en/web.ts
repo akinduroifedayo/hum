@@ -476,6 +476,8 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.changed": "Changed",
   "web.agent-proposals-copy.proposalsCopy.notChanged":
     "Not changed since the proposal",
+  "web.agent-proposals-copy.proposalsCopy.alreadyMatches":
+    "Already matches the proposal",
   "web.agent-proposals-copy.proposalsCopy.keepFor": "For {field} keep:",
   "web.agent-proposals-copy.proposalsCopy.keepNow": "{value} (now)",
   "web.agent-proposals-copy.proposalsCopy.keepProposed": "{value} (proposed)",
