@@ -1,0 +1,33 @@
+# Hum import files · #1479
+
+Code head 7c8cff6dcc58328fd3168c1517d804ac437f8b00 adds two route expectations to the tested revision. No runtime change.
+
+Before dcba0334ce27a034e7db0ce82f6d740e0614904d, after and recovery 19c94fc9094905fe761682a8069b9673ad77fd08. Fresh local verify-hum sites, invented data, Chromium. Full viewport PNGs, 850 px tall. Suffixes give width in px. Other frames are 1280 px unless marked.
+
+## Before and after
+
+- start — Ada opens Import.
+- single — atlas-location.csv alone, two new locations.
+- before/xlsx — main asks for CSV when Ada drops plant-review.xlsx.
+
+## After
+
+- people — People sheet after the four-file drop, before leaving it out.
+- choices, meter-only, decided — empty kind choices, Meter menu and completed keyboard answers.
+- locations, mixed-grid — Mixed filtered to locations, then Tab and arrow navigation.
+- unplaced, place, targets — five new, four errors and two left out, Resin tumbler missing a location, available targets.
+- ready, counts — after selecting Resin Annex, with the counts scrolled into view.
+- batch, past — confirmation and reopened report. Six new, two left out and three errors out of eleven.
+- Meter-detail, PM-detail, Total-detail — omitted rows and reasons, separately and together.
+- errors — three asset errors.
+- register, audit — three added assets and six additions in the audit trail.
+- legacy — .xls refusal.
+- header, yard, long-grid, header-result — selecting row 3, the Yard sheet, keyboard navigation after scrolling long.csv to row 127, then 401 new locations in preview only.
+- technician, supervisor — Manage without Import. Each role received role_refused (403) on read, preview and run.
+
+## Recovery
+
+- two-new (390 px) — two new assets after placing Blue Press.
+- competing-batch — another window created Blue Press.
+- replacement-preview (390 px) — 409 preview_changed. The batch list stayed identical.
+- confirmed (390 px) — second confirmation returned 201. Blue Press unchanged and West Fan new.
