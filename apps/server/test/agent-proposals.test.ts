@@ -19,6 +19,7 @@ import { dispatchEvents } from "../src/notifications.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
+  callHeaders,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -69,7 +70,7 @@ describe("outside agents' proposals (#572)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
@@ -390,7 +391,7 @@ describe("outside agents' proposals (#572)", () => {
     const reason = "This agent’s role can’t make this change at this site.";
     assert.deepEqual(edit, {
       status: byHand.status,
-      body: { ...byHand.body, reason },
+      body: { ...byHand.body, reason, message: reason },
     });
     assert.deepEqual([edit.status, edit.body.error], [403, "role_refused"]);
     const schedule = await call(
@@ -499,7 +500,11 @@ describe("outside agents' proposals (#572)", () => {
         res,
         {
           status: 403,
-          body: { error: "person_only", reason: "A person always does this." },
+          body: {
+            error: "person_only",
+            reason: "A person always does this.",
+            message: "A person always does this.",
+          },
         },
         path,
       );
@@ -579,7 +584,11 @@ describe("outside agents' proposals (#572)", () => {
       );
       assert.deepEqual(res, {
         status: 403,
-        body: { error: "person_only", reason: "A person always does this." },
+        body: {
+          error: "person_only",
+          reason: "A person always does this.",
+          message: "A person always does this.",
+        },
       });
     }
     await proposeChange("Plant Copilot", wo, {
@@ -1885,7 +1894,7 @@ describe("outside agents' proposals (#572)", () => {
         estimated_hours: 2,
       },
     );
-    assert.deepEqual(res, { status: 400, body: { error: "bad_request" } });
+    assert.deepEqual([res.status, res.body.error], [400, "bad_request"]);
   });
 
   it("leaves a person's own create, edit and priority change as before, with no proposal", async () => {

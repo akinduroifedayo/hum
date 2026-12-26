@@ -18,6 +18,7 @@ import { createAssetTypesService } from "../src/asset-types.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
+  callHeaders,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -62,7 +63,7 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },

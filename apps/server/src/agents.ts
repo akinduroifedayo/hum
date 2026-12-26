@@ -54,6 +54,7 @@ import {
 import { agentActivity, waitingAgentProposals } from "./agent-activity.ts";
 import { hashToken } from "./auth.ts";
 import { type ChangedRecord, emitEvent } from "./events.ts";
+import type { KeyRequest } from "./key-requests.ts";
 import {
   actOnPeople,
   addableSites,
@@ -85,6 +86,8 @@ export interface AgentCaller {
    * write outside the first set. A first-set write reads it again under lock.
    */
   readOnly?: boolean;
+  /** The write being made, so its answer is saved with it (#1456). */
+  request?: KeyRequest;
 }
 
 /**

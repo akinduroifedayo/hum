@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
+  AGENT_KEY_PREFIX,
   type AuditExport,
   type AuditPage,
   dayIn,
@@ -21,6 +22,7 @@ import {
 } from "../src/notifications.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import {
+  callHeaders,
   noonZone,
   type SyncHarness,
   services,
@@ -67,20 +69,28 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
     );
   }
 
+  /**
+   * An answer without what only a key is told (#1456): the words of an error,
+   * and the next page's cursor under its one name. A key reads the trail at a
+   * person's page size, to compare the two.
+   */
   async function read(who: Headers, path: string) {
-    const res = await call("GET", path, who);
+    const trail =
+      path.endsWith("/audit") && who.authorization?.includes(AGENT_KEY_PREFIX);
+    const res = await call("GET", trail ? `${path}?limit=50` : path, who);
     const text = await res.text();
-    return {
-      status: res.status,
-      body: (text ? JSON.parse(text) : null) as Answer,
-    };
+    const body = (text ? JSON.parse(text) : null) as Answer;
+    if (body?.error) delete body.message;
+    if (body?.next_cursor === null || body?.nextCursor !== undefined)
+      delete body.next_cursor;
+    return { status: res.status, body };
   }
 
   async function added(over: Partial<AddAgentRequest>, who = ada) {
