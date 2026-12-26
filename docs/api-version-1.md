@@ -37,7 +37,7 @@ A list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number w
 
 ### Every read, and how it is paged
 
-Checked on a running Hum on 2026-12-26, against the 142 reads a key can call with a role.
+Checked on a running Hum on 2026-12-26, against the 141 reads a key can call with a role.
 
 **The list's own query pages (6):** `/api/sites/:siteId/audit`, `/api/agent-proposals/mine`, `/api/sites/:siteId/delivery-log`, `/api/push/log`, `/api/sites/:siteId/parts/:partId/usage`, `/api/sites/:siteId/purchase-requests`. `people` on the audit trail and `schedules` on the delivery log are paged beside them, so an entry's schedule can be on another page.
 
