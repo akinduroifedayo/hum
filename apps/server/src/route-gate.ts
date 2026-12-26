@@ -121,8 +121,8 @@ export interface RouteGate {
     handler: GateHandler<`${M} ${P}`>,
     ...extra: Extra<`${M} ${P}`>
   ): void;
-  /** The same gate, refusing a call made with an agent's key before any rule. */
-  forbidAgents(): RouteGate;
+  /** The same gate, refusing a write made with an agent's key before any rule. */
+  forbidAgentWrites(): RouteGate;
 }
 
 /** What the gate verified for this request, kept so a handler asks nothing again. */
@@ -303,7 +303,7 @@ export function createRouteGate(
     await next();
   };
 
-  function gate(forbidAgents: boolean): RouteGate {
+  function gate(forbidAgentWrites: boolean): RouteGate {
     function add(
       method: Method,
       path: string,
@@ -315,7 +315,7 @@ export function createRouteGate(
     ) {
       const route = `${method} ${path}` as GatedRoute;
       typed.add(route);
-      if (forbidAgents) agentFree.add(route);
+      if (forbidAgentWrites && method !== "GET") agentFree.add(route);
       app.on(method, path, async (c) => {
         const permit = await admit(c, route);
         if (permit instanceof Response) return permit;
@@ -369,7 +369,7 @@ export function createRouteGate(
       patch: verb("PATCH"),
       delete: verb("DELETE"),
       on,
-      forbidAgents: () => gate(true),
+      forbidAgentWrites: () => gate(true),
     } as unknown as RouteGate;
   }
 

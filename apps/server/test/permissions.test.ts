@@ -4,7 +4,9 @@ import { createRecord, withActor } from "@hum/db";
 import { isRole, permissions, type Role } from "@hum/session";
 import { SYNC_REGISTRY } from "@hum/sync";
 import { Hono } from "hono";
+import { agentCall } from "../src/agent-policy.ts";
 import { createApp } from "../src/app.ts";
+import { MCP_READS } from "../src/mcp-reads.ts";
 import { ROUTE_RULES } from "../src/permissions.ts";
 import { createRouteGate } from "../src/route-gate.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -126,6 +128,37 @@ function servedRoutes(): string[] {
 }
 
 describe("every server action has an explicit permission rule (#67)", () => {
+  it("covers every protected JSON record read with a key and an MCP tool (#1467)", () => {
+    // Downloads use the file transport. Public links carry their own credential.
+    const downloads = new Set([
+      "/api/assets/:id/main-photo/:photoId",
+      "/api/sites/:siteId/audit/exports/:id",
+      "/api/flag-photos/:id",
+      "/api/sites/:siteId/time-sheet",
+      "/api/sites/:siteId/time-sheet/exports/:pressId",
+      "/api/media/:id/content",
+      "/api/document-versions/:id/content",
+    ]);
+    const routes = Object.entries(ROUTE_RULES).flatMap(([route, rule]) => {
+      const path = route.slice(4);
+      return route.startsWith("GET ") &&
+        rule.kind !== "public" &&
+        path !== "/api/public/requests/:token/refusals" &&
+        !downloads.has(path) &&
+        agentCall("GET", path) === "read"
+        ? [path]
+        : [];
+    });
+    assert.deepEqual(
+      [...MCP_READS.map((t) => t.path), "/api/comments"].sort(),
+      routes.sort(),
+    );
+    for (const { path, id } of MCP_READS) {
+      assert.equal(agentCall("HEAD", path), "read", path);
+      if (path.includes("/:id")) assert.ok(id, path);
+    }
+  });
+
   it("lists a rule for each route the app serves", () => {
     const unclassified = servedRoutes().filter((r) => !(r in ROUTE_RULES));
     assert.deepEqual(

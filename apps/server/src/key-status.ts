@@ -88,6 +88,18 @@ const SYNCED: Readonly<Record<string, (row: unknown) => void>> = {
   sync_conflict: conflictRow,
 };
 
+/** A Backlog chart grouped by status names each group by it: as `key`, or in a pivot row's `path`. */
+function groupKeys(value: unknown): void {
+  if (Array.isArray(value)) return value.forEach(groupKeys);
+  if (!isObject(value)) return;
+  rename(value, "key");
+  if (Array.isArray(value.path))
+    value.path = value.path.map((name) =>
+      name === STORED ? KEY_TO_PLAN : name,
+    );
+  Object.values(value).forEach(groupKeys);
+}
+
 const proposal = (view: unknown): void => {
   const record = inField(view, "record");
   if (inField(record, "target") === "work_order") rename(record, "status");
@@ -117,6 +129,11 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
   "/api/sites/:siteId/routes/:id": (body) =>
     rename(body.open_work_order, "status"),
   "/api/sites/:siteId/conflicts": conflicts,
+  "/api/sites/:siteId/reports/:id/numbers": (body) =>
+    each(body.results, ({ measure, figures, previous }) => {
+      if (measure === "backlog_count" || measure === "backlog_hours")
+        groupKeys([figures, previous]);
+    }),
   "/api/agent-proposals/:id": (body) => proposal(body.proposal),
   "/api/work-orders/:id/agent-proposals": proposals,
   "/api/assets/:id/agent-proposals": proposals,

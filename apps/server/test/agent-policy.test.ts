@@ -322,8 +322,6 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/monitor/:widget": "person_only",
       "/api/sites/:siteId/monitor/pins/:id": "person_only",
       "/api/sites/:siteId/home-start": "person_only",
-      "/api/sites/:siteId/reports": "person_only",
-      "/api/sites/:siteId/reports/:id": "person_only",
       "/api/sites/:siteId/reports/:id/views": "person_only",
       "/api/sites/:siteId/reports/:id/grants": "person_only",
       "/api/sites/:siteId/reports/:id/sharing": "person_only",
