@@ -96,7 +96,7 @@ docker run --rm -p 4000:4000 \
   hum:local
 ```
 
-Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
+Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_WEBHOOK_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
 
 ### Build a versioned OCI release image (local dry-run and CI-only private publish)
 

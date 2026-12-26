@@ -111,6 +111,8 @@ import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createVendorsService } from "./vendors.ts";
 import { loadWebApp, WebAppConfigError } from "./web-app.ts";
+import { createWebhookSaveCheck } from "./webhook-send.ts";
+import { createWebhookSetup } from "./webhook-setup.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
@@ -174,6 +176,17 @@ if (devAi)
   console.log(
     "AI: nameplates, close-out drafts and draft weeks answered by the development fake",
   );
+
+/** The key in this variable, or null when it isn't set. */
+async function secretKeyIn(name: string): Promise<Buffer | null> {
+  const value = process.env[name];
+  if (!value) return null;
+  const key = Buffer.from(value, "base64");
+  if (key.length === 32) return key;
+  console.error(`${name} must be 32 bytes in base64`);
+  await pool.end();
+  process.exit(1);
+}
 
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
@@ -243,15 +256,10 @@ const notifications = createNotificationsService({
 // queued or sent. Without `HUM_PUBLIC_URL` no notification email is queued
 // either: its one job is the Open in Hum button, and Hum has no address to
 // give it.
-let mailSecretKey: Buffer | null = null;
-if (process.env.HUM_MAIL_SECRET_KEY) {
-  mailSecretKey = Buffer.from(process.env.HUM_MAIL_SECRET_KEY, "base64");
-  if (mailSecretKey.length !== 32) {
-    console.error("HUM_MAIL_SECRET_KEY must be 32 bytes in base64");
-    await pool.end();
-    process.exit(1);
-  }
-}
+const mailSecretKey = await secretKeyIn("HUM_MAIL_SECRET_KEY");
+// Seals each webhook's signing secret (#1490). Without it webhooks can still
+// be read and removed, but no secret is made or opened.
+const webhookSecretKey = await secretKeyIn("HUM_WEBHOOK_SECRET_KEY");
 const mailLinkBase = webAddress(publicUrl);
 // How many calls one outside agent's key may make in a minute (#571).
 const agentCallsSetting = process.env.HUM_AGENT_CALLS_PER_MINUTE;
@@ -510,6 +518,12 @@ const services = databaseUrl
         pool,
         secretKey: mailSecretKey,
         sendTest: createSmtpTestSender(mailTarget),
+      }),
+      webhookSetup: createWebhookSetup({
+        pool,
+        install: aiConfig.install,
+        secretKey: webhookSecretKey,
+        check: createWebhookSaveCheck(),
       }),
       push,
       agents: createAgentsService({

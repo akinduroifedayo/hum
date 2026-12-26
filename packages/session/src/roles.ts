@@ -483,6 +483,10 @@ export const permissions = perLanguage(
         level: "company",
         specRule: "Import, export and restore rule 30",
       },
+      setUpWebhooks: {
+        specLabel: t("session.roles.permissions.setUpWebhooks.specLabel"),
+        allowed: ["Admin"],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

@@ -94,6 +94,7 @@ const everyService: Record<keyof Services, never> = {
   notificationSettings: unused,
   deliveryLog: unused,
   mailSetup: unused,
+  webhookSetup: unused,
   push: unused,
   agents: unused,
   imports: unused,
@@ -158,6 +159,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /^\/api\/full-exports(?:\/|$)/,
     "every site and every person's history in one file, which only a company-level Admin makes and downloads; a key reads the records themselves",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/webhooks(?:\/|$)/,
+    "an Admin's own setup, and an address can hold a token; an agent never chooses where Hum sends",
   ],
   [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,

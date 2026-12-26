@@ -372,6 +372,8 @@ import type {
   VendorsService,
 } from "./vendors.ts";
 import { isAssetPath, type WebApp, type WebAppFile } from "./web-app.ts";
+import { mountWebhookRoutes, webhookNoStore } from "./webhook-routes.ts";
+import type { WebhookSetup } from "./webhook-setup.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import type { WeekPmsService } from "./week-pms.ts";
@@ -1217,6 +1219,7 @@ export function createApp({
     notificationSettings?: NotificationSettingsService;
     deliveryLog?: DeliveryLogService;
     mailSetup?: MailSetup;
+    webhookSetup?: WebhookSetup;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
     /** Without it, the agents routes don't exist and every agent key is refused (#571). */
@@ -1311,11 +1314,13 @@ export function createApp({
     notificationSettings,
     deliveryLog,
     mailSetup,
+    webhookSetup,
     push,
     agents,
     agentProposals,
   } = services;
 
+  app.use("/api/sites/:siteId/webhooks/*", webhookNoStore);
   app.use(
     "/api/*",
     keyAnswers((request) => agentCallers.has(request) || sendsKey(request)),
@@ -5041,6 +5046,8 @@ export function createApp({
       });
     }
   }
+
+  if (webhookSetup) mountWebhookRoutes(gate.routes, webhookSetup);
 
   if (notificationSettings) {
     // Notification settings (#413, Notifications rules 4 and 5): a person's
