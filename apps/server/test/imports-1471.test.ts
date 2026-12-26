@@ -226,9 +226,19 @@ describe("importing one CSV file by hand (#1471)", () => {
         },
       ],
     };
+    const withDock = (id: string) => ({
+      files: [
+        ...send.files,
+        part("rooms.csv", request("location", `ID,Name\n${id},Dock`)),
+      ],
+    });
+    assert.equal((await preview(withDock("Dock"))).counts.new, 3);
+    assert.equal((await preview(withDock("L1"))).counts.new, 4);
     const report = await run(send);
     assert.equal(report.counts.new, 3);
     assert.deepEqual(report.outcomes[0]?.rows, [4, 5]);
+    assert.equal((await preview(withDock("Dock"))).counts.no_change, 3);
+    assert.equal((await preview(withDock("L1"))).counts.new, 1);
     const [dock] = await atSite("location");
     assert.deepEqual(
       (await atSite("asset")).map((a) => a.location_id),
@@ -246,7 +256,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(await written(), before);
   });
 
-  it("checks the row budget across files and refuses row-kind splits by source", async () => {
+  it("checks the row budget across files", async () => {
     const send = {
       files: ["a.csv", "b.csv"].map((name) =>
         part(name, request("location", "ID,Name\n" + "1,Room\n".repeat(1001))),
@@ -256,31 +266,72 @@ describe("importing one CSV file by hand (#1471)", () => {
       (await call(ada, "POST", `${imports()}/preview`, send)).body.problem,
       "too_many_rows",
     );
-    const workbook = {
-      file_name: "plant.xlsx",
-      file: fixture("plant-review.xlsx").toString("base64"),
-      sources: [
-        {
-          sheet: "Mixed",
-          header_row: 1,
-          mappings: [
-            {
-              kind: "asset",
-              identify: 1,
-              columns: [null, "name", null, null, null],
-            },
-          ],
-        },
-      ],
-    };
-    const refused = await call(ada, "POST", `${imports()}/preview`, {
-      files: [workbook],
+  });
+
+  it("previews every Mixed row as the chosen kind regardless of Record kind", async () => {
+    const before = await written();
+    const names = [
+      "Resin Annex",
+      "Resin tumbler",
+      "Tumbler cycles",
+      "Tumbler review",
+    ];
+    for (const kind of ["asset", "location"]) {
+      const result = await preview({
+        files: [
+          {
+            file_name: "plant-review.xlsx",
+            file: fixture("plant-review.xlsx").toString("base64"),
+            sources: [
+              {
+                sheet: "Mixed",
+                header_row: 1,
+                mappings: [
+                  {
+                    kind,
+                    identify: 1,
+                    columns: [null, "name", null, null, null],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      assert.deepEqual(
+        result.outcomes.map((o) => [
+          o.name,
+          o.result,
+          o.reason?.code,
+          o.origins,
+        ]),
+        names.map((name, i) => [
+          name,
+          kind === "asset" ? "error" : "new",
+          kind === "asset" ? "location_missing" : undefined,
+          [{ source: "plant-review.xlsx › Mixed", row: i + 2 }],
+        ]),
+      );
+    }
+    assert.deepEqual(await written(), before);
+  });
+
+  it("accepts a 4 MiB CSV through both read and preview", async () => {
+    const notes = "a".repeat(4096);
+    const csv =
+      "ID,Name,Notes\n" +
+      Array.from(
+        { length: 1024 },
+        (_, i) => i + ",Dock " + i + "," + notes,
+      ).join("\n");
+    const upload = part("yards.csv", request("location", csv));
+    const read = await call(ada, "POST", imports() + "/read", {
+      file_name: upload.file_name,
+      file: upload.file,
     });
-    assert.deepEqual(refused.body, {
-      error: "file",
-      source: "plant.xlsx › Mixed",
-      problem: "mixed_rows",
-    });
+    assert.equal(read.status, 200);
+    assert.equal(read.body.sources[0].rows[1024].cells[2], notes);
+    assert.equal((await preview({ files: [upload] })).counts.new, 1024);
   });
 
   it("brings in the location file, then the asset file, as their answer keys say", async () => {

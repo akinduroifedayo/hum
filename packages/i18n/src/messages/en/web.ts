@@ -9631,8 +9631,6 @@ export const web = {
     "Hum couldn’t read this sheet. Save it as CSV and try again.",
   "web.import.file.workbook":
     "Hum couldn’t read this workbook. A chart on its own sheet can cause this. Save the data sheets as CSV and try again.",
-  "web.import.file.mixed_rows":
-    "This sheet uses a Record kind column. Separate the rows by kind first. Hum can import assets and locations.",
   "web.import.file.duplicate_file":
     "Two files have the same name. Rename one and try again.",
   "web.import.setBytes": "Choose files that total 5 MB or less.",

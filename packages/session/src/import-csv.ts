@@ -32,7 +32,6 @@ export type ImportFileProblem =
         | "sheet"
         | "workbook_limit"
         | "no_header"
-        | "mixed_rows"
         | "duplicate_file"
         | "not_text"
         | "too_large"
@@ -205,20 +204,4 @@ export function suggestedHeader(rows: ImportFileRow[]): number | null {
     new Set(labels).size === labels.length
     ? first.row
     : null;
-}
-
-/** A sheet with a row-kind marker needs a value split before mapping by column. */
-export function needsRowSplit(table: ImportTable) {
-  const column = table.headers.findIndex(
-    (h) => h.toLowerCase() === "record kind",
-  );
-  if (column < 0) return false;
-  const kinds = new Set(
-    table.rows
-      .map((r) => r.cells[column]?.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  return (
-    kinds.size > 1 || [...kinds].some((k) => k !== "location" && k !== "asset")
-  );
 }

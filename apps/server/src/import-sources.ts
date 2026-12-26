@@ -10,7 +10,6 @@ import {
   MAX_IMPORT_COLUMNS,
   MAX_IMPORT_FILE_NAME,
   MAX_IMPORT_ROWS,
-  needsRowSplit,
   readImportMapping,
   readImportRows,
 } from "@hum/session";
@@ -185,7 +184,6 @@ export async function readRequest(
       rows += table.rows.length;
       if (rows > MAX_IMPORT_ROWS)
         return { error: "file", problem: "too_many_rows" };
-      if (needsRowSplit(table)) return { ...refused, problem: "mixed_rows" };
       const kinds = new Set();
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);

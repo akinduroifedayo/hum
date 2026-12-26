@@ -8,7 +8,6 @@ import {
   type ImportTable,
   importKinds,
   importTotal,
-  needsRowSplit,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -217,7 +216,6 @@ export function OpenImport({
   if (!matching || !draft || !table) {
     if (!draft) return null;
     const source = draft.source;
-    const unsupported = table && needsRowSplit(table);
     return (
       <div className="sites-body">
         <h1 ref={heading} tabIndex={-1} className="sr-only">
@@ -231,10 +229,6 @@ export function OpenImport({
               source={source}
               onChoose={(row) => replace(draft, draftOf(draft, row))}
             />
-          ) : unsupported ? (
-            <ImportNote title={source.name}>
-              {t("web.import.file.mixed_rows")}
-            </ImportNote>
           ) : (
             <KindQuestion
               file={source.name}
