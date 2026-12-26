@@ -3,10 +3,10 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  newReportChart,
   parseAgentWithKey,
   type ReportResult,
   type reportBacklogResult,
-  newReportChart,
   workOrderStatusLabels,
 } from "@hum/session";
 import { keyAnswer } from "../src/key-status.ts";
@@ -316,7 +316,7 @@ describe("the work order status To plan (#1453)", () => {
     );
   });
 
-  it("refuses a work order status from a key, by either name", async () => {
+  it("accepts to_plan only through a move and keeps status out of creation and field edits", async () => {
     const order = await newOrder("Grease drive chain");
     const why = { reason: "The bearing is loud" };
     for (const status of ["approved", "to_plan"]) {
@@ -348,17 +348,23 @@ describe("the work order status To plan (#1453)", () => {
         },
       );
       assert.deepEqual([made.status, made.body.error], [400, "bad_request"]);
-      const planned = await call<Refusal>(
+      const planned = await call<Refusal | { proposal: { kind: string } }>(
         key,
         "POST",
         `/api/work-orders/${order}/plan`,
         {
+          ...why,
           from: status,
         },
       );
       assert.deepEqual(
-        [planned.status, planned.body.error],
-        [403, "not_yet_for_agents"],
+        [
+          planned.status,
+          "proposal" in planned.body
+            ? planned.body.proposal.kind
+            : planned.body.error,
+        ],
+        status === "to_plan" ? [202, "status_move"] : [400, "bad_request"],
       );
       const viaTool = await tool<Refusal>("propose_work_order_changes", {
         call_id: randomUUID(),
