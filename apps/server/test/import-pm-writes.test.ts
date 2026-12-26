@@ -518,7 +518,7 @@ it("another site's asset or meter, a removed or Retired asset and a meter on ano
   assert.deepEqual(await written(), counts);
 });
 
-it("safety cells come in byte for byte as unapproved safety procedures, which no work order carries", async () => {
+it("safety cells come in byte for byte as unapproved safety procedures, which keep the PM off", async () => {
   clock = new Date("2026-11-04T12:00:00Z");
   const asset = await makeAsset("Press");
   const safety = {
@@ -575,21 +575,16 @@ it("safety cells come in byte for byte as unapproved safety procedures, which no
   ]);
   assert.equal(none.rowCount, 0);
 
-  await switchOn(made);
-  clock = new Date("2026-11-05T12:00:00Z");
-  await runPmSweep(h.appPool, clock);
-  const order = await h.pool.query(
-    `SELECT w.id, (SELECT count(*)::int FROM document d WHERE d.work_order_id = w.id) AS carried
-     FROM work_order w WHERE w.pm_id = $1`,
-    [made],
-  );
+  // Unapproved, they keep the PM off, so an undo finds nothing in its way.
   assert.deepEqual(
-    order.rows.map((r) => r.carried),
-    [0],
+    await createPmsService(h.appPool, () => clock.getTime()).switchOn(
+      h.admin,
+      site,
+      made,
+    ),
+    { error: "pm_procedures_unapproved" },
   );
-  assert.deepEqual(await undo(batch), {
-    blocked: [{ kind: "work_order", id: order.rows[0].id, on: made }],
-  });
+  assert.deepEqual(await undo(batch), { pms: [made], meters: [] });
 });
 
 it("undo takes back only the batch's own PMs, meters and procedures, in the caller's transaction", async () => {

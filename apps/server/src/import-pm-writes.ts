@@ -220,7 +220,8 @@ export interface PmImportDependent {
 const OWN = `own AS MATERIALIZED (
   SELECT a.table_name, a.record_id AS id FROM audit_entry b
   JOIN audit_entry a ON a.site_id = b.site_id AND a.id > b.id
-    AND a.sync_txid = b.sync_txid AND a.source = 'import' AND a.source_id = b.record_id
+    AND a.sync_txid = b.sync_txid AND hum_sync_era(a.sync_seq) = hum_sync_era(b.sync_seq)
+    AND a.source = 'import' AND a.source_id = b.record_id
   WHERE b.table_name = 'import_batch' AND b.record_id = $2 AND b.site_id = $1
     AND b.action = 'create' AND a.action = 'create'
     AND a.table_name IN ('pm', 'meter', 'meter_reading', 'document'))`;
@@ -312,6 +313,8 @@ export async function undoPmImport(
   );
   const blocked = await pmImportDependents(tx.client, siteId, batchId);
   if (blocked.length > 0) return { blocked };
+  // An undo raises no events (Event rules 5), for the rest of the transaction.
+  await tx.client.query("SELECT set_config('hum.quiet', 'true', true)");
   for (const { id } of documents.rows)
     await updateRecord(tx, "document", id, {
       archived_at: new Date(),

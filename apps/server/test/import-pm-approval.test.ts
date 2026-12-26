@@ -1,0 +1,808 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, it } from "node:test";
+import {
+  type ActorTx,
+  createRecord,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import { pmDay, type Role, startPmSchedule, stepPm } from "@hum/session";
+import type { PoolClient } from "pg";
+import {
+  undoPmImport,
+  writeImportedMeter,
+  writeImportedPm,
+} from "../src/import-pm-writes.ts";
+import { mapPmRecord } from "../src/import-pms.ts";
+import { runPmSweep, settleMeterPms } from "../src/pms.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// #1484: an imported PM is on, and makes work orders, only with every
+// original safety text approved and intact. All names are invented.
+
+// biome-ignore lint/suspicious/noExplicitAny: the helper exercises several HTTP response shapes
+type Answer = Record<string, any>;
+interface Original {
+  id: string;
+  document: string;
+  digest: string;
+  data: Buffer;
+}
+
+const CELLS = {
+  steps: "  1. Isolate Ω\r\n\t2. 锁定  ",
+  checklist: " \t\n ",
+  procedure: "\ufeffRéviser 🛠️\n",
+};
+
+let h: SyncHarness;
+let site: string;
+let hall: string;
+let clock: Date;
+const people = new Map<Role, { id: string; token: string }>();
+const day = (n: number) => new Date(Date.UTC(2026, 9, 1 + n, 12));
+const iso = (n: number) => day(n).toISOString().slice(0, 10);
+
+before(async () => {
+  clock = day(0);
+  h = await startSyncHarness({ now: () => clock.getTime() });
+  site = (await h.createSite("Sample Works", [], ["Viewer"], "UTC")).id;
+  await noCloseOutRequired(h.appPool, site);
+  hall = await withActor(
+    h.appPool,
+    h.admin,
+    async (tx) =>
+      (await createRecord(tx, "location", { site_id: site, name: "Coil Bay" }))
+        .id,
+  );
+  for (const role of [
+    "Planner",
+    "Supervisor",
+    "Manager",
+    "Technician",
+  ] as const) {
+    const id = await h.person(`Sample ${role}`);
+    await member(id, role);
+    people.set(role, { id, token: (await h.signIn(id)).token });
+  }
+});
+after(() => h?.close());
+
+const member = (person: string, role: Role) =>
+  withActor(
+    h.appPool,
+    h.admin,
+    async (tx) =>
+      (
+        await createRecord(tx, "site_member", {
+          site_id: site,
+          person_id: person,
+          roles: [role],
+        })
+      ).id,
+  );
+const personOf = (role: Role) => people.get(role)?.id ?? "";
+
+async function call(
+  token: string,
+  method: string,
+  path: string,
+  body?: unknown,
+) {
+  const res = await h.app.request(path, {
+    method,
+    headers: { ...h.bearer(token), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: (await res.json()) as Answer };
+}
+const as = (role: Role, method: string, path: string, body?: unknown) =>
+  call(people.get(role)?.token ?? "", method, path, body);
+const pmPath = (id: string) => `/api/sites/${site}/pms/${id}`;
+const switchOn = async (id: string) => {
+  const { status, body } = await as(
+    "Planner",
+    "POST",
+    `${pmPath(id)}/switch-on`,
+  );
+  return status === 200 ? "on" : `${status} ${body.error}`;
+};
+const WAITS = "409 pm_procedures_unapproved";
+const GONE = "409 pm_procedures_missing";
+
+const makeAsset = (name: string) =>
+  withActor(
+    h.appPool,
+    h.admin,
+    async (tx) =>
+      (
+        await createRecord(tx, "asset", {
+          site_id: site,
+          location_id: hall,
+          name,
+        })
+      ).id,
+  );
+
+/** What the shared runner does around the routines. */
+async function importing<T>(work: (tx: ActorTx) => Promise<T>) {
+  const batch = randomUUID();
+  return withActor(h.appPool, h.admin, async (tx) => {
+    const role = { role: "Admin", company: true } as const;
+    await setAuditContext(tx, {
+      role,
+      source: {
+        kind: "import",
+        id: batch,
+        name: "plans.csv",
+        by: { personId: h.admin, role },
+      },
+    });
+    const last = await tx.client.query(
+      "SELECT coalesce(max(number), 0) + 1 AS n FROM import_batch WHERE site_id = $1",
+      [site],
+    );
+    await createRecord(tx, "import_batch", {
+      id: batch,
+      site_id: site,
+      number: last.rows[0].n,
+      // The batch's own check knows no PM kind yet; the runner's lane adds it.
+      kind: "asset",
+      file_name: "plans.csv",
+      headers: "[]",
+      columns: "[]",
+      digest: "0".repeat(64),
+    });
+    return { batch, made: await work(tx) };
+  });
+}
+
+type Values = Partial<Record<keyof typeof CELLS, string>>;
+type Mapped = ReturnType<typeof mapPmRecord>;
+type Pm = Extract<Mapped, { kind: "pm" }>;
+
+/** Writes one PM as its own import: weekly, last done today, or every 100 on `meter`. */
+async function imported(asset: string, cells: Values, meter?: string) {
+  const mapped = mapPmRecord(
+    {
+      source_id: "X1",
+      rows: [2],
+      origins: [{ source: "plans.csv", row: 2 }],
+      values: {
+        kind: "pm",
+        asset: "a",
+        title: "Oil drive",
+        ...(meter
+          ? { meter: "Run", meter_interval: "100", last_done_reading: "50" }
+          : {
+              interval_days: "7",
+              last_done_on: clock.toISOString().slice(0, 10),
+            }),
+        ...cells,
+      },
+    },
+    {
+      now: clock,
+      timeZone: "UTC",
+      siteShare: 0.1,
+      assets: new Map([["a", [asset]]]),
+      meters: new Map([
+        ["Run", meter ? [{ id: meter, asset_id: asset, reading: 50 }] : []],
+      ]),
+    },
+  );
+  assert.equal(mapped.kind, "pm", JSON.stringify(mapped));
+  const { batch, made } = await importing((tx) =>
+    writeImportedPm(tx, site, mapped as Pm, clock),
+  );
+  assert.ok("id" in made, JSON.stringify(made));
+  return { batch, id: made.id, originals: await originalsOf(made.id) };
+}
+
+const originalsOf = async (pm: string): Promise<Original[]> =>
+  (
+    await h.pool.query(
+      `SELECT v.id, v.document_id AS document, v.digest, p.data
+       FROM document d JOIN document_version v ON v.document_id = d.id
+       JOIN document_part p ON p.version_id = v.id
+       WHERE d.pm_id = $1 ORDER BY v.id`,
+      [pm],
+    )
+  ).rows;
+
+/**
+ * An authorized person's approval of one exact version, written as the
+ * approval route writes it. The route takes no plain text until the documents
+ * lane lands, so only this test does it directly; the database's own approval
+ * rules still apply.
+ */
+const approve = (version: { id: string }, role: Role = "Supervisor") =>
+  withActor(h.appPool, personOf(role), async (tx) => {
+    await setAuditContext(tx, { role: { role, company: false } });
+    await updateRecord(tx, "document_version", version.id, {
+      approved_at: clock,
+    });
+  });
+const archive = (document: string) =>
+  withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "document", document, { archived_at: clock }),
+  );
+
+/** Changes stored rows past every rule, as a damaged disk or a bad restore would. */
+async function damage(work: (client: PoolClient) => Promise<unknown>) {
+  const client = await h.pool.connect();
+  try {
+    await client.query("SET session_replication_role = replica");
+    await work(client);
+  } finally {
+    await client.query("RESET session_replication_role");
+    client.release();
+  }
+}
+
+/** Adds a safety procedure version by hand: to `document`, or as the PM's own new document. */
+async function pdf(pm: string, document?: string) {
+  const id = randomUUID();
+  const scope = (
+    await h.pool.query(
+      "SELECT organisation_id, id AS site_id FROM site WHERE id = $1",
+      [site],
+    )
+  ).rows[0];
+  await withActor(h.appPool, h.admin, async (tx) => {
+    const document_id = document ?? randomUUID();
+    if (!document)
+      await createRecord(tx, "document", {
+        ...scope,
+        id: document_id,
+        pm_id: pm,
+        kind: "instruction",
+        safety: true,
+        title: "Lockout sheet",
+      });
+    const data = Buffer.from("%PDF-1.7 sample");
+    const { rows } = await tx.client.query(
+      `SELECT encode(sha256($1::bytea), 'hex') AS part,
+        encode(sha256(sha256($1::bytea)), 'hex') AS digest`,
+      [data],
+    );
+    await createRecord(tx, "document_version", {
+      ...scope,
+      id,
+      document_id,
+      file_name: "lockout.pdf",
+      mime_type: "application/pdf",
+      byte_size: data.length,
+      part_size: 4_194_304,
+      part_count: 1,
+      digest: rows[0].digest,
+    });
+    await createRecord(tx, "document_part", {
+      ...scope,
+      version_id: id,
+      part_index: 0,
+      byte_size: data.length,
+      sha256: rows[0].part,
+      data,
+    });
+    await updateRecord(tx, "document_version", id, { verified_at: clock });
+  });
+  return { id };
+}
+
+const pmRow = async (id: string) =>
+  (await h.pool.query("SELECT * FROM pm WHERE id = $1", [id])).rows[0];
+const ordersOf = async (pm: string): Promise<string[]> =>
+  (
+    await h.pool.query(
+      "SELECT id FROM work_order WHERE pm_id = $1 ORDER BY pm_cycle_index",
+      [pm],
+    )
+  ).rows.map((r) => r.id);
+/** The exact files a work order was issued with, by the version each is a copy of. */
+const issued = async (order: string) =>
+  (
+    await h.pool.query(
+      `SELECT v.copied_from_id AS id, v.digest, p.data FROM document d
+       JOIN document_version v ON v.id = d.issued_version_id
+       JOIN document_part p ON p.version_id = v.copied_from_id
+       WHERE d.work_order_id = $1 AND d.archived_at IS NULL ORDER BY 1`,
+      [order],
+    )
+  ).rows;
+const exactly = (originals: Original[]) =>
+  originals.map(({ id, digest, data }) => ({ id, digest, data }));
+async function sweep(n: number) {
+  clock = day(n);
+  return runPmSweep(h.appPool, clock);
+}
+async function ready(name: string, cells: Values = CELLS) {
+  const pm = await imported(await makeAsset(name), cells);
+  for (const original of pm.originals) await approve(original);
+  assert.equal(await switchOn(pm.id), "on");
+  return pm;
+}
+async function gone(pm: string) {
+  const row = await pmRow(pm);
+  assert.equal(row.switched_off, true);
+  assert.equal(
+    row.switched_off_reason,
+    "An imported safety procedure is missing or changed",
+  );
+  assert.equal(row.switched_off_by, "system:pm");
+  assert.equal(row.switched_off_by_import, false);
+}
+
+it("stays off by every route until each original text is approved, then only a person switches it on, and its first work order carries exactly those texts", async () => {
+  clock = day(0);
+  const pm = await imported(await makeAsset("Press"), CELLS);
+  assert.deepEqual(
+    pm.originals.map((o) => o.data.toString()).sort(),
+    Object.values(CELLS).sort(),
+  );
+  const refused = async (label: string) => {
+    assert.equal(await switchOn(pm.id), WAITS, label);
+    // Straight to the row, past the server's own check.
+    await assert.rejects(
+      withActor(h.appPool, h.admin, (tx) =>
+        updateRecord(tx, "pm", pm.id, {
+          switched_off: false,
+          switched_off_reason: null,
+        }),
+      ),
+      /pm_procedures_unapproved/,
+      label,
+    );
+    assert.equal((await pmRow(pm.id)).switched_off, true, label);
+  };
+  await refused("before its first sweep");
+  await sweep(0);
+  await refused("after its first sweep");
+  const edited = await as("Planner", "PATCH", pmPath(pm.id), {
+    version: (await pmRow(pm.id)).version,
+    switched_off: false,
+  });
+  assert.equal(edited.status, 400);
+  assert.equal(
+    (await as("Planner", "POST", `${pmPath(pm.id)}/raise`)).body.error,
+    "pm_switched_off",
+  );
+  for (const [i, original] of pm.originals.entries()) {
+    await refused(`${i} approved`);
+    await approve(original);
+  }
+  // The last approval switches nothing on, however long it waits.
+  await sweep(8);
+  assert.equal((await pmRow(pm.id)).switched_off, true);
+  assert.deepEqual(await ordersOf(pm.id), []);
+
+  assert.equal(await switchOn(pm.id), "on");
+  assert.equal(await switchOn(pm.id), "409 pm_not_switched_off");
+  assert.deepEqual(await ordersOf(pm.id), []);
+  await sweep(14);
+  const orders = await ordersOf(pm.id);
+  assert.equal(orders.length, 1);
+  assert.deepEqual(await issued(orders[0] as string), exactly(pm.originals));
+});
+
+it("a work order made by the switch-on itself carries every text", async () => {
+  clock = day(0);
+  const pm = await imported(await makeAsset("Shear"), CELLS);
+  for (const original of pm.originals) await approve(original, "Manager");
+  const { version } = await pmRow(pm.id);
+  const lead = await as("Planner", "PATCH", pmPath(pm.id), {
+    version,
+    lead_days: 3,
+  });
+  assert.equal(lead.status, 200, JSON.stringify(lead.body));
+  clock = day(5);
+  assert.equal(await switchOn(pm.id), "on");
+  const [order] = await ordersOf(pm.id);
+  assert.ok(order);
+  assert.deepEqual(await issued(order), exactly(pm.originals));
+});
+
+it("only the roles that may approve and switch on can, as they are at that moment", async () => {
+  clock = day(0);
+  const pm = await imported(await makeAsset("Slitter"), { steps: "Lock out" });
+  const [original] = pm.originals;
+  assert.ok(original);
+  await assert.rejects(
+    approve(original, "Technician"),
+    /document_approval_role_refused/,
+  );
+  const id = await h.person("Sample Former Planner");
+  const membership = await member(id, "Planner");
+  const { token } = await h.signIn(id);
+  const tryOn = () => call(token, "POST", `${pmPath(pm.id)}/switch-on`);
+  assert.equal((await tryOn()).body.error, "pm_procedures_unapproved");
+  await approve(original);
+  await withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", membership, { roles: ["Viewer"] }),
+  );
+  assert.equal((await tryOn()).status, 403);
+  assert.equal((await pmRow(pm.id)).switched_off, true);
+  assert.equal(await switchOn(pm.id), "on");
+});
+
+const losses: Record<
+  string,
+  (original: Original, pm: string) => Promise<unknown>
+> = {
+  archived: ({ document }) => archive(document),
+  "replaced by a newer approved version": async ({ document }, pm) =>
+    approve(await pdf(pm, document)),
+  "stored bytes gone": ({ id }) =>
+    damage((c) =>
+      c.query("DELETE FROM document_part WHERE version_id = $1", [id]),
+    ),
+  "stored bytes changed": ({ id }) =>
+    damage((c) =>
+      c.query(
+        `UPDATE document_part SET data = 'x', byte_size = 1,
+          sha256 = encode(sha256('x'), 'hex') WHERE version_id = $1`,
+        [id],
+      ),
+    ),
+  "digest changed": ({ id }) =>
+    damage((c) =>
+      c.query("UPDATE document_version SET digest = $2 WHERE id = $1", [
+        id,
+        "0".repeat(64),
+      ]),
+    ),
+  "bytes and digest changed together": ({ id }) =>
+    damage(async (c) => {
+      await c.query(
+        `UPDATE document_part SET data = 'x', byte_size = 1,
+          sha256 = encode(sha256('x'), 'hex') WHERE version_id = $1`,
+        [id],
+      );
+      await c.query(
+        `UPDATE document_version SET byte_size = 1,
+          digest = encode(sha256(sha256('x')), 'hex') WHERE id = $1`,
+        [id],
+      );
+    }),
+  "document lost": ({ id, document }) =>
+    damage(async (c) => {
+      await c.query("DELETE FROM document_part WHERE version_id = $1", [id]);
+      await c.query("DELETE FROM document_version WHERE id = $1", [id]);
+      await c.query("DELETE FROM document WHERE id = $1", [document]);
+    }),
+};
+for (const [name, lose] of Object.entries(losses))
+  it(`${name}: an off PM can't be switched on, and one that is on goes off without another work order`, async () => {
+    clock = day(0);
+    const off = await imported(await makeAsset(`Off, ${name}`), CELLS);
+    for (const original of off.originals) await approve(original);
+    await lose(off.originals[1] as Original, off.id);
+    assert.equal(await switchOn(off.id), GONE);
+
+    const pm = await ready(`On, ${name}`);
+    await sweep(7);
+    const [order] = await ordersOf(pm.id);
+    assert.ok(order);
+    const version = (await pmRow(pm.id)).schedule;
+    await lose(pm.originals[1] as Original, pm.id);
+    // The order already out ends as usual; the PM makes no next one.
+    const { status } = await as(
+      "Planner",
+      "POST",
+      `/api/work-orders/${order}/cancel`,
+      {
+        from: "approved",
+        reason: "Done with the line stop",
+      },
+    );
+    assert.equal(status, 200);
+    await gone(pm.id);
+    assert.equal(version.open.cycle, 1);
+    await sweep(14);
+    await sweep(28);
+    assert.deepEqual(await ordersOf(pm.id), [order]);
+    assert.equal(await switchOn(pm.id), GONE);
+  });
+
+it("the sweep, a raise, an edit and a new version on an open order all recheck, and an issued order keeps its texts", async () => {
+  clock = day(0);
+  const swept = await ready("Swept");
+  await archive(swept.originals[0]?.document ?? "");
+  const before = (await pmRow(swept.id)).schedule;
+  await sweep(7);
+  await gone(swept.id);
+  assert.deepEqual(await ordersOf(swept.id), []);
+  // The stored schedule is the engine's own: switched off on the day it stood
+  // at, then advanced to the sweep's.
+  const off = stepPm(before, {
+    type: "switch_off",
+    day: before.day,
+    reason: "An imported safety procedure is missing or changed",
+  });
+  assert.deepEqual(
+    (await pmRow(swept.id)).schedule,
+    stepPm(off.state, { type: "advance", day: pmDay(iso(7)) }).state,
+  );
+  await sweep(8);
+  const cycles = await h.pool.query(
+    "SELECT outcome FROM pm_cycle_outcome WHERE pm_id = $1",
+    [swept.id],
+  );
+  assert.deepEqual(cycles.rows, [{ outcome: "switched_off" }]);
+
+  clock = day(0);
+  const raised = await ready("Raised");
+  await archive(raised.originals[0]?.document ?? "");
+  assert.equal(
+    (await as("Planner", "POST", `${pmPath(raised.id)}/raise`)).body.error,
+    "pm_switched_off",
+  );
+  await gone(raised.id);
+
+  const edited = await ready("Edited");
+  await archive(edited.originals[0]?.document ?? "");
+  clock = day(6);
+  const { version } = await pmRow(edited.id);
+  const stale = await as("Planner", "PATCH", pmPath(edited.id), {
+    version,
+    lead_days: 3,
+  });
+  assert.equal(stale.body.error, "pm_changed");
+  await gone(edited.id);
+  assert.deepEqual(await ordersOf(edited.id), []);
+
+  clock = day(0);
+  const applied = await ready("Applied");
+  await sweep(7);
+  const [order] = await ordersOf(applied.id);
+  assert.ok(order);
+  await archive(applied.originals[0]?.document ?? "");
+  const latest = await h.pool.query(
+    "SELECT max(number) AS n FROM pm_version WHERE pm_id = $1",
+    [applied.id],
+  );
+  const answer = await as("Planner", "POST", `${pmPath(applied.id)}/apply`, {
+    pm_version: latest.rows[0].n,
+    work_order_id: order,
+  });
+  assert.equal(answer.body.error, "pm_procedures_missing");
+  assert.deepEqual(await issued(order), exactly(applied.originals));
+});
+
+it("a completed order makes the next one only while every text is whole", async () => {
+  clock = day(0);
+  const pm = await ready("Completed");
+  const complete = async (order: string) => {
+    const step = async (role: Role, kind: string, from: string) => {
+      const { status, body } = await as(
+        role,
+        "POST",
+        `/api/work-orders/${order}/${kind}`,
+        { from },
+      );
+      assert.equal(status, 200, JSON.stringify(body));
+    };
+    await step("Planner", "plan", "approved");
+    await readyToSchedule(h.appPool, personOf("Planner"), order);
+    await step("Planner", "schedule", "planned");
+    await step("Technician", "start", "scheduled");
+    await step("Technician", "complete", "in_progress");
+  };
+  await sweep(7);
+  const [first] = await ordersOf(pm.id);
+  await complete(first ?? "");
+  await sweep(14);
+  const [, second] = await ordersOf(pm.id);
+  assert.ok(second);
+  assert.deepEqual(await issued(second), exactly(pm.originals));
+  // A week late, its completion would open the next order at once.
+  clock = day(21);
+  await archive(pm.originals[2]?.document ?? "");
+  await complete(second);
+  await gone(pm.id);
+  assert.equal((await ordersOf(pm.id)).length, 2);
+});
+
+it("a meter reading past the due point makes an order with every text, or none once one is lost", async () => {
+  for (const lost of [false, true]) {
+    clock = day(0);
+    const asset = await makeAsset(`Dial ${lost}`);
+    const { made: meter } = await importing((tx) =>
+      writeImportedMeter(
+        tx,
+        site,
+        {
+          kind: "meter",
+          fields: {
+            asset_id: asset,
+            name: "Run",
+            kind: "counter",
+            unit: "cycles",
+          },
+          starting_reading: 50,
+        } as never,
+        clock,
+      ),
+    );
+    assert.ok("id" in meter);
+    const pm = await imported(asset, CELLS, meter.id);
+    for (const original of pm.originals.slice(1)) await approve(original);
+    assert.equal(await switchOn(pm.id), WAITS);
+    await approve(pm.originals[0] as Original);
+    assert.equal(await switchOn(pm.id), "on");
+    assert.equal((await pmRow(pm.id)).next_due_reading, 150);
+    if (lost) await archive(pm.originals[0]?.document ?? "");
+    clock = day(1);
+    await withActor(h.appPool, h.admin, async (tx) => {
+      await tx.client.query(
+        `INSERT INTO meter_reading (id, site_id, meter_id, value, source, recorded_at)
+         VALUES ($1, $2, $3, 160, 'typed', $4)`,
+        [randomUUID(), site, meter.id, clock],
+      );
+      await settleMeterPms(tx, site, meter.id, clock);
+    });
+    const orders = await ordersOf(pm.id);
+    if (lost) {
+      assert.deepEqual(orders, []);
+      await gone(pm.id);
+    } else {
+      assert.equal(orders.length, 1);
+      assert.deepEqual(
+        await issued(orders[0] as string),
+        exactly(pm.originals),
+      );
+    }
+  }
+});
+
+it("a switch-on waits for an archive under way, then is refused by it", async () => {
+  clock = day(0);
+  const pm = await imported(await makeAsset("Raced"), { steps: "Lock out" });
+  await approve(pm.originals[0] as Original);
+  let switching: Promise<string> | undefined;
+  await withActor(h.appPool, h.admin, async (tx) => {
+    await updateRecord(tx, "document", pm.originals[0]?.document ?? "", {
+      archived_at: clock,
+    });
+    let done = false;
+    switching = switchOn(pm.id).finally(() => {
+      done = true;
+    });
+    while (!done) {
+      const waiting = await h.pool.query(
+        `SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+          AND wait_event_type = 'Lock'`,
+      );
+      if (waiting.rowCount) break;
+    }
+  });
+  assert.equal(await switching, GONE);
+});
+
+it("the database keeps a work order from being issued without the exact texts", async () => {
+  clock = day(0);
+  const pm = await ready("Direct");
+  await assert.rejects(
+    withActor(h.appPool, "system:pm", async (tx) => {
+      const { rows } = await tx.client.query(
+        "SELECT id, number FROM pm_version WHERE pm_id = $1 ORDER BY number DESC LIMIT 1",
+        [pm.id],
+      );
+      const { asset_id } = await pmRow(pm.id);
+      await createRecord(tx, "work_order", {
+        site_id: site,
+        asset_id,
+        title: "Oil drive",
+        work_type: "preventive",
+        status: "approved",
+        urgency: "normal",
+        priority: 3,
+        target_from: clock,
+        finish_by: clock,
+        pm_id: pm.id,
+        pm_cycle_index: 1,
+        pm_due_on: iso(7),
+        pm_tolerance_days: 1,
+        pm_version: rows[0].number,
+        pm_version_id: rows[0].id,
+      });
+    }),
+    /pm_procedures_unapproved/,
+  );
+});
+
+it("other PMs and other procedures are left as they were", async () => {
+  clock = day(0);
+  // An imported PM with no safety text switches on as before.
+  const plain = await imported(await makeAsset("Plain"), {});
+  assert.equal(await switchOn(plain.id), "on");
+
+  // A PM made by hand still runs with an unapproved PDF, without it.
+  const made = await as("Planner", "POST", `/api/sites/${site}/pms`, {
+    asset_id: await makeAsset("By hand"),
+    title: "Inspect seals",
+    interval_days: 7,
+    start_on: iso(0),
+    lead_days: 0,
+  });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const hand = made.body.pm.id;
+  const sheet = await pdf(hand);
+  await as("Planner", "POST", `${pmPath(hand)}/switch-off`, {
+    reason: "Line stop",
+  });
+  assert.equal(await switchOn(hand), "on");
+
+  // A PDF someone adds to an imported PM isn't one of its originals.
+  const both = await ready("Both", { steps: "Lock out" });
+  await pdf(both.id);
+  await sweep(7);
+  assert.deepEqual(
+    await issued((await ordersOf(both.id))[0] ?? ""),
+    exactly(both.originals),
+  );
+  assert.deepEqual(await issued((await ordersOf(hand))[0] ?? ""), []);
+  await approve(sheet);
+  assert.equal((await pmRow(hand)).switched_off, false);
+});
+
+it("after a restore, a reused transaction ID adds nothing to an import, for the switch-on or the undo", async () => {
+  clock = day(0);
+  const pm = await imported(await makeAsset("Restored"), { steps: "Lock out" });
+  await approve(pm.originals[0] as Original);
+  await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+  const other = await imported(await makeAsset("Later"), { steps: "Later" });
+  // The later import's rows, given the first one's transaction and batch.
+  await damage((c) =>
+    c.query(
+      `UPDATE audit_entry a SET sync_txid = b.sync_txid, source_id = b.source_id,
+         after_value = CASE WHEN a.table_name = 'document'
+           THEN a.after_value || jsonb_build_object('pm_id', b.record_id) ELSE a.after_value END
+       FROM audit_entry b
+       WHERE b.table_name = 'pm' AND b.record_id = $1 AND b.action = 'create'
+         AND a.source_id = $2 AND a.action = 'create'`,
+      [pm.id, other.batch],
+    ),
+  );
+  assert.equal(await switchOn(pm.id), "on");
+  await as("Planner", "POST", `${pmPath(pm.id)}/switch-off`, {
+    reason: "Line stop",
+  });
+  const undone = await withActor(h.appPool, h.admin, (tx) =>
+    undoPmImport(tx, site, pm.batch),
+  );
+  assert.deepEqual(undone, {
+    blocked: [{ kind: "document", id: pm.originals[0]?.document, on: pm.id }],
+  });
+});
+
+it("a deliberate switch-on after approval keeps the scheduler model's dates", async () => {
+  clock = day(0);
+  const asset = await makeAsset("Modelled");
+  const pm = await imported(asset, CELLS);
+  for (const original of pm.originals) await approve(original);
+  clock = day(30);
+  assert.equal(await switchOn(pm.id), "on");
+  const at = pmDay(iso(30));
+  const { schedule } = await pmRow(pm.id);
+  assert.deepEqual(
+    schedule,
+    stepPm(
+      startPmSchedule(schedule.plan, {
+        day: at,
+        assets: { [asset]: "in_service" },
+        reading: null,
+        switched_off_reason: "import",
+      }).state,
+      { type: "switch_on", day: at },
+    ).state,
+  );
+  assert.ok((schedule.time_due ?? 0) > at);
+});
