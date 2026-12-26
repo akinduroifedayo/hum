@@ -18,6 +18,7 @@ import { createAssetTypesService } from "../src/asset-types.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
+  callHeaders,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -62,7 +63,7 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
@@ -436,6 +437,54 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       pms.rows.map((p) => p.title),
       ["Pump inspection", "Pump yearly service"],
     );
+  });
+
+  it("lists only the fields an asset create's agent filled in", async () => {
+    const asset = randomUUID();
+    await proposed("Plant Copilot", "POST", `/api/sites/${north}/assets`, {
+      ...why,
+      id: asset,
+      name: "Labeller L-9",
+      location_id: bay,
+    });
+    const queue = await call(
+      as("Priya"),
+      "GET",
+      `/api/sites/${north}/agent-proposals`,
+    );
+    assert.deepEqual(
+      queue.body.proposals.find((p: { id: string }) => p.id === asset).fields,
+      ["name", "state", "location_id"],
+    );
+  });
+
+  it("asks for a choice only on the asset field whose value differs from the proposal", async () => {
+    const asset = await made("asset", { name: "Sealer S-1", location_id: bay });
+    const proposal = await proposed(
+      "Plant Copilot",
+      "PATCH",
+      `/api/assets/${asset}`,
+      { ...why, make: "Northfan", model: "NF-2" },
+    );
+    const edited = await call(as("Priya"), "PATCH", `/api/assets/${asset}`, {
+      make: "Northfan",
+      model: "NF-3",
+    });
+    assert.equal(edited.status, 200, JSON.stringify(edited.body));
+    const view = await viewOf("Priya", proposal);
+    assert.deepEqual(
+      view.rows.map((r) => [r.field, r.changed_since !== null]),
+      [
+        ["make", false],
+        ["model", true],
+      ],
+    );
+    const unchosen = await confirm("Priya", proposal);
+    assert.deepEqual([unchosen.status, unchosen.body.field], [400, "choices"]);
+    const chosen = await confirm("Priya", proposal, {
+      choices: { model: "proposed" },
+    });
+    assert.equal(chosen.status, 200, JSON.stringify(chosen.body));
   });
 
   it("proposes, confirms after Undo and grants an asset change, with confirmed and grant marks", async () => {

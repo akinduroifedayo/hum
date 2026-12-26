@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
+  AGENT_KEY_PREFIX,
   type AuditExport,
   type AuditPage,
   dayIn,
@@ -21,6 +22,7 @@ import {
 } from "../src/notifications.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import {
+  callHeaders,
   noonZone,
   type SyncHarness,
   services,
@@ -67,20 +69,28 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
     );
   }
 
+  /**
+   * An answer without what only a key is told (#1456): the words of an error,
+   * and the next page's cursor under its one name. A key reads the trail at a
+   * person's page size, to compare the two.
+   */
   async function read(who: Headers, path: string) {
-    const res = await call("GET", path, who);
+    const trail =
+      path.endsWith("/audit") && who.authorization?.includes(AGENT_KEY_PREFIX);
+    const res = await call("GET", trail ? `${path}?limit=50` : path, who);
     const text = await res.text();
-    return {
-      status: res.status,
-      body: (text ? JSON.parse(text) : null) as Answer,
-    };
+    const body = (text ? JSON.parse(text) : null) as Answer;
+    if (body?.error) delete body.message;
+    if (body?.next_cursor === null || body?.nextCursor !== undefined)
+      delete body.next_cursor;
+    return { status: res.status, body };
   }
 
   async function added(over: Partial<AddAgentRequest>, who = ada) {
@@ -260,6 +270,17 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
     `/api/sites/${site}/time-sheet/people?${period()}`,
   ];
 
+  /** What a person reads, with a work order's stored `approved` as the `to_plan` a key reads (#1453). */
+  const asKeyReads = <T>(path: string, seen: T): T =>
+    path.includes("/work-orders")
+      ? JSON.parse(
+          JSON.stringify(seen).replace(
+            /"((?:from_|to_)?status)":"approved"/g,
+            '"$1":"to_plan"',
+          ),
+        )
+      : seen;
+
   it("reads each site in the roles it holds there, as a person with the same roles does, and is refused where it has none", async () => {
     const { key: issued } = await added({
       name: "Two Role Bot",
@@ -278,7 +299,11 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
     for (const site of [north, south])
       for (const path of readsAt(site)) {
         const agent = await read(bot, path);
-        assert.deepEqual(agent, await read(as("Noor"), path), path);
+        assert.deepEqual(
+          agent,
+          asKeyReads(path, await read(as("Noor"), path)),
+          path,
+        );
       }
     // The roles differ by site, so the answers do: a Manager reads the time sheet, a Technician doesn't.
     const sheet = (site: string) =>
@@ -291,7 +316,11 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
     for (const path of readsAt(west)) {
       const agent = await read(bot, path);
       assert.ok([403, 404].includes(agent.status), `${path} ${agent.status}`);
-      assert.deepEqual(agent, await read(as("Noor"), path), path);
+      assert.deepEqual(
+        agent,
+        asKeyReads(path, await read(as("Noor"), path)),
+        path,
+      );
     }
   });
 
@@ -697,7 +726,11 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
       ]) {
         const agent = await read(bot, path);
         assert.equal(agent.status, 200, path);
-        assert.deepEqual(agent, await read(as("Cam"), path), path);
+        assert.deepEqual(
+          agent,
+          asKeyReads(path, await read(as("Cam"), path)),
+          path,
+        );
       }
   });
 

@@ -2104,6 +2104,7 @@ export const session = {
     "v{number} waiting for approval",
   "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
   "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
+  "session.work-order-lifecycle.workOrderStatusLabels.to_plan": "To plan",
   "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
   "session.work-order-lifecycle.workOrderStatusLabels.scheduled": "Scheduled",
   "session.work-order-lifecycle.workOrderStatusLabels.in_progress":
@@ -2663,6 +2664,16 @@ export const session = {
     "This agent is read-only, so it makes no new changes or proposals. Reads still work.",
   "session.agents.call.personAccessEnded":
     "The person this agent acts for no longer has access to Hum. This key works again if an Admin restores their access.",
+  "session.agents.revokeConfirm.title": "Revoke {name}’s key?",
+  "session.agents.revokeConfirm.body":
+    "Its next call is refused, on the API and the MCP server. You can issue a new key later.",
+  "session.agents.revokeConfirm.bodyWithWaiting": {
+    one: "Its next call is refused, on the API and the MCP server. Its 1 waiting proposal stays for a person to decide. You can issue a new key later.",
+    other:
+      "Its next call is refused, on the API and the MCP server. Its {count} waiting proposals stay for a person to decide. You can issue a new key later.",
+  },
+  "session.agents.revokeConfirm.keep": "Keep key",
+  "session.agents.revokeConfirm.revoke": "Revoke key",
   "session.agents.keyOff.title": {
     one: "Key off: {name}’s access ended {date}",
     other: "Keys off: {name}’s access ended {date}",

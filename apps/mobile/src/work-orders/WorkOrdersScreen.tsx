@@ -551,8 +551,8 @@ export type WorkOrderOpen =
       fromPm?: string;
       returnLabel?: string;
       action?: "hold" | { checklistStep: string };
-      /** From the Agent proposals list: scrolled to the proposal blocks (#572). */
-      toProposals?: true;
+      /** From the Agent proposals list: scrolled to the tapped proposal (#572). */
+      proposalId?: string;
       /** From a kit or shortage on Home: scrolled to the Pick list once it loads. */
       toPickList?: true;
     }
@@ -778,7 +778,7 @@ export function WorkOrderScreens({
       initialStep={
         typeof open.action === "object" ? open.action.checklistStep : null
       }
-      toProposals={open.toProposals === true}
+      proposalId={open.proposalId}
       toPickList={open.toPickList === true}
       onOpen={onOpen}
       onClose={onClose}
@@ -848,7 +848,7 @@ function WorkOrderPage({
   renderPurchase,
   openHold,
   initialStep,
-  toProposals,
+  proposalId,
   toPickList,
   onOpen,
   onClose,
@@ -869,7 +869,7 @@ function WorkOrderPage({
     | undefined;
   openHold: boolean;
   initialStep: string | null;
-  toProposals: boolean;
+  proposalId?: string;
   toPickList: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
@@ -1786,6 +1786,7 @@ function WorkOrderPage({
       ) : null}
     </>
   );
+  const revealedProposal = useRef<string | null>(null);
   const proposals = (
     <>
       {data.proposals ? (
@@ -1800,10 +1801,13 @@ function WorkOrderPage({
             subTypes: data.subTypes,
             today: siteToday(new Date(), data.timeZone),
           }}
-          reveal={toProposals}
-          onReveal={(y) =>
-            scroll.current?.scrollTo({ y, animated: !reduceMotion })
+          revealProposalId={
+            revealedProposal.current === proposalId ? undefined : proposalId
           }
+          onReveal={(y) => {
+            revealedProposal.current = proposalId ?? null;
+            scroll.current?.scrollTo({ y, animated: !reduceMotion });
+          }}
           onOpenWorkOrder={(id) => onOpen({ kind: "page", id })}
         />
       ) : null}
@@ -2533,6 +2537,11 @@ function WorkOrderPage({
                   { paddingBottom: clearance ?? spacing["3xl"] },
                 ]}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode={
+                  ios && agentProposals.views.length > 0 && !showingActivity
+                    ? "interactive"
+                    : undefined
+                }
                 automaticallyAdjustKeyboardInsets={ios}
                 scrollEventThrottle={64}
                 // What a person is reading stays put when a part above it changes.

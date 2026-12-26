@@ -2365,9 +2365,9 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
           "pm_asset_retired",
         );
     }
-    const left = await h.pool.query("SELECT schedule FROM pm WHERE id = $1", [
-      imported.id,
-    ]);
-    assert.equal(left.rows[0].schedule, null);
+    await api("Admin", "POST", `/api/assets/${pump.id}/restore`, {
+      reason: "Keep for spares",
+    });
+    for (const id of ids) assert.equal((await read(id)).pm.state, "ended");
   });
 });

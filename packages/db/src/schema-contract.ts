@@ -17,10 +17,13 @@ export const EXEMPT_TABLES: ReadonlyArray<string> = [
  * The notifications class (#413, Notifications rule 11): outside the audit
  * trail and the keep-forever rule. No record stamps, no audit triggers, and
  * rows are deleted after their keep time (`hum_prune_notifications()`, 0058).
- * Push devices and wakes (#414, 0060) and mail delivery and queue (0066) join it.
+ * Push devices and wakes (#414, 0060), mail delivery and queue (0066) and the
+ * event list's other readers and their progress (#1454, 0160) join it.
  */
 export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
   "hum_event",
+  "hum_event_read",
+  "hum_event_reader",
   "mail_delivery",
   "mail_queue",
   "notification",
@@ -30,11 +33,17 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
 ];
 
 /**
- * Bookkeeping a background job keeps for itself: not a record, not audited
- * and never synced. Rows are overwritten in place.
- * `pm_interval_look` (#526) remembers the last PM cycle Hum looked at.
+ * Bookkeeping Hum keeps for itself: not a record, not audited and never
+ * synced. `pm_interval_look` (#526) remembers the last PM cycle Hum looked at,
+ * and its rows are overwritten in place. `api_request` and `api_page` (#1456)
+ * hold a key's request IDs with their answers, and the order of a list it is
+ * paging; `hum_prune_api_calls()` (0161) deletes both after their keep time.
  */
-export const BOOKKEEPING_TABLES: ReadonlyArray<string> = ["pm_interval_look"];
+export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
+  "api_page",
+  "api_request",
+  "pm_interval_look",
+];
 
 type Column = { type: string; nullable: boolean };
 

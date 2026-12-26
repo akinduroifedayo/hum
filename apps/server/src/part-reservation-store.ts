@@ -17,7 +17,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo, mayEditSite, rolesAt, siteVisibleTo } from "./access.ts";
-import { emitEvent } from "./events.ts";
+import { type ChangedRecord, emitEvent } from "./events.ts";
 import {
   type AllocatedPartReservation,
   allocatePartReservations,
@@ -348,7 +348,7 @@ async function saveAllocation(
   notifyShortage = true,
 ) {
   const prior = new Map(before.map((row) => [row.id, row]));
-  const short = new Set<string>();
+  const short = new Map<string, string[]>();
   for (const next of allocation.reservations) {
     const row = prior.get(next.id);
     // The command inserts the new line at its final reservation before saving
@@ -367,7 +367,10 @@ async function saveAllocation(
         ...(row.reserved !== next.reserved ? { reserved: next.reserved } : {}),
       });
     if (notifyShortage && next.shortage > (row?.shortage ?? 0))
-      short.add(next.work_order_id);
+      short.set(next.work_order_id, [
+        ...(short.get(next.work_order_id) ?? []),
+        next.id,
+      ]);
   }
   if (
     bin.on_hand !== allocation.on_hand ||
@@ -385,11 +388,12 @@ async function saveAllocation(
     ...new Set(allocation.reservations.map((line) => line.work_order_id)),
   ];
   if (orders.length) await refreshPartReadiness(tx, bin.site_id, orders);
-  for (const id of short)
+  for (const [id, lines] of short)
     await emitEvent(tx, {
       kind: "work_parts_short",
       siteId: bin.site_id,
       recordId: id,
+      changed: lines.map((line) => ({ table: TABLE, id: line })),
     });
 }
 
@@ -409,6 +413,7 @@ export async function reserveNewPmParts(
     );
   }
   let short = false;
+  const reserved: ChangedRecord[] = [];
   const unplaced = new Set<string>();
   for (const [partId, quantity] of requested) {
     const { rows } = await tx.client.query<Bin>(
@@ -459,7 +464,12 @@ export async function reserveNewPmParts(
         siteId,
         recordId: orderId,
         payload: { reservation_id: reservation.id },
+        changed: [
+          { table: TABLE, id: reservation.id },
+          { table: "part_bin", id: bin.id },
+        ],
       });
+      reserved.push({ table: TABLE, id: reservation.id });
     }
     if (primary && remaining > 0) short = true;
   }
@@ -478,6 +488,7 @@ export async function reserveNewPmParts(
       kind: "work_parts_short",
       siteId,
       recordId: orderId,
+      changed: reserved,
     });
 }
 
@@ -849,6 +860,11 @@ export async function applyPartReservationCommand(
       siteId,
       recordId: id,
       payload: { reservation_id: added.id },
+      changed: [
+        { table: TABLE, id: added.id },
+        ...(source ? [{ table: TABLE, id: source.id }] : []),
+        { table: "part_bin", id: bin.id },
+      ],
     });
   return reservationResult(tx.client, bin, orderId, destination);
 }
@@ -1143,6 +1159,11 @@ export async function applyPartKitCommand(
         pick_id: command.pick_id,
         reservation_id: command.reservation_id,
       },
+      changed: [
+        { table: PICK_TABLE, id: command.pick_id },
+        { table: TABLE, id: command.reservation_id },
+        { table: "part_bin", id: bin.id },
+      ],
     });
     return kitResult(tx.client, orderId, bin.id);
   }

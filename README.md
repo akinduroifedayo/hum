@@ -420,9 +420,22 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Reads: `list_sites`, `list_work_orders` (with each site's shifts, crews, people and sub-types), `get_work_order`, `get_work_order_labour`, `list_assets`, `get_asset`, `list_locations`, `list_requests`, `list_comments` and `list_my_proposals` (the agent's own proposals).
 - Writes: `propose_work_order`, `propose_work_order_changes`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes` and `propose_triage` (approve, merge or reject a Sent request).
 
+A key reads a work order that waits for a planner as status `to_plan`, and asks for them with `GET /api/sites/:siteId/work-orders?status=to_plan` or `list_work_orders` with `status`. Any status works there, and an unknown one is refused. `approved` stays the word for a request, a purchase and other approvals.
+
 A proposal changes nothing until a person confirms it in the Agent proposals tab, and every write needs a reason. A triage reject also carries the requester's reason, which is what the requester reads; nothing a requester reads names the agent. On the agent's page on the web, an Admin can grant it direct writes for one kind of change at one site: such a change is then saved at once and the answer is `written` instead of `proposal`. New work orders, titles and descriptions, and a request approved as a work order, always wait for a person, who picks the urgency. An asset's main photo is a person's to set. An Admin can also make the agent read-only: it keeps reading, and every write answers `agent_read_only`. Other writes answer `not_yet_for_agents`. When an Admin ends the access of the person an agent acts for, every call with its keys gets 401 `person_access_ended`; restoring the person turns the same keys back on. The full API and webhooks come in build step 7.
 
 Each key may make 120 calls a minute, shared between the API and the MCP server: one MCP request is one call, a tool call included. Set `HUM_AGENT_CALLS_PER_MINUTE` to a whole number to change that; Hum won't start with anything else in it. A call over the limit gets 429 with `Retry-After`, the seconds until the key's minute is up.
+
+Every write also needs the caller's own request ID, as the `X-Hum-Request-Id` header or a tool's `call_id`. Sending the same request again with the same ID within 24 hours gets the first answer and makes no second change:
+
+```sh
+curl -X POST -H "Authorization: Bearer $HUM_AGENT_KEY" -H "Content-Type: application/json" \
+  -H "X-Hum-Request-Id: 6f1c2f0e-6a53-4f7e-9d0a-3f2f1f0b7c11" \
+  -d '{"name":"Bay 4","parent_id":null,"reason":"New bay marked out"}' \
+  https://<your hum>/api/sites/<site id>/locations
+```
+
+Lists come 100 items at a time, or up to 500 with `limit`; send an answer's `next_cursor` back as `cursor` for the next page. Set `HUM_API_PAGE_SIZE` and `HUM_API_PAGE_MAX` to change the two numbers. Every error has an `error` code and a `message`. [API version 1](docs/api-version-1.md) has the details, every error code and the measured limits.
 
 ## Run the phone app
 

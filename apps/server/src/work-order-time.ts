@@ -8,6 +8,7 @@ import {
 import { currentLocale } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
 import {
+  checkWorkOrderStart,
   defaultHoldReasons,
   type HoldCommand,
   type HoldReason,
@@ -344,6 +345,7 @@ export async function applyHoldCommand(
       siteId: order.site_id,
       recordId: id,
       payload: { hold_id: command.hold_id },
+      changed: [{ table: "work_order_hold", id: command.hold_id }],
     });
     return { done: true };
   }
@@ -371,6 +373,13 @@ export async function applyHoldCommand(
     );
     if ((changed.rowCount ?? 0) > 0)
       return { error: "work_order_changed_since_hold" };
+    const start = checkWorkOrderStart({
+      from: order.status,
+      to: open.from_status,
+      hasStarted: open.from_status === "in_progress",
+      readiness: [],
+    });
+    if ("error" in start) return { error: start.error };
     const rule = holdRule(open.from_status);
     await actAs(tx, held, rule?.action ?? "startAndCompleteWork", {
       siteId: order.site_id,
@@ -385,6 +394,13 @@ export async function applyHoldCommand(
   if (!rule || !mayDo(held, rule.action)) return { error: "role_refused" };
   if (rule.assigned && !(await logsTime(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
+  const start = checkWorkOrderStart({
+    from: order.status,
+    to: open.from_status,
+    hasStarted: open.from_status === "in_progress",
+    readiness: [],
+  });
+  if ("error" in start) return { error: start.error };
   await actAs(tx, held, rule.action, { siteId: order.site_id, madeAt });
   const endedAt = notAfterNow(madeAt, now()).toISOString();
   await updateRecord(tx, "work_order_hold", open.id, {

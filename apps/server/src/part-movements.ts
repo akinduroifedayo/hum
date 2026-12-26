@@ -466,12 +466,17 @@ async function postPartMovement(
         { id: row.id, quantity: row.quantity, madeAt: row.made_at },
       );
   }
+  const changed = [
+    { table: "part_movement", id: row.id },
+    { table: "part_bin", id: bin.id },
+  ];
   if (row.work_order_id)
     await emitEvent(tx, {
       kind: issue ? "work_parts_returned" : "work_parts_issued",
       siteId: site,
       recordId: row.work_order_id,
       payload: { movement_id: row.id },
+      changed,
     });
   else
     await emitEvent(tx, {
@@ -479,6 +484,7 @@ async function postPartMovement(
       siteId: site,
       recordId: row.part_id,
       payload: { movement_id: row.id },
+      changed,
     });
   return {
     ...(await movementResult(tx.client, row)),

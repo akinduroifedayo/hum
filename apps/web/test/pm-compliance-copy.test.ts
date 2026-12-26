@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { PmComplianceCycle, PmComplianceSwitchedOff } from "@hum/session";
-import { pmComplianceCycleLine } from "@hum/session";
+import { parsePmComplianceCycle, pmComplianceCycleLine } from "@hum/session";
 import {
   pmComplianceBreakdownText,
   pmComplianceCycleMeta,
@@ -250,6 +250,36 @@ it("names who skipped a cycle and when, and leaves out who is unknown", () => {
     status(cycle({ outcome: "paused", at: "2026-11-30T14:10:00Z" })),
     "Paused · 30 Nov 2026, 14:10",
   );
+});
+
+it("shows import attribution only with a known import source", () => {
+  const off = cycle({
+    outcome: "switched_off",
+    at: "2026-11-30T14:10:00Z",
+    by: { name: "Sample Planner", role: "Planner" },
+    reason: "import",
+  });
+  const imported = pmComplianceCycleLine(
+    parsePmComplianceCycle({ ...off, imported: true }),
+  ).status;
+  assert.equal(
+    pmComplianceStatusText(imported, tz),
+    "Switched off by an import · 30 Nov 2026, 14:10",
+  );
+  assert.ok(imported.kind === "act");
+  assert.equal(imported.by, null);
+  assert.equal(imported.reason, null);
+  for (const source of [false, null, undefined]) {
+    const human = pmComplianceCycleLine(
+      parsePmComplianceCycle({ ...off, imported: source }),
+    ).status;
+    assert.equal(
+      pmComplianceStatusText(human, tz),
+      "Switched off · Sample Planner, Planner · 30 Nov 2026, 14:10",
+    );
+    assert.ok(human.kind === "act");
+    assert.equal(human.reason, "import");
+  }
 });
 
 const off = (

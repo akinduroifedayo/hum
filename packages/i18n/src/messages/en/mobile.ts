@@ -5148,11 +5148,6 @@ export const mobile = {
   "mobile.agents.copy.onlyAdmin.yours": "You’re Admin at {sites}.",
   "mobile.agents.copy.onlyAdmin.listTwo": "{first} and {last}",
   "mobile.agents.copy.onlyAdmin.listMany": "{rest} and {last}",
-  "mobile.agents.copy.revokeKey.title": "Revoke {name}’s key?",
-  "mobile.agents.copy.revokeKey.bodyV2":
-    "Its next call is refused, on the API and the MCP server.",
-  "mobile.agents.copy.revokeKey.keep": "Keep key",
-  "mobile.agents.copy.revokeKey.revoke": "Revoke key",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
   "mobile.agents.copy.readOnly.refused": "change this agent’s read-only",
   "mobile.agents.copy.readOnly.failed": "Hum couldn’t save that. Try again.",
@@ -5174,6 +5169,8 @@ export const mobile = {
   "mobile.agent-proposals.copy.block.changed": "Changed",
   "mobile.agent-proposals.copy.block.notChanged":
     "Not changed since the proposal",
+  "mobile.agent-proposals.copy.block.alreadyMatches":
+    "Already matches the proposal",
   "mobile.agent-proposals.copy.block.keepFor": "For {field} keep:",
   "mobile.agent-proposals.copy.block.keepNow": "{value} (now)",
   "mobile.agent-proposals.copy.block.keepProposed": "{value} (proposed)",
@@ -5202,6 +5199,8 @@ export const mobile = {
   "mobile.agent-proposals.copy.block.priority": "Priority {p}",
   "mobile.agent-proposals.copy.block.spokenRow":
     "{field}, now {now}, proposed {proposed}",
+  "mobile.agent-proposals.copy.block.spokenStale":
+    "{field}, now {now}, proposed {proposed}, {status}",
   "mobile.agent-proposals.copy.block.failedTitle":
     "Couldn’t load this proposal",
   "mobile.agent-proposals.copy.block.failedChange":

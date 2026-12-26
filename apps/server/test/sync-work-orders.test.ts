@@ -5,6 +5,7 @@ import { LATE_ENTRY_REOPEN_REASON, moveFrom, timeSheet } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { timeOf } from "../src/work-order-time.ts";
+import { hasWorkOrderStarted } from "../src/work-orders.ts";
 import {
   count,
   noCloseOutRequired,
@@ -449,6 +450,7 @@ test("on-the-spot Breakdown and Safety create and start once; the planner sees t
     ),
     1,
   );
+  assert.equal(await hasWorkOrderStarted(s.h.pool, first), true);
   const other = await s.h.device(s.tech, "offline-spare");
   const earlier = {
     ...sent,

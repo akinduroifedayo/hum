@@ -39,6 +39,7 @@ import {
 import {
   AccessibilityInfo,
   Animated,
+  AppState,
   Easing,
   RefreshControl,
   type ScrollViewInstance,
@@ -1359,7 +1360,7 @@ function Frame({
     siteId: string;
     detailId?: string | null;
     list?: InboxList | null;
-    fetching?: RecordRef | null;
+    fetching?: (RecordRef & { proposalId?: string }) | null;
   } | null>(null);
   const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
   // The request a Today row opened My requests on (#861); each opening sets it.
@@ -1492,7 +1493,7 @@ function Frame({
       ...(was?.siteId === site.id ? was : { siteId: site.id }),
       list,
     }));
-  const setFetching = (record: RecordRef | null) =>
+  const setFetching = (record: NonNullable<typeof fetching> | null) =>
     setInboxNav((was) => ({
       ...(was?.siteId === site.id ? was : { siteId: site.id }),
       fetching: record,
@@ -2003,19 +2004,19 @@ function Frame({
   const feed = inbox.feed;
   const proposals = inbox.proposals;
   // A work order not yet on this phone waits for it, as a feed row's does (#409 rule 9).
-  const openProposalOrder = (id: string, code: string, toProposals?: true) => {
+  const openProposalOrder = (id: string, code: string, proposalId?: string) => {
     if (feed && !feed.recordOnPhone("work_order", id)) {
-      setFetching({ table: "work_order", id, code, name: code });
+      setFetching({ table: "work_order", id, code, name: code, proposalId });
       feed.fetchRecord();
       return;
     }
-    setWorkOrderOpen({ kind: "page", id, fromInbox: true, toProposals });
+    setWorkOrderOpen({ kind: "page", id, fromInbox: true, proposalId });
   };
   const openProposal = (target: QueueTarget) => {
     if (target.kind === "create")
       setInboxDetail(proposalItemId(target.proposalId));
     else if (target.kind === "work_order")
-      openProposalOrder(target.workOrderId, target.code, true);
+      openProposalOrder(target.workOrderId, target.code, target.proposalId);
     else if (target.target !== "request")
       openInboxRecord({
         table: target.target,
@@ -2147,7 +2148,14 @@ function Frame({
   useEffect(() => {
     if (!arrived || !fetching) return;
     setFetching(null);
-    openInboxRecord(fetching);
+    if (fetching.table === "work_order" && fetching.proposalId)
+      setWorkOrderOpen({
+        kind: "page",
+        id: fetching.id,
+        fromInbox: true,
+        proposalId: fetching.proposalId,
+      });
+    else openInboxRecord(fetching);
   }, [arrived, fetching]);
   const fetchingPill: SyncPill | undefined =
     inboxFetching && fetching && feed?.online
@@ -2977,6 +2985,26 @@ function Frame({
     (!!flags && flagsOpen !== null) ||
     showingPurchase ||
     showingTransfer;
+  const inProposalList =
+    tab === "inbox" &&
+    inboxList === "agent_proposals" &&
+    !inboxDetail &&
+    !inboxFetching;
+  const proposalPreview = inboxDetail && proposalOfItem(inboxId) !== null;
+  const refreshProposals = proposals?.queue.refresh;
+  const proposalListVisible =
+    inProposalList && !rootCovered && !screen && !accessibilityHidden;
+  const proposalQueueOnline = proposals?.queue.online;
+  useEffect(() => {
+    if (!proposalListVisible || !proposalQueueOnline || !refreshProposals)
+      return;
+    if (AppState.currentState == null || AppState.currentState === "active")
+      refreshProposals();
+    const foreground = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshProposals();
+    });
+    return () => foreground.remove();
+  }, [proposalListVisible, proposalQueueOnline, refreshProposals]);
   const gettingJob = t("mobile.ask.gettingJob");
   const clearGettingJob = () =>
     setLater((was) => (was?.text === gettingJob ? null : was));
@@ -3418,6 +3446,9 @@ function Frame({
               // view for React Native's responder, so with "never" the first
               // tap on the sheet only put the keyboard away (#930).
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={
+                ios && proposalPreview ? "interactive" : undefined
+              }
               automaticallyAdjustKeyboardInsets={
                 tab === "reports" || inboxDetail
               }

@@ -183,6 +183,7 @@ export interface PmComplianceEnded extends PmComplianceAct {
   stops: readonly PmComplianceStop[];
   /** Switched-off cycles: when the switch-off they were recorded under was made. */
   switched_off_at: string | null;
+  imported?: boolean | null;
 }
 
 export interface PmComplianceOpen {
@@ -263,6 +264,8 @@ export interface PmComplianceFacts {
 }
 
 export interface PmComplianceCycle extends PmComplianceAct {
+  /** Historical source of a switched-off cycle, when known. */
+  imported?: boolean | null;
   pm: {
     id: string;
     number: string;
@@ -484,7 +487,7 @@ interface Part {
   asset_id: string;
   outcome: PmCycleOutcome;
   done_day: number | null;
-  act: PmComplianceAct;
+  act: PmComplianceAct & Pick<PmComplianceCycle, "imported">;
 }
 
 interface Names {
@@ -551,11 +554,15 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
     scored(o) && stop?.status === "done" ? (stop.day ?? null) : null;
 
   for (const e of pm.ended) {
-    const act: PmComplianceAct =
+    const act: Part["act"] =
       e.outcome === "switched_off"
         ? {
-            reason: e.reason,
-            by: periods.find((p) => p.at === e.switched_off_at)?.by ?? e.by,
+            imported: e.imported,
+            reason: e.imported === true ? null : e.reason,
+            by:
+              e.imported === true
+                ? null
+                : (periods.find((p) => p.at === e.switched_off_at)?.by ?? e.by),
             at: e.switched_off_at ?? e.at,
           }
         : e.outcome === "skipped" || e.outcome === "paused"

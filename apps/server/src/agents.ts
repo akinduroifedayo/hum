@@ -52,7 +52,8 @@ import {
 } from "./access.ts";
 import { agentActivity, waitingAgentProposals } from "./agent-activity.ts";
 import { hashToken } from "./auth.ts";
-import { emitEvent } from "./events.ts";
+import { type ChangedRecord, emitEvent } from "./events.ts";
+import type { KeyRequest } from "./key-requests.ts";
 import {
   actOnPeople,
   addableSites,
@@ -84,6 +85,8 @@ export interface AgentCaller {
    * write outside the first set. A first-set write reads it again under lock.
    */
   readOnly?: boolean;
+  /** The write being made, so its answer is saved with it (#1456). */
+  request?: KeyRequest;
 }
 
 /**
@@ -423,6 +426,7 @@ async function createKey(
     organisationId,
     recordId: agentId,
     payload: { key_id: row.id },
+    changed: [{ table: "agent_key", id: row.id }],
   });
   return {
     id: row.id,
@@ -662,17 +666,21 @@ export function createAgentsService({
             organisation_id: organisationId,
             acts_for_id: request.acts_for_id,
           });
-          for (const site of request.sites)
-            await createRecord(tx, "site_member", {
+          const changed: ChangedRecord[] = [{ table: "person", id: agentId }];
+          for (const site of request.sites) {
+            const member = await createRecord(tx, "site_member", {
               site_id: site.site_id,
               person_id: agentId,
               roles: site.roles,
             });
+            changed.push({ table: "site_member", id: member.id });
+          }
           await emitEvent(tx, {
             kind: "agent_added",
             siteId: null,
             organisationId,
             recordId: agentId,
+            changed,
           });
           return createKey(tx, organisationId, agentId);
         },
@@ -774,6 +782,7 @@ export function createAgentsService({
             organisationId: record.organisation_id,
             recordId: agentId,
             payload: { key_id: keyId },
+            changed: [{ table: "agent_key", id: keyId }],
           });
           return null;
         },

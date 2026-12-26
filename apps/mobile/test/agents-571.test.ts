@@ -359,7 +359,7 @@ describe("an agent whose person's access ended (#1008)", () => {
   });
 });
 
-describe("revoke confirm (#571)", () => {
+describe("revoke confirm (#571, #1046)", () => {
   beforeEach(() => {
     alerts.length = 0;
     sheets.length = 0;
@@ -367,14 +367,14 @@ describe("revoke confirm (#571)", () => {
 
   it("asks on Android with Keep key and a destructive Revoke key", () => {
     let revoked = 0;
-    android.askRevoke("Plant Copilot", () => {
+    android.askRevoke("Plant Copilot", 8, () => {
       revoked += 1;
     });
     const [title, body, buttons, options] = alerts[0] as AlertCall;
     assert.equal(title, "Revoke Plant Copilot’s key?");
     assert.equal(
       body,
-      "Its next call is refused, on the API and the MCP server.",
+      "Its next call is refused, on the API and the MCP server. Its 8 waiting proposals stay for a person to decide. You can issue a new key later.",
     );
     assert.deepEqual(
       buttons.map((b) => [b.text, b.style]),
@@ -394,7 +394,7 @@ describe("revoke confirm (#571)", () => {
   it("asks on iOS with an action sheet, Revoke key destructive", async () => {
     let revoked = 0;
     const ask = () => {
-      ios.askRevoke("Plant Copilot", () => {
+      ios.askRevoke("Plant Copilot", 1, () => {
         revoked += 1;
       });
       return sheets.at(-1) as SheetCall;
@@ -403,7 +403,7 @@ describe("revoke confirm (#571)", () => {
     assert.equal(options.title, "Revoke Plant Copilot’s key?");
     assert.equal(
       options.message,
-      "Its next call is refused, on the API and the MCP server.",
+      "Its next call is refused, on the API and the MCP server. Its 1 waiting proposal stays for a person to decide. You can issue a new key later.",
     );
     assert.equal(options.options[options.destructiveButtonIndex], "Revoke key");
     assert.equal(options.options[options.cancelButtonIndex], "Keep key");

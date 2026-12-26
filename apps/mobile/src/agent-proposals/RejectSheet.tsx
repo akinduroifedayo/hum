@@ -40,6 +40,7 @@ export function RejectSheet({
   return (
     <FormSheet
       title={rejectCopy.title(agent)}
+      titleInBody
       bottom={motion}
       onClose={close}
       confirm={
@@ -77,15 +78,13 @@ export function RejectSheet({
         )
       }
     >
-      {ios ? null : (
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {rejectCopy.title(agent)}
-        </HumText>
-      )}
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
+        {rejectCopy.title(agent)}
+      </HumText>
       <Field
         label={rejectCopy.reason(agent)}
         value={reason}

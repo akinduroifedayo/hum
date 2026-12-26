@@ -399,6 +399,23 @@ describe("rejecting", () => {
     }
   });
 
+  it("shows the full reject question in the iOS sheet body", () => {
+    const agent = "North Room Maintenance Planning Assistant";
+    const view = change();
+    const show = proposal(
+      { ...view, agent: { ...view.agent, name: agent } },
+      {},
+      { platform: "ios" },
+    );
+    tap(button(show(), "Reject"));
+    const question = texts(show()).find(
+      (text) => said(text) === `Reject ${agent}’s proposal?`,
+    );
+    assert.ok(question);
+    assert.equal(question.props.accessibilityRole, "header");
+    assert.equal(question.props.lines, undefined);
+  });
+
   it("counts only near the end, and stops at it", () => {
     for (const platform of platforms) {
       const show = open({ platform });
@@ -658,6 +675,44 @@ describe("a choice that comes back late", () => {
     );
     return { state, page };
   };
+
+  it("reveals the tapped proposal at its offset inside the stack", () => {
+    const offsets: number[] = [];
+    const { state, page } = record(
+      {},
+      {
+        revealProposalId: "p-2",
+        onReveal: (y: number) => offsets.push(y),
+      },
+    );
+    const first = change();
+    state.views = [first, { ...first, id: "p-2" }];
+    const layouts = all(page.show(), "View").filter(
+      (view) => typeof view.props.onLayout === "function",
+    );
+    const stack = layouts.find((outer) =>
+      layouts.some((inner) => has(outer, inner)),
+    );
+    const target = layouts.find((view) => view !== stack);
+    assert.ok(stack && target);
+    assert.ok(frame(target.node).y > frame(stack.node).y);
+    assert.deepEqual(offsets, [frame(target.node).y]);
+    page.show();
+    assert.deepEqual(offsets, [frame(target.node).y]);
+  });
+
+  it("shows Undo beside the proposal it takes back", async () => {
+    const { state, page } = record({ confirm: async () => decided });
+    state.views = [{ ...change(), id: "p-0" }, change()];
+    const second = pressable(page.show())
+      .filter((p) => p.props.label === "Confirm")
+      .at(-1);
+    assert.ok(second);
+    tap(second);
+    await page.settle();
+    const lines = screen(page.show());
+    assert.ok(lines.indexOf("[Undo]") > lines.indexOf("[Confirm]"));
+  });
 
   it("is said on a work order whose proposal has gone, in the page", async () => {
     const { waits, answer } = later();

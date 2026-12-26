@@ -94,7 +94,9 @@ button.blg-row {
   background: none;
   color: var(--tab-current-fg);
   font: inherit;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {
