@@ -61,10 +61,6 @@ describe("what the first week list says (#1517)", () => {
       ],
     );
     assert.equal(
-      factOf(week({ people: { counts: { others: 38 } } }), "people"),
-      "38 came in with the import, none invited yet",
-    );
-    assert.equal(
       factOf(week({ pms: { counts: { pms: 0, imported_off: 0 } } }), "pms"),
       "No PMs yet",
     );
@@ -97,6 +93,54 @@ describe("what the first week list says (#1517)", () => {
       "WO-1041, by Sam Kim today",
       "Work closed by week, today",
     ]);
+  });
+
+  it("says an import finished, and never that the first asset was added", () => {
+    const at = "2026-12-21T15:00:00.000Z";
+    const fact = (
+      done: string | null,
+      counts: { assets: number; parts: number },
+    ) =>
+      factOf(
+        week({
+          data: {
+            done: { at: done, by_name: null, record: null },
+            counts: { ...counts, imports: 2 },
+          },
+        }),
+        "data",
+      );
+    const some = { assets: 412, parts: 1304 };
+    assert.equal(
+      fact(at, some),
+      "412 assets and 1,304 parts are in Hum. The first came in on Mon 21 Dec.",
+    );
+    assert.equal(fact(null, some), "412 assets and 1,304 parts are in Hum");
+    assert.equal(
+      fact(at, { assets: 0, parts: 1 }),
+      "0 assets and 1 part are in Hum. The first came in on Mon 21 Dec.",
+    );
+    const onlyLocations = { assets: 0, parts: 0 };
+    assert.equal(fact(at, onlyLocations), "An import finished on Mon 21 Dec");
+    assert.equal(fact(null, onlyLocations), "An import finished");
+  });
+
+  it("says who else has access before anyone is invited", () => {
+    const fact = (others: number) =>
+      factOf(week({ people: { counts: { others } } }), "people");
+    assert.equal(fact(1), "1 other person has access, not invited yet");
+    assert.equal(fact(38), "38 other people have access, none invited yet");
+  });
+
+  it("says how many PMs are on as soon as one is, done or not", () => {
+    const fact = (on: number, imported_off: number) =>
+      factOf(week({ pms: { counts: { on, imported_off } } }), "pms");
+    assert.equal(fact(3, 9), "3 of 12 are on");
+    assert.equal(fact(12, 0), "12 of 12 are on");
+    assert.equal(
+      fact(0, 0),
+      "12 are switched off, so none has raised work yet",
+    );
   });
 
   it("shows a tick with words that need no date, name or record", () => {

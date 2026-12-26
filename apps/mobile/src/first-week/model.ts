@@ -90,17 +90,24 @@ type Known<S extends FirstWeekStep> = Extract<
 /** The day a step was done, as `today` or `on Mon 21 Dec`. */
 type DayOf = (at: string) => string;
 
-/** #1471 will tell an import apart from assets added by hand; then only this changes. */
 function dataFact({ counts, done }: Known<"data">, day: DayOf): string {
-  if (!done && counts.assets === 0 && counts.parts === 0)
-    return t("mobile.firstWeek.data.none");
+  const empty = counts.assets === 0 && counts.parts === 0;
+  if (!done && empty) return t("mobile.firstWeek.data.none");
+  const imported = done !== null && counts.imports > 0;
+  // An import can bring in locations alone.
+  if (imported && empty)
+    return done.at
+      ? t("mobile.firstWeek.data.importedOn", { day: day(done.at) })
+      : t("mobile.firstWeek.data.imported");
   const here = {
     assets: t("mobile.firstWeek.assets", amount(counts.assets)),
     parts: t("mobile.firstWeek.parts", amount(counts.parts)),
   };
-  return done?.at
-    ? t("mobile.firstWeek.data.since", { ...here, day: day(done.at) })
-    : t("mobile.firstWeek.data.here", here);
+  if (!done?.at) return t("mobile.firstWeek.data.here", here);
+  const since = { ...here, day: day(done.at) };
+  return imported
+    ? t("mobile.firstWeek.data.cameIn", since)
+    : t("mobile.firstWeek.data.since", since);
 }
 
 function peopleFact({ counts, done }: Known<"people">): string {
@@ -110,20 +117,20 @@ function peopleFact({ counts, done }: Known<"people">): string {
       joined: t("mobile.firstWeek.people.joined", amount(counts.joined)),
     });
   return counts.others > 0
-    ? t("mobile.firstWeek.people.others", amount(counts.others))
+    ? t("mobile.firstWeek.people.haveAccess", amount(counts.others))
     : t("mobile.firstWeek.people.none");
 }
 
 function pmsFact({ counts, done }: Known<"pms">): string {
   if (counts.pms === 0) return t("mobile.firstWeek.pms.none");
-  if (done)
+  if (done || counts.on > 0)
     return t("mobile.firstWeek.pms.on", {
       ...amount(counts.pms),
       on: number(counts.on),
     });
   return counts.imported_off > 0
     ? t("mobile.firstWeek.pms.imported", { off: number(counts.imported_off) })
-    : t("mobile.firstWeek.pms.off", amount(counts.pms - counts.on));
+    : t("mobile.firstWeek.pms.off", amount(counts.pms));
 }
 
 function closeFact({ counts, done }: Known<"close">, day: DayOf): string {

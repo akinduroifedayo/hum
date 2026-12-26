@@ -22,10 +22,7 @@ export interface FirstWeekActions {
 }
 
 /** It says where a step stands and can't be pressed; the row says it aloud. */
-function StepMark({
-  state,
-  next,
-}: Pick<FirstWeekRow, "state" | "next">) {
+function StepMark({ state, next }: Pick<FirstWeekRow, "state" | "next">) {
   const { colors, type, fontScale } = useShell();
   return (
     <View

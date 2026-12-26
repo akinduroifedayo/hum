@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type FirstWeek, firstWeekProgress } from "@hum/session";
+import { installOf } from "../src/first-week/store.ts";
 import {
   allDone,
   by,
@@ -159,6 +160,24 @@ describe("the first week on a phone (#1517)", () => {
     app.install = "install-1";
     await app.sync();
     assert.deepEqual(server.writes(), []);
+  });
+
+  // Today's limit, not a wish: the phone has no install id, and the hash it
+  // uses instead changes with what the person may read.
+  it("drops an offline choice when the same Hum's cursor hash changes", async () => {
+    const server = hum();
+    const app = open(server);
+    const cursor = (hash: string) =>
+      installOf({ [SITE]: `${hash}:4.1.` }, SITE);
+    app.install = cursor("hash-1");
+    await app.sync();
+    app.store.setOnline(false);
+    app.store.skip("labels", true);
+    app.install = cursor("hash-2");
+    await app.sync();
+    assert.deepEqual(server.writes(), []);
+    const labels = app.store.state().list?.steps[1];
+    assert.ok(labels?.known && !labels.skipped);
   });
 
   it("drops a choice made about another site's list", async () => {

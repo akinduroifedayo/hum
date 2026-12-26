@@ -53,9 +53,10 @@ type SessionLoss = "signed_out" | "session_ended";
 /**
  * Which Hum a site's records last came from, as far as a phone can tell. Hum
  * doesn't send its install's id, but starts every pull cursor with a hash of
- * it. The hash also covers what the person may read, so a change of access
- * looks like another Hum too: that drops a waiting choice, and never sends one
- * where it wasn't made.
+ * it. The hash also covers what the person may read, and the ids of the
+ * purchase orders with comments that they can read. So a change of access, or
+ * somebody's first comment on a purchase order, looks like another Hum too:
+ * that drops a waiting choice, and never sends one where it wasn't made.
  */
 export const installOf = (
   cursors: Readonly<Record<string, string>>,

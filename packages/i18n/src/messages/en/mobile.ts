@@ -6568,15 +6568,19 @@ export const mobile = {
   "mobile.firstWeek.data.here": "{assets} and {parts} are in Hum",
   "mobile.firstWeek.data.since":
     "{assets} and {parts} are in Hum. The first asset was added {day}.",
+  "mobile.firstWeek.data.cameIn":
+    "{assets} and {parts} are in Hum. The first came in {day}.",
+  "mobile.firstWeek.data.imported": "An import finished",
+  "mobile.firstWeek.data.importedOn": "An import finished {day}",
   "mobile.firstWeek.labels.none": "Anyone can scan one to report a problem",
   "mobile.firstWeek.labels.done": {
     one: "{labelled} of {amount} asset has a label",
     other: "{labelled} of {amount} assets have a label",
   },
   "mobile.firstWeek.people.none": "Only you so far",
-  "mobile.firstWeek.people.others": {
-    one: "{amount} came in with the import, not invited yet",
-    other: "{amount} came in with the import, none invited yet",
+  "mobile.firstWeek.people.haveAccess": {
+    one: "{amount} other person has access, not invited yet",
+    other: "{amount} other people have access, none invited yet",
   },
   "mobile.firstWeek.people.invited": "{invited} invited, {joined}",
   "mobile.firstWeek.people.joined": {

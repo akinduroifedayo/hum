@@ -22,7 +22,7 @@ export const by = (
 ): FirstWeekDone => ({ at, by_name, record });
 
 const COUNTS: FirstWeekCounts = {
-  data: { assets: 412, parts: 1304 },
+  data: { assets: 412, parts: 1304, imports: 0 },
   labels: { assets: 412, labelled: 0 },
   people: { others: 0, invited: 0, joined: 0 },
   pms: { pms: 12, on: 0, imported_off: 12 },
