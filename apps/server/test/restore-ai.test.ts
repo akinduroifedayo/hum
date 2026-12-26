@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { siteToggleRequest } from "@hum/session";
+import {
+  type AiProviderRequest,
+  aiFeatures,
+  siteToggleRequest,
+} from "@hum/session";
 import type { Pool } from "pg";
 import { createAiGateway, createAiService, parseAiConfig } from "../src/ai.ts";
 import { hashPassword } from "../src/passwords.ts";
@@ -295,3 +299,132 @@ async function routes(pool: Pool, admin: string, sites: string[]) {
   });
   assert.deepEqual(calls, []);
 }
+
+test("no setting a self-hosted Hum saved switches on Hum's AI in a cloud one", async (t) => {
+  const path = join(await mkdtemp(join(tmpdir(), "restore-ai-")), "from.zip");
+  const profile = (id: string, base_url = "https://mill.example.test") => ({
+    id,
+    label: "Mill",
+    base_url,
+    request_path: "/run",
+    check_path: "/check",
+    no_training: true,
+  });
+  const home = parseAiConfig(
+    {
+      install: "self_host",
+      providers: [profile("key")],
+      agents: [profile("agent")],
+      local_servers: [profile("local", "http://127.0.0.1:8080")],
+    },
+    { HUM_AI_SECRET_KEY: Buffer.alloc(32, 42).toString("base64") },
+  );
+  type Choice = Omit<AiProviderRequest, "version">;
+  const own_key: Choice = { mode: "own_key", profile_id: "key", secret: "k1" };
+  const own_agent: Choice = {
+    mode: "own_agent",
+    profile_id: "agent",
+    secret: "a1",
+  };
+  const local: Choice = { mode: "local", profile_id: "local" };
+  const off: Choice = { mode: "off" };
+  // What an Admin chose, in order. The first only changed a feature's switch.
+  const chosen: Choice[][] = [
+    [],
+    [own_key],
+    [own_agent],
+    [local],
+    [{ ...local, secret: "l1" }],
+    [own_key, off],
+    [own_agent, off],
+    [local, off],
+    [own_key, off, own_agent],
+    [own_key, off, local],
+    [local, off, own_key],
+    [own_key, off, local, off],
+  ];
+  const sites: string[] = [];
+  const person = await fixture(path, async (pool, admin) => {
+    const org = (await pool.query("SELECT id FROM organisation")).rows[0].id;
+    const ai = createAiService({
+      pool,
+      config: home,
+      fetch: async () => Response.json({}),
+    });
+    for (const choices of chosen) {
+      const id = randomUUID();
+      sites.push(id);
+      await withActor(pool, admin, (tx) =>
+        createRecord(tx, "site", {
+          id,
+          organisation_id: org,
+          code: `PL${sites.length}`,
+          name: `Plant ${sites.length}`,
+          time_zone: "UTC",
+          currency: "USD",
+        }),
+      );
+      if (!choices.length)
+        assert.ok("mode" in (await ai.setFeature(admin, id, "ask_hum", false)));
+      let version = 0;
+      for (const choice of choices) {
+        const saved = await ai.setProvider(admin, id, true, {
+          ...choice,
+          version,
+        });
+        assert.ok("mode" in saved, JSON.stringify(saved));
+        version = saved.version;
+      }
+    }
+    const made = await pool.query(
+      "SELECT DISTINCT mode FROM site_ai_setting WHERE site_id=ANY($1) ORDER BY 1",
+      [sites],
+    );
+    assert.deepEqual(
+      made.rows.map(({ mode }) => mode),
+      ["local", "off", "own_agent", "own_key"],
+    );
+  });
+  const check = await checkRestore(path, server, limits);
+  assert.ok(check.ok);
+  const h = await restoreDatabase();
+  t.after(() => h.close());
+  const client = await h.owner.connect();
+  try {
+    const passwordHash = await hashPassword("Sample restore phrase 77!");
+    const admin = { personId: person, passwordHash };
+    const restoreId = randomUUID();
+    assert.ok((await loadRestore({ client, check, admin, restoreId })).ok);
+  } finally {
+    client.release();
+  }
+  const calls: string[] = [];
+  const cloud = {
+    pool: h.app,
+    config: parseAiConfig(
+      { install: "cloud", managed: profile("managed") },
+      { HUM_AI_MANAGED_KEY: "invented-managed" },
+    ),
+    fetch: (async (input) => {
+      calls.push(String(input));
+      return Response.json({});
+    }) as typeof fetch,
+  };
+  const gateway = createAiGateway(cloud);
+  for (const [i, site] of sites.entries())
+    for (const feature of aiFeatures) {
+      const name = `${JSON.stringify(chosen[i])} ${feature}`;
+      assert.equal(await gateway.ready(site, feature), false, name);
+      assert.equal((await gateway.send(site, feature, {})).sent, false, name);
+    }
+  assert.deepEqual(calls, []);
+
+  const [switched = ""] = sites;
+  const ai = createAiService(cloud);
+  const seen = await ai.view(person, switched);
+  assert.ok("mode" in seen && seen.mode === "off");
+  const on = siteToggleRequest(seen, true);
+  assert.ok(on);
+  await ai.setProvider(person, switched, true, on);
+  assert.equal(await gateway.ready(switched, "report_drafts"), true);
+});
