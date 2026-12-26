@@ -4086,6 +4086,7 @@ function Frame({
           key={`work:${site.id}:${presses}`}
           data={workData}
           open={workOrderOpen}
+          ask={askParts}
           review={
             inboxShown && inbox.approvals && workOrderOpen.kind === "page"
               ? reviewFromOrder(
@@ -4107,7 +4108,6 @@ function Frame({
                 )
               : undefined
           }
-          ask={askParts}
           over={purchaseWindow}
           renderPurchase={
             parts && purchaseOrder
