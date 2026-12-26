@@ -165,20 +165,23 @@ export const isApprovalKind = (kind: string): boolean =>
 /**
  * Whether a notification that hasn't left yet still should: a waiting one
  * while the person can decide it, and what came of one while they raised or
- * plan the work. True for a notification that isn't about an approval.
+ * plan the work. True for a notification that isn't about an approval. `only`:
+ * asked of the newest event of that kind in it, for a push that is about it.
  */
 export async function stillTold(
   db: Db,
   person: string,
   notification: string,
+  only: "approval_rejected" | null = null,
 ): Promise<boolean> {
   const { rows } = await db.query<{ kind: string; approval: string | null }>(
-    `SELECT n.kind, (SELECT e.payload ->> 'approval_id'
+    `SELECT coalesce($3, n.kind) AS kind, (SELECT e.payload ->> 'approval_id'
                      FROM notification_item i JOIN hum_event e ON e.id = i.event_id
                      WHERE i.notification_id = n.id AND e.payload ? 'approval_id'
+                       AND ($3::text IS NULL OR e.kind = $3)
                      ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS approval
      FROM notification n WHERE n.id = $1 AND n.person_id = $2`,
-    [notification, person],
+    [notification, person, only],
   );
   const row = rows[0];
   if (!row || !isApprovalKind(row.kind)) return true;

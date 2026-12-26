@@ -120,7 +120,7 @@ it("joins two and three events within 2 minutes, and starts a row just after", a
     [
       "approval_rejected x3: approval_rejected, approval_reassigned, approval_reassigned",
     ],
-    0,
+    1,
   ]);
   await later("121 seconds");
   await cost(order, 90);
@@ -130,7 +130,7 @@ it("joins two and three events within 2 minutes, and starts a row just after", a
       "approval_rejected x1: ",
       "approval_rejected x3: approval_rejected, approval_reassigned, approval_reassigned",
     ],
-    1,
+    2,
   ]);
 });
 

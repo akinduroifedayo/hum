@@ -20,6 +20,7 @@ import {
 import {
   keptQuietFor,
   lockNotices,
+  PUSH_STANDS,
   type PushCandidate,
   sharesPush,
   UUID_TEXT,
@@ -35,7 +36,7 @@ import { isSealedKey, sealText } from "./push-sealed.ts";
 
 /**
  * Push from a self-hosted Hum (#414, Notifications rule 10). The server
- * never hands record words to the relay: each new notification that may push
+ * never hands record words to the relay: each notification that may push
  * becomes one wake per signed-in phone, and the relay gets only the phone's
  * token, the wake's random ID, the opaque iOS scope and, in sealed mode,
  * ciphertext only that phone can open. The phone can fetch the text with
@@ -267,6 +268,10 @@ export function createPushService({
     return !!person && mayDo(heldAt(person, null), "setNotificationDefaults");
   }
 
+  /**
+   * One wake per notification and phone. A rejection takes over one that never
+   * got through, under the same ID, so the relay still delivers it once.
+   */
   async function enqueue(
     db: Pool | PoolClient,
     candidates: readonly PushCandidate[],
@@ -274,7 +279,7 @@ export function createPushService({
     if (!relay) return;
     for (const candidate of candidates) {
       await db.query(
-        `INSERT INTO push_wake (
+        `INSERT INTO push_wake AS w (
            notification_id, push_device_id, person_id, sealed, attempt_id,
            event_kind, sealed_key_missing, next_attempt_at, attempt_count, send_count,
            due_shift_end
@@ -290,7 +295,11 @@ export function createPushService({
          JOIN organisation o ON o.id = p.organisation_id AND o.push_from_server <> 'off'
          WHERE d.person_id = $4 AND d.ended_at IS NULL
          ON CONFLICT (notification_id, push_device_id)
-           WHERE attempt_count IS NOT NULL DO NOTHING`,
+           WHERE attempt_count IS NOT NULL DO UPDATE
+           SET event_kind = excluded.event_kind, attempt_id = excluded.attempt_id,
+               next_attempt_at = excluded.next_attempt_at
+           WHERE excluded.event_kind = 'approval_rejected'
+             AND (${PUSH_STANDS}) IS NOT TRUE`,
         [
           candidate.notification_id,
           randomUUID(),
@@ -358,6 +367,24 @@ export function createPushService({
     return rows[0];
   }
 
+  /**
+   * What a wake tells its person now; null once it shouldn't. A rejection's
+   * wake speaks only of the rejection, whatever else its row took in.
+   */
+  async function viewOf({
+    person_id,
+    notification_id,
+    event_kind,
+  }: Pick<PendingWake, "person_id" | "notification_id" | "event_kind">) {
+    const only =
+      event_kind === "approval_rejected"
+        ? ("approval_rejected" as const)
+        : null;
+    return (await stillTold(pool, person_id, notification_id, only))
+      ? notifications.get(person_id, notification_id, { only })
+      : null;
+  }
+
   async function dispatchReady(): Promise<{ sent: number; failed: number }> {
     let sent = 0;
     let failed = 0;
@@ -366,9 +393,7 @@ export function createPushService({
     for (let n = 0; n < PUSH_BATCH_SIZE; n++) {
       const wake = await claim();
       if (!wake) break;
-      const view = (await stillTold(pool, wake.person_id, wake.notification_id))
-        ? await notifications.get(wake.person_id, wake.notification_id)
-        : null;
+      const view = await viewOf(wake);
       const device =
         view && !("error" in view) ? await activeDevice(wake) : undefined;
       const at = now();
@@ -531,19 +556,16 @@ export function createPushService({
         return { error: "not_phone" };
       if (!UUID_TEXT.test(wakeId)) return { error: "not_found" };
       // Only the phone the wake was sent to, on the session that registered it.
-      const res = await pool.query<{ notification_id: string }>(
-        `SELECT w.notification_id FROM push_wake w
+      const res = await pool.query<
+        Pick<PendingWake, "person_id" | "notification_id" | "event_kind">
+      >(
+        `SELECT w.person_id, w.notification_id, w.event_kind FROM push_wake w
          JOIN push_device d ON d.id = w.push_device_id
          WHERE w.id = $1 AND d.auth_session_id = $2 AND w.person_id = $3`,
         [wakeId.toLowerCase(), who.session_id, who.person_id],
       );
-      const notificationId = res.rows[0]?.notification_id;
-      if (
-        !notificationId ||
-        !(await stillTold(pool, who.person_id, notificationId))
-      )
-        return { error: "not_found" };
-      const view = await notifications.get(who.person_id, notificationId);
+      const wake = res.rows[0];
+      const view = wake ? await viewOf(wake) : null;
       if (!view || "error" in view) return { error: "not_found" };
       await pool.query(
         "UPDATE push_wake SET fetched_at = coalesce(fetched_at, now()) WHERE id = $1",

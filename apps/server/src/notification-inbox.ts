@@ -116,6 +116,11 @@ export interface Opened {
   opened?: boolean;
 }
 
+/** `only`: as it reads from its newest update of this kind, for a push that is about it. */
+export interface About {
+  only?: NotificationKind | null;
+}
+
 export interface NotificationsService {
   list(
     personId: string,
@@ -132,7 +137,7 @@ export interface NotificationsService {
   get(
     personId: string,
     id: string,
-    how?: Opened,
+    how?: Opened & About,
   ): Promise<NotificationView | null | NotificationsError>;
   waiting(
     personId: string,
@@ -286,6 +291,7 @@ async function load(
   forInbox: boolean,
   purchaseNoticeAccess?: PurchasingNoticeAccess,
   purchaseOrderRead?: PurchaseOrderRead,
+  about: NotificationKind | null = null,
 ): Promise<LoadedPage | NotificationsError> {
   const person = await inboxOwner(db, personId);
   if (!person) return { error: "no_inbox" };
@@ -467,8 +473,9 @@ async function load(
              JOIN hum_event e ON e.id = i.event_id
              LEFT JOIN person p ON p.id = e.actor_person_id
              WHERE i.notification_id = ANY($1::uuid[])
+               AND ($2::text IS NULL OR e.kind = $2)
              ORDER BY e.created_at DESC, e.id DESC`,
-            [shown.map((r) => r.id)],
+            [shown.map((r) => r.id), about],
           )
         ).rows;
   const crewIds = new Set<string>();
@@ -532,7 +539,7 @@ async function load(
     if (count !== undefined)
       for (const entry of entries) entry.what.params.count = count;
     const latest = entries[0];
-    const kind = row.kind as NotificationKind;
+    const kind = about ?? (row.kind as NotificationKind);
     const approval = approvals.get(row.id);
     notifications.push({
       id: row.id,
@@ -581,6 +588,7 @@ export async function notificationView(
   id: string,
   purchaseNoticeAccess?: PurchasingNoticeAccess,
   purchaseOrderRead?: PurchaseOrderRead,
+  about: NotificationKind | null = null,
 ): Promise<NotificationView | null | NotificationsError> {
   if (!UUID_TEXT.test(id)) return null;
   const page = await load(
@@ -593,6 +601,7 @@ export async function notificationView(
     false,
     purchaseNoticeAccess,
     purchaseOrderRead,
+    about,
   );
   return "error" in page ? page : (page.notifications[0] ?? null);
 }
@@ -640,7 +649,7 @@ export function createNotificationsService({
       return read(personId, filter, before, null, site, opened);
     },
 
-    async get(personId, id, { opened = false } = {}) {
+    async get(personId, id, { opened = false, only = null } = {}) {
       if (!opened)
         return notificationView(
           pool,
@@ -648,6 +657,7 @@ export function createNotificationsService({
           id,
           purchaseNoticeAccess,
           purchaseOrderRead,
+          only,
         );
       if (!UUID_TEXT.test(id)) return null;
       const page = await read(

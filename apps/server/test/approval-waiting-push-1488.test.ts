@@ -734,7 +734,7 @@ it("follows the two settings: one for what waits, one for all that came of it", 
   assert.deepEqual(await pushes(), BOTH, "Reset goes back to the start");
 });
 
-it("keeps a move and its rejection in one row that doesn't push again, within 2 minutes", async () => {
+it("keeps a move and its rejection in one row that pushes once, within 2 minutes", async () => {
   await rule("Big jobs");
   const rows = async (order: string) =>
     (await feed("Planner"))
@@ -745,7 +745,7 @@ it("keeps a move and its rejection in one row that doesn't push again, within 2 
   await good(reassign("Admin", joined, id("Technician")));
   await pushes();
   await good(reject("Technician", joined));
-  assert.deepEqual(await pushes(), [], "as rule 6 has it today");
+  assert.deepEqual(await pushes(), ["Planner: Rejected by Dana Sample."]);
   assert.deepEqual(await rows(joined), [
     ["approval_rejected", 2, ["approval_rejected", "approval_reassigned"]],
   ]);
