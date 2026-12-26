@@ -5,6 +5,7 @@ import {
   type ImportCounts,
   type ImportKept,
   type ImportKind,
+  type ImportMissing,
   type ImportOrigin,
   type ImportOutcome,
   type ImportPreview,
@@ -20,6 +21,7 @@ import {
   unsupportedKind,
 } from "@hum/session";
 import {
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -34,6 +36,7 @@ import {
   importFieldName,
   importReason,
   importReasonParts,
+  importWhy,
   importCopy as words,
 } from "../import-copy.ts";
 import {
@@ -114,7 +117,7 @@ export function KeptList({
   );
 }
 
-export const importFilters = ["all", ...importResults] as const;
+export const importFilters = ["all", ...importResults, "missing"] as const;
 
 /** A note above the sheet that needs the Admin's eyes, with what they can do about it. */
 export function ImportNote({
@@ -161,6 +164,8 @@ export function OnImport({
             {reason.value ? <b>{reason.value}</b> : null}
             {reason.after}
           </>
+        ) : why ? (
+          importWhy(outcome, kind)
         ) : (
           words.result(outcome.result)
         )}
@@ -172,16 +177,20 @@ export function OnImport({
 /** Which records show. One `Select` where the row of filters has no room. */
 export function ImportFilters({
   counts,
+  missing,
   filter,
   onFilter,
   narrow,
 }: {
   counts: ImportCounts;
+  /** Records only in Hum, which stand apart and are not in `All`. */
+  missing: number;
   filter: Filter;
   onFilter: (filter: Filter) => void;
   narrow: boolean;
 }) {
-  const count = (f: Filter) => (f === "all" ? importTotal(counts) : counts[f]);
+  const count = (f: Filter) =>
+    f === "all" ? importTotal(counts) : f === "missing" ? missing : counts[f];
   const shown = importFilters.filter(
     (f) => f === "all" || f === "error" || count(f) > 0,
   );
@@ -211,14 +220,18 @@ export function ImportFilters({
       aria-label={t("web.import.filters")}
     >
       {shown.map((f) => (
-        <button
-          key={f}
-          type="button"
-          aria-pressed={f === filter}
-          onClick={() => onFilter(f)}
-        >
-          {words.filter(f)} <span>{words.number(count(f))}</span>
-        </button>
+        <Fragment key={f}>
+          {f === "missing" ? (
+            <span className="import-filter-line" aria-hidden="true" />
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={f === filter}
+            onClick={() => onFilter(f)}
+          >
+            {words.filter(f)} <span>{words.number(count(f))}</span>
+          </button>
+        </Fragment>
       ))}
     </div>
   );
@@ -229,11 +242,14 @@ export function ImportCountsTable({
   groups,
   narrow,
   outcomes,
+  missing = [],
   total,
   onOpen,
 }: {
   narrow: boolean;
   outcomes?: ImportOutcome[];
+  /** What is only in Hum. It has a column of its own, outside the sum. */
+  missing?: readonly ImportMissing[];
   groups: {
     kind: ImportKind;
     file: ReactNode;
@@ -282,6 +298,11 @@ export function ImportCountsTable({
         </button>
       );
     };
+    const onlyInHum = counts
+      ? label === undefined
+        ? missing.filter((m) => !kind || m.kind === kind).length
+        : 0
+      : undefined;
     const key = label === undefined ? (kind ?? "total") : `omitted:${label}`;
     const title =
       label !== undefined
@@ -311,6 +332,10 @@ export function ImportCountsTable({
                 <dd>{cell(result, counts?.[result])}</dd>
               </div>
             ))}
+            <div>
+              <dt>{words.filter("missing")}</dt>
+              <dd>{cell("missing", onlyInHum)}</dd>
+            </div>
           </dl>
         </section>
       );
@@ -329,6 +354,7 @@ export function ImportCountsTable({
             {cell(result, counts?.[result])}
           </td>
         ))}
+        <td className="is-count is-apart">{cell("missing", onlyInHum)}</td>
       </tr>
     );
   }
@@ -393,6 +419,9 @@ export function ImportCountsTable({
                 {words.filter(r)}
               </th>
             ))}
+            <th scope="col" className="is-count is-apart">
+              {words.filter("missing")}
+            </th>
           </tr>
         </thead>
         <tbody>{rows}</tbody>

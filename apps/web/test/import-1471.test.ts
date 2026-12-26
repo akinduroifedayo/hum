@@ -783,7 +783,7 @@ describe("narrow whole import", () => {
       assert.equal(facts.length, 4);
       assert.equal(
         nodes.filter((e) => e.type === "dt").length,
-        4 * (report ? 7 : 8),
+        4 * (report ? 8 : 9),
       );
       const total = facts.at(-1);
       const buttons = elements(total).filter((e) => e.type === "button");

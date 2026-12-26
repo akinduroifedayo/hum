@@ -7,12 +7,14 @@ import type {
   ImportFileProblem,
   ImportKeptReason,
   ImportKind,
+  ImportMissing,
+  ImportOutcome,
   ImportReason,
   ImportRef,
   ImportRefusal,
   ImportResult,
 } from "@hum/session";
-import { importResults } from "@hum/session";
+import { importResults, noImportCounts } from "@hum/session";
 
 const number = (count: number) => count.toLocaleString("en-US");
 const counted = (count: number) => ({ count, n: number(count) });
@@ -52,17 +54,34 @@ export function importFieldName(
     : t(`web.import.field.${field}`);
 }
 
+const differenceWords = (
+  { field, hum, file }: ImportDifference,
+  kind: ImportKind,
+) => ({
+  field: importFieldName(field, kind),
+  hum: hum ?? t("web.import.blank"),
+  file: file ?? t("web.import.blank"),
+});
+
+/** Hum's value and the file's, side by side. */
 const differencesText = (
   differences: readonly ImportDifference[],
   kind: ImportKind,
 ) =>
   andList(
-    differences.map(({ field, hum, file }) =>
-      t("web.import.reason.difference", {
-        field: importFieldName(field, kind),
-        hum: hum ?? t("web.import.blank"),
-        file: file ?? t("web.import.blank"),
-      }),
+    differences.map((d) =>
+      t("web.import.reason.difference", differenceWords(d, kind)),
+    ),
+  );
+
+/** From Hum's value to the file's, which reads the same before and after a refresh. */
+const changesText = (
+  differences: readonly ImportDifference[],
+  kind: ImportKind,
+) =>
+  andList(
+    differences.map((d) =>
+      t("web.import.reason.change", differenceWords(d, kind)),
     ),
   );
 
@@ -124,11 +143,11 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         batch: importCopy.batch(reason.batch.number),
       });
     case "refreshed": {
-      const differences = differencesText(reason.differences, kind);
+      const changes = changesText(reason.differences, kind);
       if (!reason.revived)
-        return t("web.import.reason.refreshed", { differences });
+        return t("web.import.reason.fileChanges", { changes });
       return reason.differences.length > 0
-        ? t("web.import.reason.revivedWith", { differences })
+        ? t("web.import.reason.revivedChanges", { changes })
         : t("web.import.reason.revived");
     }
     case "edited": {
@@ -148,6 +167,27 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return t(`web.import.reason.${reason.code}`);
   }
 }
+
+/** What a list of its own says of a record: its reason, or its result where there is none. */
+export function importWhy(
+  { result, reason }: Pick<ImportOutcome, "result" | "reason">,
+  kind: ImportKind,
+): string {
+  if (reason) return importReason(reason, kind);
+  return result === "no_change"
+    ? t("web.import.reason.no_change")
+    : t(`web.import.result.${result}`);
+}
+
+/** Why a record the files don't hold stays as it is. */
+export const missingWhy = ({ hidden }: Pick<ImportMissing, "hidden">) =>
+  hidden
+    ? t("web.import.reason.missingHidden")
+    : t("web.import.reason.missing");
+
+/** How many records an import writes. */
+export const comingIn = (counts: ImportCounts): number =>
+  counts.new + counts.refreshed;
 
 const VALUE_SLOT = "\uFFFC";
 
@@ -172,21 +212,54 @@ export function importFileProblem(problem: ImportFileProblem): string {
     : t(`web.import.file.${problem.problem}`);
 }
 
+/** Every count above zero, such as `1 new and 2 refreshed`. */
+const resultParts = (counts: ImportCounts): string =>
+  andList(
+    importResults.flatMap((result) =>
+      counts[result] > 0
+        ? [
+            t("web.import.sumPart", {
+              n: number(counts[result]),
+              name: t(`web.import.sumWords.${result}`),
+            }),
+          ]
+        : [],
+    ),
+  );
+
 export const importCopy = {
   title: () => t("web.import.title"),
   number,
   columnName: (headers: readonly string[], index: number) =>
     headers[index] || t("web.import.column", { number: number(index + 1) }),
-  importAction: (kind: ImportKind, count: number) =>
-    t(`web.import.import.${kind}`, counted(count)),
+  /** Without a kind, the import holds more than one. */
+  importAction: (kind: ImportKind | undefined, counts: ImportCounts) =>
+    kind
+      ? t(`web.import.import.${kind}`, counted(comingIn(counts)))
+      : t("web.import.setAction", counted(comingIn(counts))),
   decisions: (count: number) => t("web.import.decisions", counted(count)),
   leaveRest: (count: number) => t("web.import.leaveRest", counted(count)),
   onlyToDecide: (count: number) => t("web.import.onlyToDecide", counted(count)),
   rowsRead: (count: number) => t("web.import.rowsRead", counted(count)),
   stateDecide: (kind: ImportKind, count: number) =>
     t(`web.import.stateDecide.${kind}`, counted(count)),
-  stateReady: (kind: ImportKind, count: number) =>
-    t(`web.import.stateReady.${kind}`, counted(count)),
+  /** Such as `2 new assets come in. 1 asset will be refreshed.` */
+  stateReady: (kind: ImportKind | undefined, counts: ImportCounts) => {
+    const fresh = counted(counts.new);
+    const refreshed = counted(counts.refreshed);
+    return [
+      fresh.count > 0 &&
+        (kind
+          ? t(`web.import.stateReady.${kind}`, fresh)
+          : t("web.import.setReady", fresh)),
+      refreshed.count > 0 &&
+        (kind
+          ? t(`web.import.refreshed.${kind}`, refreshed)
+          : t("web.import.refreshed.records", refreshed)),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  },
   identifyErrors: (count: number) =>
     t("web.import.identifyErrors", counted(count)),
   sameRows: (count: number) => t("web.import.sameRows", counted(count)),
@@ -197,12 +270,41 @@ export const importCopy = {
     t(`web.import.dateHint.${order}`, { ...counted(count), value }),
   confirmIdentify: (kind: ImportKind, count: number) =>
     t(`web.import.confirmIdentify.${kind}`, counted(count)),
-  dialogTitle: (kind: ImportKind, count: number, site: string) =>
-    t(`web.import.dialogTitle.${kind}`, { ...counted(count), site }),
+  dialogTitle: (
+    kind: ImportKind | undefined,
+    counts: ImportCounts,
+    site: string,
+  ) => {
+    const what = { ...counted(comingIn(counts)), site };
+    return kind
+      ? t(`web.import.dialogTitle.${kind}`, what)
+      : t("web.import.setConfirm", what);
+  },
   dialogErrors: (count: number) => t("web.import.dialogErrors", counted(count)),
   dialogHere: (count: number) => t("web.import.dialogHere", counted(count)),
-  doneToast: (kind: ImportKind, count: number, site: string) =>
-    t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
+  dialogEdited: (count: number) => t("web.import.dialogEdited", counted(count)),
+  dialogMissing: (count: number) =>
+    t("web.import.dialogMissing", counted(count)),
+  doneToast: (
+    kind: ImportKind | undefined,
+    batch: number,
+    counts: ImportCounts,
+    site: string,
+  ) => {
+    if (counts.refreshed > 0)
+      return t("web.import.doneRefreshed", {
+        name: importCopy.batch(batch),
+        parts: resultParts({
+          ...noImportCounts(),
+          new: counts.new,
+          refreshed: counts.refreshed,
+        }),
+      });
+    const what = { ...counted(counts.new), site };
+    return kind
+      ? t(`web.import.doneToast.${kind}`, what)
+      : t("web.import.setDone", what);
+  },
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
   undoGoes: (kind: ImportKind, count: number) =>
     t(`web.import.undo.goes.${kind}`, counted(count)),
@@ -218,7 +320,9 @@ export const importCopy = {
   }),
   moreDependents: (count: number) => t("web.import.undo.more", counted(count)),
   result: (result: ImportResult) => t(`web.import.result.${result}`),
-  filter: (filter: ImportResult | "all") => t(`web.import.filter.${filter}`),
+  filter: (filter: ImportResult | "all" | "missing") =>
+    t(`web.import.filter.${filter}`),
+  shownMissing: (count: number) => t("web.import.shownMissing", counted(count)),
   showMore: (count: number) => t("web.import.showMore", counted(count)),
   /** How the counts add up to the records in the file, in words. */
   sum: (counts: ImportCounts, total: number) => {
@@ -230,14 +334,7 @@ export const importCopy = {
           name: t(`web.import.sumWords.${only}`),
         })
       : t("web.import.sum", {
-          parts: andList(
-            some.map((result) =>
-              t("web.import.sumPart", {
-                n: number(counts[result]),
-                name: t(`web.import.sumWords.${result}`),
-              }),
-            ),
-          ),
+          parts: resultParts(counts),
           total: t("web.import.count.records", counted(total)),
         });
   },
