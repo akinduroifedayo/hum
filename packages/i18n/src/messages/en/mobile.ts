@@ -4679,6 +4679,7 @@ export const mobile = {
   "mobile.meters.scannedAt": "Scanned {time}",
   "mobile.meters.route": "Route checkpoint",
   "mobile.meters.sensor": "Sensor",
+  "mobile.meters.api": "API",
   "mobile.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
   "mobile.meters.voidBy": "Void · {name}: {reason}",
   "mobile.meters.voidReading": "Void reading…",

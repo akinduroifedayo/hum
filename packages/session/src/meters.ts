@@ -1,3 +1,4 @@
+import type { AgentKind } from "./agents.ts";
 import {
   comparisonPoint,
   type MeterFlag,
@@ -46,7 +47,23 @@ export interface MeterSummary extends Meter {
   pm_plans?: readonly MeterPmPlan[];
 }
 
-export type ReadingSource = "typed" | "scanned" | "route_checkpoint" | "sensor";
+export type ReadingSource =
+  | "typed"
+  | "scanned"
+  | "route_checkpoint"
+  | "sensor"
+  /** An agent's or integration's (#1472). */
+  | "api";
+
+/** The agent or integration a reading came from (#1472). */
+export interface ReadingProgram {
+  id: string;
+  name: string;
+  kind: AgentKind;
+  /** Who confirmed its proposal; null when it was recorded under a grant. */
+  accepted: { by_name: string | null; edited: boolean } | null;
+}
+
 export type ReadingStatus = "confirmed" | "flagged" | "held" | "void";
 
 export interface MeterReading {
@@ -55,6 +72,7 @@ export interface MeterReading {
   source: ReadingSource;
   recorded_at: string;
   actor_name: string;
+  program?: ReadingProgram | null;
   flag: MeterFlag | null;
   /** What the flag was checked against (#842); null or absent on a flag
    * raised before it was stored. */

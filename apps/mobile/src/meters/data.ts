@@ -31,6 +31,7 @@ const SOURCES: readonly ReadingSource[] = [
   "scanned",
   "route_checkpoint",
   "sensor",
+  "api",
 ];
 const DECISIONS: readonly ReadingDecision["kind"][] = [
   "confirm",
@@ -212,7 +213,9 @@ export function metersOf(
     const meterId = text(data.meter_id);
     const value = num(data.value);
     const recordedAt = text(data.recorded_at);
-    const source = SOURCES.find((s) => s === data.source);
+    const source = SOURCES.find(
+      (s) => s === (data.stored_source ?? data.source),
+    );
     if (
       record.site_id !== siteId ||
       !meterId ||

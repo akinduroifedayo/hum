@@ -92,6 +92,7 @@ const sources = {
   scanned: ["web.meters.scanned", "reading"],
   route_checkpoint: ["web.meters.route", "checklist"],
   sensor: ["web.meters.sensor", "source-sensor"],
+  api: ["web.meters.api", "source-integration"],
 } as const;
 
 export const sourceText = (source: ReadingSource) => t(sources[source][0]);

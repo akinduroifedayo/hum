@@ -145,6 +145,7 @@ const MESSAGES = {
     t("server.key-errors.workOrderPersonInvalid"),
   work_order_lead_twice: () => t("server.key-errors.workOrderLeadTwice"),
   work_order_not_assigned: () => t("server.key-errors.workOrderNotAssigned"),
+  meter_input_invalid: () => t("server.key-errors.meterInputInvalid"),
   request_decided: () => t("server.key-errors.requestDecided"),
   request_reason_required: () => t("server.key-errors.requestReasonRequired"),
   request_work_order_missing: () =>

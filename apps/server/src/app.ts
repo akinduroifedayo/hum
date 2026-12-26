@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   AGENT_KEY_PREFIX,
+  AGENT_WRITES_HEADER,
   type AgentCallCode,
   type AgentError,
   type AgentProposalError,
@@ -19,6 +20,7 @@ import {
   type AuthError,
   agentCallReason,
   agentProposeReason,
+  agentWrites,
   assetCommandKinds,
   auditExportAs,
   auditPageAs,
@@ -105,6 +107,7 @@ import {
   parseTriageDecision,
   parseWorkOrderMove,
   type RequestSendError,
+  readableAgentWrites,
   readableAuditSources,
   SCHEDULE_REFUSALS,
   type ScheduleError,
@@ -235,7 +238,7 @@ import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
-import type { createMetersService } from "./meters.ts";
+import { type createMetersService, parseProgramReading } from "./meters.ts";
 import { createMonitorService } from "./monitor.ts";
 import { mountMonitorRoutes } from "./monitor-routes.ts";
 import type { NameplateService } from "./nameplate.ts";
@@ -664,6 +667,7 @@ const AGENT_PROPOSAL_STATUS = {
   asset_retired: 409,
   request_decided: 409,
   person_only: 403,
+  meter_input_invalid: 400,
 } as const satisfies Record<AgentProposalError["error"], ContentfulStatusCode>;
 
 const AGENT_PROPOSE_STATUS = {
@@ -1015,6 +1019,12 @@ function credential(c: Context): string | undefined {
 
 /** Who each call made with an agent's key acts as, once its key and route allowed it. */
 const agentCallers = new WeakMap<Request, AgentCaller>();
+
+/** The later kinds of agent write the client can read; a key reads them all (`docs/api-version-1.md`). */
+const agentReads = (c: Context) =>
+  agentCallers.has(c.req.raw)
+    ? agentWrites
+    : readableAgentWrites(c.req.header(AGENT_WRITES_HEADER));
 
 /** Whether a call carries an agent's key, valid or not. */
 const sendsKey = (request: Request) =>
@@ -1691,7 +1701,7 @@ export function createApp({
     if ("error" in list || !agents) return peopleAnswer(c, list);
     return c.json({
       ...list,
-      agents: await agents.rowsAt(actorId, site.toLowerCase()),
+      agents: await agents.rowsAt(actorId, site.toLowerCase(), agentReads(c)),
     });
   });
 
@@ -1918,26 +1928,43 @@ export function createApp({
       if ("error" in request) return agentAnswer(c, request);
       return agentAnswer(
         c,
-        await agents.add(who.identity.person_id, request),
+        await agents.add(who.identity.person_id, request, agentReads(c)),
         201,
       );
     });
-    app.get("/api/agents/:id", agentRoute(agents.detail));
+    app.get(
+      "/api/agents/:id",
+      agentRoute((actorId, agentId, c) =>
+        agents.detail(actorId, agentId, agentReads(c)),
+      ),
+    );
     app.patch(
       "/api/agents/:id/roles",
       agentRoute(async (actorId, agentId, c) => {
         const change = parseRoleChange(await readBody(c));
         if ("error" in change) return change;
-        return agents.changeRoles(actorId, agentId, change);
+        return agents.changeRoles(actorId, agentId, change, agentReads(c));
       }),
     );
-    app.post("/api/agents/:id/keys", agentRoute(agents.issueKey, 201));
+    app.post(
+      "/api/agents/:id/keys",
+      agentRoute(
+        (actorId, agentId, c) =>
+          agents.issueKey(actorId, agentId, agentReads(c)),
+        201,
+      ),
+    );
     app.post(
       "/api/agents/:id/keys/:keyId/revoke",
       agentRoute((actorId, agentId, c) => {
         const keyId = c.req.param("keyId") ?? "";
         return UUID.test(keyId)
-          ? agents.revokeKey(actorId, agentId, keyId.toLowerCase())
+          ? agents.revokeKey(
+              actorId,
+              agentId,
+              keyId.toLowerCase(),
+              agentReads(c),
+            )
           : Promise.resolve({ error: "not_found" } as const);
       }),
     );
@@ -1946,7 +1973,7 @@ export function createApp({
       agentRoute(async (actorId, agentId, c) => {
         const request = parseAgentGrantRequest(await readBody(c));
         if ("error" in request) return request;
-        return agents.setGrant(actorId, agentId, request);
+        return agents.setGrant(actorId, agentId, request, agentReads(c));
       }),
     );
     app.put(
@@ -1954,7 +1981,7 @@ export function createApp({
       agentRoute(async (actorId, agentId, c) => {
         const request = parseAgentReadOnlyRequest(await readBody(c));
         if ("error" in request) return request;
-        return agents.setReadOnly(actorId, agentId, request);
+        return agents.setReadOnly(actorId, agentId, request, agentReads(c));
       }),
     );
   }
@@ -2022,9 +2049,8 @@ export function createApp({
         );
 
   /**
-   * An agent's create, edit, priority or triage call becomes a proposal, or
-   * under an Admin's grant is saved at once; an agent never changes a record
-   * otherwise (#572, #573, #575).
+   * A program's write becomes a proposal, or under an Admin's grant is saved
+   * at once; it never changes a record otherwise (#572, #573, #575, #1472).
    */
   const propose = async (
     c: Context,
@@ -2394,14 +2420,34 @@ export function createApp({
         meters.save(person, site, id, true, body),
       ),
     );
-    app.get(detail, meterRoute(meters.detail));
+    app.get(detail, (c) =>
+      meterRoute((person, site, id) =>
+        meters.detail(person, site, id, agentReads(c)),
+      )(c),
+    );
     app.patch(
       detail,
       meterRoute((person, site, id, body) =>
         meters.save(person, site, id, false, body),
       ),
     );
-    app.post(`${detail}/readings`, meterRoute(meters.record));
+    app.post(`${detail}/readings`, (c) => {
+      const caller = agentCallers.get(c.req.raw);
+      if (!caller) return meterRoute(meters.record)(c);
+      const { siteId = "", id = "" } = c.req.param();
+      return propose(c, caller, (rest, why) => {
+        if (!UUID.test(siteId) || !UUID.test(id)) return { error: "not_found" };
+        const reading = parseProgramReading(id, rest);
+        return reading
+          ? {
+              kind: "meter_reading",
+              siteId: siteId.toLowerCase(),
+              reading,
+              ...why,
+            }
+          : { error: "meter_input_invalid" };
+      });
+    });
     app.post(`${detail}/decisions`, meterRoute(meters.decide));
   }
 
@@ -2637,14 +2683,22 @@ export function createApp({
     app.get("/api/sites/:siteId/agent-proposals", async (c) => {
       const req = await proposalRequest(c, "siteId");
       if ("answer" in req) return req.answer;
-      const result = await agentProposals.queue(req.personId, req.id);
+      const result = await agentProposals.queue(
+        req.personId,
+        req.id,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
     app.get("/api/agent-proposals/:id", async (c) => {
       const req = await proposalRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await agentProposals.detail(req.personId, req.id);
+      const result = await agentProposals.detail(
+        req.personId,
+        req.id,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
@@ -2661,6 +2715,7 @@ export function createApp({
           req.personId,
           target,
           req.id,
+          agentReads(c),
         );
         return "error" in result ? proposalError(c, result) : c.json(result);
       });
@@ -4915,7 +4970,11 @@ export function createApp({
       c.header("Cache-Control", "no-store");
       const site = siteOf(c.req.query("site"));
       if (site === false) return c.json({ error: "bad_request" }, 400);
-      const result = await notifications.waiting(who.identity.person_id, site);
+      const result = await notifications.waiting(
+        who.identity.person_id,
+        site,
+        agentReads(c),
+      );
       return "error" in result ? answer(c, result) : c.json(result);
     });
 

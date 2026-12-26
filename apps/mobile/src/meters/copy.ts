@@ -135,6 +135,7 @@ const sources = {
   scanned: ["mobile.meters.scanned", "scan"],
   route_checkpoint: ["mobile.meters.route", "checklist"],
   sensor: ["mobile.meters.sensor", "waveform"],
+  api: ["mobile.meters.api", "source-integration"],
 } as const;
 
 export const sourceText = (source: ReadingSource) => t(sources[source][0]);

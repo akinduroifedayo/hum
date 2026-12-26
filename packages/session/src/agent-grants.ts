@@ -8,6 +8,7 @@ import {
   roleWithArticle,
 } from "./agent-proposals.ts";
 import type { AgentKind } from "./agents.ts";
+import type { MeterFlag } from "./meter-forecast.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import {
   type Action,
@@ -27,13 +28,14 @@ import {
  * `parseAgentReadOnlyRequest`, which the server runs.
  */
 
-/** The rows an agent can write directly in V1, in DESIGN order. */
+/** The rows an agent or integration can write directly. */
 export const GRANT_ACTIONS = [
   "planWorkOrders",
   "editWorkOrders",
   "overridePriority",
   "editAssetsAndLocations",
   "triageRequests",
+  "recordMeterReading",
 ] as const satisfies readonly Action[];
 export type GrantAction = (typeof GRANT_ACTIONS)[number];
 
@@ -68,6 +70,7 @@ const KINDS: Partial<Record<Action, Exclude<AgentRowKind, "not_yet">>> = {
   overridePriority: "grant",
   editAssetsAndLocations: "grant",
   triageRequests: "grant",
+  recordMeterReading: "grant",
   approveSafetyProcedure: "never",
   commentOnRecords: "never",
   messageRequester: "never",
@@ -126,9 +129,10 @@ export interface AgentGrantList {
 }
 
 export function agentRowLabel(action: AgentListAction): string {
-  return action === APPROVE_DOCUMENT
-    ? t("session.agentGrants.approveDocument")
-    : permissions[action].specLabel;
+  if (action === APPROVE_DOCUMENT)
+    return t("session.agentGrants.approveDocument");
+  if (action === "recordMeterReading") return t("session.agentGrants.readings");
+  return permissions[action].specLabel;
 }
 
 export function agentGrantList(held: AgentHeldRoles): AgentGrantList {
@@ -423,6 +427,8 @@ export interface AgentWritten {
   fields: AgentProposalField[];
   /** Every Role table row the call used. */
   under_grants: GrantAction[];
+  /** The reading a meter reading call saved on the record, and its flag (#1472). */
+  reading?: { id: string; meter_id: string; flag: MeterFlag | null };
 }
 
 export interface AgentWrittenAnswer {
@@ -456,7 +462,32 @@ export function parseAgentWrittenAnswer(value: unknown): AgentWrittenAnswer {
         "written.under_grants",
         grantAction,
       ),
+      ...(body.reading === undefined
+        ? {}
+        : { reading: writtenReading(body.reading, "written.reading") }),
     },
+  };
+}
+
+const FLAGS: readonly unknown[] = [
+  "lower",
+  "hours_per_day",
+  "high_use",
+] satisfies MeterFlag[];
+
+function writtenReading(
+  value: unknown,
+  path: string,
+): NonNullable<AgentWritten["reading"]> {
+  const body = object(value, path);
+  return {
+    id: str(body.id, `${path}.id`),
+    meter_id: str(body.meter_id, `${path}.meter_id`),
+    flag: nullable(body.flag, (flag) => {
+      if (!FLAGS.includes(flag))
+        throw new SessionViewError(`${path}.flag is not a meter flag`);
+      return flag as MeterFlag;
+    }),
   };
 }
 
@@ -519,6 +550,8 @@ export function agentGrantOnLine(
       return t("session.agentGrants.on.assets");
     case "triageRequests":
       return t("session.agentGrants.on.triage");
+    case "recordMeterReading":
+      return t("session.agentGrants.on.readings");
   }
 }
 
@@ -554,6 +587,8 @@ export function agentGrantToast(
       return t("session.agentGrants.toast.edit", { agent, site });
     case "triageRequests":
       return t("session.agentGrants.toast.triage", { agent, site });
+    case "recordMeterReading":
+      return t("session.agentGrants.toast.readings", { agent, site });
     default:
       return t("session.agentGrants.toast.on", { agent, row, site });
   }
@@ -588,6 +623,8 @@ export function pausedLine(
 }
 
 function activityWhat(item: AgentActivityItem): string {
+  // A reading's meter, value and time are one thing it did.
+  if (item.fields.includes("value")) return proposalFieldLabel("value");
   const [only] = item.fields;
   return item.fields.length === 1 && only
     ? proposalFieldLabel(

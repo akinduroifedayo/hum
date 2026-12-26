@@ -26,6 +26,7 @@ const NAMED: Partial<Record<AgentProposalField, string>> = {
   asset_type_id: "asset_type",
   location_id: "location",
   merge_into: "work_order",
+  meter_id: "meter",
 };
 
 // i18n-ignore: SQL

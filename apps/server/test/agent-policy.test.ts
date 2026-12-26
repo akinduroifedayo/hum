@@ -135,11 +135,12 @@ const ALLOWED = [
   "POST /api/sites/:siteId/locations",
   "PATCH /api/locations/:id",
   "POST /api/requests/:id/decision",
+  "POST /api/sites/:siteId/meters/:id/readings",
   "POST /api/mcp",
 ];
 
 describe("what a call made with an agent's key may do (#571, AI rule 7)", () => {
-  it("refuses every registered write but the twelve, through the app, before any service runs", async () => {
+  it("refuses every registered write but the thirteen, through the app, before any service runs", async () => {
     const app = fullApp();
     const writes = servedRoutes(app).filter((r) => r.method !== "GET");
     assert.ok(writes.length > 100, "the walk saw the whole app");
@@ -271,6 +272,9 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
     );
     for (const name of [
       "POST /api/sites/:siteId/ask",
+      // Only a person settles a flag, voids a reading or records a rollover (#1472).
+      "POST /api/sites/:siteId/meters/:id/decisions",
+      "POST /api/sites/:siteId/assets/:id/meters",
       "POST /api/sites/:siteId/pm-compliance/recovery/review",
       "POST /api/sites/:siteId/pm-compliance/recovery/confirm",
       "POST /api/sites/:siteId/weeks/:weekStart/recovery-plan/confirm",

@@ -5816,6 +5816,7 @@ export const web = {
   "web.meters.scanned": "Scanned",
   "web.meters.route": "Route checkpoint",
   "web.meters.sensor": "Sensor",
+  "web.meters.api": "API",
   "web.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
   "web.meters.voidBy": "Void · {name}: {reason}",
   "web.meters.voidReading": "Void reading…",
