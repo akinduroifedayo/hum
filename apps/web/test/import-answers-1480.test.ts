@@ -309,6 +309,82 @@ describe("the question about a column's values", () => {
     assert.deepEqual(confirmed, []);
   });
 
+  it("keeps its column in sight when the window narrows", async () => {
+    const view = { left: 0, right: 1200 };
+    const span = (left: () => number, right: () => number) => ({
+      getBoundingClientRect: () => ({ left: left(), right: right() }),
+    });
+    const scroller = {
+      ...span(
+        () => 0,
+        () => view.right,
+      ),
+      clientLeft: 0,
+      get clientWidth() {
+        return view.right;
+      },
+      scrollLeft: 0,
+      querySelector: () => head,
+      querySelectorAll: () => [column],
+    };
+    const at = (x: number) => () => x - scroller.scrollLeft;
+    const column = { ...span(at(1000), at(1200)), cellIndex: 0 };
+    const head = {
+      ...span(at(1010), at(1190)),
+      closest: (tag: string) => (tag === "th" ? column : null),
+    };
+    const question = {
+      offsetWidth: 424,
+      classList: { toggle: () => undefined },
+      style: { insetInlineStart: "" },
+    };
+    const sheet = {
+      ...scroller,
+      querySelector: (of: string) =>
+        of === ".import-question" ? question : scroller,
+    };
+    let resize = () => {};
+    const stand = {
+      getComputedStyle: () => ({ zIndex: "1" }),
+      ResizeObserver: class {
+        constructor(run: () => void) {
+          resize = run;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    };
+    Object.assign(globalThis, stand);
+    try {
+      const page = mount(
+        OpenImport as Drawn["type"],
+        {
+          siteId: "site",
+          siteName: "Plant",
+          sets: [fans],
+          open: { items: [FANS], issues: [] },
+          api: { preview: () => new Promise(() => {}) },
+          online: true,
+          narrow: false,
+          heading: { current: null },
+        },
+        (e) => (e.props.className === "import-sheet" ? sheet : null),
+      );
+      elements(page.tree())
+        .findLast((e) => e.props.className?.includes("import-value-button"))
+        ?.props.onClick();
+      page.tree();
+      assert.equal(question.style.insetInlineStart, "568px");
+      view.right = 700;
+      resize();
+      assert.equal(column.getBoundingClientRect().right, 700);
+      assert.equal(question.style.insetInlineStart, "68px");
+    } finally {
+      for (const name of Object.keys(stand))
+        Reflect.deleteProperty(globalThis, name);
+    }
+  });
+
   it("opens beside its column, or else at the lower right", () => {
     const at = (left: number, right: number, width: number) =>
       questionStart({ left, right }, { left: 0, right: width }, 424);

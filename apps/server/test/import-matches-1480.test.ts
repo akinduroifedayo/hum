@@ -595,7 +595,7 @@ describe("confirmed values and saved matches (#1480)", () => {
     for (const name of ["Other", null]) {
       const refused = await call("POST", matches(), { id: foreign.id, name });
       assert.equal(refused.status, 409);
-      assert.deepEqual(await refused.json(), {
+      assert.deepEqual(refused.body, {
         error: "matches_changed",
         id: foreign.id,
         set: null,

@@ -312,8 +312,8 @@ export function OpenImport({
     );
     const column = head?.closest("th");
     if (!sheet || !question || !scroller || !head || !column) return;
-    reveal(scroller, head);
     const place = () => {
+      reveal(scroller, head);
       const start = questionStart(
         column.getBoundingClientRect(),
         sheet.getBoundingClientRect(),
