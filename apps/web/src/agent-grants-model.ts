@@ -104,7 +104,7 @@ export interface GrantRow {
  */
 export function grantRows(
   site: GrantSite,
-  agent: Pick<AgentDetail, "read_only">,
+  agent: Pick<AgentDetail, "read_only" | "name">,
   saving: AgentSwitch | null,
   now: Date,
   timeZone: string,
@@ -129,6 +129,7 @@ export function grantRows(
               "en-GB",
               timeZone,
             ),
+            agent.name,
           )
         : agentGrantCopy.proposalsOnly;
     return { action, label, on, line, saving: mine };
@@ -145,9 +146,23 @@ export function notYetSummary(
     : null;
 }
 
-/** The locked rows, the same whatever the agent's role. */
-export function neverRows(): AgentGrantList["never"] {
-  return agentGrantList({ company: null, site: [] }).never;
+/**
+ * The locked rows, the same whatever the agent's role. Commenting has one
+ * exception, named only while its grant shows above (#1473).
+ */
+export function neverRows(
+  agent: AgentDetail,
+): (AgentGrantList["never"][number] & { line: string })[] {
+  const mayComment = grantSites(agent).some((site) =>
+    site.list.grants.some((g) => g.action === "commentOnWorkOrders"),
+  );
+  return agentGrantList({ company: null, site: [] }).never.map((row) => ({
+    ...row,
+    line:
+      row.action === "commentOnRecords" && mayComment
+        ? agentGrantCopy.neverLineExceptWorkOrders
+        : agentGrantCopy.neverLine,
+  }));
 }
 
 /** The roles row's count, only at a site whose grants the reader sees. */
