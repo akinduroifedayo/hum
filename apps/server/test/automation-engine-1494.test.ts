@@ -566,6 +566,29 @@ test("a rule runs for what commits after its switch-on, whenever the change bega
   assert.equal((await runsAt(at.site)).length, 3, "it starts elsewhere now");
 });
 
+test("a rule moved to another event runs for none from before the move", async () => {
+  const at = await plant();
+  const rule = await steps.addOn(planner, at.site, ruleTelling(tech));
+  const moved = async () => {
+    const order = await raise(at);
+    await edit("work_order", order, { status: "planned" }, planner);
+    return [
+      await eventOf(order),
+      await eventOf(order, "work_order_status_moved"),
+    ];
+  };
+  const before = await moved();
+  await steps.edit(planner, at.site, rule, {
+    event: "work_order_status_moved",
+  });
+  const after = await moved();
+  await steps.deliver([...before, ...after]);
+  assert.deepEqual(
+    (await runsAt(at.site)).map((run) => run.event_id),
+    after.slice(1),
+  );
+});
+
 test("an event from before the engine's reader was added never runs, though its rule was on", async () => {
   await h.pool.query("DELETE FROM hum_event_reader WHERE name = $1", [
     AUTOMATION_READER,
@@ -1046,6 +1069,38 @@ test("whoever the action names and may read the record hears once, for work, ass
     ].sort(),
   );
   assert.ok(seen.every((row) => row.unread && row.update_count === 1));
+});
+
+test("a location or PM removed before the notice is sent tells nobody", async () => {
+  const at = await plant();
+  const store = await make("location", { site_id: at.site, name: "Store" });
+  const pm = await make("pm", {
+    site_id: at.site,
+    asset_id: at.pump,
+    title: "Grease the bearings",
+    work_type: "preventive",
+    interval_days: 30,
+    lead_days: 4,
+    start_on: siteToday(new Date(), "America/Chicago"),
+  });
+  await dispatch();
+  for (const [table, id, values] of [
+    ["location", store, { name: "Store 2" }],
+    ["pm", pm, { title: "Grease both bearings" }],
+  ] as const) {
+    const event = `${table}_changed` as const;
+    await steps.addOn(
+      planner,
+      at.site,
+      ruleTelling(tech, { name: event, event, conditions: [] }),
+    );
+    await edit(table, id, values, planner);
+    await steps.deliver([await eventOf(id, event)]);
+    await as(h.admin, (tx) => removeRecord(tx, table, id));
+    assert.deepEqual(await dispatch(), [], table);
+  }
+  assert.equal((await noticesAt(at.site)).length, 2);
+  assert.deepEqual(await inboxOf(tech, at.site), []);
 });
 
 test("two rules and Hum's own notice about one event make one row, one badge and one push, whichever is sent first", async () => {

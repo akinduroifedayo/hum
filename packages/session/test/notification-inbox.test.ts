@@ -240,6 +240,10 @@ describe("reading Hum's answers", () => {
       notificationWhat("automation_rule_notice", params),
       "PM changed · rule “Breakdowns”",
     );
+    assert.equal(
+      notificationWhat("automation_rule_notice", { ...params, rule: null }),
+      "Automation rule",
+    );
   });
 
   it("reads Waiting for you, null hiding a row", () => {
