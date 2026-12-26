@@ -62,9 +62,10 @@ function editEstimate(
   const page = mount(WorkOrderDialogs as unknown as Drawn["type"], props);
   const drawn = () =>
     elements(page.tree()).find((e) => nameOf(e) === "EstimateSheet");
+  const keyOf = (part: Drawn) => (part as Drawn & { key: string }).key;
   const open = () => {
     const part = drawn();
-    return part && { key: part.key, sheet: mount(part.type, part.props) };
+    return part && { key: keyOf(part), sheet: mount(part.type, part.props) };
   };
   let now = open();
   return {
@@ -80,7 +81,7 @@ function editEstimate(
       props = { ...props, ...over };
       page.update(props);
       const part = drawn();
-      if (part && now && part.key === now.key) now.sheet.update(part.props);
+      if (part && now && keyOf(part) === now.key) now.sheet.update(part.props);
       else now = open();
     },
   };
