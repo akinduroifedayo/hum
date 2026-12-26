@@ -1,0 +1,353 @@
+{
+  "entries": [
+    {
+      "id": "130",
+      "table": "work_order",
+      "recordId": "20bdaa39-3261-4595-a661-94f2946cedbc",
+      "code": "WO-0005",
+      "codeTable": "work_order",
+      "name": "Replace the drive end bearing",
+      "kind": "Work orders",
+      "activityKind": "Work",
+      "action": "Edited",
+      "created": false,
+      "fields": [
+        {
+          "name": "Estimated duration",
+          "before": "5 h",
+          "after": "6 h"
+        }
+      ],
+      "actorId": "08f80a35-62ec-4d92-bae6-f6be9ed0a759",
+      "actorName": "Hot bearing on Line 3",
+      "actorRole": null,
+      "companyRole": false,
+      "actorEmail": "priya.nair@example.test",
+      "companyWide": false,
+      "madeAt": "2026-12-26T06:11:39.730Z",
+      "receivedAt": "2026-12-26T06:11:39.730Z",
+      "offline": false,
+      "clockAhead": false,
+      "source": "Automation rule",
+      "sourceBy": {
+        "name": "Priya Nair",
+        "role": "Planner",
+        "company": false
+      },
+      "reason": null
+    },
+    {
+      "id": "129",
+      "table": "work_order",
+      "recordId": "20bdaa39-3261-4595-a661-94f2946cedbc",
+      "code": "WO-0005",
+      "codeTable": "work_order",
+      "name": "Replace the drive end bearing",
+      "kind": "Work orders",
+      "activityKind": "Work",
+      "action": "Edited",
+      "created": false,
+      "fields": [
+        {
+          "name": "Estimated duration",
+          "before": "4 h",
+          "after": "5 h"
+        }
+      ],
+      "actorId": "08f80a35-62ec-4d92-bae6-f6be9ed0a759",
+      "actorName": "sample-jobs-dallas-02.csv",
+      "actorRole": null,
+      "companyRole": false,
+      "actorEmail": "priya.nair@example.test",
+      "companyWide": false,
+      "madeAt": "2026-12-26T06:11:39.723Z",
+      "receivedAt": "2026-12-26T06:11:39.723Z",
+      "offline": false,
+      "clockAhead": false,
+      "source": "Import",
+      "sourceBy": {
+        "name": "Priya Nair",
+        "role": "Planner",
+        "company": false
+      },
+      "reason": null
+    },
+    {
+      "id": "127",
+      "table": "work_order",
+      "recordId": "20bdaa39-3261-4595-a661-94f2946cedbc",
+      "code": "WO-0005",
+      "codeTable": "work_order",
+      "name": "Replace the drive end bearing",
+      "kind": "Work orders",
+      "activityKind": "Work",
+      "action": "Integration proposal confirmed · Title",
+      "created": false,
+      "fields": [
+        {
+          "name": "Proposed by",
+          "before": null,
+          "after": "Integration Line Watch"
+        },
+        {
+          "name": "Title",
+          "before": null,
+          "after": "Replace the drive end bearing"
+        }
+      ],
+      "actorId": "08f80a35-62ec-4d92-bae6-f6be9ed0a759",
+      "actorName": "Priya Nair",
+      "actorRole": "Planner",
+      "companyRole": false,
+      "actorEmail": "priya.nair@example.test",
+      "companyWide": false,
+      "madeAt": "2026-12-26T06:11:06.443Z",
+      "receivedAt": "2026-12-26T06:11:06.443Z",
+      "offline": false,
+      "clockAhead": false,
+      "source": "Person",
+      "reason": null
+    },
+    {
+      "id": "126",
+      "table": "work_order",
+      "recordId": "20bdaa39-3261-4595-a661-94f2946cedbc",
+      "code": "WO-0005",
+      "codeTable": "work_order",
+      "name": "Replace the drive end bearing",
+      "kind": "Work orders",
+      "activityKind": "Work",
+      "action": "Edited",
+      "created": false,
+      "fields": [
+        {
+          "name": "Title",
+          "before": "Check the drive end bearing",
+          "after": "Replace the drive end bearing"
+        }
+      ],
+      "actorId": "08f80a35-62ec-4d92-bae6-f6be9ed0a759",
+      "actorName": "Priya Nair",
+      "actorRole": "Planner",
+      "companyRole": false,
+      "actorEmail": "priya.nair@example.test",
+      "companyWide": false,
+      "madeAt": "2026-12-26T06:11:06.436Z",
+      "receivedAt": "2026-12-26T06:11:06.436Z",
+      "offline": false,
+      "clockAhead": false,
+      "source": "Person",
+      "reason": null,
+      "proposedBy": "Line Watch",
+      "proposedByKind": "integration"
+    },
+    {
+      "id": "117",
+      "table": "work_order",
+      "recordId": "20bdaa39-3261-4595-a661-94f2946cedbc",
+      "code": "WO-0005",
+      "codeTable": "work_order",
+      "name": "Replace the drive end bearing",
+      "kind": "Work orders",
+      "activityKind": "Work",
+      "action": "Integration proposal made · 1 field",
+      "created": false,
+      "fields": [
+        {
+          "name": "Title",
+          "before": "Check the drive end bearing",
+          "after": "Replace the drive end bearing"
+        },
+        {
+          "name": "Integration’s reason",
+          "before": null,
+          "after": "Bearing temperature passed 95 °C twice"
+        }
+      ],
+      "actorId": "b3547f9a-2d67-48a2-b993-20d97f268f50",
+      "actorName": "Line Watch",
+      "actorRole": "Planner",
+      "companyRole": false,
+      "companyWide": false,
+      "madeAt": "2026-12-26T06:10:54.912Z",
+      "receivedAt": "2026-12-26T06:10:54.912Z",
+      "offline": false,
+      "clockAhead": false,
+      "source": "Integration",
+      "reason": null
+    },
+    {
+      "id": "115",
+      "table": "work_order",
+      "recordId": "20bdaa39-3261-4595-a661-94f2946cedbc",
+      "code": "WO-0005",
+      "codeTable": "work_order",
+      "name": "Replace the drive end bearing",
+      "kind": "Work orders",
+      "activityKind": "Work",
+      "action": "Edited",
+      "created": false,
+      "fields": [
+        {
+          "name": "Estimated duration",
+          "before": "2 h",
+          "after": "4 h"
+        }
+      ],
+      "actorId": "b3547f9a-2d67-48a2-b993-20d97f268f50",
+      "actorName": "Line Watch",
+      "actorRole": "Planner",
+      "companyRole": false,
+      "companyWide": false,
+      "madeAt": "2026-12-26T06:10:54.896Z",
+      "receivedAt": "2026-12-26T06:10:54.896Z",
+      "offline": false,
+      "clockAhead": false,
+      "source": "Integration",
+      "reason": null,
+      "underGrant": [
+        "Edit a work order’s title, work type, sub-type, description and estimate"
+      ]
+    },
+    {
+      "id": "113",
+      "table": "work_order",
+      "recordId": "20bdaa39-3261-4595-a661-94f2946cedbc",
+      "code": "WO-0005",
+      "codeTable": "work_order",
+      "name": "Replace the drive end bearing",
+      "kind": "Work orders",
+      "activityKind": "Work",
+      "action": "Work order created",
+      "created": true,
+      "fields": [
+        {
+          "name": "Asset",
+          "before": null,
+          "after": "AST-0001 Drive Motor M-304"
+        },
+        {
+          "name": "Other technicians",
+          "before": null,
+          "after": "None"
+        },
+        {
+          "name": "Code",
+          "before": null,
+          "after": "WO-0005",
+          "format": "code"
+        },
+        {
+          "name": "Estimated duration",
+          "before": null,
+          "after": "2 h"
+        },
+        {
+          "name": "Finish by",
+          "before": null,
+          "after": "Sat 2 Jan, 00:10"
+        },
+        {
+          "name": "Location",
+          "before": null,
+          "after": "LOC-0002 Line 3"
+        },
+        {
+          "name": "Planned parts",
+          "before": null,
+          "after": "No planned parts"
+        },
+        {
+          "name": "Unplaced planned parts",
+          "before": null,
+          "after": "No planned parts"
+        },
+        {
+          "name": "Priority given",
+          "before": null,
+          "after": "Priority 3"
+        },
+        {
+          "name": "Status",
+          "before": null,
+          "after": "Approved"
+        },
+        {
+          "name": "Title",
+          "before": null,
+          "after": "Check the drive end bearing"
+        },
+        {
+          "name": "Started on the spot",
+          "before": null,
+          "after": "No"
+        },
+        {
+          "name": "Urgency",
+          "before": null,
+          "after": "Normal"
+        },
+        {
+          "name": "Work type",
+          "before": null,
+          "after": "Corrective"
+        }
+      ],
+      "actorId": "08f80a35-62ec-4d92-bae6-f6be9ed0a759",
+      "actorName": "Priya Nair",
+      "actorRole": "Planner",
+      "companyRole": false,
+      "actorEmail": "priya.nair@example.test",
+      "companyWide": false,
+      "madeAt": "2026-12-26T06:10:54.857Z",
+      "receivedAt": "2026-12-26T06:10:54.857Z",
+      "offline": false,
+      "clockAhead": false,
+      "source": "Person",
+      "reason": null
+    }
+  ],
+  "total": 7,
+  "nextCursor": null,
+  "timeZone": "America/Chicago",
+  "people": [
+    {
+      "id": "8521c28f-1566-471a-a9ed-e9e45d4e0d94",
+      "name": "Ada Admin"
+    },
+    {
+      "id": "b3547f9a-2d67-48a2-b993-20d97f268f50",
+      "name": "Line Watch"
+    },
+    {
+      "id": "9f2ca9b0-6479-4772-9f1d-75b7a73d7785",
+      "name": "Plant Copilot"
+    },
+    {
+      "id": "08f80a35-62ec-4d92-bae6-f6be9ed0a759",
+      "name": "Priya Nair"
+    }
+  ],
+  "activityCounts": {
+    "Assets": 0,
+    "Locations": 0,
+    "Asset types": 0,
+    "Sites": 0,
+    "People and roles": 0,
+    "Flags": 0,
+    "Work orders": 7,
+    "Documents": 0,
+    "Comments": 0,
+    "Conflicts and review": 0,
+    "Readings": 0,
+    "Parts": 0,
+    "Settings": 0,
+    "Person": 3,
+    "Import": 1,
+    "Sensor feed": 0,
+    "Agent": 0,
+    "Integration": 2,
+    "Automation rule": 1,
+    "Hum": 0
+  }
+}
