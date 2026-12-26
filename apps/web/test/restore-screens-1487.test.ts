@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { createRestoreApi, type RestoreExport } from "../src/restore-api.ts";
 import type { RestoreFlow, RestoreState } from "../src/restore-flow.ts";
 import {
+  chooseProblemText,
   refusalView,
   restoringView,
   stoppedText,
@@ -249,10 +250,38 @@ describe("restoring", () => {
         state: "stopped",
         reason: "no_room",
         can_retry: true,
-        needed_bytes: 9 * GB,
+        needed_bytes: 6.31e9,
       }),
-      "The server ran out of room. Hum took everything out again, so this server is new, as before. It needs about 9 GB free.",
+      "The server ran out of room. Hum took everything out again, so this server is new, as before. It needs about 6.4 GB free.",
     );
+  });
+
+  it("never rounds the room into a sum that would do, or a limit that wouldn't", () => {
+    const words = (needed: number, free: number) =>
+      chooseProblemText({ kind: "no_room", needed, free });
+    assert.equal(
+      words(12_400_774_048, 6e9),
+      "This file needs at least 12.5 GB free, and the server has 6 GB. Make room, then choose it again.",
+    );
+    const near = [
+      [12_400_774_048, 12_400_774_047],
+      [9e9, 9e9 - 1],
+      [1e9, 1e9 - 1],
+      [999_999_999, 999_999_998],
+      [222_485_258, 0],
+    ];
+    // HUM_RESTORE_DATABASE_LIMIT takes the number as it is written here.
+    const read = (amount = "", unit = "") =>
+      Number(amount) * (unit === "GB" ? 1e9 : 1e6);
+    for (const [needed = 0, free = 0] of near) {
+      const [, n, nUnit, f, fUnit] =
+        /at least ([\d.]+) (GB|MB) free, and the server has ([\d.]+) (GB|MB)\./.exec(
+          words(needed, free),
+        ) ?? [];
+      assert.ok(read(n, nUnit) >= needed, words(needed, free));
+      assert.ok(read(f, fUnit) <= free, words(needed, free));
+      assert.ok(n && f);
+    }
   });
 });
 

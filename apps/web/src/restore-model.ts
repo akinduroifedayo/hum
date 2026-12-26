@@ -39,14 +39,27 @@ export function restoreStepNumber(step: RestoreStep): SetupStep | null {
 export const restoreSheetKey = (step: RestoreStep): string =>
   String(restoreStepNumber(step) ?? step.at);
 
+/**
+ * The room a restore takes or finds. Its units are those of
+ * HUM_RESTORE_DATABASE_LIMIT, 1,000 to the next, and not a file's. It rounds
+ * what is needed up and what is free down, so that a refusal never names two
+ * numbers alike.
+ */
+function roomText(bytes: number, round: "ceil" | "floor"): string {
+  const mb = Math[round](bytes / 1e6);
+  return mb < 1000
+    ? t("web.restore.room.mb", { value: mb })
+    : t("web.restore.room.gb", { value: Math[round](bytes / 1e8) / 10 });
+}
+
 export function chooseProblemText(problem: ChooseProblem): string {
   if (problem.kind === "gone") return t("web.restore.file.gone");
   if (problem.kind === "unreadable") return t("web.restore.file.unreadable");
   return problem.needed === null || problem.free === null
     ? t("web.restore.file.roomUnknown")
-    : t("web.restore.file.room", {
-        needed: fileSizeText(problem.needed),
-        free: fileSizeText(problem.free),
+    : t("web.restore.file.roomLeast", {
+        needed: roomText(problem.needed, "ceil"),
+        free: roomText(problem.free, "floor"),
       });
 }
 
@@ -327,7 +340,7 @@ export function stoppedText(stopped: StoppedProgress): string {
       return stopped.needed_bytes === undefined
         ? t("web.restore.stopped.noRoom")
         : t("web.restore.stopped.noRoomNeeds", {
-            size: fileSizeText(stopped.needed_bytes),
+            size: roomText(stopped.needed_bytes, "ceil"),
           });
     case "interrupted":
       return t("web.restore.stopped.interrupted");

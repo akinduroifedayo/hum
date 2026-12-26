@@ -6215,10 +6215,12 @@ export const web = {
     "The ZIP file that Hum made under Settings › Full export. Give this server the old server’s address before you start, so phones find it. Nothing is restored until you say so.",
   "web.restore.file.drop": "Drop the ZIP file here",
   "web.restore.file.choose": "Choose file",
-  "web.restore.file.room":
-    "This file needs about {needed} free, and the server has {free}. Make room, then choose it again.",
+  "web.restore.file.roomLeast":
+    "This file needs at least {needed} free, and the server has {free}. Make room, then choose it again.",
   "web.restore.file.roomUnknown":
     "The server doesn’t have enough room for this file. Make room, then choose it again.",
+  "web.restore.room.gb": "{value} GB",
+  "web.restore.room.mb": "{value} MB",
   "web.restore.file.gone":
     "The server no longer has this file. Choose it again.",
   "web.restore.file.unreadable":

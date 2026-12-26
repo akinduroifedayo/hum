@@ -1630,7 +1630,7 @@ Then `Restore Northfield Foods`, filled and blue, not red: the server is new, so
 - Changed and missing files show in one list, up to five. `Show 12 more` opens the rest in place, and the list scrolls inside the sheet past ten.
 - An export from an older Hum is accepted. `Hum` in the checked group then reads `Version 1.4. This server runs 1.6 and brings it up to date`.
 - A server that already has an organisation never offers the choice. The last row is only for two people setting up at once, and Hum checks it again when `Restore` is pressed.
-- Too little room is found before the upload starts, from the file's size. Under the drop area: `This file needs about 9 GB free, and the server has 6 GB. Make room, then choose it again.`
+- Too little room is found before the upload starts, from the file's size. Under the drop area: `This file needs at least 9 GB free, and the server has 6 GB. Make room, then choose it again.`
 
 **Restoring (board 5).** `Restoring Northfield Foods` / `You can close this page and open this address again to see how far it is.` The bar, `About 25 minutes left` once Hum can tell, then the kinds in the order they come back: a green check and the count when in, the blue sync icon and `7,204 of 10,946` for the one under way, `Next` in quiet text for the rest. It can't be stopped from here. In a browser that didn't start it, the title is `Restoring an export` and only the bar and the time show, so the company isn't named to a stranger. Phones and other sign-ins wait until it is done.
 
