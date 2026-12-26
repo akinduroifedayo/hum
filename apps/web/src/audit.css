@@ -835,6 +835,9 @@ dl.audit-dismissal > div {
   line-height: 20px;
   overflow-wrap: anywhere;
 }
+.audit-rail-record > .is-mono {
+  flex-shrink: 0;
+}
 .audit-rail-section,
 .audit-rail .audit-wasnow {
   margin: 0;
