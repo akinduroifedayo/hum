@@ -943,6 +943,31 @@ describe("saved layout review", () => {
     assert.equal(label, "Parent 2 values");
   });
 
+  it("names each saved layout's fields by its files, shown only when there are several", async (t) => {
+    t.after(unmountAll);
+    const { SaveSets } = await import("../src/import/SaveSets.tsx");
+    const offer = (...sources: string[]) => ({ sources, saved: null });
+    const legends = (offers: ReturnType<typeof offer>[]) =>
+      elements(
+        mount(SaveSets as Drawn["type"], {
+          offers,
+          saves: offers.map(({ sources }) => ({ sources, name: "Set" })),
+          typed: () => undefined,
+          save: true,
+          taken: null,
+          busy: false,
+        }).tree(),
+      )
+        .filter((e) => e.type === "fieldset")
+        .map((e) => one(e, "legend").props)
+        .map(({ className, children }) => [className, children]);
+    assert.deepEqual(legends([offer("a.csv")]), [["sr-only", "a.csv"]]);
+    assert.deepEqual(legends([offer("a.csv", "b.csv"), offer("c.csv")]), [
+      ["import-file", "a.csv, b.csv"],
+      ["import-file", "c.csv"],
+    ]);
+  });
+
   it("reapplies the fitting set when the column names row is chosen again", (t) => {
     t.after(unmountAll);
     const page = openSaved();
