@@ -946,10 +946,12 @@ export function createWebhookSetup({
       webhookId: string,
     ): Promise<WebhookDeliveryTarget | { notSent: WebhookNotSent }> {
       const { rows } = await pool.query<
-        WebhookRow & { secrets: { id: string; sealed: string }[] }
+        WebhookRow & {
+          secrets: { id: string; sealed: string; current: boolean }[];
+        }
       >(
         `SELECT w.*, ARRAY(
-                  SELECT jsonb_build_object('id', s.id, 'sealed', s.secret_ciphertext)
+                  SELECT jsonb_build_object('id', s.id, 'sealed', s.secret_ciphertext, 'current', s.works_until IS NULL)
                   FROM webhook_secret s
                   WHERE s.webhook_id = w.id AND s.deleted_at IS NULL
                     AND (s.works_until IS NULL OR s.works_until > $2)
@@ -964,6 +966,7 @@ export function createWebhookSetup({
       const siteId = row.site_id;
       const held = await rolesAt(pool, row.account_id, siteId);
       if (heldList(held).length === 0) return { notSent: "no_access" };
+      if (!row.secrets[0]?.current) return { notSent: "no_secret" };
       const [current, ...older] = row.secrets.map(({ id, sealed }) =>
         secretKey
           ? opened(secretKey, siteId, row.id, {
