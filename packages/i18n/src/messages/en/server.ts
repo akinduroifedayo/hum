@@ -3,6 +3,27 @@ import type { Catalog } from "../../index.ts";
 // English words for the server surface, keyed "server.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
+  "server.statusMove.checklist_not_signed":
+    "The checklist isn’t signed off yet.",
+  "server.statusMove.work_order_permit_not_met":
+    "A person must meet the permit or lockout check before work starts.",
+  "server.statusMove.work_order_closeout_no_checklist":
+    "Attach a checklist before completing this work order.",
+  "server.statusMove.work_order_closeout_incomplete":
+    "Fill in the required close-out fields and checklist steps first.",
+  "server.statusMove.work_order_closeout_unconfirmed":
+    "Confirm the close-out before moving this work order.",
+  "server.statusMove.work_order_media_uploading":
+    "Wait for the files to finish uploading before closing this work order.",
+  "server.statusMove.work_order_move_invalid":
+    "This work order can’t move to that status from here.",
+  "server.statusMove.work_order_hold_changed":
+    "The hold changed. Check the current hold.",
+  "server.statusMove.work_order_hold_reason_invalid":
+    "Choose a current hold reason.",
+  "server.statusMove.work_order_checkpoints_undecided":
+    "Finish the route checkpoints first.",
+  "server.statusMove.work_order_reason_required": "Give a reason for the move.",
   "server.audit.partReservation.created": "Part reservation made",
   "server.audit.partReservation.moved": "Part reservation moved here",
   "server.audit.partReservation.changed": "Part reservation changed",

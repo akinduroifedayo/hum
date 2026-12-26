@@ -18,7 +18,7 @@ export const keyWorkOrderStatuses = workOrderStatuses.map((status) =>
   status === STORED ? KEY_TO_PLAN : status,
 );
 
-function storedStatus(name: string): WorkOrderStatus | null {
+export function storedStatus(name: string): WorkOrderStatus | null {
   if (name === KEY_TO_PLAN) return STORED;
   return isWorkOrderStatus(name) && name !== STORED ? name : null;
 }
@@ -101,6 +101,16 @@ function groupKeys(value: unknown): void {
 }
 
 const proposal = (view: unknown): void => {
+  if (inField(view, "kind") === "status_move") {
+    each(inField(view, "rows"), (row) => {
+      if (row.field === "status")
+        for (const side of ["base", "now", "proposed", "saved"])
+          rename(row[side], "value");
+    });
+    const move = inField(view, "move");
+    if (isObject(move) && Array.isArray(move.targets))
+      move.targets = move.targets.map((s) => (s === STORED ? KEY_TO_PLAN : s));
+  }
   const record = inField(view, "record");
   if (inField(record, "target") === "work_order") rename(record, "status");
 };

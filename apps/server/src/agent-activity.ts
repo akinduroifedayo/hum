@@ -44,7 +44,7 @@ const FIELDS: Record<
   Exclude<ProposalTarget, "request">,
   readonly AgentProposalField[]
 > = {
-  work_order: workOrderProposalFields,
+  work_order: [...workOrderProposalFields, "status"],
   asset: assetProposalFields,
   location: locationProposalFields,
 };
@@ -194,6 +194,7 @@ export async function agentActivity(
          ON (e.before_value -> 'field_versions' -> k.key) IS DISTINCT FROM k.value
        WHERE e.created_by = $1 AND e.grant_actions IS NOT NULL
          AND e.table_name = ANY ($4::text[])
+         AND ($5::boolean OR NOT ('moveWorkOrderStatus' = ANY(e.grant_actions)))
          AND coalesce(w.deleted_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
          AND s.deleted_at IS NULL
          AND ($2::boolean OR s.id = ANY($3::uuid[]))
@@ -211,6 +212,7 @@ export async function agentActivity(
         "request",
         ...(reads.includes("meter_reading") ? ["meter_reading"] : []),
       ],
+      reads.includes("status_move"),
     ],
   );
   const proposed = await db.query<{

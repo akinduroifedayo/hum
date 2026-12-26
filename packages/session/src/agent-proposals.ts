@@ -22,6 +22,7 @@ import {
   type TriageKind,
 } from "./triage.ts";
 import {
+  isWorkOrderStatus,
   MAX_WORK_ORDER_REASON_LENGTH,
   moveReasonProblem,
   type ReasonProblem,
@@ -64,7 +65,8 @@ export type AgentProposalKind =
   | "location_change"
   | "triage"
   /** A reading for a meter on the asset it links (#1472). */
-  | "meter_reading";
+  | "meter_reading"
+  | "status_move";
 
 export const agentProposalKinds: readonly AgentProposalKind[] = [
   "create",
@@ -76,6 +78,7 @@ export const agentProposalKinds: readonly AgentProposalKind[] = [
   "location_change",
   "triage",
   "meter_reading",
+  "status_move",
 ];
 
 /**
@@ -86,7 +89,10 @@ export const agentProposalKinds: readonly AgentProposalKind[] = [
  */
 export const laterWrites = {
   meter_reading: "recordMeterReading",
-} as const satisfies Partial<Record<AgentProposalKind, Action>>;
+  status_move: "moveWorkOrderStatus",
+} as const satisfies Partial<
+  Record<AgentProposalKind, Action | "moveWorkOrderStatus">
+>;
 export type LaterWrite = keyof typeof laterWrites;
 export const agentWrites = Object.keys(laterWrites) as readonly LaterWrite[];
 
@@ -111,7 +117,7 @@ export function readsProposalKind(
 /** Whether a client that reads `reads` can read this grant. */
 export function readsGrant(
   reads: readonly LaterWrite[],
-  action: Action,
+  action: Action | "moveWorkOrderStatus",
 ): boolean {
   const kinds = agentWrites.filter((w) => laterWrites[w] === action);
   return kinds.length === 0 || kinds.some((w) => reads.includes(w));
@@ -195,7 +201,14 @@ export const readingProposalFields = [
   "recorded_at",
 ] as const;
 
+export const statusProposalFields = [
+  "status",
+  "move_reason",
+  "reason_key",
+  "note",
+] as const;
 export type AgentProposalField =
+  | (typeof statusProposalFields)[number]
   | (typeof workOrderProposalFields)[number]
   | (typeof assetProposalFields)[number]
   | (typeof locationProposalFields)[number]
@@ -210,6 +223,7 @@ export const agentProposalFields: readonly AgentProposalField[] = [
     ...locationProposalFields,
     ...triageProposalFields,
     ...readingProposalFields,
+    ...statusProposalFields,
   ]),
 ];
 
@@ -246,6 +260,8 @@ export function proposalFieldsOf(
       return triageProposalFields;
     case "meter_reading":
       return readingProposalFields;
+    case "status_move":
+      return statusProposalFields;
     default:
       return workOrderProposalFields;
   }
@@ -467,6 +483,12 @@ export interface AgentProposalDecided {
 
 /** One proposal as a person reads it: on the record, in the tab or the preview. */
 export interface AgentProposalView {
+  move?: {
+    targets: WorkOrderStatus[];
+    reasons: { key: string; name: string; active: boolean }[];
+    blocked: string | null;
+    returned: string | null;
+  };
   id: string;
   kind: AgentProposalKind;
   site_id: string;
@@ -521,6 +543,7 @@ export interface AgentProposalQueueRow {
   fields: AgentProposalField[];
   /** Only on a meter reading, for `New reading, Run hours` (#1472). */
   meter_name?: string;
+  move?: string;
   agent: { id: string; name: string; kind?: AgentKind };
   created_at: string;
 }
@@ -651,6 +674,7 @@ export type AgentProposalError =
   | LocationError
   | TriageError
   /** The value isn't one a meter takes (#1472). */
+  | { error: "checklist_not_signed" }
   | { error: "meter_input_invalid" }
   | {
       error: "already_decided";
@@ -677,7 +701,12 @@ export type AgentProposalError =
 export function proposalActions(
   kind: AgentProposalKind,
   fields: readonly string[],
+  moveAction?: Action,
 ): Action[] {
+  if (kind === "status_move") {
+    if (!moveAction) throw new Error("missing status action");
+    return [moveAction];
+  }
   if (kind === "meter_reading") return ["recordMeterReading"];
   const target = proposalTarget(kind);
   if (target === "asset" || target === "location")
@@ -726,6 +755,10 @@ const FIELD_LABELS: Record<AgentProposalField, string> = perLanguage(() => ({
   requester_reason: t("session.agentProposals.field.requesterReason"),
   meter_id: t("session.agentProposals.field.meter"),
   value: t("session.agentProposals.field.newReading"),
+  status: t("session.statusMove.status"),
+  move_reason: t("session.statusMove.move_reason"),
+  reason_key: t("session.statusMove.reason_key"),
+  note: t("session.statusMove.note"),
   recorded_at: t("session.agentProposals.field.readAt"),
 }));
 
@@ -758,6 +791,10 @@ const FIELD_IN_LIST: Record<AgentProposalField, string> = perLanguage(() => ({
   requester_reason: t("session.agentProposals.inList.requesterReason"),
   meter_id: t("session.agentProposals.inList.meter"),
   value: t("session.agentProposals.inList.newReading"),
+  status: t("session.statusMove.status"),
+  move_reason: t("session.statusMove.move_reason"),
+  reason_key: t("session.statusMove.reason_key"),
+  note: t("session.statusMove.note"),
   recorded_at: t("session.agentProposals.inList.readAt"),
 }));
 
@@ -790,6 +827,10 @@ const STALE_CHANGE: Record<AgentProposalField, string> = perLanguage(() => ({
   requester_reason: t("session.agentProposals.stale.requesterReason"),
   meter_id: t("session.agentProposals.stale.meter"),
   value: t("session.agentProposals.stale.newReading"),
+  status: t("session.statusMove.status"),
+  move_reason: t("session.statusMove.move_reason"),
+  reason_key: t("session.statusMove.reason_key"),
+  note: t("session.statusMove.note"),
   recorded_at: t("session.agentProposals.stale.readAt"),
 }));
 
@@ -1302,6 +1343,7 @@ function isFieldValue(
   value: unknown,
   field?: AgentProposalField,
 ): value is ProposalFieldValue {
+  if (field === "status") return isWorkOrderStatus(value);
   if (field === "field_values") return isValues(value);
   return (
     value === null ||
@@ -1661,6 +1703,7 @@ export function parseAgentProposalView(
       };
     }),
     ...(requestDecision ? { request_decision: requestDecision } : {}),
+    ...(kind === "status_move" ? { move: readMove(body.move, path) } : {}),
     ...(kind === "meter_reading"
       ? { reading: proposedReading(body.reading, `${path}.reading`) }
       : {}),
@@ -1678,6 +1721,23 @@ function finite(value: unknown, path: string): number {
   if (typeof value !== "number" || !Number.isFinite(value))
     throw new SessionViewError(`${path} is not a number`);
   return value;
+}
+
+function readMove(value: unknown, path: string) {
+  const m = object(value, path);
+  return {
+    targets: list(m.targets, path, (v, p) => oneOf(v, workOrderStatuses, p)),
+    reasons: list(m.reasons, path, (v, p) => {
+      const r = object(v, p);
+      return {
+        key: str(r.key, p),
+        name: str(r.name, p),
+        active: bool(r.active, p),
+      };
+    }),
+    blocked: nullable(m.blocked, (v) => str(v, path)),
+    returned: nullable(m.returned, (v) => str(v, path)),
+  };
 }
 
 function proposedReading(value: unknown, path: string): AgentProposalReading {
@@ -1780,6 +1840,7 @@ export function parseAgentProposalQueue(value: unknown): AgentProposalQueue {
         }),
         place_name: nullable(r.place_name, (n) => str(n, `${path}.place_name`)),
         fields: list(r.fields, `${path}.fields`, field),
+        ...(r.move === undefined ? {} : { move: str(r.move, path) }),
         ...(r.meter_name === undefined
           ? {}
           : { meter_name: str(r.meter_name, `${path}.meter_name`) }),
@@ -1989,6 +2050,7 @@ export function parseAgentProposalError(
       case "not_found":
       case "role_refused":
       case "bad_request":
+      case "checklist_not_signed":
       case "meter_input_invalid":
         return { error: body.error };
       case "person_only":

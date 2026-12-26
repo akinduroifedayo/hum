@@ -456,9 +456,10 @@ export async function canRead(
       const res = await db.query<{
         site_id: string;
         kind: AgentProposalKind;
+        move_action: Action;
         fields: string[];
       }>(
-        `SELECT p.site_id, p.kind, ARRAY(SELECT jsonb_object_keys(p.proposed)) AS fields
+        `SELECT p.site_id, p.kind,p.proposed->>'action' AS move_action, ARRAY(SELECT jsonb_object_keys(p.proposed)) AS fields
          FROM agent_proposal p JOIN site s ON s.id = p.site_id
          WHERE p.id = $2 AND s.deleted_at IS NULL
            AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = $1)`,
@@ -471,9 +472,11 @@ export async function canRead(
       return (
         held.company === "Admin" ||
         held.site.includes("Admin") ||
-        proposalActions(proposal.kind, proposal.fields).every((a) =>
-          mayDo(held, a),
-        )
+        proposalActions(
+          proposal.kind,
+          proposal.fields,
+          proposal.move_action,
+        ).every((a) => mayDo(held, a))
       );
     }
     case "sync_conflict": {

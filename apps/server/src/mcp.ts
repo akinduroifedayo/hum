@@ -10,6 +10,7 @@ import {
   type planFields,
   priorities,
   urgencies,
+  workOrderMoveKinds,
   workTypes,
 } from "@hum/session";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { API_VERSION } from "./key-errors.ts";
 import { REQUEST_ID } from "./key-requests.ts";
+import { keyWorkOrderStatuses } from "./key-status.ts";
 import { MCP_READS, type ReadTool } from "./mcp-reads.ts";
 
 /**
@@ -519,6 +521,33 @@ const TOOLS: readonly Tool[] = [
     }),
   },
   {
+    name: "propose_work_order_status",
+    title: "Move a work order’s status",
+    description:
+      "Propose a move, or make it immediately with the status grant. Supply the current status as from (to_plan before planning). For hold supply reason_key and optionally note. For resume supply only the open hold_id instead of from. A person must satisfy permit and checklist gates.",
+    input: object(
+      {
+        work_order_id: workOrderId,
+        move: {
+          type: "string",
+          enum: [...workOrderMoveKinds, "hold", "resume"],
+        },
+        from: { type: "string", enum: keyWorkOrderStatuses },
+        reason_key: { type: "string" },
+        note: { type: "string" },
+        hold_id: uuid,
+        ...why,
+      },
+      ["work_order_id", "move", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/${encodeURIComponent(String(a.move))}`,
+      body: bodyOf(a, "work_order_id", "move"),
+    }),
+  },
+  {
     name: "propose_meter_reading",
     title: "Propose a meter reading",
     description:
@@ -554,7 +583,7 @@ const TOOLS: readonly Tool[] = [
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority, a triage decision on a request or a meter reading) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a status move, a priority, a triage decision on a request or a meter reading) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
 
 /** Every tool's name, in the order Hum lists them; the README lists the same. */
 export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);

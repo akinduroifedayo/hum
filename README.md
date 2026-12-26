@@ -434,7 +434,7 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Vendors and transfers: `list_vendors`, `get_vendor`, `list_part_vendors`, `list_part_transfers`, `get_part_transfer`, `list_opening_balances`.
 - Audit and exports: `list_audit_entries`, `list_audit_exports`, `list_time_sheet_exports`.
 - Site settings and delivery: `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
-- Writes: `propose_work_order`, `propose_work_order_changes`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes`, `propose_meter_reading` and `propose_triage` (approve, merge or reject a Sent request).
+- Writes: `propose_work_order`, `propose_work_order_changes`, `propose_work_order_status`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes`, `propose_meter_reading` and `propose_triage` (approve, merge or reject a Sent request).
 
 The purchase request list includes orders and combined orders. Meter details include readings. Report numbers come from the published version shared with the site or role. A report shared with one person or a crew isn't open to a key.
 

@@ -55,18 +55,38 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 
 An audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.
 
+## Work order status
+
+Send `POST /api/work-orders/:id/:move` with `X-Hum-Request-Id`. The MCP tool `propose_work_order_status` takes the same fields plus `work_order_id`, `move` and `call_id`. Use the same ID and content to retry.
+
+- Send `from` (the current status), `reason` and optional `sources`. Moves are `plan`, `schedule`, `start`, `hold`, `resume`, `complete`, `back`, `cancel`, `close` and `reopen`. For example, send `{"from":"to_plan","reason":"Crew confirmed availability"}` to `/api/work-orders/:id/plan`.
+- For `hold`, add a current `reason_key` from `list_hold_reasons` and an optional `note`. For `resume`, replace `from` with the open `hold_id` from `get_work_order`. Resume restores the previous status. Each person restarts their own timer.
+- A `202` returns a `status_move` proposal. After a person confirms, Hum waits through Undo and checks the move again. A `200` with `written` uses the separate `moveWorkOrderStatus` grant. Planning and editing grants never cover a move.
+- A schedule needs its day and shift already set. Complete and Close use the existing close-out and checklist. A person must sign the checklist and meet any permit or lockout check. The key cannot supply those checks or attestations.
+
 ## Meter readings
 
 `POST /api/sites/:siteId/meters/:id/readings`, or `propose_meter_reading` over MCP, sends one reading: `value` in the meter's unit, `recorded_at` with its time zone, `reason` and, optionally, `sources`. Anything else, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. The answer is a `proposal` a person confirms or, under the *Record meter readings* grant, `written` with the reading's `id` and `flag`. Hum checks it as it checks a person's: a flagged reading is saved, but doesn't count towards PMs until a person confirms it.
 
 ## Later kinds of agent write
 
-For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
+For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,status_move`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
 
 ## Error codes
 
 | Code | Message |
 | --- | --- |
+| `checklist_not_signed` | The checklist isn’t signed off yet. |
+| `work_order_permit_not_met` | A person must meet the permit or lockout check before work starts. |
+| `work_order_closeout_no_checklist` | Attach a checklist before completing this work order. |
+| `work_order_closeout_incomplete` | Fill in the required close-out fields and checklist steps first. |
+| `work_order_closeout_unconfirmed` | Confirm the close-out before moving this work order. |
+| `work_order_media_uploading` | Wait for the files to finish uploading before closing this work order. |
+| `work_order_move_invalid` | This work order can’t move to that status from here. |
+| `work_order_hold_changed` | The hold changed. Check the current hold. |
+| `work_order_hold_reason_invalid` | Choose a current hold reason. |
+| `work_order_checkpoints_undecided` | Finish the route checkpoints first. |
+| `work_order_reason_required` | Give a reason for the move. |
 | `key_refused` | This key isn’t valid: it was revoked or never issued. |
 | `person_access_ended` | The person this agent acts for no longer has access to Hum. This key works again if an Admin restores their access. |
 | `too_many_requests` | Slow down. Try again in 12 seconds. |
