@@ -19,6 +19,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, heldList, mayDo, rolesAt } from "./access.ts";
+import type { StoredValues } from "./agent-fields.ts";
 import { storedStatus } from "./key-status.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import { crewsOf } from "./schedule.ts";
@@ -93,7 +94,7 @@ export function moveValues(
   };
 }
 
-export function storedMove(v: Values): StatusMove {
+export function storedMove(v: StoredValues): StatusMove {
   if (v.move === "resume")
     return { kind: "resume", hold_id: String(v.hold_id) };
   if (v.move === "hold") {
