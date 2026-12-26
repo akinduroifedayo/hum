@@ -6,6 +6,7 @@ import {
   type Role,
   roles,
   sampleSession,
+  type WebhookAnswer,
   type WebhookSetupError,
   withRole,
 } from "@hum/session";
@@ -19,13 +20,10 @@ import {
 } from "../src/webhook-events.ts";
 import { failureWords, mayBeDone } from "../src/webhook-failure.ts";
 import {
-  parseWebhookSending,
-  parseWebhookTested,
-} from "../src/webhook-sending-api.ts";
-import {
   createWebhooksApi,
   parseWebhook,
   parseWebhookError,
+  parseWebhookTested,
   type SiteWebhook,
 } from "../src/webhooks-api.ts";
 import {
@@ -41,6 +39,7 @@ import {
   maySetUpWebhooks,
   OWN_ACCOUNT,
   oldSecretUntil,
+  resendableLink,
   shortAddress,
   testText,
   testWaits,
@@ -68,6 +67,7 @@ const webhook = (patch: Partial<SiteWebhook> = {}): SiteWebhook => ({
   events: ["work_due", "asset_created"],
   account: { ...planner, dedicated: false },
   off: null,
+  resendable_count: 0,
   secret_issued_at: "2026-12-20T15:00:00.000Z",
   old_secret_works_until: null,
   updated_at: "2026-12-20T15:00:00.000Z",
@@ -130,7 +130,7 @@ function fakeHum(first: SiteWebhook[] = []) {
       if (method === "GET") return ok({ setting });
       if (done.has(intent)) return ok({ setting, replayed: true });
       const failing = [...webhooks.values()].filter((w) =>
-        w.address.includes("//10."),
+        w.address?.includes("//10."),
       );
       if (
         body.private_addresses === "refused" &&
@@ -286,13 +286,16 @@ describe("the entry", () => {
       shell,
       /webhooksTrayRow = useMemo\(\s*\(\) =>\s*mayWebhooks \? \{[^}]*\} : null,/,
     );
-    assert.match(shell, /\(page === "webhooks" && !mayWebhooks\) \|\|/);
+    assert.match(
+      shell,
+      /\(\(page === "webhooks" \|\| page === "webhook-log"\) &&\s*!mayWebhooks\) \|\|/,
+    );
     assert.match(shell, /<WebhooksPage\s+key=\{site\.id\}/);
   });
 });
 
 describe("what the page reads", () => {
-  it("takes a webhook from a server with sending, and from one without", () => {
+  it("leaves out what the server leaves out", () => {
     const today = parseWebhook(webhook());
     assert.equal("skipped_count" in today, false);
     assert.equal("last_accepted_at" in today, false);
@@ -305,12 +308,29 @@ describe("what the page reads", () => {
     assert.equal(more.off?.reason, "failures");
     assert.equal(more.skipped_count, 14);
     assert.equal(more.last_accepted_at, null);
-    assert.deepEqual(
-      parseWebhookSending({
-        off: { reason: "restore", since: NOW.toISOString() },
-      }).off?.reason,
-      "restore",
-    );
+  });
+
+  it("reads why it is off and what is being tried again", () => {
+    const last = {
+      at: "2026-12-24T14:10:00.000Z",
+      outcome: "not_accepted",
+      status: 503,
+      refusal: null,
+    } as const;
+    const failed = { tries: 11, first_at: "2026-12-21T14:10:00.000Z", last };
+    const sent: SiteWebhook[] = [
+      webhook({ off: { reason: "failures", since: last.at, failed } }),
+      webhook({ off: { reason: "paused", since: last.at, by_name: null } }),
+      webhook({ retrying: { count: 3, last }, resendable_count: 4 }),
+      webhook({ off: { reason: "restore", since: last.at }, address: null }),
+    ];
+    for (const one of sent) assert.deepEqual(parseWebhook(one), one);
+    for (const bad of [
+      { ...webhook(), resendable_count: undefined },
+      { ...webhook(), retrying: { count: 3, last: { ...last, outcome: "?" } } },
+      { ...webhook(), off: { reason: "failures", since: last.at, failed: 3 } },
+    ])
+      assert.throws(() => parseWebhook(bad));
   });
 
   it("refuses an answer of another shape, without repeating what was in it", () => {
@@ -746,13 +766,14 @@ describe("changing one", () => {
     assert.equal(desk.get().said, "");
     desk.done();
     assert.equal(desk.get().said, "Line board is on.");
+    assert.equal(desk.get().results[id]?.nowOn, true);
   });
 
   it("calls nothing a success on a server that can't send yet", async () => {
     for (const press of [desk.test, desk.pause, desk.resume]) {
       await press(id);
       assert.deepEqual(desk.get().results[id], {
-        text: "Hum couldn’t do that. Nothing changed. Reload the page, then try again.",
+        text: "Hum couldn’t do that. Reload the page, then try again.",
         wrong: true,
       });
       assert.equal(desk.get().webhooks[0]?.off, null);
@@ -783,12 +804,26 @@ describe("sending a test, pausing and resuming", () => {
   } as const;
   const no = (error: string): Answer => ({ status: 409, body: { error } });
   const ways = [
-    { name: "test", press: () => desk.test(id), done: tested() },
-    { name: "pause", press: () => desk.pause(id), done: saved(paused) },
+    {
+      name: "test",
+      press: () => desk.test(id),
+      from: {},
+      done: tested(),
+      lost: "Hum didn’t answer, so this test may or may not have been sent. Trying again won’t send it twice.",
+    },
+    {
+      name: "pause",
+      press: () => desk.pause(id),
+      from: {},
+      done: saved(paused),
+      lost: "Hum didn’t answer. Try again. Nothing is done twice.",
+    },
     {
       name: "resume",
       press: () => desk.resume(id),
-      done: saved({ version: 2 }),
+      from: paused,
+      done: saved({ version: 3 }),
+      lost: "Hum didn’t answer. Try again. Nothing is done twice.",
     },
   ];
   const next = (name: string, fate: { lose?: true; instead?: Answer }) =>
@@ -806,14 +841,12 @@ describe("sending a test, pausing and resuming", () => {
     });
   });
 
-  for (const { name, press, done } of ways) {
+  for (const { name, press, from, done, lost } of ways) {
     it(`asks for the same ${name} again after a lost answer`, async () => {
+      await openDesk([webhook(from)]);
       next(name, { lose: true, instead: done });
       await press();
-      assert.equal(
-        said(),
-        "Hum didn’t answer. Try again. Nothing is done twice.",
-      );
+      assert.equal(said(), lost);
       assert.equal(hum.writes().length, 1, "nothing is sent again by itself");
       next(name, { instead: done });
       await press();
@@ -822,6 +855,7 @@ describe("sending a test, pausing and resuming", () => {
     });
 
     it(`takes a new id for a ${name} after a conflict`, async () => {
+      await openDesk([webhook(from)]);
       next(name, { lose: true });
       await press();
       next(name, { instead: no("intent_conflict") });
@@ -841,6 +875,7 @@ describe("sending a test, pausing and resuming", () => {
     });
 
     it(`takes a new id for a ${name} once Hum has refused it`, async () => {
+      await openDesk([webhook(from)]);
       next(name, { instead: no("webhook_secret_unavailable") });
       await press();
       assert.equal(hum.writes().length, 1, "nothing is sent again by itself");
@@ -850,6 +885,82 @@ describe("sending a test, pausing and resuming", () => {
       assert.notEqual(first?.body.intent, second?.body.intent);
     });
   }
+
+  it("says it is paused or on when a lost answer turns out to be done", async () => {
+    hum.webhooks.set(id, webhook(paused));
+    next("pause", { lose: true });
+    await desk.pause(id);
+    assert.equal(said(), undefined, "no `Try again` beside `Paused`");
+    assert.equal(desk.get().said, "Line board is paused.");
+    hum.webhooks.set(id, webhook({ version: 3, resendable_count: 16 }));
+    next("resume", { lose: true });
+    await desk.resume(id);
+    assert.deepEqual(desk.get().results[id], {
+      text: "Line board is on.",
+      wrong: false,
+      nowOn: true,
+    });
+    assert.equal(
+      desk.get().said,
+      "Line board is on. 16 events can still be sent by hand",
+    );
+    assert.equal(hum.writes().length, 2);
+  });
+
+  it("keeps saying what isn't known while the list can't be read either", async () => {
+    next("pause", { lose: true });
+    hum.next.set("GET ", { lose: true });
+    await desk.pause(id);
+    assert.equal(
+      said(),
+      "Hum didn’t answer. Try again. Nothing is done twice.",
+    );
+  });
+
+  it("never says nothing changed or nothing is done twice of a test in doubt", async () => {
+    for (const status of [408, 500, 502, 504]) {
+      await openDesk([webhook()]);
+      next("test", { instead: { status, body: "gateway" } });
+      await desk.test(id);
+      assert.match(said() ?? "", /may or may not have been sent/);
+    }
+  });
+
+  it("says why nothing was sent, or why there is nothing to pause", async () => {
+    for (const [name, error, text] of [
+      [
+        "test",
+        "webhook_off",
+        "Nothing was sent. A webhook is paused or switched off.",
+      ],
+      [
+        "test",
+        "workspace_read_only",
+        "Nothing was sent. This workspace is read-only, so webhooks send nothing.",
+      ],
+      [
+        "test",
+        "delivery_unavailable",
+        "Nothing was sent. This version of Hum can’t send it yet.",
+      ],
+      ["pause", "webhook_off", "This webhook is off already."],
+    ] as const) {
+      next(name, { instead: no(error) });
+      await desk[name](id);
+      assert.equal(said(), text);
+    }
+  });
+
+  it("drops everything when the role goes while a test is on its way", async () => {
+    next("test", {
+      instead: { status: 403, body: { error: "role_refused" } },
+    });
+    await desk.test(id);
+    assert.equal(desk.get().load, "refused");
+    assert.deepEqual(desk.get().results, {});
+    assert.equal(desk.get().webhooks.length, 0);
+    assert.equal(refusals, 1);
+  });
 
   it("asks for the same test even when the webhook has changed since", async () => {
     hum.webhooks.set(id, webhook({ version: 2 }));
@@ -884,9 +995,13 @@ describe("the row", () => {
   it("says what state it is in, in words and to a screen reader", () => {
     const since = "2026-12-24T14:10:00.000Z";
     const off = (reason: "paused" | "failures" | "restore") =>
-      webhookRow(webhook({ off: { reason, since }, skipped_count: 14 }), at);
-    assert.equal(webhookRow(webhook(), at).state, "On");
-    assert.equal(webhookRow(webhook(), at).action, null);
+      webhookRow(
+        webhook({ off: { reason, since }, skipped_count: 14 }),
+        at,
+        false,
+      );
+    assert.equal(webhookRow(webhook(), at, false).state, "On");
+    assert.equal(webhookRow(webhook(), at, false).action, null);
     assert.equal(off("paused").state, "Paused, 24 Dec");
     assert.equal(off("paused").amber, false);
     assert.equal(off("paused").action, "resume");
@@ -898,23 +1013,142 @@ describe("the row", () => {
     assert.equal(off("restore").state, "Off since the restore on 24 Dec");
     assert.deepEqual(off("restore").notes, [
       { text: "Its old signing secret no longer works.", amber: true },
-      { text: "14 events skipped", amber: false },
+      {
+        text: "14 events skipped",
+        amber: false,
+        opens: { webhookId: webhook().id, results: ["skipped"], since },
+      },
     ]);
+  });
+
+  it("says what is being tried again, and opens those deliveries", () => {
+    const row = (count: number, last: Partial<WebhookAnswer>, cloud = false) =>
+      webhookRow(
+        webhook({
+          retrying: {
+            count,
+            last: {
+              at: "2026-12-24T19:42:00.000Z",
+              outcome: "not_accepted",
+              status: 503,
+              refusal: null,
+              ...last,
+            },
+          },
+        }),
+        at,
+        cloud,
+      ).notes[0];
+    assert.deepEqual(row(3, {}), {
+      text: "3 deliveries are being tried again. Last answer: 503 at 13:42.",
+      amber: true,
+      opens: { webhookId: webhook().id, results: ["retry"], since: null },
+    });
+    assert.equal(
+      row(1, { outcome: "no_answer", status: null })?.text,
+      "1 delivery is being tried again. No answer at 13:42.",
+    );
+    assert.equal(
+      row(1, { at: "2026-12-23T14:10:00.000Z" })?.text,
+      "1 delivery is being tried again. Last answer: 503 on 23 Dec at 08:10.",
+    );
+    const refused = { outcome: "refused", status: null } as const;
+    assert.equal(
+      row(1, { ...refused, refusal: "private_address" }, true)?.text,
+      "1 delivery is being tried again. This address is inside a private network. Hum Cloud can only reach public ones.",
+    );
+  });
+
+  it("says who paused it, and how long it was tried before it was switched off", () => {
+    const since = "2026-12-22T14:10:00.000Z";
+    assert.equal(
+      webhookRow(
+        webhook({
+          off: { reason: "paused", since, by_name: "Priya Natarajan" },
+        }),
+        at,
+        false,
+      ).state,
+      "Paused by Priya Natarajan, 22 Dec",
+    );
+    const row = webhookRow(
+      webhook({
+        off: {
+          reason: "failures",
+          since,
+          failed: {
+            tries: 11,
+            first_at: "2026-12-19T14:10:00.000Z",
+            last: {
+              at: since,
+              outcome: "not_accepted",
+              status: 503,
+              refusal: null,
+            },
+          },
+        },
+      }),
+      at,
+      false,
+    );
+    assert.equal(row.state, "Switched off");
+    assert.deepEqual(row.notes, [
+      {
+        text: "Tried 11 times over 3 days. Last answer: 503 on 22 Dec at 08:10.",
+        amber: true,
+      },
+    ]);
+  });
+
+  it("asks for the missing address after a restore, before switching on", () => {
+    const off = { reason: "restore", since: NOW.toISOString() } as const;
+    const bare = webhook({ off, address: null });
+    const row = webhookRow(bare, at, false);
+    assert.equal(row.action, "edit");
+    assert.equal(row.notes.at(-1)?.text, "Add an address.");
+    assert.equal(draftOf(bare).address, "");
+    assert.equal(draftProblems(draftOf(bare)).address, "Add an address.");
+    assert.equal(webhookRow(webhook({ off }), at, false).action, "issue");
+  });
+
+  it("offers what can still be sent by hand only while it is on", () => {
+    assert.deepEqual(resendableLink(webhook({ resendable_count: 1 })), {
+      text: "1 event can still be sent by hand",
+      opens: {
+        webhookId: webhook().id,
+        results: ["failed", "skipped"],
+        since: null,
+      },
+    });
+    assert.equal(resendableLink(webhook()), null);
+    assert.equal(
+      resendableLink(
+        webhook({
+          resendable_count: 2,
+          off: { reason: "paused", since: NOW.toISOString() },
+        }),
+      ),
+      null,
+    );
   });
 
   it("shows what it knows, and leaves out what it wasn't told", () => {
     assert.equal(
-      webhookRow(webhook(), at).facts,
+      webhookRow(webhook(), at, false).facts,
       "2 events · runs as Line Watch, Planner",
     );
     assert.equal(
-      webhookRow(webhook({ last_accepted_at: "2026-12-24T20:05:00Z" }), at)
-        .facts,
+      webhookRow(
+        webhook({ last_accepted_at: "2026-12-24T20:05:00Z" }),
+        at,
+        false,
+      ).facts,
       "2 events · runs as Line Watch, Planner · last accepted 14:05",
     );
     const none = webhookRow(
       webhook({ account: { ...planner, roles: [], dedicated: false } }),
       at,
+      false,
     );
     assert.equal(
       none.notes[0]?.text,
@@ -924,7 +1158,8 @@ describe("the row", () => {
   });
 
   it("cuts a long address in the middle, so its host and end show", () => {
-    assert.equal(shortAddress(webhook().address), webhook().address);
+    const short = "https://board.example.test/hum";
+    assert.equal(shortAddress(short), short);
     const long = shortAddress(
       "https://board.example.test/plants/dallas/lines/packing/three/hum-events",
     );

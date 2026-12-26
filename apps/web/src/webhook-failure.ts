@@ -23,7 +23,7 @@ export function mayBeDone(failure: WebhookFailure): boolean {
   return (
     failure.error === "no_connection" ||
     (failure.error === "server_error" &&
-      (failure.status < 400 || failure.status >= 500))
+      (failure.status < 400 || failure.status === 408 || failure.status >= 500))
   );
 }
 
@@ -111,7 +111,7 @@ export function failureWords(
       return general(
         mayBeDone(failure)
           ? t("web.webhooks.failure.noAnswer")
-          : t("web.webhooks.failure.refused"),
+          : t("web.webhooks.failure.unknown"),
       );
     case "role_refused":
       return general(t("web.webhooks.onlyAdmin", { site }));
@@ -136,6 +136,10 @@ export function failureWords(
       return general(t("web.webhooks.failure.alreadyOn"));
     case "webhook_off":
       return general(t("web.webhooks.failure.off"));
+    case "workspace_read_only":
+      return general(t("web.webhookLog.refused.readOnly"));
+    case "delivery_unavailable":
+      return general(t("web.webhookLog.refused.unavailable"));
     case "cloud_install":
       return general(t("web.webhooks.failure.cloud"));
     case "invalid":

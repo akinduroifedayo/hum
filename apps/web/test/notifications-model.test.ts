@@ -290,6 +290,13 @@ describe("Waiting for you", () => {
 });
 
 describe("opening the record", () => {
+  it("opens a webhook that was switched off at its own row", () => {
+    assert.deepEqual(
+      recordTarget(row({ record_table: "webhook", record_id: "w1" })),
+      { kind: "webhook", id: "w1" },
+    );
+  });
+
   it("opens work orders, documents, assets, flags and requests", () => {
     assert.deepEqual(recordTarget(row()), { kind: "work_order", id: "wo-1" });
     assert.deepEqual(

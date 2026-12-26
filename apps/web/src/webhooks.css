@@ -76,6 +76,11 @@
 .webhook-wrong {
   color: var(--signal-redline-text);
 }
+.webhook-text .at-link {
+  min-height: 24px;
+  font-size: inherit;
+  text-align: start;
+}
 .webhook-text .shell-icon {
   flex: none;
   margin-block-start: 3px;

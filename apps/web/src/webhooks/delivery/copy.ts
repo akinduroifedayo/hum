@@ -40,14 +40,17 @@ const skips: Record<string, () => string> = {
   secret_unavailable: () => t("web.webhookLog.skipped.secret"),
 };
 
+/** The words the address gets when it is refused on save. */
 const refusals: Record<string, () => string> = {
-  https_required: () => t("web.webhookLog.refusal.https_required"),
-  expired: () => t("web.webhookLog.refusal.expired"),
-  not_yet_valid: () => t("web.webhookLog.refusal.not_yet_valid"),
-  wrong_name: () => t("web.webhookLog.refusal.wrong_name"),
-  untrusted: () => t("web.webhookLog.refusal.untrusted"),
-  cloud_internal: () => t("web.webhookLog.refusal.cloud_internal"),
-  not_found: () => t("web.webhookLog.refusal.not_found"),
+  invalid_address: () => t("web.webhooks.address.invalid"),
+  https_required: () => t("web.webhooks.address.https"),
+  expired: () => t("web.webhooks.certificate.expired"),
+  not_yet_valid: () => t("web.webhooks.certificate.early"),
+  wrong_name: () => t("web.webhooks.certificate.wrongName"),
+  untrusted: () => t("web.webhooks.certificate.untrusted"),
+  cloud_internal: () => t("web.webhooks.address.cloudInternal"),
+  unexpected_address: () => t("web.webhooks.address.special"),
+  not_found: () => t("web.webhooks.address.notFound"),
   too_large: () => t("web.webhookLog.refusal.too_large"),
 };
 
@@ -91,10 +94,12 @@ export const webhookLogCopy = {
   refusal: (why: string | null, cloud: boolean) =>
     why === "private_address"
       ? cloud
-        ? t("web.webhookLog.refusal.private_cloud")
-        : t("web.webhookLog.refusal.private_self_host")
+        ? t("web.webhooks.address.privateOnCloud")
+        : t("web.webhooks.address.private")
       : (refusals[why ?? ""]?.() ?? t("web.webhookLog.refusal.other")),
   allResults: () => t("web.webhookLog.filter.allResults"),
+  since: (time: string) => t("web.webhookLog.filter.since", { time }),
+  anyTime: () => t("web.webhookLog.filter.anyTime"),
   allWebhooks: () => t("web.webhookLog.filter.allWebhooks"),
   emptyTitle: () => t("web.webhookLog.emptyTitle"),
   emptyBody: (site: string) => t("web.webhookLog.emptyBody", { site }),
@@ -139,6 +144,7 @@ export const webhookLogCopy = {
     gone: () => t("web.webhookLog.refused.gone"),
     off: () => t("web.webhookLog.refused.off"),
     readOnly: () => t("web.webhookLog.refused.readOnly"),
+    unavailable: () => t("web.webhookLog.refused.unavailable"),
     other: () => t("web.webhookLog.refused.other"),
   },
   dismiss: () => t("web.webhookLog.dismiss"),

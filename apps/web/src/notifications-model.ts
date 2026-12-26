@@ -290,6 +290,8 @@ export type RecordTarget =
   | { kind: "report_export"; run: string; siteId: string }
   /** This run itself: its figures, or why there are none and a way to retry. */
   | { kind: "report_run"; run: string; siteId: string }
+  /** Settings › Webhooks, at this one's row. */
+  | { kind: "webhook"; id: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -382,6 +384,8 @@ function isNotificationEventRecord(
 }
 
 export function recordTarget(row: NotificationView): RecordTarget {
+  if (row.record_table === "webhook")
+    return { kind: "webhook", id: row.record_id };
   return isNotificationEventRecord(row.record_table)
     ? RECORD_TARGETS[row.record_table](row)
     : { kind: "notifications" };

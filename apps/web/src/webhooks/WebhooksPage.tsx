@@ -33,12 +33,17 @@ import {
 import {
   oldSecretText,
   oldSecretUntil,
+  resendableLink,
   type SiteTime,
   shortAddress,
   testWaits,
+  type WebhookLink,
   webhookRow,
 } from "../webhooks-model.ts";
+import type { WebhookLogFilters } from "./delivery/api.ts";
 import { WebhookSheet } from "./WebhookSheet.tsx";
+
+export type WebhooksArrival = { row: string } | "log";
 
 /** Settings › Webhooks (#1490). The Shell mounts one for each site, and only for its Admins. */
 export function WebhooksPage({
@@ -47,6 +52,9 @@ export function WebhooksPage({
   compact,
   tray,
   notify,
+  arrive,
+  onArrived,
+  onDeliveries,
   onDirty,
   onRefused,
 }: {
@@ -58,6 +66,10 @@ export function WebhooksPage({
     "current" | "notify" | "onClose"
   >;
   notify: (message: string) => void;
+  /** Where focus goes once the list is in: a webhook's row, or the button that opens the log. */
+  arrive: WebhooksArrival | null;
+  onArrived: () => void;
+  onDeliveries: (filters: Partial<WebhookLogFilters>, cloud: boolean) => void;
   onDirty: (dirty: boolean) => void;
   /** The session or the role has ended. */
   onRefused: () => void;
@@ -66,6 +78,7 @@ export function WebhooksPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const privatePanel = useRef<HTMLHeadingElement>(null);
+  const logButton = useRef<HTMLButtonElement>(null);
   const refused = useRef(onRefused);
   refused.current = onRefused;
   const [desk] = useState(() =>
@@ -104,12 +117,25 @@ export function WebhooksPage({
     desk.landed();
   }, [land, id, desk]);
 
+  useEffect(() => {
+    if (!arrive || load === "loading") return;
+    const to =
+      arrive === "log"
+        ? logButton.current
+        : document.getElementById(`${id}-${arrive.row}`);
+    (to ?? pageHeading())?.focus();
+    onArrived();
+  }, [arrive, load, id, onArrived]);
+
   const closeDrawer = () => {
     setDrawerOpen(false);
     trigger.current?.focus();
   };
   const title = t("web.webhooks.title");
   const locked = !online || state.sending !== null;
+  const cloud = state.setting === null;
+  const openLog = (filters: Partial<WebhookLogFilters>) =>
+    onDeliveries(filters, cloud);
   const add = (
     <button
       type="button"
@@ -119,6 +145,16 @@ export function WebhooksPage({
     >
       <Icon id="plus" size={16} />
       {t("web.webhooks.add")}
+    </button>
+  );
+  const log = (
+    <button
+      ref={logButton}
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      onClick={() => openLog({})}
+    >
+      {t("web.webhookLog.title")}
     </button>
   );
 
@@ -225,13 +261,21 @@ export function WebhooksPage({
                       art={{ icon: "link" }}
                       title={t("web.webhooks.none")}
                       body={t("web.webhooks.noneHelp")}
-                      actions={add}
+                      actions={
+                        <>
+                          {log}
+                          {add}
+                        </>
+                      }
                     />
                   ) : (
                     <>
                       <div className="form-panel-head webhooks-head">
                         <h2>{t("web.webhooks.list")}</h2>
-                        {add}
+                        <div className="webhook-actions">
+                          {log}
+                          {add}
+                        </div>
                       </div>
                       <ul className="webhooks-list">
                         {webhooks.map((webhook) => (
@@ -243,6 +287,7 @@ export function WebhooksPage({
                               state={state}
                               locked={locked}
                               desk={desk}
+                              onDeliveries={openLog}
                             />
                           </li>
                         ))}
@@ -313,6 +358,7 @@ function Row({
   state,
   locked,
   desk,
+  onDeliveries,
 }: {
   id: string;
   webhook: SiteWebhook;
@@ -320,11 +366,25 @@ function Row({
   state: WebhooksState;
   locked: boolean;
   desk: WebhooksDesk;
+  onDeliveries: (filters: Partial<WebhookLogFilters>) => void;
 }) {
-  const row = webhookRow(webhook, at);
+  const row = webhookRow(webhook, at, state.setting === null);
   const until = oldSecretUntil(webhook, at.now);
+  const secretWaits = webhook.off
+    ? t("web.webhooks.failure.off")
+    : until && oldSecretText(until, at.timeZone);
   const testWait = testWaits(webhook);
   const result = state.results[webhook.id];
+  const resendable = result?.nowOn ? resendableLink(webhook) : null;
+  const linked = ({ text, opens }: WebhookLink) => (
+    <button
+      type="button"
+      className="at-link"
+      onClick={() => onDeliveries(opens)}
+    >
+      {text}
+    </button>
+  );
   const actions = {
     resume: [t("web.webhooks.resume"), desk.resume],
     "switch-on": [t("web.webhooks.switchOn"), desk.resume],
@@ -349,12 +409,14 @@ function Row({
             {row.state}
           </span>
         </p>
-        <p className="webhook-address">{shortAddress(webhook.address)}</p>
+        {webhook.address === null ? null : (
+          <p className="webhook-address">{shortAddress(webhook.address)}</p>
+        )}
         <p className="webhook-quiet">{row.facts}</p>
-        {row.notes.map(({ text, amber }) => (
+        {row.notes.map(({ text, amber, opens }) => (
           <p key={text} className={amber ? "webhook-amber" : "webhook-quiet"}>
             {amber ? <Icon id="alert" size={14} /> : null}
-            {text}
+            {opens ? linked({ text, opens }) : text}
           </p>
         ))}
         {result ? (
@@ -362,6 +424,9 @@ function Row({
             {result.wrong ? <Icon id="alert" size={14} /> : null}
             {result.text}
           </p>
+        ) : null}
+        {resendable ? (
+          <p className="webhook-quiet">{linked(resendable)}</p>
         ) : null}
       </div>
       <div className="webhook-actions">
@@ -404,13 +469,16 @@ function Row({
           ) : null}
           {webhook.off?.reason === "restore" ? null : (
             <MenuItem
-              isDisabled={locked || until !== null}
-              description={until && oldSecretText(until, at.timeZone)}
+              isDisabled={locked || secretWaits !== null}
+              description={secretWaits}
               onAction={() => desk.askTo("rotate", webhook.id)}
             >
               {t("web.webhooks.newSecret")}
             </MenuItem>
           )}
+          <MenuItem onAction={() => onDeliveries({ webhookId: webhook.id })}>
+            {t("web.webhooks.showDeliveries")}
+          </MenuItem>
           <MenuItem
             isDisabled={locked}
             isDestructive

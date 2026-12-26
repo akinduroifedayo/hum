@@ -6031,27 +6031,11 @@ export const web = {
   "web.webhookLog.skipped.changed": "Webhook changed while this was being sent",
   "web.webhookLog.skipped.secret": "Webhook’s signing secret couldn’t be used",
   "web.webhookLog.skipped.other": "Hum didn’t send it",
-  "web.webhookLog.refusal.https_required":
-    "Use an address that starts with https://.",
-  "web.webhookLog.refusal.expired":
-    "This address’s certificate has expired. Renew it there, then save again.",
-  "web.webhookLog.refusal.not_yet_valid":
-    "This address’s certificate isn’t valid yet. Replace it there, then save again.",
-  "web.webhookLog.refusal.wrong_name":
-    "This address’s certificate is for another address. Replace it there, then save again.",
-  "web.webhookLog.refusal.untrusted":
-    "This address’s certificate isn’t trusted. Replace it there, then save again.",
-  "web.webhookLog.refusal.private_cloud":
-    "This address is inside a private network. Hum Cloud can only reach public ones.",
-  "web.webhookLog.refusal.private_self_host":
-    "This address is inside your own network. You can allow that under Private addresses.",
-  "web.webhookLog.refusal.cloud_internal":
-    "Hum never sends here. This address belongs to the machine Hum runs on.",
-  "web.webhookLog.refusal.not_found":
-    "Hum can’t find this address. Check the spelling.",
   "web.webhookLog.refusal.too_large": "This event was too large to send.",
   "web.webhookLog.refusal.other": "Hum can’t send to this address.",
   "web.webhookLog.filter.allResults": "All results",
+  "web.webhookLog.filter.anyTime": "Any time",
+  "web.webhookLog.filter.since": "Since {time}",
   "web.webhookLog.filter.allWebhooks": "All webhooks",
   "web.webhookLog.emptyTitle": "No webhook deliveries in the last 30 days",
   "web.webhookLog.emptyBody":
@@ -6127,6 +6111,8 @@ export const web = {
     "Nothing was sent. A webhook is paused or switched off.",
   "web.webhookLog.refused.readOnly":
     "Nothing was sent. This workspace is read-only, so webhooks send nothing.",
+  "web.webhookLog.refused.unavailable":
+    "Nothing was sent. This version of Hum can’t send it yet.",
   "web.webhookLog.refused.other": "Nothing was sent. Try again in a minute.",
   "web.webhookLog.dismiss": "Dismiss",
   "web.webhookLog.involved": "Deliveries to look at",
@@ -10320,13 +10306,32 @@ export const web = {
     "Leaving discards what you typed for webhooks at {site}, and any signing secret you haven’t copied.",
   "web.webhooks.state.on": "On",
   "web.webhooks.state.paused": "Paused, {day}",
+  "web.webhooks.state.pausedBy": "Paused by {name}, {day}",
   "web.webhooks.state.failures": "Switched off, {day}",
+  "web.webhooks.state.switchedOff": "Switched off",
   "web.webhooks.state.restore": "Off since the restore on {day}",
   "web.webhooks.spoken.on": "{name}, on",
   "web.webhooks.spoken.paused": "{name}, paused",
   "web.webhooks.spoken.failures": "{name}, switched off after failures",
   "web.webhooks.spoken.restore": "{name}, off since a restore",
   "web.webhooks.oldSecretGone": "Its old signing secret no longer works.",
+  "web.webhooks.retrying": {
+    one: "1 delivery is being tried again.",
+    other: "{count} deliveries are being tried again.",
+  },
+  "web.webhooks.triedOver": {
+    one: "Tried once.",
+    other: "Tried {count} times over {span}.",
+  },
+  "web.webhooks.days": { one: "1 day", other: "{count} days" },
+  "web.webhooks.lastAnswer": "Last answer: {status} at {time}.",
+  "web.webhooks.lastAnswerOn": "Last answer: {status} on {day} at {time}.",
+  "web.webhooks.lastNoAnswer": "No answer at {time}.",
+  "web.webhooks.lastNoAnswerOn": "No answer on {day} at {time}.",
+  "web.webhooks.resendable": {
+    one: "1 event can still be sent by hand",
+    other: "{count} events can still be sent by hand",
+  },
   "web.webhooks.skipped": {
     one: "1 event skipped",
     other: "{count} events skipped",
@@ -10343,6 +10348,7 @@ export const web = {
   "web.webhooks.switchOn": "Switch on",
   "web.webhooks.switchOnWithSecret": "Switch on and issue new secret",
   "web.webhooks.newSecret": "New signing secret",
+  "web.webhooks.showDeliveries": "Show its deliveries",
   "web.webhooks.remove": "Remove",
   "web.webhooks.isOn": "{name} is on.",
   "web.webhooks.isPaused": "{name} is paused.",
@@ -10409,8 +10415,8 @@ export const web = {
     "This address’s certificate isn’t from an issuer Hum trusts. Replace it there, then save again.",
   "web.webhooks.failure.noAnswer":
     "Hum didn’t answer. Try again. Nothing is done twice.",
-  "web.webhooks.failure.refused":
-    "Hum couldn’t do that. Nothing changed. Reload the page, then try again.",
+  "web.webhooks.failure.unknown":
+    "Hum couldn’t do that. Reload the page, then try again.",
   "web.webhooks.failure.removed":
     "This webhook was removed. Close this, and add it again if you still need it.",
   "web.webhooks.failure.addedThenRemoved":
@@ -10428,6 +10434,7 @@ export const web = {
   "web.webhooks.failure.noSecretKey":
     "Hum can’t keep signing secrets on this server yet. Nothing changed. Ask whoever runs Hum to set HUM_WEBHOOK_SECRET_KEY.",
   "web.webhooks.failure.alreadyOn": "This webhook is on already.",
+  "web.webhooks.failure.alreadyOff": "This webhook is off already.",
   "web.webhooks.failure.off":
     "This webhook is off. Switch it on first, then issue a new secret.",
   "web.webhooks.failure.cloud":
@@ -10458,6 +10465,8 @@ export const web = {
     "Not sent. Hum can’t use this address any more. Open Edit and save it to see why.",
   "web.webhooks.test.mayBeSent":
     "Hum may have sent this test already. Send another if it didn’t arrive.",
+  "web.webhooks.test.lost":
+    "Hum didn’t answer, so this test may or may not have been sent. Trying again won’t send it twice.",
   "web.webhooks.test.refused": "Not accepted. It answered {status} at {time}.",
   "web.webhooks.test.noAnswer": "No answer by {time}.",
   "web.webhooks.private.title": "Private addresses",

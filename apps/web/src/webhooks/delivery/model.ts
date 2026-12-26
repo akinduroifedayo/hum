@@ -13,14 +13,33 @@ import {
   deliveryRecordKinds,
 } from "../../delivery-log-api.ts";
 import type { IconId } from "../../shell-model.ts";
-import type { WebhookLogFilters, WebhookState } from "./api.ts";
+import {
+  type WebhookLogFilters,
+  type WebhookState,
+  webhookResults,
+} from "./api.ts";
 import { webhookLogCopy as words } from "./copy.ts";
 import { MAX_RESEND, type ResendState } from "./resend.ts";
 
 export const NO_WEBHOOK_FILTERS: WebhookLogFilters = {
-  result: null,
+  results: [],
   webhookId: null,
+  since: null,
 };
+
+export const isFiltered = ({ results, webhookId, since }: WebhookLogFilters) =>
+  results.length > 0 || webhookId !== null || since !== null;
+
+/** Picking every result is the same as picking none. */
+export function toggleResult(
+  results: readonly WebhookResult[],
+  result: WebhookResult,
+): WebhookResult[] {
+  const next = webhookResults.filter(
+    (r) => results.includes(r) !== (r === result),
+  );
+  return next.length === webhookResults.length ? [] : next;
+}
 
 // A row.
 
@@ -173,7 +192,9 @@ export function resendNotice(state: ResendState): ResendNotice | null {
               ? words.refused.readOnly()
               : state.error === "not_found"
                 ? words.refused.gone()
-                : words.refused.other(),
+                : state.error === "delivery_unavailable"
+                  ? words.refused.unavailable()
+                  : words.refused.other(),
         ids: [],
       };
     case "done": {
@@ -273,8 +294,9 @@ export function webhookLogReducer(
         status: "refused",
       };
     case "filters":
-      return state.filters.result === action.filters.result &&
-        state.filters.webhookId === action.filters.webhookId
+      return state.filters.webhookId === action.filters.webhookId &&
+        state.filters.since === action.filters.since &&
+        state.filters.results.join() === action.filters.results.join()
         ? state
         : load(state, action.filters);
     case "reload":
@@ -351,9 +373,7 @@ export function webhookLogView(
   if (state.status === "refused") return "refused";
   if (state.status !== "loaded") return online ? state.status : "offline";
   if (state.rows.length > 0) return "list";
-  return state.filters.result || state.filters.webhookId
-    ? "noMatches"
-    : "empty";
+  return isFiltered(state.filters) ? "noMatches" : "empty";
 }
 
 /** The site's webhooks, then removed ones that still have rows here. */

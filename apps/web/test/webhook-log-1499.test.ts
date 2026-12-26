@@ -12,6 +12,7 @@ import {
   recordOf,
   resendNotice,
   resultView,
+  toggleResult,
   waitReason,
   webhookChoices,
   webhookLogReducer,
@@ -50,18 +51,22 @@ const answers = (body: unknown, status = 200) => {
 };
 
 describe("webhook delivery log API", () => {
-  it("asks for one result, one webhook and the next page", async () => {
+  it("asks for the results, one webhook, from when, and the next page", async () => {
     const page = { deliveries: [row()], total: 9, skipped_count: 2, next: "c" };
     const { api, asked } = answers(page);
     const result = await api.list(
       "s 1",
-      { result: "skipped", webhookId: "w1" },
+      {
+        results: ["failed", "skipped"],
+        webhookId: "w1",
+        since: "2026-12-24T14:10:00.123Z",
+      },
       "a+b",
     );
     assert.deepEqual(result, { ok: true, value: page });
     await api.list("s", NO_WEBHOOK_FILTERS, null);
     assert.deepEqual(asked, [
-      "GET /api/sites/s%201/webhooks/deliveries?webhook_id=w1&result=skipped&before=a%2Bb",
+      "GET /api/sites/s%201/webhooks/deliveries?webhook_id=w1&result=failed%2Cskipped&since=2026-12-24T14%3A10%3A00.123Z&before=a%2Bb",
       "GET /api/sites/s/webhooks/deliveries",
     ]);
   });
@@ -264,6 +269,18 @@ describe("what a send came to", () => {
       "3 deliveries were sent again. 1 was accepted. 1 wasn’t accepted. 1 result couldn’t be loaded. Refresh to see it. 1 wasn’t sent. Its webhook may have changed, or a try was already on its way.",
     );
   });
+  it("says why nothing was sent", () => {
+    const refused = (error: "workspace_read_only" | "delivery_unavailable") =>
+      resendNotice({ kind: "refused", ids: ["a"], error })?.text;
+    assert.equal(
+      refused("workspace_read_only"),
+      "Nothing was sent. This workspace is read-only, so webhooks send nothing.",
+    );
+    assert.equal(
+      refused("delivery_unavailable"),
+      "Nothing was sent. This version of Hum can’t send it yet.",
+    );
+  });
   it("says a repeated request sent nothing twice", () => {
     assert.match(
       resendNotice({
@@ -293,12 +310,42 @@ describe("webhook delivery log state", () => {
       at,
     });
 
+  it("picks several results, and every one is the same as none", () => {
+    assert.deepEqual(toggleResult(["skipped"], "failed"), [
+      "failed",
+      "skipped",
+    ]);
+    assert.deepEqual(toggleResult(["failed", "skipped"], "failed"), [
+      "skipped",
+    ]);
+    assert.deepEqual(
+      toggleResult(["accepted", "retry", "skipped"], "failed"),
+      [],
+    );
+  });
+
+  it("asks again when only the start or one of the results changes", () => {
+    const first = initialWebhookLog({
+      results: ["failed", "skipped"],
+      webhookId: "w1",
+      since: null,
+    });
+    const to = (filters: Partial<typeof first.filters>) =>
+      webhookLogReducer(first, {
+        type: "filters",
+        filters: { ...first.filters, ...filters },
+      });
+    assert.equal(to({}), first);
+    assert.equal(to({ since: "2026-12-24T14:10:00.000Z" }).seq, 1);
+    assert.equal(to({ results: ["skipped"] }).seq, 1);
+  });
+
   it("drops an answer to an older filter, and the ticks with it", () => {
     let state = loaded([row()]);
     state = webhookLogReducer(state, { type: "choose", ids: ["d1"], on: true });
     state = webhookLogReducer(state, {
       type: "filters",
-      filters: { result: "failed", webhookId: null },
+      filters: { ...NO_WEBHOOK_FILTERS, results: ["failed"] },
     });
     assert.equal(state.chosen.size, 0);
     assert.equal(

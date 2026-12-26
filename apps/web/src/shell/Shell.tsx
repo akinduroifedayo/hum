@@ -295,7 +295,12 @@ import {
   typedInWindow,
   unsavedDraft,
 } from "../unsaved-draft.ts";
-import { WebhooksPage } from "../webhooks/WebhooksPage.tsx";
+import type { WebhookLogFilters } from "../webhooks/delivery/api.ts";
+import { WebhookDeliveryLogPage } from "../webhooks/delivery/WebhookDeliveryLogPage.tsx";
+import {
+  type WebhooksArrival,
+  WebhooksPage,
+} from "../webhooks/WebhooksPage.tsx";
 import { WebhooksTrayContext } from "../webhooks/WebhooksTray.tsx";
 import { maySetUpWebhooks } from "../webhooks-model.ts";
 import { AssetWork, type AssetWorkOrigin } from "../work-orders/AssetWork.tsx";
@@ -972,16 +977,44 @@ export function Shell({
   }, [lostImport, notify, session, site.id, site.name, setPage]);
   // Settings › Webhooks (#1490) is an Admin's too.
   const mayWebhooks = maySetUpWebhooks(session);
-  const lostWebhooks = page === "webhooks" && !mayWebhooks;
+  const lostWebhooks =
+    (page === "webhooks" || page === "webhook-log") && !mayWebhooks;
   const webhooksSiteWas = useRef(site.id);
   useEffect(() => {
     if (lostWebhooks) {
       if (webhooksSiteWas.current === site.id)
-        notify(t("web.webhooks.onlyAdmin", { site: site.name }));
+        notify(
+          page === "webhook-log"
+            ? t("web.webhookLog.refusedTitle", { site: site.name })
+            : t("web.webhooks.onlyAdmin", { site: site.name }),
+        );
       setPage(managesSites(session) ? "sites" : "assets");
     }
     webhooksSiteWas.current = site.id;
-  }, [lostWebhooks, notify, session, site.id, site.name, setPage]);
+  }, [lostWebhooks, notify, page, session, site.id, site.name, setPage]);
+  const [webhookLog, setWebhookLog] = useState<{
+    siteId: string;
+    filters: Partial<WebhookLogFilters>;
+    cloud: boolean;
+  } | null>(null);
+  const [webhooksArrive, setWebhooksArrive] = useState<WebhooksArrival | null>(
+    null,
+  );
+  const arrivedAtWebhooks = useCallback(() => setWebhooksArrive(null), []);
+  const openWebhookLog = (
+    filters: Partial<WebhookLogFilters>,
+    cloud: boolean,
+  ) =>
+    guard(() => {
+      setWebhookLog({ siteId: site.id, filters, cloud });
+      setPage("webhook-log");
+    });
+  const backToWebhooks = () => {
+    const row =
+      webhookLog?.siteId === site.id ? webhookLog.filters.webhookId : null;
+    setWebhooksArrive(row ? { row } : "log");
+    setPage("webhooks");
+  };
   // Settings › Full export (#1466) covers every site, so only an Admin of all
   // sites has it, and switching site changes nothing.
   const fullExportApi = useMemo(() => createFullExportApi(), []);
@@ -1098,7 +1131,8 @@ export function Shell({
                       (page === "ai" && !mayAi) ||
                       (page === "mail-service" && !mayMail) ||
                       (page === "import" && !mayImport) ||
-                      (page === "webhooks" && !mayWebhooks) ||
+                      ((page === "webhooks" || page === "webhook-log") &&
+                        !mayWebhooks) ||
                       (page === "full-export" && !mayFullExport) ||
                       (page === "priority" && !mayPriority) ||
                       (page === "hold-reasons" && !mayPriority) ||
@@ -1674,6 +1708,14 @@ export function Shell({
         setPage("reports");
         setReportPlace({ kind: "run", siteId: site.id });
         void runViewer.open(target.run);
+        return;
+      case "webhook":
+        if (!mayWebhooks) {
+          showNotifications();
+          return;
+        }
+        setWebhooksArrive({ row: target.id });
+        setPage("webhooks");
         return;
       case "conflicts":
         openInbox(null);
@@ -3965,7 +4007,26 @@ export function Shell({
                 siteName: site.name,
                 count: null,
               }}
+              arrive={webhooksArrive}
+              onArrived={arrivedAtWebhooks}
+              onDeliveries={openWebhookLog}
               onDirty={dirtyFor.webhooks}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "webhook-log" ? (
+            <WebhookDeliveryLogPage
+              siteId={site.id}
+              siteName={site.name}
+              personId={assetTypes.identity.personId}
+              timeZone={site.time_zone}
+              online={sites.online}
+              cloud={webhookLog?.cloud ?? false}
+              initial={
+                webhookLog?.siteId === site.id ? webhookLog.filters : undefined
+              }
+              onBack={backToWebhooks}
+              onOpenRecord={openDeliveryLogRecord}
+              onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
           ) : settings === "import" ? (

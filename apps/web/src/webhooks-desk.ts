@@ -20,6 +20,7 @@ import {
   draftChanged,
   draftOf,
   draftProblems,
+  resendableLink,
   settingsOf,
   testText,
   type WebhookDraft,
@@ -47,8 +48,8 @@ export interface WebhookSheetState {
   secret: string | null;
   /** Saved, but the answer with its secret never got here. */
   lost: boolean;
-  /** Said once the secret is put away. */
-  after: string | null;
+  /** The secret came with switching it on, which is said once it is put away. */
+  switchedOn: boolean;
   /** Counts refused saves, so each puts focus on the first wrong field. */
   wrong: number;
 }
@@ -61,6 +62,13 @@ export type WebhookAsk = { note: string | null; busy: boolean } & (
       webhooks: readonly { id: string; name: string }[];
     }
 );
+
+export interface WebhookResultLine {
+  text: string;
+  wrong: boolean;
+  /** It was just switched on, so what can still be sent by hand is offered. */
+  nowOn?: true;
+}
 
 export interface WebhooksState {
   load: "loading" | "ready" | "failed" | "refused";
@@ -75,7 +83,7 @@ export interface WebhooksState {
   /** The webhook whose own buttons are waiting for an answer. */
   sending: string | null;
   /** What came of a row's own button, by webhook. */
-  results: Readonly<Record<string, { text: string; wrong: boolean }>>;
+  results: Readonly<Record<string, WebhookResultLine>>;
   settingBusy: boolean;
   settingNote: string | null;
   /** Read out. */
@@ -175,7 +183,7 @@ const opened = (saved: SiteWebhook | null): WebhookSheetState => ({
   busy: null,
   secret: null,
   lost: false,
-  after: null,
+  switchedOn: false,
   wrong: 0,
 });
 
@@ -276,8 +284,22 @@ export function createWebhooksDesk({
         webhook,
       ].sort((a, b) => a.name.localeCompare(b.name)),
     });
-  const result = (id: string, text: string, wrong: boolean) =>
-    set({ results: { ...state.results, [id]: { text, wrong } }, said: text });
+  const result = (id: string, line: WebhookResultLine, said = line.text) =>
+    set({ results: { ...state.results, [id]: line }, said });
+  /** `Line board is on.`, then what can still be sent by hand. */
+  const isOn = (webhook: SiteWebhook) => {
+    const text = t("web.webhooks.isOn", { name: webhook.name });
+    const more = resendableLink(webhook)?.text;
+    result(
+      webhook.id,
+      { text, wrong: false, nowOn: true },
+      more ? `${text} ${more}` : text,
+    );
+  };
+  const isPaused = ({ id, name }: SiteWebhook) => {
+    clearResult(id);
+    set({ said: t("web.webhooks.isPaused", { name }) });
+  };
   const clearResult = (id: string) => {
     lostTests.delete(id);
     const { [id]: _, ...results } = state.results;
@@ -322,7 +344,7 @@ export function createWebhooksDesk({
   function issued(
     { webhook, secret }: SiteWebhookIssued,
     draft: WebhookDraft | null,
-    after: string | null,
+    switchedOn: boolean,
   ) {
     unsure.delete(webhook.id);
     put(webhook);
@@ -333,7 +355,7 @@ export function createWebhooksDesk({
         draft,
         secret,
         lost: secret === null,
-        after,
+        switchedOn,
       },
     });
   }
@@ -383,7 +405,7 @@ export function createWebhooksDesk({
     if (answer.ok) {
       intents.settle("create");
       adding = null;
-      return issued(answer.value, null, null);
+      return issued(answer.value, null, false);
     }
     if (answer.error.error === "intent_conflict") return foundAgain(intent);
     if (mayBeDone(answer.error)) unsure.set(intent, null);
@@ -446,13 +468,7 @@ export function createWebhooksDesk({
     if (answer.ok) {
       intents.settle(action);
       clearResult(webhook.id);
-      issued(
-        answer.value,
-        draft,
-        way === "switchOn"
-          ? t("web.webhooks.isOn", { name: webhook.name })
-          : null,
-      );
+      issued(answer.value, draft, way === "switchOn");
       return null;
     }
     if (mayBeDone(answer.error))
@@ -464,7 +480,10 @@ export function createWebhooksDesk({
   async function fromRow(
     id: string,
     send: (webhook: SiteWebhook) => Promise<WebhookFailure | null>,
-    conflict?: string,
+    /** This button's own words for a failure, where they aren't the usual ones. */
+    words: (failure: WebhookFailure) => string | null = () => null,
+    /** Says so if the webhook turns out to be as the button would leave it. */
+    sayDone: (webhook: SiteWebhook) => void = () => {},
   ) {
     const webhook = find(id);
     if (!webhook || state.sending) return;
@@ -475,14 +494,14 @@ export function createWebhooksDesk({
     if (!live || mine !== visit) return;
     set({ sending: null });
     if (!failure) return;
-    const { text } = wordsFor(failure);
-    result(
-      id,
-      failure.error === "intent_conflict" ? (conflict ?? text) : text,
-      true,
-    );
+    const text = words(failure) ?? wordsFor(failure).text;
+    result(id, { text, wrong: true });
     // The row shows what is there now, beside what went wrong.
     await load();
+    if (!live || mine !== visit) return;
+    const now = find(id);
+    if (now && (mayBeDone(failure) || failure.error === "intent_conflict"))
+      sayDone(now);
   }
 
   async function sendOnce<T>(
@@ -559,6 +578,9 @@ export function createWebhooksDesk({
     // Gone already, or out of this Admin's reach: the list knows which.
     if (!answer.ok) await load();
   }
+
+  const mayBeDoneText = ({ error }: WebhookFailure) =>
+    error === "intent_conflict" ? t("web.webhooks.failure.mayBeDone") : null;
 
   const open = (sheet: WebhookSheetState) =>
     set({ sheet, parked: null, land: null });
@@ -653,11 +675,9 @@ export function createWebhooksDesk({
       const { sheet } = state;
       if (!sheet?.saved || sheet.secret === null) return;
       if (sheetChanged(sheet)) return setSheet({ secret: null });
-      set({
-        sheet: null,
-        said: sheet.after ?? "",
-        land: { row: sheet.saved.id },
-      });
+      const { saved, switchedOn } = sheet;
+      set({ sheet: null, said: "", land: { row: saved.id } });
+      if (switchedOn) isOn(find(saved.id) ?? saved);
     },
     close() {
       const { sheet } = state;
@@ -711,9 +731,15 @@ export function createWebhooksDesk({
         (webhook) =>
           sendOnce("pause", webhook, api.pause, (saved) => {
             put(saved.webhook);
-            set({ said: t("web.webhooks.isPaused", { name: webhook.name }) });
+            isPaused(saved.webhook);
           }),
-        t("web.webhooks.failure.mayBeDone"),
+        (failure) =>
+          failure.error === "webhook_off"
+            ? t("web.webhooks.failure.alreadyOff")
+            : mayBeDoneText(failure),
+        (webhook) => {
+          if (webhook.off?.reason === "paused") isPaused(webhook);
+        },
       ),
     resume: (id) =>
       fromRow(
@@ -721,9 +747,12 @@ export function createWebhooksDesk({
         (webhook) =>
           sendOnce("resume", webhook, api.resume, (saved) => {
             put(saved.webhook);
-            result(id, t("web.webhooks.isOn", { name: webhook.name }), false);
+            isOn(saved.webhook);
           }),
-        t("web.webhooks.failure.mayBeDone"),
+        mayBeDoneText,
+        (webhook) => {
+          if (webhook.off === null) isOn(webhook);
+        },
       ),
     test: (id) => {
       const lost = lostTests.get(id);
@@ -736,16 +765,22 @@ export function createWebhooksDesk({
             { ...webhook, version },
             api.test,
             (tested) =>
-              result(
-                id,
-                testText(webhook.name, tested, site.time_zone),
-                tested.outcome !== "accepted",
-              ),
+              result(id, {
+                text: testText(webhook.name, tested, site.time_zone),
+                wrong: tested.outcome !== "accepted",
+              }),
           );
           if (failure && mayBeDone(failure)) lostTests.set(id, version);
           return failure;
         },
-        t("web.webhooks.test.mayBeSent"),
+        (failure) =>
+          mayBeDone(failure)
+            ? t("web.webhooks.test.lost")
+            : failure.error === "intent_conflict"
+              ? t("web.webhooks.test.mayBeSent")
+              : failure.error === "webhook_off"
+                ? t("web.webhookLog.refused.off")
+                : null,
       );
     },
     allow: (to) => allow(to),

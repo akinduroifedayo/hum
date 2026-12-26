@@ -10,9 +10,12 @@ import {
   siteDay,
   siteDayTime,
   type WebhookAccount,
+  type WebhookAnswer,
   type WebhookSettings,
+  type WebhookTestAnswer,
 } from "@hum/session";
-import type { WebhookTested } from "./webhook-sending-api.ts";
+import type { WebhookLogFilters } from "./webhooks/delivery/api.ts";
+import { answerText } from "./webhooks/delivery/model.ts";
 import type { SiteWebhook } from "./webhooks-api.ts";
 
 /** The site's Admins, the only ones the entry is there for. */
@@ -60,7 +63,7 @@ export function draftOf(webhook: SiteWebhook | null): WebhookDraft {
   const { name, address, events, account } = webhook;
   return {
     name,
-    address,
+    address: address ?? "",
     events,
     runsAs: account.dedicated ? OWN_ACCOUNT : account.id,
     role: account.dedicated ? (account.roles[0] ?? "") : "",
@@ -167,19 +170,75 @@ export function oldSecretUntil(
   return until !== null && Date.parse(until) > now.getTime() ? until : null;
 }
 
+/** `Last answer: 503 at 13:42.`, or Hum's own reason when it sent nothing. */
+function lastAnswerText(
+  last: WebhookAnswer,
+  { timeZone, now }: SiteTime,
+  cloud: boolean,
+): string {
+  if (last.outcome === "refused") return answerText(last, cloud) ?? "";
+  const time = siteClock(last.at, timeZone);
+  const day =
+    siteDay(last.at, timeZone, now).kind === "today"
+      ? null
+      : dayOf(last.at, timeZone);
+  if (last.outcome === "no_answer" || last.status === null)
+    return day
+      ? t("web.webhooks.lastNoAnswerOn", { day, time })
+      : t("web.webhooks.lastNoAnswer", { time });
+  const status = String(last.status);
+  return day
+    ? t("web.webhooks.lastAnswerOn", { status, day, time })
+    : t("web.webhooks.lastAnswer", { status, time });
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function triedText(tries: number, from: string, to: string): string {
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+  return t("web.webhooks.triedOver", {
+    count: tries,
+    span: t("web.webhooks.days", { count: Math.max(1, days) }),
+  });
+}
+
+/** What can be sent by hand, and the log that lists exactly those. */
+export function resendableLink({
+  id,
+  off,
+  resendable_count: count,
+}: SiteWebhook): WebhookLink | null {
+  return off || count === 0
+    ? null
+    : {
+        text: t("web.webhooks.resendable", { count }),
+        opens: { webhookId: id, results: ["failed", "skipped"], since: null },
+      };
+}
+
+export interface WebhookLink {
+  text: string;
+  /** The deliveries it counts, in the log. */
+  opens: WebhookLogFilters;
+}
+
 export interface WebhookRow {
   state: string;
   amber: boolean;
   /** For a screen reader: the webhook and its state. */
   spoken: string;
-  notes: { text: string; amber: boolean }[];
+  notes: { text: string; amber: boolean; opens?: WebhookLogFilters }[];
   facts: string;
   /** The button on the row itself. */
   action: "resume" | "switch-on" | "issue" | "edit" | null;
 }
 
-export function webhookRow(webhook: SiteWebhook, at: SiteTime): WebhookRow {
-  const { name, account, off } = webhook;
+export function webhookRow(
+  webhook: SiteWebhook,
+  at: SiteTime,
+  cloud: boolean,
+): WebhookRow {
+  const { id, name, account, off, retrying } = webhook;
   const until = oldSecretUntil(webhook, at.now);
   const accepted = webhook.last_accepted_at;
   const day = off ? dayOf(off.since, at.timeZone) : "";
@@ -190,19 +249,23 @@ export function webhookRow(webhook: SiteWebhook, at: SiteTime): WebhookRow {
       action: null,
     },
     paused: {
-      state: t("web.webhooks.state.paused", { day }),
+      state: off?.by_name
+        ? t("web.webhooks.state.pausedBy", { name: off.by_name, day })
+        : t("web.webhooks.state.paused", { day }),
       spoken: t("web.webhooks.spoken.paused", { name }),
       action: "resume",
     },
     failures: {
-      state: t("web.webhooks.state.failures", { day }),
+      state: off?.failed
+        ? t("web.webhooks.state.switchedOff")
+        : t("web.webhooks.state.failures", { day }),
       spoken: t("web.webhooks.spoken.failures", { name }),
       action: "switch-on",
     },
     restore: {
       state: t("web.webhooks.state.restore", { day }),
       spoken: t("web.webhooks.spoken.restore", { name }),
-      action: "issue",
+      action: webhook.address === null ? "edit" : "issue",
     },
   } as const;
   const reason = off?.reason ?? "on";
@@ -212,14 +275,53 @@ export function webhookRow(webhook: SiteWebhook, at: SiteTime): WebhookRow {
     action: shown.action ?? (account.roles.length === 0 ? "edit" : null),
     amber: reason === "failures" || reason === "restore",
     notes: [
+      ...(!off && retrying && retrying.count > 0
+        ? [
+            {
+              text: [
+                t("web.webhooks.retrying", { count: retrying.count }),
+                lastAnswerText(retrying.last, at, cloud),
+              ].join(" "),
+              amber: true,
+              opens: {
+                webhookId: id,
+                results: ["retry"],
+                since: null,
+              } satisfies WebhookLogFilters,
+            },
+          ]
+        : []),
+      ...(off?.failed
+        ? [
+            {
+              text: [
+                triedText(
+                  off.failed.tries,
+                  off.failed.first_at,
+                  off.failed.last.at,
+                ),
+                lastAnswerText(off.failed.last, at, cloud),
+              ].join(" "),
+              amber: true,
+            },
+          ]
+        : []),
       ...(reason === "restore"
         ? [{ text: t("web.webhooks.oldSecretGone"), amber: true }]
+        : []),
+      ...(webhook.address === null
+        ? [{ text: t("web.webhooks.error.noAddress"), amber: true }]
         : []),
       ...(off && webhook.skipped_count
         ? [
             {
               text: t("web.webhooks.skipped", { count: webhook.skipped_count }),
               amber: false,
+              opens: {
+                webhookId: id,
+                results: ["skipped"],
+                since: off.since,
+              } satisfies WebhookLogFilters,
             },
           ]
         : []),
@@ -262,7 +364,7 @@ export function testWaits(webhook: SiteWebhook): string | null {
 
 export function testText(
   name: string,
-  { outcome, status, at }: WebhookTested,
+  { outcome, status, at }: WebhookTestAnswer,
   timeZone: string,
 ): string {
   const time = siteClock(at, timeZone);

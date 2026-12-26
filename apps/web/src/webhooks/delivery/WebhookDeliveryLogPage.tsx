@@ -1,9 +1,11 @@
 import { iconSize } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { MenuSeparator } from "@/menu.tsx";
 import { Modal, Secondary } from "../../asset-types/TypeDialogs.tsx";
 import {
   ChipMenu,
+  ChipMenuGroup,
   ChipMenuRows,
   MenuOption,
 } from "../../audit/AuditTrailPage.tsx";
@@ -24,9 +26,11 @@ import { webhookLogCopy as words } from "./copy.ts";
 import { DeliverySheet } from "./DeliverySheet.tsx";
 import {
   eventText,
+  isFiltered,
   NO_WEBHOOK_FILTERS,
   recordOf,
   resultView,
+  toggleResult,
   waitReason,
   webhookChoices,
   webhookLogView,
@@ -112,7 +116,7 @@ function LogPage({
   }, [resend.kind]);
 
   const view = webhookLogView(state, online);
-  const filtered = Boolean(state.filters.result || state.filters.webhookId);
+  const filtered = isFiltered(state.filters);
   const days = deliveryDays(state.rows, timeZone, new Date());
   const chosen = state.rows.filter(({ id }) => state.chosen.has(id));
   const reasonFor = (rows: readonly Row[]) =>
@@ -204,6 +208,7 @@ function LogPage({
           <Filters
             filters={state.filters}
             webhooks={webhookChoices(state)}
+            timeZone={timeZone}
             online={online}
             narrow={narrow}
             matches={
@@ -423,6 +428,7 @@ function SendChosen({
 function Filters({
   filters,
   webhooks,
+  timeZone,
   online,
   narrow,
   matches,
@@ -431,6 +437,7 @@ function Filters({
 }: {
   filters: WebhookLogFilters;
   webhooks: readonly { id: string; name: string }[];
+  timeZone: string;
   online: boolean;
   narrow: boolean;
   matches: string | null;
@@ -438,37 +445,51 @@ function Filters({
   onClear: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const { result, webhookId } = filters;
+  const { results, webhookId, since } = filters;
+  const sinceText =
+    since && words.since(shortWhen(since, timeZone, new Date()));
   const chips = [
     {
-      active: result !== null,
+      active: results.length > 0,
       chip: (
         <ChipMenu
           key="result"
           label={log.filter.chip(
             words.columns.result(),
-            result ? words.result[result]() : log.filter.all(),
+            results.length > 0
+              ? results.map((r) => words.result[r]()).join(", ")
+              : log.filter.all(),
           )}
           name={words.columns.result()}
-          active={result !== null}
-          onClear={() => onSet({ result: null })}
-          choice="single"
+          active={results.length > 0}
+          onClear={() => onSet({ results: [] })}
+          choice="multiple"
         >
-          <ChipMenuRows selected={[result ?? ANY]}>
-            <MenuOption
-              id={ANY}
-              label={words.allResults()}
-              onPick={() => onSet({ result: null })}
-            />
-            {webhookResults.map((choice) => (
+          <ChipMenuRows>
+            <ChipMenuGroup
+              choice="single"
+              selected={results.length === 0 ? [ANY] : []}
+            >
               <MenuOption
-                key={choice}
-                id={choice}
-                label={words.result[choice]()}
-                icon={<ResultMark result={choice} />}
-                onPick={() => onSet({ result: choice })}
+                id={ANY}
+                label={words.allResults()}
+                onPick={() => onSet({ results: [] })}
               />
-            ))}
+            </ChipMenuGroup>
+            <MenuSeparator />
+            <ChipMenuGroup choice="multiple" selected={results}>
+              {webhookResults.map((choice) => (
+                <MenuOption
+                  key={choice}
+                  id={choice}
+                  label={words.result[choice]()}
+                  icon={<ResultMark result={choice} />}
+                  onPick={() =>
+                    onSet({ results: toggleResult(results, choice) })
+                  }
+                />
+              ))}
+            </ChipMenuGroup>
           </ChipMenuRows>
         </ChipMenu>
       ),
@@ -508,6 +529,36 @@ function Filters({
         </ChipMenu>
       ),
     },
+    ...(since && sinceText
+      ? [
+          {
+            active: true,
+            chip: (
+              <ChipMenu
+                key="since"
+                label={sinceText}
+                name={log.columns.when()}
+                active
+                onClear={() => onSet({ since: null })}
+                choice="single"
+              >
+                <ChipMenuRows selected={[since]}>
+                  <MenuOption
+                    id={ANY}
+                    label={words.anyTime()}
+                    onPick={() => onSet({ since: null })}
+                  />
+                  <MenuOption
+                    id={since}
+                    label={sinceText}
+                    onPick={() => onSet({ since })}
+                  />
+                </ChipMenuRows>
+              </ChipMenu>
+            ),
+          },
+        ]
+      : []),
   ];
   const folded = narrow && !expanded;
   const hidden = folded ? chips.filter(({ active }) => !active).length : 0;
@@ -525,7 +576,7 @@ function Filters({
           {expanded ? log.filter.fewer() : log.filter.more(hidden)}
         </button>
       ) : null}
-      {result || webhookId ? (
+      {isFiltered(filters) ? (
         <span className="dlog-filter-end">
           <button type="button" className="audit-link" onClick={onClear}>
             {log.clearFilters()}
