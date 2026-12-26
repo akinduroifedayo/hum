@@ -567,6 +567,14 @@ function replayPayload({ before_restore: _history, ...payload }: Change) {
   return payload;
 }
 
+/**
+ * A late change over the record version its reviewer saw: nothing clashes and
+ * every field is written, also from before a restore.
+ */
+function asReviewed(sent: Change, record: JsonRow | undefined): Change {
+  return { ...replayPayload(sent), base: record?.field_versions ?? {} };
+}
+
 /** Whether a replay must be the very change Hum stored. */
 function exactReplay(change: Change): boolean {
   return adapterFor(change.table).push.exactReplay(change);
@@ -2360,8 +2368,7 @@ export function createSyncService({
         // Undo time is over (`finalize`): an undone accept changed nothing.
         await tx.client.query("SAVEPOINT review_check");
         const refusal = await applyAsAuthor(tx, who, held, entry, conflict, {
-          // Over the version the reviewer saw: nothing clashes, every field is written.
-          sent: { ...sent, base: record?.field_versions ?? {} },
+          sent: asReviewed(sent, record),
           decision: change,
           effect,
         });
@@ -2628,7 +2635,7 @@ export function createSyncService({
         (record?.version ?? 0) === command.seen &&
         !isNoteEffect(effect) &&
         (await applyAsAuthor(tx, who, held, entry, conflict, {
-          sent: { ...sent, base: record?.field_versions ?? {} },
+          sent: asReviewed(sent, record),
           decision,
           effect,
         })) === null;
