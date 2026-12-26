@@ -287,9 +287,10 @@ export function createFirstWeekService({
     const found = await findFirst(pool, list, step);
     return (
       found &&
-      withActor(pool, FIRST_WEEK_ACTOR, (tx) =>
-        keepFirst(tx, list.id, step, found),
-      )
+      withActor(pool, FIRST_WEEK_ACTOR, async (tx) => {
+        await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
+        return keepFirst(tx, list.id, step, found);
+      })
     );
   }
 

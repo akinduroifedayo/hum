@@ -918,6 +918,18 @@ describe("the first week list Hum keeps (#1493)", () => {
       assert.deepEqual(await service.show(h.admin), saved, time);
     }
     assert.equal(await audited(), 7);
+    // The person's own choices are theirs; noting a done step is Hum's.
+    const { rows } = await h.pool.query(
+      `SELECT DISTINCT created_by, source FROM audit_entry
+       WHERE table_name = 'first_week_list' AND action = 'update'`,
+    );
+    assert.deepEqual(
+      new Map(rows.map((e) => [e.created_by, e.source])),
+      new Map([
+        [h.admin, "person"],
+        ["system:first-week", "hum"],
+      ]),
+    );
     const back = await read();
     assert.equal(back.hidden, false);
     assert.equal(firstWeekProgress(back.steps).next, "labels");
