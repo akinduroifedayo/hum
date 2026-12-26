@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net, { type AddressInfo } from "node:net";
@@ -25,28 +31,55 @@ const PRIVATE = "10.20.0.7";
 const dir = mkdtempSync(path.join(tmpdir(), "hum-webhook-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-function certificate(name: string, days: number) {
-  const file = (extension: string) => path.join(dir, `${name}.${extension}`);
+const DAY_MS = 24 * 60 * 60_000;
+
+/** `openssl ca` takes dates, and unlike `x509 -days` they may be in the past. */
+function certificate(name: string, startDay: number, endDay: number) {
+  const own = path.join(dir, name);
+  mkdirSync(own);
+  const file = (part: string) => path.join(own, part);
   const openssl = (...args: string[]) =>
     execFileSync("openssl", args, { stdio: "pipe" });
+  const date = (day: number) =>
+    new Date(Date.now() + day * DAY_MS)
+      .toISOString()
+      .replace(/\.\d+|[-:T]/g, "");
   writeFileSync(file("ext"), `subjectAltName=DNS:${HOST},IP:${PUBLIC}`);
+  writeFileSync(file("index.txt"), "");
+  writeFileSync(file("serial"), "01\n");
+  writeFileSync(
+    file("ca.cnf"),
+    `[ca]
+default_ca=d
+[d]
+database=${file("index.txt")}
+new_certs_dir=${own}
+serial=${file("serial")}
+default_md=sha256
+policy=p
+[p]
+commonName=supplied
+`,
+  );
   openssl("ecparam", "-name", "prime256v1", "-genkey", "-out", file("key"));
   openssl(
     ...["req", "-new", "-key", file("key"), "-subj", `/CN=${HOST}`],
     ...["-out", file("csr")],
   );
   openssl(
-    ...["x509", "-req", "-in", file("csr"), "-signkey", file("key")],
-    ...["-days", String(days), "-extfile", file("ext"), "-out", file("crt")],
+    ...["ca", "-batch", "-notext", "-selfsign", "-config", file("ca.cnf")],
+    ...["-keyfile", file("key"), "-in", file("csr"), "-extfile", file("ext")],
+    ...["-startdate", date(startDay), "-enddate", date(endDay)],
+    ...["-out", file("crt")],
   );
   return {
     key: readFileSync(file("key"), "utf8"),
     cert: readFileSync(file("crt"), "utf8"),
   };
 }
-const valid = certificate("valid", 2);
-const expired = certificate("expired", -1);
-const untrusted = certificate("untrusted", 2);
+const valid = certificate("valid", -1, 2);
+const expired = certificate("expired", -2, -1);
+const untrusted = certificate("untrusted", -1, 2);
 tls.setDefaultCACertificates([valid.cert, expired.cert]);
 
 interface Received {
