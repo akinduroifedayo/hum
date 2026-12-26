@@ -279,6 +279,33 @@ describe("Back and Forward over a guest's unsaved close-out", () => {
     });
   }
 
+  for (const [press, from, to] of [
+    ["Forward", 0, 1],
+    ["Back", 2, 1],
+  ] as const)
+    it(`${press} asks before it drops an unsent comment`, async () => {
+      const { tab, guest } = await typedOn(from);
+      saved();
+      const { type, props } = one(await guest.work(), "GuestCommentActivity");
+      const activity = mount(type, props);
+      const write = (typed: boolean) => {
+        one(activity.tree(), "CommentComposer").props.onDraftChange?.(typed);
+        activity.tree();
+      };
+      write(true);
+      guest.go(to - from);
+      assert.equal(guest.order, A);
+      assert.match(guest.leaving()?.intro, /typed on this work order/i);
+      guest.leaving()?.onStay();
+      await land();
+      assert.equal(guest.order, A);
+      assert.equal(tab.urls[from], `>${at(A)}`);
+      write(false);
+      guest.go(to - from);
+      assert.equal(guest.leaving(), null, "a sent comment asks nothing");
+      assert.equal(guest.order, B);
+    });
+
   it("Discard after two presses shows the last entry landed on", async () => {
     const tab = fakeTab();
     const guest = guestOn(tab);
