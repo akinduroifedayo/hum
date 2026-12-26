@@ -286,7 +286,7 @@ describe("the error rows to download", () => {
         unclear([a1, row, { by: "code", value: "AST-0002" }]),
         "asset",
       ),
-      "Parent asset “Coil pump” could be A1, row 7 or AST-0002.",
+      "Parent asset “Coil pump” could be A1, row 7 or AST-0002. If you mean one that’s in Hum, use its Hum code in the file.",
     );
     assert.equal(
       importReason(
