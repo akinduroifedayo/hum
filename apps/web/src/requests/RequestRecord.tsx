@@ -14,12 +14,10 @@ import {
 } from "../audit/RecordActivity.tsx";
 import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
-import { ProgramName } from "../people/ProgramBadge.tsx";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import {
   decidedBy,
   photoCaption,
-  raisedLine,
   type requestCard,
 } from "../request-view-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -30,6 +28,7 @@ import type { WorkAsset } from "../work-orders/WorkOrderDialogs.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { RaisedByLine, RaisedByRow } from "./RaisedBy.tsx";
 import { RequestStatePill } from "./StatePill.tsx";
 
 /**
@@ -126,13 +125,11 @@ export function RequestRecord({
       <div className="rq-from">
         {request.raised_by ? (
           <p>
-            {words.raisedBy}{" "}
-            <ProgramName
-              kind={request.raised_by.kind}
-              name={request.raised_by.agent_name}
+            <RaisedByLine
+              by={request.raised_by}
+              at={request.created_at}
+              timeZone={timeZone}
             />
-            {" · "}
-            {raisedLine(request.raised_by, request.created_at, timeZone)}
           </p>
         ) : (
           <p>{source}</p>
@@ -467,6 +464,7 @@ export function RequestDetails({
                         >
                           {r.description}
                         </button>
+                        {r.raised_by ? <RaisedByRow by={r.raised_by} /> : null}
                         <span className="rq-order-state">
                           {ago(r.created_at, now)}
                         </span>

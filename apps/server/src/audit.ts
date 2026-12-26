@@ -816,7 +816,11 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
           filter.table === "request"
             ? `OR (e.table_name = 'request' AND e.record_id::text = ${record})`
             : filter.table === "work_order"
-              ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
+              ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')
+               -- What a program raised, on the work order it went into (issue 1475).
+               OR (e.table_name = 'request' AND e.action = 'create' AND EXISTS (
+                 SELECT 1 FROM request r WHERE r.id = e.record_id
+                   AND r.work_order_id::text = ${record}))`
               : filter.table === "part"
                 ? `OR (e.table_name IN ('part_bin', 'asset_part', 'part_site_cost', 'part_opening_balance', 'asset_type_part', 'part_movement') AND ${record} = e.after_value ->> 'part_id')`
                 : filter.table === "asset"

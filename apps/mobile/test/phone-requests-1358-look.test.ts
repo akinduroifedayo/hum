@@ -1003,3 +1003,45 @@ describe("reporting a problem", () => {
     }
   });
 });
+
+describe("a program's request (#1475)", () => {
+  const raised_by = {
+    agent_id: "d0000000-0000-4000-8000-000000000001",
+    agent_name: "Line Watch",
+    kind: "integration" as const,
+    confirmed_by_name: "Lena Okafor",
+    edited: false,
+  };
+  const requests = () =>
+    inbox([
+      { request: request(1, { raised_by }), queued: null },
+      { request: request(2), queued: null },
+    ]);
+
+  it("names the program on its row with its glyph, and to a screen reader", () => {
+    for (const look of looks) {
+      const drawn = list(at, look, requests().data.rows);
+      assert.equal(
+        texts(drawn).filter((p) => saidBy(p) === "Line Watch").length,
+        1,
+      );
+      assert.ok(
+        icons(drawn).some((p) => p.props.name === "source-integration"),
+      );
+      assert.match(
+        heard(drawn).join(" | "),
+        /Raised by Integration Line Watch/,
+      );
+    }
+  });
+
+  it("names it under the words on the request's page", () => {
+    for (const look of looks) {
+      const drawn = record(at, look, { requests: requests() });
+      words(
+        drawn,
+        "Raised by Integration Line Watch · confirmed by Lena Okafor",
+      );
+    }
+  });
+});

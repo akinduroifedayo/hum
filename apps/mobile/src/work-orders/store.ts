@@ -99,6 +99,7 @@ import type { Change, Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
 import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
+import { raisedOrders } from "../requests/model.ts";
 import { checklistOf } from "./checklist.ts";
 
 const TABLE = "work_order";
@@ -156,6 +157,7 @@ export function workOrdersOf(
   for (const { change } of store.outbox())
     if (change.table === TABLE && change.op === "create")
       made.set(change.record_id, change);
+  const raised = raisedOrders(store, siteId);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
   for (const { record, sync, refusal, media } of store.recordsWithSync(TABLE)) {
@@ -221,8 +223,13 @@ export function workOrdersOf(
         made_offline: create?.made_offline ?? true,
         created_at: at,
       });
+    const source = raised.get(order.id);
     nodes.push({
       ...order,
+      // Until anyone changes the description, its words are the program's.
+      ...(source?.description === order.description && {
+        request_raised_by: source.by,
+      }),
       sync,
       media,
       refusal: refusal

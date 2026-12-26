@@ -27,6 +27,10 @@ export { revokeConfirm } from "@hum/session";
 
 export type Kind = "people" | "agents";
 
+/** The source glyph an agent or integration goes by. */
+export const programIcon = (kind: AgentRow["kind"]) =>
+  kind === "integration" ? "source-integration" : "source-agent";
+
 /** What an agents answer means for a screen, as for people. */
 export function agentOutcome<T>(answer: AgentsAnswer<T>): Outcome<T> {
   if (answer.kind !== "refused") return answer;

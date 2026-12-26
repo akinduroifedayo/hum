@@ -143,6 +143,7 @@ import {
   AssetDowntimePanel,
   type DowntimeActions,
 } from "../assets/DowntimePanel";
+import { timeText } from "../audit/model.ts";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -170,6 +171,7 @@ import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
 import { dottedText } from "../primitives.ts";
+import { raisedByLine } from "../requests/model.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
@@ -1713,6 +1715,18 @@ function WorkOrderPage({
           <HumText type="body" color={colors.textPrimary}>
             {order.description}
           </HumText>
+          {order.request_raised_by ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {raisedByLine(
+                order.request_raised_by,
+                timeText(
+                  order.request_raised_by.raised_at,
+                  new Date(),
+                  data.timeZone,
+                ),
+              )}
+            </HumText>
+          ) : null}
           <ProvenanceLines lines={agentSet.problem} />
         </View>
       ) : null}

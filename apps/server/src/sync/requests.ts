@@ -1,4 +1,5 @@
 import { parseTriageDecision } from "@hum/session";
+import { PULLED_RAISED_BY_SQL } from "../agent-fields.ts";
 import { applyTriageDecision } from "../triage.ts";
 import { lockLateChoice } from "./shared.ts";
 import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
@@ -6,6 +7,8 @@ import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
 export const REQUEST_ADAPTERS = {
   request: defineTableAdapter("request", {
     pull: {
+      // A phone with no signal names the program too (#1475).
+      more: () => PULLED_RAISED_BY_SQL,
       requester: {
         where: "x.site_id = $1 AND x.created_by = $5::text",
         row: `jsonb_build_object('requester_update_id', (

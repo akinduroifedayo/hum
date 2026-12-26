@@ -149,6 +149,7 @@ import {
   recordSectionsOf,
 } from "../record-page-model.ts";
 import { seesRequesterAddress } from "../request-view-model.ts";
+import { ProblemRaisedByLine } from "../requests/RaisedBy.tsx";
 import {
   type Board,
   BoardSwitch,
@@ -3012,7 +3013,13 @@ function WorkOrderList({
                       {w.description && (
                         <div>
                           <dt>{words.problem}</dt>
-                          <dd>{w.description}</dd>
+                          <dd>
+                            {w.description}
+                            <ProblemRaisedByLine
+                              order={w}
+                              timeZone={timeZone}
+                            />
+                          </dd>
                         </div>
                       )}
                     </dl>
@@ -3671,6 +3678,7 @@ function WorkOrderSheet({
             {mark("description")}
             {problemProposal}
           </div>
+          <ProblemRaisedByLine order={order} timeZone={timeZone} />
           {startedBy}
           {said.map((line, index) => (
             <Fragment key={index}>{line}</Fragment>

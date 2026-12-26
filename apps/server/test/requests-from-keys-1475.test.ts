@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
@@ -16,6 +16,7 @@ import {
   parseAgentProposalQueue,
   parseAgentWithKey,
   parseAgentWrittenAnswer,
+  parseWorkOrderDetail,
   type Role,
   siteRequestOf,
 } from "@hum/session";
@@ -453,6 +454,185 @@ describe("requests from a key (#1475)", () => {
     );
   });
 
+  it("keeps the program's name with its words on the work order, until someone rewrites them", async () => {
+    const approve = async (id: string) => {
+      const order = randomUUID();
+      const res = await call(
+        as("Priya"),
+        "POST",
+        `/api/requests/${id}/decision`,
+        {
+          kind: "approve",
+          work_order_id: order,
+          title: "Check the outfeed bearing",
+          work_type: "corrective",
+          urgency: "normal",
+        },
+      );
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return order;
+    };
+    const raisedOn = async (order: string, name = "Priya") => {
+      const res = await call(as(name), "GET", `/api/work-orders/${order}`);
+      assert.equal(res.status, 200);
+      return parseWorkOrderDetail(res.body)?.work_order.request_raised_by;
+    };
+    const confirmed = await propose("Line Watch");
+    await confirm(confirmed);
+    const order = await approve(confirmed);
+    const by = await raisedOn(order);
+    assert.deepEqual(
+      [by?.agent_name, by?.kind, by?.confirmed_by_name, by?.edited],
+      ["Line Watch", "integration", "Tess Sample", false],
+    );
+    assert.equal(by?.raised_at, (await inTriage(confirmed))?.created_at);
+    for (const path of [
+      `/api/sites/${north}/work-orders`,
+      `/api/assets/${filler.id}/work-orders`,
+    ]) {
+      const { work_orders } = (await call(as("Tess"), "GET", path)).body;
+      const row = work_orders.find((w: Answer) => w.id === order);
+      assert.equal(row?.request_raised_by?.agent_name, "Line Watch", path);
+    }
+
+    const direct = await approve(
+      (await raise("Direct Watch")).body.written.record_id,
+    );
+    assert.equal((await raisedOn(direct))?.agent_name, "Direct Watch");
+    assert.equal((await raisedOn(direct))?.confirmed_by_name, null);
+
+    // A merge copies no words, so the order it goes into stays as it was.
+    const merged = (await raise("Direct Watch")).body.written.record_id;
+    const own = randomUUID();
+    const made = await call(
+      as("Priya"),
+      "POST",
+      `/api/sites/${north}/work-orders`,
+      {
+        id: own,
+        title: "Grease the outfeed",
+        description: "Grease is dry",
+        work_type: "corrective",
+        asset_id: filler.id,
+        urgency: "normal",
+      },
+    );
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const into = await call(
+      as("Priya"),
+      "POST",
+      `/api/requests/${merged}/decision`,
+      { kind: "merge", work_order_id: own },
+    );
+    assert.equal(into.status, 200, JSON.stringify(into.body));
+    assert.equal(await raisedOn(own), undefined);
+
+    // Its Activity says a program raised what the planner approved or merged.
+    const raisedIn = async (record: string) => {
+      const res = await call(
+        { ...as("Priya"), [AUDIT_SOURCES_HEADER]: auditSources.join(",") },
+        "GET",
+        `/api/sites/${north}/audit?table=work_order&record=${record}`,
+      );
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return res.body.entries
+        .filter((e: Answer) => e.action === "Request raised")
+        .map((e: Answer) => [e.actorName, e.source]);
+    };
+    assert.deepEqual(await raisedIn(order), [["Line Watch", "Integration"]]);
+    assert.deepEqual(await raisedIn(own), [["Direct Watch", "Integration"]]);
+
+    const rewritten = await call(
+      as("Priya"),
+      "PATCH",
+      `/api/work-orders/${order}`,
+      { description: "Bearing at the outfeed end is worn" },
+    );
+    assert.equal(rewritten.status, 200, JSON.stringify(rewritten.body));
+    assert.equal(await raisedOn(order), undefined);
+
+    // A contractor guest sees no other person on the order, so not who confirmed it.
+    const invited = await call(ada, "POST", `/api/sites/${north}/guests`, {
+      name: "Emery Contractor",
+      email: "emery@example.test",
+      ends_on: "2099-12-31",
+    });
+    assert.equal(invited.status, 201, JSON.stringify(invited.body));
+    const joined = await call(
+      {},
+      "POST",
+      `/api/links/${invited.body.link.token}`,
+      {
+        device_id: randomUUID(),
+        client: "phone",
+        password: "correct horse battery",
+      },
+    );
+    assert.equal(joined.status, 200, JSON.stringify(joined.body));
+    who.set("Emery", { authorization: `Bearer ${joined.body.token}` });
+    const assigned = await call(
+      as("Priya"),
+      "PATCH",
+      `/api/work-orders/${direct}`,
+      { assignee_ids: [invited.body.guest.id] },
+    );
+    assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
+    assert.equal(await raisedOn(direct, "Emery"), undefined);
+  });
+
+  it("names the program on every read of its request, decided or not, and on a phone with no signal", async () => {
+    const waiting = await propose("Line Watch");
+    await confirm(waiting);
+    const granted = (await raise("Direct Watch")).body.written.record_id;
+    const rejected = (await raise("Direct Watch")).body.written.record_id;
+    const decision = await call(
+      as("Priya"),
+      "POST",
+      `/api/requests/${rejected}/decision`,
+      { kind: "reject", reason: "Already fixed" },
+    );
+    assert.equal(decision.status, 200, JSON.stringify(decision.body));
+    const listed = (
+      await call(as("Vic"), "GET", `/api/sites/${north}/requests`)
+    ).body.requests.map(siteRequestOf);
+    const programIds = [...programs.values()];
+    const theirs = listed.filter((r: Answer) =>
+      programIds.includes(r.created_by),
+    );
+    assert.ok(theirs.length >= 3);
+    for (const r of theirs) assert.ok(r.raised_by, `${r.state} ${r.id}`);
+
+    const own = await withActor(h.pool, people.get("Marco") as string, (tx) =>
+      createRecord(tx, "request", {
+        id: randomUUID(),
+        site_id: north,
+        asset_id: filler.id,
+        location_id: bay,
+        description: "Guard rattles",
+        token_hash: randomBytes(32).toString("hex"),
+        device_hash: "a".repeat(64),
+        ip_hash: "b".repeat(64),
+        from_staff: true,
+      }),
+    );
+    const phone = await h.device(people.get("Priya") as string, "priya-phone");
+    await phone.engine.syncUntilDrained();
+    const held = (id: string) =>
+      siteRequestOf(phone.store.record("request", id)?.data)?.raised_by;
+    assert.deepEqual(held(waiting), {
+      agent_id: programs.get("Line Watch"),
+      agent_name: "Line Watch",
+      kind: "integration",
+      confirmed_by_name: "Tess Sample",
+      edited: false,
+    });
+    assert.equal(held(granted)?.confirmed_by_name, null);
+    assert.equal(held(rejected)?.agent_name, "Direct Watch");
+    const theirOwn = phone.store.record("request", own.id)?.data;
+    assert.equal(theirOwn?.description, "Guard rattles");
+    assert.ok(!("raised_by" in theirOwn), "a person's row gains nothing");
+  });
+
   it("keeps a new work order a proposal whatever grants the program holds", async () => {
     await addProgram("Every Grant", ["Planner"]);
     for (const action of GRANT_ACTIONS)
@@ -787,13 +967,5 @@ describe("requests from a key (#1475)", () => {
     );
     assert.ok(JSON.stringify(seen.body).includes("sendAppRequest"));
     assert.ok(JSON.stringify(seen.body).includes('"description"'));
-
-    const direct = (await raise("Direct Watch")).body.written.record_id;
-    const phone = await h.device(people.get("Priya") as string, "priya-phone");
-    await phone.engine.syncUntilDrained();
-    const synced = phone.store.records("request").find((r) => r.id === direct);
-    const read = siteRequestOf(synced?.data);
-    assert.equal(read?.created_by, programs.get("Direct Watch"));
-    assert.equal(read?.raised_by, undefined);
   });
 });

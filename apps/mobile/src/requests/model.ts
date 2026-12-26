@@ -4,7 +4,9 @@ import {
   isLocked,
   type Priority,
   type PrioritySetting,
+  type ProblemRaisedBy,
   parseTriageDecision,
+  type RequestRaisedBy,
   type Role,
   requestPhotoOf,
   type SiteRequest,
@@ -21,6 +23,8 @@ import type {
   RefusedChange,
   SyncState,
 } from "@hum/sync/device";
+import { agentRow } from "../agents/copy.ts";
+import { requestsCopy as words } from "./copy.ts";
 
 /**
  * Triage on a phone (#168): the Inbox's `Requests` section, for a Planner
@@ -106,6 +110,55 @@ export function siteRequests(
       ? [{ ...request, photos: photos.get(request.id) ?? request.photos }]
       : [];
   });
+}
+
+/** `Raised by Integration Line Watch`, as a row is read out (#1475). */
+export const raisedByName = (by: RequestRaisedBy): string =>
+  words.raisedByName(agentRow.badge(by.kind), by.agent_name);
+
+/**
+ * `Raised by Integration Line Watch · confirmed by Lena Okafor`, with the
+ * time where nothing beside it gives one; no person under a grant (#1475).
+ */
+export function raisedByLine(
+  by: RequestRaisedBy,
+  at: string | null = null,
+): string {
+  const name = by.confirmed_by_name;
+  return [
+    raisedByName(by),
+    at,
+    name &&
+      (by.edited ? words.raisedEdited(name) : words.raisedConfirmed(name)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The programs' requests that became a work order, by its id (#1475). */
+export function raisedOrders(
+  store: Pick<DeviceStore, "confirmedRecords">,
+  siteId: string,
+): Map<string, { description: string; by: ProblemRaisedBy }> {
+  const raised = new Map<
+    string,
+    { description: string; by: ProblemRaisedBy }
+  >();
+  for (const row of store.confirmedRecords("request")) {
+    if (row.site_id !== siteId || row.data.deleted_at || !row.data.raised_by)
+      continue;
+    const request = siteRequestOf(row.data);
+    if (
+      request?.state === "approved" &&
+      request.work_order_id &&
+      request.raised_by
+    )
+      raised.set(request.work_order_id, {
+        description: request.description,
+        by: { ...request.raised_by, raised_at: request.created_at },
+      });
+  }
+  return raised;
 }
 
 /** Only the server-confirmed link carries photos. An offline merge can still be refused. */

@@ -16,7 +16,10 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { BoardSwitch, typedIn, wholeCodes } = await import(
   "../src/requests/TriagePage.tsx"
 );
-const { RequestOutcome } = await import("../src/requests/RequestRecord.tsx");
+const { RequestDetails, RequestOutcome } = await import(
+  "../src/requests/RequestRecord.tsx"
+);
+const { ProblemRaisedByLine } = await import("../src/requests/RaisedBy.tsx");
 const { Status } = await import("../src/requests/StatusPage.tsx");
 const { Frame, Guard } = await import("../src/requests/Frame.tsx");
 const { SentCard } = await import("../src/requests/RequestForm.tsx");
@@ -351,5 +354,65 @@ describe("the request screen, web (#1358)", () => {
       "utf8",
     );
     assert.match(page, /<div ref=\{liftToast\} className="wo-bar triage-bar">/);
+  });
+});
+
+describe("a program's request names it wherever its words show (#1475)", () => {
+  const by = {
+    agent_id: "a1",
+    agent_name: "Line Watch",
+    kind: "integration" as const,
+    confirmed_by_name: "Lena Okafor",
+    edited: false,
+  };
+
+  it("beside the words on a work order it became, and under a grant without a person", () => {
+    const line = (raised: object | undefined) =>
+      renderToStaticMarkup(
+        createElement(ProblemRaisedByLine, {
+          order: raised
+            ? {
+                request_raised_by: {
+                  ...raised,
+                  raised_at: "2026-12-21T14:12:00.000Z",
+                },
+              }
+            : {},
+          timeZone: ZONE,
+        }),
+      );
+    assert.match(
+      text(line(by)),
+      /^\|Raised by \|Integration\| \|Line Watch\| · Mon 21 Dec, 08:12 · confirmed by Lena Okafor\|/,
+    );
+    assert.doesNotMatch(
+      line({ ...by, confirmed_by_name: null }),
+      /confirmed by/,
+    );
+    assert.equal(line(undefined), "", "a person's request adds nothing");
+  });
+
+  it("in the other requests waiting on the asset", () => {
+    const row = (over: Partial<SiteRequest>) =>
+      request({ asset_id: "as1", ...over });
+    const html = renderToStaticMarkup(
+      createElement(RequestDetails, {
+        request: row({}),
+        waiting: [
+          row({}),
+          row({ id: "r2", description: "Motor runs hot", raised_by: by }),
+          row({ id: "r3", description: "Guard rattles" }),
+        ],
+        onOpenRequest: () => {},
+        orders: [],
+        asset: { id: "as1", name: "Dock leveler", code: "DL-1" },
+        place: "DL-1",
+        now: new Date("2026-12-21T15:12:00.000Z"),
+        timeZone: ZONE,
+      }),
+    );
+    const said = text(html);
+    assert.match(said, /Motor runs hot\|Raised by.*Integration.*Line Watch/);
+    assert.equal(said.match(/Raised by/g)?.length, 1);
   });
 });

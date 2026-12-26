@@ -20,11 +20,13 @@ import {
   mayTakeBack,
   mergeChoices,
   queuedState,
+  raisedByLine,
   reportPhotoIds,
   requestsOf,
   type TriageOrder,
 } from "../src/requests/model.ts";
 import { reaches, tabLayout } from "../src/shell/tabs.ts";
+import { workOrdersOf } from "../src/work-orders/store.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -388,5 +390,95 @@ describe("the phone's Requests section (#168)", () => {
           ? Object.values(v).flatMap(strings)
           : [];
     assertNoBannedTerms([...strings(requestsCopy), ...rejectStarters]);
+  });
+});
+
+describe("a program's request with no signal (#1475)", () => {
+  const raised_by = {
+    agent_id: "d0000000-0000-4000-8000-000000000001",
+    agent_name: "Line Watch",
+    kind: "integration",
+    confirmed_by_name: "Lena Okafor",
+    edited: false,
+  };
+  const WORDS = "Grinding noise from the drive end.";
+  const order = (description: string): ServerRow => ({
+    id: WO,
+    site_id: SITE,
+    code: "WO-1050",
+    asset_id: MOTOR,
+    location_id: HALL,
+    title: "Check the drive end",
+    description,
+    work_type: "corrective",
+    status: "approved",
+    status_since: "2026-12-04T08:00:00.000Z",
+    urgency: "normal",
+    priority: 3,
+    target_from: "2026-12-04T08:00:00.000Z",
+    finish_by: "2026-12-05T08:00:00.000Z",
+    readiness: [],
+    created_by: "e0000000-0000-4000-8000-000000000001",
+    created_at: "2026-12-04T08:00:00.000Z",
+    version: 1,
+    field_versions: {},
+  });
+  const me = {
+    id: "e0000000-0000-4000-8000-000000000001",
+    name: "Priya Nair",
+    role: "Planner" as const,
+  };
+  const onOrder = (store: DeviceStore) =>
+    workOrdersOf(store, SITE, me, []).orders[0]?.request_raised_by;
+
+  it("keeps the program and who confirmed it in the phone's own rows", () => {
+    const store = storeWith([
+      ["request", request(NEW, { raised_by })],
+      ["request", request(OLD)],
+    ]);
+    const rows = requestsOf(store, SITE, ["Planner"], NOW, TZ)?.rows ?? [];
+    const by = (id: string) =>
+      rows.find(({ request }) => request.id === id)?.request.raised_by;
+    assert.deepEqual(by(NEW), raised_by);
+    assert.equal(by(OLD), undefined, "a person's request says nothing new");
+  });
+
+  it("names it on the work order its words went into, until they change", () => {
+    const approved = {
+      state: "approved",
+      work_order_id: WO,
+      decided_at: "2026-12-04T08:00:00.000Z",
+      raised_by,
+    };
+    const store = storeWith([
+      ["request", request(DONE, approved)],
+      ["work_order", order(WORDS)],
+    ]);
+    const by = onOrder(store);
+    assert.equal(by?.raised_at, "2026-12-04T07:38:00.000Z");
+    assert.equal(
+      by && raisedByLine(by, "07:38"),
+      "Raised by Integration Line Watch · 07:38 · confirmed by Lena Okafor",
+    );
+    pull(store, [["work_order", { ...order("Bearing is worn"), version: 2 }]]);
+    assert.equal(onOrder(store), undefined);
+
+    const merged = storeWith([
+      ["request", request(DONE, { ...approved, state: "merged" })],
+      ["work_order", order(WORDS)],
+    ]);
+    assert.equal(onOrder(merged), undefined, "a merge copies no words");
+  });
+
+  it("says a grant's request without a person, and an edited one as edited", () => {
+    const by = { ...raised_by, kind: "agent" as const };
+    assert.equal(
+      raisedByLine({ ...by, confirmed_by_name: null }),
+      "Raised by Agent Line Watch",
+    );
+    assert.equal(
+      raisedByLine({ ...by, edited: true }),
+      "Raised by Agent Line Watch · edited and confirmed by Lena Okafor",
+    );
   });
 });

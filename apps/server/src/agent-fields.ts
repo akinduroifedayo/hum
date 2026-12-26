@@ -10,6 +10,7 @@ import {
   type RequestAgentDecision,
   type RequestAgentWaiting,
   type RequestRaisedBy,
+  type WorkOrder,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
   workOrderProposalFields,
@@ -285,6 +286,24 @@ export async function agentDecisionsOf(
   return new Map(res.rows.map(({ request_id, ...mark }) => [request_id, mark]));
 }
 
+// i18n-ignore: SQL
+const RAISED_SQL = `a.id::text AS agent_id, a.name AS agent_name, g.kind,
+  d.name AS confirmed_by_name,
+  coalesce(p.decision -> 'outcomes' ->> 'description' <> 'unchanged', false) AS edited`;
+
+// i18n-ignore: SQL
+const raisedJoinsSql = (request: "r" | "x") => `
+  JOIN agent g ON g.id::text = ${request}.created_by
+  JOIN person a ON a.id = g.id
+  LEFT JOIN agent_proposal p ON p.request_id = ${request}.id AND p.kind = 'request_create'
+  LEFT JOIN person d ON d.id = p.decided_by`;
+
+/** What a pulled request row `x` adds when a program raised it (#1475): `raised_by`, or nothing. */
+export const PULLED_RAISED_BY_SQL = `
+  || coalesce((SELECT jsonb_build_object('raised_by', to_jsonb(raised))
+     FROM (SELECT ${RAISED_SQL}
+           FROM (SELECT 1) one ${raisedJoinsSql("x")}) raised), '{}'::jsonb)`;
+
 /**
  * The agent or integration that raised each request (#1475), and who
  * confirmed it; no person when it was sent under a grant. Staff only, as
@@ -296,18 +315,44 @@ export async function raisedByOf(
 ): Promise<Map<string, RequestRaisedBy>> {
   if (requestIds.length === 0) return new Map();
   const res = await db.query<RequestRaisedBy & { request_id: string }>(
-    `SELECT r.id::text AS request_id, a.id::text AS agent_id, a.name AS agent_name,
-            g.kind, d.name AS confirmed_by_name,
-            coalesce(p.decision -> 'outcomes' ->> 'description' <> 'unchanged', false) AS edited
-     FROM request r
-     JOIN agent g ON g.id::text = r.created_by
-     JOIN person a ON a.id = g.id
-     LEFT JOIN agent_proposal p ON p.request_id = r.id AND p.kind = 'request_create'
-     LEFT JOIN person d ON d.id = p.decided_by
+    `SELECT r.id::text AS request_id, ${RAISED_SQL}
+     FROM request r ${raisedJoinsSql("r")}
      WHERE r.id = ANY($1::uuid[])`,
     [requestIds],
   );
   return new Map(res.rows.map(({ request_id, ...mark }) => [request_id, mark]));
+}
+
+/**
+ * The orders, each with the program whose request it was approved from while
+ * its description is still that request's words (#1475). Staff only.
+ */
+export async function withRaisedBy(
+  db: Db,
+  orders: readonly WorkOrder[],
+): Promise<WorkOrder[]> {
+  if (orders.length === 0) return [];
+  const res = await db.query<
+    RequestRaisedBy & { work_order_id: string; raised_at: Date }
+  >(
+    `SELECT w.id::text AS work_order_id, r.created_at AS raised_at, ${RAISED_SQL}
+     FROM work_order w
+     JOIN request r ON r.work_order_id = w.id AND r.state = 'approved'
+       AND r.deleted_at IS NULL AND r.description = w.description
+     ${raisedJoinsSql("r")}
+     WHERE w.id = ANY($1::uuid[])`,
+    [orders.map((order) => order.id)],
+  );
+  const raised = new Map(
+    res.rows.map(({ work_order_id, raised_at, ...mark }) => [
+      work_order_id,
+      { ...mark, raised_at: raised_at.toISOString() },
+    ]),
+  );
+  return orders.map((order) => {
+    const by = raised.get(order.id);
+    return by ? { ...order, request_raised_by: by } : order;
+  });
 }
 
 /**

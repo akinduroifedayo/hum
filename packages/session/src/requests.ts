@@ -737,8 +737,8 @@ export interface SiteRequest {
    */
   agent_decision?: RequestAgentDecision;
   /**
-   * From the API only, for the site's people: the agent or integration that
-   * raised it (#1475). A Requester's answer and a pulled row never carry it.
+   * For the site's people, from the API and on a pulled row: the agent or
+   * integration that raised it (#1475). A Requester's answer never carries it.
    */
   raised_by?: RequestRaisedBy;
   /**
@@ -780,6 +780,27 @@ export interface RequestRaisedBy {
   confirmed_by_name: string | null;
   /** The person changed its words before they confirmed it. */
   edited: boolean;
+}
+
+/** Which program raised a request, or undefined when absent or off-shape (#1475). */
+export function requestRaisedByOf(value: unknown): RequestRaisedBy | undefined {
+  if (
+    !isObject(value) ||
+    !isRecordId(value.agent_id) ||
+    typeof value.agent_name !== "string" ||
+    (value.kind !== "agent" && value.kind !== "integration")
+  )
+    return undefined;
+  return {
+    agent_id: value.agent_id.toLowerCase(),
+    agent_name: value.agent_name,
+    kind: value.kind,
+    confirmed_by_name:
+      typeof value.confirmed_by_name === "string"
+        ? value.confirmed_by_name
+        : null,
+    edited: value.edited === true,
+  };
 }
 
 /** `GET /api/sites/:siteId/requests/:id/email`: the address, for an Admin's triage only. */

@@ -15,6 +15,13 @@ export const requestsCopy = {
     t("mobile.requests.copy.requestsCopy.openWork", { code }),
   sent: (at: string) => t("mobile.requests.copy.requestsCopy.sent", { at }),
   fromLabel: t("mobile.requests.copy.requestsCopy.fromLabel"),
+  raisedBy: t("mobile.requests.copy.requestsCopy.raisedBy"),
+  raisedByName: (badge: string, name: string) =>
+    t("mobile.requests.copy.requestsCopy.raisedByName", { badge, name }),
+  raisedConfirmed: (name: string) =>
+    t("mobile.requests.copy.requestsCopy.raisedConfirmed", { name }),
+  raisedEdited: (name: string) =>
+    t("mobile.requests.copy.requestsCopy.raisedEdited", { name }),
   photoNote: t("mobile.requests.copy.requestsCopy.photoNote"),
   approve: t("mobile.requests.copy.requestsCopy.approve"),
   merge: t("mobile.requests.copy.requestsCopy.merge"),

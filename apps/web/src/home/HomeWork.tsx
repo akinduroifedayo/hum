@@ -32,6 +32,7 @@ import {
   homeJobsOf,
   type TimerPress,
 } from "../home-jobs.ts";
+import { ProblemRaisedByLine } from "../requests/RaisedBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
 import { formatDuration } from "../work-order-hold-model.ts";
@@ -496,7 +497,7 @@ export function CrewSections({
 }
 
 /** What a work order says for itself, before anything read about its time. */
-function JobFacts({ order }: { order: WorkOrder }) {
+function JobFacts({ order, timeZone }: { order: WorkOrder; timeZone: string }) {
   return (
     <>
       <p className="home-row-facts">
@@ -506,6 +507,7 @@ function JobFacts({ order }: { order: WorkOrder }) {
         )}
       </p>
       {order.description ? <p>{order.description}</p> : null}
+      <ProblemRaisedByLine order={order} timeZone={timeZone} />
     </>
   );
 }
@@ -525,6 +527,7 @@ function OpenJob({ onOpen }: { onOpen: (() => void) | undefined }) {
 
 function JobDetail({
   order,
+  timeZone,
   detail,
   online,
   categories,
@@ -534,6 +537,7 @@ function JobDetail({
   onOpen,
 }: {
   order: WorkOrder;
+  timeZone: string;
   detail: HomeJobDetail;
   online: boolean;
   categories: readonly TimeCategory[];
@@ -555,7 +559,7 @@ function JobDetail({
   };
   return (
     <>
-      <JobFacts order={order} />
+      <JobFacts order={order} timeZone={timeZone} />
       {detail.state === "loading" ? (
         <SkeletonLines
           label={t("web.home.loading", { name: order.title })}
@@ -755,6 +759,7 @@ export function ShiftSections({
             }
           >
             <JobDetail
+              timeZone={context.timeZone}
               order={selected.order}
               detail={selected.detail}
               online={context.online}
@@ -856,7 +861,7 @@ export function GuestWork({
       {selected ? (
         <HomeDetails panel={panel}>
           <HomeCard key={selected.id} title={selected.title} span="half">
-            <JobFacts order={selected} />
+            <JobFacts order={selected} timeZone={context.timeZone} />
             <OpenJob onOpen={openOrder && (() => openOrder(selected.id))} />
           </HomeCard>
         </HomeDetails>
