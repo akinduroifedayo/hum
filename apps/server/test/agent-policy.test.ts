@@ -27,6 +27,7 @@ const SERVICES = [
   "ai",
   "flags",
   "workOrders",
+  "similarFixSummaries",
   "media",
   "documents",
   "requests",
