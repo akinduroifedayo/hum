@@ -23,7 +23,7 @@ const list: FirstWeek = {
         record: null,
       },
       skipped: false,
-      counts: { assets: 412, parts: 1304 },
+      counts: { assets: 412, parts: 1304, imports: 1 },
     },
     {
       step: "labels",
@@ -118,6 +118,7 @@ describe("parseFirstWeek (#1493)", () => {
       (sent) => sent.steps.pop(),
       (sent) => sent.steps.reverse(),
       (sent) => delete sent.steps[0].counts.parts,
+      (sent) => delete sent.steps[0].counts.imports,
       (sent) => delete sent.steps[1].skipped,
       (sent) => delete sent.steps[2].known,
       (sent) => {

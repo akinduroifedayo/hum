@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
@@ -1025,6 +1026,15 @@ describe("every read a key is offered is open to it (#1467)", () => {
     };
     const before = await call(planner.person, "GET", `${url}/numbers`);
     assert.equal(before.body.results[1].figures.total.value, 0);
+    const reference = JSON.parse(
+      readFileSync(
+        new URL("../data/api/openapi.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const example =
+      reference.paths["/api/sites/{siteId}/reports/{id}/numbers"].get
+        .responses[200].content["application/json"].example;
 
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "person", manager, { company_role: null }),
@@ -1050,14 +1060,17 @@ describe("every read a key is offered is open to it (#1467)", () => {
       assert.ok(countOf(card.body.figures) > 0);
       for (const { status, body } of await numbers(pair)) {
         assert.equal(status, 200, JSON.stringify(body));
+        assert.equal(
+          body.results[0].figures.calculation,
+          example.results[0].figures.calculation,
+        );
         assert.deepEqual(body.results, [
           before.body.results[0],
           {
             id: stale,
             measure: "backlog_count",
             error: "record_not_here",
-            message:
-              "This chart filters by a record that isn’t at this site any more, so it has no figures.",
+            message: example.results[1].message,
           },
         ]);
         assert.deepEqual(

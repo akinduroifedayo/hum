@@ -9629,6 +9629,280 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
+  "web.import.title": "Import",
+  "web.import.scope":
+    "Records go into {site}, and nothing is saved until you confirm.",
+  "web.import.help": "Bring assets or locations in from a CSV file",
+  "web.import.drop": "Drop a CSV file here",
+  "web.import.dropBody":
+    "Assets or locations from another system, in any layout. Up to 2,000 records in a file.",
+  "web.import.chooseFile": "Choose file",
+  "web.import.chooseAnother": "Choose another file",
+  "web.import.nextFile": "Import the next file",
+  "web.import.reading": "Reading {file}",
+  "web.import.nothingSent": "Nothing is sent to an AI provider",
+  "web.import.nothingSentBody":
+    "Hum reads the file itself, and you match its columns by hand.",
+  "web.import.order": "Locations first, then assets",
+  "web.import.orderBody":
+    "An asset goes to a location that is already in Hum, by its old number, its Hum code or its name.",
+  "web.import.past": "Past imports",
+  "web.import.none": "No imports yet",
+  "web.import.pastFailed": "Past imports didn’t load",
+  "web.import.pastOffline": "They load when the connection is back.",
+  "web.import.name": "Import {number}",
+  "web.import.offline":
+    "The file and your choices stay here. Hum checks them again when the connection is back.",
+  "web.import.offlineStart":
+    "You can choose a file. Hum can’t check or import it until the connection is back.",
+  "web.import.kind.location": "Locations",
+  "web.import.kind.asset": "Assets",
+  "web.import.kindTitle": "What does {file} hold?",
+  "web.import.kindBody": "One file holds one kind of record.",
+  "web.import.count.records": { one: "{n} record", other: "{n} records" },
+  "web.import.field.name": "Name",
+  "web.import.field.parent.location": "Parent location",
+  "web.import.field.parent.asset": "Parent asset",
+  "web.import.field.location": "Location",
+  "web.import.field.serial_number": "Serial number",
+  "web.import.field.make": "Make",
+  "web.import.field.model": "Model",
+  "web.import.field.installed_on": "Installed on",
+  "web.import.field.source_id": "Old system number",
+  "web.import.chooseField": "Choose a field",
+  "web.import.leaveOut": "Leave out",
+  "web.import.taken": "{field} (used)",
+  "web.import.columnLabel": "What {column} holds",
+  "web.import.column": "Column {number}",
+  "web.import.wholeTab": "Whole import",
+  "web.import.decisions": {
+    one: "{n} decision left",
+    other: "{n} decisions left",
+  },
+  "web.import.toDecide": "{n} to decide",
+  "web.import.decided": "Everything is decided",
+  "web.import.decideFirst": "Decide the first one",
+  "web.import.leaveRest": {
+    one: "Leave out the other column",
+    other: "Leave out the other {n} columns",
+  },
+  "web.import.needsName": "Match one column to Name first.",
+  "web.import.needsDecisions": "Every column needs a choice first.",
+  "web.import.import.location": {
+    one: "Import {n} location",
+    other: "Import {n} locations",
+  },
+  "web.import.import.asset": {
+    one: "Import {n} asset",
+    other: "Import {n} assets",
+  },
+  "web.import.importNone": "Import",
+  "web.import.nothingNew": "Nothing in this file is new.",
+  "web.import.nothingSaved": "Nothing is saved.",
+  "web.import.checking": "Checking every record",
+  "web.import.row": "Row",
+  "web.import.onImport": "On import",
+  "web.import.result.new": "New",
+  "web.import.result.no_change": "No change",
+  "web.import.result.skipped": "Skipped",
+  "web.import.result.error": "Error",
+  "web.import.filter.all": "All",
+  "web.import.filter.new": "New",
+  "web.import.filter.no_change": "No change",
+  "web.import.filter.skipped": "Skipped",
+  "web.import.filter.error": "Errors",
+  "web.import.filters": "Which records show",
+  "web.import.none.all": "No records.",
+  "web.import.none.new": "No new records.",
+  "web.import.none.no_change": "No records without a change.",
+  "web.import.none.skipped": "No skipped records.",
+  "web.import.none.error": "No errors.",
+  "web.import.shown": "{shown} of {total} records shown",
+  "web.import.rowsRead": {
+    one: "{n} row read",
+    other: "{n} rows read",
+  },
+  "web.import.onlyToDecide": {
+    one: "Only the column to decide",
+    other: "Only the {n} columns to decide",
+  },
+  "web.import.downloadErrors": "Download the error rows",
+  "web.import.errorFile": "Import errors, {file}",
+  "web.import.errorWhy": "Why it can’t come in",
+  "web.import.whatItIs": "What it is",
+  "web.import.whereItIs": "Where it is",
+  "web.import.records": "Records",
+  "web.import.leftForYou": "Left for you",
+  "web.import.unknownYet": "Not checked yet",
+  "web.import.openList": "{name}: {n}. Show them",
+  "web.import.sum": "{parts} make {total}.",
+  "web.import.sumOne": {
+    one: "{n} record, {name}.",
+    other: "{n} records, all {name}.",
+  },
+  "web.import.sumPart": "{n} {name}",
+  "web.import.sumWords.new": "new",
+  "web.import.sumWords.no_change": "with no change",
+  "web.import.sumWords.skipped": "skipped",
+  "web.import.sumWords.error": "with an error",
+  "web.import.stateDecide.location": {
+    one: "{n} decision left, then Hum checks the locations.",
+    other: "{n} decisions left, then Hum checks the locations.",
+  },
+  "web.import.stateDecide.asset": {
+    one: "{n} decision left, then Hum checks the assets.",
+    other: "{n} decisions left, then Hum checks the assets.",
+  },
+  "web.import.stateReady.location": {
+    one: "{n} new location comes in.",
+    other: "{n} new locations come in.",
+  },
+  "web.import.stateReady.asset": {
+    one: "{n} new asset comes in.",
+    other: "{n} new assets come in.",
+  },
+  "web.import.leftOut": "Columns left out",
+  "web.import.leftOutBody": "These columns don’t come in: {columns}.",
+  "web.import.sameRows": {
+    one: "{n} row repeats another with the same old number, so they are one record.",
+    other:
+      "{n} rows repeat another with the same old number, so they are one record.",
+  },
+  "web.import.identify.location": "Which column identifies each location?",
+  "web.import.identify.asset": "Which column identifies each asset?",
+  "web.import.identifyBody":
+    "Hum keeps this number with each record, so a later file finds it again.",
+  "web.import.identifyFacts": "Empty {empty} · Repeated {repeated}",
+  "web.import.identifyErrors": {
+    one: "{n} row has no number here, so it can’t come in.",
+    other:
+      "{n} rows have no number here, or share one. A row with no number can’t come in, and rows that share one must say the same.",
+  },
+  "web.import.identifyNone": "None of these",
+  "web.import.identifyNoneBody":
+    "This file can’t be imported a second time. Hum couldn’t tell which records are already here.",
+  "web.import.confirmIdentify.location": {
+    one: "Confirm for {n} location",
+    other: "Confirm for {n} locations",
+  },
+  "web.import.confirmIdentify.asset": {
+    one: "Confirm for {n} asset",
+    other: "Confirm for {n} assets",
+  },
+  "web.import.notInFile": "Not in the file",
+  "web.import.notChosen": "Not chosen yet",
+  "web.import.change": "Change",
+  "web.import.changeKind": "Change what the file holds",
+  "web.import.close": "Close",
+  "web.import.columns": "Columns",
+  "web.import.show": "Show",
+  "web.import.showMore": { one: "Show {n} more", other: "Show {n} more" },
+  "web.import.dialogTitle.location": {
+    one: "Import {n} location into {site}?",
+    other: "Import {n} locations into {site}?",
+  },
+  "web.import.dialogTitle.asset": {
+    one: "Import {n} asset into {site}?",
+    other: "Import {n} assets into {site}?",
+  },
+  "web.import.dialogIntro": "From {file}. Nobody is notified.",
+  "web.import.dialogErrors": {
+    one: "{n} record with an error stays out. Its row and reason stay in the report.",
+    other:
+      "{n} records with an error stay out. Their rows and reasons stay in the report.",
+  },
+  "web.import.dialogHere": {
+    one: "{n} record is already in Hum and isn’t changed.",
+    other: "{n} records are already in Hum and aren’t changed.",
+  },
+  "web.import.dialogOnce": "{file} can’t be imported a second time",
+  "web.import.notYet": "Not yet",
+  "web.import.confirm": "Import",
+  "web.import.confirmKind": "Confirm",
+  "web.import.importing": "Importing",
+  "web.import.importingNote":
+    "A large file takes a few seconds. If anything fails, Hum puts everything back.",
+  "web.import.lost":
+    "Hum didn’t hear whether the import finished. Press Import again: it never runs twice.",
+  "web.import.checkFailed": "Hum couldn’t check the file",
+  "web.import.checkFailedBody": "Your choices are still here.",
+  "web.import.changed": "{site} changed since the preview",
+  "web.import.changedBody":
+    "Nothing was saved. These are the counts now, so look at them before you import.",
+  "web.import.done": "{name} is done.",
+  "web.import.doneToast.location": {
+    one: "{n} location imported into {site}",
+    other: "{n} locations imported into {site}",
+  },
+  "web.import.doneToast.asset": {
+    one: "{n} asset imported into {site}",
+    other: "{n} assets imported into {site}",
+  },
+  "web.import.by": "{who} · {when}",
+  "web.import.code": "In Hum",
+  "web.import.reportFailed": "This import didn’t load",
+  "web.import.refused": "You can’t import at {site} any more",
+  "web.import.refusedBody": "Only an Admin can. Your roles there changed.",
+  "web.import.refusedFile": "Hum can’t take {file}",
+  "web.import.again": "{file} can’t be imported again",
+  "web.import.file.empty": "The file is empty.",
+  "web.import.file.no_rows": "It has column names and no rows under them.",
+  "web.import.file.excel":
+    "It’s an Excel file. Save the sheet as CSV, then choose it again.",
+  "web.import.file.not_text":
+    "Hum can’t read its letters. Save it as CSV UTF-8, then choose it again.",
+  "web.import.file.too_large":
+    "It’s over 5 MB. Split it, then import each part.",
+  "web.import.file.too_many_rows":
+    "It holds more than 2,000 records. Split it, then import each part.",
+  "web.import.file.too_many_columns":
+    "It has more than 200 columns. Take out the ones you don’t need.",
+  "web.import.file.bad_quote":
+    "Row {row} has a quotation mark that doesn’t close, so Hum can’t tell where its cells end.",
+  "web.import.file.several": "Choose one file at a time.",
+  "web.import.file.unreadable":
+    "The browser couldn’t open it. Choose it again.",
+  "web.import.needsId.location":
+    "Locations came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
+  "web.import.needsId.asset":
+    "Assets came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
+  "web.import.withoutIds":
+    "Import {batch} brought in a file with these columns and no identifying column, so Hum can’t tell which records are already here.",
+  "web.import.otherColumn":
+    "Import {batch} used {column} to identify each record in a file with these columns. Use it again, so nothing comes in twice.",
+  "web.import.ref.row": "row {row}",
+  "web.import.listTwo": "{first} and {last}",
+  "web.import.listOr": "{rest} or {last}",
+  "web.import.listMany": "{rest} and {last}",
+  "web.import.reason.source_id_missing": "It has no old system number.",
+  "web.import.reason.rows_differ":
+    "Rows {rows} have the same old number and don’t say the same.",
+  "web.import.reason.source_id_ambiguous":
+    "Its old number matches {matches} in Hum.",
+  "web.import.reason.extra_cells":
+    "It has more cells than the file has columns.",
+  "web.import.reason.name_missing": "It has no name.",
+  "web.import.reason.too_long": "{field} is longer than 200 characters.",
+  "web.import.reason.bad_date":
+    "Hum can’t read “{value}” as a date. Write it as 2026-04-03.",
+  "web.import.reason.location_missing": "It has no location.",
+  "web.import.reason.unknown": "{field} “{value}” isn’t in the file or in Hum.",
+  "web.import.reason.unknownLocation":
+    "Location “{value}” isn’t in Hum. Import locations first.",
+  "web.import.reason.ambiguous": "{field} “{value}” could be {matches}.",
+  "web.import.reason.parent_error":
+    "It goes under {parent}, which has an error.",
+  "web.import.reason.parent_loop":
+    "Its parent “{value}” sits under it, so neither has a place.",
+  "web.import.reason.parent_retired": "Its parent “{value}” is Retired in Hum.",
+  "web.import.reason.parent_elsewhere":
+    "Its parent “{value}” is at another location.",
+  "web.import.reason.differs": "Hum’s stays: {differences}.",
+  "web.import.reason.difference":
+    "{field} is {hum} in Hum and {file} in the file",
+  "web.import.blank": "blank",
+  "web.import.leave":
+    "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
   "web.similarFixes.title": "Similar past fixes",
   "web.similarFixes.cause": "Cause",
   "web.similarFixes.remedy": "Remedy",
