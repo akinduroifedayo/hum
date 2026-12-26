@@ -16,14 +16,17 @@ import {
   type SitePerson,
 } from "./import-people.ts";
 import type { PlanSource } from "./import-plan.ts";
+import { orderMentions } from "./import-work-order-plan.ts";
 
 /** Who the Admin can match at the site, and the emails they can't see the holder of. */
 export interface PeopleSite {
   people: readonly SitePerson[];
   reserved: readonly string[];
+  /** Those who may be given work here. */
+  workers?: readonly string[];
 }
 
-/** Everyone the files name. A kind whose rows name people adds its own mentions. */
+/** Everyone the files name, in people rows and in work order rows. */
 export interface PeopleRead {
   mentions: PersonMention[];
   /** The labour rate a people row gives, by `personKey`. */
@@ -95,6 +98,7 @@ export function readPeople(files: readonly PlanSource[]): PeopleRead {
       if (rate) read.rates.set(personKey(refOf(mention)), rate);
     }
   }
+  read.mentions.push(...orderMentions(files));
   return read;
 }
 

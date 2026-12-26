@@ -838,8 +838,8 @@ Up to three earlier work orders most like the open one, with what fixed them. Ru
 
 | State | What shows |
 |---|---|
-| None found | `No similar work finished yet`, `Nothing complete or closed on this pump, or on another of its type at this site.` On phones the row says `None yet` and still opens |
-| The work order is on a location, or its asset has no type | Only earlier work on the same place or asset. None found reads `Nothing complete or closed here yet.` |
+| None found | `No earlier fixes to show`, `No earlier finished work with a known date on this pump, or on another of its type at this site.` On phones the row says `None yet` and still opens |
+| The work order is on a location, or its asset has no type | Only earlier work on the same place or asset. None found reads `No earlier finished work with a known date here.` |
 | One or two found | Just those, with their number. No empty places |
 | Loading | Still skeleton rows at the height of one fix. The rest of the record doesn’t wait |
 | It fails to load | `Couldn’t look for similar work` with `Try again`, in the panel only |

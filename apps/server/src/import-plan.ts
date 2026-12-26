@@ -38,6 +38,12 @@ import {
   planPeople,
   readPeople,
 } from "./import-people-plan.ts";
+import {
+  type OrderSite,
+  type PlaceTarget,
+  type PlannedOrder,
+  planWorkOrders,
+} from "./import-work-order-plan.ts";
 
 export interface SiteRecord {
   id: string;
@@ -51,6 +57,8 @@ export interface SiteRecord {
 export interface SiteAsset extends SiteRecord, Nameplate {
   location_id: string;
   retired: boolean;
+  /** What decides the priority of a work order on it. */
+  criticality?: PlaceTarget["criticality"];
 }
 
 export interface SiteRecords {
@@ -60,6 +68,8 @@ export interface SiteRecords {
   stock?: PartSite;
   /** Only when the files name people. */
   people?: PeopleSite;
+  /** Only when the files hold work orders. */
+  work?: OrderSite;
   /** What an undone import of this kind kept, out of everyday lists. */
   undone?: readonly (Pick<SiteRecord, "code" | "source_ids"> & {
     kind: ImportKind;
@@ -87,6 +97,7 @@ export interface ImportPlan {
   /** New parts whose row gives no stock unit. */
   no_unit: number;
   people: PeoplePlan;
+  orders: PlannedOrder[];
 }
 
 export type Values = Partial<Record<ImportField, string>>;
@@ -110,6 +121,8 @@ export interface FileRecord {
   existing: SiteRecord | SiteAsset | null;
 }
 
+/** What an asset or location goes under. */
+type TreeLink = Exclude<ImportLink, "asset">;
 type Target = { id: string } | { index: number };
 
 const isAsset = (record: SiteRecord): record is SiteAsset =>
@@ -122,7 +135,9 @@ const rulesOf = (mapping: ImportMapping) =>
       rule.column,
       "matches" in rule
         ? new Map(rule.matches.map(({ from, to }) => [from, to]))
-        : rule.order,
+        : "order" in rule
+          ? rule.order
+          : null,
     ]),
   );
 
@@ -314,6 +329,7 @@ export function planImportSet(
     places: [],
     no_unit: 0,
     people: { people: [], merges: [] },
+    orders: [],
   };
   const places = new Finder();
   const locations = new Map(site.locations.map((l) => [l.id, l]));
@@ -329,6 +345,10 @@ export function planImportSet(
     if (seen.has(name)) mixed.set(name, new Map());
     seen.add(name);
   }
+  // The files' own assets, for the work orders that name them.
+  const machines = new Finder();
+  const placeOf = new Map<string, PlaceTarget>();
+  const machineAt = new Map<string, string>();
   const done = new Set<ImportKind>();
   function add(kind: ImportKind) {
     if (done.has(kind)) return;
@@ -351,6 +371,10 @@ export function planImportSet(
       .filter((s) => s.mapping.kind === kind)
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     if (!group.length) return;
+    if (kind === "work_order") {
+      planOrders();
+      return;
+    }
     const records = recordsOf(group, mixed);
     if (kind === "part") {
       const stock = site.stock ?? { parts: [], bins: [], booked: [] };
@@ -418,6 +442,156 @@ export function planImportSet(
     plan.outcomes.push(...part.outcomes);
     plan.existing.push(...part.existing);
     plan.records.push(...part.records);
+    if (kind === "asset")
+      records.forEach((record, i) => {
+        const at = offset + i;
+        const id = record.existing?.id ?? `@${at}`;
+        machines.add(
+          [...record.names, ...(record.source_id ? [record.source_id] : [])],
+          { id },
+        );
+        for (const origin of record.origins)
+          if (mixed.has(origin.source)) machineAt.set(originKey(origin), id);
+        const written = part.records.find((r) => r.outcome === at);
+        const here =
+          record.existing && isAsset(record.existing) ? record.existing : null;
+        placeOf.set(id, {
+          id,
+          name: here?.name ?? record.values.name ?? "",
+          location_id:
+            here?.location_id ??
+            written?.location_id ??
+            (written?.locationOutcome === undefined
+              ? ""
+              : `@${written.locationOutcome}`),
+          retired: here?.retired ?? false,
+          criticality: here?.criticality ?? null,
+          ...standing(at, id),
+        });
+      });
+  }
+
+  /** How a reason names a record of these files, and why nothing can go on it. */
+  function standing(at: number, id: string) {
+    const outcome = plan.outcomes[at];
+    const ref: ImportRef = outcome?.source_id
+      ? { by: "source", value: outcome.source_id }
+      : {
+          by: "row",
+          value: outcome?.rows[0] ?? 0,
+          source: outcome?.origins?.[0]?.source,
+        };
+    // One already in Hum still holds what goes on it.
+    const out =
+      outcome?.result === "error" ||
+      (outcome?.result === "left_out" && id.startsWith("@"));
+    return {
+      ref,
+      refused: out
+        ? ({
+            code: "parent_error",
+            value: "",
+            parent: ref,
+            ...(outcome.result === "left_out" && { left_out: outcome.name }),
+          } as const)
+        : null,
+    };
+  }
+
+  function planOrders() {
+    if (!site.work) throw new Error("work orders need the site's own");
+    for (const asset of site.assets) {
+      machines.add(namesOf(asset), { id: asset.id });
+      if (!placeOf.has(asset.id))
+        placeOf.set(asset.id, {
+          id: asset.id,
+          name: asset.name,
+          location_id: asset.location_id,
+          retired: asset.retired,
+          criticality: asset.criticality ?? null,
+          ref: { by: "code", value: asset.code },
+          refused: null,
+        });
+    }
+    const locationOf = (id: string): PlaceTarget | undefined => {
+      const location = locations.get(id);
+      const at = locationOutcomes.get(id);
+      return (
+        location && {
+          id,
+          name: location.name,
+          location_id: id,
+          retired: false,
+          criticality: null,
+          ...(at === undefined
+            ? { ref: { by: "code", value: location.code }, refused: null }
+            : standing(at, id)),
+        }
+      );
+    };
+    const all =
+      (from: Finder, of: (id: string) => PlaceTarget | undefined) =>
+      (value: string) =>
+        from
+          .find(value)
+          .flatMap((target) => ("id" in target ? (of(target.id) ?? []) : []));
+    const offset = plan.outcomes.length;
+    const planned = planWorkOrders(
+      sources,
+      site.work,
+      {
+        asset: all(machines, (id) => placeOf.get(id)),
+        location: all(places, locationOf),
+        nameOf: (id) =>
+          placeOf.get(id)?.name ?? locations.get(id)?.name ?? null,
+        beside(origin) {
+          const asset = machineAt.get(originKey(origin));
+          const location = mixed.get(origin.source)?.get(origin.row);
+          return {
+            asset: asset === undefined ? undefined : placeOf.get(asset),
+            location: location === undefined ? undefined : locationOf(location),
+          };
+        },
+      },
+      plan.people,
+      (outcome) => plan.outcomes[outcome]?.name ?? "",
+      new Set(site.people?.workers),
+    );
+    plan.outcomes.push(...planned.outcomes);
+    plan.existing.push(...planned.existing);
+    plan.orders = planned.orders.map((order) => ({
+      ...order,
+      outcome: order.outcome + offset,
+    }));
+    leaveUnused(planned.outcomes);
+  }
+
+  /** Someone new whom only work orders name comes in with one of those, or not at all. */
+  function leaveUnused(orders: readonly ImportOutcome[]) {
+    const coming = new Set(
+      orders.flatMap(({ result, origins }) =>
+        result === "new" ? (origins?.map(originKey) ?? []) : [],
+      ),
+    );
+    for (const person of plan.people.people) {
+      const { match, importable, outcome } = person;
+      const told = plan.outcomes[outcome];
+      if (
+        !told ||
+        !importable ||
+        match.action !== "new" ||
+        match.mentions.some(
+          ({ field, source, row }) =>
+            field === "person" || coming.has(originKey({ source, row })),
+        )
+      )
+        continue;
+      person.importable = false;
+      person.rate = null;
+      told.result = "left_out";
+      told.reason = { code: "person_unused" };
+      told.rate = null;
+    }
   }
   for (const kind of importKinds) add(kind);
   return plan;
@@ -537,11 +711,11 @@ function planKind(
     let parentLocation: string | null = null;
     let location: string | null = null;
     const names = { parent: null, location: null } as Record<
-      ImportLink,
+      TreeLink,
       string | null
     >;
 
-    const place = (field: ImportLink, from: Finder): Target | null => {
+    const place = (field: TreeLink, from: Finder): Target | null => {
       const value = values[field];
       if (reason || !value) return null;
       const found = from.find(value);
@@ -700,7 +874,7 @@ function differencesFrom(
     /** Whether the file puts it under anything. */
     above: boolean;
     location: string | null;
-    names: Record<ImportLink, string | null>;
+    names: Record<TreeLink, string | null>;
     nameOf: (id: string) => string | null;
   },
 ): ImportDifference[] {

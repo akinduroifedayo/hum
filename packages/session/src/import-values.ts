@@ -2,7 +2,9 @@ import { isAssetDate } from "./asset-types.ts";
 import type { ImportTable } from "./import-csv.ts";
 
 export type DateOrder = "day" | "month";
-export type Separator = ";" | "," | "/" | "\n" | "none";
+/** Where a cell that names several people splits. */
+export const separators = [";", ",", "/", "\n", "none"] as const;
+export type Separator = (typeof separators)[number];
 export interface ValueMatch {
   from: string;
   /** null leaves the entire record out. */
@@ -10,7 +12,11 @@ export interface ValueMatch {
 }
 export type ColumnRule =
   | { column: number; matches: ValueMatch[] }
-  | { column: number; order: DateOrder | null };
+  | { column: number; order: DateOrder | null }
+  | { column: number; separator: Separator };
+
+/** Whether a cell might name several people, which only the Admin can say. */
+export const maySplit = (cell: string) => /[;,/\n]/.test(cell.trim());
 
 const months =
   // i18n-ignore: English month names accepted in source files.

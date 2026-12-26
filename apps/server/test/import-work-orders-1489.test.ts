@@ -24,6 +24,12 @@ const fan = {
   state: "in_service",
   criticality: null,
 } as const;
+type Person = NonNullable<ReturnType<WorkOrderReview["person"]>>;
+const known =
+  (people: Record<string, Person>): WorkOrderReview["person"] =>
+  (_, name) =>
+    people[name] ?? null;
+
 const review: WorkOrderReview = {
   site_id: "site",
   priority_table: defaultPriorityTable,
@@ -49,10 +55,10 @@ const review: WorkOrderReview = {
     ["04/05/2026", "2026-05-04"],
     ["May 5, 2026", "2026-05-05"],
   ]),
-  people: new Map([
-    ["Vexa Quillbeam", { id: "p1", assignable: false }],
-    ["Vexah Quillbeam", { id: "p2", assignable: false }],
-  ]),
+  person: known({
+    "Vexa Quillbeam": { id: "p1", assignable: false },
+    "Vexah Quillbeam": { id: "p2", assignable: false },
+  }),
 };
 
 const row: WorkOrderRow = {
@@ -72,6 +78,35 @@ test("a reviewed open status can only plan work", () => {
   assert.equal(result.order.priority, 3);
   assert.equal("timer" in result.order, false);
   assert.equal("readiness" in result.order, false);
+});
+
+test("one name on two rows is whoever each row was matched to, never the name's first", () => {
+  const second = { source: "page", row: 3 };
+  const orders = reviewWorkOrders(
+    [
+      { ...row, assigned_to: ["Moss", "Moss"] },
+      { ...row, source_id: "W2", origin: second, assigned_to: ["Moss"] },
+    ],
+    {
+      ...review,
+      person: ({ origin, index = 0 }) => ({
+        id: `row ${origin.row}, ${index}`,
+        assignable: true,
+      }),
+    },
+  );
+  assert.deepEqual(
+    orders.map((o) => o.result === "valid" && o.order.assignee_ids),
+    [["row 2, 0", "row 2, 1"], ["row 3, 0"]],
+  );
+  const [held] = reviewWorkOrders([{ ...row, assigned_to: ["Moss"] }], {
+    ...review,
+    person: () => null,
+  });
+  assert.ok(held?.result === "error");
+  assert.deepEqual(held.errors, [
+    { origin: row.origin, field: "assigned_to", code: "unknown" },
+  ]);
 });
 
 function csv(bytes: Buffer) {
@@ -183,7 +218,7 @@ test("only confirmed values count, including for safety work", () => {
       ...review,
       statuses: new Map([["in_progress", "approved"]]),
       workTypes: new Map([["Walkaround", "safety"]]),
-      people: new Map([["Exact Name", { id: "active", assignable: true }]]),
+      person: known({ "Exact Name": { id: "active", assignable: true } }),
     },
   );
   assert.ok(planned?.result === "valid");

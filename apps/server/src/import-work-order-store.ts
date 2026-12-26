@@ -68,7 +68,7 @@ export async function writeImportedWorkOrders(
         order.completed_on,
         order.closed_on,
         JSON.stringify(origins),
-        JSON.stringify(people),
+        JSON.stringify(people.map(({ index: _, ...person }) => person)),
         JSON.stringify(order.history),
       ],
     );

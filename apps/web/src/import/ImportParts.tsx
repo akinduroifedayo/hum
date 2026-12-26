@@ -4,9 +4,11 @@ import {
   IMPORT_HEADER_ROWS,
   type ImportBatchOutcome,
   type ImportBinChoice,
+  type ImportChoiceField,
   type ImportCounts,
   type ImportKept,
   type ImportKind,
+  type ImportMapping,
   type ImportOrigin,
   type ImportOutcome,
   type ImportPartChoices,
@@ -14,6 +16,7 @@ import {
   type ImportSource,
   type ImportSplit,
   type ImportTable,
+  importChoices,
   importKinds,
   importResults,
   importTable,
@@ -22,6 +25,7 @@ import {
   MAX_STOCK_UNIT_LENGTH,
   type PlacementTarget,
   unsupportedKind,
+  type ValueMatch,
 } from "@hum/session";
 import {
   type KeyboardEvent,
@@ -35,9 +39,11 @@ import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import {
+  importChoiceName,
   importFieldName,
   importReason,
   importReasonParts,
+  keptWhy,
   type NumberedKind,
   personSays,
   importCopy as words,
@@ -57,11 +63,12 @@ import { Icon } from "../shell/Icon.tsx";
 export function KeptList({ kept }: { kept: readonly ImportKept[] }) {
   const [selected, open] = useState<(typeof kept)[number] | null>(null);
   const close = () => open(null);
+  const why = (item: ImportKept) => t(keptWhy(item, kept));
   return (
     <>
       <ul className="import-kept">
         {kept.map((item) => {
-          const { id, code, name, reason } = item;
+          const { id, code, name } = item;
           return (
             <li key={id}>
               <span className="import-file">{code}</span>
@@ -76,9 +83,7 @@ export function KeptList({ kept }: { kept: readonly ImportKept[] }) {
               ) : (
                 <span className="import-list-name">{name}</span>
               )}
-              <span className="import-by">
-                {t(`web.import.undo.why.${reason}`)}
-              </span>
+              <span className="import-by">{why(item)}</span>
             </li>
           );
         })}
@@ -97,7 +102,7 @@ export function KeptList({ kept }: { kept: readonly ImportKept[] }) {
                 <dt>{importFieldName("location", "asset")}</dt>
                 <dd>{selected.location}</dd>
               </dl>
-              <p>{t(`web.import.undo.why.${selected.reason}`)}</p>
+              <p>{why(selected)}</p>
             </div>
           }
           note=""
@@ -963,6 +968,100 @@ export function UnitQuestion({
       onConfirm={([answer = "left_out"]) =>
         onConfirm(
           answer === "left_out" ? null : answer.slice(TYPED.length).trim(),
+        )
+      }
+    />
+  );
+}
+
+const choiceOptions = (field: ImportChoiceField) =>
+  importChoices[field].map((value) => ({
+    label: importChoiceName(field, value),
+    value,
+  }));
+
+/** What each of the old system's own words for a status, priority or work type becomes. */
+export function ChoiceQuestion({
+  title,
+  field,
+  values,
+  chosen,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  field: ImportChoiceField;
+  values: readonly { value: string; count: number }[];
+  chosen: ReadonlyMap<string, string | null>;
+  onClose: () => void;
+  onConfirm: (matches: ValueMatch[]) => void;
+}) {
+  return (
+    <ValueQuestion
+      title={title}
+      body={t("web.import.choiceBody")}
+      target={t("web.import.target")}
+      rows={values.map(({ value, count }) => {
+        const to = chosen.get(value);
+        return {
+          key: value,
+          label: value,
+          count,
+          options: choiceOptions(field),
+          chosen: to === null ? "left_out" : to,
+        };
+      })}
+      onClose={onClose}
+      onConfirm={(answers) =>
+        onConfirm(
+          values.map(({ value }, i) => ({
+            from: value,
+            to: answers[i] === "left_out" ? null : (answers[i] ?? null),
+          })),
+        )
+      }
+    />
+  );
+}
+
+/** One status, priority or work type for every work order whose rows give none. */
+export function BlanksQuestion({
+  blanks,
+  chosen,
+  onConfirm,
+  onClose,
+}: {
+  blanks: readonly { field: ImportChoiceField; count: number }[];
+  chosen: ImportMapping["blanks"];
+  onClose: () => void;
+  onConfirm: (blanks: NonNullable<ImportMapping["blanks"]>) => void;
+}) {
+  return (
+    <ValueQuestion
+      title={t("web.import.blanksQuestion")}
+      body={t("web.import.blanksBody")}
+      target={t("web.import.target")}
+      rows={blanks.map(({ field, count }) => {
+        const to = chosen?.[field];
+        return {
+          key: field,
+          label: t("web.import.noValue", {
+            field: importFieldName(field, "work_order"),
+          }),
+          count,
+          options: choiceOptions(field),
+          chosen: to === null ? "left_out" : to,
+        };
+      })}
+      onClose={onClose}
+      onConfirm={(answers) =>
+        onConfirm(
+          Object.fromEntries(
+            blanks.map(({ field }, i) => [
+              field,
+              answers[i] === "left_out" ? null : (answers[i] ?? null),
+            ]),
+          ),
         )
       }
     />

@@ -9821,11 +9821,11 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
-  "web.import.findAll":
-    "Bring in locations, assets, parts and people from CSV and Excel files",
+  "web.import.findRecords":
+    "Bring in locations, assets, parts, people and work orders from CSV and Excel files",
   "web.import.dropFiles": "Drop CSV or Excel files here",
-  "web.import.filesHold":
-    "Bring in locations, assets, parts and people together. Up to 5 MB and 2,000 data rows across all files.",
+  "web.import.filesHoldRecords":
+    "Bring in locations, assets, parts, people and work orders together. Up to 5 MB and 2,000 data rows across all files.",
   "web.import.chooseFiles": "Choose files",
   "web.import.nextFiles": "Import the next files",
   "web.import.otherFiles": "Choose other files",
@@ -9908,6 +9908,7 @@ export const web = {
   "web.import.kind.asset": "Assets",
   "web.import.kind.part": "Parts",
   "web.import.kind.person": "People",
+  "web.import.kind.work_order": "Work orders",
   "web.import.kindTitle": "What does {file} hold?",
   "web.import.kindBody": "One file holds one kind of record.",
   "web.import.count.records": { one: "{n} record", other: "{n} records" },
@@ -9930,6 +9931,24 @@ export const web = {
   "web.import.field.source_id": "Old system number",
   "web.import.field.email": "Email",
   "web.import.field.rate": "Labour rate",
+  "web.import.field.title": "Title",
+  "web.import.field.asset": "Asset",
+  "web.import.field.status": "Status",
+  "web.import.field.priority": "Priority",
+  "web.import.field.work_type": "Work type",
+  "web.import.field.estimated_hours": "Estimated hours",
+  "web.import.field.created_on": "Created on",
+  "web.import.field.due": "Due",
+  "web.import.field.started_on": "Started on",
+  "web.import.field.completed_on": "Completed on",
+  "web.import.field.closed_on": "Closed on",
+  "web.import.field.assigned_to": "Assigned to",
+  "web.import.field.completed_by": "Completed by",
+  "web.import.field.problem": "Problem",
+  "web.import.field.cause": "Cause",
+  "web.import.field.remedy": "Remedy",
+  "web.import.field.time_taken": "Time taken",
+  "web.import.field.parts_used": "Parts used",
   "web.import.chooseField": "Choose a field",
   "web.import.leaveOut": "Leave out",
   "web.import.taken": "{field} (used)",
@@ -9964,6 +9983,10 @@ export const web = {
   "web.import.import.person": {
     one: "Import {n} person",
     other: "Import {n} people",
+  },
+  "web.import.import.work_order": {
+    one: "Import {n} work order",
+    other: "Import {n} work orders",
   },
   "web.import.importNone": "Import",
   "web.import.nothingNew": "Nothing in this file is new.",
@@ -10067,6 +10090,10 @@ export const web = {
     one: "{n} decision left, then Hum checks the people.",
     other: "{n} decisions left, then Hum checks the people.",
   },
+  "web.import.stateDecide.work_order": {
+    one: "{n} decision left, then Hum checks the work orders.",
+    other: "{n} decisions left, then Hum checks the work orders.",
+  },
   "web.import.stateReady.location": {
     one: "{n} new location comes in.",
     other: "{n} new locations come in.",
@@ -10082,6 +10109,10 @@ export const web = {
   "web.import.stateReady.person": {
     one: "{n} new person comes in.",
     other: "{n} new people come in.",
+  },
+  "web.import.stateReady.work_order": {
+    one: "{n} new work order comes in.",
+    other: "{n} new work orders come in.",
   },
   "web.import.reason.left_out_value":
     "You chose to leave out records with “{value}”.",
@@ -10152,6 +10183,35 @@ export const web = {
     "Two people have this name, and it has no email to tell them apart.",
   "web.import.reason.rate_invalid": "Hum can’t use its labour rate.",
   "web.import.reason.rates_differ": "Its rows give different labour rates.",
+  "web.import.reason.person_unused":
+    "Only work orders that don’t come in name this person.",
+  "web.import.reason.person_error":
+    "Someone in {field} can’t come in. People says why.",
+  "web.import.reason.people_unsplit":
+    "{field} may name several people. Choose where to split it.",
+  "web.import.reason.choice_missing":
+    "It has no {field}. Choose one for blanks.",
+  "web.import.reason.place_missing": "It names no asset or location.",
+  "web.import.reason.asset_retired": "Its asset “{value}” is Retired in Hum.",
+  "web.import.reason.asset_elsewhere":
+    "Its asset “{value}” is at another location.",
+  "web.import.reason.invalid_hours":
+    "Hum can’t use “{value}” as estimated hours.",
+  "web.import.reason.placeLeftOut": "It is on “{name}”, which you left out.",
+  "web.import.reason.placeError": "It is on {place}, which has an error.",
+  "web.import.choiceBody":
+    "Choose what each of these words means in Hum. Nothing is chosen for you.",
+  "web.import.chooseBlanks": "Choose for blanks",
+  "web.import.blanksQuestion": "What do work orders with a blank get?",
+  "web.import.blanksBody":
+    "Their rows give nothing here. Your choice goes to all of them.",
+  "web.import.noValue": "{field}: blank",
+  "web.import.splitAt": "Split at",
+  "web.import.split.semicolon": "Semicolon",
+  "web.import.split.comma": "Comma",
+  "web.import.split.slash": "Slash",
+  "web.import.split.line": "New line",
+  "web.import.split.none": "Don’t split",
   "web.import.matches": "Saved matches",
   "web.import.whichSet": "Which saved matches should Hum use?",
   "web.import.matchesFailed": "Saved matches didn’t load",
@@ -10172,6 +10232,10 @@ export const web = {
   "web.import.confirmValues.person": {
     one: "Confirm for {n} person",
     other: "Confirm for {n} people",
+  },
+  "web.import.confirmValues.work_order": {
+    one: "Confirm for {n} work order",
+    other: "Confirm for {n} work orders",
   },
   "web.import.dateHint.day": {
     one: "{n} other date here can only be day first, such as {value}.",
@@ -10210,6 +10274,7 @@ export const web = {
   "web.import.identify.location": "Which column identifies each location?",
   "web.import.identify.asset": "Which column identifies each asset?",
   "web.import.identify.part": "Which column identifies each part?",
+  "web.import.identify.work_order": "Which column identifies each work order?",
   "web.import.identifyBody":
     "Hum keeps this number with each record, so a later file finds it again.",
   "web.import.identifyFacts": "Empty {empty} · Repeated {repeated}",
@@ -10232,6 +10297,10 @@ export const web = {
   "web.import.confirmIdentify.part": {
     one: "Confirm for {n} part",
     other: "Confirm for {n} parts",
+  },
+  "web.import.confirmIdentify.work_order": {
+    one: "Confirm for {n} work order",
+    other: "Confirm for {n} work orders",
   },
   "web.import.notInFile": "Not in the file",
   "web.import.notChosen": "Not chosen yet",
@@ -10256,6 +10325,10 @@ export const web = {
   "web.import.dialogTitle.person": {
     one: "Import {n} person into {site}?",
     other: "Import {n} people into {site}?",
+  },
+  "web.import.dialogTitle.work_order": {
+    one: "Import {n} work order into {site}?",
+    other: "Import {n} work orders into {site}?",
   },
   "web.import.undo.fromFiles": "From {n} files. Nobody is notified.",
   "web.import.missingIdentifier":
@@ -10301,6 +10374,10 @@ export const web = {
     one: "{n} person imported into {site}",
     other: "{n} people imported into {site}",
   },
+  "web.import.doneToast.work_order": {
+    one: "{n} work order imported into {site}",
+    other: "{n} work orders imported into {site}",
+  },
   "web.import.by": "{who} · {when}",
   "web.import.code": "In Hum",
   "web.import.reportFailed": "This import didn’t load",
@@ -10333,6 +10410,8 @@ export const web = {
     "Assets came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.needsId.part":
     "Parts came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
+  "web.import.needsId.work_order":
+    "Work orders came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.withoutIds":
     "Import {batch} brought in a file with these columns and no identifying column, so Hum can’t tell which records are already here.",
   "web.import.otherColumn":
@@ -10395,6 +10474,10 @@ export const web = {
     one: "{n} person goes, with any change made to them since.",
     other: "{n} people go, with any changes made to them since.",
   },
+  "web.import.undo.goes.work_order": {
+    one: "{n} work order goes, with any change made to it since.",
+    other: "{n} work orders go, with any changes made to them since.",
+  },
   "web.import.undo.retired": {
     one: "{n} Retired asset stays, so its history isn’t lost.",
     other: "{n} Retired assets stay, so their history isn’t lost.",
@@ -10417,6 +10500,19 @@ export const web = {
     one: "{n} person stays, because they were invited or signed in since.",
     other: "{n} people stay, because they were invited or signed in since.",
   },
+  "web.import.undo.cancelled": {
+    one: "{n} Cancelled work order stays, so its history isn’t lost.",
+    other: "{n} Cancelled work orders stay, so their history isn’t lost.",
+  },
+  "web.import.undo.linkedWork": {
+    one: "{n} record stays, because a Cancelled work order or a Retired asset leads to it.",
+    other:
+      "{n} records stay, because a Cancelled work order or a Retired asset leads to them.",
+  },
+  "web.import.undo.hiddenWork":
+    "What stays is hidden from everyday lists, except people and parts.",
+  "web.import.undo.restored":
+    "{name} came in before this Hum was restored, so it can’t be undone.",
   "web.import.undo.hidden": "What stays is hidden from everyday lists.",
   "web.import.undo.changedBody": "Here is what undoing it does now.",
   "web.import.undo.lost":
@@ -10440,6 +10536,10 @@ export const web = {
   "web.import.undo.on.person": {
     one: "On {n} imported person",
     other: "On {n} imported people",
+  },
+  "web.import.undo.on.work_order": {
+    one: "On {n} imported work order",
+    other: "On {n} imported work orders",
   },
   "web.import.undo.made.work_order": {
     one: "{n} work order",
@@ -10537,6 +10637,10 @@ export const web = {
     one: "{n} other record that names them",
     other: "{n} other records that name them",
   },
+  "web.import.undo.made.work_order_use": {
+    one: "Work or notes on {n} imported work order",
+    other: "Work or notes on {n} imported work orders",
+  },
   "web.import.undo.more": {
     one: "And {n} more",
     other: "And {n} more",
@@ -10549,6 +10653,8 @@ export const web = {
     "Nothing has changed. To fix a mistake, open the part and change it there.",
   "web.import.undo.fix.person":
     "Nothing has changed. To fix a mistake, open People & roles and change the person there.",
+  "web.import.undo.fix.work_order":
+    "Nothing has changed. To fix a mistake, open the work order and change it there, or cancel it.",
   "web.import.undo.done": "{name} is undone.",
   "web.import.undo.toast": "{name} is undone",
   "web.import.undo.by": "Undone by {who} · {when}",
@@ -10558,6 +10664,9 @@ export const web = {
   "web.import.undo.why.retired": "Retired",
   "web.import.undo.why.linked": "A Retired asset sits under it",
   "web.import.undo.why.invited": "Invited or signed in since",
+  "web.import.undo.why.cancelled": "Cancelled",
+  "web.import.undo.why.linkedWork":
+    "A Cancelled work order or a Retired asset leads to it",
   "web.import.undo.stayed": "Still in {site}",
   "web.import.reason.kept_undone":
     "Hum kept {value} when its import was undone, so it can’t come in again.",
@@ -10701,10 +10810,11 @@ export const web = {
   "web.similarFixes.thisLocation": "This location",
   "web.similarFixes.sameType": "{asset}, same type",
   "web.similarFixes.noNotes": "Closed without notes",
-  "web.similarFixes.none": "No similar work finished yet",
-  "web.similarFixes.noneOfType":
-    "Nothing complete or closed on this {type}, or on another of its type at this site.",
-  "web.similarFixes.noneHere": "Nothing complete or closed here yet.",
+  "web.similarFixes.noEarlier": "No earlier fixes to show",
+  "web.similarFixes.noEarlierOfType":
+    "No earlier finished work with a known date on this {type}, or on another of its type at this site.",
+  "web.similarFixes.noEarlierHere":
+    "No earlier finished work with a known date here.",
   "web.similarFixes.loading": "Looking for similar work",
   "web.similarFixes.failed": "Couldn’t look for similar work",
   "web.similarFixes.offline": "Connect to Hum to look for similar work.",

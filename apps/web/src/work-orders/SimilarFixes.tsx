@@ -172,7 +172,7 @@ export function SimilarFixes({
         />
       ) : fixes.length === 0 ? (
         <div className="nq-similar-none">
-          <p>{t("web.similarFixes.none")}</p>
+          <p>{t("web.similarFixes.noEarlier")}</p>
           <p>{noSimilarFixes(scope)}</p>
         </div>
       ) : (

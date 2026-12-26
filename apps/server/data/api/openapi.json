@@ -15089,12 +15089,6 @@
                "title": {
                 "type": "string"
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "estimated_hours": {
                 "type": [
                  "null",
@@ -15108,6 +15102,12 @@
                  "high",
                  "low",
                  "normal"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "sub_type_id": {
@@ -15206,9 +15206,9 @@
                "asset_code",
                "location_id",
                "title",
-               "lead_days",
                "estimated_hours",
                "urgency",
+               "lead_days",
                "sub_type_id",
                "meter_id",
                "mode",
@@ -15838,12 +15838,6 @@
               "title": {
                "type": "string"
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "estimated_hours": {
                "type": [
                 "null",
@@ -15857,6 +15851,12 @@
                 "high",
                 "low",
                 "normal"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "sub_type_id": {
@@ -15953,9 +15953,9 @@
               "asset_code",
               "location_id",
               "title",
-              "lead_days",
               "estimated_hours",
               "urgency",
+              "lead_days",
               "sub_type_id",
               "meter_id",
               "mode",
@@ -18565,12 +18565,6 @@
                "title": {
                 "type": "string"
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "estimated_hours": {
                 "type": [
                  "null",
@@ -18584,6 +18578,12 @@
                  "high",
                  "low",
                  "normal"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "sub_type_id": {
@@ -18684,9 +18684,9 @@
                "asset_code",
                "location_id",
                "title",
-               "lead_days",
                "estimated_hours",
                "urgency",
+               "lead_days",
                "sub_type_id",
                "meter_id",
                "mode",
@@ -19316,12 +19316,6 @@
               "title": {
                "type": "string"
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "estimated_hours": {
                "type": [
                 "null",
@@ -19335,6 +19329,12 @@
                 "high",
                 "low",
                 "normal"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "sub_type_id": {
@@ -19431,9 +19431,9 @@
               "asset_code",
               "location_id",
               "title",
-              "lead_days",
               "estimated_hours",
               "urgency",
+              "lead_days",
               "sub_type_id",
               "meter_id",
               "mode",
@@ -27419,6 +27419,82 @@
               "id": {
                "type": "string"
               },
+              "history": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "order_id": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "version": {
+                  "type": "number"
+                 },
+                 "action": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "created",
+                   "dispatched",
+                   "edited",
+                   "rejected",
+                   "submitted"
+                  ]
+                 },
+                 "status": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "dispatched",
+                   "pending",
+                   "rejected"
+                  ]
+                 },
+                 "at": {
+                  "type": "string",
+                  "format": "date-time"
+                 },
+                 "actor_id": {
+                  "type": "string"
+                 },
+                 "reason": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "limits_enabled": {
+                  "type": [
+                   "boolean",
+                   "null"
+                  ]
+                 },
+                 "ceiling_minor": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "terms": {
+                  "$ref": "#/components/schemas/SavedTerms"
+                 }
+                },
+                "required": [
+                 "order_id",
+                 "version",
+                 "action",
+                 "status",
+                 "at",
+                 "actor_id",
+                 "reason",
+                 "limits_enabled",
+                 "ceiling_minor"
+                ]
+               }
+              },
               "version": {
                "type": "number"
               },
@@ -27530,82 +27606,6 @@
               "requested_units": {
                "type": "number"
               },
-              "history": {
-               "type": "array",
-               "items": {
-                "type": "object",
-                "properties": {
-                 "order_id": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "version": {
-                  "type": "number"
-                 },
-                 "action": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "created",
-                   "dispatched",
-                   "edited",
-                   "rejected",
-                   "submitted"
-                  ]
-                 },
-                 "status": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "dispatched",
-                   "pending",
-                   "rejected"
-                  ]
-                 },
-                 "at": {
-                  "type": "string",
-                  "format": "date-time"
-                 },
-                 "actor_id": {
-                  "type": "string"
-                 },
-                 "reason": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "limits_enabled": {
-                  "type": [
-                   "boolean",
-                   "null"
-                  ]
-                 },
-                 "ceiling_minor": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "terms": {
-                  "$ref": "#/components/schemas/SavedTerms"
-                 }
-                },
-                "required": [
-                 "order_id",
-                 "version",
-                 "action",
-                 "status",
-                 "at",
-                 "actor_id",
-                 "reason",
-                 "limits_enabled",
-                 "ceiling_minor"
-                ]
-               }
-              },
               "destination": {
                "type": "object",
                "properties": {
@@ -27690,6 +27690,7 @@
               "site_id",
               "status",
               "id",
+              "history",
               "version",
               "part_id",
               "available_actions",
@@ -27700,7 +27701,6 @@
               "part_name",
               "requester_id",
               "requested_units",
-              "history",
               "part_bin_id",
               "order"
              ]
@@ -28200,6 +28200,82 @@
               "id": {
                "type": "string"
               },
+              "history": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "order_id": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "version": {
+                  "type": "number"
+                 },
+                 "action": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "created",
+                   "dispatched",
+                   "edited",
+                   "rejected",
+                   "submitted"
+                  ]
+                 },
+                 "status": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "dispatched",
+                   "pending",
+                   "rejected"
+                  ]
+                 },
+                 "at": {
+                  "type": "string",
+                  "format": "date-time"
+                 },
+                 "actor_id": {
+                  "type": "string"
+                 },
+                 "reason": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "limits_enabled": {
+                  "type": [
+                   "boolean",
+                   "null"
+                  ]
+                 },
+                 "ceiling_minor": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "terms": {
+                  "$ref": "#/components/schemas/SavedTerms"
+                 }
+                },
+                "required": [
+                 "order_id",
+                 "version",
+                 "action",
+                 "status",
+                 "at",
+                 "actor_id",
+                 "reason",
+                 "limits_enabled",
+                 "ceiling_minor"
+                ]
+               }
+              },
               "version": {
                "type": "number"
               },
@@ -28311,82 +28387,6 @@
               "requested_units": {
                "type": "number"
               },
-              "history": {
-               "type": "array",
-               "items": {
-                "type": "object",
-                "properties": {
-                 "order_id": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "version": {
-                  "type": "number"
-                 },
-                 "action": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "created",
-                   "dispatched",
-                   "edited",
-                   "rejected",
-                   "submitted"
-                  ]
-                 },
-                 "status": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "dispatched",
-                   "pending",
-                   "rejected"
-                  ]
-                 },
-                 "at": {
-                  "type": "string",
-                  "format": "date-time"
-                 },
-                 "actor_id": {
-                  "type": "string"
-                 },
-                 "reason": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "limits_enabled": {
-                  "type": [
-                   "boolean",
-                   "null"
-                  ]
-                 },
-                 "ceiling_minor": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "terms": {
-                  "$ref": "#/components/schemas/SavedTerms"
-                 }
-                },
-                "required": [
-                 "order_id",
-                 "version",
-                 "action",
-                 "status",
-                 "at",
-                 "actor_id",
-                 "reason",
-                 "limits_enabled",
-                 "ceiling_minor"
-                ]
-               }
-              },
               "destination": {
                "type": "object",
                "properties": {
@@ -28471,6 +28471,7 @@
               "site_id",
               "status",
               "id",
+              "history",
               "version",
               "part_id",
               "available_actions",
@@ -28481,7 +28482,6 @@
               "part_name",
               "requester_id",
               "requested_units",
-              "history",
               "part_bin_id",
               "order"
              ]
@@ -28607,6 +28607,9 @@
                    "held": {
                     "type": "number"
                    },
+                   "due": {
+                    "type": "number"
+                   },
                    "held_source_receipt_id": {
                     "type": [
                      "null",
@@ -28614,9 +28617,6 @@
                     ]
                    },
                    "accepted": {
-                    "type": "number"
-                   },
-                   "due": {
                     "type": "number"
                    },
                    "operation_id": {
@@ -28683,8 +28683,8 @@
                    "received_at",
                    "id",
                    "held",
-                   "accepted",
                    "due",
+                   "accepted",
                    "operation_id",
                    "damaged"
                   ]
@@ -29508,6 +29508,9 @@
                     "held": {
                      "type": "number"
                     },
+                    "due": {
+                     "type": "number"
+                    },
                     "held_source_receipt_id": {
                      "type": [
                       "null",
@@ -29515,9 +29518,6 @@
                      ]
                     },
                     "accepted": {
-                     "type": "number"
-                    },
-                    "due": {
                      "type": "number"
                     },
                     "operation_id": {
@@ -29584,8 +29584,8 @@
                     "received_at",
                     "id",
                     "held",
-                    "accepted",
                     "due",
+                    "accepted",
                     "operation_id",
                     "damaged"
                    ]

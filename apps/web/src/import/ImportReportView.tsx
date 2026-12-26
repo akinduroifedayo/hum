@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   countImport,
   type ImportBatchOutcome,
+  type ImportKept,
   type ImportKind,
   type ImportReport,
   importKinds,
@@ -20,6 +21,10 @@ import {
   SheetFoot,
 } from "./ImportSheet.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
+
+/** People and parts an undo keeps stay where they were. The rest is hidden. */
+const staysInUse = ({ reason, kind }: ImportKept) =>
+  reason === "invited" || kind === "person" || kind === "part";
 
 /** What one import did: the preview's own counts and lists, as they went in. */
 export function ImportReportView({
@@ -52,7 +57,10 @@ export function ImportReportView({
   const { headers } = report;
   const kinds = importKinds.filter(
     (k) =>
-      report.sources?.some((s) => s.mapping?.kind === k) ?? k === report.kind,
+      (report.sources?.some((s) => s.mapping?.kind === k) ??
+        k === report.kind) ||
+      // Work orders name people no file lists.
+      report.outcomes.some((o) => o.kind === k),
   );
   const [kind, setKind] = useState(report.kind);
   const outcomes = report.outcomes.filter(
@@ -63,7 +71,15 @@ export function ImportReportView({
     kind: k,
     file:
       report.sources
-        ?.filter((s) => s.mapping?.kind === k)
+        ?.filter(
+          (s) =>
+            s.mapping?.kind === k ||
+            report.outcomes.some(
+              (o) =>
+                o.kind === k &&
+                o.origins?.some((at) => at.field && at.source === s.name),
+            ),
+        )
         .map((s) => s.name)
         .join(", ") ?? report.file_name,
     counts: countImport(
@@ -159,12 +175,15 @@ export function ImportReportView({
             }),
           },
         ]),
-    ...(kind === "part" || kind === "person"
+    ...(kind === "part" || kind === "person" || kind === "work_order"
       ? []
       : [
           text("parent", 240, importFieldName("parent", kind), (o) => o.parent),
         ]),
-    ...(kind === "asset"
+    ...(kind === "work_order"
+      ? [text("asset", 240, importFieldName("asset", kind), (o) => o.parent)]
+      : []),
+    ...(kind === "asset" || kind === "work_order"
       ? [
           text(
             "location",
@@ -211,11 +230,11 @@ export function ImportReportView({
       {[
         {
           title: t("web.import.undo.kept", { site: siteName }),
-          records: kept.filter((k) => k.reason !== "invited"),
+          records: kept.filter((k) => !staysInUse(k)),
         },
         {
           title: t("web.import.undo.stayed", { site: siteName }),
-          records: kept.filter((k) => k.reason === "invited"),
+          records: kept.filter(staysInUse),
         },
       ].map(({ title, records }) =>
         records.length > 0 ? (

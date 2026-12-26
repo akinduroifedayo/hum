@@ -620,7 +620,10 @@ async function setReason(tx: ActorTx, reason: string): Promise<void> {
 }
 
 /** The site's table and targets, or WO rule 6's when it saved none. */
-async function readSetting(db: Db, siteId: string): Promise<PrioritySetting> {
+export async function readSetting(
+  db: Db,
+  siteId: string,
+): Promise<PrioritySetting> {
   const res = await db.query(
     `SELECT priority_table, targets, version FROM site_priority_setting
      WHERE site_id = $1 AND deleted_at IS NULL`,

@@ -41,7 +41,11 @@ export interface WorkOrderReview {
   urgencies: ReadonlyMap<string, Urgency>;
   workTypes: ReadonlyMap<string, WorkType>;
   dates: ReadonlyMap<string, string>;
-  people: ReadonlyMap<string, { id: string; assignable: boolean }>;
+  /** Who a row names, by its place in the files and never by the name alone. Null is nobody who comes in. */
+  person: (
+    at: PersonPlace,
+    name: string,
+  ) => { id: string; assignable: boolean; name?: string } | null;
 }
 
 const dates = [
@@ -89,14 +93,19 @@ export interface WorkOrderRow
   source_id: string | null;
 }
 
-interface PersonReference {
+/** One name in one row's cell: `index` is its place where the cell names several, and 0 is left out. */
+export interface PersonPlace {
   origin: ImportOrigin;
   field: PersonField;
+  index?: number;
+}
+
+interface PersonReference extends PersonPlace {
   name: string;
   person_id: string | null;
 }
 
-interface ReviewedOrder
+export interface ReviewedOrder
   extends Pick<
       WorkOrder,
       | "site_id"
@@ -116,7 +125,7 @@ interface ReviewedOrder
   history: (HistoryLine & { origins: ImportOrigin[] })[];
 }
 
-interface Problem {
+export interface WorkOrderProblem {
   origin: ImportOrigin;
   field: Field | PersonField | "source_id";
   code:
@@ -137,7 +146,7 @@ export type WorkOrderOutcome = {
   origins: ImportOrigin[];
   people: PersonReference[];
 } & (
-  | { result: "error"; errors: Problem[] }
+  | { result: "error"; errors: WorkOrderProblem[] }
   | { result: "valid"; order: ReviewedOrder }
 );
 
@@ -195,7 +204,7 @@ function reviewOrder(
     origins,
     people,
   };
-  const errors: Problem[] = [];
+  const errors: WorkOrderProblem[] = [];
   const values: Partial<Record<Field, string>> = {};
   const conflicts = new Set<Field>();
   const history = new Map<string, ReviewedOrder["history"][number]>();
@@ -221,9 +230,14 @@ function reviewOrder(
       values[field] = value;
     }
     for (const field of personFields) {
-      for (const name of row[field] ?? []) {
-        const person = review.people.get(name);
-        people.push({ origin, field, name, person_id: person?.id ?? null });
+      for (const [index, name] of (row[field] ?? []).entries()) {
+        const at = { origin, field, ...(index > 0 && { index }) };
+        const person = review.person(at, name);
+        people.push({
+          ...at,
+          name: person?.name ?? name,
+          person_id: person?.id ?? null,
+        });
         if (!person) errors.push({ origin, field, code: "unknown" });
         else if (field === "assigned_to" && person.assignable)
           assignees.add(person.id);
@@ -243,7 +257,7 @@ function reviewOrder(
       else history.set(key, { ...line, origins: [origin] });
     }
   }
-  function reject(field: Field, code: Problem["code"]) {
+  function reject(field: Field, code: WorkOrderProblem["code"]) {
     for (const { origin } of rows) errors.push({ origin, field, code });
   }
   for (const field of conflicts) reject(field, "rows_differ");

@@ -38,9 +38,9 @@ export function UndoImport({
 }) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<"changed" | "lost" | "checkFailed" | null>(
-    null,
-  );
+  const [note, setNote] = useState<
+    "changed" | "lost" | "checkFailed" | "restored" | null
+  >(null);
   const { kind, undo_first: first } = report;
   const mixed = report.sources?.some(
     (s) => s.mapping && s.mapping.kind !== kind,
@@ -51,7 +51,10 @@ export function UndoImport({
 
   const show = (undo: ImportUndo) => {
     if (undo.state === "ready" || undo.state === "blocked") setAsking(undo);
-    else onOpen(report);
+    else if (undo.state === "restored") {
+      setAsking(null);
+      setNote("restored");
+    } else onOpen(report);
   };
   const failed = (error: string, note: "lost" | "checkFailed") => {
     setNote(note);
@@ -110,6 +113,9 @@ export function UndoImport({
           {t("web.import.undo.checkFailed", { name })}
         </p>
       ) : null}
+      {note === "restored" ? (
+        <p role="alert">{t("web.import.undo.restored", { name })}</p>
+      ) : null}
       {asking?.state === "ready" ? (
         <Modal
           width={520}
@@ -139,7 +145,14 @@ export function UndoImport({
               {asking.kept.retired > 0 ? (
                 <p>{words.undoStays("retired", asking.kept.retired)}</p>
               ) : null}
-              {asking.kept.linked > (asking.by_kind?.kept_locations ?? 0) ? (
+              {asking.kept.cancelled > 0 ? (
+                <>
+                  <p>{words.undoStays("cancelled", asking.kept.cancelled)}</p>
+                  {asking.kept.linked > 0 ? (
+                    <p>{words.undoStays("linkedWork", asking.kept.linked)}</p>
+                  ) : null}
+                </>
+              ) : asking.kept.linked > (asking.by_kind?.kept_locations ?? 0) ? (
                 <p>
                   {words.undoStays(
                     "linked",
@@ -150,7 +163,7 @@ export function UndoImport({
               {asking.kept.invited > 0 ? (
                 <p>{words.undoStays("invited", asking.kept.invited)}</p>
               ) : null}
-              {asking.by_kind?.kept_locations ? (
+              {asking.kept.cancelled === 0 && asking.by_kind?.kept_locations ? (
                 <p>
                   {t("web.import.undo.locationsStay", {
                     count: asking.by_kind.kept_locations,
@@ -158,7 +171,9 @@ export function UndoImport({
                   })}
                 </p>
               ) : null}
-              {asking.kept.retired > 0 ? (
+              {asking.kept.cancelled > 0 ? (
+                <p>{t("web.import.undo.hiddenWork")}</p>
+              ) : asking.kept.retired > 0 ? (
                 <p>{t("web.import.undo.hidden")}</p>
               ) : null}
               {note === "lost" ? (

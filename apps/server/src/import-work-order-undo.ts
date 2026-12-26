@@ -1,6 +1,8 @@
 import { type ActorTx, setAuditContext } from "@hum/db";
-import pg from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import { actingRole, mayDo, rolesAt } from "./access.ts";
+
+type Db = Pool | PoolClient;
 
 /** A record an undo leaves in place, marked and hidden (Import rule 2). */
 export type KeptRecord =
@@ -91,8 +93,27 @@ async function undoing(tx: ActorTx, batch: Batch) {
   return { role, file_name: found.file_name };
 }
 
-async function planned(tx: ActorTx, id: string): Promise<WorkOrderUndoPreview> {
-  const { rows } = await tx.client.query<{
+/** The orders a batch made that are still at the site, and whether a restore made it history (rule 31). */
+export async function importedOrders(db: Db, batchId: string) {
+  const { rows } = await db.query<{ id: string; restored: boolean }>(
+    `SELECT i.work_order_id AS id,
+            i.sync_seq <= (SELECT base_seq FROM sync_epoch) AS restored
+     FROM work_order_import i JOIN work_order w ON w.id = i.work_order_id
+     WHERE i.batch_id = $1 AND w.undone_at IS NULL ORDER BY 1`,
+    [batchId],
+  );
+  return {
+    ids: rows.map(({ id }) => id),
+    restored: rows.some(({ restored }) => restored),
+  };
+}
+
+/** The database's own plan for a batch's orders. The caller has checked who may see it. */
+export async function plannedOrderUndo(
+  db: Db,
+  id: string,
+): Promise<WorkOrderUndoPreview> {
+  const { rows } = await db.query<{
     removed: string[];
     kept: KeptRecord[];
     dependents: WorkOrderDependents[];
@@ -111,7 +132,7 @@ export async function previewWorkOrderUndo(
   batch: Batch,
 ): Promise<WorkOrderUndoPreview> {
   await undoing(tx, batch);
-  return planned(tx, batch.id);
+  return plannedOrderUndo(tx.client, batch.id);
 }
 
 /**
@@ -160,7 +181,7 @@ export async function undoImportedWorkOrders(
     if (err.message !== "work_order_undo_blocked") throw err;
     // Its row locks go with the savepoint, so read what blocked it again.
     await tx.client.query("ROLLBACK TO SAVEPOINT undo_work_orders");
-    const now = await planned(tx, batch.id);
+    const now = await plannedOrderUndo(tx.client, batch.id);
     if (now.result === "blocked") return now;
     throw err;
   }

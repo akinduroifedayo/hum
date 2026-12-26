@@ -6,13 +6,19 @@ import {
   dateHints,
   type ImportTable,
   importDate,
+  importTokens,
+  isChoiceField,
+  maySplit,
+  type Separator,
+  separators,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { importCopy as words } from "../import-copy.ts";
-import { coveredRecords, type Matching } from "../import-model.ts";
+import { answerOf, coveredRecords, type Matching } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { ChoiceQuestion } from "./ImportParts.tsx";
 
 const keepOriginalValue = Symbol("keepOriginalValue");
 const format = new Intl.DateTimeFormat("en-GB", {
@@ -23,23 +29,162 @@ const format = new Intl.DateTimeFormat("en-GB", {
 });
 const display = (iso: string) => format.format(new Date(iso));
 
-export function ValueQuestion({
-  table,
-  matching,
-  column,
-  onClose,
-  onConfirm,
-}: {
+interface Question {
   table: ImportTable;
   matching: Matching;
   column: number;
   onClose: () => void;
   onConfirm: (rule: ColumnRule) => void;
-}) {
+}
+
+/** What a column's own values mean, asked the way its field needs. */
+export function ValueQuestion(props: Question) {
+  const { table, matching, column, onClose, onConfirm } = props;
+  if (answerOf(matching, column) === "separator")
+    return <SplitQuestion {...props} />;
+  const field = matching.columns[column];
+  if (!isChoiceField(field)) return <TextQuestion {...props} />;
+  const rule = matching.rules?.find((r) => r.column === column);
+  return (
+    <ChoiceQuestion
+      title={`${words.columnName(table.headers, column)} · ${t("web.import.values")}`}
+      field={field}
+      values={columnExamples(table, column, matching.identify) ?? []}
+      chosen={
+        new Map(
+          rule && "matches" in rule
+            ? rule.matches.map(({ from, to }) => [from, to])
+            : [],
+        )
+      }
+      onClose={onClose}
+      onConfirm={(matches) => onConfirm({ column, matches })}
+    />
+  );
+}
+
+const splitNames = {
+  ";": () => t("web.import.split.semicolon"),
+  ",": () => t("web.import.split.comma"),
+  "/": () => t("web.import.split.slash"),
+  "\n": () => t("web.import.split.line"),
+  none: () => t("web.import.split.none"),
+} as const satisfies Record<Separator, () => string>;
+
+/** Where a cell that names several people splits, with three real cells to show it. */
+function SplitQuestion({
+  table,
+  matching,
+  column,
+  onClose,
+  onConfirm,
+}: Question) {
   const title = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => title.current?.focus(), []);
-  const dates = matching.columns[column] === "installed_on";
+  const rule = matching.rules?.find((r) => r.column === column);
+  const [separator, setSeparator] = useState<Separator | null>(
+    rule && "separator" in rule ? rule.separator : null,
+  );
+  const cells = [
+    ...new Set(table.rows.map((r) => (r.cells[column] ?? "").trim())),
+  ].filter(Boolean);
+  const examples = [
+    ...cells.filter(maySplit),
+    ...cells.filter((cell) => !maySplit(cell)),
+  ].slice(0, 3);
+  return (
+    <form
+      className="import-question"
+      aria-labelledby={id}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (separator) onConfirm({ column, separator });
+      }}
+    >
+      <header>
+        <h2 id={id} ref={title} tabIndex={-1}>
+          {words.columnName(table.headers, column)} · {t("web.import.splitAt")}
+        </h2>
+        <button
+          type="button"
+          className="site-form-close"
+          aria-label={t("web.import.close")}
+          onClick={onClose}
+        >
+          <Icon id="close" size={16} />
+        </button>
+      </header>
+      <div className="import-question-body">
+        <RadioGroup
+          aria-label={t("web.import.splitAt")}
+          value={separator}
+          onChange={(value) =>
+            setSeparator(separators.find((s) => s === value) ?? null)
+          }
+        >
+          {separators.map((s) => (
+            <Radio key={s} value={s}>
+              {splitNames[s]()}
+            </Radio>
+          ))}
+        </RadioGroup>
+        <table className="import-table import-values">
+          <thead>
+            <tr>
+              <th scope="col">{t("web.import.inFile")}</th>
+              <th scope="col">{t("web.import.kind.person")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {examples.map((cell) => (
+              <tr key={cell}>
+                <td className="import-file">{cell}</td>
+                <td>
+                  {separator
+                    ? importTokens(cell, { multiple: true, separator })?.join(
+                        " · ",
+                      )
+                    : t("web.import.notChosen")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <footer>
+        <button
+          type="submit"
+          className="hum-btn hum-btn--primary"
+          disabled={!separator}
+        >
+          {words.confirmValues(
+            matching.kind,
+            coveredRecords(table, column, matching.identify),
+          )}
+        </button>
+      </footer>
+    </form>
+  );
+}
+
+function TextQuestion({
+  table,
+  matching,
+  column,
+  onClose,
+  onConfirm,
+}: Question) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  useEffect(() => title.current?.focus(), []);
+  const dates = answerOf(matching, column) === "order";
   const rule = matching.rules?.find((r) => r.column === column);
   const [order, setOrder] = useState<DateOrder | null>(
     rule && "order" in rule ? rule.order : null,

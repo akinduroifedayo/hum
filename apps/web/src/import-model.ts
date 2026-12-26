@@ -1,9 +1,11 @@
 import { t } from "@hum/i18n/web";
 import {
   type ColumnRule,
+  columnAnswer,
   companyMapping,
   IMPORT_HEADER_ROWS,
   type ImportBinChoice,
+  type ImportChoiceField,
   type ImportField,
   type ImportKind,
   type ImportMapping,
@@ -18,14 +20,17 @@ import {
   type ImportSplit,
   type ImportTable,
   type ImportUpload,
+  importChoiceFields,
   importColumnFacts,
   importDate,
   importFields,
   importKinds,
   importTable,
+  isChoiceField,
   joinChoices,
   MAX_IMPORT_ROWS,
   type MatchChoices,
+  maySplit,
   type PlacementTarget,
   type SavedMatches,
   sameHeaders,
@@ -33,7 +38,7 @@ import {
   splitRows,
   suggestedHeader,
 } from "@hum/session";
-import { importReason } from "./import-copy.ts";
+import { importChoiceName, importReason } from "./import-copy.ts";
 import { overviewCsv } from "./reports/overview/overview-file.ts";
 
 /** What a column's `Select` shows: a Hum field, the old number, left out, or nothing yet. */
@@ -48,6 +53,8 @@ export interface Matching {
   identify: number | null | undefined;
   /** The unit of parts whose row gives none, null to leave them out. */
   stock_unit?: string | null;
+  /** What work orders that give no status, priority or work type get, null to leave them out. */
+  blanks?: ImportMapping["blanks"];
 }
 
 export const startMatching = (
@@ -148,6 +155,7 @@ export function mappingOf(matching: Matching): ImportMapping | null {
     ...(matching.stock_unit !== undefined && {
       stock_unit: matching.stock_unit,
     }),
+    ...(matching.blanks && { blanks: matching.blanks }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
@@ -191,6 +199,12 @@ export function sheetLines(
     );
 }
 
+/** What the Admin can decide about a column's values, once it has a field. */
+export function answerOf({ kind, columns }: Matching, column: number) {
+  const field = columns[column];
+  return field && field !== "left_out" ? columnAnswer(kind, field) : null;
+}
+
 /** A cell as the file has it, and what Hum saves where that reads differently. */
 export function cellText(
   line: SheetLine,
@@ -201,20 +215,32 @@ export function cellText(
   const field = matching.columns[column];
   const { outcome } = line;
   const rule = matching.rules?.find((r) => r.column === column);
+  const answer = answerOf(matching, column);
   const mapped =
     rule && "matches" in rule
       ? rule.matches.find((m) => m.from === file)?.to
-      : field === "installed_on"
+      : answer === "order"
         ? importDate(file, rule && "order" in rule ? rule.order : null).iso
-        : null;
-  if (file && (mapped === undefined || (field === "installed_on" && !mapped)))
+        : answer === "choice" ||
+            (answer === "separator" && !rule && maySplit(file))
+          ? undefined
+          : null;
+  if (file && (mapped === undefined || (answer === "order" && !mapped)))
     return { file, hum: null, noMatch: true };
-  const hum =
-    outcome?.result === "new" && (field === "parent" || field === "location")
-      ? outcome[field]
-      : outcome?.result === "new"
-        ? (mapped ?? null)
+  const place =
+    field === "asset"
+      ? "parent"
+      : field === "parent" || field === "location"
+        ? field
         : null;
+  const hum =
+    outcome?.result !== "new"
+      ? null
+      : place
+        ? outcome[place]
+        : mapped && isChoiceField(field)
+          ? importChoiceName(field, mapped)
+          : (mapped ?? null);
   return { file, hum: hum !== file ? hum : null };
 }
 
@@ -454,7 +480,10 @@ export function rowsIn(
       const rows = origins
         .filter(
           (origin, i) =>
-            origin.source === name && (i === 0 || o.result === "error"),
+            origin.source === name &&
+            // Someone a work order names isn't a row of the people's own.
+            (kind !== "person" || !origin.field) &&
+            (i === 0 || o.result === "error"),
         )
         .map((origin) => origin.row);
       return rows.length ? [{ ...o, rows }] : [];
@@ -476,7 +505,7 @@ function identifyingColumnDecision(match: Matching) {
 /** Something still to decide in a file. `values` counts a column's own answers left. */
 export interface SourceQuestion {
   kind: ImportKind;
-  target: number | "identify" | "bin" | "unit" | "people";
+  target: number | "identify" | "bin" | "unit" | "people" | "blanks";
   values?: number;
 }
 
@@ -507,7 +536,32 @@ export function sourceQuestions(draft: Draft): SourceQuestion[] {
         table ? valueDecisions(m, table) : [],
         ([target, values]) => ({ kind: m.kind, target, values }),
       ),
+      ...(table && decisionsLeft(m) === 0
+        ? blankChoices(m, table)
+            .filter(({ field }) => m.blanks?.[field] === undefined)
+            .slice(0, 1)
+            .map(() => ({ kind: m.kind, target: "blanks" as const, values: 1 }))
+        : []),
     ];
+  });
+}
+
+/** The choices some work orders of this file give nothing for, and how many. */
+export function blankChoices(
+  { kind, columns, identify }: Matching,
+  table: ImportTable,
+): { field: ImportChoiceField; count: number }[] {
+  if (kind !== "work_order") return [];
+  return importChoiceFields.flatMap((field) => {
+    const column = columns.indexOf(field);
+    // Rows of one old number are one record, and one of them saying is enough.
+    const records = new Map<string | number, boolean>();
+    for (const { row, cells } of table.rows) {
+      const id = identify == null ? row : cells[identify]?.trim() || row;
+      records.set(id, records.get(id) || !!cells[column]?.trim());
+    }
+    const count = [...records.values()].filter((said) => !said).length;
+    return count > 0 ? [{ field, count }] : [];
   });
 }
 
@@ -767,6 +821,7 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
     a.kind !== b.kind ||
     a.identify !== b.identify ||
     a.stock_unit !== b.stock_unit ||
+    importChoiceFields.some((f) => a.blanks?.[f] !== b.blanks?.[f]) ||
     a.columns.length !== b.columns.length ||
     a.columns.some((field, i) => field !== b.columns[i])
   )
@@ -777,6 +832,8 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
     const other = rules.get(rule.column);
     if (!other) return false;
     if ("order" in rule) return "order" in other && rule.order === other.order;
+    if ("separator" in rule)
+      return "separator" in other && rule.separator === other.separator;
     if (!("matches" in other) || rule.matches.length !== other.matches.length)
       return false;
     const targets = new Map(other.matches.map(({ from, to }) => [from, to]));
@@ -786,9 +843,16 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
 
 export function valueDecisions(matching: Matching, table: ImportTable) {
   const pending = new Map<number, number>();
-  for (const [column, field] of matching.columns.entries()) {
+  for (const column of matching.columns.keys()) {
+    const answer = answerOf(matching, column);
     const rule = matching.rules?.find((rule) => rule.column === column);
-    if (field === "installed_on") {
+    if (answer === "separator") {
+      if (
+        !rule &&
+        table.rows.some(({ cells }) => maySplit(cells[column] ?? ""))
+      )
+        pending.set(column, 1);
+    } else if (answer === "order") {
       if (
         !(rule && "order" in rule && rule.order) &&
         table.rows.some(
@@ -796,8 +860,10 @@ export function valueDecisions(matching: Matching, table: ImportTable) {
         )
       )
         pending.set(column, 1);
-    } else if (rule && "matches" in rule) {
-      const known = new Set(rule.matches.map((match) => match.from));
+    } else if (answer === "choice" || (rule && "matches" in rule)) {
+      const known = new Set(
+        rule && "matches" in rule ? rule.matches.map(({ from }) => from) : [],
+      );
       const fresh = new Set<string>();
       for (const { cells } of table.rows) {
         const value = cells[column]?.trim();

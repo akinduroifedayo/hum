@@ -102,10 +102,12 @@ describe("storing imported work orders (#1489)", () => {
           d,
         ]),
       ),
-      people: new Map([
-        ["Vexa Quillbeam", { id: former, assignable: false }],
-        ["Priya Planner", { id: planner, assignable: true }],
-      ]),
+      person: (_, name) =>
+        name === "Vexa Quillbeam"
+          ? { id: former, assignable: false }
+          : name === "Priya Planner"
+            ? { id: planner, assignable: true }
+            : null,
     };
   });
   after(() => h.close());

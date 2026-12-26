@@ -364,7 +364,7 @@ describe("undoing an import (#1478)", () => {
     assert.ok(ready.state === "ready");
     assert.deepEqual(
       [ready.removed, ready.kept],
-      [3, { retired: 0, linked: 0, invited: 0 }],
+      [3, { retired: 0, linked: 0, invited: 0, cancelled: 0 }],
     );
 
     const undone = await undo(pumps);
@@ -444,7 +444,7 @@ describe("undoing an import (#1478)", () => {
     assert.ok(ready.state === "ready");
     assert.deepEqual(
       [ready.removed, ready.kept],
-      [1, { retired: 1, linked: 1, invited: 0 }],
+      [1, { retired: 1, linked: 1, invited: 0, cancelled: 0 }],
     );
 
     const history = await count(
