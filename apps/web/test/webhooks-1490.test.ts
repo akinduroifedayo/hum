@@ -7,6 +7,7 @@ import {
   roles,
   sampleSession,
   type WebhookAnswer,
+  type WebhookInstall,
   type WebhookSetupError,
   withRole,
 } from "@hum/session";
@@ -52,7 +53,7 @@ import {
 const NOW = new Date("2026-12-24T20:05:00.000Z");
 const at = { timeZone: "America/Chicago", now: NOW };
 const SITE = { name: "Dallas Plant 02", time_zone: "America/Chicago" };
-const place = { ...at, site: SITE.name, cloud: false };
+const place = { ...at, site: SITE.name, install: "self_host" } as const;
 const planner = {
   id: "00000000-0000-4000-8000-00000000a001",
   name: "Line Watch",
@@ -236,7 +237,10 @@ let refusals: number;
 let signedOut: number;
 
 async function openDesk(first: SiteWebhook[] = []) {
-  hum = fakeHum(first);
+  await openOn(fakeHum(first));
+}
+async function openOn(on: typeof hum) {
+  hum = on;
   refusals = 0;
   signedOut = 0;
   desk = createWebhooksDesk({
@@ -397,6 +401,7 @@ const everyRefusal: WebhookSetupError[] = [
   { error: "webhook_on" },
   { error: "webhook_off" },
   { error: "cloud_install" },
+  { error: "install_unstated" },
   { error: "invalid", field: "name", problem: "too_long" },
   { error: "invalid", field: "events", problem: "unknown" },
   { error: "invalid", field: "role", problem: "requester_no_sign_in" },
@@ -443,8 +448,10 @@ describe("what each refusal says", () => {
   });
 
   it("uses the design's words, and puts them where the mistake is", () => {
-    const words = (refusal: WebhookSetupError, cloud = false) =>
-      failureWords(refusal, { ...place, cloud });
+    const words = (
+      refusal: WebhookSetupError,
+      install: WebhookInstall = "self_host",
+    ) => failureWords(refusal, { ...place, install });
     assert.deepEqual(
       words({
         error: "address_refused",
@@ -462,8 +469,12 @@ describe("what each refusal says", () => {
       reason: "private_address",
     } as const;
     assert.equal(
-      words(inside, true).text,
+      words(inside, "cloud").text,
       "This address is inside a private network. Hum Cloud can only reach public ones.",
+    );
+    assert.equal(
+      words(inside, "unstated").text,
+      "This address is inside a private network.",
     );
     assert.match(words(inside).text, /under Private addresses\.$/);
     assert.equal(
@@ -607,6 +618,32 @@ describe("adding one", () => {
     desk.add();
     assert.equal(sheet().draft?.name, "Line board");
     assert.deepEqual(sheet().problems, {});
+  });
+
+  it("offers no private setting on an install that has none", async () => {
+    for (const install of ["cloud", "unstated"] as const) {
+      hum = fakeHum();
+      hum.next.set("GET /private-addresses", {
+        instead: { status: 200, body: { setting: null, install } },
+      });
+      await openOn(hum);
+      assert.equal(desk.get().setting, null);
+      assert.equal(desk.get().install, install);
+      hum.next.set("POST ", {
+        instead: {
+          status: 400,
+          body: { error: "address_refused", reason: "private_address" },
+        },
+      });
+      await adds();
+      assert.equal(sheet().allowPrivate, false);
+      assert.equal(
+        sheet().problems.address,
+        install === "cloud"
+          ? "This address is inside a private network. Hum Cloud can only reach public ones."
+          : "This address is inside a private network.",
+      );
+    }
   });
 });
 
@@ -1007,10 +1044,10 @@ describe("the row", () => {
       webhookRow(
         webhook({ off: { reason, since }, skipped_count: 14 }),
         at,
-        false,
+        "self_host",
       );
-    assert.equal(webhookRow(webhook(), at, false).state, "On");
-    assert.equal(webhookRow(webhook(), at, false).action, null);
+    assert.equal(webhookRow(webhook(), at, "self_host").state, "On");
+    assert.equal(webhookRow(webhook(), at, "self_host").action, null);
     assert.equal(off("paused").state, "Paused, 24 Dec");
     assert.equal(off("paused").amber, false);
     assert.equal(off("paused").action, "resume");
@@ -1031,7 +1068,11 @@ describe("the row", () => {
   });
 
   it("says what is being tried again, and opens those deliveries", () => {
-    const row = (count: number, last: Partial<WebhookAnswer>, cloud = false) =>
+    const row = (
+      count: number,
+      last: Partial<WebhookAnswer>,
+      install: WebhookInstall = "self_host",
+    ) =>
       webhookRow(
         webhook({
           retrying: {
@@ -1046,7 +1087,7 @@ describe("the row", () => {
           },
         }),
         at,
-        cloud,
+        install,
       ).notes[0];
     assert.deepEqual(row(3, {}), {
       text: "3 deliveries are being tried again. Last answer: 503 at 13:42.",
@@ -1063,8 +1104,12 @@ describe("the row", () => {
     );
     const refused = { outcome: "refused", status: null } as const;
     assert.equal(
-      row(1, { ...refused, refusal: "private_address" }, true)?.text,
+      row(1, { ...refused, refusal: "private_address" }, "cloud")?.text,
       "1 delivery is being tried again. This address is inside a private network. Hum Cloud can only reach public ones.",
+    );
+    assert.equal(
+      row(1, { ...refused, refusal: "private_address" }, "unstated")?.text,
+      "1 delivery is being tried again. This address is inside a private network.",
     );
   });
 
@@ -1076,7 +1121,7 @@ describe("the row", () => {
           off: { reason: "paused", since, by_name: "Priya Natarajan" },
         }),
         at,
-        false,
+        "self_host",
       ).state,
       "Paused by Priya Natarajan, 22 Dec",
     );
@@ -1098,7 +1143,7 @@ describe("the row", () => {
         },
       }),
       at,
-      false,
+      "self_host",
     );
     assert.equal(row.state, "Switched off");
     assert.deepEqual(row.notes, [
@@ -1112,12 +1157,12 @@ describe("the row", () => {
   it("asks for the missing address after a restore, before switching on", () => {
     const off = { reason: "restore", since: NOW.toISOString() } as const;
     const bare = webhook({ off, address: null });
-    const row = webhookRow(bare, at, false);
+    const row = webhookRow(bare, at, "self_host");
     assert.equal(row.action, "edit");
     assert.equal(row.notes.at(-1)?.text, "Add an address.");
     assert.equal(draftOf(bare).address, "");
     assert.equal(draftProblems(draftOf(bare)).address, "Add an address.");
-    assert.equal(webhookRow(webhook({ off }), at, false).action, "issue");
+    assert.equal(webhookRow(webhook({ off }), at, "self_host").action, "issue");
   });
 
   it("offers what can still be sent by hand only while it is on", () => {
@@ -1143,21 +1188,21 @@ describe("the row", () => {
 
   it("shows what it knows, and leaves out what it wasn't told", () => {
     assert.equal(
-      webhookRow(webhook(), at, false).facts,
+      webhookRow(webhook(), at, "self_host").facts,
       "2 events · runs as Line Watch, Planner",
     );
     assert.equal(
       webhookRow(
         webhook({ last_accepted_at: "2026-12-24T20:05:00Z" }),
         at,
-        false,
+        "self_host",
       ).facts,
       "2 events · runs as Line Watch, Planner · last accepted 14:05",
     );
     const none = webhookRow(
       webhook({ account: { ...planner, roles: [], dedicated: false } }),
       at,
-      false,
+      "self_host",
     );
     assert.equal(
       none.notes[0]?.text,

@@ -22,7 +22,7 @@ async function fixture() {
   const now = () => new Date(time);
   const setup = createWebhookSetup({
     pool,
-    install: "self_host",
+    statement: { stated: "self_host" },
     secretKey: randomBytes(32),
     now,
     check: async () => ({ outcome: "ok", needs: "nothing" }),

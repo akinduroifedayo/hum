@@ -22,6 +22,7 @@ import {
   type ProposalTarget,
   type Session,
   type Site,
+  type WebhookInstall,
 } from "@hum/session";
 import type { SiteApproval } from "@hum/session/site-home";
 import {
@@ -995,7 +996,7 @@ export function Shell({
   const [webhookLog, setWebhookLog] = useState<{
     siteId: string;
     filters: Partial<WebhookLogFilters>;
-    cloud: boolean;
+    install: WebhookInstall;
   } | null>(null);
   const [webhooksArrive, setWebhooksArrive] = useState<WebhooksArrival | null>(
     null,
@@ -1003,10 +1004,10 @@ export function Shell({
   const arrivedAtWebhooks = useCallback(() => setWebhooksArrive(null), []);
   const openWebhookLog = (
     filters: Partial<WebhookLogFilters>,
-    cloud: boolean,
+    install: WebhookInstall,
   ) =>
     guard(() => {
-      setWebhookLog({ siteId: site.id, filters, cloud });
+      setWebhookLog({ siteId: site.id, filters, install });
       setPage("webhook-log");
     });
   const backToWebhooks = () => {
@@ -4020,7 +4021,7 @@ export function Shell({
               personId={assetTypes.identity.personId}
               timeZone={site.time_zone}
               online={sites.online}
-              cloud={webhookLog?.cloud ?? false}
+              install={webhookLog?.install ?? "unstated"}
               initial={
                 webhookLog?.siteId === site.id ? webhookLog.filters : undefined
               }

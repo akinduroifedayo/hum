@@ -112,10 +112,13 @@ export interface PrivateAddressesView {
   private_addresses: PrivateAddresses;
   version: number;
 }
-export interface PrivateAddressesAnswer {
-  /** Null on Hum Cloud, which has no such setting. */
-  setting: PrivateAddressesView | null;
-}
+/** What the operator's file says the install is, or that it doesn't say. */
+export type WebhookInstall = "self_host" | "cloud" | "unstated";
+
+/** Only a stated self-host has the setting. */
+export type PrivateAddressesAnswer =
+  | { setting: PrivateAddressesView }
+  | { setting: null; install: Exclude<WebhookInstall, "self_host"> };
 export interface PrivateAddressesSaved {
   setting: PrivateAddressesView;
   replayed: boolean;
@@ -151,7 +154,9 @@ export type WebhookSetupError =
         | "workspace_read_only"
         | "delivery_unavailable"
         /** Hum Cloud never sends to private addresses. */
-        | "cloud_install";
+        | "cloud_install"
+        /** Nor does an install whose operator hasn't said which it is. */
+        | "install_unstated";
     }
   | {
       error: "invalid";

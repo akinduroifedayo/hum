@@ -236,78 +236,95 @@ test("a resend waits its turn behind another delivery to the same receiver", asy
   assert.equal(sent.length, 3);
 });
 
-test("Hum Cloud never reaches a private address, whatever is stored or asked", async () => {
-  const dialled: string[] = [];
-  const loopback: WebhookConnectionOptions = {
-    resolve: async () => ["10.20.0.7"],
-    connect: ({ host }) => {
-      dialled.push(host);
-      const socket = new net.Socket();
-      setImmediate(() => socket.destroy(new Error("not dialled in a test")));
-      return socket;
-    },
-  };
-  const f = await fixture({
-    install: "cloud",
-    send: createWebhookPoster(loopback),
-  });
-  const { site, setup, using, settings, add, emit, log, by } = f;
-  // As a restore from a self-host install brings it: allowed, with plain http.
-  const self = using("self_host");
-  const allow = {
-    intent: randomUUID(),
-    private_addresses: "http" as const,
-    version: 0,
-  };
-  assert.ok(
-    "setting" in (await self.changePrivateAddresses(h.admin, site, allow)),
-  );
-  const id = await add("http://board.example.test/in");
-
-  assert.deepEqual(
-    await setup.changePrivateAddresses(h.admin, site, {
-      ...allow,
+for (const [name, install, error] of [
+  ["Hum Cloud", "cloud", "cloud_install"],
+  ["An unstated install", "unstated", "install_unstated"],
+] as const)
+  test(`${name} never reaches a private address, whatever is stored or asked`, async () => {
+    const dialled: string[] = [];
+    const loopback: WebhookConnectionOptions = {
+      resolve: async () => ["10.20.0.7"],
+      connect: ({ host }) => {
+        dialled.push(host);
+        const socket = new net.Socket();
+        setImmediate(() => socket.destroy(new Error("not dialled in a test")));
+        return socket;
+      },
+    };
+    const f = await fixture({
+      install,
+      send: createWebhookPoster(loopback),
+    });
+    const { site, setup, using, settings, add, emit, log, by } = f;
+    // As a restore from a self-host install brings it: allowed, with plain http.
+    const self = using("self_host");
+    const allow = {
       intent: randomUUID(),
-      version: 1,
-    }),
-    { error: "cloud_install" },
-  );
-  assert.deepEqual(await setup.privateAddresses(h.admin, site), {
-    setting: null,
-  });
-  const checked = using("cloud", createWebhookSaveCheck(loopback));
-  for (const [address, reason] of [
-    ["http://board.example.test/in", "https_required"],
-    ["https://board.example.test/in", "private_address"],
-  ] as const)
-    assert.deepEqual(
-      await checked.create(h.admin, site, {
-        intent: randomUUID(),
-        ...settings(address),
-      }),
-      { error: "address_refused", reason },
+      private_addresses: "http" as const,
+      version: 0,
+    };
+    assert.ok(
+      "setting" in (await self.changePrivateAddresses(h.admin, site, allow)),
     );
-  // One saved before, inside the network.
-  const secure = await add("https://board.example.test/in");
-  await emit();
-  await setup.drain();
-  assert.ok("outcome" in (await setup.test(h.admin, site, id, by())));
-  assert.ok("outcome" in (await setup.test(h.admin, site, secure, by())));
-  const failed = (await log({ result: ["failed", "retry"] })).deliveries;
-  assert.deepEqual(failed.map((d) => d.refusal).sort(), [
-    "https_required",
-    "https_required",
-    "private_address",
-    "private_address",
-  ]);
-  const ids = failed.map((d) => d.id);
-  assert.deepEqual(
-    await setup.resend(h.admin, site, { intent: randomUUID(), ids }),
-    { sent: ids, skipped: [], replayed: false },
-  );
-  assert.deepEqual(dialled, []);
+    const id = await add("http://board.example.test/in");
 
-  // The same row on self-host does reach it, so the install is what stops it.
-  await self.test(h.admin, site, id, by());
-  assert.deepEqual(dialled, ["10.20.0.7"]);
-});
+    assert.deepEqual(
+      await setup.changePrivateAddresses(h.admin, site, {
+        ...allow,
+        intent: randomUUID(),
+        version: 1,
+      }),
+      { error },
+    );
+    assert.deepEqual(await setup.privateAddresses(h.admin, site), {
+      setting: null,
+      install,
+    });
+    const checked = using(install, createWebhookSaveCheck(loopback));
+    for (const [address, reason] of [
+      ["http://board.example.test/in", "https_required"],
+      ["https://board.example.test/in", "private_address"],
+    ] as const)
+      assert.deepEqual(
+        await checked.create(h.admin, site, {
+          intent: randomUUID(),
+          ...settings(address),
+        }),
+        { error: "address_refused", reason },
+      );
+    // One saved before, inside the network.
+    const secure = await add("https://board.example.test/in");
+    await emit();
+    await setup.drain();
+    assert.ok("outcome" in (await setup.test(h.admin, site, id, by())));
+    assert.ok("outcome" in (await setup.test(h.admin, site, secure, by())));
+    const failed = (await log({ result: ["failed", "retry"] })).deliveries;
+    assert.deepEqual(failed.map((d) => d.refusal).sort(), [
+      "https_required",
+      "https_required",
+      "private_address",
+      "private_address",
+    ]);
+    const ids = failed.map((d) => d.id);
+    assert.deepEqual(
+      await setup.resend(h.admin, site, { intent: randomUUID(), ids }),
+      { sent: ids, skipped: [], replayed: false },
+    );
+    assert.deepEqual(dialled, []);
+
+    // A public address works as usual, up to the made-up dial.
+    const open = using(
+      install,
+      async () => ({ outcome: "ok", needs: "nothing" }),
+      createWebhookPoster({
+        ...loopback,
+        resolve: async () => ["93.184.215.14"],
+      }),
+    );
+    await open.test(h.admin, site, secure, by());
+    assert.deepEqual(dialled.splice(0), ["93.184.215.14"]);
+
+    // The same row on self-host does reach it, so the install is what stops it.
+    await self.test(h.admin, site, id, by());
+    assert.deepEqual(dialled, ["10.20.0.7"]);
+  });

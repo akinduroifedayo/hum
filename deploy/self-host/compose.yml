@@ -53,6 +53,7 @@ services:
       DATABASE_URL: postgres://hum_app:${HUM_APP_PASSWORD:?Set HUM_APP_PASSWORD in .env}@postgres:5432/${HUM_DB_NAME:-hum}
       HUM_PUBLIC_URL: ${HUM_PUBLIC_URL:-}
       HUM_TRUSTED_PROXY: ${HUM_TRUSTED_PROXY:-1}
+      HUM_AI_CONFIG: ${HUM_AI_CONFIG:+/etc/hum/ai.json}
       HUM_AI_SECRET_KEY: ${HUM_AI_SECRET_KEY:-}
       HUM_MAIL_SECRET_KEY: ${HUM_MAIL_SECRET_KEY:-}
       HUM_WEBHOOK_SECRET_KEY: ${HUM_WEBHOOK_SECRET_KEY:-}
@@ -66,6 +67,12 @@ services:
       - type: bind
         source: ${HUM_ORGANISATION_LOGO_DIR:-/dev/null}
         target: /organisation-logos
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${HUM_AI_CONFIG:-/dev/null}
+        target: /etc/hum/ai.json
         read_only: true
         bind:
           create_host_path: false

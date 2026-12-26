@@ -92,7 +92,7 @@ function live(io: Partial<WebhookQueue & { resendMs: number }> = {}) {
   };
   const setup = createWebhookSetup({
     pool: h.appPool,
-    install: "self_host",
+    statement: { stated: "self_host" },
     secretKey: randomBytes(32),
     now: () => new Date(clock),
     check: async () => ({ outcome: "ok", needs: "private_http" }),

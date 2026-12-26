@@ -88,7 +88,7 @@ describe("webhook setup", () => {
   ) =>
     createWebhookSetup({
       pool: h.appPool,
-      install: "self_host",
+      statement: { stated: "self_host" },
       secretKey,
       check,
       now: () => clock,
@@ -1322,36 +1322,66 @@ describe("webhook setup", () => {
       });
     });
 
-    it("don't exist on Hum Cloud, whatever a stored setting says", async () => {
-      await allow("http");
-      const hook = await made();
-      webhooks = setup({ install: "cloud" });
-      assert.deepEqual(await webhooks.privateAddresses(h.admin, home), {
-        setting: null,
+    for (const [where, stated, install, error] of [
+      ["on Hum Cloud", "cloud", "cloud", "cloud_install"],
+      ["on an unstated install", null, "unstated", "install_unstated"],
+    ] as const) {
+      it(`don't exist ${where}, whatever a stored setting says`, async () => {
+        await allow("http");
+        const hook = await made();
+        webhooks = setup({ statement: { stated } });
+        assert.deepEqual(await webhooks.privateAddresses(h.admin, home), {
+          setting: null,
+          install,
+        });
+        await writesNothing(async () => {
+          assert.deepEqual(
+            await webhooks.changePrivateAddresses(h.admin, home, {
+              intent: randomUUID(),
+              version: 1,
+              private_addresses: "refused",
+            }),
+            { error },
+          );
+        });
+        checks = [];
+        await saved(edit(hook));
+        await made();
+        assert.deepEqual(checks, [{ install }, { install }]);
+        assert.deepEqual((await target(hook.id)).policy, { install });
       });
-      await writesNothing(async () => {
-        assert.deepEqual(
-          await webhooks.changePrivateAddresses(h.admin, home, {
-            intent: randomUUID(),
-            version: 1,
-            private_addresses: "refused",
+
+      it(`are refused ${where} when a restored webhook is switched on`, async () => {
+        await allow("http");
+        const id = await restored({
+          address: "https://board.example.test/in",
+          address_host: "board.example.test",
+        });
+        webhooks = setup({
+          statement: { stated },
+          check: createWebhookSaveCheck({
+            resolve: async () => ["10.20.0.7"],
+            connect: () => assert.fail("nothing is dialled"),
           }),
-          { error: "cloud_install" },
-        );
+        });
+        await writesNothing(async () => {
+          assert.deepEqual(
+            await webhooks.switchOn(h.admin, home, id, {
+              intent: randomUUID(),
+            }),
+            { error: "address_refused", reason: "private_address" },
+          );
+        });
       });
-      checks = [];
-      await saved(edit(hook));
-      assert.deepEqual(checks, [{ install: "cloud" }]);
-      assert.deepEqual((await target(hook.id)).policy, { install: "cloud" });
-    });
+    }
 
     it("never include the machine itself, under any setting", async () => {
-      for (const install of ["self_host", "cloud"] as const)
+      for (const stated of ["self_host", "cloud", null] as const)
         for (const to of ["refused", "https", "http"] as const) {
           webhooks = setup();
           await allow(to);
           webhooks = setup({
-            install,
+            statement: { stated },
             check: createWebhookSaveCheck({
               resolve: async () => ["169.254.169.254"],
               connect: () => assert.fail("nothing is dialled"),

@@ -2,6 +2,7 @@ import {
   isNotificationKind,
   notificationEventLabel,
   siteDay,
+  type WebhookInstall,
   type WebhookLog,
   type WebhookLogRow,
   type WebhookResult,
@@ -74,9 +75,13 @@ type Answer = Pick<WebhookTry, "status" | "refusal"> & {
   outcome: WebhookTry["outcome"] | null;
 };
 
-export function answerText(answer: Answer, cloud: boolean): string | null {
+export function answerText(
+  answer: Answer,
+  install: WebhookInstall,
+): string | null {
   if (answer.outcome === null) return null;
-  if (answer.outcome === "refused") return words.refusal(answer.refusal, cloud);
+  if (answer.outcome === "refused")
+    return words.refusal(answer.refusal, install);
   if (answer.outcome === "no_answer" || answer.status === null)
     return words.noAnswer();
   return answer.outcome === "accepted"
@@ -91,7 +96,10 @@ export interface ResultView {
   tried: string | null;
 }
 
-export function resultView(row: WebhookLogRow, cloud: boolean): ResultView {
+export function resultView(
+  row: WebhookLogRow,
+  install: WebhookInstall,
+): ResultView {
   return {
     result: row.result,
     word:
@@ -101,7 +109,7 @@ export function resultView(row: WebhookLogRow, cloud: boolean): ResultView {
     detail:
       row.result === "skipped"
         ? words.skipped(row.skipped)
-        : answerText(row, cloud),
+        : answerText(row, install),
     tried: row.attempts > 1 ? words.tried(row.attempts) : null,
   };
 }

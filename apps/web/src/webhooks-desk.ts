@@ -3,6 +3,7 @@ import type {
   PrivateAddresses,
   PrivateAddressesView,
   WebhookAccount,
+  WebhookInstall,
   WebhookSetupError,
 } from "@hum/session";
 import type { Result } from "./api-call.ts";
@@ -74,7 +75,8 @@ export interface WebhooksState {
   load: "loading" | "ready" | "failed" | "refused";
   webhooks: readonly SiteWebhook[];
   accounts: readonly WebhookAccount[];
-  /** Null on Hum Cloud, which has no such setting. */
+  install: WebhookInstall;
+  /** Only a stated self-host has it. */
   setting: PrivateAddressesView | null;
   sheet: WebhookSheetState | null;
   /** Put aside, with what was typed, to change the private setting. */
@@ -162,6 +164,8 @@ const empty: WebhooksState = {
   load: "loading",
   webhooks: [],
   accounts: [],
+  // Until the server says, nothing is claimed about it.
+  install: "unstated",
   setting: null,
   sheet: null,
   parked: null,
@@ -274,7 +278,7 @@ export function createWebhooksDesk({
       site: site.name,
       timeZone: site.time_zone,
       now: now(),
-      cloud: state.setting === null,
+      install: state.install,
     });
   const find = (id: string) => state.webhooks.find((w) => w.id === id) ?? null;
   const put = (webhook: SiteWebhook) =>
@@ -324,6 +328,7 @@ export function createWebhooksDesk({
       webhooks: webhooks.value,
       accounts: accounts.value,
       setting: setting.value.setting,
+      install: setting.value.setting ? "self_host" : setting.value.install,
     });
     tellLost();
   }

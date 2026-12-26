@@ -3,6 +3,7 @@ import {
   siteClock,
   siteDay,
   type WebhookAddressRefusal,
+  type WebhookInstall,
   type WebhookSetupError,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
@@ -56,18 +57,24 @@ const invalidWords: Record<
   },
 };
 
-const addressWords: Record<WebhookAddressRefusal, (cloud: boolean) => string> =
-  {
-    invalid_address: () => t("web.webhooks.address.invalid"),
-    https_required: () => t("web.webhooks.address.https"),
-    cloud_internal: () => t("web.webhooks.address.cloudInternal"),
-    private_address: (cloud) =>
-      cloud
-        ? t("web.webhooks.address.privateOnCloud")
-        : t("web.webhooks.address.private"),
-    unexpected_address: () => t("web.webhooks.address.special"),
-    not_found: () => t("web.webhooks.address.notFound"),
-  };
+/** For an address inside a private network: what this install could do about it. */
+export const privateAddressWords: Record<WebhookInstall, () => string> = {
+  self_host: () => t("web.webhooks.address.private"),
+  cloud: () => t("web.webhooks.address.privateOnCloud"),
+  unstated: () => t("web.webhooks.address.privateUnstated"),
+};
+
+const addressWords: Record<
+  WebhookAddressRefusal,
+  (install: WebhookInstall) => string
+> = {
+  invalid_address: () => t("web.webhooks.address.invalid"),
+  https_required: () => t("web.webhooks.address.https"),
+  cloud_internal: () => t("web.webhooks.address.cloudInternal"),
+  private_address: (install) => privateAddressWords[install](),
+  unexpected_address: () => t("web.webhooks.address.special"),
+  not_found: () => t("web.webhooks.address.notFound"),
+};
 
 const certificateWords: Record<Certificate["problem"], () => string> = {
   expired: () => t("web.webhooks.certificate.expired"),
@@ -95,12 +102,11 @@ export function failureWords(
   failure: WebhookFailure,
   {
     site,
-    cloud,
+    install,
     ...at
   }: SiteTime & {
     site: string;
-    /** Hum Cloud, which has no private setting. */
-    cloud: boolean;
+    install: WebhookInstall;
   },
 ): { field: WebhookField | null; text: string } {
   const general = (text: string) => ({ field: null, text });
@@ -142,6 +148,8 @@ export function failureWords(
       return general(t("web.webhookLog.refused.unavailable"));
     case "cloud_install":
       return general(t("web.webhooks.failure.cloud"));
+    case "install_unstated":
+      return general(t("web.webhooks.failure.unknown"));
     case "invalid":
       return {
         field: failure.field,
@@ -156,7 +164,7 @@ export function failureWords(
         text:
           failure.reason === "certificate"
             ? certificateText(failure, at.timeZone)
-            : addressWords[failure.reason](cloud),
+            : addressWords[failure.reason](install),
       };
     case "changed": {
       const time = clockOrDay(failure.at, at);

@@ -2657,7 +2657,7 @@ test("webhook history exports results without queue authority and cannot replay 
   let clock = Date.now();
   const setup = createWebhookSetup({
     pool,
-    install: "self_host",
+    statement: { stated: "self_host" },
     secretKey: randomBytes(32),
     now: () => new Date(clock),
     check: async () => ({ outcome: "ok", needs: "nothing" }),

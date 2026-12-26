@@ -24,6 +24,7 @@ import {
   type WebhookCreate,
   type WebhookDetail,
   type WebhookEdit,
+  type WebhookInstall,
   type WebhookIntent,
   type WebhookList,
   type WebhookLogQuery,
@@ -51,6 +52,7 @@ import {
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
+import type { InstallStatement } from "./ai.ts";
 import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import {
   changeSiteRoles,
@@ -303,7 +305,7 @@ function offOf(row: WebhookFound): WebhookView["off"] {
 
 export function createWebhookSetup({
   pool,
-  install,
+  statement,
   secretKey,
   check,
   delivery,
@@ -311,8 +313,8 @@ export function createWebhookSetup({
   now = () => new Date(),
 }: {
   pool: Pool;
-  /** The server's own setting, never a value from a request. */
-  install: WebhookAddressPolicy["install"];
+  /** What the operator's file says, never a value from a request or a default. */
+  statement: InstallStatement;
   secretKey: Buffer | null;
   check: ReturnType<typeof createWebhookSaveCheck>;
   mailer?: WebhookQueue["mailer"];
@@ -327,11 +329,13 @@ export function createWebhookSetup({
     };
   now?: () => Date;
 }) {
-  /** Hum Cloud allows none, whatever a stored or restored row says. */
+  const install: WebhookInstall = statement.stated ?? "unstated";
+
+  /** Only a stated self-host may allow any, whatever a stored or restored row says. */
   function policyOf(allowed: PrivateAddresses): WebhookAddressPolicy {
-    return install === "cloud"
-      ? { install }
-      : { install, privateAddresses: allowed };
+    return install === "self_host"
+      ? { install, privateAddresses: allowed }
+      : { install };
   }
 
   async function allowedAt(db: Db, siteId: string): Promise<PrivateAddresses> {
@@ -1303,12 +1307,12 @@ export function createWebhookSetup({
       });
     },
 
-    /** The site's private setting; null on Hum Cloud, which has none. */
+    /** The site's private setting; null on Hum Cloud and an unstated install, which have none. */
     privateAddresses(actorId: string, site: string) {
       return answered(async (): Promise<PrivateAddressesAnswer> => {
         const siteId = uuidOf(site);
         await access(pool, actorId, siteId);
-        if (install === "cloud") return { setting: null };
+        if (install !== "self_host") return { setting: null, install };
         const row = await readSetting(pool, siteId);
         return {
           setting: {
@@ -1329,7 +1333,10 @@ export function createWebhookSetup({
         const intent = uuidOf(request.intent, "bad_request");
         const { version, private_addresses, confirmed = [] } = request;
         return write(actorId, siteId, intent, async (tx) => {
-          if (install === "cloud") refuse({ error: "cloud_install" });
+          if (install !== "self_host")
+            refuse({
+              error: install === "cloud" ? "cloud_install" : "install_unstated",
+            });
           if (!["refused", "https", "http"].includes(private_addresses))
             refuse({ error: "bad_request" });
           const db = tx.client;

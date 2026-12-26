@@ -346,6 +346,18 @@ services:
         condition: service_healthy
 ```
 
+### Send webhooks to private addresses (optional)
+
+A webhook can reach public addresses with no more setup. To let a site's Admins allow addresses inside your own network, tell Hum that this install is self-hosted. Write a JSON file:
+
+```json
+{ "install": "self_host" }
+```
+
+Start the server with `HUM_AI_CONFIG` set to that file's path, such as `HUM_AI_CONFIG=/etc/hum/ai.json`. AI stays off, because the file lists no destinations. If you already have a file for AI, state `"install": "self_host"` in it. With Compose, set `HUM_AI_CONFIG` in `deploy/self-host/.env` to the file's absolute path on the host. The container runs as the user `node`, so that user must be able to read it.
+
+Settings › Webhooks then shows `Private addresses`, off until a site Admin turns it on. While the file is missing or doesn't state `install`, Hum refuses private addresses, whatever a site allowed before, and prints a line that says so when it starts.
+
 ### Connect AI (optional)
 
 AI is off by default on self-host and on by default on Hum Cloud. Every feature works by hand. To offer AI, list the destinations sites may use in a JSON file and start the server with `HUM_AI_CONFIG=/etc/hum/ai.json`. A site Admin picks one in Settings › AI settings.

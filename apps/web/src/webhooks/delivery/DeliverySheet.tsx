@@ -1,4 +1,8 @@
-import type { WebhookLogDetail, WebhookLogRow } from "@hum/session";
+import type {
+  WebhookInstall,
+  WebhookLogDetail,
+  WebhookLogRow,
+} from "@hum/session";
 import { useCallback, useEffect, useState } from "react";
 import { shortWhen } from "../../audit-model.ts";
 import { deliveryLogCopy as log } from "../../delivery-log/copy.ts";
@@ -33,7 +37,7 @@ export function DeliverySheet({
   api,
   siteId,
   timeZone,
-  cloud,
+  install,
   online,
   resend,
   reasonFor,
@@ -53,7 +57,7 @@ export function DeliverySheet({
   api: Pick<WebhookLogApi, "detail">;
   siteId: string;
   timeZone: string;
-  cloud: boolean;
+  install: WebhookInstall;
   online: boolean;
   resend: ResendState;
   reasonFor: (rows: readonly WebhookLogRow[]) => string | null;
@@ -150,7 +154,7 @@ export function DeliverySheet({
         <>
           {row ? (
             <>
-              <ResultLine view={resultView(row, cloud)} />
+              <ResultLine view={resultView(row, install)} />
               {row.next_try ? (
                 <p className="whlog-line">
                   {words.nextTry(when(row.next_try))}
@@ -199,8 +203,8 @@ export function DeliverySheet({
                   <span>{tryText(entry, when(entry.at))}</span>
                   <span className="whlog-line">
                     {entry.outcome === "accepted"
-                      ? `${words.result.accepted()} · ${answerText(entry, cloud)}`
-                      : answerText(entry, cloud)}
+                      ? `${words.result.accepted()} · ${answerText(entry, install)}`
+                      : answerText(entry, install)}
                   </span>
                 </li>
               ))}

@@ -45,6 +45,7 @@ const STATUS = {
   rotation_waits: 409,
   webhooks_need_private: 409,
   cloud_install: 409,
+  install_unstated: 409,
   webhook_secret_unavailable: 503,
   address_no_answer: 503,
 } as const satisfies Record<WebhookSetupError["error"], number>;

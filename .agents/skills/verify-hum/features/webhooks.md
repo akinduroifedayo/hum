@@ -16,6 +16,7 @@ Preconditions:
 
 - Start the server with `HUM_WEBHOOK_SECRET_KEY` set to a random value: `node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64"))'`. Without it, saving says Hum can't keep signing secrets yet.
 - A save checks the address first: name, connection and certificate. To keep that on this machine, preload a module hook from the scratch folder that answers the check, with `NODE_OPTIONS=--import=<file>`. Never add a switch for it to Hum. Use `example.test` addresses. To see real sends, have the same hook point those names at a receiver of yours on 127.0.0.1.
+- For the `Private addresses` panel and any send to a private address, write `{ "install": "self_host" }` to a file and start the server with `HUM_AI_CONFIG=<file>`. Without it the install is unstated: the panel isn't there and private addresses are refused.
 - Use `HUM_FIXTURE=pms` for Hana, a Viewer. Run `scripts/dev-fixture-agents.mjs` on the same database for service accounts, a second site and Sol Park, an Admin at D02 only.
 
 1. Open the page. Verify `No webhooks yet`, choose `Add webhook` and save it empty. Verify a message under each field and focus on `Name`.
@@ -40,4 +41,4 @@ Preconditions:
 
 ## Gotchas
 
-Replace the secret's text in the page before you take a screenshot. To see a restored webhook, set `address` and `address_host` to NULL, `off_reason = 'restore'` and `off_since` on a throwaway database, with `SET hum.actor` first in the same session. Its row offers `Edit` first: it can be switched on once it has an address. The old secret lasts 24 hours after a new one is issued, so use another webhook to prove a second change of secret. The `Private addresses` panel isn't there on Hum Cloud.
+Replace the secret's text in the page before you take a screenshot. To see a restored webhook, set `address` and `address_host` to NULL, `off_reason = 'restore'` and `off_since` on a throwaway database, with `SET hum.actor` first in the same session. Its row offers `Edit` first: it can be switched on once it has an address. The old secret lasts 24 hours after a new one is issued, so use another webhook to prove a second change of secret. The `Private addresses` panel isn't there on Hum Cloud or an unstated install. A private address there says `This address is inside a private network.`, and only Hum Cloud adds which it can reach.

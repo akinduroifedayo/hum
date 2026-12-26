@@ -14,11 +14,13 @@ const PUBLIC_V6 = "2606:2800:21f:cb07:6820:80da:af6b:8b2c";
 const PRIVATE = "10.20.0.7";
 
 const CLOUD: WebhookAddressPolicy = { install: "cloud" };
+const UNSTATED: WebhookAddressPolicy = { install: "unstated" };
 const selfHost = (
   privateAddresses: "refused" | "https" | "http",
 ): WebhookAddressPolicy => ({ install: "self_host", privateAddresses });
 const EVERY_POLICY = [
   CLOUD,
+  UNSTATED,
   selfHost("refused"),
   selfHost("https"),
   selfHost("http"),
@@ -55,6 +57,7 @@ test("a private address needs a self-host Admin's permission", async () => {
     "fd12:3456:789a::1",
   ]) {
     assert.equal(await check(CLOUD, [ip]), "private_address", ip);
+    assert.equal(await check(UNSTATED, [ip]), "private_address", ip);
     assert.equal(await check(selfHost("refused"), [ip]), "private_address", ip);
     assert.equal(await check(selfHost("https"), [ip]), ip);
     assert.equal(await check(selfHost("http"), [ip]), ip);

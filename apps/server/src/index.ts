@@ -8,6 +8,7 @@ import {
   AiConfigError,
   createAiGateway,
   createAiService,
+  installNotice,
   loadAiConfig,
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
@@ -157,6 +158,9 @@ try {
   await pool.end();
   process.exit(1);
 }
+
+const notice = installNotice(aiConfig.statement);
+if (notice) console.warn(notice);
 
 // `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates, drafts close-outs and weeks with
 // an in-process fake. It loads only from source: a build (dist/) never has it.
@@ -524,7 +528,7 @@ const services = databaseUrl
       webhookSetup: createWebhookSetup({
         mailer: notificationMailer,
         pool,
-        install: aiConfig.install,
+        statement: aiConfig.statement,
         secretKey: webhookSecretKey,
         check: createWebhookSaveCheck(),
         delivery: {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { WebhookLogRow } from "@hum/session";
+import type { WebhookInstall, WebhookLogRow } from "@hum/session";
 import {
   createWebhookLogApi,
   type WebhookState,
@@ -138,8 +138,11 @@ describe("webhook delivery log API", () => {
 });
 
 describe("webhook delivery log rows", () => {
-  const said = (over: Partial<WebhookLogRow>, cloud = false) => {
-    const view = resultView(row(over), cloud);
+  const said = (
+    over: Partial<WebhookLogRow>,
+    install: WebhookInstall = "self_host",
+  ) => {
+    const view = resultView(row(over), install);
     return [view.word, view.detail, view.tried].filter(Boolean).join(" | ");
   };
   it("words each result", () => {
@@ -187,7 +190,7 @@ describe("webhook delivery log rows", () => {
     );
   });
 
-  it("says a private address differently on Hum Cloud", () => {
+  it("says a private address by what the install can do about it", () => {
     const refused = {
       result: "failed",
       outcome: "refused",
@@ -195,7 +198,14 @@ describe("webhook delivery log rows", () => {
       refusal: "private_address",
     } as const;
     assert.match(said(refused), /your own network/);
-    assert.match(said(refused, true), /Hum Cloud can only reach public ones/);
+    assert.match(
+      said(refused, "cloud"),
+      /Hum Cloud can only reach public ones/,
+    );
+    assert.equal(
+      said(refused, "unstated"),
+      "Failed | This address is inside a private network.",
+    );
   });
 
   it("links only the records Hum's logs can open, and gives a test none", () => {

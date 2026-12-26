@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
-import type { WebhookResult } from "@hum/session";
+import type { WebhookInstall, WebhookResult } from "@hum/session";
+import { privateAddressWords } from "../../webhook-failure.ts";
 import type { WebhookState } from "./api.ts";
 
 /** Words for the webhook delivery log (DESIGN.md "Webhooks (#1459)"). */
@@ -91,11 +92,9 @@ export const webhookLogCopy = {
   tried: (count: number) => t("web.webhookLog.triedTimes", { count }),
   skipped: (why: string | null) =>
     skips[why ?? ""]?.() ?? t("web.webhookLog.skipped.other"),
-  refusal: (why: string | null, cloud: boolean) =>
+  refusal: (why: string | null, install: WebhookInstall) =>
     why === "private_address"
-      ? cloud
-        ? t("web.webhooks.address.privateOnCloud")
-        : t("web.webhooks.address.private")
+      ? privateAddressWords[install]()
       : (refusals[why ?? ""]?.() ?? t("web.webhookLog.refusal.other")),
   allResults: () => t("web.webhookLog.filter.allResults"),
   since: (time: string) => t("web.webhookLog.filter.since", { time }),

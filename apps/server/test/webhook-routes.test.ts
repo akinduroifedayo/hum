@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   after,
   before,
@@ -67,7 +70,7 @@ describe("webhook routes", () => {
   ) {
     const setup = createWebhookSetup({
       pool: h.appPool,
-      install: "self_host",
+      statement: { stated: "self_host" },
       secretKey,
       check: async () => {
         checks++;
@@ -421,7 +424,12 @@ describe("webhook routes", () => {
       { install: "self_host" },
       { key: secret },
       { secret },
-      { policy: { install: "self_host", privateAddresses: "http" } },
+      {
+        policy: {
+          statement: { stated: "self_host" },
+          privateAddresses: "http",
+        },
+      },
       { off: null },
       { off_reason: null },
       { address_needs: "nothing" },
@@ -888,22 +896,27 @@ describe("webhook routes", () => {
     await ok("DELETE", at(`/${webhook.id}?intent=${intent}`));
   });
 
-  it("has no private setting on Hum Cloud", async () => {
-    app = appWith({ install: "cloud" });
-    assert.deepEqual(await ok("GET", at("/private-addresses")), {
-      setting: null,
+  for (const [where, stated, install, error] of [
+    ["on Hum Cloud", "cloud", "cloud", "cloud_install"],
+    ["on an unstated install", null, "unstated", "install_unstated"],
+  ] as const)
+    it(`has no private setting ${where}`, async () => {
+      app = appWith({ statement: { stated } });
+      assert.deepEqual(await ok("GET", at("/private-addresses")), {
+        setting: null,
+        install,
+      });
+      await writesNothing(async () => {
+        assert.deepEqual(
+          await ask(ada, "PUT", at("/private-addresses"), {
+            intent: randomUUID(),
+            private_addresses: "https",
+            version: 0,
+          }),
+          { status: 409, body: { error } },
+        );
+      });
     });
-    await writesNothing(async () => {
-      assert.deepEqual(
-        await ask(ada, "PUT", at("/private-addresses"), {
-          intent: randomUUID(),
-          private_addresses: "https",
-          version: 0,
-        }),
-        { status: 409, body: { error: "cloud_install" } },
-      );
-    });
-  });
 
   describe("on the running server", () => {
     const run = (key: string) =>
@@ -941,6 +954,48 @@ describe("webhook routes", () => {
         } finally {
           server.child.kill("SIGTERM");
           await server.exited;
+        }
+      }
+    });
+
+    it("allows private addresses only where the config file says self-host", async () => {
+      const folder = await mkdtemp(path.join(tmpdir(), "hum-install-"));
+      const file = path.join(folder, "hum.json");
+      for (const [config, has, install] of [
+        [null, false, "unstated"],
+        [{}, false, "unstated"],
+        [{ install: "cloud" }, false, "cloud"],
+        [{ install: "self_host" }, true, undefined],
+      ] as const) {
+        if (config) await writeFile(file, JSON.stringify(config));
+        const server = startServer(h.appPool.options.connectionString ?? "", {
+          HUM_AI_CONFIG: config ? file : "",
+        });
+        try {
+          const base = await server.listening;
+          const get = async (path: string) =>
+            (await fetch(`${base}${path}`, { headers: ada })).json() as Promise<
+              Record<string, unknown>
+            >;
+          const answer = await get(at("/private-addresses"));
+          assert.equal(answer.setting !== null, has);
+          assert.equal(answer.install, install);
+          if (install !== "cloud")
+            assert.partialDeepStrictEqual(await get(`/api/sites/${home}/ai`), {
+              status: { kind: "off" },
+            });
+        } finally {
+          server.child.kill("SIGTERM");
+          await server.exited;
+        }
+        const { stdout, stderr } = server.output();
+        const notices = `${stdout}${stderr}`
+          .split("\n")
+          .filter((line) => line.startsWith("Webhooks: "));
+        assert.equal(notices.length, install === "unstated" ? 1 : 0);
+        for (const line of notices) {
+          assert.match(line, /HUM_AI_CONFIG file states "install"/);
+          assert.ok(!line.includes("/"), line);
         }
       }
     });

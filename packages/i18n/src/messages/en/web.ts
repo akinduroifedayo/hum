@@ -10546,6 +10546,8 @@ export const web = {
     "Hum never sends here. This address belongs to the machine Hum runs on.",
   "web.webhooks.address.privateOnCloud":
     "This address is inside a private network. Hum Cloud can only reach public ones.",
+  "web.webhooks.address.privateUnstated":
+    "This address is inside a private network.",
   "web.webhooks.address.private":
     "This address is inside your own network. You can allow that under Private addresses.",
   "web.webhooks.address.special":

@@ -14,6 +14,7 @@ import {
   type WebhookAccount,
   type WebhookAnswer,
   type WebhookEventGroupId,
+  type WebhookInstall,
   type WebhookSettings,
   type WebhookTestAnswer,
 } from "@hum/session";
@@ -189,9 +190,9 @@ export function oldSecretUntil(
 function lastAnswerText(
   last: WebhookAnswer,
   { timeZone, now }: SiteTime,
-  cloud: boolean,
+  install: WebhookInstall,
 ): string {
-  if (last.outcome === "refused") return answerText(last, cloud) ?? "";
+  if (last.outcome === "refused") return answerText(last, install) ?? "";
   const time = siteClock(last.at, timeZone);
   const day =
     siteDay(last.at, timeZone, now).kind === "today"
@@ -251,7 +252,7 @@ export interface WebhookRow {
 export function webhookRow(
   webhook: SiteWebhook,
   at: SiteTime,
-  cloud: boolean,
+  install: WebhookInstall,
 ): WebhookRow {
   const { id, name, account, off, retrying } = webhook;
   const until = oldSecretUntil(webhook, at.now);
@@ -295,7 +296,7 @@ export function webhookRow(
             {
               text: [
                 t("web.webhooks.retrying", { count: retrying.count }),
-                lastAnswerText(retrying.last, at, cloud),
+                lastAnswerText(retrying.last, at, install),
               ].join(" "),
               amber: true,
               opens: {
@@ -315,7 +316,7 @@ export function webhookRow(
                   off.failed.first_at,
                   off.failed.last.at,
                 ),
-                lastAnswerText(off.failed.last, at, cloud),
+                lastAnswerText(off.failed.last, at, install),
               ].join(" "),
               amber: true,
             },

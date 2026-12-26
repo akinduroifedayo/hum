@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web";
-import type { Site } from "@hum/session";
+import type { Site, WebhookInstall } from "@hum/session";
 import {
   type ComponentProps,
   useEffect,
@@ -69,7 +69,10 @@ export function WebhooksPage({
   /** Where focus goes once the list is in: a webhook's row, or the button that opens the log. */
   arrive: WebhooksArrival | null;
   onArrived: () => void;
-  onDeliveries: (filters: Partial<WebhookLogFilters>, cloud: boolean) => void;
+  onDeliveries: (
+    filters: Partial<WebhookLogFilters>,
+    install: WebhookInstall,
+  ) => void;
   onDirty: (dirty: boolean) => void;
   /** The session or the role has ended. */
   onRefused: () => void;
@@ -133,9 +136,8 @@ export function WebhooksPage({
   };
   const title = t("web.webhooks.title");
   const locked = !online || state.sending !== null;
-  const cloud = state.setting === null;
   const openLog = (filters: Partial<WebhookLogFilters>) =>
-    onDeliveries(filters, cloud);
+    onDeliveries(filters, state.install);
   const add = (
     <button
       type="button"
@@ -368,7 +370,7 @@ function Row({
   desk: WebhooksDesk;
   onDeliveries: (filters: Partial<WebhookLogFilters>) => void;
 }) {
-  const row = webhookRow(webhook, at, state.setting === null);
+  const row = webhookRow(webhook, at, state.install);
   const until = oldSecretUntil(webhook, at.now);
   const secretWaits = webhook.off
     ? t("web.webhooks.failure.off")

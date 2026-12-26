@@ -1,3 +1,4 @@
+import type { WebhookInstall } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
@@ -54,7 +55,7 @@ export interface WebhookDeliveryLogPageProps {
   timeZone: string;
   online: boolean;
   /** Hum Cloud words an address inside a private network differently. */
-  cloud: boolean;
+  install: WebhookInstall;
   /** A webhook's `Show its deliveries`, or its trouble or skipped line. */
   initial?: Partial<WebhookLogFilters>;
   api?: WebhookLogApi;
@@ -77,7 +78,7 @@ function LogPage({
   personId,
   timeZone,
   online,
-  cloud,
+  install,
   initial,
   api: given,
   onBack,
@@ -142,7 +143,7 @@ function LogPage({
     days,
     siteName,
     timeZone,
-    cloud,
+    install,
     chosen: state.chosen,
     onChoose: (ids, on) => dispatch({ type: "choose", ids, on }),
     onOpen: setOpened,
@@ -361,7 +362,7 @@ function LogPage({
           api={api}
           siteId={siteId}
           timeZone={timeZone}
-          cloud={cloud}
+          install={install}
           online={online}
           resend={resend}
           rows={state.rows}
@@ -596,7 +597,7 @@ interface ListProps {
   days: DeliveryDay<Row>[];
   siteName: string;
   timeZone: string;
-  cloud: boolean;
+  install: WebhookInstall;
   chosen: ReadonlySet<string>;
   onChoose: (ids: readonly string[], on: boolean) => void;
   onOpen: (id: string) => void;
@@ -681,7 +682,7 @@ function Ledger({
   days,
   siteName,
   timeZone,
-  cloud,
+  install,
   chosen,
   onChoose,
   onOpen,
@@ -742,7 +743,7 @@ function Ledger({
                 <RecordLink record={recordOf(row)} onOpen={onOpenRecord} />
               </td>
               <td>
-                <ResultLine view={resultView(row, cloud)} />
+                <ResultLine view={resultView(row, install)} />
               </td>
               <td className="dlog-when">
                 {row.next_try
@@ -789,7 +790,7 @@ function StackedList({
   days,
   siteName,
   timeZone,
-  cloud,
+  install,
   chosen,
   onChoose,
   onOpen,
@@ -827,7 +828,7 @@ function StackedList({
                   />
                 </span>
                 <span className="whlog-entry-body">
-                  <ResultLine view={resultView(row, cloud)} />
+                  <ResultLine view={resultView(row, install)} />
                   <OpenButton row={row} timeZone={timeZone} onOpen={onOpen}>
                     {words.entryLine(
                       clockText(row.created_at, timeZone),

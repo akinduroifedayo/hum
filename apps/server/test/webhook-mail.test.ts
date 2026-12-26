@@ -52,7 +52,7 @@ test("switch-off mail reaches only current Admins and expires on recovery", asyn
   const setup = createWebhookSetup({
     pool,
     secretKey: randomBytes(32),
-    install: "self_host",
+    statement: { stated: "self_host" },
     now: () => new Date(clock),
     mailer: createNotificationMailer({
       secretKey,

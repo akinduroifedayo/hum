@@ -53,7 +53,7 @@ after(async () => {
 function setupOn(pool: pg.Pool, clock: { ms: number }) {
   return createWebhookSetup({
     pool,
-    install: "self_host",
+    statement: { stated: "self_host" },
     secretKey: randomBytes(32),
     now: () => new Date(clock.ms),
     check: createWebhookSaveCheck(loopback),

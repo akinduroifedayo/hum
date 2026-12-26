@@ -56,7 +56,7 @@ async function fixture() {
   const setup = createWebhookSetup({
     pool,
     secretKey: key,
-    install: "self_host",
+    statement: { stated: "self_host" },
     now,
     delivery: io,
     check: async () => ({ outcome: "ok", needs: "nothing" }),

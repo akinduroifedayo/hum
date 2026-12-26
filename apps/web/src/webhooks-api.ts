@@ -222,6 +222,7 @@ const refusals: Reads = {
   workspace_read_only: plain("workspace_read_only"),
   delivery_unavailable: plain("delivery_unavailable"),
   cloud_install: plain("cloud_install"),
+  install_unstated: plain("install_unstated"),
   invalid: ({ field, problem }) => ({
     error: "invalid",
     field: oneOf(field, ["name", "address", "events", "role"]),
@@ -305,9 +306,12 @@ export function createWebhooksApi(
         list(object(v).accounts, parseAccount),
       ),
     privateAddresses: () =>
-      call(path("/private-addresses"), { method: "GET" }, (v) => ({
-        setting: orNull(object(v).setting, parseSetting),
-      })),
+      call(path("/private-addresses"), { method: "GET" }, (v) => {
+        const { setting, install } = object(v);
+        return setting === null
+          ? { setting, install: oneOf(install, ["cloud", "unstated"]) }
+          : { setting: parseSetting(setting) };
+      }),
     create: (body) => call(path(), { method: "POST", body }, parseIssued),
     edit: (id, body) =>
       call(path(`/${id}`), { method: "PUT", body }, parseSaved),

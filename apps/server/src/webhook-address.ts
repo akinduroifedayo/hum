@@ -4,10 +4,11 @@ import type { PrivateAddresses, WebhookAddressRefusal } from "@hum/session";
 /**
  * What the install and the site's Admin allow (Webhook rule 7, #1490). It
  * comes from Hum's own settings, never from the address someone typed. Hum
- * Cloud has nothing to allow, so its policy has no such field.
+ * Cloud has nothing to allow, so its policy has no such field. Nor has an
+ * install whose operator hasn't said which it is: it may be a cloud copy.
  */
 export type WebhookAddressPolicy =
-  | { install: "cloud" }
+  | { install: "cloud" | "unstated" }
   | {
       install: "self_host";
       /** "http" allows plain http as well as https, to private addresses only. */

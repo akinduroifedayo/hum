@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { withActor } from "@hum/db";
-import type { WebhookSettings } from "@hum/session";
+import type { WebhookInstall, WebhookSettings } from "@hum/session";
 import { emitEvent } from "../src/events.ts";
 import type { WebhookQueue } from "../src/webhook-delivery.ts";
 import type { createWebhookSaveCheck } from "../src/webhook-send.ts";
@@ -9,7 +9,7 @@ import { createWebhookSetup } from "../src/webhook-setup.ts";
 import type { SyncHarness } from "./sync-harness.ts";
 
 type Io = Partial<Pick<WebhookQueue, "maySend" | "send" | "webhookPayload">> & {
-  install?: "cloud" | "self_host";
+  install?: WebhookInstall;
 };
 
 /** One site with the queue behind it, an invented payload and a clock to move. */
@@ -29,18 +29,19 @@ export async function webhookFixture(h: SyncHarness, io: Io = {}) {
   } as Pick<WebhookQueue, "maySend" | "send"> &
     Partial<Pick<WebhookQueue, "webhookPayload">>;
   const using = (
-    install: "cloud" | "self_host",
+    install: WebhookInstall,
     check: ReturnType<typeof createWebhookSaveCheck> = async () => ({
       outcome: "ok",
       needs: "nothing",
     }),
+    send?: WebhookQueue["send"],
   ) =>
     createWebhookSetup({
       pool: h.appPool,
-      install,
+      statement: { stated: install === "unstated" ? null : install },
       secretKey: key,
       now,
-      delivery,
+      delivery: send ? { ...delivery, send } : delivery,
       check,
     });
   const key = randomBytes(32);

@@ -151,6 +151,19 @@ test("self-host logos mount the chosen folder read-only and never create it", as
   assert.ok(hum.includes(logoMount("/srv/hum/logos")), hum);
 });
 
+test("self-host reads the operator's config file read-only, and none by default", async () => {
+  const compose = await readFile(path.join(selfHostDir, "compose.yml"), "utf8");
+  const block = serviceBlock(compose, "hum");
+  const mount = (source: string) =>
+    `        source: ${source}\n        target: /etc/hum/ai.json\n        read_only: true`;
+  const off = filledIn(block, {});
+  assert.match(off, /^ {6}HUM_AI_CONFIG: *$/m);
+  assert.ok(off.includes(mount("/dev/null")), off);
+  const on = filledIn(block, { HUM_AI_CONFIG: "/srv/hum/install.json" });
+  assert.match(on, /^ {6}HUM_AI_CONFIG: \/etc\/hum\/ai\.json$/m);
+  assert.ok(on.includes(mount("/srv/hum/install.json")), on);
+});
+
 test("self-host .env.example, .dockerignore, and README match", async () => {
   const envExample = await readFile(
     path.join(selfHostDir, ".env.example"),
