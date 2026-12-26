@@ -118,6 +118,7 @@ The first Admin of a company that set up on this version sees **Your first week*
 3. **Skip and hide.** Press **Skip** and **Put it back** with the keyboard: focus stays on the button. Use **Hide this list**, then **Undo**. Hide it again, reload and open it from the account menu.
 4. **Coming back.** Open a step and press the browser's Back: focus is on that step's row.
 5. **Finished.** With all six done, Home shows the closing words once. Go to another page and back: the panel is gone. The account menu still opens it, until you leave Home.
+6. **After a restore.** Leave Ada's Home open. On this throwaway Hum only, run `UPDATE sync_epoch SET id = gen_random_uuid()`, then press **Skip** on the open page. It says the change wasn't saved, reads the list again and skips nothing. Press it once more: now it is skipped.
 
 ### Web
 

@@ -525,7 +525,7 @@ const sha256Hex = (text: string | Uint8Array) =>
   createHash("sha256").update(text).digest("hex");
 
 /** The install's own secret, from its identity: the key for links and hashes. */
-async function installKey(db: Db): Promise<string> {
+export async function installKey(db: Db): Promise<string> {
   const res = await db.query<{ id: string }>("SELECT id::text FROM sync_epoch");
   const id = res.rows[0]?.id;
   if (!id) throw new Error("sync_epoch is empty; run the migrations");

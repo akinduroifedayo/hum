@@ -25,6 +25,7 @@ describe("the first week routes (#1493)", () => {
   let h: SyncHarness;
   let home: string;
   let ada: Headers;
+  let install: string;
 
   const call = async (
     who: Headers,
@@ -42,12 +43,16 @@ describe("the first week routes (#1493)", () => {
   const bearer = async (person: string) =>
     h.bearer((await h.signIn(person)).token);
   /** Every route, with a request that is well formed. */
-  const every = (): [string, string, unknown?][] => [
+  const every = (): [string, string, object?][] => [
     ["GET", "/first-week"],
-    ["PUT", "/first-week/steps/data", { skipped: true }],
-    ["PUT", "/first-week/visibility", { hidden: true }],
-    ["PUT", "/first-week/completion-seen", {}],
-    ["POST", "/first-week/report-opened", { site_id: home, report_id: null }],
+    ["PUT", "/first-week/steps/data", { install, skipped: true }],
+    ["PUT", "/first-week/visibility", { install, hidden: true }],
+    ["PUT", "/first-week/completion-seen", { install }],
+    [
+      "POST",
+      "/first-week/report-opened",
+      { install, site_id: home, report_id: null },
+    ],
   ];
   const row = async () =>
     (await h.pool.query("SELECT * FROM first_week_list")).rows[0];
@@ -75,12 +80,13 @@ describe("the first week routes (#1493)", () => {
     h = await startSyncHarness();
     home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
     ada = await bearer(h.admin);
+    install = (await read()).install;
   });
   afterEach(() => h?.close());
 
   it("reads the list and saves each choice as the first Admin's own", async () => {
-    const put = (path: string, body: unknown) =>
-      call(ada, "PUT", `/first-week/${path}`, body);
+    const put = (path: string, body: object) =>
+      call(ada, "PUT", `/first-week/${path}`, { install, ...body });
     assert.deepEqual(await put("steps/labels", { skipped: true }), SAVED);
     assert.deepEqual(await put("visibility", { hidden: true }), SAVED);
     const list = await read();
@@ -103,7 +109,8 @@ describe("the first week routes (#1493)", () => {
   });
 
   it("marks the finished list as seen only once every step is done", async () => {
-    const seen = () => call(ada, "PUT", "/first-week/completion-seen", {});
+    const seen = () =>
+      call(ada, "PUT", "/first-week/completion-seen", { install });
     assert.deepEqual(await seen(), [409, { error: "not_finished" }]);
     const done = Object.fromEntries(
       firstWeekSteps.map((step) => [
@@ -124,24 +131,37 @@ describe("the first week routes (#1493)", () => {
 
   it("refuses a step it doesn't know and a body it can't read", async () => {
     const wrong: [string, string, unknown][] = [
-      ["PUT", "/first-week/steps/tour", { skipped: true }],
-      ["PUT", "/first-week/steps/data", {}],
-      ["PUT", "/first-week/steps/data", { skipped: "yes" }],
+      ["PUT", "/first-week/steps/tour", { install, skipped: true }],
+      ["PUT", "/first-week/steps/data", { install }],
+      ["PUT", "/first-week/steps/data", { install, skipped: "yes" }],
       ["PUT", "/first-week/visibility", []],
-      ["PUT", "/first-week/visibility", { hidden: null }],
-      ["POST", "/first-week/report-opened", { report_id: null }],
-      ["POST", "/first-week/report-opened", { site_id: home }],
+      ["PUT", "/first-week/visibility", { install, hidden: null }],
+      ["POST", "/first-week/report-opened", { install, report_id: null }],
+      ["POST", "/first-week/report-opened", { install, site_id: home }],
       [
         "POST",
         "/first-week/report-opened",
-        { site_id: "home", report_id: null },
+        { install, site_id: "home", report_id: null },
       ],
       [
         "POST",
         "/first-week/report-opened",
-        { site_id: home, report_id: "backlog" },
+        { install, site_id: home, report_id: "backlog" },
       ],
     ];
+    for (const [method, path, body] of every())
+      if (body)
+        for (const install of [
+          undefined,
+          null,
+          "",
+          1,
+          "a".repeat(63),
+          "A".repeat(64),
+          `${"a".repeat(64)}\n`,
+        ])
+          wrong.push([method, path, { ...body, install }]);
+    assert.equal(wrong.length, 9 + 4 * 7);
     for (const [method, path, body] of wrong)
       assert.deepEqual(
         await call(ada, method, path, body),
@@ -155,7 +175,11 @@ describe("the first week routes (#1493)", () => {
     const depot = (await h.createSite("Example Depot", [])).id;
     const second = await h.person("Second Admin", "Admin");
     const opened = (site_id: string, report_id: string | null) =>
-      call(ada, "POST", "/first-week/report-opened", { site_id, report_id });
+      call(ada, "POST", "/first-week/report-opened", {
+        install,
+        site_id,
+        report_id,
+      });
     const theirs = await report(second, home);
     assert.deepEqual(await opened(home, theirs), NOT_FOUND);
     assert.deepEqual(await opened(home, randomUUID()), NOT_FOUND);
@@ -169,6 +193,59 @@ describe("the first week routes (#1493)", () => {
     assert.deepEqual(await opened(home, theirs), NOT_FOUND);
     assert.deepEqual(await opened(home, null), SAVED);
     assert.equal((await row()).done.report.record_id, mine);
+  });
+
+  it("changes nothing for a press made before Hum was restored, on the same list", async () => {
+    const writes = every().filter(([, , body]) => body);
+    writes.push(
+      ["PUT", "/first-week/steps/labels", { install, skipped: false }],
+      ["PUT", "/first-week/visibility", { install, hidden: false }],
+    );
+    const done = Object.fromEntries(
+      firstWeekSteps.map((step) => [
+        step,
+        {
+          at: "2026-12-21T09:00:00.000Z",
+          by_name: "Sam Sample",
+          record_id: step === "report" ? null : randomUUID(),
+        },
+      ]),
+    );
+    const { report: _, ...five } = done;
+    const { id } = await row();
+    const setUp = (fields: object, actor = "system:test") =>
+      withActor(h.pool, actor, (tx) =>
+        updateRecord(tx, "first_week_list", id, { ...fields }),
+      );
+    await setUp({ skipped: ["labels"], done: {} }, h.admin);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const changed = [409, { error: "install_changed" }];
+    // Nothing done, one step left, and all done: each write could do something.
+    for (const now of [{}, five, done]) {
+      await setUp({ done: now });
+      const before = await row();
+      for (const [method, path, body] of writes)
+        assert.deepEqual(
+          await call(ada, method, path, body),
+          changed,
+          `${method} ${path}`,
+        );
+      assert.deepEqual(await row(), before);
+    }
+    const list = await read();
+    assert.equal(list.site_id, home);
+    assert.notEqual(list.install, install);
+    for (const [method, path, body] of writes)
+      assert.deepEqual(
+        await call(ada, method, path, { ...body, install: list.install }),
+        SAVED,
+        `${method} ${path}`,
+      );
+    // Someone with no list learns nothing from either.
+    const second = await bearer(await h.person("Second Admin", "Admin"));
+    for (const [method, path, body] of writes)
+      for (const sent of [body, { ...body, install: list.install }])
+        assert.deepEqual(await call(second, method, path, sent), NOT_FOUND);
   });
 
   it("refuses every key, one acting for the first Admin and one of a service included", async () => {

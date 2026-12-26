@@ -17,6 +17,8 @@ function server(start: FirstWeek | null) {
   const world = {
     list: start,
     fail: null as "no_connection" | "server_error" | null,
+    /** This read only: a 404, or a failure. */
+    failRead: null as "not_found" | "no_connection" | null,
     calls,
     hold: null as Promise<void> | null,
   };
@@ -32,9 +34,14 @@ function server(start: FirstWeek | null) {
       return { ok: false as const, error: { error: "not_found" as const } };
     return { ok: true as const, value };
   };
-  const write = async (name: string, change: () => void) => {
+  const write = async (install: string, name: string, change: () => void) => {
     calls.push(name);
     await world.hold;
+    if (world.list && install !== world.list.install)
+      return {
+        ok: false as const,
+        error: { error: "install_changed" as const },
+      };
     const said = answer(undefined);
     if (said.ok) change();
     return said;
@@ -43,11 +50,13 @@ function server(start: FirstWeek | null) {
     async read() {
       calls.push("read");
       const list = world.list;
+      const { failRead } = world;
       await world.hold;
+      if (failRead) return { ok: false, error: { error: failRead } };
       return answer(list as FirstWeek);
     },
-    skip: (step, skipped) =>
-      write(`skip ${step} ${skipped}`, () => {
+    skip: (install, step, skipped) =>
+      write(install, `skip ${step} ${skipped}`, () => {
         if (!world.list) return;
         world.list = {
           ...world.list,
@@ -56,15 +65,16 @@ function server(start: FirstWeek | null) {
           ) as FirstWeek["steps"],
         };
       }),
-    setHidden: (hidden) =>
-      write(`hidden ${hidden}`, () => {
+    setHidden: (install, hidden) =>
+      write(install, `hidden ${hidden}`, () => {
         if (world.list) world.list = { ...world.list, hidden };
       }),
-    completionSeen: () =>
-      write("seen", () => {
+    completionSeen: (install) =>
+      write(install, "seen", () => {
         if (world.list) world.list = { ...world.list, completion_seen: true };
       }),
-    reportOpened: (site, report) => write(`report ${site} ${report}`, () => {}),
+    reportOpened: (install, site, report) =>
+      write(install, `report ${site} ${report}`, () => {}),
   };
   return { world, api };
 }
@@ -172,6 +182,87 @@ describe("Your first week on Home (#1493)", () => {
     await settle();
     const labels = store.current().list?.steps[1];
     assert.ok(labels?.known && labels.skipped);
+  });
+
+  it("sends every press in order, whatever a read in between answers", async () => {
+    for (const failRead of ["not_found", "no_connection"] as const) {
+      const { store, world } = await opened(firstWeek());
+      let release = () => {};
+      world.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      // One read is on its way before the presses, and another is asked for among them.
+      world.failRead = failRead;
+      store.refresh();
+      const presses = [
+        store.skip("labels", true),
+        store.skip("data", true),
+        store.skip("labels", false),
+      ];
+      store.dataChanged();
+      presses.push(store.setHidden(true));
+      assert.equal(store.current().list?.hidden, true);
+      // The next one waits for Hum's answer to this one.
+      await settle();
+      const sent = () => world.calls.filter((call) => call !== "read");
+      assert.deepEqual(sent(), ["skip labels true"]);
+      release();
+      world.hold = null;
+      assert.deepEqual(await Promise.all(presses), [true, true, true, true]);
+      assert.deepEqual(
+        sent(),
+        [
+          "skip labels true",
+          "skip data true",
+          "skip labels false",
+          "hidden true",
+        ],
+        failRead,
+      );
+      const { counted } = await opened(world.list).then(({ store }) =>
+        store.current(),
+      );
+      assert.deepEqual(counted, { done: 0, skipped: 1 });
+      assert.equal(world.list?.hidden, true);
+    }
+  });
+
+  it("shows what Hum has when only some presses were kept", async () => {
+    const { store, world } = await opened(firstWeek());
+    let release = () => {};
+    world.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    world.fail = "server_error";
+    const presses = [store.skip("labels", true), store.skip("labels", false)];
+    release();
+    assert.deepEqual(await Promise.all(presses), [false, false]);
+    const labels = store.current().list?.steps[1];
+    assert.ok(labels?.known && !labels.skipped);
+  });
+
+  it("reads the list again after Hum was restored, and never repeats the press", async () => {
+    const { store, world, panel } = await opened(firstWeek());
+    const restored = firstWeek({
+      install: "b".repeat(64),
+      done: ["data"],
+      skipped: ["people"],
+    });
+    world.list = restored;
+    const presses = [store.skip("labels", true), store.setHidden(true)];
+    assert.deepEqual(await Promise.all(presses), [false, false]);
+    await settle();
+    assert.deepEqual(world.calls, [
+      "read",
+      "skip labels true",
+      "hidden true",
+      "read",
+    ]);
+    assert.equal(world.list, restored);
+    assert.deepEqual(store.current().list, restored);
+    assert.equal(panel(), "list");
+    // What they press now is on the list they see now.
+    assert.equal(await store.skip("labels", true), true);
   });
 
   it("asks once when two parts of the page want the list together", async () => {
