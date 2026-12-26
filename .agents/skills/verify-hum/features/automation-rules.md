@@ -4,7 +4,7 @@ A site's own rules, which the server follows by itself. It pauses one that runs 
 
 ## Sub-features
 
-Add a rule and switch it on, fill gaps on a work order, see which of two rules wins, pause and resume it, read why Hum paused one, and open the rules from Hum's notice.
+Add a rule and switch it on, fill gaps on a work order, raise work from a meter reading, see which of two rules wins, pause and resume it, read why Hum paused one, and open the rules from Hum's notice.
 
 ## How to get to it (user POV)
 
@@ -30,6 +30,17 @@ Filling gaps on a work order (web):
 4. For a locked week, give an untouched To plan order a day and shift, lock that week, then move the order to Planned. `Schedule changes` reads `Automation rule · Planned work to Crew A` with the time.
 5. As Mei, start a rule on `Work order created` that fills in Crew A. Before it is saved it reads `Fills Crew on the same work as rule 1. Rule 1 is higher, so its crew is used.` `Move up` clears that and updates the preview; the order changes when the rule is saved. In the list, the warning is on the lower rule, and only while both are on.
 
+Raising work from a reading (web):
+
+1. On Drive Motor M-304 and Cooling Fan F-304, add a counter `Bearing temperature` in `°C`. As Priya, add the rule `Hot bearing` with `A meter reading is confirmed`, the condition `Reading`, and `Raise a work order` with a title, `Corrective` and `High`. The meter list has each kind with its unit first, then each meter with its asset's code. Choose the one on M-304, `is over`, `90`. The preview reads `Would have raised at least 1 work order. None was raised.` or `Would have raised no work order.` Save it and switch it on. Add a second rule by kind, `Any counter` in `°C`, the same way.
+2. Record readings of 89, 90 and 94 on M-304. 89 and 90 raise nothing; 94 raises one work order for each rule. Record four more above 90: no more work is raised.
+3. Open the rule's work order. `Problem` reads `Raised by rule “Hot bearing”, by Priya Nair`, then the reading with `limit 90 °C`, then `Matched again at …`, newest first, three lines and `Show all 4`. Change the rule's limit to 80: the work order still says `limit 90 °C`.
+4. The rule's name is a button for Priya and plain text for Dana. From the keyboard it opens the rules, and browser Back puts focus on it again.
+5. Type `90.` as a limit and choose `Save rule`: the field keeps it and says why. Choose `Location changed`: the reading and the raise row stay, each with `This doesn’t fit the event. Remove it, or choose another event.` Go back to the first event and both are as they were.
+
 ## Gotchas
+
+A reading far above the last one is flagged and waits, and no rule runs until someone confirms it. As Sam, confirm it on the meter first. A rule Hum can't read is left out of the list; the others keep working.
+
 
 `Switch on` and `Resume` wait for the preview. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. After Hum pauses a rule for this, its count starts again from none. Pausing and resuming it yourself doesn’t reset the count.
