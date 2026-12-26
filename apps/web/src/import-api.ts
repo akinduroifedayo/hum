@@ -14,7 +14,10 @@ import {
   parseImportReport,
   parseImportSources,
   parseImportUndo,
+  parseSavedMatches,
   type RunImportRequest,
+  type SavedMatches,
+  type SaveMatches,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -36,6 +39,24 @@ function parseError(body: unknown): ImportCallError | null {
       ? { source: body.source, ...(kind ? { kind } : {}) }
       : {};
   switch (body.error) {
+    case "matches_taken":
+      return {
+        error: "matches_taken",
+        ...("name" in body && typeof body.name === "string"
+          ? { name: body.name }
+          : {}),
+      };
+    case "matches_changed":
+      return "id" in body && typeof body.id === "string" && "set" in body
+        ? {
+            error: body.error,
+            id: body.id,
+            set:
+              body.set === null
+                ? null
+                : (parseSavedMatches([body.set])[0] ?? null),
+          }
+        : null;
     case "bad_request":
     case "not_found":
     case "role_refused":
@@ -78,11 +99,21 @@ function parseError(body: unknown): ImportCallError | null {
 
 export type ImportResultOf<T> = api.Result<T, ImportCallError>;
 
+export interface MatchEdit {
+  id: string;
+  version: number;
+  name: string | null;
+}
+
 export interface ImportApi {
   read(
     siteId: string,
     request: ImportUpload,
   ): Promise<ImportResultOf<ImportSource[]>>;
+  matches(
+    siteId: string,
+    edit?: MatchEdit,
+  ): Promise<ImportResultOf<SavedMatches[]>>;
   list(siteId: string): Promise<ImportResultOf<ImportBatch[]>>;
   report(siteId: string, id: string): Promise<ImportResultOf<ImportReport>>;
   preview(
@@ -92,7 +123,13 @@ export interface ImportApi {
   ): Promise<ImportResultOf<ImportPreview>>;
   run(
     siteId: string,
-    request: RunImportRequest | (ImportSet & { id: string; digest: string }),
+    request:
+      | RunImportRequest
+      | (ImportSet & {
+          id: string;
+          digest: string;
+          save?: SaveMatches[];
+        }),
   ): Promise<ImportResultOf<ImportReport>>;
   /** What undoing it now would do. */
   undoPlan(siteId: string, id: string): Promise<ImportResultOf<ImportUndo>>;
@@ -115,6 +152,12 @@ export function createImportApi(
   return {
     read: (siteId, body) =>
       call(`${at(siteId)}/read`, { method: "POST", body }, parseImportSources),
+    matches: (siteId, edit) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/import-matches`,
+        edit ? { method: "POST", body: edit } : { method: "GET" },
+        parseSavedMatches,
+      ),
     list: (siteId) => call(at(siteId), { method: "GET" }, parseImportBatches),
     report: (siteId, id) =>
       call(batch(siteId, id), { method: "GET" }, parseImportReport),

@@ -32,7 +32,7 @@ const isPinned = (head: Element) => getComputedStyle(head).zIndex === "2";
  * Scrolls sideways until a cell or its control stands clear of the pinned
  * columns. A browser counts what is behind them as in view.
  */
-function reveal(scroller: HTMLElement, target: HTMLElement) {
+export function reveal(scroller: HTMLElement, target: HTMLElement) {
   const cell = target.closest("td") ?? target.closest("th");
   if (!cell) return;
   const heads = [...scroller.querySelectorAll("thead th")];
