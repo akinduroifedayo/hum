@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
+import type pg from "pg";
 import sharp from "sharp";
 import { actAs, rolesAt } from "../../src/access.ts";
 import { pdfOf } from "../pdfs.ts";
@@ -12,7 +13,8 @@ import {
   readyToSchedule,
   type SyncHarness,
 } from "../sync-harness.ts";
-import { type Answer, LAST_DAY, plantApi } from "./equipment-api.ts";
+import type { Answer } from "./answer.ts";
+import { LAST_DAY, plantApi } from "./equipment-api.ts";
 
 /**
  * The Equipment part of the invented plant (#1507): a small boiler house's
@@ -53,7 +55,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     post(planner.token, path, body);
 
   const place = async (name: string, parent_id: string | null = null) =>
-    (await plan(`${at}/locations`, { name, parent_id })).location.id as string;
+    idIn(await plan(`${at}/locations`, { name, parent_id }), "location");
   const boilerHouse = await place("EQ Boiler House");
   const pumpBay = await place("EQ Pump Bay", boilerHouse);
   const fanLoft = await place("EQ Fan Loft", boilerHouse);
@@ -62,8 +64,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   const pumpType = await assetTypes();
 
   const asset = async (name: string, location_id: string, more: object = {}) =>
-    (await plan(`${at}/assets`, { name, location_id, ...more })).asset
-      .id as string;
+    idIn(await plan(`${at}/assets`, { name, location_id, ...more }), "asset");
   const boiler = await asset("EQ Boiler", boilerHouse, {
     make: "Kestrel",
     model: "KB-9",
@@ -88,7 +89,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     unit: string,
     value: number,
   ) =>
-    (
+    idIn(
       await plan(`${at}/assets/${of}/meters`, {
         name,
         kind,
@@ -99,8 +100,9 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
           source: "typed",
           recorded_at: api.at(0).toISOString(),
         },
-      })
-    ).meter.id as string;
+      }),
+      "meter",
+    );
   const boilerHours = await meter(boiler, "Run hours", "hours", "hr", 1200);
   const strokes = await meter(
     boiler,
@@ -131,7 +133,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     post(supervisor.token, `${at}/meters/${of}/decisions`, body);
 
   const makePm = async (asset_id: string, title: string, fields: object) =>
-    (await plan(`${at}/pms`, { asset_id, title, ...fields })).pm.id as string;
+    idIn(await plan(`${at}/pms`, { asset_id, title, ...fields }), "pm");
   const every = (interval_days: number, lead_days: number) => ({
     interval_days,
     lead_days,
@@ -158,14 +160,21 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   const gearbox = await makePm(
     conveyor,
     "EQ Inspect conveyor gearbox",
-    every(365, 14),
+    every(40, 14),
   );
   const damper = await makePm(boiler, "EQ Grease damper", {
     meter_id: strokes,
     meter_interval: 500,
     start_reading: 1000,
   });
-  const round = (
+  // Runs on both, and its days are up long before its strokes are.
+  const housing = await makePm(boiler, "EQ Clean damper housing", {
+    ...every(20, 5),
+    meter_id: strokes,
+    meter_interval: 50_000,
+    start_reading: 1000,
+  });
+  const round = idIn(
     await plan(`${at}/routes`, {
       location_id: boilerHouse,
       title: "EQ Boiler house round",
@@ -177,8 +186,9 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
         },
         { asset_id: skid },
       ],
-    })
-  ).pm.id as string;
+    }),
+    "pm",
+  );
   await linkSafetyProcedure();
 
   await flags();
@@ -187,11 +197,10 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   const openOrder = async (pm: string): Promise<string> => {
     const kind = pm === round ? "routes" : "pms";
     const found = await api.send(planner.token, "GET", `${at}/${kind}/${pm}`);
-    assert.ok(
-      found.open_work_order,
-      `${found.pm.title} has an open work order`,
-    );
-    return found.open_work_order.id;
+    const order = found.get("open_work_order");
+    const title = found.get("pm").get("title").text();
+    assert.ok(order.value, `${title} has an open work order`);
+    return order.get("id").text();
   };
   const move = (token: string, order: string, kind: string, from: string) =>
     post(token, `/work-orders/${order}/${kind}`, { from });
@@ -208,19 +217,19 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   const work = async (pm: string, pressure?: number) => {
     const order = await begin(pm);
     if (pressure !== undefined) {
-      const { steps } = await api.send(
+      const checklist = await api.send(
         technician.token,
         "GET",
         `/work-orders/${order}/checklist`,
       );
-      for (const step of steps)
+      for (const step of checklist.get("steps").list())
         await post(
           technician.token,
           `/work-orders/${order}/checklist/results`,
           {
             id: randomUUID(),
-            step_id: step.id,
-            ...(step.kind === "reading"
+            step_id: step.get("id").text(),
+            ...(step.get("kind").text() === "reading"
               ? { reading: pressure }
               : { outcome: "pass" }),
           },
@@ -230,8 +239,8 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   };
   const decideInterval = async (how: "approve" | "dismiss", body = {}) => {
     const path = `${at}/pms/${filter}/interval-proposal`;
-    const { proposal } = await api.send(planner.token, "GET", path);
-    await plan(`${path}/${proposal.id}/${how}`, body);
+    const found = await api.send(planner.token, "GET", path);
+    await plan(`${path}/${idIn(found, "proposal")}/${how}`, body);
   };
 
   await day(5);
@@ -261,20 +270,21 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     recorded_at: api.at(15).toISOString(),
     work_order_id: walked,
   });
-  const { checkpoints } = await api.send(
+  const walk = await api.send(
     technician.token,
     "GET",
     `/work-orders/${walked}/checklist`,
   );
-  for (const stop of checkpoints)
+  for (const stop of walk.get("checkpoints").list())
     await post(technician.token, `/work-orders/${walked}/checkpoints/results`, {
       id: randomUUID(),
-      checkpoint_id: stop.id,
+      checkpoint_id: stop.get("id").text(),
       status: "done",
     });
   await complete(walked);
 
   await day(20);
+  await work(housing);
   await work(filter, 28);
   await work(seal, 65);
   await read(pumpHours, 20, 360);
@@ -346,21 +356,24 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   await breakdown(boiler, "EQ Boiler feed valve stuck", LAST_DAY - 1);
 
   await assertCovered(h, site);
+  const carried = await carriedSafety(h.pool);
+  assert.deepEqual(carried.map(({ pm, linked }) => [pm, linked]).sort(), [
+    ["EQ Inspect conveyor gearbox", true],
+    ["EQ Tension conveyor belt", false],
+  ]);
 
   async function assetTypes() {
-    const made = await post(admin, `${at}/asset-types`, {
+    let type = await post(admin, `${at}/asset-types`, {
       name: "EQ Centrifugal pump",
       drawing: "05",
     });
-    let type = made.type ?? made;
     const change = async (command: object) => {
-      const answer = await api.send(
+      type = await api.send(
         admin,
         "PATCH",
-        `${at}/asset-types/${type.id}`,
-        { version: type.version, command },
+        `${at}/asset-types/${idIn(type, "type")}`,
+        { version: type.get("type").get("version").number(), command },
       );
-      type = answer.type ?? answer;
     };
     await change({
       kind: "set-defaults",
@@ -383,12 +396,14 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       name: "EQ Steam engine",
       drawing: null,
     });
-    const { id, version } = old.type ?? old;
-    await api.send(admin, "PATCH", `${at}/asset-types/${id}`, {
-      version,
+    await api.send(admin, "PATCH", `${at}/asset-types/${idIn(old, "type")}`, {
+      version: old.get("type").get("version").number(),
       command: { kind: "archive" },
     });
-    return { id: type.id as string, field: type.fields[0].id as string };
+    return {
+      id: idIn(type, "type"),
+      field: type.get("type").get("fields").get(0).get("id").text(),
+    };
   }
 
   async function setState(id: string, from: string, to: string) {
@@ -438,15 +453,15 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   }
 
   /**
-   * An approved lockout procedure, owned by one PM and linked by another. The
-   * linked PM is yearly, so no work order carries a copy of it: the restore
-   * reader still refuses a package that holds an issued copy.
+   * An approved lockout procedure, owned by one PM and linked by another. Each
+   * PM's next work order carries its own issued copy of it, which holds no
+   * bytes and points at the approved original.
    */
   async function linkSafetyProcedure() {
     const lockout = await api.addDocument(
       admin,
       {
-        owner: { kind: "pm", id: guard },
+        owner: { kind: "pm", id: belt },
         title: "EQ Conveyor lockout",
         safety: true,
       },
@@ -470,15 +485,16 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       .jpeg()
       .toBuffer();
     const flag = async (name: string, photo: string | null = null) =>
-      (
+      idIn(
         await post(technician.token, `${at}/flags`, {
           name,
           location_id: pumpBay,
           near_asset_id: skid,
           note: "No plate on it",
           photo,
-        })
-      ).flag.id as string;
+        }),
+        "flag",
+      );
     const photo = jpeg.toString("base64");
     await flag("EQ Unlabelled valve", photo);
     const tank = await flag("EQ Header tank", photo);
@@ -512,11 +528,9 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       });
     await print("print", "standard", "avery_5163");
     await print("download", "sheet", "avery_l7173");
-    const { asset: labelled } = await api.send(
-      planner.token,
-      "GET",
-      `/assets/${skid}`,
-    );
+    const labelled = (
+      await api.send(planner.token, "GET", `/assets/${skid}`)
+    ).get("asset");
     const shared = await api.phone(planner.token, "/sync/push", {
       table: "label_print",
       op: "create",
@@ -531,32 +545,33 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
           {
             kind: "asset",
             id: skid,
-            code: labelled.code,
-            name: labelled.name,
+            code: labelled.get("code").text(),
+            name: labelled.get("name").text(),
             copies: 1,
           },
         ],
       },
     });
-    assert.equal(shared.outcome, "applied", JSON.stringify(shared));
+    assertOutcome(shared, "applied");
   }
 
   async function breakdown(asset_id: string, title: string, on: number) {
-    const { work_order } = await plan(`${at}/work-orders`, {
+    const made = await plan(`${at}/work-orders`, {
       asset_id,
       location_id: null,
       title,
       work_type: "breakdown",
       urgency: "high",
     });
-    await api.send(planner.token, "PATCH", `/work-orders/${work_order.id}`, {
+    const order = idIn(made, "work_order");
+    await api.send(planner.token, "PATCH", `/work-orders/${order}`, {
       lead_id: technician.id,
     });
     const id = randomUUID();
     await post(technician.token, `${at}/asset-downtime`, {
       id,
       asset_id,
-      work_order_id: work_order.id,
+      work_order_id: order,
       stopped_at: api.at(on).toISOString(),
       restarted_at: null,
     });
@@ -564,14 +579,14 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   }
 
   async function restart(id: string, on: number) {
-    const { downtime } = await post(
+    const restarted = await post(
       technician.token,
       `/asset-downtime/${id}/command`,
       { kind: "downtime_restart", restarted_at: api.at(on).toISOString() },
     );
     await post(supervisor.token, `/asset-downtime/${id}/command`, {
       kind: "downtime_correct",
-      from_version: downtime.version,
+      from_version: restarted.get("downtime").get("version").number(),
       stopped_at: api.at(24.5).toISOString(),
       restarted_at: api.at(on).toISOString(),
       reason: "It stopped on the night shift",
@@ -586,33 +601,38 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       email: "eq.cleo.contractor@example.test",
       ends_on: "2099-12-31",
     });
-    const guest: Answer = await post("", `/links/${invited.link.token}`, {
+    const link = invited.get("link").get("token").text();
+    const guest = await post("", `/links/${link}`, {
       password: PASSWORD,
       client: "phone",
       device_id: randomUUID(),
     });
     await api.send(planner.token, "PATCH", `/work-orders/${order}`, {
-      assignee_ids: [invited.guest.id],
+      assignee_ids: [idIn(invited, "guest")],
     });
     await day(38);
-    await post(admin, `/people/${invited.guest.id}/end-access`);
+    await post(admin, `/people/${idIn(invited, "guest")}/end-access`);
     const sendLate = async (value: number, on = 38) => {
-      const receipt = await api.phone(guest.token, "/sync/ended-guest", {
-        table: "meter_reading",
-        op: "create",
-        record_id: randomUUID(),
-        made_offline: true,
-        made_at: api.at(on).toISOString(),
-        access: 0,
-        fields: {
-          meter_id: pumpHours,
-          work_order_id: order,
-          value,
-          source: "typed",
+      const receipt = await api.phone(
+        guest.get("token").text(),
+        "/sync/ended-guest",
+        {
+          table: "meter_reading",
+          op: "create",
+          record_id: randomUUID(),
+          made_offline: true,
+          made_at: api.at(on).toISOString(),
+          access: 0,
+          fields: {
+            meter_id: pumpHours,
+            work_order_id: order,
+            value,
+            source: "typed",
+          },
         },
-      });
-      assert.equal(receipt?.outcome, "late", JSON.stringify(receipt));
-      return receipt.review_id as string;
+      );
+      assertOutcome(receipt, "late");
+      return receipt.get("review_id").text();
     };
     const accept = async (review: string) => {
       const accepted = await api.phone(supervisor.token, "/sync/push", {
@@ -621,7 +641,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
         record_id: review,
         fields: { kind: "accept", seen: 0 },
       });
-      assert.equal(accepted.outcome, "applied", JSON.stringify(accepted));
+      assertOutcome(accepted, "applied");
     };
     await accept(await sendLate(412, 37));
     // Too low, then 23 and 48 hours of running in the day since that reading.
@@ -630,6 +650,38 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     await day(39);
     await api.settleReviews();
   }
+}
+
+/** The safety documents that PM work orders carry, each a copy the PM sweep issued from an approved original. */
+export async function carriedSafety(pool: pg.Pool) {
+  const { rows } = await pool.query<{
+    work_order_id: string;
+    document_id: string;
+    version_id: string;
+    original_id: string;
+    pm: string;
+    linked: boolean;
+  }>(
+    `SELECT w.id AS work_order_id, d.id AS document_id, c.id AS version_id,
+       c.copied_from_id AS original_id, p.title AS pm,
+       EXISTS (SELECT FROM pm_procedure l WHERE l.pm_id = p.id
+         AND l.document_id = o.document_id AND l.deleted_at IS NULL) AS linked
+     FROM document_version c
+     JOIN document_version o ON o.id = c.copied_from_id AND o.approved_at IS NOT NULL
+     JOIN document d ON d.id = c.document_id AND d.safety
+     JOIN work_order w ON w.id = d.work_order_id
+     JOIN pm p ON p.id = w.pm_id
+     WHERE c.created_by = 'system:pm' ORDER BY c.id`,
+  );
+  return rows;
+}
+
+const idIn = (answer: Answer, record: string) =>
+  answer.get(record).get("id").text();
+
+function assertOutcome(receipt: Answer, outcome: string) {
+  const { value } = receipt;
+  assert.equal(receipt.get("outcome").text(), outcome, JSON.stringify(value));
 }
 
 const FILTER_CHECKS = [
@@ -675,6 +727,7 @@ const COVERED = {
   "pm.not_switched_on_yet": "false true",
   "pm_cycle_outcome.outcome":
     "early late on_time overdue paused skipped switched_off",
+  "pm_cycle_outcome.governing": "meter time",
   "pm_interval_proposal.state": "approved dismissed ready",
 };
 

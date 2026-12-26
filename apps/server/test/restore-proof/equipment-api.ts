@@ -9,9 +9,7 @@ import { sweepIntervalProposals } from "../../src/pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "../../src/pm-interval-proposal.ts";
 import { createPmsService, runPmSweep } from "../../src/pms.ts";
 import { type SyncHarness, services } from "../sync-harness.ts";
-
-// biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely
-export type Answer = any;
+import { Answer } from "./answer.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -85,7 +83,7 @@ export function plantApi(h: SyncHarness, site: string) {
       res.ok,
       `${method} ${path}: ${res.status} ${JSON.stringify(answer)}`,
     );
-    return answer;
+    return new Answer(answer, `${method} ${path}`);
   }
 
   return {
@@ -110,7 +108,7 @@ export function plantApi(h: SyncHarness, site: string) {
     },
 
     async phone(token: string, path: string, change: object) {
-      const { receipts } = await send(token, "POST", path, {
+      const answer = await send(token, "POST", path, {
         changes: [
           {
             change_id: randomUUID(),
@@ -121,7 +119,7 @@ export function plantApi(h: SyncHarness, site: string) {
           },
         ],
       });
-      return receipts[0];
+      return answer.get("receipts").get(0);
     },
 
     /** Makes review decisions final once their Undo time is over. The clock is weeks behind, so another data set's are not due yet. */
@@ -141,11 +139,12 @@ export function plantApi(h: SyncHarness, site: string) {
           digest,
         },
       });
-      const version = `/document-versions/${made.version_id}`;
+      const id = made.get("version_id").text();
+      const version = `/document-versions/${id}`;
       await send(token, "PUT", `${version}/parts/0`, bytes, {
         "x-hum-part-sha256": createHash("sha256").update(bytes).digest("hex"),
       });
-      return { id: made.document_id as string, version, digest };
+      return { id: made.get("document_id").text(), version, digest };
     },
   };
 }

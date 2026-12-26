@@ -1,5 +1,6 @@
 import type { SyncHarness } from "../sync-harness.ts";
 import { seedAccess } from "./access.ts";
+import { seedEquipment } from "./equipment.ts";
 import { seedFiles } from "./files.ts";
 import { seedImports } from "./imports.ts";
 import { seedInventory } from "./inventory.ts";
@@ -22,6 +23,7 @@ export async function seedPlant(h: SyncHarness): Promise<void> {
   await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
   await seedFiles(h);
   await seedImports(h);
+  await seedEquipment(h);
   await seedWork(h);
   await seedAccess(h);
   await seedNotices(h, mill);
