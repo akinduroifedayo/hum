@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   isRole,
   type NotificationActor,
@@ -201,8 +202,14 @@ export function rowText(
   };
 }
 
+/** What waits for the reader in `Approvals`; null for who can't be asked. */
+export type ApprovalsWaiting = {
+  count: number;
+  oldest_at: string | null;
+} | null;
+
 export interface WaitingView {
-  key: "requests" | "conflicts";
+  key: "approvals" | "requests" | "conflicts";
   label: string;
   sub: string;
   count: number;
@@ -228,9 +235,21 @@ export function waitingRows(
   counts: WaitingCounts | null,
   conflictLabel: string,
   now: Date,
+  /** Read from the approvals queue itself (#1488). */
+  approvals: ApprovalsWaiting = null,
 ): WaitingView[] {
-  if (!counts) return [];
   const rows: WaitingView[] = [];
+  if (approvals)
+    rows.push({
+      key: "approvals",
+      label: t("web.approvals.title"),
+      sub: approvals.oldest_at
+        ? words.waitingSub(approvals.count, age(approvals.oldest_at, now))
+        : t("web.approvals.none"),
+      count: approvals.count,
+      tone: "neutral",
+    });
+  if (!counts) return rows;
   const { requests, conflicts, review } = counts;
   if (requests)
     rows.push({

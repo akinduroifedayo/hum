@@ -4,7 +4,7 @@ When two devices change the same field from one starting version, Hum lets a rev
 
 ## Sub-features
 
-Compare clashing fields, keep a value, enter a correction, undo a recent choice, or act on a refused change.
+Compare clashing fields, keep a value, enter a correction, undo a recent choice, act on a refused change, or decide an approval on the web.
 
 ## How to get to it (user POV)
 
@@ -16,6 +16,19 @@ Preconditions: fresh fixtures contain no pending clash. Have two signed-in sessi
 
 1. As Priya, change Model to `Motor phone` offline and save. As Sam in the browser set the same field to `Motor web` and save. Reconnect the phone and wait for Needs review.
 2. As Sam open the clash, verify both values and their origins, and choose `Keep device`. Allow the Undo period to finish. Reopen the motor on both clients after sync and confirm `Motor phone`. Inspect the record’s Activity for the choice. Restore the original Model.
+
+### Approvals, on the web
+
+Preconditions: Ada switches approvals on at the site and adds a rule with an estimated cost limit, approver Mei and backup Sam. Priya raises two work orders above it.
+
+1. As Mei open `Conflict Inbox` → `Approvals`. Both wait, and the Inbox count is neutral, never red. As Sam open the first one too, choose `Reject…` and type a reason without sending it.
+2. As Mei approve the first. Focus goes to the second item's title. Within 15 seconds Sam's dialog closes, the foot names Mei, and Sam can copy the reason. Nothing was sent for Sam.
+3. As Mei reject the second with a reason. As Priya open that work order: the rejection leads the record and `Submit again` stays locked until Priya changes the estimate. Submit it, and Mei is asked again.
+4. As Priya confirm there is no `Approvals` in the Inbox. As Ada switch to `Waiting for: everyone` and reassign one.
+5. The side column says what the rule matched when it asked, from the saved values: change the estimate and it stays. `Before it can start` lists the readiness checks. Marking one as another person changes that list on the next read, with no `changed` line and the buttons still there.
+6. Open an approval, then its work order, then the Inbox from the dock, and go Back and Forward: Needs review shows, not the approval. Switch site with an approval open: nothing from the first site shows.
+7. Give Mei the Admin role, choose `Waiting for: everyone`, then take the role away as Ada. Within 15 seconds the switch and the others' rows go, and Mei's own queue stays.
+8. Change the estimate as Priya while Mei has the item open, block the item's read, and approve: `Your answer wasn’t recorded.` shows with `Check again` alone. Unblock it and check again: the change shows and the buttons come back.
 
 ## Gotchas
 

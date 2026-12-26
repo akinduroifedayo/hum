@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ApprovalDecision,
   type ApprovalRule,
   type ApprovalRulesView,
   type ApprovalWaiting,
@@ -47,7 +48,7 @@ const waitingOf = ({ approval }: Approved): WaitingApproval | null =>
   approval?.state === "waiting" ? approval : null;
 
 /** Who decides, in words, or null when nobody can. */
-function whoDecides(
+export function whoDecides(
   waits: ApprovalWaitsFor,
   place: "first" | "inside" = "inside",
 ): string | null {
@@ -76,16 +77,22 @@ export interface ApprovalMark {
   spoken: string;
   /** Amber only while it stops the start (Approval rule 5). */
   tone: "waiting" | "quiet";
+  /** Set once someone decided; it has an icon of its own. */
+  decision?: ApprovalDecision["decision"];
 }
 
 /** The approval beside a work order's status, or null for none. */
 export function approvalMark(order: Approved): ApprovalMark | null {
   const { approval, status } = order;
   if (!approval || status === "cancelled") return null;
-  // A decision that stops no start has no words here yet (#1488).
-  if (approval.state !== "waiting" && !approvalStopsStart(approval))
-    return null;
   const tone = approvalHolds(order) ? "waiting" : "quiet";
+  if (approval.state === "approved" || approval.state === "rejected") {
+    const text =
+      approval.state === "approved"
+        ? t("web.workOrderApproval.approvedMark")
+        : t("web.workOrderApproval.rejectedMark");
+    return { text, spoken: text, tone, decision: approval.state };
+  }
   if (approval.state === "waiting" && approval.started_before) {
     const text = t("web.workOrderApproval.startedBefore");
     return { text, spoken: text, tone };
@@ -103,12 +110,16 @@ export function approvalMark(order: Approved): ApprovalMark | null {
 /**
  * The one approval a tile of several work orders names: one that stops a
  * start first, and who it waits for only where they all wait for the same.
+ * `Approved` speaks for the tile only when every one of them is.
  */
 export function approvalMarkOf(
   orders: readonly Approved[],
 ): ApprovalMark | null {
   const marks = orders.flatMap((order) => approvalMark(order) ?? []);
-  const first = marks.find(({ tone }) => tone === "waiting") ?? marks[0];
+  const first =
+    marks.find(({ tone }) => tone === "waiting") ??
+    marks.find(({ decision }) => decision !== "approved") ??
+    (marks.length === orders.length ? marks[0] : undefined);
   if (!first) return null;
   const same = marks.every(
     ({ text, spoken }) => text !== first.text || spoken === first.spoken,
@@ -127,12 +138,24 @@ export interface OrderState {
  * The approval's place in a list: it takes a status's place while it holds
  * the start, and In progress's once work started before it. It never takes
  * On hold's or Complete's. Emergency work shows it quietly after its status.
+ * `Approved` takes a status's place only until the start, with every check met.
  */
-export function orderState(order: Approved): OrderState {
+export function orderState(
+  order: Approved & Partial<Pick<WorkOrder, "readiness">>,
+): OrderState {
   const mark = approvalMark(order);
   const { status } = order;
   if (mark && status !== "on_hold") {
     if (mark.tone === "waiting") return { showStatus: false, approval: mark };
+    if (mark.decision) {
+      const replaces =
+        mark.decision === "approved" &&
+        NOT_STARTED.includes(status) &&
+        order.readiness?.every(({ met }) => met) === true;
+      return replaces
+        ? { showStatus: false, approval: mark }
+        : { showStatus: true, approval: null };
+    }
     if (NOT_STARTED.includes(status))
       return { showStatus: true, approval: mark };
     if (status === "in_progress" && waitingOf(order)?.started_before)
@@ -154,6 +177,8 @@ export function rowShowsChecks(
 /** The Approval check's line, first in `Before this can start`. */
 export function approvalCheckLine(order: Approved, timeZone: string): string {
   const waiting = waitingOf(order);
+  if (order.approval?.state === "rejected")
+    return t("web.workOrderApproval.rejectedLine");
   if (!waiting) return t("web.workOrderApproval.waiting");
   const who = whoDecides(waiting.waits_for);
   if (!who) return t("web.workOrderApproval.nobody");
@@ -174,14 +199,36 @@ export function approvalHeldReason(
   if (!approvalHolds(order)) return null;
   const waiting = waitingOf(order);
   const who = waiting && whoDecides(waiting.waits_for);
-  const reason = who
-    ? t("web.workOrderApproval.held", { who })
-    : waiting
-      ? t("web.workOrderApproval.heldNobody")
-      : t("web.workOrderApproval.heldUnsaid");
+  const reason =
+    order.approval?.state === "rejected"
+      ? t("web.workOrderApproval.heldRejected", {
+          who: order.approval.decided.by.name,
+        })
+      : who
+        ? t("web.workOrderApproval.held", { who })
+        : waiting
+          ? t("web.workOrderApproval.heldNobody")
+          : t("web.workOrderApproval.heldUnsaid");
   return permitBlocksStart(order.readiness)
     ? t("web.workOrderApproval.heldPermitToo", { reason })
     : reason;
+}
+
+/** What the reader can do about a waiting approval, from its check. */
+export function approvalAction(
+  order: Approved,
+  reader: { id: string; roles: readonly Role[] },
+): "review" | "reassign" | null {
+  const waiting = waitingOf(order);
+  if (!waiting) return null;
+  const { waits_for, backup } = waiting;
+  if (
+    backup?.id === reader.id ||
+    (waits_for.kind === "person" && waits_for.id === reader.id) ||
+    (waits_for.kind === "role" && reader.roles.includes(waits_for.role))
+  )
+    return "review";
+  return reader.roles.includes("Admin") ? "reassign" : null;
 }
 
 /** What a refused start says, naming who once the page has read the approval. */
