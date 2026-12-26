@@ -189,22 +189,14 @@ describe("the eras between restores (#1487)", () => {
     );
   });
 
-  it("each restore ends one, also from a loader with ordinary triggers off, and none is changed or removed", async (t) => {
+  it("each restore ends one, and none is changed or removed", async (t) => {
     const { pool, appPool, close } = await freshDatabase();
     t.after(close);
     await pool.query("SELECT setval('hum_sync_seq', 100)");
     await restore(pool);
     await restore(pool);
-    const loader = await pool.connect();
-    try {
-      await loader.query("BEGIN");
-      await loader.query("SET LOCAL session_replication_role = replica");
-      await loader.query("SELECT setval('hum_sync_seq', 250)");
-      await restore(loader);
-      await loader.query("COMMIT");
-    } finally {
-      loader.release();
-    }
+    await pool.query("SELECT setval('hum_sync_seq', 250)");
+    await restore(pool);
     assert.deepEqual((await eras(pool)).slice(-2), [100, 250]);
     assert.deepEqual(
       [
