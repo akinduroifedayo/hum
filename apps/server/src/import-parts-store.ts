@@ -217,7 +217,7 @@ export type PartImportUndo =
   | { result: "undone"; part_ids: string[] }
   | { result: "blocked"; dependents: PartDependents[] };
 
-const DEPENDENTS_SQL = [
+const DEPENDENT_QUERIES = [
   ...Object.entries(PART_DEPENDENTS).map(([table, { kind, via }]) =>
     via === "part_id"
       ? `SELECT '${kind}' AS kind, '${table}' AS "table", d.part_id, d.id
@@ -246,7 +246,9 @@ const DEPENDENTS_SQL = [
    CROSS JOIN LATERAL jsonb_array_elements(d.planned_parts || d.pm_unplaced_parts) i
    JOIN part p ON p.id::text = i ->> 'part_id'
    WHERE p.id = ANY ($1::uuid[]) AND d.site_id = $3 AND d.deleted_at IS NULL`,
-].join("\nUNION\n");
+];
+// i18n-ignore: SQL syntax
+const DEPENDENTS_SQL = DEPENDENT_QUERIES.join(" UNION ");
 
 /**
  * Removes the parts one import batch created with their opening stock, or
