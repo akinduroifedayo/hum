@@ -25,7 +25,14 @@ const summary = await import(`${phoneSource}/similar-summary.ts`);
 const phoneStore = await import(`${phoneSource}/store.ts`);
 
 const SERVER = "https://hum.example.test";
-const TEXT = "The belt had worn out both times, and a new one fixed it.";
+/** The older work order's cause and remedy: the one the tests correct. */
+const CHOICE = { fix: 1, cause: true, remedy: true, part: null };
+const REPLACED =
+  "Cause (2 of 2): Worn belt. Remedy (2 of 2): Belt replaced. Usual time: 40 min.";
+const RETENSIONED =
+  "Cause (2 of 2): Worn belt. Remedy (1 of 2): Belt retensioned. Usual time: 40 min.";
+const TRIMMED =
+  "Cause (2 of 2): Worn belt. Remedy (1 of 2): Belt trimmed. Usual time: 40 min.";
 
 let h: SyncHarness;
 let stub: Server;
@@ -88,7 +95,7 @@ before(async () => {
     req.on("end", () => {
       received.push(body);
       res.writeHead(aiStatus, { "content-type": "application/json" });
-      res.end(JSON.stringify({ answer: TEXT }));
+      res.end(JSON.stringify(CHOICE));
     });
   });
   await new Promise<void>((done) => stub.listen(0, "127.0.0.1", done));
@@ -291,11 +298,11 @@ it("shows Hum's lines, writes them once, and keeps them for no signal", async ()
     CODES,
   );
   assert.equal(first.states[0], "writing");
-  assert.equal((first.states[1] as { text: string }).text, TEXT);
+  assert.equal((first.states[1] as { text: string }).text, REPLACED);
   const again = await online();
   assert.equal(again.states.length, 1, "already written: no bars");
   assert.equal(received.length, 1);
-  assert.deepEqual(offline(), { codes: CODES, text: TEXT });
+  assert.deepEqual(offline(), { codes: CODES, text: REPLACED });
   assert.equal(await auditRows(), audited, "it changes no record");
 });
 
@@ -303,11 +310,11 @@ it("hides kept lines once a source changes, and takes the new ones", async () =>
   await correct("Belt retensioned");
   // The phone hasn't synced the change: Hum's lines aren't about its copy.
   const { states } = await online();
-  assert.equal((states.at(-1) as { text: string }).text, TEXT);
+  assert.equal((states.at(-1) as { text: string }).text, RETENSIONED);
   await device.engine.pull();
   assert.deepEqual(offline(), { codes: CODES, text: null });
   await online();
-  assert.equal(offline().text, TEXT);
+  assert.equal(offline().text, RETENSIONED);
 });
 
 it("shows none while the provider is down", async () => {
@@ -323,12 +330,12 @@ it("shows none while the provider is down", async () => {
 
 it("forgets them once Hum was restored", async () => {
   await online();
-  assert.equal(offline().text, TEXT);
+  assert.equal(offline().text, TRIMMED);
   await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
   await device.engine.pull();
   assert.deepEqual(offline(), { codes: CODES, text: null });
   await online();
-  assert.equal(offline().text, TEXT, "and keeps the restored Hum's own");
+  assert.equal(offline().text, TRIMMED, "and keeps the restored Hum's own");
 });
 
 it("shows and keeps none once AI is off, and asks it nothing", async () => {

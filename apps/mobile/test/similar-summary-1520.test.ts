@@ -15,8 +15,6 @@ import type { WorkOrderNode } from "../src/work-orders/store.ts";
 import { order } from "./phone-week-1359-samples.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 
-// The AI lines over Similar past fixes on phones (#1520).
-
 const SERVER = "https://hum.example.test";
 const WRITTEN = "2026-08-20T07:58:00.000Z";
 const TEXT = "Worn roller both times; a new one fixed it.";
@@ -533,6 +531,31 @@ describe("with no signal", () => {
     p.props.online = false;
     assert.doesNotMatch(p.text(), /both times/);
   });
+
+  for (const [why, list, answers] of [
+    ["has no lines written", FIXES, [UNWRITTEN, UNWRITTEN]],
+    ["gets no answer from the provider", FIXES, [UNWRITTEN, DOWN]],
+    ["has nothing similar", [], []],
+  ] as const)
+    it(`still shows them after another work order ${why}`, async () => {
+      const p = await fetched();
+      const later = job(8, { status: "in_progress" });
+      p.data.orders = [open, later, ...jobs];
+      p.props.order = later;
+      p.props.online = true;
+      p.lists([...list]);
+      p.restart();
+      await p.show();
+      for (const answer of answers) {
+        await p.asked.at(-1)?.answer(answer);
+        assert.doesNotMatch(p.text(), /both times/);
+      }
+      assert.equal(p.asked.length, 1 + answers.length);
+      p.props.order = open;
+      p.props.online = false;
+      p.restart();
+      assert.match(words(await p.show()), /No signal .* AI Worn roller both/);
+    });
 
   it("forgets every kept line of the site once Hum says AI is off", async () => {
     const p = await fetched();
