@@ -254,7 +254,7 @@ export function WebhookSheet({
                   {draft.runsAs ? null : (
                     <option value="">{t("web.webhooks.choose")}</option>
                   )}
-                  {accountOptions(accounts, saved).map((option) => (
+                  {accountOptions(accounts, saved, draft.role).map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>

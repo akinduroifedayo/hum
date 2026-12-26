@@ -273,7 +273,6 @@ export function WebhooksPage({
                   ) : (
                     <>
                       <div className="form-panel-head webhooks-head">
-                        <h2>{t("web.webhooks.list")}</h2>
                         <div className="webhook-actions">
                           {log}
                           {add}

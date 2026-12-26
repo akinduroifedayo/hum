@@ -4,8 +4,7 @@
 }
 .settings-page .form-panel > .webhooks-head:first-child {
   align-items: center;
-  justify-content: space-between;
-  row-gap: var(--space-sm);
+  justify-content: flex-end;
   margin-block-end: 0;
   padding-block: var(--space-sm);
 }

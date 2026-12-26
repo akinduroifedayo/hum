@@ -158,5 +158,6 @@ export const webhookLogCopy = {
   nextTry: (time: string) => t("web.webhookLog.nextTry", { time }),
   detailGone: () => t("web.webhookLog.detailGone"),
   detailFailed: () => t("web.webhookLog.detailFailed"),
+  noConnection: () => t("web.webhooks.offline"),
   detailLoading: () => t("web.webhookLog.detailLoading"),
 };

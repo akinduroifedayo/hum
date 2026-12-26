@@ -132,6 +132,9 @@ export function ResendStatus({
       ) : null}
       {state.kind === "unknown" ? (
         <div className="whlog-notice-actions">
+          {online ? null : (
+            <span className="whlog-waits">{words.wait.offline()}</span>
+          )}
           <button
             type="button"
             className="hum-btn hum-btn--secondary"

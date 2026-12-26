@@ -180,7 +180,10 @@ export function DeliverySheet({
             </p>
           ) : load.kind === "failed" ? (
             <div role="alert">
-              <p className="whlog-line">{words.detailFailed()}</p>
+              <p className="whlog-line">
+                {words.detailFailed()}
+                {online ? null : ` ${words.noConnection()}`}
+              </p>
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"

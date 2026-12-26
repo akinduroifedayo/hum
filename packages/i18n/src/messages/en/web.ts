@@ -10550,7 +10550,6 @@ export const web = {
   // Settings › Webhooks (#1490). Words follow DESIGN.md › Webhooks.
   "web.webhooks.title": "Webhooks",
   "web.webhooks.lede": "Tell another system when something happens at {site}.",
-  "web.webhooks.list": "This site’s webhooks",
   "web.webhooks.add": "Add webhook",
   "web.webhooks.edit": "Edit webhook",
   "web.webhooks.editShort": "Edit",
@@ -10569,7 +10568,6 @@ export const web = {
   "web.webhooks.state.on": "On",
   "web.webhooks.state.paused": "Paused, {day}",
   "web.webhooks.state.pausedBy": "Paused by {name}, {day}",
-  "web.webhooks.state.failures": "Switched off, {day}",
   "web.webhooks.state.switchedOff": "Switched off",
   "web.webhooks.state.restore": "Off since the restore on {day}",
   "web.webhooks.spoken.on": "{name}, on",
@@ -10581,15 +10579,11 @@ export const web = {
     one: "1 delivery is being tried again.",
     other: "{count} deliveries are being tried again.",
   },
-  "web.webhooks.triedOver": {
-    one: "Tried once.",
-    other: "Tried {count} times over {span}.",
-  },
+  "web.webhooks.triedAbout": "Tried about {count} times over {span}.",
   "web.webhooks.days": { one: "1 day", other: "{count} days" },
   "web.webhooks.lastAnswer": "Last answer: {status} at {time}.",
   "web.webhooks.lastAnswerOn": "Last answer: {status} on {day} at {time}.",
-  "web.webhooks.lastNoAnswer": "No answer at {time}.",
-  "web.webhooks.lastNoAnswerOn": "No answer on {day} at {time}.",
+  "web.webhooks.noAnswerByDay": "No answer by {day} at {time}.",
   "web.webhooks.resendable": {
     one: "1 event can still be sent by hand",
     other: "{count} events can still be sent by hand",
@@ -10623,7 +10617,6 @@ export const web = {
   "web.webhooks.runsAsHelp":
     "Hum sends only what this role may see. A change to the role applies from the next send.",
   "web.webhooks.newAccount": "A new one for this webhook",
-  "web.webhooks.ownAccount": "Its own, made for this webhook",
   "web.webhooks.choose": "Choose",
   "web.webhooks.field.role": "Role",
   "web.webhooks.field.events": "Events",

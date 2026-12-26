@@ -120,6 +120,7 @@ const withRoles = ({ name, roles: held }: WebhookAccount) =>
 export function accountOptions(
   accounts: readonly WebhookAccount[],
   webhook: SiteWebhook | null,
+  ownRole: WebhookDraft["role"],
 ): { value: string; label: string }[] {
   const own = webhook?.account;
   // One that lost its role here is still what this webhook runs as.
@@ -133,7 +134,7 @@ export function accountOptions(
     {
       value: OWN_ACCOUNT,
       label: own?.dedicated
-        ? t("web.webhooks.ownAccount")
+        ? withRoles({ ...own, roles: ownRole ? [ownRole] : [] })
         : t("web.webhooks.newAccount"),
     },
   ];
@@ -200,8 +201,8 @@ function lastAnswerText(
       : dayOf(last.at, timeZone);
   if (last.outcome === "no_answer" || last.status === null)
     return day
-      ? t("web.webhooks.lastNoAnswerOn", { day, time })
-      : t("web.webhooks.lastNoAnswer", { time });
+      ? t("web.webhooks.noAnswerByDay", { day, time })
+      : t("web.webhooks.test.noAnswer", { time });
   const status = String(last.status);
   return day
     ? t("web.webhooks.lastAnswerOn", { status, day, time })
@@ -212,8 +213,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function triedText(tries: number, from: string, to: string): string {
   const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-  return t("web.webhooks.triedOver", {
-    count: tries,
+  return t("web.webhooks.triedAbout", {
+    count: Math.round(tries / 10) * 10,
     span: t("web.webhooks.days", { count: Math.max(1, days) }),
   });
 }
@@ -272,9 +273,7 @@ export function webhookRow(
       action: "resume",
     },
     failures: {
-      state: off?.failed
-        ? t("web.webhooks.state.switchedOff")
-        : t("web.webhooks.state.failures", { day }),
+      state: t("web.webhooks.state.switchedOff"),
       spoken: t("web.webhooks.spoken.failures", { name }),
       action: "switch-on",
     },

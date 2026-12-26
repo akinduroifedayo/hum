@@ -1096,7 +1096,7 @@ describe("the row", () => {
     });
     assert.equal(
       row(1, { outcome: "no_answer", status: null })?.text,
-      "1 delivery is being tried again. No answer at 13:42.",
+      "1 delivery is being tried again. No answer by 13:42.",
     );
     assert.equal(
       row(1, { at: "2026-12-23T14:10:00.000Z" })?.text,
@@ -1148,7 +1148,7 @@ describe("the row", () => {
     assert.equal(row.state, "Switched off");
     assert.deepEqual(row.notes, [
       {
-        text: "Tried 11 times over 3 days. Last answer: 503 on 22 Dec at 08:10.",
+        text: "Tried about 10 times over 3 days. Last answer: 503 on 22 Dec at 08:10.",
         amber: true,
       },
     ]);
@@ -1264,7 +1264,7 @@ describe("the row", () => {
 describe("what it runs as", () => {
   it("offers the site's accounts, then one of its own", () => {
     assert.deepEqual(
-      accountOptions([planner], null).map(({ label }) => label),
+      accountOptions([planner], null, "").map(({ label }) => label),
       ["Line Watch · Planner", "A new one for this webhook"],
     );
     const own = webhook({ account: { ...planner, dedicated: true } });
@@ -1274,7 +1274,10 @@ describe("what it runs as", () => {
     const gone = webhook({
       account: { ...planner, roles: [], dedicated: false },
     });
-    assert.equal(accountOptions([], gone)[0]?.value, planner.id);
+    assert.equal(accountOptions([], gone, "")[0]?.value, planner.id);
+    assert.deepEqual(accountOptions([], own, "Technician"), [
+      { value: OWN_ACCOUNT, label: "Line Watch · Technician" },
+    ]);
   });
 });
 
