@@ -3,35 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
-import type pg from "pg";
 import { migrate, migrationsDir } from "../src/migrate.ts";
-import { freshDatabase } from "../src/testing.ts";
+import { freshDatabase, schemaShape } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE = "0163_full_export.sql";
-
-/** Everything migrations make, by name and text. */
-async function shape(pool: pg.Pool) {
-  const { rows } = await pool.query<{ what: string }>(
-    `SELECT 'column ' || a.attrelid::regclass || '.' || a.attname || ' ' ||
-         format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' ' ||
-         coalesce(pg_get_expr(d.adbin, d.adrelid), '') AS what
-       FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
-       LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-       WHERE c.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped
-     UNION ALL SELECT 'constraint ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
-       FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
-     UNION ALL SELECT 'trigger ' || pg_get_triggerdef(t.oid)
-       FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-       WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal
-     UNION ALL SELECT 'function ' || pg_get_functiondef(oid)
-       FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'
-     UNION ALL SELECT 'migration ' || name FROM schema_migration
-     ORDER BY 1`,
-  );
-  return rows.map(({ what }) => what);
-}
 
 it("applies a migration that lands after a higher number, and ends the same", async (t) => {
   const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
@@ -50,6 +27,9 @@ it("applies a migration that lands after a higher number, and ends the same", as
   assert.ok((applied.rows[0]?.last ?? "") > LATE);
 
   assert.deepEqual(await migrate(older.pool), [LATE]);
-  assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
+  assert.deepEqual(
+    await schemaShape(older.pool),
+    await schemaShape(fresh.pool),
+  );
   assert.deepEqual(await migrate(older.pool), []);
 });

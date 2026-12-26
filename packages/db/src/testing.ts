@@ -76,6 +76,28 @@ export async function freshDatabase(migrationDirectory?: string): Promise<{
   };
 }
 
+/** Everything migrations make, by name and text. */
+export async function schemaShape(pool: pg.Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ what: string }>(
+    `SELECT 'column ' || a.attrelid::regclass || '.' || a.attname || ' ' ||
+         format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' ' ||
+         coalesce(pg_get_expr(d.adbin, d.adrelid), '') AS what
+       FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+       LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+       WHERE c.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped
+     UNION ALL SELECT 'constraint ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
+       FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
+     UNION ALL SELECT 'trigger ' || pg_get_triggerdef(t.oid)
+       FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+       WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal
+     UNION ALL SELECT 'function ' || pg_get_functiondef(oid)
+       FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'
+     UNION ALL SELECT 'migration ' || name FROM schema_migration
+     ORDER BY 1`,
+  );
+  return rows.map(({ what }) => what);
+}
+
 function databaseUrl(serverUrl: string, name: string): URL {
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;

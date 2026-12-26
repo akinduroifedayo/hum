@@ -4,40 +4,34 @@
 -- nothing here fills one in.
 --
 -- `done` holds each step's first real one, `{at, by_name, record_id}`, once
--- Hum has found it. An opened report of Hum's own has no record, and says
--- which one in `own_report` when that is known. It only grows, so a step stays done whatever is later
+-- Hum has found it. It only grows, so a step stays done whatever is later
 -- removed, and after a restore that brings no sign-in sessions.
 -- A person's skipping and hiding is theirs alone: the table stays out of
 -- SYNC_REGISTRY and the site's audit trail lists, and raises no event.
---
--- The checks below set their search path, as pg_restore empties it (0195).
 CREATE FUNCTION hum_first_week_steps() RETURNS text[]
-LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+LANGUAGE sql IMMUTABLE AS $$
   SELECT ARRAY['data', 'labels', 'people', 'pms', 'close', 'report']
 $$;
 
 CREATE FUNCTION hum_first_week_skipped_fits(skipped text[]) RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+LANGUAGE sql IMMUTABLE AS $$
   SELECT skipped <@ hum_first_week_steps()
     AND cardinality(skipped) = (SELECT count(DISTINCT s) FROM unnest(skipped) AS s)
 $$;
 
 -- Only a report can have no record: Hum's own reports aren't stored.
 CREATE FUNCTION hum_first_week_done_fits(done jsonb) RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+LANGUAGE sql IMMUTABLE AS $$
   SELECT jsonb_typeof(done) = 'object' AND NOT EXISTS (
     SELECT 1 FROM jsonb_each(done) AS d(step, first)
     WHERE NOT coalesce(
       step = ANY (hum_first_week_steps())
       AND first ?& ARRAY['at', 'by_name', 'record_id']
-      AND first - ARRAY['at', 'by_name', 'record_id', 'own_report'] = '{}'::jsonb
+      AND first - ARRAY['at', 'by_name', 'record_id'] = '{}'::jsonb
       AND first ->> 'at' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$'
       AND jsonb_typeof(first -> 'by_name') IN ('string', 'null')
       AND CASE WHEN first -> 'record_id' = 'null'::jsonb THEN step = 'report'
-        ELSE first ->> 'record_id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' END
-      AND (NOT first ? 'own_report' OR (step = 'report'
-        AND first -> 'record_id' = 'null'::jsonb
-        AND first -> 'own_report' IN ('"overview"', '"pm-compliance"', '"backlog"'))),
+        ELSE first ->> 'record_id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' END,
       false))
 $$;
 

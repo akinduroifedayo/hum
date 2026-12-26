@@ -25,8 +25,12 @@ const pgEnv = { ...process.env, LC_ALL: "C", LANG: "C" };
  * @property {() => void} stop Stops Postgres only if this process started it.
  */
 
-/** @returns {string | null} */
-export function findPostgresBin() {
+/**
+ * The folder with all of these PostgreSQL programs.
+ * @param {string[]} programs
+ * @returns {string | null}
+ */
+export function findPostgresBin(programs = ["initdb", "pg_ctl"]) {
   const candidates = [
     process.env.HUM_PG_BIN,
     "/opt/homebrew/opt/postgresql@16/bin",
@@ -38,8 +42,7 @@ export function findPostgresBin() {
   for (const dir of candidates) {
     if (
       dir &&
-      fs.existsSync(path.join(dir, "initdb")) &&
-      fs.existsSync(path.join(dir, "pg_ctl"))
+      programs.every((program) => fs.existsSync(path.join(dir, program)))
     ) {
       return dir;
     }
