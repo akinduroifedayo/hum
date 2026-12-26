@@ -280,7 +280,7 @@ describe("what a send came to", () => {
     assert.equal(notice?.tone, "warning");
     assert.equal(
       notice?.text,
-      "3 deliveries were sent again. 1 was accepted. 1 wasn’t accepted. 1 result couldn’t be loaded. Refresh to see it. 1 wasn’t sent. Its webhook may have changed, or a try was already on its way.",
+      "3 deliveries were sent again. 1 was accepted. 1 wasn’t accepted. 1 result couldn’t be loaded. Refresh to see it. 1 wasn’t sent. What its webhook runs as may not see it, the webhook may have changed, or a try was already on its way.",
     );
   });
   it("names the ones Hum didn't get to, as not sent", () => {

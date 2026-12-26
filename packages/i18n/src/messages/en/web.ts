@@ -6092,10 +6092,10 @@ export const web = {
     one: "Hum couldn’t send {count} this time. You can send it again.",
     other: "Hum couldn’t send {count} this time. You can send them again.",
   },
-  "web.webhookLog.notSent": {
-    one: "{count} wasn’t sent. Its webhook may have changed, or a try was already on its way.",
+  "web.webhookLog.notSentNow": {
+    one: "{count} wasn’t sent. What its webhook runs as may not see it, the webhook may have changed, or a try was already on its way.",
     other:
-      "{count} weren’t sent. Their webhook may have changed, or a try was already on its way.",
+      "{count} weren’t sent. What their webhook runs as may not see them, the webhook may have changed, or a try was already on its way.",
   },
   "web.webhookLog.noReply": {
     one: "Hum didn’t answer, so {count} delivery may or may not have been sent again. Trying again won’t send it twice.",
