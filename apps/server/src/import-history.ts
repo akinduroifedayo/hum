@@ -79,6 +79,8 @@ function sameSource(a: Layout, b: Layout): boolean {
   });
 }
 
+const WRITTEN = ["new", "refreshed"];
+
 const idHeading = ({ headers, identify }: Layout): string =>
   (identify === null ? undefined : headers[identify]) ?? "";
 /** Whether two files call their identifying column the same. A blank or repeated heading names no column. */
@@ -100,9 +102,9 @@ async function loadedAt(
   siteId: string,
   kind: ImportKind,
 ): Promise<Loaded[]> {
-  const hasRow = (results: string) => `EXISTS (
+  const hasRow = (results: "$3" | "$4") => `EXISTS (
          SELECT 1 FROM import_batch_row r
-         WHERE r.batch_id = b.id AND r.result IN (${results})
+         WHERE r.batch_id = b.id AND r.result = ANY (${results}::text[])
            AND coalesce(r.kind, b.kind) = $2
            AND (b.sources IS NULL OR r.origins @> jsonb_build_array(
              jsonb_build_object('source', s ->> 'name')))
@@ -115,13 +117,13 @@ async function loadedAt(
        coalesce(s -> 'mapping' -> 'columns', b.columns) AS columns,
        CASE WHEN b.sources IS NULL THEN b.identify
          ELSE (s -> 'mapping' ->> 'identify')::int END AS identify,
-       ${hasRow("'new', 'refreshed'")} AS holds,
-       ${hasRow("'new', 'refreshed', 'no_change', 'skipped'")} AS found
+       ${hasRow("$3")} AS holds,
+       ${hasRow("$4")} AS found
      FROM import_batch b
      LEFT JOIN LATERAL jsonb_array_elements(b.sources) s ON true
      WHERE b.site_id = $1 AND coalesce(s -> 'mapping' ->> 'kind', b.kind) = $2
      ORDER BY b.number`,
-    [siteId, kind],
+    [siteId, kind, WRITTEN, [...WRITTEN, "no_change", "skipped"]],
   );
   return rows;
 }

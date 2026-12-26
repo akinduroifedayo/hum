@@ -255,7 +255,8 @@ describe("importing again (#1497)", () => {
           ({ name }) =>
             `SELECT '${name}' AS name, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS sum FROM "${name}" t`,
         )
-        .join(" UNION ALL ") + " ORDER BY name",
+        .join(" UNION ALL ")
+        .concat(" ORDER BY name"),
     );
     return rows;
   };
