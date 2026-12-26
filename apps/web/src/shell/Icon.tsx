@@ -262,7 +262,6 @@ const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
       <path d="M11 12h2" />
     </>
   ),
-  // A plug: an integration (#1462).
   "source-integration": (
     <>
       <path d="M9 3.5V8M15 3.5V8" />
@@ -270,7 +269,6 @@ const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
       <path d="M12 17v3.5" />
     </>
   ),
-  // A dot whose line forks to two dots: an automation rule (#1462).
   "source-automation": (
     <>
       <circle cx="5" cy="12" r="1.5" />

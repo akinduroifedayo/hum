@@ -43,6 +43,19 @@ export const auditSources = [
 ] as const;
 export type AuditSource = (typeof auditSources)[number];
 
+/**
+ * The client's own `auditSources`, sent on every audit call. A client refuses
+ * a whole page over one source it doesn't know, so the server sends it only
+ * the sources it lists, and any other as its older category.
+ */
+export const AUDIT_SOURCES_HEADER = "x-hum-audit-sources";
+
+// i18n-ignore: audit source codes compared in code; screens show them through a catalog lookup
+const olderSource: Partial<Record<AuditSource, AuditSource>> = {
+  Integration: "Agent",
+  "Automation rule": "Hum",
+};
+
 /** The records an Activity tab can open on. */
 export const auditTables = [
   "asset",
@@ -367,6 +380,71 @@ export type AuditExport = {
   finishedAt: string | null;
   filter?: AuditFilter;
 };
+
+export function readableAuditSources(
+  header: string | undefined,
+): readonly AuditSource[] {
+  const listed = new Set(header?.split(",").map((name) => name.trim()));
+  return auditSources.filter((s) => !olderSource[s] || listed.has(s));
+}
+
+const sourceAs = (source: AuditSource, readable: readonly AuditSource[]) =>
+  readable.includes(source) ? source : (olderSource[source] ?? source);
+
+const isSource = (name: string): name is AuditSource =>
+  (auditSources as readonly string[]).includes(name);
+
+/** Null for a source the client hasn't said it can read: a server before that source refused it too. */
+export function exactAuditFilter(
+  filter: AuditFilter,
+  readable: readonly AuditSource[],
+): AuditFilter | null {
+  if (!filter.source) return filter;
+  const picked = filter.source.split(",").filter(isSource);
+  if (!picked.every((s) => readable.includes(s))) return null;
+  return {
+    ...filter,
+    source: picked
+      .flatMap((pick) =>
+        auditSources.filter((s) => sourceAs(s, readable) === pick),
+      )
+      .join(","),
+  };
+}
+
+export function auditPageAs(
+  page: AuditPage,
+  readable: readonly AuditSource[],
+): AuditPage {
+  const activityCounts: Record<string, number> = {};
+  for (const [key, n] of Object.entries(page.activityCounts)) {
+    const as = isSource(key) ? sourceAs(key, readable) : key;
+    activityCounts[as] = (activityCounts[as] ?? 0) + n;
+  }
+  return {
+    ...page,
+    entries: page.entries.map((e) => ({
+      ...e,
+      source: sourceAs(e.source, readable),
+    })),
+    activityCounts,
+  };
+}
+
+export function auditExportAs(
+  job: AuditExport,
+  readable: readonly AuditSource[],
+): AuditExport {
+  if (!job.filter?.source) return job;
+  const sources = job.filter.source
+    .split(",")
+    .filter(isSource)
+    .map((s) => sourceAs(s, readable));
+  return {
+    ...job,
+    filter: { ...job.filter, source: [...new Set(sources)].join(",") },
+  };
+}
 
 export type AuditError =
   | { error: "bad_request" }

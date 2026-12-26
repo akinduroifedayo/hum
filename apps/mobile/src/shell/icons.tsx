@@ -333,7 +333,6 @@ const glyphs = {
       { d: "M11 12h2" },
     ],
   },
-  // The web's `source-integration` and `source-automation` (#1462).
   "source-integration": {
     strokeWidth: 1.75,
     shapes: [

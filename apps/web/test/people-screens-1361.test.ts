@@ -1063,7 +1063,6 @@ describe("adding an agent (#1361)", () => {
     return { page, calls };
   }
   it("brings the offline note into view when it was not added", async () => {
-    // A refusal by the server shows beside the button that was pressed.
     for (const [code, into] of [
       ["no_connection", [".auth-note"]],
       ["server_error", []],

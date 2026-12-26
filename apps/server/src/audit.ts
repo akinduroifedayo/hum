@@ -3086,7 +3086,10 @@ function requestDecision(
   if (state !== "approved" && state !== "merged" && state !== "rejected")
     return view;
   const code = row.code ?? "";
-  const name = view.actorName;
+  const name =
+    view.source === "Integration"
+      ? t("server.audit.integration.named", { name: view.actorName })
+      : view.actorName;
   const action =
     on === "request"
       ? state === "approved"
@@ -3155,7 +3158,6 @@ function toView(
       ? row.event_company_role
       : !selfSiteRole && row.self_company_role !== null;
   const actorRole = role && isRole(role) ? role : null;
-  // A rule or a file holds no role; the person behind it is `sourceBy`.
   const named = row.source_name !== null;
   const subjectTable = SUBJECT_IS_ANOTHER_RECORD.includes(row.table_name)
     ? row.subject_table
@@ -3408,7 +3410,6 @@ export function auditCsv(
   for (const e of entries) {
     const made = siteTime.format(new Date(e.madeAt));
     const received = siteTime.format(new Date(e.receivedAt));
-    // A rule or an import is named under Run; Who says who stands behind it.
     const person = e.sourceBy ?? { role: e.actorRole, company: e.companyRole };
     const role = person.role
       ? `${roleName(person.role)}${person.company ? t("server.audit.auditCsv.role") : ""}`

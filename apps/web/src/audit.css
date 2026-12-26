@@ -1463,7 +1463,6 @@ button.audit-activity-more {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-/* A long source name wraps beside its glyph, not under it. */
 .audit-activity-meta:has(> .shell-icon) {
   display: block;
 }

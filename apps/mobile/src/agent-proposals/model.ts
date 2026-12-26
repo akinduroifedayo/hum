@@ -175,7 +175,6 @@ export interface QueueRowView {
   title: string;
   what: string;
   meta: string;
-  /** Whether an agent or an integration proposed it: the row's glyph. */
   kind: AgentProposalQueueRow["agent"]["kind"];
   /** One screen-reader stop for the row. */
   label: string;
@@ -203,7 +202,6 @@ export function queueRowView(
       code ?? queueCopy.newChip,
       title,
       what,
-      // The glyph is all the row has room for, so the kind is spoken.
       row.agent.kind === "integration"
         ? `${agentRow.badge(row.agent.kind)} ${meta}`
         : meta,

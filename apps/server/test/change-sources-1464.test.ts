@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import {
   createRecord,
@@ -9,15 +9,19 @@ import {
   withActor,
 } from "@hum/db";
 import {
-  type AuditEntryView,
+  AUDIT_SOURCES_HEADER,
   type AuditSource,
   agentRowLabel,
+  auditSources,
   parseAgentDetail,
+  parseAgentProposalAnswer,
   parseAgentProposalDetail,
   parseAgentProposalQueue,
   parseAgentWithKey,
   parsePeopleAndAgentsView,
+  parseWorkOrderDetail,
 } from "@hum/session";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createApp } from "../src/app.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
@@ -27,13 +31,7 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// #1464: every change shows what made it. An integration keeps an agent's key,
-// role, grants and proposals and is named as itself; an automation rule and an
-// import batch are named with the person behind them. All names are invented.
-
 type Headers = Record<string, string>;
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
 
 describe("what made each change (#1464)", () => {
   let h: SyncHarness;
@@ -60,26 +58,27 @@ describe("what made each change (#1464)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: {
+          "content-type": "application/json",
+          [AUDIT_SOURCES_HEADER]: auditSources.join(","),
+          ...who,
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
     );
     const text = await res.text();
     const json = res.headers.get("content-type")?.includes("json");
-    return {
-      status: res.status,
-      body: (json ? JSON.parse(text) : text) as Answer,
-    };
+    const answer: unknown = json ? JSON.parse(text) : text;
+    return { status: res.status, body: answer };
   }
 
-  async function ok(...args: Parameters<typeof call>): Promise<Answer> {
+  async function ok(...args: Parameters<typeof call>): Promise<unknown> {
     const res = await call(...args);
     assert.ok(res.status < 300, `${res.status} ${JSON.stringify(res.body)}`);
     return res.body;
   }
 
-  /** The request a client sends: one from before #1464 names no kind. */
   const request = (name: string, kind?: unknown) => ({
     ...(kind === undefined ? {} : { kind }),
     name,
@@ -100,17 +99,20 @@ describe("what made each change (#1464)", () => {
   }
 
   async function newOrder(title: string) {
-    const made = await ok(priya, "POST", `/api/sites/${site}/work-orders`, {
-      asset_id: filler,
-      location_id: null,
-      title,
-      work_type: "corrective",
-      sub_type_id: null,
-      description: null,
-      estimated_hours: 2,
-      urgency: "normal",
-    });
-    return made.work_order.id as string;
+    const made = parseWorkOrderDetail(
+      await ok(priya, "POST", `/api/sites/${site}/work-orders`, {
+        asset_id: filler,
+        location_id: null,
+        title,
+        work_type: "corrective",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: 2,
+        urgency: "normal",
+      }),
+    );
+    assert.ok(made);
+    return made.work_order.id;
   }
 
   const estimate = (who: Headers, wo: string, hours: number) =>
@@ -120,13 +122,12 @@ describe("what made each change (#1464)", () => {
     });
 
   const trail = async (query: string, who = priya, at = site) =>
-    (await ok(who, "GET", `/api/sites/${at}/audit?${query}`))
-      .entries as AuditEntryView[];
+    parseAuditPage(await ok(who, "GET", `/api/sites/${at}/audit?${query}`))
+      .entries;
   const activity = (wo: string) => trail(`record=${wo}&table=work_order`);
   const from = (source: AuditSource, at = site) =>
     trail(`source=${encodeURIComponent(source)}`, ada, at);
 
-  /** One change to the asset, made by `actor` in the name of `source`. */
   async function changeBy(actor: string, source: NamedSource, name: string) {
     await withActor(h.pool, actor, async (tx) => {
       await setAuditContext(tx, { source });
@@ -279,7 +280,7 @@ describe("what made each change (#1464)", () => {
       const wo = await newOrder(`Align drive for ${name}`);
       const sent = await estimate(program.key, wo, 5);
       assert.equal(sent.status, 202, JSON.stringify(sent.body));
-      const id = sent.body.proposal.id as string;
+      const { id } = parseAgentProposalAnswer(sent.body).proposal;
       const queue = parseAgentProposalQueue(
         await ok(priya, "GET", `/api/sites/${site}/agent-proposals`),
       );
@@ -317,6 +318,79 @@ describe("what made each change (#1464)", () => {
       assert.equal(change?.actorName, "Priya Nair");
       assert.equal(change?.proposedBy, name);
       assert.equal(change?.proposedByKind, kind);
+    }
+  });
+
+  it("names the integration on a proposal a person edited or rejected", async () => {
+    const program = await add("Seal Watch", "integration");
+    for (const [decide, action] of [
+      ["edit", "Integration proposal edited · Estimate"],
+      ["reject", "Integration proposal rejected"],
+    ] as const) {
+      const wo = await newOrder(`Replace seal, ${decide}`);
+      const sent = await estimate(program.key, wo, 5);
+      const { id } = parseAgentProposalAnswer(sent.body).proposal;
+      const { proposal } = parseAgentProposalDetail(
+        await ok(priya, "GET", `/api/agent-proposals/${id}`),
+      );
+      if (decide === "edit")
+        await ok(priya, "POST", `/api/agent-proposals/${id}/confirm`, {
+          seen: proposal.seen,
+          edits: { estimated_hours: 6 },
+        });
+      else
+        await ok(priya, "POST", `/api/agent-proposals/${id}/reject`, {
+          reason: "The seal was changed last week",
+        });
+      clock += REVIEW_UNDO_GRACE_MS + 1;
+      await proposals.finalizeDue();
+
+      const entries = await activity(wo);
+      const decided = entries.find((e) => e.action === action);
+      assert.equal(
+        decided?.fields.find((f) => f.name === "Proposed by")?.after,
+        "Integration Seal Watch",
+        entries.map((e) => e.action).join(),
+      );
+      if (decide === "edit") {
+        const change = entries.find(
+          (e) => e.table === "work_order" && e.proposedBy,
+        );
+        assert.equal(change?.proposedBy, "Seal Watch");
+        assert.equal(change?.proposedByKind, "integration");
+      }
+    }
+  });
+
+  it("names an integration as one on a request it decided, and an agent as before", async () => {
+    for (const [program, said] of [
+      [watch, "Integration Line Watch rejected the request"],
+      [copilot, "Plant Copilot rejected the request"],
+    ] as const) {
+      await ok(ada, "PUT", `/api/agents/${program.id}/grants`, {
+        site_id: site,
+        action: "triageRequests",
+        on: true,
+      });
+      const request = randomUUID();
+      await withActor(h.pool, `request:${request}`, (tx) =>
+        createRecord(tx, "request", {
+          id: request,
+          site_id: site,
+          asset_id: filler,
+          description: "Guard on the filler is loose",
+          token_hash: createHash("sha256").update(request).digest("hex"),
+          device_hash: "b".repeat(64),
+          ip_hash: "b".repeat(64),
+        }),
+      );
+      await ok(program.key, "POST", `/api/requests/${request}/decision`, {
+        reason: "The guard was refitted this morning",
+        kind: "reject",
+        requester_reason: "Refitted this morning.",
+      });
+      const [own] = await trail(`record=${request}&table=request`);
+      assert.equal(own?.action, said);
     }
   });
 

@@ -14,7 +14,7 @@ type Kind = AgentRow["kind"];
 const programIcon = (kind: Kind) =>
   kind === "integration" ? "source-integration" : "source-agent";
 
-/** A program's mark: the source glyph, never initials or a photo. */
+/** The source glyph, never initials or a photo. */
 export function AgentMark({ kind }: { kind?: Kind }) {
   const { colors } = useShell();
   return (
@@ -46,7 +46,6 @@ export function AgentPlate({ kind }: { kind: Kind }) {
   );
 }
 
-/** The word `Agent` or `Integration`, then the name, which wraps. */
 export function AgentName({ kind, name }: { kind: Kind; name: string }) {
   const { colors, fontScale } = useShell();
   return (

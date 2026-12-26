@@ -4,6 +4,7 @@ import {
   auditDisplayFields,
   auditDisplayWords,
   auditEntryTitle,
+  auditSourceName,
   mayHere,
   readinessCheckLabels,
   roleName,
@@ -629,7 +630,8 @@ const BRIEF_CHANGES = 2;
 
 /**
  * What a work order's short entry leaves unsaid: the check and its state, the
- * new status, or the step and its result. Names two changes, then `N more`.
+ * new status, the integration a decided proposal came from, or the step and
+ * its result. Names two changes, then `N more`.
  */
 export function briefChange(entry: AuditEntryView): string | null {
   const fields = auditDisplayFields(entry);
@@ -644,8 +646,11 @@ export function briefChange(entry: AuditEntryView): string | null {
   const checks = Object.values(readinessCheckLabels);
   const statuses = Object.values(workOrderStatusLabels);
   const title = auditEntryTitle(entry).toLowerCase();
+  const integration = `${auditSourceName("Integration")} `;
   const changes = fields.flatMap(({ name, after }) => {
     if (after === null) return [];
+    if (name === words.proposedBy && after.startsWith(integration))
+      return `${name} ${after}`;
     const said = title.includes(after.toLowerCase());
     if (checks.includes(name))
       return said ? name : t("web.orderPage.change", { name, value: after });
@@ -833,7 +838,6 @@ export function emptyState(
   const automatic =
     filters.sources.length > 0 && !filters.sources.includes("Person");
   const sources = listWords(filters.sources.map((x) => x.toLowerCase()));
-  // `has changed anything` takes no `to assets` or `on M-304` after it.
   const plain =
     !filters.kind &&
     !filters.record &&

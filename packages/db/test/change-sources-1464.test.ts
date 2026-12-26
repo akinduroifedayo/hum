@@ -21,8 +21,6 @@ import {
 } from "../src/records.ts";
 import { dropDatabase, freshDatabase } from "../src/testing.ts";
 
-// What made each change (#1464). Invented sample data only.
-
 const SETUP = "system:test-setup";
 const RULES = "system:automation-rules";
 
@@ -82,7 +80,6 @@ describe("the source of a change (#1464)", () => {
   });
   after(() => close());
 
-  /** The entry one site rename leaves, made by `actor` in this context. */
   async function entryBy(
     actor: string,
     context: AuditContext = {},

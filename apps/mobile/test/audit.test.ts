@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { AUDIT_SOURCES_HEADER } from "@hum/session";
 import type { OutboxEntry } from "@hum/sync/device";
 import { auditApi } from "../src/audit/api.ts";
 import {
@@ -690,6 +691,47 @@ describe("audit API", () => {
   }
   const header = (init: RequestInit, name: string) =>
     (init.headers as Record<string, string>)[name];
+
+  it("names the sources it reads on every call (#1464)", async () => {
+    const n = net(() => Response.json(null));
+    const api = auditApi(server, "tok", "s1", { fetch: n.fetch });
+    await api.page({});
+    await api.page({ record: "a1", table: "asset" });
+    await api.startExport({});
+    await api.latestExport();
+    await api.download("j1");
+    assert.equal(n.calls.length, 5);
+    for (const { url, init } of n.calls) {
+      assert.equal(
+        header(init, AUDIT_SOURCES_HEADER),
+        "Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum",
+        url,
+      );
+      assert.equal(header(init, "authorization"), "Bearer tok");
+    }
+  });
+
+  it("reads a page from a server before Integration and Automation rule (#1464)", async () => {
+    const sources = [
+      "Person",
+      "Import",
+      "Sensor feed",
+      "Agent",
+      "Hum",
+    ] as const;
+    const sent = page({
+      entries: sources.map((source, i) =>
+        entry({ id: `e${i}`, source, proposedBy: "Plant Copilot" }),
+      ),
+      total: 5,
+      activityCounts: Object.fromEntries(sources.map((s) => [s, 1])),
+    });
+    const n = net(() => Response.json(sent));
+    assert.deepEqual(
+      await auditApi(server, "tok", "s1", { fetch: n.fetch }).page({}),
+      { kind: "ok", value: sent },
+    );
+  });
 
   it("asks for pages with the token in the header, never the address", async () => {
     const n = net(() => Response.json(page()));
