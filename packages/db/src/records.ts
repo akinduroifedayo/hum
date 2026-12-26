@@ -179,6 +179,7 @@ export async function setAuditContext(
   context: AuditContext,
 ): Promise<void> {
   const settings: Array<[string, string]> = [];
+  let quiet = context.quiet === true;
   if (context.role)
     settings.push(
       ["hum.actor_role", context.role.role],
@@ -204,9 +205,14 @@ export async function setAuditContext(
           : "",
       ],
     );
-    if (kind === "import") settings.push(["hum.quiet", "true"]);
+    quiet ||= kind === "import";
   }
-  if (context.quiet) settings.push(["hum.quiet", "true"]);
+  if (quiet) {
+    // The writes so far raise their events now, before a quiet write to the
+    // same record can reach them.
+    await tx.client.query("SET CONSTRAINTS hum_record_event IMMEDIATE");
+    settings.push(["hum.quiet", "true"]);
+  }
   if (context.device) {
     const made = context.device.madeAt;
     settings.push(

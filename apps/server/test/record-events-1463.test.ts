@@ -1104,6 +1104,123 @@ test("an integration's key and an automation rule each name their source on the 
   });
 });
 
+const quietWays: [string, () => Parameters<typeof setAuditContext>[1]][] = [
+  ["a restore", () => ({ quiet: true })],
+  ["an unnamed import", () => ({ source: "import" })],
+  ["a named import", () => ({ source: namedSource("import", "names.csv") })],
+];
+for (const [label, quiet] of quietWays)
+  test(`ordinary writes before ${label} in one transaction raise their own values only`, async () => {
+    const save = async (
+      tx: ActorTx,
+      record: { table: string; id: string },
+      name: string,
+    ) => {
+      const field = ["pm", "work_order"].includes(record.table)
+        ? "title"
+        : "name";
+      await updateRecord(tx, record.table, record.id, { [field]: name });
+    };
+    const make = async (tx: ActorTx, name: string) => {
+      const place = await createRecord(tx, "location", {
+        site_id: site,
+        name,
+      });
+      const asset = await createRecord(tx, "asset", {
+        site_id: site,
+        name,
+        location_id: place.id,
+      });
+      const pm = await createRecord(tx, "pm", {
+        site_id: site,
+        asset_id: asset.id,
+        title: name,
+        interval_days: 30,
+        lead_days: 4,
+        start_on: new Date(clock).toISOString().slice(0, 10),
+      });
+      const order = await insertWorkOrder(
+        tx,
+        h.admin,
+        site,
+        {
+          ...plainWork,
+          asset_id: asset.id,
+          location_id: place.id,
+          title: name,
+        },
+        null,
+      );
+      return [
+        { table: "location", id: place.id },
+        { table: "asset", id: asset.id },
+        { table: "pm", id: pm.id },
+        { table: "work_order", id: order.id },
+      ];
+    };
+    const told = async (record: { table: string; id: string }) => {
+      const audit = await h.pool.query<{ id: string; name: string }>(
+        `SELECT id, coalesce(after_value ->> 'name', after_value ->> 'title') AS name
+         FROM audit_entry WHERE table_name = $1 AND record_id = $2 ORDER BY id`,
+        [record.table, record.id],
+      );
+      const named = new Map(audit.rows.map((r) => [String(r.id), r.name]));
+      return {
+        audited: audit.rows.map((r) => r.name),
+        events: (await events(record.id)).map((e) => {
+          const change = fields(e);
+          return [
+            e.kind,
+            (change.name ?? change.title)?.after,
+            named.get(String(e.changes?.[0]?.audit_entry_id)),
+          ];
+        }),
+      };
+    };
+
+    const records = await as(h.admin, async (tx) => {
+      const made = await make(tx, "First");
+      for (const record of made) await save(tx, record, "Second");
+      await setAuditContext(tx, quiet());
+      for (const record of made) await save(tx, record, "Quiet");
+      return made;
+    });
+    for (const record of records)
+      assert.deepEqual(await told(record), {
+        audited: ["First", "Second", "Quiet"],
+        events: [[`${record.table}_created`, "Second", "Second"]],
+      });
+
+    await as(h.admin, async (tx) => {
+      for (const record of records) await save(tx, record, "Third");
+      await tx.client.query("SAVEPOINT undone");
+      await setAuditContext(tx, quiet());
+      for (const record of records) await save(tx, record, "Undone");
+      await tx.client.query("ROLLBACK TO SAVEPOINT undone");
+      for (const record of records) await save(tx, record, "Fourth");
+      await setAuditContext(tx, quiet());
+      for (const record of records) await save(tx, record, "Quiet again");
+    });
+    await assert.rejects(
+      as(h.admin, async (tx) => {
+        for (const record of records) await save(tx, record, "Lost");
+        await setAuditContext(tx, quiet());
+        throw new Error("stop");
+      }),
+      /stop/,
+    );
+    for (const record of records) {
+      const changed = [`${record.table}_changed`, "Fourth", "Fourth"];
+      assert.deepEqual(await told(record), {
+        audited: ["First", "Second", "Quiet", "Third", "Fourth", "Quiet again"],
+        events: [
+          [`${record.table}_created`, "Second", "Second"],
+          ...(record.table === "work_order" ? [] : [changed]),
+        ],
+      });
+    }
+  });
+
 test("nobody is notified because of these events, and none waits in the notifications queue", async () => {
   for (const kind of RECORD_KINDS) assert.equal(makesNotification(kind), false);
   const waiting = async (kinds: readonly string[] | null) =>
