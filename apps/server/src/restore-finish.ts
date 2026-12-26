@@ -15,6 +15,9 @@ export async function validateLoaded(
     AND (SELECT count(*) FROM organisation)=1 AND EXISTS(SELECT FROM site WHERE deleted_at IS NULL)
     AND NOT EXISTS(SELECT FROM site s WHERE s.organisation_id<>o.id OR NOT hum_is_time_zone(s.time_zone))
     AND NOT EXISTS(SELECT FROM person WHERE organisation_id<>o.id)
+    AND NOT EXISTS(SELECT FROM approval_rule r
+      LEFT JOIN location l ON l.id=r.location_id LEFT JOIN asset a ON a.id=r.asset_id
+      WHERE l.site_id<>r.site_id OR a.site_id<>r.site_id)
     AND NOT EXISTS(SELECT FROM login WHERE organisation_id<>o.id)`,
         [org],
       )
@@ -116,8 +119,11 @@ export async function settle(
     "UPDATE login SET password_hash=$2 WHERE person_id=$1 AND deleted_at IS NULL",
     [person, passwordHash],
   );
+  // One without a live key can't act, so it stays as it was.
   await c.query(
-    "UPDATE agent SET read_only_at=now(), read_only_by=$1 WHERE read_only_at IS NULL",
+    `UPDATE agent a SET read_only_at=now(), read_only_by=$1 WHERE read_only_at IS NULL
+      AND EXISTS (SELECT FROM agent_key k
+        WHERE k.agent_id=a.id AND k.revoked_at IS NULL AND k.deleted_at IS NULL)`,
     [person],
   );
   await c.query(
@@ -200,6 +206,12 @@ export async function resetSequences(c: PoolClient) {
     const maxima = [...tables].map(
       (t) => `SELECT max(${ident(col)}) AS n FROM ${ident(t)}`,
     );
+    if (
+      col === "sync_seq" &&
+      (await c.query("SELECT to_regclass('public.sync_era') AS eras")).rows[0]
+        .eras
+    )
+      maxima.push("SELECT max(last_seq) AS n FROM public.sync_era");
     const result = await c.query(
       // i18n-ignore: SQL union
       `SELECT greatest(0,max(n))::text AS high FROM (${maxima.join(" UNION ALL ")}) vals`,

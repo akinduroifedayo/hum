@@ -156,7 +156,7 @@ export function PrintScreen({
 
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >

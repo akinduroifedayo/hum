@@ -777,6 +777,9 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "approval-rules/ApprovalRulesPage.tsx": [
+    settingsPanel("Approval rules", "approval-rules/ApprovalRulesPage.tsx"),
+  ],
   "ask/AskHum.tsx": [
     own(
       "Ask Hum checks access in the panel",

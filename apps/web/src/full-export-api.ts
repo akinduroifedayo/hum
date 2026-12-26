@@ -105,8 +105,14 @@ const LIMITS_MS = { read: 15_000, start: 60_000 };
 export interface FullExportApi {
   page(by: AskedBy): Promise<FullExportResult<FullExportPage>>;
   contents(by: AskedBy): Promise<FullExportResult<FullExportContents>>;
-  /** Starts one, or answers with the one being built. */
-  start(siteId: string): Promise<FullExportResult<FullExportPage>>;
+  /**
+   * Starts the export that follows `after`, the newest one the person saw, or
+   * null for none. Once another follows it, only answers with the page.
+   */
+  start(
+    siteId: string,
+    after: string | null,
+  ): Promise<FullExportResult<FullExportPage>>;
 }
 
 export function createFullExportApi(
@@ -126,12 +132,12 @@ export function createFullExportApi(
   return {
     page: (by) => call[by](root, read(), parsePage),
     contents: (by) => call[by](`${root}/contents`, read(), parseContents),
-    start: (siteId) =>
+    start: (siteId, after) =>
       call.person(
         root,
         {
           method: "POST",
-          body: { site_id: siteId },
+          body: { site_id: siteId, after },
           signal: AbortSignal.timeout(limits.start),
         },
         parsePage,

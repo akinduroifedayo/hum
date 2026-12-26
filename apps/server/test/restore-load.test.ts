@@ -5,6 +5,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, type TestContext, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import {
   createRecord,
   migrate,
@@ -15,6 +16,7 @@ import {
 } from "@hum/db";
 import type { Pool } from "pg";
 import pg from "pg";
+import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { databaseLoginProblem } from "../src/database-login.ts";
 
@@ -26,8 +28,10 @@ import {
   restoreCompleted,
 } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
+import { documentedChanges } from "./restore-changes.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   fixture,
@@ -35,6 +39,7 @@ import {
   readArchive,
   replace,
   server,
+  standInRestoreOff,
 } from "./restore-fixture.ts";
 import { assertQuiet, seedQuiet } from "./restore-quiet.ts";
 import { PASSWORD } from "./sync-harness.ts";
@@ -112,6 +117,59 @@ describe("owner restore", () => {
   after(async () => {
     await rm(dir, { recursive: true, force: true });
   });
+  async function attribution(db: Pick<Pool, "query">) {
+    const result =
+      await db.query(`SELECT created_by,actor_name,actor_role,actor_company_role,source,source_id,source_name,source_by_id,source_by_name,source_by_role,source_by_company_role,grant_actions,device_id,change_id,made_at,made_offline,sync_txid::text,record_id,restore_id
+    FROM audit_entry FULL JOIN restore_completion ON record_id=restore_id WHERE action='restore' OR restore_id IS NOT NULL`);
+    assert.deepEqual(result.rows, [
+      {
+        created_by: args.admin.personId,
+        actor_name: "Ada Admin",
+        actor_role: "Admin",
+        actor_company_role: true,
+        source: "person",
+        source_id: null,
+        source_name: null,
+        source_by_id: null,
+        source_by_name: null,
+        source_by_role: null,
+        source_by_company_role: null,
+        grant_actions: null,
+        device_id: null,
+        change_id: null,
+        made_at: null,
+        made_offline: null,
+        sync_txid: "0",
+        record_id: args.restoreId,
+        restore_id: args.restoreId,
+      },
+    ]);
+  }
+  for (const kind of ["import", "agent", "integration"])
+    it(`isolates the restore from a session carrying ${kind}`, async (t) => {
+      const { client } = await target(t);
+      await client.query(
+        `SELECT set_config('hum.source',$1,false),set_config('hum.source_named',$2,false),
+    set_config('hum.device_id','old-phone',false),set_config('hum.change_id','change',false),
+    set_config('hum.made_at','2025-01-01',false),set_config('hum.made_offline','true',false),
+    set_config('hum.reason','old reason',false),set_config('hum.review_accept','true',false),
+    set_config('hum.grant_actions','editSites',false)`,
+        [
+          kind,
+          JSON.stringify({
+            kind,
+            id: randomUUID(),
+            name: "Old",
+            by_id: args.admin.personId,
+            by_role: "Admin",
+            by_company_role: true,
+          }),
+        ],
+      );
+      const result = await loadRestore({ ...args, client });
+      assert.ok(result.ok);
+      await attribution(client);
+    });
   it("hands the same app connection a quiet restore, including a named statement", async (t) => {
     const h = await restoreDatabase();
     const client = await h.owner.connect(),
@@ -142,6 +200,16 @@ describe("owner restore", () => {
       records: args.check.preview.records,
       files: 4,
     });
+    await attribution(app);
+    const visibleSite = (await app.query("SELECT id FROM site LIMIT 1")).rows[0]
+      .id;
+    const page = await createAuditService({ pool: h.app }).page(
+      args.admin.personId,
+      visibleSite,
+      { record: args.restoreId },
+    );
+    assert.ok("entries" in page);
+    assert.deepEqual(page.entries, []);
     assert.notEqual(await epoch(), first);
     assert.ok(await restoreCompleted(app, args.restoreId));
     await assert.rejects(app.query("SELECT FROM hum_before_restore.login"), {
@@ -194,20 +262,60 @@ describe("owner restore", () => {
         "report_export",
         "report_run",
         "report_schedule",
+        "restore_off",
         "site_ai_setting",
         "site_mail_setting",
         "sync_conflict",
+        "sync_era",
         "time_sheet_export",
       ].map((table) => `records/${table}.jsonl`),
     ]);
-    assert.equal(again.preview.records, args.check.preview.records + 1);
+    const { rowCount: markers } = await h.app.query("SELECT FROM restore_off");
+    assert.ok(markers);
+    assert.equal(
+      again.preview.records,
+      args.check.preview.records + 2 + markers,
+    );
     const archive = await readArchive(source);
-    const lines = (table: string) =>
-      Buffer.from(archive.get(`records/${table}.jsonl`) ?? [])
+    const linesIn = (files: Map<string, Uint8Array>, table: string) =>
+      Buffer.from(files.get(`records/${table}.jsonl`) ?? [])
         .toString()
-        .trim()
         .split("\n")
+        .filter(Boolean)
         .map((line) => JSON.parse(line));
+    const lines = (table: string) => linesIn(archive, table);
+    const { Loaded = [], Settled = [], Added = [] } = documentedChanges();
+    const after = await readArchive(join(dir, "again.zip"));
+    for (const table of Object.keys(args.check.manifest.records)) {
+      const { rows: key } = await h.app.query<{ name: string }>(
+        `SELECT attname AS name FROM pg_index JOIN pg_attribute ON attrelid=indrelid AND attnum=ANY(indkey)
+         WHERE indrelid=$1::regclass AND indisprimary`,
+        [table],
+      );
+      const byKey = (rows: Record<string, unknown>[]) =>
+        new Map(
+          rows.map((row) => [
+            JSON.stringify(key.map(({ name }) => row[name])),
+            row,
+          ]),
+        );
+      const had = byKey(lines(table));
+      const has = byKey(linesIn(after, table));
+      const undocumented = new Set<string>();
+      for (const [id, row] of has)
+        for (const [column, value] of Object.entries(had.get(id) ?? {}))
+          if (
+            !isDeepStrictEqual(row[column], value) &&
+            ![...Loaded, ...Settled].includes(`${table}.${column}`)
+          )
+            undocumented.add(column);
+      assert.deepEqual([...undocumented], [], table);
+      assert.ok(
+        [...had.keys()].every((id) => has.has(id)),
+        table,
+      );
+      if (has.size > had.size) assert.ok(Added.includes(table), table);
+    }
     const batch = lines("import_batch")[0];
     const audit = (files: Map<string, Uint8Array>) =>
       Buffer.from(files.get("records/audit_entry.jsonl") ?? [])
@@ -316,10 +424,21 @@ describe("owner restore", () => {
     }
   });
   it("starts forward migration writes beyond the package maxima", async (t) => {
-    const path = await editArchive(await readArchive(source), dir, (m) => {
-      m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
-      delete m.left_out.restore_completion;
-    });
+    const path = await editArchive(
+      await readArchive(source),
+      dir,
+      (m, files) => {
+        const era = m.records.sync_era;
+        assert.ok(era);
+        era.count = 1;
+        replace(m, files, era.path, '{"last_seq":9007199254741194}\n');
+        m.hum.migrations = m.hum.migrations.filter(
+          (n) => !/^0(179|200)_/.test(n),
+        );
+        delete m.left_out.restore_completion;
+        before0200(m, files);
+      },
+    );
     const check = await checkRestore(path, server, limits);
     assert.ok(check.ok && check.older);
     const { client } = await target(t);
@@ -335,7 +454,7 @@ describe("owner restore", () => {
         return (
           sql +
           `
-        SELECT set_config('hum.actor','system:migration',true);
+        SELECT set_config('hum.actor','system:migration',true),set_config('hum.source','hum',true);
         UPDATE location SET name='Migration bay';
         INSERT INTO location(site_id,name) SELECT id,'Migration room' FROM site LIMIT 1;`
         );
@@ -351,10 +470,19 @@ describe("owner restore", () => {
       ).rows,
       [
         {
-          restored_sync_seq: "9007199254740994",
+          restored_sync_seq: "9007199254741194",
           restored_audit_id: "9007199254740993",
         },
       ],
+    );
+    await attribution(client);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT FROM audit_entry WHERE id>9007199254740993 AND source='hum'",
+        )
+      ).rowCount,
+      2,
     );
     const writes = await client.query(
       "SELECT action,id,sync_seq FROM audit_entry WHERE id>9007199254740993 ORDER BY id",
@@ -363,12 +491,20 @@ describe("owner restore", () => {
       writes.rows.map((r) => r.action),
       ["update", "create", "restore"],
     );
-    for (const r of writes.rows)
-      assert.ok(BigInt(r.sync_seq) > 9007199254740994n);
     assert.equal(
       (
         await client.query(
-          "SELECT FROM location WHERE sync_seq<=9007199254740994",
+          "SELECT FROM audit_entry a JOIN audit_entry b ON b.sync_txid=a.sync_txid AND b.id<>a.id AND hum_sync_era(b.sync_seq)=hum_sync_era(a.sync_seq) WHERE a.action='restore'",
+        )
+      ).rowCount,
+      0,
+    );
+    for (const r of writes.rows)
+      assert.ok(BigInt(r.sync_seq) > 9007199254741194n);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT FROM location WHERE sync_seq<=9007199254741194",
         )
       ).rowCount,
       0,
@@ -378,7 +514,7 @@ describe("owner restore", () => {
     const old = join(dir, "old");
     await mkdir(old);
     for (const name of migrationFiles().filter(
-      (n) => !n.startsWith("0162") && n < "0179",
+      (n) => !/^0(162|179|200)_/.test(n),
     ))
       await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);
@@ -386,8 +522,15 @@ describe("owner restore", () => {
     const initial = await setup(earlier.app);
     assert.ok(initial.ok);
     const id = initial.view.person.id;
-    const check = await exported(earlier.app, id, join(dir, "old.zip"));
-    assert.ok(check.older);
+    await standInRestoreOff(earlier.owner);
+    const packed = join(dir, "old.zip");
+    await exported(earlier.app, id, packed);
+    const check = await checkRestore(
+      await editArchive(await readArchive(packed), dir, before0200),
+      server,
+      limits,
+    );
+    assert.ok(check.ok && check.older);
     assert.ok(!check.manifest.hum.migrations.some((n) => n.startsWith("0162")));
     const { client } = await target(t);
     const result = await loadRestore({

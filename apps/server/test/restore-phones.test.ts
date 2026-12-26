@@ -19,6 +19,11 @@ import pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
 import { createApp } from "../src/app.ts";
 import { databaseLoginProblem } from "../src/database-login.ts";
+import {
+  CSV_COPIES,
+  EXPORT_RECORDS,
+  LEFT_OUT,
+} from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
@@ -27,14 +32,18 @@ import {
   finishClaimedUpload,
 } from "../src/restore-upload.ts";
 import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
+import type { About } from "./full-export-package.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   limits,
   readArchive,
+  replace,
   server,
+  standInRestoreOff,
 } from "./restore-fixture.ts";
 import { PASSWORD, services } from "./sync-harness.ts";
 
@@ -43,6 +52,9 @@ const roles = ["Planner", "Technician", "Requester", "Guest"] as const;
 type Role = (typeof roles)[number];
 type Db = Awaited<ReturnType<typeof restoreDatabase>>;
 const pageSize = PHOTO_PAGE_LIMIT + 4;
+const main = join(dir, "main");
+const undoZip = join(dir, "undo.zip");
+const mainZip = join(dir, "main.zip");
 const old = join(dir, "old");
 const current = join(dir, "current.zip");
 const epochPackage = join(dir, "0178.zip");
@@ -221,6 +233,14 @@ async function seed(h: Db) {
   }
 }
 
+function omitEmpty(m: About, files: Map<string, Uint8Array>, table: string) {
+  const record = m.records[table];
+  assert.ok(record && record.count === 0);
+  files.delete(record.path);
+  m.files = m.files.filter((f) => f.path !== record.path);
+  delete m.records[table];
+}
+
 before(async () => {
   server.version = "1.9";
   server.migrations = migrationFiles();
@@ -230,9 +250,65 @@ before(async () => {
   ))
     await copyFile(join(migrationsDir, n), join(old, n));
   source = await restoreDatabase(old);
+  await standInRestoreOff(source.owner);
   await seed(source);
+  await source.owner.query("DROP TABLE restore_off");
   dump(source, join(dir, "early.dump"));
-  await migrate(source.owner);
+  await mkdir(main);
+  for (const name of server.migrations.filter(
+    (n) => !/^0(169|179|180|200)_/.test(n),
+  ))
+    await copyFile(join(migrationsDir, name), join(main, name));
+  await migrate(source.owner, main);
+  await standInRestoreOff(source.owner);
+  // Match each release's registry while using the same writer and real SQL.
+  const columns = CSV_COPIES.find((c) => c.table === "asset")?.columns;
+  assert.ok(columns);
+  const receipt = Object.getOwnPropertyDescriptor(
+    LEFT_OUT,
+    "restore_completion",
+  );
+  const kept = Object.getOwnPropertyDescriptor(
+    EXPORT_RECORDS,
+    "import_batch_kept",
+  );
+  const undone = Object.getOwnPropertyDescriptor(columns, "undone_at");
+  assert.ok(receipt && kept && undone);
+  Reflect.deleteProperty(LEFT_OUT, "restore_completion");
+  try {
+    Reflect.deleteProperty(EXPORT_RECORDS, "import_batch_kept");
+    Reflect.deleteProperty(columns, "undone_at");
+    try {
+      const check = await exported(source.app, admin, mainZip);
+      assert.ok(!check.manifest.records.import_batch_kept);
+      assert.ok(
+        check.manifest.hum.migrations.includes(
+          "0195_checks_survive_restore.sql",
+        ),
+      );
+    } finally {
+      Object.defineProperty(EXPORT_RECORDS, "import_batch_kept", kept);
+      Object.defineProperty(columns, "undone_at", undone);
+    }
+    const undo = "0169_import_undo.sql";
+    await copyFile(join(migrationsDir, undo), join(main, undo));
+    assert.deepEqual(await migrate(source.owner, main), [undo]);
+    const check = await exported(source.app, admin, undoZip);
+    assert.ok(check.older && !check.manifest.left_out.restore_completion);
+    for (const zip of [mainZip, undoZip])
+      await copyFile(
+        await editArchive(await readArchive(zip), dir, before0200),
+        zip,
+      );
+  } finally {
+    Object.defineProperty(LEFT_OUT, "restore_completion", receipt);
+  }
+  await source.owner.query("DROP TABLE restore_off");
+  assert.deepEqual(await migrate(source.owner), [
+    "0179_restore_completion.sql",
+    "0180_restore_upload.sql",
+    "0200_after_restore.sql",
+  ]);
   await exported(source.app, admin, current);
   const api = phone(source.app);
   for (const role of roles) {
@@ -245,7 +321,9 @@ before(async () => {
   }
   const archive = await readArchive(current);
   await copyFile(
-    await editArchive(archive, dir, (m) => {
+    await editArchive(archive, dir, (m, files) => {
+      omitEmpty(m, files, "sync_era");
+      omitEmpty(m, files, "restore_off");
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
       delete m.left_out.restore_completion;
     }),
@@ -254,13 +332,27 @@ before(async () => {
   earlier = await editArchive(archive, dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
-    for (const table of ["import_batch", "import_batch_row"]) {
-      const record = m.records[table];
-      assert.ok(record && record.count === 0);
-      files.delete(record.path);
-      m.files = m.files.filter((f) => f.path !== record.path);
-      delete m.records[table];
-    }
+    for (const table of [
+      "import_batch",
+      "import_batch_row",
+      "import_batch_kept",
+      "sync_era",
+      "restore_off",
+      "approval_rule",
+    ])
+      omitEmpty(m, files, table);
+    const csv = "csv/assets.csv";
+    const heading = Buffer.from(files.get(csv) ?? []).toString();
+    assert.ok(heading.endsWith(',"undone_at"\r\n'));
+    replace(m, files, csv, heading.replace(',"undone_at"', ""));
+    const path = "records/site.jsonl";
+    const siteRows = new TextDecoder().decode(files.get(path));
+    const oldRows = siteRows.replace(
+      /,\s*"approval_rules_on"\s*:\s*false/g,
+      "",
+    );
+    assert.notEqual(oldRows, siteRows);
+    replace(m, files, path, oldRows);
   });
 });
 after(async () => {
@@ -471,14 +563,29 @@ async function roundTrip(
       1,
     );
     const after = await exported(copy.app, admin, join(dir, "after.zip"));
-    assert.deepEqual(after.manifest.files, before.manifest.files);
+    const history = (f: { path: string }) =>
+      f.path !== "records/sync_era.jsonl";
+    assert.deepEqual(
+      after.manifest.files.filter(history),
+      before.manifest.files.filter(history),
+    );
+    assert.equal(after.manifest.records.sync_era?.count, 1);
+    if (restored) assert.deepEqual(after.manifest.files, before.manifest.files);
     await verify(t, copy, restored);
   } finally {
     await Promise.all([copy.app.end(), copy.owner.end()]);
   }
 }
 
-for (const kind of ["current", "0178", "earlier", "dump", "early dump"]) {
+for (const kind of [
+  "current",
+  "main",
+  "undo",
+  "0178",
+  "earlier",
+  "dump",
+  "early dump",
+]) {
   test(`phones after ${kind}`, async (t) => {
     if (kind === "early dump")
       return roundTrip(t, source, join(dir, "early.dump"), false);
@@ -486,7 +593,15 @@ for (const kind of ["current", "0178", "earlier", "dump", "early dump"]) {
     t.after(() => h.close());
     const upload = await sendExport(
       h.app,
-      kind === "earlier" ? earlier : kind === "0178" ? epochPackage : current,
+      kind === "undo"
+        ? undoZip
+        : kind === "main"
+          ? mainZip
+          : kind === "earlier"
+            ? earlier
+            : kind === "0178"
+              ? epochPackage
+              : current,
     );
     const claimId = await upload.claim();
     const check = await checkRestore(
@@ -495,7 +610,19 @@ for (const kind of ["current", "0178", "earlier", "dump", "early dump"]) {
       limits,
     );
     assert.ok(check.ok);
-    assert.equal(check.older, kind === "earlier" || kind === "0178");
+    assert.equal(
+      check.older,
+      kind === "undo" ||
+        kind === "main" ||
+        kind === "earlier" ||
+        kind === "0178",
+    );
+    if (kind === "main")
+      assert.deepEqual(check.missingTables, [
+        "restore_off",
+        "import_batch_kept",
+      ]);
+    if (kind === "undo") assert.deepEqual(check.missingTables, ["restore_off"]);
     const client = await h.owner.connect();
     try {
       const result = await loadRestore({
@@ -509,11 +636,61 @@ for (const kind of ["current", "0178", "earlier", "dump", "early dump"]) {
     } finally {
       client.release(true);
     }
+    const base = (await h.app.query("SELECT base_seq FROM sync_epoch")).rows[0]
+      .base_seq;
+    assert.deepEqual(
+      (await h.app.query("SELECT last_seq FROM sync_era")).rows,
+      [{ last_seq: base }],
+    );
+    if (kind !== "dump")
+      assert.equal(
+        (await h.app.query("SELECT nextval('hum_sync_seq') AS n")).rows[0].n,
+        (BigInt(base) + 1n).toString(),
+      );
     if (kind === "dump") {
       const path = join(dir, "current.dump");
       dump(h, path);
       return roundTrip(t, h, path, true);
     }
     await verify(t, h, true);
+    if (kind === "current") {
+      const first = phone(h.app);
+      const cursor = (await first.pull(await first.login("Planner", password)))
+        .cursor;
+      const second = await restoreDatabase();
+      t.after(() => second.close());
+      const next = await exported(h.app, admin, join(dir, "second.zip"));
+      const owner = await second.owner.connect();
+      try {
+        const result = await loadRestore({
+          client: owner,
+          check: next,
+          admin: { personId: admin, passwordHash: hash },
+          restoreId: randomUUID(),
+        });
+        assert.ok(result.ok);
+      } finally {
+        owner.release();
+      }
+      const planner = (
+        await second.app.query("SELECT id FROM login WHERE email=$1", [
+          email("Planner"),
+        ])
+      ).rows[0].id;
+      await withActor(second.app, admin, (tx) =>
+        updateRecord(tx, "login", planner, { password_hash: hash }),
+      );
+      const api = phone(second.app);
+      const token = await api.login("Planner", password);
+      assert.deepEqual(
+        await api.post(
+          token,
+          "sync/pull",
+          { cursors: { [site]: cursor } },
+          400,
+        ),
+        { error: "cursor_refused", sites: [site] },
+      );
+    }
   });
 }

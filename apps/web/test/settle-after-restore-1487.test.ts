@@ -579,11 +579,10 @@ describe("a first check of the restore that fails (A)", () => {
     counted: null,
     settled: true,
     failed: false,
-    starting: false,
-    startFailed: false,
+    start: "idle",
     enter: noop,
     reload: noop,
-    start: async () => true,
+    begin: async () => true,
   };
   const page = (restored: Props) =>
     mount(FullExportPage as Drawn["type"], {

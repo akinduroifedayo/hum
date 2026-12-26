@@ -29,6 +29,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { settleOff } from "./restore-off.ts";
 
 export interface AiProfile {
   id: string;
@@ -633,12 +634,14 @@ export function createAiService({
   config: AiConfig;
   fetch?: typeof fetch;
 }): AiService {
+  /** `settles`: the change sets AI up, so it is no longer off since a restore (#1487). */
   async function save(
     personId: string,
     siteId: string,
     change: (
       row: AiRow | null,
     ) => Record<string, unknown> | AiSettingsError | null,
+    settles = false,
   ): Promise<AiSettingsView | AiSettingsError> {
     return withActor(pool, personId, async (tx) => {
       await lockSite(tx.client, siteId, "exclusive");
@@ -665,6 +668,7 @@ export function createAiService({
               ...changes,
             });
       }
+      if (settles) await settleOff(tx.client, "ai", siteId);
       return settingsView(config, siteId, saved);
     });
   }
@@ -707,13 +711,14 @@ export function createAiService({
       if (!isAiSetupMode(mode)) {
         if (mode === "on" && config.install !== "cloud")
           return { error: "invalid", field: "mode", problem: "not_available" };
-        return save(personId, siteId, (row) => {
+        const change = (row: AiRow | null) => {
           if ((row?.version ?? 0) !== request.version)
-            return { error: "settings_changed" };
+            return { error: "settings_changed" } as const;
           const current = modeOf(config, row);
           if (current === mode) return null;
           return mode === "off" ? { mode, resume_mode: current } : { mode };
-        });
+        };
+        return save(personId, siteId, change, mode !== "off");
       }
 
       if (!web) return { error: "web_only" };
@@ -753,32 +758,24 @@ export function createAiService({
       if (!(await reachable(fetchImpl, profile, () => secret)))
         return { error: "check_failed", provider: profile.label };
 
-      return save(personId, siteId, (row) => {
+      const change = (row: AiRow | null) => {
         if ((row?.version ?? 0) !== request.version)
-          return { error: "settings_changed" };
+          return { error: "settings_changed" } as const;
         const slot = {
           mode,
           slot_mode: mode,
           profile_id: profile.id,
           profile_label: profile.label,
         };
-        const keepsSavedSecret =
-          row?.slot_mode === mode && row.profile_id === profile.id;
-        if (!typed && keepsSavedSecret) return slot;
-        if (!typed)
-          return {
-            ...slot,
-            secret: null,
-            secret_last4: null,
-            secret_replaced_at: null,
-          };
+        if (kept) return slot;
         return {
           ...slot,
-          secret: sealSecret(key, where, typed),
-          secret_last4: typed.length >= 12 ? typed.slice(-4) : null,
-          secret_replaced_at: new Date(),
+          secret: typed && sealSecret(key, where, typed),
+          secret_last4: typed && typed.length >= 12 ? typed.slice(-4) : null,
+          secret_replaced_at: typed && new Date(),
         };
-      });
+      };
+      return save(personId, siteId, change, true);
     },
   };
 }

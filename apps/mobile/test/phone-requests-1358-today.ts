@@ -186,7 +186,7 @@ export const today: Record<string, string[]> = {
     "[WO-1042 · Replace the drive end bearing, AI · Hum’s match]",
     "Both name the drive end bearing.",
     "# Merge into a work order",
-    "[WO-1042 · Replace the drive end bearing, Scheduled · Priority 2 · AI · Hum’s match]",
+    "[WO-1042 · Replace the drive end bearing, Scheduled · Priority 2 · AI · Hum’s match] chosen",
     "[WO-… · Weekly belt check, Scheduled · Priority 3]",
     "WO-1042 keeps Priority 2. Merging doesn’t change its priority or schedule.",
     "[Also merge the request sent 02:38]",

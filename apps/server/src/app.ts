@@ -159,6 +159,8 @@ import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
 import { mountApiDocs } from "./api-docs.ts";
+import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
+import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
 import {
   type AssetTypesService,
@@ -349,6 +351,7 @@ import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-r
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import { mountShortageRoutes } from "./shortage-routes.ts";
 import { createShortagesService } from "./shortages.ts";
+import type { createSimilarFixSummaries } from "./similar-fixes-summary.ts";
 import type { SitePerformanceService } from "./site-performance.ts";
 import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
 import { mountSiteTargetRoutes } from "./site-target-routes.ts";
@@ -1151,6 +1154,8 @@ export function createApp({
     /** Without it, the equipment flag routes don't exist. */
     flags?: FlagsService;
     workOrders?: WorkOrdersService;
+    /** Without it, the AI lines over Similar past fixes don't exist (#1477). */
+    similarFixSummaries?: ReturnType<typeof createSimilarFixSummaries>;
     /** Without it, the media routes don't exist. */
     media?: MediaService;
     /** Without it, the document routes don't exist. */
@@ -1258,6 +1263,7 @@ export function createApp({
     ai,
     flags,
     workOrders,
+    similarFixSummaries,
     media,
     documents,
     requests,
@@ -2865,6 +2871,24 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    if (similarFixSummaries)
+      for (const [method, act] of [
+        ["GET", similarFixSummaries.read],
+        ["POST", similarFixSummaries.write],
+      ] as const)
+        app.on(
+          method,
+          "/api/work-orders/:id/similar-fixes/summary",
+          async (c) => {
+            const req = await workOrderRequest(c, "id");
+            if ("answer" in req) return req.answer;
+            const result = await act(req.personId, req.id);
+            return "error" in result
+              ? workOrderError(c, result)
+              : c.json(result);
+          },
+        );
+
     app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -4106,6 +4130,10 @@ export function createApp({
     mountReportCombinationRoutes(gate.routes, reportRelationships);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
+  mountApprovalRuleRoutes(
+    gate.routes,
+    createApprovalRulesService({ pool: access }),
+  );
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);
     mountSiteTargetRoutes(

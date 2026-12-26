@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { MIGRATE_LOCK } from "@hum/db";
+import { MIGRATE_LOCK, setAuditContext } from "@hum/db";
 import pg from "pg";
 import { loadContent } from "./restore-content.ts";
 import { resetSequences, settle, validateLoaded } from "./restore-finish.ts";
 import { uuid } from "./restore-manifest.ts";
+import { offSinceRestore } from "./restore-off.ts";
 import type { RestoreCheck } from "./restore-reader.ts";
 import { insist, LoadRefusal, type Refused, stage } from "./restore-stage.ts";
 
@@ -108,28 +109,68 @@ export async function loadRestore({
     const staged = await stage(c, hum.migrations);
     const epoch = randomUUID();
     await progress("load");
-    const records = await loadContent(c, check, epoch, person, checkpoint);
+    const off = offSinceRestore();
+    const records = await loadContent(
+      c,
+      check,
+      epoch,
+      person,
+      checkpoint,
+      off.read,
+    );
     const { sync, audit } = await resetSequences(c);
     await progress("migrate");
     await staged.forward();
     await progress("validate");
     await validateLoaded(c, organisation.id, person);
+    await off.mark(c, person);
     await settle(c, person, admin.passwordHash);
     await resetSequences(c);
     await progress("finish");
+    // Neither the owner's session nor a migration speaks for the Admin.
     await c.query(
-      "SELECT set_config('hum.actor',$1,true),set_config('hum.actor_role','Admin',true),set_config('hum.actor_company_role','true',true)",
+      `SELECT set_config('hum.actor',$1,true),set_config('hum.grant_actions','',true),
+        set_config('hum.reason','',true),set_config('hum.review_accept','',true),
+        set_config('hum.closeout_draft_pending','',true),set_config('hum.edited_starter_names','',true),
+        set_config('hum.late_reopen','',true),set_config('hum.time_category','',true),
+        set_config('hum.pm_apply','',true),set_config('hum.pm_cancel','',true),set_config('hum.pm_due_move','',true)`,
       [person],
     );
+    await setAuditContext(
+      { client: c, actor: person },
+      {
+        role: { role: "Admin", company: true },
+        source: "person",
+        device: { id: "", changeId: "", madeAt: null },
+        quiet: true,
+      },
+    );
+    // The marker closes the exported era. A local xid can already occur in
+    // it, including on forward migration writes. Postgres never issues xid 0.
+    insist(
+      !(
+        await c.query(
+          "SELECT FROM audit_entry WHERE sync_txid='0'::xid8 AND sync_seq>coalesce((SELECT max(last_seq) FROM sync_era),0) LIMIT 1",
+        )
+      ).rowCount,
+    );
     await c.query(
-      `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,created_at,created_by)
-      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),clock_timestamp(),$5)`,
+      `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,sync_txid,created_at,created_by)
+      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),'0'::xid8,clock_timestamp(),$5)`,
       [organisation.id, restoreId, made_at, hum.version, person],
     );
     await c.query(
-      `INSERT INTO restore_completion(restore_id,restored_at,package_at,package_version,restored_sync_seq,restored_audit_id,undo_cutoff)
-      VALUES($1,clock_timestamp(),$2,$3,$4,$5,clock_timestamp())`,
-      [restoreId, made_at, hum.version, sync, audit],
+      `INSERT INTO restore_completion(restore_id,restored_at,package_at,package_version,restored_sync_seq,restored_audit_id,undo_cutoff,records,files)
+      VALUES($1,clock_timestamp(),$2,$3,$4,$5,clock_timestamp(),$6,$7)`,
+      [
+        restoreId,
+        made_at,
+        hum.version,
+        sync,
+        audit,
+        records,
+        check.preview.files,
+      ],
     );
     await beforeCommit?.(c);
     checkpoint();

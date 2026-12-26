@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type ImportCounts,
+  type ImportKept,
   type ImportKind,
   type ImportOutcome,
   type ImportTable,
@@ -24,6 +25,27 @@ import {
   recordCount,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+
+/** Records an undone import kept, each with why. */
+export function KeptList({
+  kept,
+}: {
+  kept: readonly (Omit<ImportKept, "code"> & { code: string | null })[];
+}) {
+  return (
+    <ul className="import-kept">
+      {kept.map(({ id, code, name, reason }) => (
+        <li key={id}>
+          <span className="import-file">{code}</span>
+          <span className="import-list-name">{name}</span>
+          <span className="import-by">
+            {t(`web.import.undo.why.${reason}`)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export const importFilters = ["all", ...importResults] as const;
 

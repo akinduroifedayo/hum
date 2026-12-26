@@ -72,6 +72,8 @@ export interface SitesPageProps {
   /** Opens Settings › AI for the open site; absent when the person may not. */
   onAi?: () => void;
   onPurchasing?: () => void;
+  /** Opens Settings › Approval rules (#1476); absent when the person may not. */
+  onApprovalRules?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
   /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
@@ -104,6 +106,7 @@ export function SettingsTray({
   onAudit,
   onAi,
   onPurchasing,
+  onApprovalRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -117,6 +120,7 @@ export function SettingsTray({
     | "sites"
     | "audit"
     | "purchase-approval-settings"
+    | "approval-rules"
     | "ai"
     | "priority"
     | "hold-reasons"
@@ -136,6 +140,8 @@ export function SettingsTray({
   onAudit?: () => void;
   onAi?: () => void;
   onPurchasing?: () => void;
+  /** Opens Settings › Approval rules (#1476); absent when the person may not. */
+  onApprovalRules?: () => void;
   onPriority?: () => void;
   onHoldReasons?: () => void;
   /** Opens Settings › Close-out (#162); absent when the person may not. */
@@ -169,6 +175,7 @@ export function SettingsTray({
       | "sites"
       | "audit"
       | "purchase-approval-settings"
+      | "approval-rules"
       | "ai"
       | "priority"
       | "hold-reasons"
@@ -323,6 +330,7 @@ export function SettingsTray({
         <FullExportTrayRow current={current === "full-export"} />
         {onAi ||
         onPurchasing ||
+        onApprovalRules ||
         onPriority ||
         onHoldReasons ||
         onCloseOut ||
@@ -372,6 +380,16 @@ export function SettingsTray({
                 {closeOutSettingsCopy.navLabel}
               </>,
               closeOutSettingsCopy.navHelper,
+            )
+          : null}
+        {onApprovalRules || current === "approval-rules"
+          ? item(
+              "approval-rules",
+              onApprovalRules,
+              <>
+                <Icon id="approval" size={iconSize.small} />
+                {t("web.approvalRules.title")}
+              </>,
             )
           : null}
         {onRequestLinks || current === "request-links"
@@ -599,6 +617,7 @@ export function SitesPage({
   onAudit,
   onAi,
   onPurchasing,
+  onApprovalRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -698,6 +717,7 @@ export function SitesPage({
       onAudit={onAudit}
       onAi={onAi}
       onPurchasing={onPurchasing}
+      onApprovalRules={onApprovalRules}
       onPriority={onPriority}
       onHoldReasons={onHoldReasons}
       onCloseOut={onCloseOut}

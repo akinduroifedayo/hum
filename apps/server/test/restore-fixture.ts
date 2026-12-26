@@ -12,7 +12,7 @@ import {
 import { writePackage } from "../src/full-export-build.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
-import { startSyncHarness } from "./sync-harness.ts";
+import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 export const server = { version: "v1.10.0", migrations: [] as string[] };
 export const limits = {
   metadataBytes: 8 * 1024 ** 2,
@@ -37,6 +37,7 @@ export async function fixture(
     admin: string,
     site: string,
     local: string,
+    h: SyncHarness,
   ) => Promise<void>,
 ) {
   let admin: string;
@@ -171,7 +172,7 @@ export async function fixture(
         }
       }
     });
-    await seed?.(h.pool, admin, site_id, local);
+    await seed?.(h.pool, admin, site_id, local, h);
     server.migrations = (
       await h.pool.query<{ name: string }>("SELECT name FROM schema_migration")
     ).rows.map((r) => r.name);
@@ -229,6 +230,23 @@ export function replace(
   f.bytes = data.length;
   f.sha256 = sha256(data);
 }
+
+/** Takes out the table migration 0200 added, as a Hum before it packed one. */
+export function before0200(m: About, files: Map<string, Uint8Array>) {
+  const file = m.records.restore_off;
+  assert.ok(file);
+  delete m.records.restore_off;
+  m.files = m.files.filter((f) => f.path !== file.path);
+  files.delete(file.path);
+}
+
+/** Today's code needs the table to run or export a database from before 0200. */
+export const standInRestoreOff = (owner: import("pg").Pool) =>
+  owner.query(
+    `CREATE TABLE restore_off (kind text, record_id uuid, kept jsonb,
+       settled_at timestamptz, PRIMARY KEY (kind, record_id));
+     GRANT SELECT, UPDATE ON restore_off TO PUBLIC`,
+  );
 
 async function writeArchive(
   pool: import("pg").Pool,

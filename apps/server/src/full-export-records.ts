@@ -37,6 +37,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     null,
     "agent",
     "agent_grant",
+    "approval_rule",
     "backlog_insight_dismissal",
     "backlog_view",
     "chart_insight_dismissal",
@@ -49,6 +50,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "home_starting_layout",
     "hum_event",
     "import_batch",
+    "import_batch_kept",
     "import_batch_row",
     "label_print",
     "labour_rate",
@@ -79,6 +81,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "report_snapshot_reader",
     "report_template",
     "report_view",
+    "restore_off",
     "site",
     "site_closeout_setting",
     "site_hold_reasons",
@@ -88,6 +91,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "site_priority_setting",
     "sync_change",
     "sync_conflict",
+    "sync_era",
     "time_category_multiplier",
     "time_sheet_export",
     "work_sub_type",
@@ -255,7 +259,7 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
     secrets: ["token_hash"],
   },
   sync_epoch: {
-    why: "this install's identity, which also signs its requesters' links; a restored install makes its own",
+    why: "this install's identity, which also signs its requesters' links, and base_seq, the last change a phone downloads only once; a restored install makes its own, and sync_era has where each earlier restore happened",
   },
   push_device: {
     why: "the keys that reach people's phones",
@@ -545,6 +549,7 @@ export const CSV_COPIES: readonly CsvCopy[] = [
       installed_on: "r.installed_on",
       details: hidden("r.field_values"),
       removed_at: "r.deleted_at",
+      undone_at: "r.undone_at",
     },
   },
   {

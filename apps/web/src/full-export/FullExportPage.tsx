@@ -17,6 +17,7 @@ import {
   type PanelView,
   panelView,
 } from "../full-export-model.ts";
+import { isStarting } from "../full-export-watch.ts";
 import { restoredView } from "../restored-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -337,12 +338,13 @@ function ExportPanel({
   exports: FullExports;
   online: boolean;
 }) {
-  const { start, starting, startFailed } = exports;
+  const { begin, start } = exports;
+  const starting = isStarting(start);
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const { progress, deadline } = view;
   const press = async () => {
-    if (await start()) title.current?.focus();
+    if (await begin()) title.current?.focus();
   };
   const action = ({ label, href }: PanelAction, index: number): ReactNode => {
     const look = index === 0 ? "hum-btn--primary" : "hum-btn--secondary";
@@ -402,7 +404,7 @@ function ExportPanel({
           </span>
         </p>
       ) : null}
-      {startFailed && online ? (
+      {start === "failed" && online ? (
         <p className="hum-field-error" role="alert">
           {t("web.fullExport.startFailed")}
         </p>

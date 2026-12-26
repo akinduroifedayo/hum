@@ -4,7 +4,7 @@ import {
   transferView,
   transferWords as w,
 } from "@hum/session";
-import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import {
   type ComponentProps,
   type ReactNode,
@@ -23,7 +23,7 @@ import {
 } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { ActionButton } from "../shell/action-button";
-import { Icon } from "../shell/icons";
+import { TickBox } from "../shell/SiteSheet";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useLeaveForm } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
@@ -117,15 +117,7 @@ function SerialRow({
       style={[styles.serial, { minHeight: phoneSizes.fact.tappable[platform] }]}
       pressedStyle={{ backgroundColor: colors.surfaceElevated }}
     >
-      <View style={[styles.tick, { borderColor: colors.controlLine }]}>
-        {checked ? (
-          <Icon
-            name="check"
-            size={iconSize.compact}
-            color={colors.textPrimary}
-          />
-        ) : null}
-      </View>
+      <TickBox on={checked} />
       <HumText
         type="body-large"
         text={type.fact}
@@ -459,13 +451,5 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: phoneSizes.row.paddingVertical,
-  },
-  tick: {
-    width: spacing.xl,
-    height: spacing.xl,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderRadius: radius.sm,
   },
 });

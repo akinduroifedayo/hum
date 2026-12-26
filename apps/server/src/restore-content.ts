@@ -17,7 +17,7 @@ type Checked = Extract<RestoreCheck, { ok: true }>;
 // i18n-ignore: SQL hash expression
 const randomHash = "encode(sha256(uuid_send(gen_random_uuid())), 'hex')";
 // Values that cannot wait until after INSERT because of CHECK or NOT NULL.
-const replacements: Record<string, Record<string, string>> = {
+export const replacements: Record<string, Record<string, string>> = {
   login: {
     link_kind: "NULL",
     link_expires_at: "NULL",
@@ -29,30 +29,35 @@ const replacements: Record<string, Record<string, string>> = {
     ip_hash: randomHash,
   },
   agent_key: { key_hash: randomHash },
+  // A mail service with a username had a password. One without comes back on.
   site_mail_setting: {
-    host: "NULL",
-    port: "NULL",
-    security: "NULL",
+    ...Object.fromEntries(
+      ["host", "port", "security", "from_name", "from_address"].map((name) => [
+        name,
+        // i18n-ignore: SQL condition
+        `CASE WHEN r.username IS NULL THEN r.${ident(name)} END`,
+      ]),
+    ),
     username: "NULL",
     password_generation: "NULL",
-    from_name: "NULL",
-    from_address: "NULL",
-    deleted_at: "coalesce(r.deleted_at,now())",
+    deleted_at:
+      "CASE WHEN r.username IS NULL THEN r.deleted_at ELSE coalesce(r.deleted_at,now()) END",
   },
-  site_ai_setting: Object.fromEntries(
-    [
-      "mode",
-      "slot_mode",
-      "profile_id",
-      "profile_label",
-      "resume_mode",
-      "secret_replaced_at",
-    ].map((name) => [
-      name,
-      // i18n-ignore: SQL enum expression
-      `CASE WHEN r.slot_mode IN ('own_key','own_agent') THEN ${name === "mode" ? "'off'" : "NULL"} ELSE r.${ident(name)} END`,
-    ]),
-  ),
+  site_ai_setting: {
+    // An unused credential can share a row with Hum's AI or an off site.
+    mode: "CASE WHEN r.mode IN ('own_key','own_agent') THEN 'off' ELSE r.mode END",
+    resume_mode:
+      "CASE WHEN r.mode IN ('own_key','own_agent') THEN r.mode ELSE r.resume_mode END",
+    ...Object.fromEntries(
+      ["slot_mode", "profile_id", "profile_label", "secret_replaced_at"].map(
+        (name) => [
+          name,
+          // i18n-ignore: SQL enum expression
+          `CASE WHEN r.slot_mode IN ('own_key','own_agent') THEN NULL ELSE r.${ident(name)} END`,
+        ],
+      ),
+    ),
+  },
 };
 
 async function plans(c: PoolClient, check: Checked) {
@@ -198,6 +203,7 @@ export async function loadContent(
   epoch: string,
   admin: string,
   checkpoint: () => void,
+  read: (table: string, row: Record<string, unknown>) => void,
 ) {
   const tables = await plans(c, check);
   const writer = fileWriter(c);
@@ -281,6 +287,7 @@ export async function loadContent(
           createHash("sha256").update(tokenFor(epoch, row.id)).digest("hex"),
         );
       }
+      read(name, row);
       if (plan.generated.length) generated.push(row);
       lines.push(line);
       bytes += Buffer.byteLength(line);

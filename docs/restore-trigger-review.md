@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 799 user triggers on 153 tables through migration 0180. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
+This list covers all 827 user triggers on 156 public tables through migration 0200. It uses the names from PostgreSQL, grouped by table. The five exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look` and `restore_off`.
 
 ## Safety boundary
 
@@ -20,21 +20,34 @@ There are no new triggers. The private `restore_staging.upload` and `upload_part
 
 The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `read` check space, coordinate first run and serve parts. Only the owner calls `finish` in the restore transaction or `release` outside it. The sweep leaves a claim alone. After success other browsers can have expired status rows for a day, with no parts.
 
+## Updated functions
+
+0169 adds `hum_undone_link` on `agent_proposal`, `approval_rule`, `asset`, `asset_downtime`, `asset_event`, `asset_part`, `comment`, `document`, `equipment_flag`, `location`, `meter`, `part_movement`, `pm`, `pm_ai_draft`, `request`, `work_order` and `work_order_checkpoint`. Each guard checks a new link under lock. Existing links may predate removal. Keep those links and `asset.undone_at` during replay. After handoff the guards refuse new links to removed or hidden records.
+
+0195 fixes the search path for the close-out, time category and PM checkpoint validators at `public, pg_temp`. CHECKs stay on and resolve helpers in the new public schema.
+
+0176 changes only how `hum_location_tree` and `hum_asset_code` find the next code. Keep the original codes and rebuild both lookup indexes. 0185 makes `hum_record_event`, `hum_work_order_time_rules` and `hum_request_rules` distinguish a new write from a restored one with the same transaction ID. Do not emit events, replay timer decisions or approve requests again. After handoff `hum_sync_era(seq)` groups rows by the greatest boundary strictly below their sequence.
+
+## After a restore (0200)
+
+There are no new triggers. The loader fills `restore_off` as the owner. The app can read it and settle an open row, and row security stops anything else. `hum_close_restored_list` runs with a fixed search path and only sets `closed_at` on the receipt it is given the ID of.
+
 ## By table
 
 | Table | Trigger names or common rules | Replay decision |
 | --- | --- | --- |
-| `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes the agent read-only. |
+| `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes an agent with a live key read-only. |
 | `agent_grant` | Record, `hum_a_agent_grant_rules` | One organisation and the agent and site foreign keys bind scope. The original grantor is historical. Keys are revoked and writes disabled. |
 | `agent_key` | Record, `hum_a_agent_key_rules` | The agent and organisation must match. Old revocations must survive, so the start-active rule cannot run. All keys are unusable. |
 | `agent_proposal` | Record, `hum_a_agent_proposal_rules` | Key, agent and work-order site must agree. Past choices need no new author or initial state. Pending choices reopen for human review. |
+| `approval_rule` | Record, `hum_a_approval_rule_site` | Keep the rule, its position and `site.approval_rules_on`. Recheck location and asset site and the single organisation for all people. The fixed-site update guard has no previous row to compare. |
 | `asset` | Record, `hum_a_asset_rules`, `hum_asset_nameplate_ai`, `hum_asset_tree_check`, `hum_b_asset_main_photo`, `hum_b_asset_place`, `hum_c_asset_code`, `hum_c_asset_criticality` | Check site, location, parent and acyclicity. Keep codes, nameplate results, photos and scores. An asset may since have retired or its fields changed. No new scoring or AI call runs. |
 | `asset_downtime` | Record, `hum_a_asset_downtime_rules` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
 | `asset_event` | Append, `hum_a_asset_event_site` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
 | `asset_part` | Record, `hum_a_asset_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
 | `asset_type` | Record, `hum_a_asset_type_rules` | Keep the insert guard for field shapes and default PMs. Archive, starter and field removal rules compare successive edits. No edit takes place. |
 | `asset_type_part` | Record, `hum_a_asset_type_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
-| `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. |
+| `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. Set fresh Admin and person context for it after migrations, with no named source or device. |
 | `audit_export` | Record | Only the common rules apply. |
 | `auth_session` | Record | Sessions are excluded. No original token or session is installed. |
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
@@ -63,7 +76,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `home_start_choice` | Record, `hum_a_home_start_choice_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `hum_event` | `hum_event_to_readers` | No readers are restored. Mark old events dispatched without queuing deliveries. |
-| `import_batch` | Record | Keep every column from 0166, including site and number, kind, file name, headers, mapping, identifier, digest, versions, stamps and deletion state. The digest identifies a preview. It grants no access. The original audit source refers to this ID. |
+| `import_batch_kept` | Append | Preserve the original author, stamp, batch, site, record and reason. A later import can change the asset without changing this history. |
+| `import_batch` | Record | Preserve `undone_at` and `undone_by` together.  Keep every column from 0166, including site and number, kind, file name, headers, mapping, identifier, digest, versions, stamps and deletion state. The digest identifies a preview. It grants no access. The original audit source refers to this ID. |
 | `import_batch_row` | Append | Keep all IDs, site, position, rows, source ID, name, result, reason, parent, location, record ID, failed cells and stamps. Validate the batch and site together. A historical target need no longer be live. Never rerun the import. |
 | `label_print` | Record, `hum_a_label_print_rules` | The row records a past print. No label job is submitted. |
 | `labour_rate` | Append, `hum_a_labour_rate_not_agent`, `hum_a_labour_rate_rules`, `hum_labour_rate_audit` | Keep the original rate, effective date and audit. Applying current actor and backdating restrictions would rule out past entries. No new labour is booked. |
@@ -145,7 +159,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `serial_spare_repair_cycle` | Record, `hum_a_serial_spare_repair_scope` | Generated outcomes must match. Keep posted releases, repair costs and original issue links as history. No spare is issued or released again. |
 | `sign_in_failure` | Append, `hum_sign_in_failure_audit` | Keep original failed attempts without generating another audit event. A locked chosen Admin receives the normal password-change clearance. |
 | `site` | Record, `hum_a_site_checks`, `hum_a_site_currency_change` | Check organisation and time zone. There is no currency transition to propagate. |
-| `site_ai_setting` | Record | Only the common rules apply. |
+| `site_ai_setting` | Record | Keep the active mode unless it uses a personal key or agent. Turn those sites off and remember which setup to resume. Clear saved key and agent slots, including unused ones. Local profiles stay without tokens. |
 | `site_closeout_setting` | Record, `hum_a_site_closeout_setting_rules`, `hum_b_starter_keys` | Keep stored options, names, historical multipliers and keys. Reapplying starter names or category changes would overwrite labels or duplicate multiplier history. |
 | `site_crew` | Record, `hum_a_site_crew_rules`, `hum_b_site_crew_lead_rules`, `hum_z_end_report_runs` | Check shift site and lead membership. Former members may no longer be eligible. Designation alone grants no role. Do not invalidate old report runs as if membership had just changed. |
 | `site_guest` | Record, `hum_a_site_guest_rules` | Check guest login and exclusion from staff roles. Keep historical end reasons. No guest is invited or receives credentials. |
@@ -161,7 +175,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `storeroom_bin` | Record, `hum_a_storeroom_bin_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `sync_change` | Append, `hum_sync_change_audit` | Keep original change IDs, results and audit together. Do not apply the change a second time. |
 | `sync_conflict` | Record | Only the common rules apply. |
-| `sync_epoch` | `hum_sync_epoch_base` | This install owns the identity and 0178’s `base_seq`. Neither comes from the ZIP. The trigger stays enabled ALWAYS. Its function records the last sequence issued on the final identity change and refuses concurrent writers. A repeated ID preserves the baseline. |
+| `sync_era` | `hum_add_only_no_change`, `hum_add_only_no_truncate` | Replay positive, unique boundaries unchanged. No update or truncate is needed. Both sequence resets include the highest boundary. |
+| `sync_epoch` | `hum_sync_epoch_base`, `hum_sync_era_end` | This install owns the identity and 0178’s `base_seq`. Neither comes from the ZIP. Both triggers stay enabled ALWAYS. The first records the last sequence issued on the final identity change and refuses concurrent writers. The second appends the boundary. A repeated ID preserves the baseline. |
 | `time_category_multiplier` | Append | Only the common rules apply. |
 | `time_sheet_export` | Record | Only the common rules apply. |
 | `vendor` | Record, `hum_a_vendor_rules` | Codes, scope and vendor links are historical and may predate deactivation. No live sourcing or code assignment occurs. |

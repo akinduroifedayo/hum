@@ -714,6 +714,13 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.similarFixes.label": "Similar past fixes",
+  "session.ai.similarFixes.workOrders": "the number of earlier work orders",
+  "session.ai.similarFixes.sameCause": "how many share a cause",
+  "session.ai.similarFixes.sameRemedy": "how many share a remedy",
+  "session.ai.similarFixes.samePart": "how many share a part",
+  "session.ai.similarFixes.sameAsset": "how many are on the same asset",
+  "session.ai.similarFixes.usualMinutes": "their usual time",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -1630,6 +1637,7 @@ export const session = {
   "session.conflicts.FIELD_LABELS.work_order.description": "Description",
   "session.conflicts.FIELD_LABELS.work_order.estimated_hours":
     "Estimated duration",
+  "session.conflicts.FIELD_LABELS.work_order.estimated_cost": "Estimated cost",
   "session.conflicts.FIELD_LABELS.work_order.status": "Status",
   "session.conflicts.FIELD_LABELS.work_order.lead_id": "Lead",
   "session.conflicts.FIELD_LABELS.work_order.assignee_ids": "Other technicians",
@@ -1995,6 +2003,8 @@ export const session = {
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
   "session.roles.permissions.importRecords.specLabel":
     "Import records and undo an import batch",
+  "session.roles.permissions.setUpApprovalRules.specLabel":
+    "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":

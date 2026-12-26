@@ -972,6 +972,8 @@ export const mobile = {
     "Not moved: an asset can’t go inside one of its own child assets.",
   "mobile.assets.copy.assetRefusal.13":
     "Hum couldn’t save this asset change as it was entered.",
+  "mobile.assets.copy.assetRefusal.gone":
+    "This asset is no longer available at this site.",
   "mobile.assets.copy.lifecycleCopy.actions": "Asset actions",
   "mobile.assets.copy.lifecycleCopy.edit": "Edit asset",
   "mobile.assets.copy.lifecycleCopy.changeState": "Change state",
@@ -1060,6 +1062,8 @@ export const mobile = {
   "mobile.assets.copy.lifecycleCopy.movedOut": "Moved out",
   "mobile.assets.copy.lifecycleCopy.movedOutRow":
     "→ {to} · {when} · {who} · Shows until {until}",
+  "mobile.assets.copy.lifecycleCopy.movedOutRow.2":
+    "{when} · {who} · Shows until {until}",
   "mobile.assets.copy.lifecycleCopy.movedOutNote":
     "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
   "mobile.assets.copy.lifecycleCopy.details": "Details",
@@ -2087,6 +2091,8 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedReason.3":
     "Your role doesn’t allow settling this conflict.",
   "mobile.inbox.copy.notAppliedReason.4": "Hum couldn’t apply this choice.",
+  "mobile.inbox.copy.notAppliedReason.gone":
+    "This record is no longer available at this site.",
   "mobile.inbox.copy.settledFirstTitle": "Someone",
   "mobile.inbox.copy.settledFirstTitle.2": "{value} settled this first",
   "mobile.inbox.copy.settledFirstBody.who": "Someone",
@@ -4527,6 +4533,24 @@ export const mobile = {
   "mobile.home.m5.start.offline": "Connect to Hum to change how Home opens.",
   "mobile.pms.previewAfterOpenOrder":
     "Applies after the open work order, due {date}",
+  "mobile.estimate.none": "None",
+  "mobile.estimate.parts": "Reserved parts, {amount}",
+  "mobile.estimate.hours": "Labour hours {hours}, not in this amount",
+  "mobile.estimate.noParts": "No parts reserved yet",
+  "mobile.estimate.unpriced": {
+    one: "{count} reserved part has no price, so it isn’t counted.",
+    other: "{count} reserved parts have no price, so they aren’t counted.",
+  },
+  "mobile.estimate.use": "Use it",
+  "mobile.estimate.offline": "No signal since {time}",
+  "mobile.estimate.wait": "What you save here goes when you’re back.",
+  "mobile.estimate.asOf": "As of {time}, before the signal went.",
+  "mobile.estimate.save": "Save on this phone",
+  "mobile.estimate.invalid":
+    "Enter an amount from 0 to 9,999,999,999.99 with up to two decimal places.",
+  "mobile.estimate.changed":
+    "The estimated cost changed. Close and reopen to see it.",
+  "mobile.estimate.unavailable": "The reserved parts total is unavailable.",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
   "mobile.work-orders.otherCost.close": "Close",
@@ -5912,7 +5936,6 @@ export const mobile = {
   "mobile.week-pm.loading": "Loading the week",
   "mobile.week-pm.place": "{day} · {shift}",
   "mobile.week-pm.placeCrew": "{day} · {shift} · {crew}",
-  "mobile.week-pm.memberDue": "{code} · {due}",
   "mobile.week-pm.notSaved": "Couldn’t save the move.",
   "mobile.week-pm.placedTogether": {
     one: "{asset} · {count} PM placed together",

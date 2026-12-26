@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
+import { fieldBox, fieldPadding } from "../src/auth/look.ts";
 import { pmCopy } from "../src/pms/copy.ts";
 import * as primitives from "../src/primitives.ts";
 import * as layout from "../src/shell/layout.ts";
@@ -289,6 +290,35 @@ const Children = {
     Array.isArray(c) ? c.flatMap(Children.toArray) : c ? [c] : [],
 };
 
+/** Whether a sheet has slid away and is closing: too late to ask anything. */
+export const sheetLeaving = { now: false };
+
+/**
+ * A sheet is up as soon as it is drawn, and gone as soon as it is closed:
+ * `sheet-motion.test.ts` has the slide itself.
+ */
+const stillSheet = {
+  useSheetMotion: () => ({
+    modal: { animationType: "fade" },
+    leave: (then: () => void) => {
+      sheetLeaving.now = true;
+      try {
+        then();
+      } finally {
+        sheetLeaving.now = false;
+      }
+    },
+  }),
+  SheetScrim: ({ label, onPress }: { label?: string; onPress?: unknown }) =>
+    label
+      ? h("Press", { label, onPress })
+      : onPress
+        ? h("Pressable", { accessible: false, onPress })
+        : null,
+  SheetCard: ({ motion: _, below: __, ...card }: Record<string, unknown>) =>
+    h("View", { accessibilityViewIsModal: true, ...card }),
+};
+
 function compiler(
   world: World,
   hooks: Tree,
@@ -315,6 +345,8 @@ function compiler(
     ...layout,
     ...primitives,
     ...stepModel,
+    fieldBox,
+    fieldPadding,
     statusLook,
     Children,
     isValidElement: (c: unknown) => typeof c === "object" && c !== null,
@@ -378,6 +410,7 @@ function compiler(
     }),
     useDisclosure: (open: boolean) => (open ? 1 : 0),
     useShellStatus: () => ({ sync: world.sync }),
+    ...stillSheet,
     AppState: { currentState: "active" },
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),
@@ -457,6 +490,9 @@ function compiler(
             );
           return compiled.get(held);
         }
+        // The shell's own marks draw as shipped on any screen that uses them.
+        if (k === "TickBox" || k === "ChosenMark")
+          return get("shell/SiteSheet.tsx", k);
         // The keyboard is down, and a sheet's body scrolls as any other, in a
         // scene that draws neither file and says nothing else. What covers a
         // sheet draws what it holds.

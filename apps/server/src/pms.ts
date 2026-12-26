@@ -90,6 +90,7 @@ import {
   routeView,
   syncCheckpointStates,
 } from "./route-checkpoints.ts";
+import { restoredFrom } from "./since-restore.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
 const SYSTEM_PM = "system:pm";
@@ -868,6 +869,7 @@ export async function meterInfoOf(db: Db, pm: OnMeter, now: Date) {
 type AuditedPm = PmMeterSide & {
   next_due_reading: number | null;
   sync_txid: string;
+  sync_seq: number;
 };
 
 /**
@@ -905,8 +907,9 @@ async function meterNote(db: Db, pm: PmRow): Promise<PmMeterNote | null> {
   }>(
     `SELECT kind, effective_at, new_start, created_at FROM meter_decision
       WHERE site_id=$1 AND meter_id=$2 AND sync_txid=$3::xid8
+        AND hum_sync_era(sync_seq)=hum_sync_era($4)
       ORDER BY kind IN ('rollover','replacement') DESC, sync_seq DESC LIMIT 1`,
-    [pm.site_id, pm.meter_id, after.sync_txid],
+    [pm.site_id, pm.meter_id, after.sync_txid, after.sync_seq],
   );
   const decision = decided.rows[0];
   if (change.kind === "meter_reset") {
@@ -932,8 +935,9 @@ async function meterNote(db: Db, pm: PmRow): Promise<PmMeterNote | null> {
     const late = await db.query<{ created_at: Date }>(
       `SELECT created_at FROM meter_reading
         WHERE site_id=$1 AND meter_id=$2 AND sync_txid=$3::xid8
+          AND hum_sync_era(sync_seq)=hum_sync_era($4)
         ORDER BY sync_seq DESC LIMIT 1`,
-      [pm.site_id, pm.meter_id, after.sync_txid],
+      [pm.site_id, pm.meter_id, after.sync_txid, after.sync_seq],
     );
     confirmed = late.rows[0]?.created_at ?? found.created_at;
   }
@@ -2007,6 +2011,21 @@ export async function applyPmSkip(
   };
 }
 
+/**
+ * Whether the PM was already due on the day of the restore and not worked out
+ * since. Its work order is made and tells nobody (#1487), unless the server
+ * was off so long that the order belongs to a later day.
+ */
+function dueAtRestore(day: number, before: PmState, after: PmState): boolean {
+  const check = pmNextCheck(before);
+  return (
+    check !== null &&
+    check <= day &&
+    before.day < day &&
+    !(after.open && after.open.created_day > day)
+  );
+}
+
 /** A scheduler tick, also run at startup. Each candidate is rechecked under its row lock. */
 export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
   const candidates = await pool.query<{
@@ -2023,6 +2042,7 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
       ORDER BY p.id`,
     [now],
   );
+  const restored = await restoredFrom(pool);
   let processed = 0;
   for (const id of candidates.rows) {
     const changed = await withActor(pool, SYSTEM_PM, async (tx) => {
@@ -2073,6 +2093,11 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
           ? await lockOpenOrder(tx.client, pm.site_id, pm.id)
           : null;
         const cancel = cancelOf(step, order);
+        if (
+          restored &&
+          dueAtRestore(localDay(restored.at, pm), state, step.state)
+        )
+          await setAuditContext(tx, { quiet: true });
         if (cancel) await persistSystem(tx, pm, step, order, cancel, columns);
         else await persist(tx, pm, step, order, columns);
       }
@@ -2329,7 +2354,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         >(
           `SELECT a.state AS asset_state, a.location_id, s.time_zone, s.pm_tolerance_share
             FROM asset a JOIN site s ON s.id=a.site_id AND s.deleted_at IS NULL
-            WHERE a.id=$1 AND a.site_id=$2 AND a.deleted_at IS NULL FOR SHARE OF a`,
+            WHERE a.id=$1 AND a.site_id=$2 AND a.deleted_at IS NULL AND a.undone_at IS NULL FOR SHARE OF a`,
           [assetId, site],
         );
         const asset = found.rows[0];

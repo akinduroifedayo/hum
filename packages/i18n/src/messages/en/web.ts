@@ -611,6 +611,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
+  "web.ai-copy.aiCopy.useFeature.similar_fixes":
+    "Use AI to sum up similar past fixes",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -10019,9 +10021,255 @@ export const web = {
   "web.import.reason.differs": "Hum’s stays: {differences}.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.undo.restored":
+    "Hum was restored from an export since {name}, so this import can't be undone.",
+  "web.import.undo.action": "Undo {name}",
+  "web.import.undo.first": "Undo {name} first",
+  "web.import.undo.title": "Undo {name}?",
+  "web.import.undo.checking": "Checking",
+  "web.import.undo.undoing": "Undoing",
+  "web.import.undo.keep": "Keep it",
+  "web.import.undo.close": "Close",
+  "web.import.undo.note":
+    "Hum is undoing it. If anything fails, it all stays in.",
+  "web.import.undo.goes.location": {
+    one: "{n} location goes, with any change made to it since.",
+    other: "{n} locations go, with any changes made to them since.",
+  },
+  "web.import.undo.goes.asset": {
+    one: "{n} asset goes, with any change made to it since.",
+    other: "{n} assets go, with any changes made to them since.",
+  },
+  "web.import.undo.retired": {
+    one: "{n} Retired asset stays, so its history isn’t lost.",
+    other: "{n} Retired assets stay, so their history isn’t lost.",
+  },
+  "web.import.undo.linked": {
+    one: "{n} asset stays, because a Retired asset sits under it.",
+    other: "{n} assets stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.hidden": "What stays is hidden from everyday lists.",
+  "web.import.undo.changedBody": "Here is what undoing it does now.",
+  "web.import.undo.lost":
+    "Hum didn’t answer, so it may or may not be undone. Try again: it can’t be undone twice.",
+  "web.import.undo.checkFailed":
+    "Hum couldn’t check what depends on {name}. Nothing has changed.",
+  "web.import.undo.blocked": "{name} can’t be undone",
+  "web.import.undo.blockedIntro": "These were made since and depend on it.",
+  "web.import.undo.on.location": {
+    one: "On {n} imported location",
+    other: "On {n} imported locations",
+  },
+  "web.import.undo.on.asset": {
+    one: "On {n} imported asset",
+    other: "On {n} imported assets",
+  },
+  "web.import.undo.made.work_order": {
+    one: "{n} work order",
+    other: "{n} work orders",
+  },
+  "web.import.undo.made.pm": {
+    one: "{n} PM",
+    other: "{n} PMs",
+  },
+  "web.import.undo.made.asset": {
+    one: "{n} asset",
+    other: "{n} assets",
+  },
+  "web.import.undo.made.location": {
+    one: "{n} location",
+    other: "{n} locations",
+  },
+  "web.import.undo.made.request": {
+    one: "{n} request",
+    other: "{n} requests",
+  },
+  "web.import.undo.made.equipment_flag": {
+    one: "{n} equipment flag",
+    other: "{n} equipment flags",
+  },
+  "web.import.undo.made.document": {
+    one: "{n} document",
+    other: "{n} documents",
+  },
+  "web.import.undo.made.meter": {
+    one: "{n} meter",
+    other: "{n} meters",
+  },
+  "web.import.undo.made.asset_downtime": {
+    one: "{n} downtime record",
+    other: "{n} downtime records",
+  },
+  "web.import.undo.made.comment": {
+    one: "{n} comment",
+    other: "{n} comments",
+  },
+  "web.import.undo.made.asset_part": {
+    one: "{n} spare part listed",
+    other: "{n} spare parts listed",
+  },
+  "web.import.undo.made.part_movement": {
+    one: "{n} part movement",
+    other: "{n} part movements",
+  },
+  "web.import.undo.made.pm_ai_draft": {
+    one: "{n} PM draft",
+    other: "{n} PM drafts",
+  },
+  "web.import.undo.made.agent_proposal": {
+    one: "{n} agent proposal waiting",
+    other: "{n} agent proposals waiting",
+  },
+  "web.import.undo.made.approval_rule": {
+    one: "{n} approval rule",
+    other: "{n} approval rules",
+  },
+  "web.import.undo.more": {
+    one: "And {n} more",
+    other: "And {n} more",
+  },
+  "web.import.undo.fix.location":
+    "Nothing has changed. To fix a mistake, open the location and change it there.",
+  "web.import.undo.fix.asset":
+    "Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.",
+  "web.import.undo.done": "{name} is undone.",
+  "web.import.undo.toast": "{name} is undone",
+  "web.import.undo.by": "Undone by {who} · {when}",
+  "web.import.undo.importedBy": "Imported by {who} · {when}",
+  "web.import.undo.gone": "Everything it brought in is gone from {site}.",
+  "web.import.undo.kept": "Still in {site}, hidden from everyday lists",
+  "web.import.undo.why.retired": "Retired",
+  "web.import.undo.why.linked": "A Retired asset sits under it",
+  "web.import.reason.kept_undone":
+    "Hum kept {value} when its import was undone, so it can’t come in again.",
   "web.import.blank": "blank",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
+  "web.approvalRules.title": "Approval rules",
+  "web.approvalRules.intro":
+    "Work that matches a rule can be planned, but it can’t start until one person approves it.",
+  "web.approvalRules.ask": "Ask for approval at {site}",
+  "web.approvalRules.askOn":
+    "Applies to work orders created or edited after you switch a rule on.",
+  "web.approvalRules.askOff": "Off. Work starts without an approval here.",
+  "web.approvalRules.list": "Rules, read from the top",
+  "web.approvalRules.listHelp":
+    "The first one that matches decides who is asked.",
+  "web.approvalRules.add": "Add rule",
+  "web.approvalRules.addFirst": "Add the first rule",
+  "web.approvalRules.none": "No approval rules yet",
+  "web.approvalRules.noneHelp":
+    "A rule names the work that needs a yes, and the person who gives it. For example, any job with an estimated cost over a limit you set.",
+  "web.approvalRules.emergency":
+    "Emergency work can always start. Its approval is asked for afterwards.",
+  "web.approvalRules.loading": "Loading approval rules",
+  "web.approvalRules.loadFailed": "Couldn’t load the approval rules",
+  "web.approvalRules.loadOffline": "Connect to Hum to load the approval rules.",
+  "web.approvalRules.offline": "No connection",
+  "web.approvalRules.offlineHelp":
+    "Changing approval rules needs a connection; the web keeps nothing on this computer.",
+  "web.approvalRules.off": "Off",
+  "web.approvalRules.matches.every": "Every work order at this site",
+  "web.approvalRules.matches.type": "{type} work",
+  "web.approvalRules.matches.cost": "Estimated cost over {amount}",
+  "web.approvalRules.matches.place": "Work on {place}, with anything under it",
+  "web.approvalRules.matches.typeCost":
+    "{type} work with an estimated cost over {amount}",
+  "web.approvalRules.matches.typePlace":
+    "{type} work on {place}, with anything under it",
+  "web.approvalRules.matches.placeCost":
+    "Work on {place}, with anything under it, with an estimated cost over {amount}",
+  "web.approvalRules.matches.typePlaceCost":
+    "{type} work on {place}, with anything under it, with an estimated cost over {amount}",
+  "web.approvalRules.decides.person":
+    "{approver} decides. {backup} is the backup.",
+  "web.approvalRules.decides.role":
+    "Any {role} decides. {backup} is the backup.",
+  "web.approvalRules.gone.approver":
+    "{approver} can’t approve here any more. {backup} decides until you choose someone.",
+  "web.approvalRules.gone.backup":
+    "{backup} can’t approve here any more. Choose another backup.",
+  "web.approvalRules.gone.role":
+    "Nobody at this site is a {role}. {backup} decides until someone is.",
+  "web.approvalRules.gone.roleAdmin":
+    "Nobody at this site is an Admin. {backup} decides until someone is.",
+  "web.approvalRules.gone.both":
+    "Nobody can decide this one. Choose an approver.",
+  "web.approvalRules.overlap":
+    "Can match the same work order as rule {number}. Rule {number} is higher, so it decides.",
+  "web.approvalRules.up": "Move {name} up",
+  "web.approvalRules.down": "Move {name} down",
+  "web.approvalRules.moved": "{name} is now rule {number}.",
+  "web.approvalRules.more": "More for {name}",
+  "web.approvalRules.switch": "Ask for approval by {name}",
+  "web.approvalRules.edit": "Edit",
+  "web.approvalRules.editTitle": "Edit rule",
+  "web.approvalRules.remove": "Remove",
+  "web.approvalRules.removing": "Removing…",
+  "web.approvalRules.removeTitle": "Remove “{name}”?",
+  "web.approvalRules.removeHelp":
+    "What was already approved or rejected keeps its record.",
+  "web.approvalRules.keep": "Keep it",
+  "web.approvalRules.name": "Rule name",
+  "web.approvalRules.when": "When a work order matches all of these",
+  "web.approvalRules.whenHelp": "At {site}. Leave out what doesn’t matter.",
+  "web.approvalRules.workType": "Work type",
+  "web.approvalRules.anyType": "Any work type",
+  "web.approvalRules.costOver": "Estimated cost over",
+  "web.approvalRules.anyCost": "Any cost, or a limit such as {amount}",
+  "web.approvalRules.place": "Asset or location",
+  "web.approvalRules.anyPlace": "Any asset or location",
+  "web.approvalRules.placeHelp": "With anything under it",
+  "web.approvalRules.who": "Who decides",
+  "web.approvalRules.onePerson": "One person",
+  "web.approvalRules.anyRole": "Anyone with a role",
+  "web.approvalRules.person": "Person",
+  "web.approvalRules.role": "Role",
+  "web.approvalRules.choosePerson": "Choose a person",
+  "web.approvalRules.chooseRole": "Choose a role",
+  "web.approvalRules.nobodyHolds":
+    "Nobody at this site has this role. The backup decides until someone does.",
+  "web.approvalRules.backup": "Backup",
+  "web.approvalRules.backupHelp": "Can decide whenever the approver hasn’t.",
+  "web.approvalRules.forbidOwn": "Nobody approves their own request",
+  "web.approvalRules.forbidOwnHelp":
+    "If the approver asked for the work, the backup decides.",
+  "web.approvalRules.overlapTitle": "Can match the same work as {name}",
+  "web.approvalRules.overlapHelp":
+    "{name} is higher in the list, so it decides. Move this rule up if it should decide instead.",
+  "web.approvalRules.moveUp": "Move up",
+  "web.approvalRules.cancel": "Cancel",
+  "web.approvalRules.save": "Save rule",
+  "web.approvalRules.saving": "Saving…",
+  "web.approvalRules.saved": "{name} saved.",
+  "web.approvalRules.removed": "{name} removed.",
+  "web.approvalRules.noName": "Give the rule a name.",
+  "web.approvalRules.longName": "Use {max} characters or fewer.",
+  "web.approvalRules.noApprover": "Choose who decides.",
+  "web.approvalRules.noBackup": "Choose a backup.",
+  "web.approvalRules.sameBackup": "Choose someone other than the approver.",
+  "web.approvalRules.notHere":
+    "This person can’t approve here any more. Choose someone else.",
+  "web.approvalRules.choosePlace":
+    "Choose an asset or location from the list, or empty this field.",
+  "web.approvalRules.noPlace":
+    "This asset or location was removed. Choose another.",
+  "web.approvalRules.changedBy": "{name} changed this rule at {time}.",
+  "web.approvalRules.changed": "Someone changed this rule at {time}.",
+  "web.approvalRules.showTheirs": "Show their version",
+  "web.approvalRules.ruleGone": "Someone removed this rule.",
+  "web.approvalRules.orderChanged":
+    "Someone else changed the rules. This is the list now.",
+  "web.approvalRules.targetGone":
+    "The rule you moved this one above was removed. Nothing was saved. Check the order, then save again.",
+  "web.approvalRules.alreadyAdded":
+    "Hum already added this rule, without your last changes. Save again to make them.",
+  "web.approvalRules.noAnswer": "Couldn’t reach Hum. Try again.",
+  "web.approvalRules.failed": "Couldn’t save that. Try again.",
+  "web.approvalRules.holders": {
+    one: "{count} person has this role.",
+    other: "{count} people. The first to decide settles it.",
+  },
   "web.similarFixes.title": "Similar past fixes",
   "web.similarFixes.cause": "Cause",
   "web.similarFixes.remedy": "Remedy",
@@ -10041,4 +10289,8 @@ export const web = {
   "web.similarFixes.loading": "Looking for similar work",
   "web.similarFixes.failed": "Couldn’t look for similar work",
   "web.similarFixes.offline": "Connect to Hum to look for similar work.",
+  "web.similarFixes.ai": "AI",
+  "web.similarFixes.from": "From",
+  "web.similarFixes.writtenToday": "Written today, {time}",
+  "web.similarFixes.writtenOn": "Written {day}, {time}",
 } as const satisfies Catalog;

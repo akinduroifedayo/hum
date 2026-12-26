@@ -372,7 +372,7 @@ export function Row({
   );
 }
 
-function Impact({
+export function Impact({
   title,
   tone = "neutral",
   icon = "info",

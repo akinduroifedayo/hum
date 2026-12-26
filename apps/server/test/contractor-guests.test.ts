@@ -488,6 +488,16 @@ describe("what a guest sees (#176)", () => {
       [mine],
     );
     assert.equal(of("work_order")[0].lead_id, null);
+    assert.equal(of("work_order")[0].estimated_cost, 438.27);
+    const edit = await push(kai.token, {
+      table: "work_order",
+      record_id: mine,
+      site_id: site.id,
+      op: "update",
+      fields: { estimated_cost: 0 },
+      made_at: new Date().toISOString(),
+    });
+    assert.equal(edit.receipt.outcome, "refused");
     assert.deepEqual(
       of("asset").map((a) => a.id),
       [site.asset],

@@ -27,6 +27,7 @@ const SERVICES = [
   "ai",
   "flags",
   "workOrders",
+  "similarFixSummaries",
   "media",
   "documents",
   "requests",
@@ -214,6 +215,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/setup",
         "POST /api/sites/:siteId/guests",
         "POST /api/sites/:siteId/imports",
+        "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
         "POST /api/sites/:siteId/report-combinations",
         "POST /api/sites/:siteId/report-drafts/:id/publish",
@@ -315,6 +317,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/backlog-views": "person_only",
       "/api/sites/:siteId/imports": "person_only",
       "/api/sites/:siteId/imports/:id": "person_only",
+      "/api/sites/:siteId/imports/:id/undo": "person_only",
       "/api/sites/:siteId/home-pins": "person_only",
       "/api/sites/:siteId/home-report-pins": "person_only",
       "/api/sites/:siteId/home-filters": "person_only",
@@ -386,6 +389,12 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       agentCall("HEAD", "/api/work-orders/:id/estimated-cost-suggestion"),
       "person_only",
     );
+    // A key reads the AI's lines over similar fixes; a person has them written (#1477).
+    const lines = "/api/work-orders/:id/similar-fixes/summary";
+    assert.deepEqual(
+      ["GET", "HEAD", "POST"].map((method) => agentCall(method, lines)),
+      ["read", "read", "not_yet"],
+    );
     assert.equal(
       agentCall("HEAD", "/api/sites/:siteId/my-requests"),
       "person_only",
@@ -429,7 +438,9 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       [
         "GET /api/sites/:siteId/imports",
         "GET /api/sites/:siteId/imports/:id",
+        "GET /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports",
+        "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
       ],
     );

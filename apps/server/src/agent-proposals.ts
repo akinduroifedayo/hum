@@ -304,7 +304,7 @@ const RECORD_NOW_SQL = {
         'make', a.make, 'model', a.model, 'serial_number', a.serial_number,
         'installed_on', a.installed_on::text, 'field_values', a.field_values
       ) AS values
-    FROM asset a WHERE a.id = $1 AND a.deleted_at IS NULL`,
+    FROM asset a WHERE a.id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL`,
   location: `SELECT l.id, l.site_id, l.code, NULL AS state, l.field_versions,
       jsonb_build_object('name', l.name, 'code', l.code, 'parent_id', l.parent_id) AS values,
       l.name_message_key AS key
@@ -1507,13 +1507,27 @@ export function createAgentProposalsService({
   }
 
   /** An agent's write, with its answer saved beside what it made (#1456). */
-  const writeOnce = <T extends object>(
+  async function writeOnce<T extends object>(
     caller: AgentCaller,
     fn: (tx: ActorTx) => Promise<T>,
-  ): Promise<T | AgentProposalError> =>
-    write(caller.agentId, (tx) =>
-      answerOnce<object>(tx, caller.request, () => fn(tx), savedAnswer),
-    ) as Promise<T | AgentProposalError>;
+  ): Promise<T | AgentProposalError> {
+    const run = () =>
+      write(caller.agentId, (tx) =>
+        answerOnce<object>(tx, caller.request, () => fn(tx), savedAnswer),
+      ) as Promise<T | AgentProposalError>;
+    try {
+      return await run();
+    } catch (err) {
+      // Undoing an import took away a record it names after the dry run let go
+      // of it (#1478). A second dry run gives the refusal for a missing record.
+      if (
+        err instanceof pg.DatabaseError &&
+        err.message === "agent_proposal_wrong_site"
+      )
+        return run();
+      throw err;
+    }
+  }
 
   async function freshView(
     db: Db,
@@ -1587,16 +1601,19 @@ export function createAgentProposalsService({
     });
     if (problem) return { error: "invalid", ...problem };
     const id = input.id ?? randomUUID();
-    let locationId = input.location_id;
-    if (input.asset_id) {
-      const asset = await pool.query<{ location_id: string }>(
+    const placeNow = async (db: Db) => {
+      if (!input.asset_id) return input.location_id;
+      const asset = await db.query<{ location_id: string }>(
         "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2",
         [input.asset_id, siteId],
       );
-      locationId = asset.rows[0]?.location_id ?? null;
-      if (!locationId) return { error: "work_order_asset_missing" };
-    }
-    if (!locationId) return { error: "bad_request" };
+      return asset.rows[0]?.location_id ?? null;
+    };
+    const noPlace = {
+      error: input.asset_id ? "work_order_asset_missing" : "bad_request",
+    } as const;
+    const locationId = await placeNow(pool);
+    if (!locationId) return noPlace;
     const proposed = {
       title: stored("title", input.title),
       work_type: input.work_type,
@@ -1617,6 +1634,10 @@ export function createAgentProposalsService({
     try {
       const made = await writeOnce(caller, async (tx) => {
         const readOnly = await lockAgent(tx, caller.agentId);
+        // Each try reads it again: the asset may have moved off a place that
+        // an import undo then took away (#1478).
+        const place = await placeNow(tx.client);
+        if (!place) return noPlace;
         const tried = await dryRun(tx, async () => {
           const allowed = await workOrderCreateAction(
             tx,
@@ -1630,7 +1651,7 @@ export function createAgentProposalsService({
           await insertWorkOrder(tx, caller.agentId, siteId, {
             ...input,
             id,
-            location_id: locationId,
+            location_id: place,
           });
           return { ok: true as const };
         });
@@ -1648,7 +1669,7 @@ export function createAgentProposalsService({
           site_id: siteId,
           kind: "create",
           links: {},
-          proposed,
+          proposed: { ...proposed, location_id: place },
           base: {},
           base_versions: {},
           reason: call.reason,

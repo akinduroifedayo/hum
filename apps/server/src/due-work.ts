@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { emitEvent } from "./events.ts";
 import { crewsAt } from "./push-rules.ts";
 import { type Stretch, shiftRun } from "./shift-instants.ts";
+import { type Restored, restoredFrom } from "./since-restore.ts";
 
 export { wallInstant } from "./shift-instants.ts";
 
@@ -38,6 +39,10 @@ export { wallInstant } from "./shift-instants.ts";
  *   the dispatcher adds to the existing row, which then reads Overdue.
  * Each event names its stretch's end (`payload.shift_end`): after it, the
  * dispatcher and the mailer send nothing for it.
+ *
+ * After a restore, work already due at that moment writes nothing for the
+ * stretch that was the lead's then, unless it has since been reopened or given
+ * another lead, day or shift (#1487). The next stretch tells it as usual.
  *
  * Never twice, across restarts and server processes, comes from the event
  * list itself: each event names its stretch (`payload.shift_start`), the
@@ -138,6 +143,53 @@ async function leadShifts(
   return scheduledShifts(pool, siteId, ids);
 }
 
+const FINISHED = "('complete', 'closed', 'cancelled')";
+
+/** The work orders whose lead, day, shift or reopening is newer than the restore. */
+async function plannedSince(
+  pool: Pool,
+  { entry }: Restored,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const plan = (value: string) =>
+    ["lead_id", "scheduled_day", "scheduled_shift_id"]
+      .map((column) => `${value} -> '${column}'`)
+      .join(", ");
+  const res = await pool.query<{ id: string }>(
+    `SELECT DISTINCT record_id AS id FROM audit_entry
+     WHERE table_name = 'work_order' AND record_id = ANY($1::uuid[]) AND id > $2
+       AND ((${plan("before_value")}) IS DISTINCT FROM (${plan("after_value")})
+         OR (before_value ->> 'status' IN ${FINISHED}
+             AND after_value ->> 'status' NOT IN ${FINISHED}))`,
+    [ids, entry],
+  );
+  return new Set(res.rows.map((r) => r.id));
+}
+
+/** Leaves out what was already due when the restore ran, in the stretch that was the lead's then. */
+async function dueSince(
+  pool: Pool,
+  restored: Restored | null,
+  rows: readonly DueRow[],
+  shifts: readonly CrewShift[],
+  stretch: Stretch,
+): Promise<readonly DueRow[]> {
+  if (!restored) return rows;
+  const { time_zone } = rows[0] as DueRow;
+  const then = stretchAt(shifts, restored.at, time_zone);
+  if (then?.stretch.start !== stretch.start) return rows;
+  const known = rows.filter(
+    (r) => r.day <= localClock(restored.at, time_zone).day,
+  );
+  if (known.length === 0) return rows;
+  const planned = await plannedSince(
+    pool,
+    restored,
+    known.map((r) => r.id),
+  );
+  return rows.filter((r) => !known.includes(r) || planned.has(r.id));
+}
+
 /**
  * Tells one lead at one site of their due work for `stretch`.
  */
@@ -147,6 +199,7 @@ async function tellLead(
   { stretch, on }: { stretch: Stretch; on: boolean },
   now: Date,
 ): Promise<number> {
+  if (rows.length === 0) return 0;
   const first = rows[0] as DueRow;
   const startDay = stretch.start.slice(0, 10);
   const today = localClock(now, first.time_zone).day;
@@ -273,7 +326,7 @@ export async function sweepDueWork(pool: Pool, now: Date): Promise<number> {
      JOIN site s ON s.id = w.site_id AND s.deleted_at IS NULL
      JOIN person p ON p.id = w.lead_id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
      WHERE w.deleted_at IS NULL AND w.lead_id IS NOT NULL
-       AND w.status NOT IN ('complete', 'closed', 'cancelled')
+       AND w.status NOT IN ${FINISHED}
        AND w.scheduled_day IS NOT NULL
        AND w.scheduled_day <= ($1::timestamptz AT TIME ZONE s.time_zone)::date
      ORDER BY w.site_id, w.lead_id, w.scheduled_day, w.priority, w.code, w.id`,
@@ -286,13 +339,15 @@ export async function sweepDueWork(pool: Pool, now: Date): Promise<number> {
     group.push(row);
     groups.set(key, group);
   }
+  const restored = await restoredFrom(pool);
   let written = 0;
   for (const rows of groups.values()) {
     const first = rows[0] as DueRow;
     const shifts = await leadShifts(pool, first.site_id, first.lead_id, rows);
     const at = stretchAt(shifts, now, first.time_zone);
     if (!at) continue;
-    written += await tellLead(pool, rows, at, now);
+    const due = await dueSince(pool, restored, rows, shifts, at.stretch);
+    written += await tellLead(pool, due, at, now);
   }
   await markSwept(pool, now);
   return written;
