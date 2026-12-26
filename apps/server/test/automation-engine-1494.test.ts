@@ -561,11 +561,16 @@ test("a rule runs for what commits after its switch-on, whenever the change bega
     event: "asset_created",
     conditions: [],
   });
-  await steps.deliver([outrun]);
-  assert.equal((await runsAt(at.site)).length, 3, "it starts elsewhere now");
+  const elsewhere = await eventOf(await raise(at));
+  await steps.deliver([outrun, elsewhere]);
+  assert.deepEqual(
+    (await runsAt(at.site)).slice(3).map((r) => r.event_id),
+    [outrun],
+    "it starts elsewhere from the edit on",
+  );
 });
 
-test("a rule moved to another event runs for none from before the move", async () => {
+test("a rule moved to another event runs for its old event before the move, and only its new one after", async () => {
   const at = await plant();
   const rule = await steps.addOn(planner, at.site, ruleTelling(tech));
   const moved = async () => {
@@ -584,7 +589,7 @@ test("a rule moved to another event runs for none from before the move", async (
   await steps.deliver([...before, ...after]);
   assert.deepEqual(
     (await runsAt(at.site)).map((run) => run.event_id),
-    after.slice(1),
+    [before[0], after[1]],
   );
 });
 

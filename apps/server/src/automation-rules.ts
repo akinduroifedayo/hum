@@ -59,8 +59,8 @@ const FIELDS = [
   "conditions",
   "actions",
 ] as const satisfies readonly (keyof AutomationRuleInput)[];
-/** What a switch-on, a resume or a pause changes. */
-const STATE_FIELDS = ["state", "switch_id"] as const;
+/** What a switch-on, a resume or a pause changes, and an edit doesn't. */
+const STATE_FIELDS = ["state", "state_seq"] as const;
 
 interface Stored {
   id: string;
@@ -83,6 +83,14 @@ interface Stored {
 }
 type Row = Stored & AutomationRuleInput;
 
+/** A rule's own fields, from its row or from an audit entry of it. */
+function inputOf(id: string, value: unknown): AutomationRuleInput {
+  const read = readAutomationRuleInput(value);
+  if ("field" in read)
+    throw new Error(`automation_rule ${id} ${read.field} does not read`);
+  return read.rule;
+}
+
 /** The site's rules in the order they run. */
 async function rowsOf(db: Db, site: string): Promise<Row[]> {
   const { rows } = await db.query<Stored>(
@@ -102,12 +110,7 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
      ORDER BY r.position`,
     [site, ruleBuilderRoles],
   );
-  return rows.map((row) => {
-    const read = readAutomationRuleInput(row);
-    if ("field" in read)
-      throw new Error(`automation_rule ${row.id} ${read.field} does not read`);
-    return { ...row, ...read.rule };
-  });
+  return rows.map((row) => ({ ...row, ...inputOf(row.id, row) }));
 }
 
 function stateOf(row: Row): AutomationRuleState {
@@ -570,7 +573,7 @@ export interface RunnableRule extends AutomationRuleInput {
   site_id: string;
   version: number;
   author_id: string;
-  /** New at each switch-on. It runs only for an event that holds it in `rules_on`. */
+  /** New at each switch-on, and at each edit of what it does while on. */
   switch_id: string;
 }
 
@@ -612,6 +615,40 @@ async function rulesAbove(db: Db, site: string, id: string | null) {
       conditions,
       actions: actions.filter(isPlanningAction),
     }));
+}
+
+/**
+ * The rules that may run now and were on for an event that holds `on`
+ * (`rules_on`), in list order. Each is as it was for that event: one edited
+ * since keeps its old event, conditions, actions and version, from the audit
+ * trail. `state_seq` is new at each switch-on, so one paused since isn't here,
+ * even when it is on again.
+ */
+export async function rulesOnFor(
+  db: Db,
+  site: string,
+  on: readonly string[],
+): Promise<RunnableRule[]> {
+  const rules = await runnableRules(db, site);
+  const known = new Set(rules.map((rule) => rule.switch_id));
+  if (on.every((id) => known.has(id)))
+    return rules.filter((rule) => on.includes(rule.switch_id));
+  const { rows } = await db.query<{ id: string; was: { version: number } }>(
+    `SELECT DISTINCT ON (r.id) r.id, e.after_value AS was
+     FROM automation_rule r
+     JOIN audit_entry e ON e.table_name = 'automation_rule' AND e.record_id = r.id
+     WHERE r.id = ANY ($1::uuid[])
+       AND (e.after_value ->> 'switch_id')::uuid = ANY ($2::uuid[])
+       AND (e.after_value ->> 'state_seq')::bigint = r.state_seq
+     ORDER BY r.id, e.id DESC`,
+    [rules.map((rule) => rule.id), on],
+  );
+  return rules.flatMap((rule) => {
+    const was = rows.find((row) => row.id === rule.id)?.was;
+    if (!was) return [];
+    const { event, conditions, actions } = inputOf(rule.id, was);
+    return [{ ...rule, event, conditions, actions, version: was.version }];
+  });
 }
 
 /**
@@ -748,7 +785,11 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       }
     },
 
-    /** Saves the whole rule over the `version` the person was shown. It stays on or off as it is. */
+    /**
+     * Saves the whole rule over the `version` the person was shown. It stays on
+     * or off as it is. While it is on, a new `switch_id` marks what it does from
+     * now, so an event already written still runs it as it was (`rulesOnFor`).
+     */
     async edit(
       actor: string,
       site: string,
@@ -770,7 +811,13 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
           (await changedSince(tx.client, rule, FIELDS, version)) ??
           (await refusedField(tx.client, site, read.rule, changes));
         if (refused) return refused;
-        await updateRecord(tx, "automation_rule", id, jsonColumns(changes));
+        const redefined = Object.keys(changes).some(
+          (field) => field !== "name",
+        );
+        await updateRecord(tx, "automation_rule", id, {
+          ...jsonColumns(changes),
+          ...(rule.state === "on" && redefined && { switch_id: randomUUID() }),
+        });
         return undefined;
       });
     },
