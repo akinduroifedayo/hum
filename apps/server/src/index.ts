@@ -519,6 +519,7 @@ const services = databaseUrl
         sendTest: createSmtpTestSender(mailTarget),
       }),
       webhookSetup: createWebhookSetup({
+        mailer: notificationMailer,
         pool,
         install: aiConfig.install,
         secretKey: webhookSecretKey,
