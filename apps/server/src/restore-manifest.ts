@@ -14,7 +14,7 @@ interface Named {
 export interface RestoreManifest {
   format: "hum-full-export";
   format_version: typeof PACKAGE_FORMAT;
-  hum: { version: string; schema: string };
+  hum: { version: string; migrations: string[] };
   made_at: string;
   made_by: Named;
   organisation: Named;
@@ -45,10 +45,10 @@ export function damage(
 export type RestoreFailure =
   | { kind: "invalid" | "limit" }
   | { kind: "damaged"; files: DamagedFile[] }
-  | { kind: "unknown_build"; schema: string }
+  | { kind: "newer"; field: "migrations"; unknown: string[] }
   | {
       kind: "newer";
-      field: "version" | "schema" | "format_version";
+      field: "version" | "format_version";
       found: string;
       supported: string;
     };
@@ -160,10 +160,18 @@ function compareVersion(a: string, b: string) {
   return left.pre.length - right.pre.length;
 }
 
-function migration(name: string) {
-  const match = /^(\d{4,9})_[a-z0-9_]+\.sql$/.exec(name);
-  requireValid(match);
-  return Number(match[1]);
+function migrationSet(names: unknown) {
+  requireValid(Array.isArray(names) && names.length > 0);
+  const applied = new Set<string>();
+  for (const name of names) {
+    requireValid(
+      typeof name === "string" &&
+        /^\d{4}_[a-z0-9_]+\.sql$/.test(name) &&
+        !applied.has(name),
+    );
+    applied.add(name);
+  }
+  return applied;
 }
 
 // JSON.parse silently takes the last duplicate. Count member names before
@@ -195,32 +203,25 @@ export function readManifest(text: string, server: HumBuild) {
     supported: String(PACKAGE_FORMAT),
   });
   requireValid(m.format_version === PACKAGE_FORMAT && object(m.hum));
-  const { version, schema } = m.hum;
-  requireValid(typeof version === "string" && typeof schema === "string");
-  const order = compareVersion(version, server.version);
-  const highest = server.migrations.reduce((a, b) =>
-    migration(b) > migration(a) || (migration(b) === migration(a) && b > a)
-      ? b
-      : a,
-  );
-  requireValid(migration(schema) <= migration(highest), {
+  const { version, migrations } = m.hum;
+  requireValid(typeof version === "string");
+  const packaged = migrationSet(migrations);
+  const applied = new Set(server.migrations);
+  const unknown = [...packaged].filter((name) => !applied.has(name));
+  requireValid(!unknown.length, {
     kind: "newer",
-    field: "schema",
-    found: schema,
-    supported: highest,
+    field: "migrations",
+    unknown,
   });
-  requireValid(server.migrations.includes(schema), {
-    kind: "unknown_build",
-    schema,
-  });
+  const order = compareVersion(version, server.version);
   requireValid(order === undefined || order <= 0, {
     kind: "newer",
     field: "version",
     found: version,
     supported: server.version,
   });
-  const older = (order !== undefined && order < 0) || schema !== highest;
-  // Untagged builds can differ even when their highest migration is identical.
+  const older =
+    (order !== undefined && order < 0) || packaged.size < applied.size;
   const usePackageLayout = older || order === undefined;
   requireValid(
     named(m.made_by) &&

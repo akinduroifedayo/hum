@@ -16,7 +16,7 @@ import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
-const server = { version: "v1.10.0", migrations: ["0163_full_export.sql"] };
+const server = { version: "v1.10.0", migrations: [] as string[] };
 const limits = {
   metadataBytes: 8 * 1024 ** 2,
   entries: 10000,
@@ -174,6 +174,10 @@ describe("restore preflight", () => {
       const db = await h.pool.connect();
       try {
         await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        const applied = await db.query<{ name: string }>(
+          "SELECT name FROM schema_migration",
+        );
+        server.migrations = applied.rows.map((row) => row.name);
         const chunks: Uint8Array[] = [];
         await writePackage(
           {
@@ -320,7 +324,7 @@ describe("restore preflight", () => {
         other,
         {
           version: to,
-          migrations: [...server.migrations, "0162_change_sources.sql"],
+          migrations: server.migrations,
         },
         limits,
       );
@@ -484,21 +488,88 @@ describe("restore preflight", () => {
     );
   });
 
-  it("requires an applied name even below or beside the highest migration", async () => {
-    for (const schema of ["0162_change_sources.sql", "0163_other.sql"]) {
+  it("compares the actual exporter and server migration sets in either order", async () => {
+    const equal = {
+      version: "1.9",
+      migrations: [...server.migrations].sort().reverse(),
+    };
+    const result = await checkRestore(path, equal, limits);
+    assert.ok(result.ok && !result.older);
+    assert.deepEqual(
+      result.manifest.hum.migrations,
+      [...server.migrations].sort(),
+    );
+    const reversed = await variant((m) => {
+      m.hum.migrations.reverse();
+    });
+    const other = await checkRestore(
+      reversed,
+      { ...equal, migrations: [...server.migrations].sort() },
+      limits,
+    );
+    assert.ok(other.ok && !other.older);
+  });
+
+  it("accepts a package missing late 0162 even with 0163 in both sets", async () => {
+    const late = "0162_change_sources.sql";
+    assert.ok(
+      server.migrations.includes(late) &&
+        server.migrations.includes("0163_full_export.sql"),
+    );
+    const other = await variant((m, files) => {
+      m.hum.migrations = m.hum.migrations.filter((name) => name !== late);
+      history["missing table"](m, files);
+      history["narrower CSV"](m, files);
+    });
+    const checked = await checkRestore(
+      other,
+      { ...server, version: "1.9" },
+      limits,
+    );
+    assert.ok(checked.ok && checked.older);
+    assert.deepEqual(checked.missingTables, ["home_pin"]);
+    assert.deepEqual(await checked.replay(noop), { ok: true });
+  });
+
+  it("lists every migration missing from the server regardless of number", async () => {
+    const late = "0162_change_sources.sql";
+    const target = {
+      ...server,
+      migrations: server.migrations.filter((name) => name !== late),
+    };
+    for (const extra of [[], ["0163_other.sql", "0166_later.sql"]]) {
       const other = await variant((m) => {
-        m.hum.schema = schema;
+        m.hum.migrations.unshift(...extra);
+      });
+      assert.deepEqual(await checkRestore(other, target, limits), {
+        ok: false,
+        failure: {
+          kind: "newer",
+          field: "migrations",
+          unknown: [...extra, late],
+        },
+      });
+    }
+  });
+
+  it("rejects missing, empty, duplicate and malformed migration inventories", async () => {
+    for (const migrations of [
+      undefined,
+      null,
+      [],
+      "0163_full_export.sql",
+      [null],
+      ["bad.sql"],
+      ["0163_bad/sql"],
+      ["0163_full_export.sql", ...server.migrations],
+    ]) {
+      const other = await variant((m) => {
+        Object.assign(m.hum, { migrations });
       });
       assert.deepEqual(await checkRestore(other, server, limits), {
         ok: false,
-        failure: { kind: "unknown_build", schema },
+        failure: { kind: "invalid" },
       });
-      const known = await checkRestore(
-        other,
-        { ...server, migrations: [schema, ...server.migrations] },
-        limits,
-      );
-      assert.ok(known.ok && known.older);
     }
   });
 
@@ -566,11 +637,10 @@ describe("restore preflight", () => {
     );
     assert.ok(media.some((line) => line.includes('"purge_reason":"deleted"')));
   });
-  it("orders minor releases, prereleases, formats and schema revisions independently", async () => {
+  it("orders minor releases, prereleases, formats and migration sets independently", async () => {
     for (const [field, value] of [
       ["version", "1.10"],
       ["version", "v1.9.0-rc.10"],
-      ["schema", "0164_later.sql"],
       ["format_version", 2],
     ] as const) {
       const other = await variant((m) => {
@@ -634,9 +704,6 @@ describe("restore preflight", () => {
 
   it("rejects contradictory inventory, ownership, row counts and part hashes", async () => {
     const edits: Parameters<typeof variant>[0][] = [
-      (m) => {
-        m.hum.schema = "0163_another_lane.sql";
-      },
       (m) => {
         m.hum.version = "1.9.0-";
       },
