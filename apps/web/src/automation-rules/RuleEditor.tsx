@@ -201,7 +201,8 @@ export function RuleEditor({
     setBusy(true);
     setAlert(null);
     setRefused(null);
-    const answer = await ask(api.switchOn(site.id, rule, preview.key));
+    const key = rule.needs_preview ? preview.key : null;
+    const answer = await ask(api.switchOn(site.id, rule, key));
     if ("view" in answer) {
       notify(t("web.automationRules.onNow", { name: rule.name }), true);
       onDone();
