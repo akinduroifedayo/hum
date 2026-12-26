@@ -163,6 +163,7 @@ import {
 import type { TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
+import { reopenApproval } from "./work-order-approval-reopen.ts";
 import { askForApproval, ruledWorkOf } from "./work-order-approvals.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
 import {
@@ -775,7 +776,7 @@ export function createSyncService({
       );
       if (before) await emitPlanChanges(tx, change.record_id, before);
       if (entry.table === "work_order")
-        await askForApproval(tx, change.record_id, ruledWorkOf(row));
+        await reopenApproval(tx, change.record_id, ruledWorkOf(row));
       if (reason) await setReason(tx, "");
     }
 
@@ -1819,7 +1820,7 @@ export function createSyncService({
         forDb({ [conflict.field]: settled.kept }),
       );
       if (conflict.table_name === "work_order")
-        await askForApproval(tx, conflict.record_id, ruledWorkOf(record));
+        await reopenApproval(tx, conflict.record_id, ruledWorkOf(record));
     }
     const at = new Date(now());
     await updateRecord(tx, "sync_conflict", conflict.id, {
@@ -1978,7 +1979,7 @@ export function createSyncService({
         forDb({ [conflict.field]: latest.before ?? null }),
       );
       if (conflict.table_name === "work_order")
-        await askForApproval(tx, conflict.record_id, ruledWorkOf(record));
+        await reopenApproval(tx, conflict.record_id, ruledWorkOf(record));
     }
     await updateRecord(tx, "sync_conflict", conflict.id, {
       status: "open",

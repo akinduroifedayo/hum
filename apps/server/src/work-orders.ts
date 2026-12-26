@@ -158,6 +158,7 @@ import {
   type WeekLockService,
 } from "./week-lock.ts";
 import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
+import { reopenApproval } from "./work-order-approval-reopen.ts";
 import {
   approvalAtStart,
   askForApproval,
@@ -1287,7 +1288,7 @@ export async function applyWorkOrderUpdate(
   const before = plans ? await readWorkPlan(tx.client, id) : null;
   await updateRecord(tx, "work_order", id, next);
   if (before) await emitPlanChanges(tx, id, before);
-  await askForApproval(tx, id, ruledWorkOf({ ...current }));
+  await reopenApproval(tx, id, ruledWorkOf({ ...current }));
   return { row: await readRow(tx.client, id) };
 }
 
