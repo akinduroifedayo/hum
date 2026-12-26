@@ -47,6 +47,7 @@ import { createHomeLayoutsService } from "../src/home-layouts.ts";
 import { createHomePinsService } from "../src/home-pins.ts";
 import { createHomeReportPinsService } from "../src/home-report-pins.ts";
 import { createHomeWidgetsService } from "../src/home-widgets.ts";
+import { createImportsService } from "../src/imports.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
@@ -218,6 +219,7 @@ export function services(
       pool,
       ...(now && { now: () => new Date(now()) }),
     }),
+    imports: createImportsService({ pool }),
     parts: createPartsService({ pool }),
     partMovements: createPartMovementsService(pool),
     serialSpareInspection: createSerialSpareInspectionService(pool),
