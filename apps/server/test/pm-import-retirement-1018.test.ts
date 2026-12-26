@@ -360,10 +360,7 @@ it("starts an imported route on the day Hum receives a late retirement", async (
     ),
   );
   assert.ok("row" in result, JSON.stringify(result));
-  assert.ok(
-    (await stored(route.id)).schedule,
-    "the retirement starts the route",
-  );
+  assert.equal((await stored(route.id)).schedule?.day, pmDay("2026-10-07"));
   assert.deepEqual((await inspect(route.id)).outcomes, []);
 
   const control = await importRoute("Compare scheduler start", stops);
