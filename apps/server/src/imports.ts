@@ -355,8 +355,11 @@ async function readReport(
     [id],
   );
   const kept = await db.query<ImportKept>(
-    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name) AS name, k.reason FROM import_batch_kept k
+    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name) AS name,
+            k.reason, place.name AS location FROM import_batch_kept k
      LEFT JOIN asset a ON a.id=k.record_id LEFT JOIN location l ON l.id=k.record_id
+     LEFT JOIN location place ON place.id=a.location_id AND place.site_id=k.site_id
+       AND EXISTS (SELECT 1 FROM import_batch_kept p WHERE p.batch_id=k.batch_id AND p.record_id=place.id)
      WHERE k.batch_id = $1
      ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code`,
     [id],
@@ -366,7 +369,9 @@ async function readReport(
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
     outcomes: outcomes.rows,
-    kept: kept.rows,
+    kept: kept.rows.map(({ location, ...row }) =>
+      location ? { ...row, location } : row,
+    ),
     undo_first: newest?.id === id ? null : newest,
   };
 }

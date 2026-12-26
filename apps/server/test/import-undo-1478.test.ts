@@ -232,7 +232,7 @@ describe("undoing an import (#1478)", () => {
       sourceFile(file("asset", PUMPS)),
     ],
   });
-  const see = (body: Values) => call(ada, "POST", imports() + "/preview", body);
+  const see = (body: Values) => call(ada, "POST", `${imports()}/preview`, body);
   it("mixed undo removes both trees and a lost import reply still returns the undone report", async () => {
     const set = mixedFiles();
     const request = {
@@ -256,6 +256,27 @@ describe("undoing an import (#1478)", () => {
     assert.equal((await see(file("location", HALLS, "Name"))).status, 200);
     assert.equal((await see(file("asset", PUMPS, null))).status, 200);
   });
+  it("serialises mixed undo with another import at its location", async () => {
+    const first = await load(mixedFiles());
+    const next = file("asset", "ID,Name,Location,Parent\nA4,Fan,Coil Bay,");
+    const digest = parseImportPreview((await see(next)).body).digest;
+    const plan = await look(first);
+    const [removed, added] = await Promise.all([
+      send(first, plan),
+      call(ada, "POST", imports(), { ...next, id: randomUUID(), digest }),
+    ]);
+    if (removed.status === 200) {
+      assert.equal(added.status, 409);
+      assert.equal((added.body as Values).error, "preview_changed");
+      assert.deepEqual(await listed("asset"), []);
+      assert.deepEqual(await listed("location"), []);
+    } else {
+      assert.equal(removed.status, 409);
+      assert.equal(added.status, 201);
+      assert.equal((await listed("asset")).length, 4);
+      assert.equal((await listed("location")).length, 2);
+    }
+  });
   it("mixed undo retains a retired asset, parent, location and its ancestors only", async () => {
     const set = mixedFiles();
     const first = await load(set);
@@ -267,6 +288,10 @@ describe("undoing an import (#1478)", () => {
       "Coil pump",
       "Kiln Hall",
     ]);
+    assert.equal(
+      done.kept.find((k) => k.id === idOf(first, "A2"))?.location,
+      "Coil Bay",
+    );
     for (const id of ["L1", "L2"])
       assert.ok((await rowOf("location", idOf(first, id))).undone_at);
     assert.deepEqual(await listed("location"), []);

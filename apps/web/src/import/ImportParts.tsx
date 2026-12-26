@@ -29,7 +29,12 @@ import {
 } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
-import { importReasonParts, importCopy as words } from "../import-copy.ts";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
+import {
+  importFieldName,
+  importReasonParts,
+  importCopy as words,
+} from "../import-copy.ts";
 import {
   type Filter,
   identifierChoices,
@@ -47,18 +52,64 @@ export function KeptList({
 }: {
   kept: readonly (Omit<ImportKept, "code"> & { code: string | null })[];
 }) {
+  const [selected, open] = useState<(typeof kept)[number] | null>(null);
+  const close = () => open(null);
   return (
-    <ul className="import-kept">
-      {kept.map(({ id, code, name, reason }) => (
-        <li key={id}>
-          <span className="import-file">{code}</span>
-          <span className="import-list-name">{name}</span>
-          <span className="import-by">
-            {t(`web.import.undo.why.${reason}`)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="import-kept">
+        {kept.map((item) => {
+          const { id, code, name, reason } = item;
+          return (
+            <li key={id}>
+              <span className="import-file">{code}</span>
+              {item.location ? (
+                <button
+                  type="button"
+                  className="ai-text-button"
+                  onClick={() => open(item)}
+                >
+                  {name}
+                </button>
+              ) : (
+                <span className="import-list-name">{name}</span>
+              )}
+              <span className="import-by">
+                {t(`web.import.undo.why.${reason}`)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {selected ? (
+        <Modal
+          width={520}
+          title={selected.name}
+          intro={selected.code ?? ""}
+          busy={false}
+          onClose={close}
+          onSubmit={close}
+          body={
+            <div className="import-dialog">
+              <dl className="import-facts">
+                <dt>{importFieldName("location", "asset")}</dt>
+                <dd>{selected.location}</dd>
+              </dl>
+              <p>{t(`web.import.undo.why.${selected.reason}`)}</p>
+            </div>
+          }
+          note=""
+          actions={
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={close}
+            >
+              {t("web.import.undo.close")}
+            </button>
+          }
+        />
+      ) : null}
+    </>
   );
 }
 

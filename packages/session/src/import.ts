@@ -234,6 +234,8 @@ export const importKeptReasons = ["retired", "linked"] as const;
 export type ImportKeptReason = (typeof importKeptReasons)[number];
 
 export interface ImportKept {
+  /** The place the same undo kept with this asset. */
+  location?: string;
   id: string;
   code: string;
   name: string;
@@ -273,7 +275,7 @@ export interface ImportDependent {
   id: string;
   code: string | null;
   name: string;
-  /** Only on an asset that an undone import kept, out of everyday lists. */
+  /** Only on a record that an undone import kept, out of everyday lists. */
   kept?: ImportKeptReason;
 }
 
@@ -615,6 +617,9 @@ export function parseImportReport(body: unknown): ImportReport {
         id: recordId(kept.id, "kept.id"),
         code: str(kept.code, "kept.code"),
         name: str(kept.name, "kept.name"),
+        ...(kept.location !== undefined && {
+          location: str(kept.location, "kept.location"),
+        }),
         reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
       };
     }),
