@@ -419,8 +419,10 @@ async function readReport(
   siteId: string,
   id: string,
 ): Promise<ImportReport | null> {
-  const found = await db.query<DbBatch>(
-    `SELECT ${BATCH_COLUMNS} FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
+  const found = await db.query<DbBatch & { before_restore: boolean }>(
+    `SELECT ${BATCH_COLUMNS},
+            b.sync_seq <= (SELECT base_seq FROM sync_epoch) AS before_restore
+     FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
     [id, siteId],
   );
   const batch = found.rows[0];
@@ -454,7 +456,10 @@ async function readReport(
     [id],
   );
   const refreshes = batch.undone_at ? await refreshesUndone(db, id) : null;
-  const newest = batch.undone_at ? null : await newestBatch(db, siteId);
+  const newest =
+    batch.undone_at || batch.before_restore
+      ? null
+      : await newestBatch(db, siteId);
   return {
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
@@ -464,6 +469,7 @@ async function readReport(
       location ? { ...row, location } : row,
     ),
     ...(refreshes && { refreshes }),
+    ...(batch.before_restore && !batch.undone_at && { before_restore: true }),
     undo_first: newest?.id === id ? null : newest,
   };
 }

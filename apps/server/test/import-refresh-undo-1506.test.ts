@@ -1096,17 +1096,52 @@ describe("undoing a refresh (#1506)", () => {
     });
   });
 
-  it("isn't offered once Hum itself was restored", async () => {
+  it("doesn't blame a restore when a refreshed record is missing", async () => {
     await load({ location: PLACES, asset: UNITS });
-    const again = await load({ asset: UNITS.replace("Pump", "Pump II") });
-    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
-    const before = await everything();
-    assert.deepEqual(await look(again), { state: "unavailable" });
-    const sent = await call("POST", undoOf(again), { digest: "0" });
+    const batch = await load({ asset: UNITS.replace("Pump", "Pump II") });
+    // A refresh with no live counterpart, without deleting a fixture record.
+    await withActor(h.pool, h.admin, async (tx) => {
+      await tx.client.query(
+        `INSERT INTO import_batch_refresh (site_id,batch_id,record_id,kind,before)
+         VALUES ($1,$2,gen_random_uuid(),'asset','{"name":"Missing pump"}')`,
+        [site, batch.id],
+      );
+    });
+    const report = parseImportReport(
+      await ok("GET", `${imports()}/${batch.id}`),
+    );
+    assert.equal(report.before_restore, undefined);
+    assert.deepEqual(await look(batch), { state: "unavailable" });
+    const sent = await call("POST", undoOf(batch), { digest: "0" });
     assert.deepEqual(
       [sent.status, sent.body.undo],
       [409, { state: "unavailable" }],
     );
+  });
+
+  it("protects create-only and refreshed imports across a restore, even with a later import", async () => {
+    const first = await load({ location: PLACES, asset: UNITS });
+    const again = await load({ asset: UNITS.replace("Pump", "Pump II") });
+    const report = async (batch: ImportReport) =>
+      parseImportReport(await ok("GET", `${imports()}/${batch.id}`));
+    const newer = await load({ location: "ID,Name,Parent\nL3,Mill,\n" });
+    await undo(newer);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const refused = { state: "unavailable", before_restore: true };
+    assert.deepEqual(await look(again), refused);
+    const later = await load({ location: "ID,Name,Parent\nL4,Hall,\n" });
+    assert.equal((await look(later)).state, "ready");
+    assert.deepEqual(await look(newer), { state: "undone" });
+    assert.ok((await report(newer)).undone);
+    const before = await everything();
+    for (const batch of [first, again]) {
+      const restored = await report(batch);
+      assert.equal(restored.before_restore, true);
+      assert.equal(restored.undo_first, null);
+      assert.deepEqual(await look(batch), refused);
+      const sent = await call("POST", undoOf(batch), { digest: "0" });
+      assert.deepEqual([sent.status, sent.body.undo], [409, refused]);
+    }
     assert.deepEqual(await everything(), before);
   });
 });

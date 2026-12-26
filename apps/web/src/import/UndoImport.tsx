@@ -6,7 +6,7 @@ import {
   importFileNames,
   importKinds,
 } from "@hum/session";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
 import type { ImportApi } from "../import-api.ts";
 import { importCopy as words } from "../import-copy.ts";
@@ -39,7 +39,7 @@ export function UndoImport({
   const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<
-    "changed" | "lost" | "checkFailed" | "unavailable" | null
+    "changed" | "lost" | "checkFailed" | "restored" | "unavailable" | null
   >(null);
   const { kind, undo_first: first } = report;
   const mixed = report.sources?.some(
@@ -47,57 +47,17 @@ export function UndoImport({
   );
   const files = importFileNames(report);
   const name = words.batch(report.number);
-  // Only the undo plan tells us whether a refresh predates a restore.
-  // Check again on click so confirmation always uses a fresh digest.
-  const probe = !report.undone && !first && report.counts.refreshed > 0;
-  const [checking, setChecking] = useState(probe);
-  useEffect(() => {
-    if (!checking || !probe || !online) return;
-    let current = true;
-    void api.undoPlan(siteId, report.id).then((result) => {
-      if (!current) return;
-      setChecking(false);
-      if (!result.ok) setNote("checkFailed");
-      else if (result.value.state === "unavailable") setNote("unavailable");
-    });
-    return () => {
-      current = false;
-    };
-  }, [api, checking, online, probe, report.id, siteId]);
   if (report.undone) return null;
-  if (note === "unavailable")
+  if (report.before_restore || note === "restored")
     return <p role="status">{t("web.import.undo.afterRestore", { name })}</p>;
-  if (probe && note === "checkFailed")
-    return (
-      <>
-        <p role="alert" className="hum-field-error">
-          {t("web.import.undo.checkFailed", { name })}
-        </p>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={!online}
-          onClick={() => {
-            setNote(null);
-            setChecking(true);
-          }}
-        >
-          {statesCopy.tryAgain}
-        </button>
-      </>
-    );
-  if (checking)
-    return (
-      <p role="status">
-        {online ? t("web.import.undo.checking") : statesCopy.noConnection}
-      </p>
-    );
+  if (note === "unavailable")
+    return <p role="status">{t("web.import.undo.blocked", { name })}</p>;
 
   const show = (undo: ImportUndo) => {
     if (undo.state === "ready" || undo.state === "blocked") setAsking(undo);
     else if (undo.state === "unavailable") {
       setAsking(null);
-      setNote("unavailable");
+      setNote(undo.before_restore ? "restored" : "unavailable");
     } else onOpen(report);
   };
   const failed = (error: string, note: "lost" | "checkFailed") => {

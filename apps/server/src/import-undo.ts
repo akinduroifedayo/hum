@@ -446,6 +446,8 @@ export async function planUndo(
     refresh: none,
   };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
+  if (batch.restored)
+    return { undo: { state: "unavailable", before_restore: true }, ...nothing };
   const first = await newestBatch(db, siteId);
   if (first && first.id !== batchId)
     return { undo: { state: "later", first }, ...nothing };
@@ -458,13 +460,11 @@ export async function planUndo(
   if (before.length > 0) {
     for (const record of await sitePlaced(db, siteId))
       live.set(record.id, record);
-    const planned = batch.restored
-      ? null
-      : planRefreshUndo(
-          before,
-          [...live.values()],
-          new Set(rows.map((r) => r.id)),
-        );
+    const planned = planRefreshUndo(
+      before,
+      [...live.values()],
+      new Set(rows.map((r) => r.id)),
+    );
     if (!planned) return { undo: { state: "unavailable" }, ...nothing };
     refresh = planned;
     inTheWay = planned.inTheWay.flatMap(({ id, link }) => {

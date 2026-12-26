@@ -361,6 +361,8 @@ export interface ImportReport extends ImportBatch {
   /** Once undone, what became of the records it refreshed. Absent when it refreshed none. */
   refreshes?: ImportRefreshesUndone;
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
+  /** Known to predate the last restore. Older servers omit this. */
+  before_restore?: boolean;
   undo_first: ImportBatchName | null;
 }
 
@@ -447,8 +449,8 @@ export type ImportUndo =
     }
   | { state: "blocked"; dependents: ImportDependents[] }
   | { state: "later"; first: ImportBatchName }
-  /** It refreshed records, and Hum can't put them back: it was itself restored since. */
-  | { state: "unavailable" }
+  /** Missing or ineligible records also prevent undo. Only the marker establishes a restore. */
+  | { state: "unavailable"; before_restore?: boolean }
   | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
@@ -896,6 +898,9 @@ export function parseImportReport(body: unknown): ImportReport {
     ...(report.refreshes !== undefined && {
       refreshes: parseRefreshes(report.refreshes),
     }),
+    ...(report.before_restore !== undefined && {
+      before_restore: bool(report.before_restore, "before_restore"),
+    }),
     undo_first:
       report.undo_first === null
         ? null
@@ -976,6 +981,12 @@ export function parseImportUndo(body: unknown): ImportUndo {
     case "later":
       return { state: undo.state, first: parseBatchName(undo.first, "first") };
     case "unavailable":
+      return {
+        state: undo.state,
+        ...(undo.before_restore !== undefined && {
+          before_restore: bool(undo.before_restore, "before_restore"),
+        }),
+      };
     case "undone":
       return { state: undo.state };
     default:

@@ -144,14 +144,8 @@ describe("undoing an import from its report (#1478)", () => {
     assert.doesNotMatch(body(), /North pump/);
   });
 
-  it("checks again on click and names an edited blocker without calling it new", async () => {
-    const page = draw(
-      [
-        [200, { ...ready("a", 0), refreshes }],
-        [200, heldUpBy([asset(2, "North pump")])],
-      ],
-      refreshed,
-    );
+  it("checks only on click and names an edited blocker without calling it new", async () => {
+    const page = draw([[200, heldUpBy([asset(2, "North pump")])]], refreshed);
     page.tree();
     await page.settle();
     await page.ask();
@@ -163,25 +157,41 @@ describe("undoing an import from its report (#1478)", () => {
     assert.equal(text(page.dialog().actions), "Close");
     assert.deepEqual(
       page.sent.map(([method]) => method),
-      ["GET", "GET"],
+      ["GET"],
     );
   });
 
-  it("shows the restore explanation without offering Undo", async () => {
-    const page = draw([[200, { state: "unavailable" }]], refreshed);
-    const message = () => text(page.tree());
-    assert.doesNotMatch(message(), /Undo Import/);
-    await page.settle();
-    assert.equal(
-      message(),
-      "Hum was restored from an export since Import 1, so this import can’t be undone.",
-    );
+  it("uses the report marker even before a later import, without a plan request", () => {
+    for (const report of [REPORT, refreshed]) {
+      const page = draw([], {
+        ...report,
+        before_restore: true,
+        undo_first: { id: OTHER, number: 2 },
+      });
+      assert.equal(
+        text(page.tree()),
+        "Hum was restored from an export since Import 1, so this import can’t be undone.",
+      );
+      assert.deepEqual(page.sent, []);
+    }
+  });
+
+  it("never infers a restore from an older unavailable response", async () => {
+    const page = draw([[200, { state: "unavailable" }]], REPORT);
+    await page.ask();
+    assert.equal(text(page.tree()), "Import 1 can’t be undone");
   });
 
   it("replaces the confirmation if undo becomes unavailable", async () => {
     const page = draw([
       [200, { ...ready("a", 0), refreshes }],
-      [409, { error: "undo_changed", undo: { state: "unavailable" } }],
+      [
+        409,
+        {
+          error: "undo_changed",
+          undo: { state: "unavailable", before_restore: true },
+        },
+      ],
     ]);
     await page.ask();
     await page.confirm();
