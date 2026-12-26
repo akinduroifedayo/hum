@@ -356,7 +356,6 @@ test("a rule keeps what a person set, and what a person emptied stays empty", as
   );
   assert.equal((await stepsOn(set)).length, 1);
 
-  // Emptied before the rule ran.
   const emptied = await raise();
   await byHand(emptied, { lead_id: tech, crew_id: crewA, sub_type_id: leak });
   await byHand(emptied, { lead_id: null, crew_id: null, sub_type_id: null });
@@ -449,7 +448,6 @@ test("work begun, on the spot or since, is left alone, and scheduled work gets o
   assert.equal(Object.keys(readiness).length, 2);
   assert.equal((await stepsOn(scheduled)).length, 2);
 
-  // Started, then moved all the way back to Planned.
   const begun = await schedule();
   await edit("work_order", begun, { status: "in_progress" });
   await as(planner, async (tx) => {

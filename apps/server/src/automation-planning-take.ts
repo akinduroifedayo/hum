@@ -153,7 +153,6 @@ async function thingsFor(
   };
 }
 
-/** Writes what was decided for a work order held by this transaction. */
 async function writePlanning(
   tx: ActorTx,
   site: string,

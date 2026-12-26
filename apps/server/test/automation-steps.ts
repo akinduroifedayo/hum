@@ -40,7 +40,6 @@ export function automationSteps(
     done(await rules.switchOn(by, site, id, { version, preview_key: key }));
   };
   return {
-    /** The service itself, for its refusals. */
     service: rules,
     add,
     switchOn,
