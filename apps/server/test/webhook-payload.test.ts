@@ -22,7 +22,13 @@ import {
   type Role,
 } from "@hum/session";
 import { mediaDigest } from "@hum/sync";
+import { Pool } from "pg";
 import { rolesAt } from "../src/access.ts";
+import {
+  type AuditService,
+  createAuditService,
+  readAuditEntry,
+} from "../src/audit.ts";
 import type { ReadEvent } from "../src/event-readers.ts";
 import { emitEvent } from "../src/events.ts";
 import { sweepPmSummaries } from "../src/pm-summary.ts";
@@ -170,9 +176,9 @@ async function last(record: string, kind: NotificationKind) {
 async function attempt(
   event: ReadEvent,
   who: { id: string },
-  { deliveryId = randomUUID() as string, siteId = site } = {},
+  { deliveryId = randomUUID() as string, siteId = site, pool = h.appPool } = {},
 ): Promise<WebhookEnvelope | null> {
-  const envelope = await webhookPayload(h.appPool, {
+  const envelope = await webhookPayload(pool, {
     deliveryId,
     event,
     target: {
@@ -2152,14 +2158,14 @@ test("a request's photos go to the site's readers and its own reporter, without 
 });
 
 /** What an agent asks a person to decide, through its own key. */
-async function proposer(name: string) {
+async function proposer(name: string, at = site) {
   const admin = (await h.signIn(h.admin)).token;
   const { key, agent } = parseAgentWithKey(
     await call(admin, "POST", "/api/agents", {
       kind: "agent",
       name,
       acts_for_id: null,
-      sites: [{ site_id: site, roles: ["Planner"] }],
+      sites: [{ site_id: at, roles: ["Planner"] }],
       company_role: null,
     }),
   );
@@ -2523,6 +2529,555 @@ test("an asset an undone import kept is gone: nothing about it is sent", async (
     assert.equal(await attempt(event, viewer), null, event.kind);
 });
 
+/**
+ * What the audit trail's own page shows the account of the same entry, less
+ * the parts a webhook drops: what the projection must say. A page is slow, so
+ * `pages` keeps each for the next event on it.
+ */
+async function trailShows(
+  event: ReadEvent,
+  who: { id: string },
+  pages = new Map<string, ReturnType<AuditService["page"]>>(),
+) {
+  const told = event.changes?.find((c) => c.table === "agent_proposal");
+  assert.ok(told);
+  const { rows } = await h.pool.query<Record<string, string | null>>(
+    "SELECT after_value ->> 'work_order_id' AS work_order, after_value ->> 'asset_id' AS asset, after_value ->> 'location_id' AS location, after_value ->> 'request_id' AS request FROM audit_entry WHERE id = $1",
+    [told.audit_entry_id],
+  );
+  const table = (["work_order", "asset", "location", "request"] as const).find(
+    (one) => rows[0]?.[one],
+  );
+  const record = (table && rows[0]?.[table]) ?? told.record_id;
+  const trail = createAuditService({ pool: h.appPool });
+  const key = `${who.id} ${record}`;
+  const asked =
+    pages.get(key) ?? trail.page(who.id, site, { record, table }, 200);
+  pages.set(key, asked);
+  const page = await asked;
+  if ("error" in page) return null;
+  const found = page.entries.find((e) => e.id === String(told.audit_entry_id));
+  if (!found) return null;
+  const { id: _id, actorEmail, sourceBy, ...entry } = found;
+  return { id: told.record_id, site_id: site, entry };
+}
+
+/** One proposal of every kind an agent can make, by kind, each with the record it links. */
+async function everyKind(copilot: Awaited<ReturnType<typeof proposer>>) {
+  const order = await createOrder("Check the hot gearbox");
+  const { priority } = (
+    await h.pool.query<{ priority: number }>(
+      "SELECT priority FROM work_order WHERE id = $1",
+      [order],
+    )
+  ).rows[0] as { priority: number };
+  const [asset, bay] = await as(h.admin, async (tx) => [
+    await createRecord(tx, "asset", {
+      site_id: site,
+      name: "Packer fan",
+      location_id: line,
+    }),
+    await createRecord(tx, "location", { site_id: site, name: "Packing bay" }),
+  ]);
+  const request = randomUUID();
+  await as(id("Technician"), (tx) =>
+    createRecord(tx, "request", {
+      id: request,
+      site_id: site,
+      asset_id: motor,
+      location_id: line,
+      description: "Guard is loose",
+      token_hash: createHash("sha256").update(request).digest("hex"),
+      device_hash: "b".repeat(64),
+      ip_hash: "b".repeat(64),
+    }),
+  );
+  const at = `/api/sites/${site}`;
+  const work = { asset_id: motor, location_id: null, work_type: "corrective" };
+  const ask = async (
+    table: string | null,
+    linked: string | null,
+    ...proposed: Parameters<typeof copilot.propose>
+  ) => ({ table, linked, id: await copilot.propose(...proposed) });
+  return {
+    create: await ask(null, null, "POST", `${at}/work-orders`, {
+      ...work,
+      title: "Replace the gearbox",
+      urgency: "normal",
+    }),
+    change: await ask(
+      "work_order",
+      order,
+      "PATCH",
+      `/api/work-orders/${order}`,
+      {
+        estimated_hours: 7,
+      },
+    ),
+    priority: await ask(
+      "work_order",
+      order,
+      "POST",
+      `/api/work-orders/${order}/priority`,
+      { from: priority, to: priority === 2 ? 3 : 2 },
+    ),
+    asset_create: await ask(null, null, "POST", `${at}/assets`, {
+      id: randomUUID(),
+      name: "Labeller L-9",
+      location_id: line,
+    }),
+    asset_change: await ask(
+      "asset",
+      asset.id,
+      "PATCH",
+      `/api/assets/${asset.id}`,
+      {
+        model: "PF-20",
+      },
+    ),
+    location_create: await ask(null, null, "POST", `${at}/locations`, {
+      id: randomUUID(),
+      name: "Bay 7",
+      parent_id: line,
+    }),
+    location_change: await ask(
+      "location",
+      bay.id,
+      "PATCH",
+      `/api/locations/${bay.id}`,
+      { name: "Packing bay A" },
+    ),
+    triage: await ask(
+      "request",
+      request,
+      "POST",
+      `/api/requests/${request}/decision`,
+      { kind: "approve", title: "Refit the guard", work_type: "corrective" },
+    ),
+  };
+}
+
+/** Every envelope's proposal is safe to send: no address, key, source, proposed value's column or decider's list. */
+const nothingKept = (envelope: WebhookEnvelope) =>
+  assert.doesNotMatch(
+    JSON.stringify(envelope),
+    /@|actorEmail|sourceBy|"proposed"|"base"|"sources"|agent_key|last_four|key_ending|can_decide|confirmers/,
+  );
+
+test("each kind of proposal goes to the roles the trail shows it to, in the trail's words", async () => {
+  const copilot = await proposer("Every Kind Copilot");
+  const asked = await everyKind(copilot);
+  const roles: Role[][] = [
+    ["Planner"],
+    ["Admin"],
+    ["Viewer"],
+    ["Manager"],
+    ["Planner", "Manager"],
+  ];
+  const readers: [string, { id: string }][] = await Promise.all(
+    roles.map(async (held) => [
+      held.join(" and "),
+      await account(held, `Every kind ${held.join(" and ")}`),
+    ]),
+  );
+  // A webhook's account can't be a Requester, so a person stands in for one.
+  readers.push(["Requester", await person(["Requester"], "Sample Asker")]);
+  const readsSite = [
+    "Planner",
+    "Admin",
+    "Viewer",
+    "Manager",
+    "Planner and Manager",
+  ];
+  // One that made no record: who may export the trail and could make the record.
+  const expected: Record<string, string[]> = {
+    create: ["Planner and Manager"],
+    change: readsSite,
+    priority: readsSite,
+    asset_create: ["Admin", "Manager", "Planner and Manager"],
+    asset_change: readsSite,
+    location_create: ["Admin", "Manager", "Planner and Manager"],
+    location_change: readsSite,
+    triage: readsSite,
+  };
+  const pages: Parameters<typeof trailShows>[2] = new Map();
+  const check = async (kind: NotificationKind, parity = true) => {
+    const got: Record<string, string[]> = {};
+    for (const [name, { id: proposal, table, linked }] of Object.entries(
+      asked,
+    )) {
+      const event = await last(proposal, kind);
+      got[name] = [];
+      for (const [role, who] of readers) {
+        const envelope = await attempt(event, who);
+        if (parity)
+          assert.deepEqual(
+            envelope?.data.record.detail ?? null,
+            await trailShows(event, who, pages),
+            `${name} to ${role}`,
+          );
+        if (!envelope) continue;
+        got[name].push(role);
+        nothingKept(envelope);
+        const entry = at(envelope.data.record.detail, "entry");
+        assert.equal(at(entry, "recordId"), linked ?? proposal);
+        const fields = fieldsOf(envelope, "agent_proposal");
+        for (const one of ["work_order", "asset", "location", "request"])
+          if (kind === "agent_proposal_made")
+            assert.equal(
+              fields?.[`${one}_id`]?.after ?? null,
+              one === table ? linked : null,
+              `${name}'s ${one}`,
+            );
+      }
+    }
+    return got;
+  };
+  assert.deepEqual(await check("agent_proposal_made", false), expected);
+
+  for (const { id: proposal } of Object.values(asked)) {
+    const answer = await proposalsAt(Date.now() - 3_600_000).reject(
+      id("Planner"),
+      proposal,
+      "Not this week",
+    );
+    assert.ok(!("error" in answer), JSON.stringify(answer));
+  }
+  await proposalsAt(Date.now()).finalizeDue();
+  // Without statistics the trail's own pages, read here to compare, take seconds each.
+  await h.pool.query("ANALYZE");
+  assert.deepEqual(await check("agent_proposal_decided"), expected);
+  assert.deepEqual(await check("agent_proposal_made"), expected);
+});
+
+test("a proposal to make an asset follows its account's role and access from one try to the next", async () => {
+  const copilot = await proposer("Role Change Copilot");
+  const proposal = await copilot.propose("POST", `/api/sites/${site}/assets`, {
+    id: randomUUID(),
+    name: "Labeller L-10",
+    location_id: line,
+  });
+  const made = await last(proposal, "agent_proposal_made");
+  const reader = await account(["Manager"], "Role change feed");
+  const deliveryId = randomUUID();
+  const tries = [];
+  for (const roles of [
+    ["Manager"],
+    ["Viewer"],
+    ["Admin"],
+    ["Planner"],
+    ["Manager"],
+  ] as Role[][]) {
+    await setRoles(reader.id, roles);
+    const envelope = await attempt(made, reader, { deliveryId });
+    tries.push([roles[0], envelope !== null]);
+  }
+  assert.deepEqual(tries, [
+    ["Manager", true],
+    ["Viewer", false],
+    ["Admin", true],
+    ["Planner", false],
+    ["Manager", true],
+  ]);
+
+  // The roles a delivery began with don't outlive the access they came from.
+  const target = {
+    siteId: site,
+    accountId: reader.id,
+    held: await rolesAt(h.appPool, reader.id, site),
+  };
+  const retry = () =>
+    webhookPayload(h.appPool, { deliveryId, event: made, target });
+  assert.ok(await retry());
+  await as(h.admin, async (tx) => {
+    const { rows } = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE person_id = $1",
+      [reader.id],
+    );
+    await removeRecord(tx, "site_member", rows[0]?.id as string, { roles: [] });
+  });
+  assert.equal(await retry(), null, "its access ended before the retry");
+});
+
+test("a proposal never goes to another site's webhook, nor under an entry that isn't its own", async () => {
+  const copilot = await proposer("One Site Copilot");
+  const order = await createOrder("Check the guard");
+  const [first, second] = [
+    await copilot.propose("PATCH", `/api/work-orders/${order}`, {
+      estimated_hours: 5,
+    }),
+    await copilot.propose("PATCH", `/api/assets/${motor}`, { model: "DM-1" }),
+  ];
+  const [made, other] = [
+    await last(first, "agent_proposal_made"),
+    await last(second, "agent_proposal_made"),
+  ];
+  const far = await account(["Admin"], "Other site proposal feed", away);
+  const both = await account(["Admin"], "Both sites proposal feed");
+  await as(h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: away,
+      person_id: both.id,
+      roles: ["Admin"],
+    }),
+  );
+  assert.ok(await attempt(made, both));
+  // The event as stored, and the same one claiming the other site or the organisation.
+  for (const event of [
+    made,
+    { ...made, site_id: away },
+    { ...made, site_id: null },
+  ]) {
+    assert.equal(await attempt(event, far, { siteId: away }), null);
+    assert.equal(await attempt(event, far), null);
+    assert.equal(await attempt(event, both, { siteId: away }), null);
+  }
+  // The trail's own read of one entry keeps to the record it is asked on.
+  const entry = String(made.changes?.[0]?.audit_entry_id);
+  for (const [table, record, shown] of [
+    ["work_order", order, entry],
+    ["asset", motor, undefined],
+  ] as const) {
+    const on = { table, record };
+    const found = await readAuditEntry(h.appPool, both.id, site, entry, on);
+    assert.equal(found && "id" in found ? found.id : undefined, shown, table);
+  }
+
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM audit_entry WHERE table_name = 'work_order' AND record_id = $1 LIMIT 1",
+    [order],
+  );
+  const under = (entry: number | undefined) => ({
+    ...made,
+    changes: (made.changes ?? []).map((c) => ({
+      ...c,
+      audit_entry_id: entry as number,
+    })),
+  });
+  for (const [entry, whose] of [
+    [other.changes?.[0]?.audit_entry_id, "another proposal's"],
+    [Number(rows[0]?.id), "its work order's"],
+    [2_000_000_000, "no"],
+  ] as const) {
+    assert.notEqual(entry, made.changes?.[0]?.audit_entry_id);
+    assert.equal(await attempt(under(entry), both), null, `${whose} entry`);
+  }
+  assert.equal(await attempt({ ...made, record_id: second }, both), null);
+
+  // Hum never moves a proposal. One found at another site than its entry says isn't sent.
+  const moveTo = async (at: string) => {
+    const client = await h.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL session_replication_role = replica");
+      await client.query(
+        "UPDATE agent_proposal SET site_id = $2 WHERE id = $1",
+        [first, at],
+      );
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+  };
+  await moveTo(away);
+  assert.equal(await attempt(made, both), null);
+  await moveTo(site);
+  assert.ok(await attempt(made, both));
+});
+
+test("a proposal sent late says what its own change said, and nothing once its record or site is gone", async () => {
+  const copilot = await proposer("Late Copilot");
+  const asked = await everyKind(copilot);
+  const wide = await account(["Planner", "Manager"], "Late wide feed");
+  const viewer = await account(["Viewer"], "Late viewer feed");
+  const early = new Map<string, WebhookEnvelope>();
+  for (const [name, { id: proposal }] of Object.entries(asked))
+    early.set(
+      name,
+      await sent(await last(proposal, "agent_proposal_made"), wide, {
+        deliveryId: proposal,
+      }),
+    );
+
+  // Decided: the made event still tells of the making, never of the decision.
+  const planner = proposalsAt(Date.now() - 3_600_000);
+  const refused = await planner.reject(
+    id("Planner"),
+    asked.change.id,
+    "Too long",
+  );
+  assert.ok(!("error" in refused), JSON.stringify(refused));
+  for (const name of ["create", "asset_create", "location_create"] as const) {
+    const seen = await planner.detail(id("Planner"), asked[name].id);
+    assert.ok(!("error" in seen), JSON.stringify(seen));
+    const confirmed = await planner.confirm(id("Planner"), asked[name].id, {
+      seen: seen.proposal.seen,
+      ...(name === "create" && { urgency: "normal", priority: 3 }),
+    });
+    assert.ok(!("error" in confirmed), JSON.stringify(confirmed));
+  }
+  await proposalsAt(Date.now()).finalizeDue();
+  const again = async (name: keyof typeof asked, who = wide) =>
+    attempt(await last(asked[name].id, "agent_proposal_made"), who, {
+      deliveryId: asked[name].id,
+    });
+  for (const name of ["change", "create", "asset_create"] as const)
+    assert.deepEqual(await again(name), early.get(name), name);
+  assert.ok(!JSON.stringify(await again("change")).includes("Too long"));
+
+  // A create that made its record: that decision is on the record, for its readers.
+  const madeBy = async (name: "create" | "asset_create", column: string) => {
+    const decided = await last(asked[name].id, "agent_proposal_decided");
+    const envelope = await sent(decided, viewer);
+    assert.deepEqual(
+      envelope.data.record.detail,
+      await trailShows(decided, viewer),
+    );
+    assert.equal(await again(name, viewer), null, "the making stays narrow");
+    const record = fieldsOf(envelope, "agent_proposal")?.[column]?.after;
+    assert.equal(typeof record, "string");
+    return { decided, record: record as string };
+  };
+  await h.pool.query("ANALYZE");
+  await madeBy("create", "work_order_id");
+  const asset = await madeBy("asset_create", "asset_id");
+
+  // A location has the ID of the proposal that made it: its own entry isn't the proposal's.
+  const placed = asked.location_create.id;
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM audit_entry WHERE table_name = 'location' AND record_id = $1",
+    [placed],
+  );
+  assert.ok(rows[0]);
+  const decided = await last(placed, "agent_proposal_decided");
+  assert.ok(await attempt(decided, wide));
+  const changes = (decided.changes ?? []).map((c) => ({
+    ...c,
+    audit_entry_id: Number(rows[0]?.id),
+  }));
+  assert.equal(await attempt({ ...decided, changes }, wide), null);
+
+  // Gone: nothing, whoever asks. Hum never removes a work order or a request.
+  const remove = (table: "asset" | "location", gone: string) =>
+    as(h.admin, (tx) => removeRecord(tx, table, gone));
+  for (const [name, table] of [
+    ["asset_change", "asset"],
+    ["location_change", "location"],
+  ] as const) {
+    assert.ok(await again(name, viewer), name);
+    await remove(table, asked[name].linked as string);
+    for (const who of [wide, viewer])
+      assert.equal(await again(name, who), null, `${name}'s record is gone`);
+  }
+  await remove("asset", asset.record);
+  for (const who of [wide, viewer])
+    assert.equal(
+      await attempt(asset.decided, who),
+      null,
+      "what it made is gone",
+    );
+  // The making named no record, so it reads on as the trail still shows it.
+  assert.deepEqual(await again("asset_create"), early.get("asset_create"));
+
+  const closing = (await h.createSite("Example Plant 14", [])).id;
+  const [spare] = await as(h.admin, async (tx) => {
+    const { id: hall } = await createRecord(tx, "location", {
+      site_id: closing,
+      name: "Closing hall",
+    });
+    return [
+      await createRecord(tx, "asset", {
+        site_id: closing,
+        name: "Closing motor",
+        location_id: hall,
+      }),
+    ];
+  });
+  const there = await proposer("Closing Copilot", closing);
+  const about = await last(
+    await there.propose("PATCH", `/api/assets/${spare?.id}`, { model: "C-1" }),
+    "agent_proposal_made",
+  );
+  const reader = await account(["Admin"], "Closing feed", closing);
+  assert.ok(await attempt(about, reader, { siteId: closing }));
+  await as(h.admin, (tx) => removeRecord(tx, "site", closing));
+  assert.equal(await attempt(about, reader, { siteId: closing }), null);
+});
+
+test("reading a proposal writes nothing, with an Undo overdue, and needs no more than a read-only connection", async () => {
+  const copilot = await proposer("Read Only Copilot");
+  const asked = await everyKind(copilot);
+  const wide = await account(["Planner", "Manager"], "Read only feed");
+  // Each is decided with its Undo long over, so any read that decides would write.
+  for (const { id: proposal } of Object.values(asked)) {
+    const answer = await proposalsAt(Date.now() - 3_600_000).reject(
+      id("Planner"),
+      proposal,
+      "Kept to ourselves",
+    );
+    assert.ok(!("error" in answer), JSON.stringify(answer));
+  }
+  const everything = async () => {
+    const all: Record<string, unknown[]> = {};
+    for (const table of [
+      "agent_proposal",
+      "work_order",
+      "asset",
+      "location",
+      "request",
+      "audit_entry",
+      "hum_event",
+      "notification",
+    ])
+      all[table] = (
+        await h.pool.query(
+          `SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY to_jsonb(t)::text`,
+        )
+      ).rows;
+    return all;
+  };
+  const pool = new Pool({
+    ...h.appPool.options,
+    options: "-c default_transaction_read_only=on",
+  });
+  try {
+    const { rows } = await pool.query(
+      "SELECT current_setting('transaction_read_only') AS only_reads, current_setting('jit') AS jit",
+    );
+    assert.deepEqual(rows, [{ only_reads: "on", jit: "on" }]);
+    const before = await everything();
+    for (const [name, { id: proposal }] of Object.entries(asked)) {
+      const made = await last(proposal, "agent_proposal_made");
+      for (const on of [pool, h.appPool]) {
+        const envelope = await sent(made, wide, { pool: on });
+        assert.ok(
+          !JSON.stringify(envelope).includes("Kept to ourselves"),
+          `${name} tells of a decision inside its Undo`,
+        );
+      }
+      const { rows: pending } = await h.pool.query<{ id: string }>(
+        "SELECT max(id) AS id FROM audit_entry WHERE record_id = $1 AND table_name = 'agent_proposal'",
+        [proposal],
+      );
+      const changes = (made.changes ?? []).map((c) => ({
+        ...c,
+        audit_entry_id: Number(pending[0]?.id),
+      }));
+      assert.notDeepEqual(changes, made.changes);
+      for (const on of [pool, h.appPool])
+        assert.equal(
+          await attempt({ ...made, changes }, wide, { pool: on }),
+          null,
+        );
+    }
+    assert.deepEqual(await everything(), before);
+  } finally {
+    await pool.end();
+  }
+  // The Undo was overdue all along: Hum's own sweep now writes the decisions.
+  assert.ok((await proposalsAt(Date.now()).finalizeDue()) >= 8);
+});
+
 test("a PM summary names only the work orders its account reads now, and nothing once its event is gone", async () => {
   const [day] = [new Date(Date.now() - 2 * 86_400_000)];
   const make = (at: string, place: string, title: string) =>
@@ -2667,4 +3222,67 @@ test("an event an automation rule caused names the rule, never whose rule it is"
   assert.equal(claimed.data.event.rule, null);
   await setRoles(reader.id, []);
   assert.equal(await attempt(event, reader), null);
+});
+
+// Last in the file: its entries make every trail page above it slow.
+test("reading a proposal costs the same however long the trail is, with PostgreSQL's JIT on", async () => {
+  const copilot = await proposer("Long Trail Copilot");
+  const asked = await everyKind(copilot);
+  const wide = await account(["Planner", "Manager"], "Long trail feed");
+  await withActor(h.pool, "system:example", (tx) =>
+    tx.client.query(
+      `INSERT INTO audit_entry (organisation_id, site_id, table_name, record_id, action, after_value, sync_seq, created_at, created_by)
+     SELECT $1::uuid, $2::uuid, (ARRAY['work_order', 'asset', 'work_order_time'])[1 + n % 3], gen_random_uuid(), 'create',
+            jsonb_build_object('work_order_id', gen_random_uuid(), 'title', 'Example ' || n), n, now(), 'system:example'
+     FROM generate_series(1, 20000) n`,
+      [organisation, site],
+    ),
+  );
+  await h.pool.query("ANALYZE audit_entry");
+  const { rows } = await h.appPool.query<{ jit: string; above: string }>(
+    "SELECT current_setting('jit') AS jit, current_setting('jit_above_cost') AS above",
+  );
+  assert.equal(rows[0]?.jit, "on");
+  const above = Number(rows[0]?.above);
+  assert.ok(above > 0);
+
+  /** The plan of every query `read` sends. */
+  const plansOf = async (read: (pool: Pool) => Promise<unknown>) => {
+    const asks: [string, unknown[]][] = [];
+    const pool = new Pool(h.appPool.options);
+    const query = pool.query.bind(pool);
+    Object.assign(pool, {
+      query: (sql: string, params: unknown[]) => {
+        asks.push([sql, params]);
+        return query(sql, params);
+      },
+    });
+    try {
+      await read(pool);
+      const plans = [];
+      for (const [sql, params] of asks) {
+        const { rows } = await query(`EXPLAIN (FORMAT JSON) ${sql}`, params);
+        const [plan] = rows[0]["QUERY PLAN"] as [
+          { Plan: object; JIT?: object },
+        ];
+        plans.push({
+          sql,
+          cost: at(plan, "Plan.Total Cost") as number,
+          jit: "JIT" in plan,
+        });
+      }
+      return plans;
+    } finally {
+      await pool.end();
+    }
+  };
+  for (const [name, { id: proposal }] of Object.entries(asked)) {
+    const made = await last(proposal, "agent_proposal_made");
+    const plans = await plansOf((pool) => sent(made, wide, { pool }));
+    const trail = plans.filter(({ sql }) => sql.includes("FROM audit_entry e"));
+    assert.equal(trail.length, 1, `${name} reads the trail once`);
+    // A fraction of the threshold, not a time: the estimate is the same on any machine.
+    for (const { sql, cost, jit } of plans)
+      assert.ok(!jit && cost < above / 10, `${name}: ${cost} for ${sql}`);
+  }
 });

@@ -14,9 +14,10 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { type ProposalThen, proposalReadable } from "./agent-proposals.ts";
 import { createAgentsService } from "./agents.ts";
 import { createAssetsService } from "./assets.ts";
-import { createAuditService, encodeCursor } from "./audit.ts";
+import { readAuditEntry } from "./audit.ts";
 import { createConflictsService } from "./conflicts.ts";
 import { createDocumentsService } from "./documents.ts";
 import type { ReadEvent } from "./event-readers.ts";
@@ -307,9 +308,9 @@ async function agentAt(pool: Pool, account: string, site: string, id: string) {
 /**
  * A proposal as the audit trail shows the account the change this event tells
  * of. The proposal's own reads can't be used: each first makes decisions past
- * their Undo final, which writes records as the person who decided. The trail
- * only reads, and hides a proposal to create a record from those who couldn't
- * make it.
+ * their Undo final, which writes records as the person who decided. These two
+ * only read: the proposal's rules say whether the account may read it, and the
+ * trail gives that one entry in its own words.
  */
 async function proposalAt(
   pool: Pool,
@@ -322,48 +323,36 @@ async function proposalAt(
     (change) => change.table === "agent_proposal" && change.record_id === id,
   );
   if (!told) return null;
-  const { rows } = await pool.query<{
-    sort_at: string;
-    work_order: string | null;
-    asset: string | null;
-    location: string | null;
-    request: string | null;
-  }>(
-    `SELECT to_char(least(made_at, created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
-            after_value ->> 'work_order_id' AS work_order, after_value ->> 'asset_id' AS asset,
-            after_value ->> 'location_id' AS location, after_value ->> 'request_id' AS request
+  const { rows } = await pool.query<ProposalThen>(
+    `SELECT site_id, after_value ->> 'status' AS status,
+            after_value ->> 'work_order_id' AS work_order_id, after_value ->> 'asset_id' AS asset_id,
+            after_value ->> 'location_id' AS location_id, after_value ->> 'request_id' AS request_id
      FROM audit_entry
      WHERE id = $1 AND table_name = 'agent_proposal' AND record_id = $2 AND site_id = $3`,
     [told.audit_entry_id, id, site],
   );
-  const entry = rows[0];
-  if (!entry) return null;
-  for (const table of ["work_order", "asset", "request"] as const) {
-    const linked = entry[table];
-    if (linked && !(await canRead(pool, account, table, linked))) return null;
-  }
+  const then = rows[0];
+  if (!then) return null;
+  // `role_refused` isn't the end: a create that made no record is refused to
+  // every account, as none can decide it, but the site's trail may show it.
+  if ((await proposalReadable(pool, account, id, then)) === "not_found")
+    return null;
   // The trail lists a proposal under the first of these it names, and one that
   // names none only in the whole site's.
-  const table = (["work_order", "asset", "location", "request"] as const).find(
-    (one) => entry[one] !== null,
-  );
-  const page = await createAuditService({ pool }).page(
+  const [on = { record: id }] = (
+    ["work_order", "asset", "location", "request"] as const
+  ).flatMap((table) => {
+    const record = then[`${table}_id`];
+    return record === null ? [] : [{ table, record }];
+  });
+  const found = await readAuditEntry(
+    pool,
     account,
     site,
-    {
-      record: (table && entry[table]) ?? id,
-      ...(table && { table }),
-      // The trail is newest first, so just after this entry is this entry.
-      cursor: encodeCursor(
-        entry.sort_at,
-        String(BigInt(told.audit_entry_id) + 1n),
-      ),
-    },
-    1,
+    String(told.audit_entry_id),
+    on,
   );
-  if ("error" in page) return null;
-  const [found] = page.entries;
-  if (found?.id !== String(told.audit_entry_id)) return null;
+  if (!found || "error" in found) return null;
   const { id: _entry, actorEmail, sourceBy, ...shown } = found;
   return { id, site_id: site, entry: shown };
 }
