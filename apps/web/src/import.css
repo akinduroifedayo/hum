@@ -538,8 +538,11 @@
 .import-choice > span:not(:first-child) {
   color: var(--text-secondary);
 }
-.import-question-body > .import-unclear {
+.import-question > footer > .import-unclear {
+  margin-block-end: var(--space-sm);
   color: var(--signal-amber-text);
+  font-size: 13px;
+  line-height: 18px;
 }
 .import-decide {
   position: absolute;
